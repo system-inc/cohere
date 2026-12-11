@@ -142,7 +142,7 @@ var processReadsLeft = map[string]string{
 
 	"internal/settings/load.go: LoadFor: filepath.Abs(filepath.Dir(path))": beneath,
 
-	"internal/settings/load.go: readConfigLayers: filepath.Abs(path)": beneath,
+	"internal/settings/settings_file/layers.go: ReadLayers: filepath.Abs(path)": beneath,
 
 	"internal/typescript_language/rules/tailwind/collapse/stylesheet_collector.go: LoadDesignSystem: " +
 		"filepath.Abs(options.EntryPoint)": beneath,

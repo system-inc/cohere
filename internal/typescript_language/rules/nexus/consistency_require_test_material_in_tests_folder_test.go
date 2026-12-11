@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -23,7 +24,7 @@ func testMaterialAtFixture(directory string) ProjectRootOptions {
 func testMaterialOptionsAtFixture(directory string) TestMaterialOptions {
 	return TestMaterialOptions{
 		ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)),
-		ProjectKind: rule.ProjectKindApplication,
+		ProjectKind: project_kind.Application,
 	}
 }
 
@@ -1087,7 +1088,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 	atProject := func(directory string) TestMaterialOptions {
 		return TestMaterialOptions{
 			ProjectRoot: tspath.NormalizePath(filepath.ToSlash(directory)) + "/.project",
-			ProjectKind: rule.ProjectKindApplication,
+			ProjectKind: project_kind.Application,
 		}
 	}
 	reported = testMaterialSupportFilesReportedOf(test, rooted, ".project/codec/Codec.test.ts", atProject)
@@ -1110,7 +1111,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnAp
 	files["codec/Codec.read.test.ts"] = codecModule("fixtures")["codec/Codec.test.ts"]
 	asLibrary := func(directory string) TestMaterialOptions {
 		options := testMaterialOptionsAtFixture(directory)
-		options.ProjectKind = rule.ProjectKindLibrary
+		options.ProjectKind = project_kind.Library
 		return options
 	}
 
@@ -1137,10 +1138,10 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnAp
 func TestConsistencyRequireTestMaterialInTestsFolderTakesTheProjectsKind(test *testing.T) {
 	test.Parallel()
 
-	for given, want := range map[rule.ProjectKind]rule.ProjectKind{
-		"":                          rule.ProjectKindApplication,
-		rule.ProjectKindApplication: rule.ProjectKindApplication,
-		rule.ProjectKindLibrary:     rule.ProjectKindLibrary,
+	for given, want := range map[project_kind.Kind]project_kind.Kind{
+		"":                       project_kind.Application,
+		project_kind.Application: project_kind.Application,
+		project_kind.Library:     project_kind.Library,
 	} {
 		options, decodeError := decodeTestMaterialOptions(nil, rule.OptionsBase{
 			ProjectRoot: "/project",

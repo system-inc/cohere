@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // settingsFileName is the settings file whose ignorePatterns govern a Go root, the one the format walk reads.
@@ -29,27 +29,31 @@ type IgnoreReads struct {
 // settings governing a directory (format_options.Resolver, and format_files' repository boundary), so a module nested
 // in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the two
 // walks leave out the same files (#en9z6vh). None found is a scope with no entries.
-func IgnoresFor(root string, explicitPath string) (settings.IgnoreScope, IgnoreReads, error) {
+func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, IgnoreReads, error) {
 	reads := IgnoreReads{}
 	file := explicitPath
 	if file == "" {
 		found, absent, findError := governingSettingsFile(root)
 		reads.Absent = absent
 		if findError != nil || found == "" {
-			return settings.IgnoreScope{}, reads, findError
+			return settings_file.IgnoreScope{}, reads, findError
 		}
 		file = found
 	}
-	entries, entriesError := settings.IgnoreEntriesOf(file)
+	entries, entriesError := settings_file.IgnoreEntriesOf(file)
 	if entriesError != nil {
-		return settings.IgnoreScope{}, reads, fmt.Errorf("reading the ignorePatterns of %s: %w", file, entriesError)
+		return settings_file.IgnoreScope{}, reads, fmt.Errorf(
+			"reading the ignorePatterns of %s: %w",
+			file,
+			entriesError,
+		)
 	}
-	sources, sourcesError := settings.SourcesOf(file)
+	sources, sourcesError := settings_file.SourcesOf(file)
 	if sourcesError != nil {
-		return settings.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
+		return settings_file.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
 	}
-	reads.Files = settings.SourcesOnDisk(sources)
-	return settings.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, reads, nil
+	reads.Files = settings_file.SourcesOnDisk(sources)
+	return settings_file.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, reads, nil
 }
 
 // governingSettingsFile is the nearest Cohere.jsonc at root or above it, up to the repository root lies in, or up to

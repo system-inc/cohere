@@ -155,7 +155,11 @@ func TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds(test *testing.T) {
 			strings.Join(slices.Concat(workspace.Environment(), each.Environment()), " "))
 	}
 	context := verdictContext(test, hostEnvironment, workspace, settings)
-	verdict_store.Judge(test, "load/every-directory-reads", context, coveredDirectories(test, directories),
+	verdict_store.Judge(test, "load/every-directory-reads", context, coveredDirectories(
+		test,
+		workspace.Root,
+		directories,
+	),
 		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			batch := make([]string, len(fresh))
 			for index, each := range fresh {

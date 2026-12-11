@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 /*
@@ -28,10 +30,10 @@ import (
 
 // The house sets zero config applies, by name.
 const (
-	TypeScriptSetName = SetPrefix + "typescript"
-	ReactSetName      = SetPrefix + "react"
-	NextSetName       = SetPrefix + "next"
-	TailwindSetName   = SetPrefix + "tailwind"
+	TypeScriptSetName = settings_file.SetPrefix + "typescript"
+	ReactSetName      = settings_file.SetPrefix + "react"
+	NextSetName       = settings_file.SetPrefix + "next"
+	TailwindSetName   = settings_file.SetPrefix + "tailwind"
 )
 
 // HouseDetection is what the program showed about which house sets fit where, gathered by the command
@@ -70,12 +72,12 @@ func IsZeroConfiguration(path string) (bool, error) {
 	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
 		return true, nil
 	}
-	sources, sourcesOfError := SourcesOf(path)
+	sources, sourcesOfError := settings_file.SourcesOf(path)
 	if sourcesOfError != nil {
 		return false, sourcesOfError
 	}
 	for _, source := range sources {
-		if IsSet(source) {
+		if settings_file.IsSet(source) {
 			return false, nil
 		}
 	}
@@ -88,7 +90,7 @@ func IsZeroConfiguration(path string) (bool, error) {
 func HouseSources(path string) ([]string, error) {
 	sources := []string{}
 	if _, statError := os.Stat(path); statError == nil {
-		own, sourcesOfError := SourcesOf(path)
+		own, sourcesOfError := settings_file.SourcesOf(path)
 		if sourcesOfError != nil {
 			return nil, sourcesOfError
 		}
@@ -104,7 +106,7 @@ func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
 	if _, statError := os.Stat(path); statError != nil {
 		return nil, nil
 	}
-	layers, readConfigurationLayersError := readConfigLayers(path, nil)
+	layers, readConfigurationLayersError := settings_file.ReadLayers(path, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -122,10 +124,10 @@ func LoadHouse(path string, registeredNames []string, detection HouseDetection) 
 	if absolutePathError != nil {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
 	}
-	var ownLayers []configurationLayer
+	var ownLayers []settings_file.Layer
 	if _, statError := os.Stat(path); statError == nil {
 		var readConfigurationLayersError error
-		ownLayers, readConfigurationLayersError = readConfigLayers(path, nil)
+		ownLayers, readConfigurationLayersError = settings_file.ReadLayers(path, nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}
@@ -239,7 +241,7 @@ func relativeTo(root string, path string) string {
 // tailwind is true, and the project's own layers on top, each of which extends every set so a rule it
 // writes replaces the set's ruling rather than colliding with it.
 func loadHouseVariant(
-	ownLayers []configurationLayer,
+	ownLayers []settings_file.Layer,
 	root string,
 	registeredNames []string,
 	variant houseVariant,
@@ -255,22 +257,22 @@ func loadHouseVariant(
 	if tailwind {
 		sets = append(sets, TailwindSetName)
 	}
-	var layers []configurationLayer
+	var layers []settings_file.Layer
 	read := map[string]bool{}
 	for _, set := range sets {
-		setLayers, readConfigurationLayersError := readConfigLayers(set, nil)
+		setLayers, readConfigurationLayersError := settings_file.ReadLayers(set, nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}
 		for _, setLayer := range setLayers {
-			if !read[setLayer.path] {
-				read[setLayer.path] = true
+			if !read[setLayer.Path] {
+				read[setLayer.Path] = true
 				layers = append(layers, setLayer)
 			}
 		}
 	}
 	for _, ownLayer := range ownLayers {
-		ownLayer.extended = append(append([]string(nil), ownLayer.extended...), sets...)
+		ownLayer.Extended = append(append([]string(nil), ownLayer.Extended...), sets...)
 		layers = append(layers, ownLayer)
 	}
 	return loadLayers(layers, root, registeredNames)

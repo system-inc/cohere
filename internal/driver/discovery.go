@@ -325,7 +325,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		FormattableKinds: map[string]map[string]int{},
 		DefaultMatched:   map[string]int{},
 	}
-	ignoreTally := settings.NewIgnoreTally(ignorePatterns)
+	ignoreTally := settings_file.NewIgnoreTally(ignorePatterns)
 
 	// The matcher is the repository's, a submodule's own when the root is inside one, so the .gitignore
 	// files between its root and this one apply too.
@@ -470,7 +470,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			if directoryScope.Ignored(fromRepository(filePath), false) {
 				continue
 			}
-			ignoredByPatterns := settings.MatchAny(ignorePatterns, filePath)
+			ignoredByPatterns := settings_file.MatchAny(ignorePatterns, filePath)
 			if ignoredByPatterns {
 				if isSwift {
 					ignoredSwift = append(ignoredSwift, filePath)
@@ -538,7 +538,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 				continue
 			}
 			markerPath := path.Join(relative, marker.name)
-			if settings.MatchAny(ignorePatterns, markerPath) {
+			if settings_file.MatchAny(ignorePatterns, markerPath) {
 				found.Refused = append(found.Refused, markerPath)
 				continue
 			}
@@ -550,7 +550,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		}
 		if marker := xcodeMarker(entries, names); marker != "" {
 			markerPath := path.Join(relative, marker)
-			if settings.MatchAny(ignorePatterns, markerPath) {
+			if settings_file.MatchAny(ignorePatterns, markerPath) {
 				found.Refused = append(found.Refused, markerPath)
 			} else {
 				xcodeCandidates[relative] = true
@@ -706,7 +706,7 @@ func countIgnoredBelow(
 	root string,
 	directory string,
 	entries []os.DirEntry,
-	tally *settings.IgnoreTally,
+	tally *settings_file.IgnoreTally,
 ) error {
 	scope, newIgnoreScopeError := newIgnoreScope(filepath.Join(root, directory))
 	if newIgnoreScopeError != nil {
@@ -723,7 +723,7 @@ func countIgnoredIn(
 	directory string,
 	entries []os.DirEntry,
 	scope ignoreScope,
-	tally *settings.IgnoreTally,
+	tally *settings_file.IgnoreTally,
 ) error {
 	for _, entry := range entries {
 		tally.Count(path.Join(directory, entry.Name()), entry.IsDir())
@@ -764,7 +764,7 @@ func countIgnoredIn(
 // `internal/load/testdata/0.1/refuse/**` keeps fixtures out of a TypeScript program that includes them, and
 // would read as dead. A pattern that begins with a wildcard names no path and stays as the walk left it, so this
 // never walks a tree the pattern does not name, and a directory the pattern takes whole is counted once.
-func countNamedPaths(root string, tally *settings.IgnoreTally) error {
+func countNamedPaths(root string, tally *settings_file.IgnoreTally) error {
 	for _, index := range tally.Unmatched() {
 		prefix := tally.LiteralPrefix(index)
 		if prefix == "" {
@@ -1013,13 +1013,13 @@ func rootIgnorePatterns(root string) ([]string, error) {
 	if rootIgnoreEntriesError != nil {
 		return nil, rootIgnoreEntriesError
 	}
-	return settings.IgnorePatternsFrom(entries), nil
+	return settings_file.IgnorePatternsFrom(entries), nil
 }
 
 // rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it. A root holding
 // a retired settings file and not its replacement is refused by name here, where discovery first looks for settings:
 // a root that is no project's own is never located, so nothing else would refuse it (#jxjbf8z).
-func rootIgnoreEntries(root string) ([]settings.IgnoreEntry, error) {
+func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 	if refusal := settings_file.Refuse(root); refusal != nil {
 		return nil, refusal
 	}
@@ -1027,7 +1027,7 @@ func rootIgnoreEntries(root string) ([]settings.IgnoreEntry, error) {
 	if !isRegularFile(settingsPath) {
 		return nil, nil
 	}
-	return settings.IgnoreEntriesOf(settingsPath)
+	return settings_file.IgnoreEntriesOf(settingsPath)
 }
 
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which

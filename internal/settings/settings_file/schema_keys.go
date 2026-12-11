@@ -1,11 +1,11 @@
-package settings
+package settings_file
 
 import (
 	"reflect"
 	"sort"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 )
 
 // What a settings file may say, exported for the JSON schema and the reference generated from it
@@ -24,10 +24,10 @@ type TopLevelKey struct {
 }
 
 // TopLevelKeys returns every key the loader accepts at the top of a settings file, sorted by name: the
-// ones rawConfiguration decodes, typed by its fields, and the ones it ignores on purpose, with the reason.
+// ones RawConfiguration decodes, typed by its fields, and the ones it ignores on purpose, with the reason.
 func TopLevelKeys() []TopLevelKey {
 	var keys []TopLevelKey
-	for _, field := range jsonFields(reflect.TypeOf(rawConfiguration{})) {
+	for _, field := range jsonFields(reflect.TypeOf(RawConfiguration{})) {
 		keys = append(keys, TopLevelKey{Name: field.Name, Field: field.Type})
 	}
 	for name, reason := range ignoredTopLevelKeys {
@@ -38,7 +38,7 @@ func TopLevelKeys() []TopLevelKey {
 }
 
 // ParsedTopLevelKeyNames is the loader's own list of the keys it acts on, which the schema test holds
-// equal to rawConfiguration's fields: two lists of one thing must not drift.
+// equal to RawConfiguration's fields: two lists of one thing must not drift.
 func ParsedTopLevelKeyNames() []string {
 	return sortedKeys(parsedTopLevelKeys)
 }
@@ -49,47 +49,37 @@ type OverrideField struct {
 	Field reflect.Type
 }
 
-// OverrideFields returns the keys an override block may carry, typed by rawOverride's fields.
+// OverrideFields returns the keys an override block may carry, typed by RawOverride's fields.
 func OverrideFields() []OverrideField {
 	var fields []OverrideField
-	for _, field := range jsonFields(reflect.TypeOf(rawOverride{})) {
+	for _, field := range jsonFields(reflect.TypeOf(RawOverride{})) {
 		fields = append(fields, OverrideField{Name: field.Name, Field: field.Type})
 	}
 	return fields
 }
 
-// OverrideKeyNames is checkOverrideKeys' own list, held equal to rawOverride's fields by the same test.
+// OverrideKeyNames is checkOverrideKeys' own list, held equal to RawOverride's fields by the same test.
 func OverrideKeyNames() []string {
 	return sortedKeys(overrideKeys)
 }
 
 // RuleValueType is the Go type a rule's value decodes from before parseRuleSetting reads it: the
 // schema renders a field of this type as a rule setting rather than as free JSON.
-var RuleValueType = reflect.TypeOf(rawConfiguration{}).Field(
-	fieldIndex(reflect.TypeOf(rawConfiguration{}), "rules"),
+var RuleValueType = reflect.TypeOf(RawConfiguration{}).Field(
+	fieldIndex(reflect.TypeOf(RawConfiguration{}), "rules"),
 ).Type.Elem()
 
 // ExtendsListType is the type `extends` decodes into: one path or rule set, or a list of them. The
 // schema renders it as either shape.
 var ExtendsListType = reflect.TypeOf(extendsList{})
 
-// ProjectKindType is the type `project` decodes into, whose values are rule.ProjectKinds: the schema renders it as
+// ProjectKindType is the type `project` decodes into, whose values are project_kind.Kinds: the schema renders it as
 // a string of those values alone.
-var ProjectKindType = reflect.TypeOf(rule.ProjectKindApplication)
+var ProjectKindType = reflect.TypeOf(project_kind.Application)
 
 // IgnoreEntryListType is the type `ignorePatterns` decodes into: entries that are each a glob, or an object
 // with the glob and why it is ignored. The schema renders each entry as either shape.
 var IgnoreEntryListType = reflect.TypeOf([]IgnoreEntry{})
-
-// SeveritySpellings are the severities parseSeverity accepts, lowercase; it compares case-insensitively.
-// The schema test proves parseSeverity accepts exactly these.
-var SeveritySpellings = []string{"off", "allow", "warn", "warning", "error", "deny"}
-
-// ParseSeverity is parseSeverity, for the test that holds SeveritySpellings to it.
-func ParseSeverity(name string) error {
-	_, parseSeverityError := parseSeverity(name)
-	return parseSeverityError
-}
 
 type jsonField struct {
 	Name string
@@ -116,9 +106,9 @@ func fieldIndex(structType reflect.Type, jsonName string) int {
 			return index
 		}
 	}
-	// Invariant: the one caller asks for rawConfiguration's "rules", which rawConfiguration declares, so a renamed
+	// Invariant: the one caller asks for RawConfiguration's "rules", which RawConfiguration declares, so a renamed
 	// tag stops the package at load, in every test, before any config is read.
-	panic("configuration: rawConfiguration has no field " + jsonName)
+	panic("configuration: RawConfiguration has no field " + jsonName)
 }
 
 func sortedKeys(set map[string]bool) []string {

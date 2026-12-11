@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -96,7 +97,7 @@ func ignoreEntrySource(projectSettings *settings.Configuration, pattern string, 
 		if entry.Pattern != pattern {
 			continue
 		}
-		if settings.IsSet(entry.File) {
+		if settings_file.IsSet(entry.File) {
 			return entry.File
 		}
 		if relative, relativePathError := filepath.Rel(root, entry.File); relativePathError == nil {

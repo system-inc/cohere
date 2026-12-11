@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The `extends` chain (#rkm5a31): house rulings live once, in a base each project extends, so a ruling
@@ -112,7 +114,7 @@ func TestABareSeverityKeepsTheInheritedOptionsAndATupleReplacesThem(test *testin
 
 // The guard this whole change exists for. Each case is the drift #rkm5a31 measured, written as the
 // overlay that would have hidden it.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 	withOurTierForTest(test)
@@ -202,7 +204,7 @@ func TestADepartureFromAnInheritedRulingMustSayWhy(test *testing.T) {
 
 // A project cannot step around a house ruling by spelling the key differently. Both directions,
 // because the resolver's own matching is one-way and this check must not be.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestADepartureCannotHideBehindAnotherSpelling(test *testing.T) {
 	// Only the bare name is registered, so the two spellings reach one rule: a respelling.
@@ -336,7 +338,7 @@ func TestOverridesAndIgnorePatternsConcatenateBaseFirst(test *testing.T) {
 		test.Errorf("ignorePatterns are %v, want the base's first", loaded.IgnorePatterns)
 	}
 	// The format walk reads the same list without decoding rules, and must read it identically.
-	if shared, ignorePatternsOfError := IgnorePatternsOf(
+	if shared, ignorePatternsOfError := settings_file.IgnorePatternsOf(
 		filepath.Join(directory, "Cohere.jsonc"),
 	); ignorePatternsOfError != nil || strings.Join(shared, ",") != strings.Join(loaded.IgnorePatterns, ",") {
 		test.Errorf("IgnorePatternsOf = %v (%v), want Load's %v", shared, ignorePatternsOfError, loaded.IgnorePatterns)
@@ -453,7 +455,7 @@ func TestABaseMayCarryOnlyKeysWhoseReadersFollowTheChain(test *testing.T) {
 // changing an inherited ruling there needs a stated reason too (#25benkk). api's
 // `["**/*.ts", "**/*.tsx"]` block turned off thirteen rulings the Nexus tier holds at error, and with
 // only top-level entries checked it would have loaded with no reason and printed nothing.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 	withOurTierForTest(test)
@@ -550,7 +552,7 @@ func TestWholeTreePatternsAreDecidedByShape(test *testing.T) {
 // not unconfigure the other (#hprjh4s). The Nexus tier holds the twin at error; api wrote the core key
 // off. The two still share a ruling, because the resolver lets the qualified key configure the core
 // rule when no key names it exactly, so a reason is required; but the twin keeps its own key.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestATwinRuleKeepsItsOwnKeyWhenAProjectWritesTheOther(test *testing.T) {
 	registered := []string{"no-invalid-this", "@typescript-eslint/no-invalid-this"}

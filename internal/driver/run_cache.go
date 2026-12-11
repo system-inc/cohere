@@ -19,7 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -744,7 +744,7 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string) {
 	if session == nil {
 		return
 	}
-	for _, source := range settings.SourcesOnDisk(lintConfigSources(path)) {
+	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path)) {
 		if _, statError := os.Stat(source); statError == nil {
 			session.extraFiles = append(session.extraFiles, source)
 		} else {
@@ -823,7 +823,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 			continue
 		}
 		if filepath.Base(path) == format_options.SettingsFileName {
-			session.extraFiles = append(session.extraFiles, settings.SourcesOnDisk(lintConfigSources(path))...)
+			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path))...)
 			continue
 		}
 		session.extraFiles = append(session.extraFiles, path)
@@ -1277,7 +1277,7 @@ func findingsCacheKey(
 	anchor := program.NewPathAnchor(location.Root)
 	// An embedded set is hashed by its text, read the way the loader reads it, as a file is.
 	for _, lintConfigFile := range lintConfigFiles {
-		contents, sourceContentsError := settings.SourceContents(lintConfigFile)
+		contents, sourceContentsError := settings_file.SourceContents(lintConfigFile)
 		if sourceContentsError != nil {
 			return program.RunCacheKeyParts{}, sourceContentsError
 		}

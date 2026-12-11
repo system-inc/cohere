@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -1831,7 +1832,7 @@ func configureLint(
 	// path discovers nothing. A file the command line named is cohere-swift's to read wherever it sits
 	// (see configuration.CheckSwiftBlockHasAReader), and a missing one is zero config, with no block.
 	if !location.LintConfigFileNameGiven && isRegularFile(location.LintConfigFileName) {
-		if checkSwiftBlockHasAReaderError := settings.CheckSwiftBlockHasAReader(
+		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			location.LintConfigFileName,
 		); checkSwiftBlockHasAReaderError != nil {
 			return nil, fmt.Errorf("loading the lint config: %w", checkSwiftBlockHasAReaderError)
@@ -1899,7 +1900,7 @@ func registeredRuleNames() []string {
 // so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
 // which name inputs, from naming none.
 func lintConfigSources(path string) []string {
-	sources, sourcesOfError := settings.SourcesOf(path)
+	sources, sourcesOfError := settings_file.SourcesOf(path)
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
 	}

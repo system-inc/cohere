@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -337,7 +338,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	// A library's files are imported by other projects too, so its own program holds only some of their importers,
 	// and a file only its tests import here may be another project's: the file half is an application's alone.
-	if options.ProjectKind != rule.ProjectKindLibrary {
+	if options.ProjectKind != project_kind.Library {
 		folders.files = testMaterialSupportFilesOf(survey, folders)
 	}
 	for _, fileName := range folders.files {

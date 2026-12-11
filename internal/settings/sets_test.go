@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The rule sets cohere carries (#njhfftt): a configuration names one as `cohere:<name>`, and `extends`
@@ -17,20 +19,18 @@ func withSetFiles(test *testing.T, files map[string]string) {
 	test.Helper()
 	replacement := fstest.MapFS{}
 	for name, contents := range files {
-		replacement["sets/"+name+".json"] = &fstest.MapFile{Data: []byte(contents)}
+		replacement[name+".json"] = &fstest.MapFile{Data: []byte(contents)}
 	}
-	original := setFiles
-	setFiles = replacement
-	test.Cleanup(func() { setFiles = original })
+	settings_file.ReplaceSetFilesForTest(test, replacement)
 }
 
 // rootSets are the sets that extend nothing: cohere:adamic, the soundness rules, and cohere:style, the
 // taste rules, which cohere:typescript composes (#drbrp8c). Every other set sits on cohere:typescript.
-var rootSets = []string{SetPrefix + "adamic", SetPrefix + "style"}
+var rootSets = []string{settings_file.SetPrefix + "adamic", settings_file.SetPrefix + "style"}
 
 func TestEverySetCohereCarriesLoads(test *testing.T) {
 	test.Parallel()
-	names := SetNames()
+	names := settings_file.SetNames()
 	if len(names) < 3 {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(names), names)
 	}
@@ -47,7 +47,7 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 			}
 			continue
 		}
-		if !slices.Contains(chain, SetPrefix+"typescript") {
+		if !slices.Contains(chain, settings_file.SetPrefix+"typescript") {
 			test.Errorf("%s does not sit on cohere:typescript: its sources are %v", name, loaded.Sources)
 		}
 		for _, root := range rootSets {
@@ -62,11 +62,11 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 // (#zyq63kk): every set but cohere:adamic reaches cohere:style, which turns it on, and cohere:adamic never names it.
 func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	test.Parallel()
-	for _, name := range SetNames() {
+	for _, name := range settings_file.SetNames() {
 		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
 		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 		setting, configured := loaded.Rules[AbbreviatedFolderName]
-		if name == SetPrefix+"adamic" {
+		if name == settings_file.SetPrefix+"adamic" {
 			if configured {
 				test.Errorf("%s configures the folder check, which only cohere:style rules on", name)
 			}
@@ -98,12 +98,12 @@ func TestCohereStyleAndTheSystemIncTiersResolveToThemselves(test *testing.T) {
 		test.Errorf("cohere:style should load alone, and its sources are %v", sources)
 	}
 	// A name that doesn't exist is refused rather than matched to a set it begins like.
-	if _, sourceContentsError := SourceContents("cohere:system"); sourceContentsError == nil {
+	if _, sourceContentsError := settings_file.SourceContents("cohere:system"); sourceContentsError == nil {
 		test.Error("cohere:system, which is no set, resolved to something")
 	}
 }
 
-// Not parallel: it swaps the package's setFiles for its own sets through withSetFiles, which every test
+// Not parallel: it swaps settings_file's set files for its own sets through withSetFiles, which every test
 // that reads a set would see.
 func TestASetIsReadFromTheBinaryAndNamedAsASet(test *testing.T) {
 	withSetFiles(test, map[string]string{
@@ -122,7 +122,7 @@ func TestASetIsReadFromTheBinaryAndNamedAsASet(test *testing.T) {
 	if !reflect.DeepEqual(loaded.Sources, want) {
 		test.Errorf("sources are %v, want %v", loaded.Sources, want)
 	}
-	if onDisk := SourcesOnDisk(loaded.Sources); !reflect.DeepEqual(onDisk, want[:1]) {
+	if onDisk := settings_file.SourcesOnDisk(loaded.Sources); !reflect.DeepEqual(onDisk, want[:1]) {
 		test.Errorf("sources on disk are %v, want only the project's file", onDisk)
 	}
 }
@@ -203,7 +203,7 @@ func TestAnUnknownSetIsRefusedNamingTheSetsThereAre(test *testing.T) {
 	}
 }
 
-// Not parallel: it swaps the package's setFiles for its own sets through withSetFiles, which every test
+// Not parallel: it swaps settings_file's set files for its own sets through withSetFiles, which every test
 // that reads a set would see.
 func TestASetMayExtendOnlySets(test *testing.T) {
 	withSetFiles(test, map[string]string{

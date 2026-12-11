@@ -14,7 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/go_directories"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // IgnoredByGit is the reason a file git ignores is not ours.
@@ -29,7 +29,7 @@ const ExcludedByIgnorePatterns = "excluded by ignorePatterns"
 // IgnoredReason is the reason a file entry leaves out is not ours: ExcludedByIgnorePatterns with the entry's kind after
 // it, `excluded by ignorePatterns, ThirdParty`, so the account counts the files by kind, or alone for an entry that
 // names none.
-func IgnoredReason(kind settings.IgnoreKind) string {
+func IgnoredReason(kind settings_file.IgnoreKind) string {
 	if kind == "" {
 		return ExcludedByIgnorePatterns
 	}
@@ -50,7 +50,7 @@ func IgnoredKindOf(reason string) (string, bool) {
 // that names none, so a reader of the project record can expect each by name.
 func IgnoredReasons() []string {
 	reasons := []string{IgnoredReason("")}
-	for _, kind := range settings.IgnoreKinds {
+	for _, kind := range settings_file.IgnoreKinds {
 		reasons = append(reasons, IgnoredReason(kind))
 	}
 	return reasons
@@ -100,9 +100,10 @@ type Exclusion struct {
 // the ignore files of the repository holding its real path, as git judges it, never through a link, and a file
 // that repository's index tracks never is, as git never ignores a tracked file; a file in no repository is
 // ignored by nothing. A file ignores' entries match, the governing settings file's `ignorePatterns`, is excluded
-// as the TypeScript run excludes it, by settings.IgnoreScope, the question the format walk asks too (#en9z6vh).
+// as the TypeScript run excludes it, by settings_file.IgnoreScope, the question the format walk asks too
+// (#en9z6vh).
 // Generated files are counted as ours here: the format and lint phases decide about those.
-func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, error) {
+func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census, error) {
 	census := Census{Root: workspace.Root}
 	for _, module := range workspace.Modules {
 		if module.Path == "" {
@@ -235,7 +236,7 @@ func TakeCensus(workspace Workspace, ignores settings.IgnoreScope) (Census, erro
 // `Cohere.jsonc "vendored/**"`.
 func ignoreSource(root string, settingsFile string, pattern string) string {
 	shown := settingsFile
-	if relative, relativeError := filepath.Rel(root, settingsFile); !settings.IsSet(settingsFile) &&
+	if relative, relativeError := filepath.Rel(root, settingsFile); !settings_file.IsSet(settingsFile) &&
 		relativeError == nil && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		shown = filepath.ToSlash(relative)
 	}

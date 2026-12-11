@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -165,7 +165,7 @@ func TestOnlyAnEntryOnDiskThatIsNotGeneratedIsAFinding(test *testing.T) {
 		account ignoreAccount
 		unused  bool
 	}{
-		"a set's":            {ignoreAccount{Pattern: "**/.next/**", File: settings.SetPrefix + "next"}, false},
+		"a set's":            {ignoreAccount{Pattern: "**/.next/**", File: settings_file.SetPrefix + "next"}, false},
 		"a dead glob":        {ignoreAccount{Pattern: "dist/**", File: settingsPath}, true},
 		"a live glob":        {ignoreAccount{Pattern: "data/**", File: settingsPath, Matched: 4}, false},
 		"a dead generated":   {ignoreAccount{Pattern: "dist/**", Kind: "Generated", File: settingsPath}, false},

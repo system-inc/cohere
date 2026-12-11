@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/schema"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -20,13 +21,13 @@ func SourceInputs(root string) (Inputs, error) {
 	names := registry.Names()
 	inputs := Inputs{
 		Registrations: rule.Registered(),
-		SetNames:      settings.SetNames(),
+		SetNames:      settings_file.SetNames(),
 		LoadSet: func(
 			name string,
 		) (*settings.Configuration, error) {
 			return settings.LoadFor(name, names)
 		},
-		SetContents:   settings.SourceContents,
+		SetContents:   settings_file.SourceContents,
 		GoRules:       rules.All(),
 		GoFixingRules: go_language.FixingRules(),
 	}

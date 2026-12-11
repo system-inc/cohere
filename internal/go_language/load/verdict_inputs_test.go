@@ -19,12 +19,13 @@ import (
 )
 
 // coveredDirectories are directories as a whole tree test of load hands them to the verdict store, each by its slash
-// path and directoryDigest, so a directory is judged again only when what go/build reads of it moves (#8036dsv).
-func coveredDirectories(test *testing.T, directories []string) []verdict_store.Covered {
+// path and directoryDigest below root, cohere's, so a directory is judged again only when what go/build reads of it
+// moves (#8036dsv).
+func coveredDirectories(test *testing.T, root string, directories []string) []verdict_store.Covered {
 	test.Helper()
 	covered := make([]verdict_store.Covered, 0, len(directories))
 	for _, directory := range directories {
-		digest, digestError := directoryDigest(directory)
+		digest, digestError := directoryDigest(root, directory)
 		if digestError != nil {
 			test.Fatal(digestError)
 		}
@@ -36,9 +37,10 @@ func coveredDirectories(test *testing.T, directories []string) []verdict_store.C
 // directoryDigest is the sha256, in lowercase hex, of what go/build's ImportDir reads of directory: each entry's name
 // and type, since it matches files by name and passes over a directory, each Go file's keyed header
 // (copiedbuild.HeaderKeyed), the bytes steward's whole tree key holds of it, since go/build reads only the header,
-// which the header differential proves, and each file of copiedContents' other kinds whole, cgo's sources among them.
-// So an added, removed or edited file rejudges its directory, and an edit past a Go file's header does not.
-func directoryDigest(directory string) (string, error) {
+// which the header differential proves, and each file of copiedContents' other kinds whole, cgo's sources among them,
+// each named by its place below root (copiedWhole). So an added, removed or edited file rejudges its directory, and an
+// edit past a Go file's header does not.
+func directoryDigest(root string, directory string) (string, error) {
 	entries, readError := os.ReadDir(directory)
 	if readError != nil {
 		return "", readError
@@ -48,7 +50,14 @@ func directoryDigest(directory string) (string, error) {
 		name := entry.Name()
 		writeParts(digest, []string{name, strconv.FormatUint(uint64(entry.Type()), 10)})
 		isGo := strings.HasSuffix(name, ".go")
-		if entry.IsDir() || !isGo && !copiedWhole(name) {
+		if entry.IsDir() {
+			continue
+		}
+		relative, relativeError := filepath.Rel(root, filepath.Join(directory, name))
+		if relativeError != nil {
+			return "", relativeError
+		}
+		if !isGo && !copiedWhole(filepath.ToSlash(relative)) {
 			continue
 		}
 		contents, fileError := os.ReadFile(filepath.Join(directory, name))
@@ -110,9 +119,17 @@ func keyedByDirectory(covered []verdict_store.Covered, directories map[string]st
 	return keyed
 }
 
-// copiedWhole reports whether a file named name is of copiedContents' kinds, a name it lists or an extension it lists.
-func copiedWhole(name string) bool {
+// copiedWhole reports whether the file at relative, its slash path below cohere's root, is of copiedContents' kinds: a
+// name it lists, anywhere or, led by a slash, at the root alone, or an extension it lists.
+func copiedWhole(relative string) bool {
+	name := path.Base(relative)
 	for _, kind := range copiedContents {
+		if anchored, isAnchored := strings.CutPrefix(kind, "/"); isAnchored {
+			if relative == anchored {
+				return true
+			}
+			continue
+		}
 		if name == kind || strings.HasPrefix(kind, ".") && strings.HasSuffix(name, kind) {
 			return true
 		}

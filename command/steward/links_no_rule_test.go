@@ -1,0 +1,48 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/repository"
+)
+
+// stewardUnlinked are the packages steward's build must not link: package rule, the helper every TypeScript rule
+// shares, and the rules and the registry built on it. Linking any of them makes a change to a rule a change to
+// steward's binary, and with it to steward's test binary, so every shard of steward's tests reruns for a change that
+// touches nothing steward does (#409q5yq). steward reads the settings file through settings_file, which reaches none.
+var stewardUnlinked = []string{
+	"github.com/system-inc/cohere/internal/typescript_language/rule",
+	"github.com/system-inc/cohere/internal/typescript_language/rules",
+	"github.com/system-inc/cohere/internal/typescript_language/registry",
+}
+
+func TestStewardsBuildLinksNoRulePackage(test *testing.T) {
+	test.Parallel()
+	root, rootError := repository.Root()
+	if rootError != nil {
+		test.Fatal(rootError)
+	}
+	// go list reads what the build reads in its own process, which Go's test cache never sees; build_inputs records
+	// it, so an import added to steward's build reruns this test.
+	listed := build_inputs.Listing(test, root, []string{"ImportPath"}, copyPathsBuilt)
+	// The control: the listing holds the package steward reads its settings through, so an empty or truncated listing
+	// fails here rather than passing with nothing compared.
+	readsSettings := false
+	for _, each := range listed {
+		if each.ImportPath == "github.com/system-inc/cohere/internal/settings/settings_file" {
+			readsSettings = true
+		}
+		for _, unlinked := range stewardUnlinked {
+			if each.ImportPath == unlinked || strings.HasPrefix(each.ImportPath, unlinked+"/") {
+				test.Errorf("steward's build links %s, so a change to a TypeScript rule reruns every shard of "+
+					"steward's tests: reach what steward needs through a package that imports no rule", each.ImportPath)
+			}
+		}
+	}
+	if !readsSettings {
+		test.Fatalf("steward's build, as listed, holds no settings_file among its %d packages, so this test "+
+			"compared nothing it knows", len(listed))
+	}
+}

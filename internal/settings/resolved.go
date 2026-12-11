@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"sync"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Status is why a rule did or did not run on a file.
@@ -91,9 +93,9 @@ type resolutionMemo struct {
 // ignoreTypes whether the entry at that index keeps the type check, and overrides holds each override's Files
 // by the same indices as Overrides.
 type configurationGlobs struct {
-	ignore      []glob
+	ignore      []settings_file.Glob
 	ignoreTypes []bool
-	overrides   [][]glob
+	overrides   [][]settings_file.Glob
 }
 
 // Enabled reports whether a rule runs on this file.

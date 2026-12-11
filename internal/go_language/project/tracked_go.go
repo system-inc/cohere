@@ -9,7 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/go_directories"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // TrackedGoFile is the census's second witness (#td4wp62): the first Go file, by module and then by path, that the
@@ -29,7 +29,7 @@ import (
 // sees, so it is left out too.
 //
 // An error is a module whose index cannot be read, one in no repository among them: then there is no second witness.
-func TrackedGoFile(workspace Workspace, ignores settings.IgnoreScope) (string, error) {
+func TrackedGoFile(workspace Workspace, ignores settings_file.IgnoreScope) (string, error) {
 	// Each repository's tracked paths, by its root, read once however many modules it holds.
 	trackedByRepository := map[string][]string{}
 	for _, module := range workspace.Modules {

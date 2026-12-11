@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // swiftUnavailableError is the refusal of a platform cohere-swift does not ship for: why, and the root whose Swift
@@ -39,7 +39,7 @@ func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation
 		gap.CountError = sentence.FromError(ignoreEntriesError)
 		return resolveError
 	}
-	census, discoverProjectsError := discoverProjects(location.Root, settings.IgnorePatternsFrom(ignoreEntries))
+	census, discoverProjectsError := discoverProjects(location.Root, settings_file.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
 		gap.CountError = sentence.FromError(discoverProjectsError)
 		return resolveError
@@ -47,7 +47,7 @@ func noteSwiftUnavailable(invocation *cohereInvocation, location projectLocation
 	gap.Files = census.swiftFileTotal()
 	underTestdata, countUnderTestdataError := countSwiftUnderTestdata(
 		location.Root,
-		settings.IgnorePatternsFrom(ignoreEntries),
+		settings_file.IgnorePatternsFrom(ignoreEntries),
 	)
 	if countUnderTestdataError != nil {
 		gap.CountError = sentence.FromError(countUnderTestdataError)

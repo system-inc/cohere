@@ -8,7 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/format/format_files"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Every ignore says what it kept out of the run (#cxeq6jw). Discovery reads the root's ignorePatterns whole and
@@ -50,7 +50,7 @@ type ignoreAccount struct {
 // ignoreAccountsOf pairs each entry with what discovery counted for it, matched holding one count per entry in
 // the entries' order, the order discovery was handed their globs in. root is the directory the globs are
 // relative to.
-func ignoreAccountsOf(entries []settings.IgnoreEntry, matched []int, root string) []ignoreAccount {
+func ignoreAccountsOf(entries []settings_file.IgnoreEntry, matched []int, root string) []ignoreAccount {
 	accounts := make([]ignoreAccount, 0, len(entries))
 	for index, entry := range entries {
 		account := ignoreAccount{
@@ -61,7 +61,7 @@ func ignoreAccountsOf(entries []settings.IgnoreEntry, matched []int, root string
 			File:      entry.File,
 			shownFile: entry.File,
 		}
-		if !settings.IsSet(entry.File) {
+		if !settings_file.IsSet(entry.File) {
 			if relative, relativePathError := filepath.Rel(root, entry.File); relativePathError == nil {
 				account.shownFile = relative
 			}
@@ -83,18 +83,18 @@ func ignoreAccountsOf(entries []settings.IgnoreEntry, matched []int, root string
 // name the walk's listings held.
 var defaultIgnores = []struct {
 	directory string
-	kind      settings.IgnoreKind
+	kind      settings_file.IgnoreKind
 	reason    string
 }{
 	{
 		format_files.FixturesLayer,
-		settings.IgnoreKindInput,
+		settings_file.IgnoreKindInput,
 		"Go's test fixtures, read by their tests byte for byte: cohere-go and the format walk never enter " +
 			"a testdata directory, and a file a tsconfig includes there is still type-checked, linted and formatted.",
 	},
 	{
 		format_files.VendoredLayer,
-		settings.IgnoreKindThirdParty,
+		settings_file.IgnoreKindThirdParty,
 		"Somebody else's code, vendored whole: the format walk and cohere-swift never enter a Vendor " +
 			"directory, and a file a tsconfig includes there is still type-checked and linted.",
 	},

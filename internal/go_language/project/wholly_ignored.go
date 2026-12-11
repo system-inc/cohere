@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // WhollyIgnored reports whether the ignorePatterns governing the Go root at directory leave out every Go file go sees
@@ -42,9 +42,9 @@ func WhollyIgnored(directory string) (bool, int, error) {
 
 // reachesInto reports whether any of scope's entries could match a path at or below directory: its pattern begins
 // with a wildcard, or its literal prefix, read from the settings file's directory, is directory, above it or below it.
-func reachesInto(scope settings.IgnoreScope, directory string) bool {
+func reachesInto(scope settings_file.IgnoreScope, directory string) bool {
 	for _, entry := range scope.Entries {
-		prefix := settings.LiteralPrefix(entry.Pattern)
+		prefix := settings_file.LiteralPrefix(entry.Pattern)
 		if prefix == "" {
 			return true
 		}

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // A Go project record's files the settings file's ignorePatterns left out are files the project declared not its
@@ -19,9 +19,9 @@ func TestAGoRunCountsTheFilesItsIgnorePatternsLeftOutByKind(test *testing.T) {
 	for index, line := range lines {
 		if strings.HasPrefix(line, `{"kind":"project"`) {
 			lines[index] = projectRecordAt(test, line, "/project", []excludedFile{
-				{file: "/project/vendored/a.go", reason: project.IgnoredReason(settings.IgnoreKindThirdParty)},
-				{file: "/project/vendored/b.go", reason: project.IgnoredReason(settings.IgnoreKindThirdParty)},
-				{file: "/project/models.go", reason: project.IgnoredReason(settings.IgnoreKindGenerated)},
+				{file: "/project/vendored/a.go", reason: project.IgnoredReason(settings_file.IgnoreKindThirdParty)},
+				{file: "/project/vendored/b.go", reason: project.IgnoredReason(settings_file.IgnoreKindThirdParty)},
+				{file: "/project/models.go", reason: project.IgnoredReason(settings_file.IgnoreKindGenerated)},
 				{file: "/project/old.go", reason: project.IgnoredReason("")},
 			})
 		}

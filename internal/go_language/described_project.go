@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // describedProject is what the run looks at, read once before the first record, since each part of it can
@@ -72,7 +72,7 @@ type describedProject struct {
 
 	// ignores are the settings file's ignore entries the census left files out by, which the index's witness asks too
 	// (nothingToList).
-	ignores settings.IgnoreScope
+	ignores settings_file.IgnoreScope
 
 	// inScope are the files that are ours, not excluded, and inside the paths, sorted; unreadable ones too.
 	inScope    []string

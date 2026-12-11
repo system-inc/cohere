@@ -2,7 +2,7 @@ package driver
 
 import (
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
 
@@ -16,7 +16,7 @@ const testSupportFilesNotJudgedSentence = "test-support files: not judged in a l
 // itself a library and turns the test material rule on, at top level or in an override, and empty for every other.
 // The rule's folder half runs in a library as anywhere, so only its file half is the gap.
 func testSupportFilesNotJudged(lintConfiguration *settings.Configuration) string {
-	if lintConfiguration == nil || lintConfiguration.ProjectKind != rule.ProjectKindLibrary {
+	if lintConfiguration == nil || lintConfiguration.ProjectKind != project_kind.Library {
 		return ""
 	}
 	ruleName := nexus.ConsistencyRequireTestMaterialInTestsFolder.Name

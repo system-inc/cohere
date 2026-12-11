@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Every set cohere carries loads against the real registry, and every rule key each one writes, at top level
@@ -25,7 +26,7 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 	if len(names) == 0 {
 		test.Fatal("the registry is empty, so this test proves nothing")
 	}
-	setNames := settings.SetNames()
+	setNames := settings_file.SetNames()
 	if len(setNames) < 3 {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(setNames), setNames)
 	}
@@ -39,7 +40,7 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 			test.Errorf("%s does not load against the registry: %v", setName, loadForError)
 		}
 
-		contents, sourceContentsError := settings.SourceContents(setName)
+		contents, sourceContentsError := settings_file.SourceContents(setName)
 		if sourceContentsError != nil {
 			test.Fatal(sourceContentsError)
 		}

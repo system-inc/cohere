@@ -3,7 +3,7 @@ package driver
 import (
 	"fmt"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // checkEmptyProject refuses an empty project, a config the compiler says matched no input (TS18003), when the
@@ -19,7 +19,7 @@ func checkEmptyProject(invocation *cohereInvocation, location projectLocation) e
 	}
 	census, discoverProjectsError := walkProjects(
 		location.Root,
-		settings.IgnorePatternsFrom(ignoreEntries),
+		settings_file.IgnorePatternsFrom(ignoreEntries),
 		keptForTypes(ignoreEntries),
 	)
 	if discoverProjectsError != nil {
@@ -52,17 +52,17 @@ func checkEmptyProject(invocation *cohereInvocation, location projectLocation) e
 // keptForTypes answers whether a path some ignore entry matches is still type-checked: a `"check": "Types"` entry
 // matches it and no entry that leaves it wholly unchecked does. Such a file is no less a TypeScript file left out by
 // an empty project's config.
-func keptForTypes(entries []settings.IgnoreEntry) func(string) bool {
+func keptForTypes(entries []settings_file.IgnoreEntry) func(string) bool {
 	var typesPatterns []string
 	var wholePatterns []string
 	for _, entry := range entries {
-		if entry.Check == settings.IgnoreCheckTypes {
+		if entry.Check == settings_file.IgnoreCheckTypes {
 			typesPatterns = append(typesPatterns, entry.Pattern)
 		} else {
 			wholePatterns = append(wholePatterns, entry.Pattern)
 		}
 	}
 	return func(filePath string) bool {
-		return settings.MatchAny(typesPatterns, filePath) && !settings.MatchAny(wholePatterns, filePath)
+		return settings_file.MatchAny(typesPatterns, filePath) && !settings_file.MatchAny(wholePatterns, filePath)
 	}
 }

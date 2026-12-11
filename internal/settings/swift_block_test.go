@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The `swift` block is cohere-swift's (RuleConfiguration.swift): one settings file configures every
@@ -19,7 +21,7 @@ func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) 
 	test.Parallel()
 	alone := writeConfigs(test, map[string]string{"Cohere.jsonc": `{` + swiftBlock + `}`})
 	loadOrFail(test, filepath.Join(alone, "Cohere.jsonc"))
-	if _, ignorePatternsOfError := IgnorePatternsOf(
+	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
 		filepath.Join(alone, "Cohere.jsonc"),
 	); ignorePatternsOfError != nil {
 		test.Errorf("discovery's read refused a swift block: %v", ignorePatternsOfError)
@@ -51,7 +53,7 @@ func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 	own := filepath.Join(directory, "Cohere.jsonc")
 	want := `lint config ` + base + ` declares "swift", and it is extended by ` + own
 	refusedWith(test, own, want)
-	if _, ignorePatternsOfError := IgnorePatternsOf(
+	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
 		own,
 	); ignorePatternsOfError == nil || !strings.Contains(ignorePatternsOfError.Error(), want) {
 		test.Errorf("discovery's read did not refuse a swift block in a base, naming it: %v", ignorePatternsOfError)
@@ -62,11 +64,11 @@ func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 
 // A set is never the file beside a Swift project, so a swift block in one is refused, whether the set is
 // extended or read directly.
-// Not parallel: it swaps the package's setFiles through withSetFiles, which every test reading a set sees.
+// Not parallel: it swaps settings_file's set files through withSetFiles, which every test reading a set sees.
 func TestASwiftBlockInASetIsRefused(test *testing.T) {
 	withSetFiles(test, map[string]string{"swifty": `{"rules": {}, ` + swiftBlock + `}`})
 	if _, loadError := Load(
-		SetPrefix + "swifty",
+		settings_file.SetPrefix + "swifty",
 	); loadError == nil || !strings.Contains(loadError.Error(), `rule set cohere:swifty declares "swift"`) {
 		test.Errorf("a set holding a swift block, read directly, was not refused naming it: %v", loadError)
 	}
@@ -117,7 +119,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 				}
 			}
 			path := filepath.Join(directory, "Cohere.jsonc")
-			checkSwiftBlockHasAReaderError := CheckSwiftBlockHasAReader(path)
+			checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(path)
 			if testCase.read {
 				if checkSwiftBlockHasAReaderError != nil {
 					test.Fatalf("a swift block a Swift run reads was refused: %v", checkSwiftBlockHasAReaderError)
@@ -143,7 +145,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 			"Broken.json":  `{"swift": `,
 		})
 		for _, name := range []string{"Cohere.jsonc", "Broken.json"} {
-			if checkSwiftBlockHasAReaderError := CheckSwiftBlockHasAReader(
+			if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 				filepath.Join(directory, name),
 			); checkSwiftBlockHasAReaderError != nil {
 				test.Errorf(
@@ -164,7 +166,7 @@ func TestACommentedSwiftBlockWithNoReaderIsRefused(test *testing.T) {
 		"Cohere.jsonc": "{\n\t// a swift block beside no Swift project\n\t\"swift\": {\"rules\": {},},\n}\n",
 	})
 	path := filepath.Join(directory, "Cohere.jsonc")
-	refusal := CheckSwiftBlockHasAReader(path)
+	refusal := settings_file.CheckSwiftBlockHasAReader(path)
 	if refusal == nil || !strings.Contains(refusal.Error(), `declares "swift"`) {
 		test.Errorf("a commented swift block nothing reads was passed: %v", refusal)
 	}

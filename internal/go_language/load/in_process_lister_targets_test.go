@@ -10,7 +10,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/tree_gate"
 )
@@ -145,7 +144,7 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}

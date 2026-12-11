@@ -10,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	// Aliased: the Cohere.jsonc loader is package settings too, and this one reads only its go block.
 	go_settings "github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/schema/schema_files"
 	"github.com/system-inc/cohere/internal/typescript_language/option_schema"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
@@ -107,11 +109,11 @@ var keyFixtures = map[string]map[string]string{
 func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 	test.Parallel()
 	files := built(test)
-	nexusKeys, schemaKeysError := SchemaKeys(files[NexusSchemaPath])
+	nexusKeys, schemaKeysError := SchemaKeys(files[schema_files.Nexus])
 	if schemaKeysError != nil {
 		test.Fatal(schemaKeysError)
 	}
-	projectKeys, schemaKeysError := SchemaKeys(files[ProjectSchemaPath])
+	projectKeys, schemaKeysError := SchemaKeys(files[schema_files.Project])
 	if schemaKeysError != nil {
 		test.Fatal(schemaKeysError)
 	}
@@ -137,7 +139,7 @@ func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 		}
 	}
 	var loaderKeys []string
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		loaderKeys = append(loaderKeys, key.Name)
 	}
 	if strings.Join(loaderKeys, ",") != strings.Join(nexusKeys, ",") {
@@ -268,7 +270,7 @@ func compiledGoSchema(test *testing.T) *option_schema.Schema {
 	var published struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
-	if decodeError := json.Unmarshal(built(test)[ProjectSchemaPath], &published); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &published); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	goBlock, present := published.Properties["go"]
@@ -341,31 +343,31 @@ func draftFourTuples(test *testing.T, value json.RawMessage) json.RawMessage {
 }
 
 // TestTheLoaderTablesAgreeWithItsTypes: parsedTopLevelKeys and overrideKeys are the loader's refusal
-// lists, and rawConfiguration and rawOverride are what it decodes; the schema reads the types, so the lists must
+// lists, and RawConfiguration and RawOverride are what it decodes; the schema reads the types, so the lists must
 // name the same keys.
 func TestTheLoaderTablesAgreeWithItsTypes(test *testing.T) {
 	test.Parallel()
 	var decoded []string
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		if key.Field != nil {
 			decoded = append(decoded, key.Name)
 		}
 	}
 	sort.Strings(decoded)
-	if strings.Join(decoded, ",") != strings.Join(settings.ParsedTopLevelKeyNames(), ",") {
+	if strings.Join(decoded, ",") != strings.Join(settings_file.ParsedTopLevelKeyNames(), ",") {
 		test.Errorf(
-			"rawConfiguration decodes %v, parsedTopLevelKeys names %v",
+			"RawConfiguration decodes %v, parsedTopLevelKeys names %v",
 			decoded,
-			settings.ParsedTopLevelKeyNames(),
+			settings_file.ParsedTopLevelKeyNames(),
 		)
 	}
 	var overrideFields []string
-	for _, field := range settings.OverrideFields() {
+	for _, field := range settings_file.OverrideFields() {
 		overrideFields = append(overrideFields, field.Name)
 	}
 	sort.Strings(overrideFields)
-	if strings.Join(overrideFields, ",") != strings.Join(settings.OverrideKeyNames(), ",") {
-		test.Errorf("rawOverride decodes %v, overrideKeys names %v", overrideFields, settings.OverrideKeyNames())
+	if strings.Join(overrideFields, ",") != strings.Join(settings_file.OverrideKeyNames(), ",") {
+		test.Errorf("rawOverride decodes %v, overrideKeys names %v", overrideFields, settings_file.OverrideKeyNames())
 	}
 }
 
@@ -380,7 +382,7 @@ func TestTheOverrideSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 			} `json:"override"`
 		} `json:"$defs"`
 	}
-	if decodeError := json.Unmarshal(built(test)[ProjectSchemaPath], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	fixtures := map[string]string{
@@ -432,7 +434,7 @@ func TestTheFormatSchemaHasExactlyTheKeysTheFormatterAccepts(test *testing.T) {
 			} `json:"properties"`
 		} `json:"properties"`
 	}
-	if decodeError := json.Unmarshal(built(test)[NexusSchemaPath], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test)[schema_files.Nexus], &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	options := schema.Properties[FormatKey].Properties
@@ -479,7 +481,7 @@ func TestTheRulesAreTheRegistrys(test *testing.T) {
 			} `json:"rules"`
 		} `json:"$defs"`
 	}
-	if decodeError := json.Unmarshal(built(test)[ProjectSchemaPath], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	var offered []string
@@ -519,7 +521,7 @@ func TestTheSeveritiesAreTheLoaders(test *testing.T) {
 // TestEveryExampleIsJson: the reference's examples are copied into real files, so each must parse.
 func TestEveryExampleIsJson(test *testing.T) {
 	test.Parallel()
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		example, present := examples[key.Name]
 		if !present {
 			test.Errorf("the reference has no example for %q", key.Name)
@@ -529,8 +531,8 @@ func TestEveryExampleIsJson(test *testing.T) {
 			test.Errorf("the example for %q is not JSON: %s", key.Name, example)
 		}
 	}
-	if len(examples) != len(settings.TopLevelKeys()) {
-		test.Errorf("%d examples for %d keys", len(examples), len(settings.TopLevelKeys()))
+	if len(examples) != len(settings_file.TopLevelKeys()) {
+		test.Errorf("%d examples for %d keys", len(examples), len(settings_file.TopLevelKeys()))
 	}
 }
 
@@ -538,7 +540,7 @@ func TestEveryExampleIsJson(test *testing.T) {
 func TestEveryDescriptionNamesAKeyThatExists(test *testing.T) {
 	test.Parallel()
 	accepted := map[string]bool{}
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		accepted[key.Name] = true
 	}
 	for key := range topLevelDescriptions {
@@ -547,7 +549,7 @@ func TestEveryDescriptionNamesAKeyThatExists(test *testing.T) {
 		}
 	}
 	fields := map[string]bool{}
-	for _, field := range settings.OverrideFields() {
+	for _, field := range settings_file.OverrideFields() {
 		fields[field.Name] = true
 	}
 	for key := range overrideDescriptions {
@@ -575,11 +577,11 @@ func TestEveryDescriptionNamesAKeyThatExists(test *testing.T) {
 func TestEveryCarriedSetFitsTheSchema(test *testing.T) {
 	test.Parallel()
 	files := built(test)
-	nexusKeys, nexusKeysError := SchemaKeys(files[NexusSchemaPath])
+	nexusKeys, nexusKeysError := SchemaKeys(files[schema_files.Nexus])
 	if nexusKeysError != nil {
 		test.Fatal(nexusKeysError)
 	}
-	projectKeys, projectKeysError := SchemaKeys(files[ProjectSchemaPath])
+	projectKeys, projectKeysError := SchemaKeys(files[schema_files.Project])
 	if projectKeysError != nil {
 		test.Fatal(projectKeysError)
 	}
@@ -590,8 +592,8 @@ func TestEveryCarriedSetFitsTheSchema(test *testing.T) {
 		}
 		return set
 	}
-	for _, name := range settings.SetNames() {
-		contents, sourceContentsError := settings.SourceContents(name)
+	for _, name := range settings_file.SetNames() {
+		contents, sourceContentsError := settings_file.SourceContents(name)
 		if sourceContentsError != nil {
 			test.Fatal(sourceContentsError)
 		}

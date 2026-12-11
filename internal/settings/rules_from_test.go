@@ -79,7 +79,7 @@ func TestRulesFromNarrowsItsFilesToTheNamedSetsRules(test *testing.T) {
 // file outside the narrowing, as it would to a project extending the set. Two sets ruling one rule differently are
 // refused, since the order of the list would decide which applied.
 //
-// Not parallel: it swaps the package's setFiles for its own sets through withSetFiles, which every test that reads a
+// Not parallel: it swaps settings_file's set files for its own sets through withSetFiles, which every test that reads a
 // set would see.
 func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 	withSetFiles(test, map[string]string{

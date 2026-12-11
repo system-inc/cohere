@@ -12,7 +12,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 )
 
@@ -75,7 +75,7 @@ func TestTheBuildsReadFromTheDescriptionsReadsAreTheDisks(test *testing.T) {
 		if workspaceError != nil {
 			test.Fatal(workspaceError)
 		}
-		census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
+		census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
 		if censusError != nil {
 			test.Fatal(censusError)
 		}

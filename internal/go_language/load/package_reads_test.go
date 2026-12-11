@@ -79,7 +79,7 @@ func TestATakenReadIsGoBuildsOwn(test *testing.T) {
 		settings = append(settings, "target "+strings.Join(target, " "))
 	}
 	verdict_store.Judge(test, "load/taken-read", verdictContext(test, hostEnvironment, workspace, settings),
-		coveredDirectories(test, directories),
+		coveredDirectories(test, root, directories),
 		func(test *testing.T, fresh []verdict_store.Covered) verdict_store.Verdicts {
 			batch := make([]string, len(fresh))
 			for index, each := range fresh {

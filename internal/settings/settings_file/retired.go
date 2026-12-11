@@ -1,11 +1,14 @@
-// Package settings_file refuses a settings file cohere no longer reads. Its settings live in `Cohere.jsonc`, and the
-// Nexus tier's in `NexusCohere.jsonc` (Kirk's word, Nov 30). The names before them are never read, as their own or
-// as a fallback, so a directory still holding one and not its replacement would run on defaults and print green over
-// the settings it meant. Every reader that looks for a settings file in a directory asks Refuse first.
+// Package settings_file reads a settings file and the chain it extends: each file as JSON with comments (Read),
+// through the reader every .jsonc of ours shares; each layer's keys checked and decoded (ReadLayers); the sets cohere
+// carries (SourceContents); and the ignore entries the chain writes, with the globs they match by (IgnoreEntriesOf,
+// IgnoreScope, Match). One reader of the file for every reader of its settings: the lint configuration builds its
+// rules on the layers, and discovery, the format walk and the Go census read the ignores. It imports nothing of ours
+// but that shared reader, the sets and project_kind, so a change to a rule never reaches what reads the ignores.
 //
-// It also reads a settings file as JSON with comments (Read), through the reader every .jsonc of ours shares. A package
-// of its own, importing nothing of ours but that module, so the Go engine's settings and the driver, the lint
-// configuration and the format resolver all reach the one table and the one reader.
+// It also refuses a settings file cohere no longer reads. Its settings live in `Cohere.jsonc`, and the Nexus tier's
+// in `NexusCohere.jsonc` (Kirk's word, Nov 30). The names before them are never read, as their own or as a fallback,
+// so a directory still holding one and not its replacement would run on defaults and print green over the settings
+// it meant. Every reader that looks for a settings file in a directory asks Refuse first.
 package settings_file
 
 import (

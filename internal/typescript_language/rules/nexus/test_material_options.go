@@ -1,6 +1,9 @@
 package nexus
 
-import "github.com/system-inc/cohere/internal/typescript_language/rule"
+import (
+	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
 
 // TestMaterialOptions is never written in a config, as ProjectRootOptions is not: the rule takes no options and its
 // decoder refuses any. It carries what the run knows of the project, its root, so only the folders inside it are
@@ -8,9 +11,9 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 type TestMaterialOptions struct {
 	// ProjectRoot is the project's absolute root, spelled as tspath spells a file name.
 	ProjectRoot string `json:"-"`
-	// ProjectKind is what the project's own settings file declares, rule.ProjectKindApplication when it declares
+	// ProjectKind is what the project's own settings file declares, project_kind.Application when it declares
 	// nothing or the run does not say.
-	ProjectKind rule.ProjectKind `json:"-"`
+	ProjectKind project_kind.Kind `json:"-"`
 }
 
 // decodeTestMaterialOptions takes the project root and kind from the run, for a bare severity, and refuses any
@@ -22,7 +25,7 @@ func decodeTestMaterialOptions(raw []byte, base rule.OptionsBase) (TestMaterialO
 	}
 	options := TestMaterialOptions{ProjectRoot: rooted.ProjectRoot, ProjectKind: base.ProjectKind}
 	if options.ProjectKind == "" {
-		options.ProjectKind = rule.ProjectKindApplication
+		options.ProjectKind = project_kind.Application
 	}
 	return options, nil
 }

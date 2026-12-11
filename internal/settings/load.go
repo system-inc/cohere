@@ -9,10 +9,10 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 const (
@@ -255,7 +255,7 @@ func LoadFor(path string, registeredNames []string) (*Configuration, error) {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
 	}
 
-	layers, readConfigurationLayersError := readConfigLayers(path, nil)
+	layers, readConfigurationLayersError := settings_file.ReadLayers(path, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -267,19 +267,19 @@ func LoadFor(path string, registeredNames []string) (*Configuration, error) {
 // # Reasons are required inside our tiers, and of our own sets
 //
 // A chain that reaches a `cohere:system-inc/*` set is one of ours (InOurTiers), and every off, every
-// departure and every ignore in it says why, or the load is refused (ignoreEntriesOf holds the ignores).
-// Outside our tiers a project goes its own way (#bfxz13m): its own file may turn a rule off or change its
+// departure and every ignore in it says why, or the load is refused (settings_file.IgnoreEntriesOfLayers holds the
+// ignores). Outside our tiers a project goes its own way (#bfxz13m): its own file may turn a rule off or change its
 // options with no reason, and coverage counts each unreasoned off by rule so the choice stays visible. The
 // sets cohere carries are ours wherever they are read, so an off, a departure or an ignore written in one is
 // held to a reason in every chain.
-func loadLayers(layers []configurationLayer, root string, registeredNames []string) (*Configuration, error) {
+func loadLayers(layers []settings_file.Layer, root string, registeredNames []string) (*Configuration, error) {
 	layerPaths := make([]string, 0, len(layers))
 	for _, layer := range layers {
-		layerPaths = append(layerPaths, layer.path)
+		layerPaths = append(layerPaths, layer.Path)
 	}
-	inOurTiers := InOurTiers(layerPaths)
+	inOurTiers := settings_file.InOurTiers(layerPaths)
 
-	ignoreEntries, ignoreEntriesOfError := ignoreEntriesOf(layers)
+	ignoreEntries, ignoreEntriesOfError := settings_file.IgnoreEntriesOfLayers(layers)
 	if ignoreEntriesOfError != nil {
 		return nil, ignoreEntriesOfError
 	}
@@ -291,7 +291,7 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 		OffReasons: map[string]OffReason{},
 		// The base's first, as every layer's list concatenates.
 		IgnoreEntries:  ignoreEntries,
-		IgnorePatterns: IgnorePatternsFrom(ignoreEntries),
+		IgnorePatterns: settings_file.IgnorePatternsFrom(ignoreEntries),
 	}
 	declaredPlugins := map[string]bool{}
 	pluginDeclaredBy := map[string]string{}
@@ -302,21 +302,21 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 
 	for index, layer := range layers {
 		isBase := index < len(layers)-1
-		if isBase && layer.present["cohere"] {
+		if isBase && layer.Present["cohere"] {
 			return nil, fmt.Errorf("lint config %s pins \"cohere\", and it is extended by %s: only the project's "+
 				"own file may pin a release, since every project extending %s would inherit the pin. Move it "+
-				"to the project's own file", layer.path, layers[len(layers)-1].path, layer.path)
+				"to the project's own file", layer.Path, layers[len(layers)-1].Path, layer.Path)
 		}
-		if (isBase || IsSet(layer.path)) && layer.present["project"] {
+		if (isBase || settings_file.IsSet(layer.Path)) && layer.Present["project"] {
 			return nil, fmt.Errorf("lint config %s declares \"project\", and only a project's own file may say "+
 				"what the project is: a set is never a project, and every project extending %s would inherit "+
-				"the kind. Move it to the project's own file", layer.path, layer.path)
+				"the kind. Move it to the project's own file", layer.Path, layer.Path)
 		}
-		if isBase && layer.present["output"] {
+		if isBase && layer.Present["output"] {
 			return nil, fmt.Errorf("lint config %s declares \"output\", and it is extended by %s: "+
 				"the run reads \"output\" from the project's own file only, so the value would be ignored "+
 				"silently. Keep \"output\" in the project's own file",
-				layer.path, layers[len(layers)-1].path)
+				layer.Path, layers[len(layers)-1].Path)
 		}
 
 		// What the layers below wrote, frozen before this one writes anything. Comparing against the
@@ -324,17 +324,17 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 		// whichever order Go's map iteration happened to yield them.
 		fromBases := maps.Clone(loaded.Rules)
 		departed := map[string]bool{}
-		holdsToReasons := inOurTiers || IsSet(layer.path)
+		holdsToReasons := inOurTiers || settings_file.IsSet(layer.Path)
 		if checkReasonsError := checkReasons(layer); checkReasonsError != nil {
 			return nil, checkReasonsError
 		}
 		if refuseError := refuseKeysReachingNoRule(layer, reach); refuseError != nil {
 			return nil, refuseError
 		}
-		for name, value := range layer.raw.Rules {
+		for name, value := range layer.Raw.Rules {
 			setting, parseRuleSettingError := parseRuleSetting(value)
 			if parseRuleSettingError != nil {
-				return nil, fmt.Errorf("rule %q in %s: %w", name, layer.path, parseRuleSettingError)
+				return nil, fmt.Errorf("rule %q in %s: %w", name, layer.Path, parseRuleSettingError)
 			}
 
 			inheritedName, inherited, isInherited, replacesInherited := inheritedRuleSetting(fromBases, name, reach)
@@ -342,10 +342,10 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 			// Layers that do not extend one another are composed side by side, `cohere:react` beside
 			// `cohere:next`. Each rule belongs to one of them: if both wrote it, which one wins would be
 			// decided by the order of a list rather than by anyone's ruling, and neither file says so.
-			if isInherited && !ancestors[layer.path][writtenBy[inheritedName]] {
+			if isInherited && !ancestors[layer.Path][writtenBy[inheritedName]] {
 				return nil, fmt.Errorf("rule %q is configured by both %s and %s, and neither extends the other: "+
 					"a rule belongs to one set, so configure it in one of them or in a file that extends both",
-					name, writtenBy[inheritedName], layer.path)
+					name, writtenBy[inheritedName], layer.Path)
 			}
 			if isInherited {
 				if setting.Options == nil {
@@ -353,16 +353,16 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 				}
 				if !sameRuleSetting(setting, inherited) {
 					// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
-					reason := strings.TrimSpace(layer.raw.Departures[name])
+					reason := strings.TrimSpace(layer.Raw.Departures[name])
 					switch {
 					case reason != "":
 						departed[name] = true
-						loaded.Departures[name] = Departure{File: layer.path, Reason: reason}
+						loaded.Departures[name] = Departure{File: layer.Path, Reason: reason}
 					case holdsToReasons:
 						return nil, fmt.Errorf("lint config %s sets %q differently from the file it extends "+
 							"and gives no reason: name it under \"departures\" with why this project "+
 							"differs, or remove the line so the house ruling applies",
-							layer.path, name)
+							layer.Path, name)
 					}
 					// Outside our tiers a departure with no reason is the project's own choice. It is not
 					// recorded as one, since a departure prints with its reason, and an off among them still
@@ -377,20 +377,20 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 				}
 			}
 			loaded.Rules[name] = setting
-			writtenBy[name] = layer.path
+			writtenBy[name] = layer.Path
 
 			switch {
 			case setting.Severity != SeverityOff:
 				delete(loaded.OffReasons, name)
 			// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
-			case strings.TrimSpace(layer.raw.Reasons[name]) != "":
+			case strings.TrimSpace(layer.Raw.Reasons[name]) != "":
 				loaded.OffReasons[name] = OffReason{
-					File: layer.path,
+					File: layer.Path,
 					// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
-					Reason: strings.TrimSpace(layer.raw.Reasons[name]),
+					Reason: strings.TrimSpace(layer.Raw.Reasons[name]),
 				}
 			case departed[name]:
-				loaded.OffReasons[name] = OffReason{File: layer.path, Reason: loaded.Departures[name].Reason}
+				loaded.OffReasons[name] = OffReason{File: layer.Path, Reason: loaded.Departures[name].Reason}
 			case isInherited && inheritedIsReasoned:
 				// Restating an inherited off keeps the reason the file that ruled it gave.
 				loaded.OffReasons[name] = inheritedOffReason
@@ -399,21 +399,21 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 			}
 		}
 
-		for _, plugin := range layer.raw.Plugins {
+		for _, plugin := range layer.Raw.Plugins {
 			if !declaredPlugins[plugin] {
 				declaredPlugins[plugin] = true
-				pluginDeclaredBy[plugin] = layer.path
+				pluginDeclaredBy[plugin] = layer.Path
 				loaded.Plugins = append(loaded.Plugins, plugin)
 			}
 		}
 
-		for overrideIndex, rawOverride := range layer.raw.Overrides {
+		for overrideIndex, rawOverride := range layer.Raw.Overrides {
 			override := Override{
 				Files: rawOverride.Files,
 				Rules: map[string]RuleSetting{},
 				// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
 				Reason: strings.TrimSpace(rawOverride.Reason),
-				File:   layer.path,
+				File:   layer.Path,
 			}
 			coversEverything := coversEveryFileOfItsKind(rawOverride.Files)
 			for name, value := range rawOverride.Rules {
@@ -423,7 +423,7 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 						"override %d, rule %q in %s: %w",
 						overrideIndex,
 						name,
-						layer.path,
+						layer.Path,
 						parseRuleSettingError,
 					)
 				}
@@ -450,7 +450,7 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 					continue
 				}
 				// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
-				reason := strings.TrimSpace(layer.raw.Departures[name])
+				reason := strings.TrimSpace(layer.Raw.Departures[name])
 				if reason == "" && !holdsToReasons {
 					continue
 				}
@@ -459,16 +459,16 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 					return nil, fmt.Errorf("lint config %s overrides %q for every file (%s) differently from the "+
 						"file it extends and gives no reason: an override that matches every file is a "+
 						"top-level rule, so name it under \"departures\" with why this project differs",
-						layer.path, name, strings.Join(rawOverride.Files, ", "))
+						layer.Path, name, strings.Join(rawOverride.Files, ", "))
 				}
-				loaded.Departures[name] = Departure{File: layer.path, Reason: reason}
+				loaded.Departures[name] = Departure{File: layer.Path, Reason: reason}
 			}
 			if rawOverride.RulesFrom == nil {
 				loaded.Overrides = append(loaded.Overrides, override)
 				continue
 			}
 			narrowing, setOverrides, narrowingOfError := narrowingOf(
-				layer.path,
+				layer.Path,
 				overrideIndex,
 				rawOverride,
 				root,
@@ -487,10 +487,10 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 			}
 		}
 
-		for name := range layer.raw.Departures {
+		for name := range layer.Raw.Departures {
 			if !departed[name] {
 				return nil, fmt.Errorf("lint config %s names %q under \"departures\", but it sets that "+
-					"rule the same as the file it extends, or not at all: remove the entry", layer.path, name)
+					"rule the same as the file it extends, or not at all: remove the entry", layer.Path, name)
 			}
 		}
 	}
@@ -525,28 +525,28 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 	}
 	loaded.Settings = mergedSettings
 
-	loaded.ProjectKind = rule.ProjectKindApplication
-	if own := layers[len(layers)-1]; own.present["project"] {
-		if !slices.Contains(rule.ProjectKinds, own.raw.Project) {
+	loaded.ProjectKind = project_kind.Application
+	if own := layers[len(layers)-1]; own.Present["project"] {
+		if !slices.Contains(project_kind.Kinds, own.Raw.Project) {
 			return nil, fmt.Errorf("lint config %s declares \"project\" as %q, and a project is %q or %q",
-				own.path, own.raw.Project, rule.ProjectKindApplication, rule.ProjectKindLibrary)
+				own.Path, own.Raw.Project, project_kind.Application, project_kind.Library)
 		}
-		loaded.ProjectKind = own.raw.Project
+		loaded.ProjectKind = own.Raw.Project
 	}
 
-	if own := layers[len(layers)-1]; own.present["cohere"] {
-		versionRange, parseVersionRangeError := ParseVersionRange(own.raw.Cohere)
+	if own := layers[len(layers)-1]; own.Present["cohere"] {
+		versionRange, parseVersionRangeError := ParseVersionRange(own.Raw.Cohere)
 		if parseVersionRangeError != nil {
-			return nil, fmt.Errorf("lint config %s: %w", own.path, parseVersionRangeError)
+			return nil, fmt.Errorf("lint config %s: %w", own.Path, parseVersionRangeError)
 		}
-		if checkCoherePinError := checkCoherePin(own.path, versionRange); checkCoherePinError != nil {
+		if checkCoherePinError := checkCoherePin(own.Path, versionRange); checkCoherePinError != nil {
 			return nil, checkCoherePinError
 		}
 		loaded.CohereVersion = &versionRange
 	}
 
 	for index := len(layers) - 1; index >= 0; index-- {
-		loaded.Sources = append(loaded.Sources, layers[index].path)
+		loaded.Sources = append(loaded.Sources, layers[index].Path)
 	}
 	loaded.reach = reach
 	return loaded, nil
@@ -567,12 +567,12 @@ func loadLayers(layers []configurationLayer, root string, registeredNames []stri
 func narrowingOf(
 	path string,
 	overrideIndex int,
-	rawOverride rawOverride,
+	rawOverride settings_file.RawOverride,
 	root string,
 	registeredNames []string,
 ) (map[string]RuleSetting, []Override, error) {
 	where := fmt.Sprintf("lint config %s: override %d", path, overrideIndex)
-	if IsSet(path) {
+	if settings_file.IsSet(path) {
 		return nil, nil, fmt.Errorf("%s names \"rulesFrom\", and a rule set composes other sets through "+
 			"\"extends\": remove it", where)
 	}
@@ -581,9 +581,15 @@ func narrowingOf(
 			"files: name the house sets whose rules they keep, or remove the key", where)
 	}
 	for _, name := range rawOverride.RulesFrom {
-		if !IsSet(name) {
-			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\", which takes only the rule sets cohere "+
-				"carries, each named %s<name>: %s", where, name, SetPrefix, strings.Join(SetNames(), ", "))
+		if !settings_file.IsSet(name) {
+			return nil, nil, fmt.Errorf(
+				"%s names %q under \"rulesFrom\", which takes only the rule sets cohere "+
+					"carries, each named %s<name>: %s",
+				where,
+				name,
+				settings_file.SetPrefix,
+				strings.Join(settings_file.SetNames(), ", "),
+			)
 		}
 	}
 	// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
@@ -596,14 +602,14 @@ func narrowingOf(
 	writtenBy := map[string]string{}
 	var setOverrides []Override
 	for _, name := range rawOverride.RulesFrom {
-		setLayers, readConfigurationLayersError := readConfigLayers(name, nil)
+		setLayers, readConfigurationLayersError := settings_file.ReadLayers(name, nil)
 		if readConfigurationLayersError != nil {
 			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name,
 				readConfigurationLayersError)
 		}
 		setLayerPaths := map[string]bool{}
 		for _, setLayer := range setLayers {
-			setLayerPaths[setLayer.path] = true
+			setLayerPaths[setLayer.Path] = true
 		}
 		set, loadLayersError := loadLayers(setLayers, root, registeredNames)
 		if loadLayersError != nil {
@@ -644,220 +650,41 @@ func narrowingOf(
 // Every cache that keys on settings keys on the bytes of each source in the chain (SourceContents), and
 // an embedded set's bytes are among them, so a set's settings are in every key a project's are.
 func settingsOf(
-	layers []configurationLayer,
+	layers []settings_file.Layer,
 	ancestors map[string]map[string]bool,
 ) (map[string]json.RawMessage, error) {
 	var merged map[string]json.RawMessage
 	writtenBy := map[string]string{}
 	for _, layer := range layers {
-		if layer.raw.Settings == nil {
+		if layer.Raw.Settings == nil {
 			continue
 		}
 		if merged == nil {
 			merged = map[string]json.RawMessage{}
 		}
-		namespaces := make([]string, 0, len(layer.raw.Settings))
-		for namespace := range layer.raw.Settings {
+		namespaces := make([]string, 0, len(layer.Raw.Settings))
+		for namespace := range layer.Raw.Settings {
 			namespaces = append(namespaces, namespace)
 		}
 		sort.Strings(namespaces)
 		for _, namespace := range namespaces {
-			if writer, written := writtenBy[namespace]; written && !ancestors[layer.path][writer] {
+			if writer, written := writtenBy[namespace]; written && !ancestors[layer.Path][writer] {
 				return nil, fmt.Errorf("settings[%q] is written by both %s and %s, and neither extends the "+
 					"other: a namespace's settings belong to one file, so write them in one of them or in a "+
-					"file that extends both", namespace, writer, layer.path)
+					"file that extends both", namespace, writer, layer.Path)
 			}
-			merged[namespace] = layer.raw.Settings[namespace]
-			writtenBy[namespace] = layer.path
+			merged[namespace] = layer.Raw.Settings[namespace]
+			writtenBy[namespace] = layer.Path
 		}
 	}
 	return merged, nil
 }
 
-// SourcesOf returns every file the configuration at path reads, itself first and then each file it
-// extends, in order: what Config.Sources holds, for a caller that keys on the configuration's bytes
-// before or without building a Config.
-//
-// The run cache, the findings cache and the scoped-run widening guard each keyed on the project's
-// own file alone. With `extends`, an edit to a base changes what runs exactly as an edit to the
-// project's file does, and a key blind to the base replays the old verdict.
-func SourcesOf(path string) ([]string, error) {
-	layers, readConfigurationLayersError := readConfigLayers(path, nil)
-	if readConfigurationLayersError != nil {
-		return nil, readConfigurationLayersError
-	}
-	sources := make([]string, 0, len(layers))
-	for index := len(layers) - 1; index >= 0; index-- {
-		sources = append(sources, layers[index].path)
-	}
-	return sources, nil
-}
-
-// IgnorePatternsOf returns the ignorePatterns of the configuration at path, the base's first, exactly as
-// Load concatenates them, without decoding a single rule.
-//
-// The format walk shares this list with lint: a path the project excludes from checking is excluded
-// from formatting too, from one list. It reads the list here rather than through Load because the walk
-// has no opinion on rules, and a rule key Load would refuse must not stop the formatter from knowing
-// which files it may touch.
-func IgnorePatternsOf(path string) ([]string, error) {
-	entries, ignoreEntriesOfError := IgnoreEntriesOf(path)
-	if ignoreEntriesOfError != nil {
-		return nil, ignoreEntriesOfError
-	}
-	return IgnorePatternsFrom(entries), nil
-}
-
-// IgnoreEntriesOf is IgnorePatternsOf with each entry whole: its pattern, its reason, kind and check when it
-// gave them, and the file that wrote it. Discovery reads this, to say on every run which paths each entry kept
-// out of it and why.
-func IgnoreEntriesOf(path string) ([]IgnoreEntry, error) {
-	layers, readConfigurationLayersError := readConfigLayers(path, nil)
-	if readConfigurationLayersError != nil {
-		return nil, readConfigurationLayersError
-	}
-	return ignoreEntriesOf(layers)
-}
-
-// IgnorePatternsFrom is each entry's glob, in order: the list every reader that matches paths reads.
-func IgnorePatternsFrom(entries []IgnoreEntry) []string {
-	var patterns []string
-	for _, entry := range entries {
-		patterns = append(patterns, entry.Pattern)
-	}
-	return patterns
-}
-
-// ignoreEntriesOf is every layer's `ignorePatterns`, the base's first, each stamped with the file that wrote it.
-//
-// Inside our tiers, and in every set cohere carries, an entry says why, or the read is refused: the rule an off
-// and a departure are held to, applied by the same predicate (#cxeq6jw). Here rather than in Load alone, since
-// discovery and the format walk read the list through IgnorePatternsOf, and a run that loads no lint
-// configuration, a Go root's, would never meet the check otherwise.
-func ignoreEntriesOf(layers []configurationLayer) ([]IgnoreEntry, error) {
-	layerPaths := make([]string, 0, len(layers))
-	for _, layer := range layers {
-		layerPaths = append(layerPaths, layer.path)
-	}
-	inOurTiers := InOurTiers(layerPaths)
-	var entries []IgnoreEntry
-	for _, layer := range layers {
-		for _, entry := range layer.raw.IgnorePatterns {
-			if entry.Reason == "" && (inOurTiers || IsSet(layer.path)) {
-				return nil, fmt.Errorf("lint config %s ignores %q and gives no reason: an ignore that says nothing "+
-					"reads as an allowance, so write it as {\"pattern\": %q, \"reason\": \"...\"} with why these "+
-					"paths are never checked, or remove it so they are", layer.path, entry.Pattern, entry.Pattern)
-			}
-			entry.File = layer.path
-			entries = append(entries, entry)
-		}
-	}
-	return entries, nil
-}
-
-// configurationLayer is one file in an `extends` chain: what it says, which top-level keys it wrote, and the
-// layers it names in `extends`, by path.
-type configurationLayer struct {
-	path     string
-	raw      rawConfiguration
-	present  map[string]bool
-	extended []string
-}
-
-// readConfigLayers reads path and everything it extends, outermost base first.
-//
-// chain is the files already being read, so a file that extends itself, directly or through others,
-// is refused by naming the loop rather than overflowing the stack.
-//
-// path is a file or an embedded set (`cohere:typescript`). A set is its own name, never a path, and it
-// may extend only other sets: it has no directory for a relative path to resolve against.
-func readConfigLayers(path string, chain []string) ([]configurationLayer, error) {
-	absolute := path
-	if !IsSet(path) {
-		resolved, absolutePathError := filepath.Abs(path)
-		if absolutePathError != nil {
-			return nil, fmt.Errorf("resolving lint config %s: %w", path, absolutePathError)
-		}
-		absolute = resolved
-	}
-	for _, seen := range chain {
-		if seen == absolute {
-			return nil, fmt.Errorf("lint config %s extends itself: %s",
-				absolute, strings.Join(append(append([]string(nil), chain...), absolute), " -> "))
-		}
-	}
-
-	contents, sourceContentsError := SourceContents(absolute)
-	if sourceContentsError != nil {
-		return nil, fmt.Errorf("reading lint config %s: %w", absolute, sourceContentsError)
-	}
-	if checkTopLevelKeysError := checkTopLevelKeys(contents, absolute); checkTopLevelKeysError != nil {
-		return nil, checkTopLevelKeysError
-	}
-	if checkOverrideKeysError := checkOverrideKeys(contents, absolute); checkOverrideKeysError != nil {
-		return nil, checkOverrideKeysError
-	}
-
-	var raw rawConfiguration
-	if decodeError := json.Unmarshal(contents, &raw); decodeError != nil {
-		return nil, fmt.Errorf("parsing lint config %s: %w", absolute, decodeError)
-	}
-	var keyed map[string]json.RawMessage
-	if decodeError := json.Unmarshal(contents, &keyed); decodeError != nil {
-		return nil, fmt.Errorf("parsing lint config %s: %w", absolute, decodeError)
-	}
-	present := make(map[string]bool, len(keyed))
-	for key := range keyed {
-		present[key] = true
-	}
-	if checkSwiftBlockPlacementError := checkSwiftBlockPlacement(
-		absolute,
-		chain,
-		present,
-	); checkSwiftBlockPlacementError != nil {
-		return nil, checkSwiftBlockPlacementError
-	}
-
-	layer := configurationLayer{path: absolute, raw: raw, present: present}
-
-	// Each entry's chain in order, a layer already read keeping its first place: two sets that sit on
-	// one base share it, and it applies once, outermost.
-	var layers []configurationLayer
-	read := map[string]bool{}
-	for _, extended := range raw.Extends {
-		base := extended
-		if !IsSet(base) {
-			if IsSet(absolute) {
-				return nil, fmt.Errorf(
-					"rule set %s extends %s, which is a path: a set may extend only other sets",
-					absolute,
-					extended,
-				)
-			}
-			if !filepath.IsAbs(base) {
-				base = filepath.Join(filepath.Dir(absolute), base)
-			}
-		}
-		baseLayers, readConfigurationLayersError := readConfigLayers(base, append(chain, absolute))
-		if readConfigurationLayersError != nil {
-			return nil, fmt.Errorf("lint config %s extends %s: %w", absolute, extended, readConfigurationLayersError)
-		}
-		for _, baseLayer := range baseLayers {
-			if !read[baseLayer.path] {
-				read[baseLayer.path] = true
-				layers = append(layers, baseLayer)
-			}
-		}
-		layer.extended = append(layer.extended, baseLayers[len(baseLayers)-1].path)
-	}
-	return append(layers, layer), nil
-}
-
 // ancestorsByLayer is every layer each layer extends, directly or through others, keyed by path.
-func ancestorsByLayer(layers []configurationLayer) map[string]map[string]bool {
+func ancestorsByLayer(layers []settings_file.Layer) map[string]map[string]bool {
 	extendedByPath := make(map[string][]string, len(layers))
 	for _, layer := range layers {
-		extendedByPath[layer.path] = layer.extended
+		extendedByPath[layer.Path] = layer.Extended
 	}
 	ancestors := make(map[string]map[string]bool, len(layers))
 	var collect func(path string, into map[string]bool)
@@ -870,8 +697,8 @@ func ancestorsByLayer(layers []configurationLayer) map[string]map[string]bool {
 		}
 	}
 	for _, layer := range layers {
-		ancestors[layer.path] = map[string]bool{}
-		collect(layer.path, ancestors[layer.path])
+		ancestors[layer.Path] = map[string]bool{}
+		collect(layer.Path, ancestors[layer.Path])
 	}
 	return ancestors
 }
@@ -959,19 +786,19 @@ func compactJson(raw json.RawMessage) string {
 // The second is the guard that keeps the list from rotting. A reason left behind after its rule was
 // turned back on, or written for a rule another file turns off, reads as a decision while deciding
 // nothing, exactly as a departure that departs from nothing would.
-func checkReasons(layer configurationLayer) error {
-	names := make([]string, 0, len(layer.raw.Reasons))
-	for name := range layer.raw.Reasons {
+func checkReasons(layer settings_file.Layer) error {
+	names := make([]string, 0, len(layer.Raw.Reasons))
+	for name := range layer.Raw.Reasons {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
 		// Go whitespace: a reason in cohere's own lint config, which no JavaScript tool reads.
-		if strings.TrimSpace(layer.raw.Reasons[name]) == "" {
+		if strings.TrimSpace(layer.Raw.Reasons[name]) == "" {
 			return fmt.Errorf("lint config %s names %q under \"reasons\" and gives no reason: say why the "+
-				"rule is off, in a sentence", layer.path, name)
+				"rule is off, in a sentence", layer.Path, name)
 		}
-		value, written := layer.raw.Rules[name]
+		value, written := layer.Raw.Rules[name]
 		turnsOff := false
 		if written {
 			setting, parseRuleSettingError := parseRuleSetting(value)
@@ -980,12 +807,12 @@ func checkReasons(layer configurationLayer) error {
 		if !turnsOff {
 			return fmt.Errorf("lint config %s names %q under \"reasons\", but it does not turn that rule "+
 				"off in its own top-level rules: a reason belongs to the file whose off it explains, so "+
-				"remove the entry", layer.path, name)
+				"remove the entry", layer.Path, name)
 		}
-		if _, departs := layer.raw.Departures[name]; departs {
+		if _, departs := layer.Raw.Departures[name]; departs {
 			return fmt.Errorf("lint config %s names %q under both \"reasons\" and \"departures\": the "+
 				"departure's reason already says why this file turns it off, so remove the \"reasons\" entry",
-				layer.path, name)
+				layer.Path, name)
 		}
 	}
 	return nil
@@ -1007,16 +834,16 @@ func checkReasons(layer configurationLayer) error {
 // writes under "rules" (checkReasons, and the departures check in loadLayers), and that key is judged here.
 //
 // Load knows no registered names, so it judges nothing: every command load goes through LoadFor.
-func refuseKeysReachingNoRule(layer configurationLayer, reach *ruleReach) error {
+func refuseKeysReachingNoRule(layer settings_file.Layer, reach *ruleReach) error {
 	if reach.registeredNames == nil {
 		return nil
 	}
-	if unknown := keysReachingNoRule(layer.raw.Rules, reach); len(unknown) > 0 {
-		return unknownRuleKeysError("lint config "+layer.path, unknown)
+	if unknown := keysReachingNoRule(layer.Raw.Rules, reach); len(unknown) > 0 {
+		return unknownRuleKeysError("lint config "+layer.Path, unknown)
 	}
-	for overrideIndex, rawOverride := range layer.raw.Overrides {
+	for overrideIndex, rawOverride := range layer.Raw.Overrides {
 		if unknown := keysReachingNoRule(rawOverride.Rules, reach); len(unknown) > 0 {
-			return unknownRuleKeysError(fmt.Sprintf("lint config %s: override %d", layer.path, overrideIndex), unknown)
+			return unknownRuleKeysError(fmt.Sprintf("lint config %s: override %d", layer.Path, overrideIndex), unknown)
 		}
 	}
 	return nil
@@ -1031,7 +858,7 @@ func unknownRuleKeysError(where string, unknown []string) error {
 	}
 	return fmt.Errorf("%s names %s under \"rules\", and this cohere registers no rule by %s: the setting would "+
 		"load and apply to nothing, so the run would read as enforcing it. Correct the name (cohere --rules "+
-		"lists every rule), or remove the entry", where, strings.Join(quoteEach(unknown), ", "), names)
+		"lists every rule), or remove the entry", where, strings.Join(settings_file.QuoteEach(unknown), ", "), names)
 }
 
 // keysReachingNoRule is every key of rules that reaches no registered rule, sorted, so one refusal names
@@ -1067,7 +894,7 @@ func refuseUnreasonedOffs(loaded *Configuration, writtenBy map[string]string, in
 		if _, reasoned := loaded.OffReasons[name]; reasoned {
 			continue
 		}
-		if !inOurTiers && !IsSet(writtenBy[name]) {
+		if !inOurTiers && !settings_file.IsSet(writtenBy[name]) {
 			continue
 		}
 		unreasoned = append(unreasoned, fmt.Sprintf("%q in %s", name, writtenBy[name]))
@@ -1079,177 +906,6 @@ func refuseUnreasonedOffs(loaded *Configuration, writtenBy map[string]string, in
 	return fmt.Errorf("lint config turns off %s with no reason: an off that says nothing reads as an "+
 		"allowance, so name each under \"reasons\" in the file that turns it off, with why, in a sentence",
 		strings.Join(unreasoned, ", "))
-}
-
-type rawConfiguration struct {
-	Extends        extendsList                `json:"extends"`
-	Departures     map[string]string          `json:"departures"`
-	Reasons        map[string]string          `json:"reasons"`
-	Plugins        []string                   `json:"plugins"`
-	Rules          map[string]json.RawMessage `json:"rules"`
-	IgnorePatterns []IgnoreEntry              `json:"ignorePatterns"`
-	Overrides      []rawOverride              `json:"overrides"`
-	Cohere         string                     `json:"cohere"`
-	Project        rule.ProjectKind           `json:"project"`
-	Settings       map[string]json.RawMessage `json:"settings"`
-}
-
-// parsedTopLevelKeys are the keys `rawConfiguration` decodes and the loader acts on.
-var parsedTopLevelKeys = map[string]bool{
-	"extends":        true,
-	"departures":     true,
-	"reasons":        true,
-	"plugins":        true,
-	"rules":          true,
-	"ignorePatterns": true,
-	"overrides":      true,
-	"cohere":         true,
-	"project":        true,
-	"settings":       true,
-}
-
-// ignoredTopLevelKeys are the keys the loader deliberately does not act on, each with the reason.
-//
-// A reason is required, and the requirement is enforced below rather than left to convention. An
-// entry with no reason says only that somebody wanted the config to load, which is the move this
-// whole guard exists to stop -- the same defect one level down.
-var ignoredTopLevelKeys = map[string]string{
-	"$schema": "editor metadata; nothing in the linter reads it and nothing should, so it is " +
-		"ignored on purpose rather than by omission",
-
-	"jsPlugins": "paths to the JavaScript rule implementations the gate being replaced loads at " +
-		"runtime. This linter compiles its rules in, so there is nothing to load and nothing to " +
-		"honour. Ignored deliberately, and it stays in the config because oxlint still reads it " +
-		"while both tools run side by side.",
-
-	"format": "the formatter's options (printWidth, tabWidth and the rest), read by " +
-		"internal/format/format_options. They moved here from package.json's prettier block when cohere's " +
-		"native printers replaced Prettier, so the linter leaves them alone on purpose: they are the " +
-		"formatter's, not a rule's.",
-
-	"output": "how a run prints, read by the command (internal/driver/output_settings.go) from the file cohere " +
-		"reads first. It decides nothing a rule does, so the linter leaves it alone on purpose.",
-
-	"go": "cohere-go's rules, read by internal/go_language/settings. A repository that holds both a tsconfig and " +
-		"a go.mod keeps one Cohere.jsonc for both languages, so the TypeScript linter leaves the key alone on " +
-		"purpose: its rules are cohere-go's, not this linter's.",
-
-	swiftBlockKey: "cohere-swift's rules, read by cohere-swift itself " +
-		"(swift_language/Sources/CohereSwift/Command/RuleConfiguration.swift), which refuses what it does not read. " +
-		"One settings file configures every language, so this loader leaves the block's insides to that language, " +
-		"and refuses only a block no Swift run reads (swift_block.go).",
-}
-
-// checkTopLevelKeys refuses a config carrying a key the loader does not implement.
-//
-// # Why this refuses rather than warning
-//
-// `encoding/json` drops an unlisted key silently and returns no error, so a config could declare
-// something and have it do nothing with every check passing. Four keys were in exactly that state:
-// `plugins`, `jsPlugins` and `settings` were all being discarded, and `settings` named a Tailwind
-// entry point that a hardcoded candidate list happened to probe first.
-//
-// None of them was found by a mechanism. `plugins` surfaced while someone investigated why 40
-// rules ran on zero files; the other two surfaced only because that investigation prompted a read of
-// the whole file. Nothing would have surfaced the next one.
-//
-// That is the same defect as a rule offered no files, sitting in this tool's own driver: the
-// author believes something is configured, every check is green, and nothing runs. Refusing is the
-// shape the rest of the tool already takes -- `Load` errors rather than returning an empty config for
-// exactly this reason, and its comment says three configurations in the gate cohere replaces "ran
-// successfully having loaded zero plugins."
-//
-// Warning was the alternative and it was rejected on the tool's own thesis. A warning goes into an
-// output that already carries two hundred coverage notes, and a config author who edits one key does
-// not re-read that output. A warning nobody reads is the silence this is meant to break, with a
-// line of text in front of it. The kindness argument for warning is real, and the answer is that
-// the error names the key and the file, so the fix is one edit rather than an investigation.
-func checkTopLevelKeys(contents []byte, path string) error {
-	var keyed map[string]json.RawMessage
-	if decodeError := json.Unmarshal(contents, &keyed); decodeError != nil {
-		// Not this function's error to report. Returning nil hands the real parse failure to the
-		// caller's own Unmarshal, which produces the better message for a malformed file.
-		return nil
-	}
-
-	var unimplemented []string
-	for key := range keyed {
-		if parsedTopLevelKeys[key] {
-			continue
-		}
-		reason, ignored := ignoredTopLevelKeys[key]
-		if !ignored {
-			unimplemented = append(unimplemented, key)
-			continue
-		}
-		if reason == "" {
-			return fmt.Errorf(
-				"lint config %s declares %q, which is listed as deliberately ignored with no reason "+
-					"given: an entry with no reason says only that somebody wanted this to load",
-				path, key)
-		}
-	}
-	if len(unimplemented) == 0 {
-		return nil
-	}
-	sort.Strings(unimplemented)
-
-	return fmt.Errorf(
-		"lint config %s declares %s, which this loader does not implement: the key would be "+
-			"discarded silently and whatever it configures would never take effect. Either "+
-			"implement it in `rawConfiguration` and act on it, or add it to `ignoredTopLevelKeys` "+
-			"with a note saying why ignoring it is correct",
-		path, strings.Join(quoteEach(unimplemented), ", "))
-}
-
-// quoteEach quotes each name so a multi-key message reads unambiguously.
-func quoteEach(names []string) []string {
-	quoted := make([]string, 0, len(names))
-	for _, name := range names {
-		quoted = append(quoted, strconv.Quote(name))
-	}
-	return quoted
-}
-
-type rawOverride struct {
-	Files     []string                   `json:"files"`
-	Rules     map[string]json.RawMessage `json:"rules"`
-	Reason    string                     `json:"reason"`
-	RulesFrom []string                   `json:"rulesFrom"`
-}
-
-// overrideKeys are the keys an override block may carry. Anything else is refused for the reason
-// checkTopLevelKeys gives, one level down: `encoding/json` drops an unknown key without a word. The
-// likeliest one is ESLint's `excludedFiles`, and dropping it widens the block to files its author
-// meant to leave out.
-var overrideKeys = map[string]bool{"files": true, "rules": true, "reason": true, "rulesFrom": true}
-
-// checkOverrideKeys refuses an override block carrying a key the loader does not read.
-func checkOverrideKeys(contents []byte, path string) error {
-	var shaped struct {
-		Overrides []map[string]json.RawMessage `json:"overrides"`
-	}
-	if decodeError := json.Unmarshal(contents, &shaped); decodeError != nil {
-		// The caller's own Unmarshal reports a malformed file with the better message.
-		return nil
-	}
-	for index, override := range shaped.Overrides {
-		var unknown []string
-		for key := range override {
-			if !overrideKeys[key] {
-				unknown = append(unknown, key)
-			}
-		}
-		if len(unknown) == 0 {
-			continue
-		}
-		sort.Strings(unknown)
-		return fmt.Errorf(
-			"lint config %s: override %d declares %s, which this loader does not read: the key would be "+
-				"discarded silently. An override takes \"files\", \"rules\", \"reason\" and \"rulesFrom\"",
-			path, index, strings.Join(quoteEach(unknown), ", "))
-	}
-	return nil
 }
 
 // parseRuleSetting decodes the two shapes a rule value takes: a bare severity, or an array of the
@@ -1269,7 +925,7 @@ func parseRuleSetting(value json.RawMessage) (RuleSetting, error) {
 	if decodeError := json.Unmarshal(value, &tuple); decodeError != nil {
 		return RuleSetting{}, fmt.Errorf(
 			"expected a severity string or a [severity, ...options] array, got %s",
-			truncate(string(value)),
+			settings_file.Truncate(string(value)),
 		)
 	}
 	if len(tuple) == 0 {
@@ -1277,7 +933,10 @@ func parseRuleSetting(value json.RawMessage) (RuleSetting, error) {
 	}
 
 	if decodeError := json.Unmarshal(tuple[0], &severityName); decodeError != nil {
-		return RuleSetting{}, fmt.Errorf("first element is not a severity string: %s", truncate(string(tuple[0])))
+		return RuleSetting{}, fmt.Errorf(
+			"first element is not a severity string: %s",
+			settings_file.Truncate(string(tuple[0])),
+		)
 	}
 	severity, parseSeverityError := parseSeverity(severityName)
 	if parseSeverityError != nil {
@@ -1305,13 +964,6 @@ func parseSeverity(name string) (Severity, error) {
 		return SeverityError, nil
 	}
 	return SeverityOff, fmt.Errorf("unknown severity %q (expected off, warn, or error)", name)
-}
-
-func truncate(value string) string {
-	if len(value) <= 60 {
-		return value
-	}
-	return value[:60] + "..."
 }
 
 // pluginDefaultRules builds the table. See PluginDefaultRules for why it is a table.

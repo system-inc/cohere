@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // ValidateSelectors proves that every override selector reaches at least one file the linter can
@@ -29,8 +31,8 @@ func (configuration *Configuration) ValidateSelectors(fileNames []string) error 
 	globs := configuration.globs()
 	lintable := make([][]string, 0, len(fileNames))
 	for _, fileName := range fileNames {
-		segments := splitPath(configuration.relativePath(fileName))
-		if matchesAny(globs.ignore, segments) {
+		segments := settings_file.SplitPath(configuration.relativePath(fileName))
+		if settings_file.MatchesAnyGlob(globs.ignore, segments) {
 			continue
 		}
 		lintable = append(lintable, segments)
@@ -43,7 +45,7 @@ func (configuration *Configuration) ValidateSelectors(fileNames []string) error 
 	}
 	var misses []miss
 	for overrideIndex, override := range configuration.Overrides {
-		if IsSet(override.File) {
+		if settings_file.IsSet(override.File) {
 			continue
 		}
 		if len(override.Files) == 0 {
@@ -54,7 +56,7 @@ func (configuration *Configuration) ValidateSelectors(fileNames []string) error 
 			compiled := globs.overrides[overrideIndex][patternIndex]
 			matched := false
 			for _, segments := range lintable {
-				if compiled.matches(segments) {
+				if compiled.Matches(segments) {
 					matched = true
 					break
 				}

@@ -3,6 +3,8 @@ package settings
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // A scope answers whether its entries leave a path out, the question every walk that writes or reports a file asks:
@@ -11,11 +13,15 @@ import (
 func TestAnIgnoreScopeMatchesEachPathAsTheSettingsFileReadsIt(test *testing.T) {
 	test.Parallel()
 	from := filepath.Join(string(filepath.Separator), "project")
-	scope := IgnoreScope{File: filepath.Join(from, "Cohere.jsonc"), From: from, Entries: []IgnoreEntry{
-		{Pattern: "vendored/plain/**", Kind: IgnoreKindThirdParty},
-		{Pattern: "bench/{nbody,fasta}/**", Kind: IgnoreKindThirdParty},
-		{Pattern: "*.generated.go", Kind: IgnoreKindGenerated},
-	}}
+	scope := settings_file.IgnoreScope{
+		File: filepath.Join(from, "Cohere.jsonc"),
+		From: from,
+		Entries: []settings_file.IgnoreEntry{
+			{Pattern: "vendored/plain/**", Kind: settings_file.IgnoreKindThirdParty},
+			{Pattern: "bench/{nbody,fasta}/**", Kind: settings_file.IgnoreKindThirdParty},
+			{Pattern: "*.generated.go", Kind: settings_file.IgnoreKindGenerated},
+		},
+	}
 	for _, row := range []struct {
 		path      string
 		directory bool
@@ -37,7 +43,7 @@ func TestAnIgnoreScopeMatchesEachPathAsTheSettingsFileReadsIt(test *testing.T) {
 				entry.Pattern, row.want)
 		}
 	}
-	if _, matched := (IgnoreScope{}).Matching(filepath.Join(from, "kept.go"), false); matched {
+	if _, matched := (settings_file.IgnoreScope{}).Matching(filepath.Join(from, "kept.go"), false); matched {
 		test.Error("a scope with no entries matched a file")
 	}
 }

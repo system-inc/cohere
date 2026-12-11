@@ -19,7 +19,7 @@ func withHouseSetsForTest(test *testing.T) {
 	})
 }
 
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 	withHouseSetsForTest(test)
@@ -99,7 +99,7 @@ func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 
 // The control for the per-file evidence: with no file importing react, no file gets it, whatever else is
 // true of the project, and the first line says so.
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
 	withHouseSetsForTest(test)
@@ -121,7 +121,7 @@ func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
 }
 
 // Tailwind is project-wide: with the stylesheet found, every file gets it.
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *testing.T) {
 	withHouseSetsForTest(test)
@@ -147,7 +147,7 @@ func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *t
 
 // An outsider's own file goes on top of the detected sets: its off needs no reason, its options replace
 // the set's, and a rule it writes that a set also writes is its choice rather than a collision.
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 	withHouseSetsForTest(test)
@@ -180,7 +180,7 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 	}
 }
 
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
 	withHouseSetsForTest(test)
@@ -202,7 +202,7 @@ func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
 
 // A set's override is a shape, not a path in this project, so a project with no generated file is not a
 // broken config; the project's own override is still held to reaching a file.
-// Not parallel: it swaps the package's setFiles for stand-in sets through withHouseSetsForTest
+// Not parallel: it swaps settings_file's set files for stand-in sets through withHouseSetsForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestSelectorValidationSkipsTheSetsOwnOverrides(test *testing.T) {
 	withHouseSetsForTest(test)

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // A run that names paths gives each to the project that owns it, by the rule a run naming none uses (#sx0kc64). It
@@ -125,7 +125,7 @@ func checkNamedPathOwners(
 	if rootIgnoreEntriesError != nil {
 		return 0, false, rootIgnoreEntriesError
 	}
-	found, discoverProjectsError := discoverProjects(root, settings.IgnorePatternsFrom(ignoreEntries))
+	found, discoverProjectsError := discoverProjects(root, settings_file.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
 		return 0, false, discoverProjectsError
 	}

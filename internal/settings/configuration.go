@@ -1,3 +1,16 @@
+// Package settings decides which rules apply to which files, from Cohere.jsonc and its chain as settings_file reads
+// them.
+//
+// Without this, every rule is all-or-nothing across the whole tree, and the pressure that creates
+// runs exactly backwards: the only way to accommodate one directory is to disable a rule
+// everywhere, and a rule disabled everywhere is a judgment we have stopped enforcing. A narrow,
+// path-scoped escape hatch is what keeps a rule enabled in the other 3,400 files. That is the same
+// argument suppression comments make one line at a time, made one directory at a time.
+//
+// The live case is 336 findings: `consistency-require-type-suffix` firing across
+// `libraries/structure/source/api/graphql/generated/`, which the gate cohere replaces correctly
+// stays silent on. Generated GraphQL output is not ours to name, so a rule about how we name types
+// has nothing to say about it.
 package settings
 
 import (
@@ -10,7 +23,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Configuration is a resolved lint configuration: what runs everywhere, what never runs, and what changes
@@ -24,7 +38,7 @@ type Configuration struct {
 
 	// IgnoreEntries are the chain's `ignorePatterns` whole, the base's first: each glob with its reason, kind and
 	// check when its author gave them, and the file that wrote it. What reports an ignore reads these.
-	IgnoreEntries []IgnoreEntry
+	IgnoreEntries []settings_file.IgnoreEntry
 
 	// Overrides apply in order, later blocks winning over earlier ones, which is how both ESLint and
 	// oxlint resolve them. Order is preserved rather than sorted for exactly this reason.
@@ -59,10 +73,10 @@ type Configuration struct {
 	// and a range there would decide for all of them which release they run.
 	CohereVersion *VersionRange
 
-	// ProjectKind is what the project's own file declares under `project`, rule.ProjectKindApplication when it
+	// ProjectKind is what the project's own file declares under `project`, project_kind.Application when it
 	// declares nothing. Only the project's own file may declare it: a set or a file another extends is read by
 	// every project extending it, and a set is never a project.
-	ProjectKind rule.ProjectKind
+	ProjectKind project_kind.Kind
 
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. Only
 	// the project's own file may write it, for the reason only it may pin a release: a value in a set
@@ -156,20 +170,20 @@ func (configuration *Configuration) globs() *configurationGlobs {
 		return compiled
 	}
 	compiled := &configurationGlobs{
-		ignore:      make([]glob, len(configuration.IgnorePatterns)),
+		ignore:      make([]settings_file.Glob, len(configuration.IgnorePatterns)),
 		ignoreTypes: make([]bool, len(configuration.IgnorePatterns)),
-		overrides:   make([][]glob, len(configuration.Overrides)),
+		overrides:   make([][]settings_file.Glob, len(configuration.Overrides)),
 	}
 	for index, pattern := range configuration.IgnorePatterns {
-		compiled.ignore[index] = compileGlob(pattern)
+		compiled.ignore[index] = settings_file.CompileGlob(pattern)
 		// A configuration built with patterns alone, as a test's is, has no entries, and no entry keeps types.
 		compiled.ignoreTypes[index] = index < len(configuration.IgnoreEntries) &&
-			configuration.IgnoreEntries[index].Check == IgnoreCheckTypes
+			configuration.IgnoreEntries[index].Check == settings_file.IgnoreCheckTypes
 	}
 	for index, override := range configuration.Overrides {
-		compiled.overrides[index] = make([]glob, len(override.Files))
+		compiled.overrides[index] = make([]settings_file.Glob, len(override.Files))
 		for fileIndex, pattern := range override.Files {
-			compiled.overrides[index][fileIndex] = compileGlob(pattern)
+			compiled.overrides[index][fileIndex] = settings_file.CompileGlob(pattern)
 		}
 	}
 	configuration.compiledGlobs.CompareAndSwap(nil, compiled)
@@ -202,7 +216,7 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 		return configuration.house.variantFor(path).Resolve(path)
 	}
 	// Split once, and asked of every compiled pattern.
-	segments := splitPath(configuration.relativePath(path))
+	segments := settings_file.SplitPath(configuration.relativePath(path))
 	globs := configuration.globs()
 
 	// Every pattern is asked, not just the first that matches, because an entry naming the type check keeps it
@@ -210,7 +224,7 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 	// beside it, `legacy/**` against `legacy/models/**`, is no ruling that they lose it (#cxeq6jw).
 	ignored := Resolved{}
 	for index, pattern := range globs.ignore {
-		if !pattern.matches(segments) {
+		if !pattern.Matches(segments) {
 			continue
 		}
 		if !ignored.Ignored || (globs.ignoreTypes[index] && !ignored.TypesOnly) {
@@ -232,7 +246,7 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 	match := matchStorage[:0]
 	for index, files := range globs.overrides {
 		within := configuration.Overrides[index].within
-		if matchesAny(files, segments) && (within == 0 || matchHolds(match, within-1)) {
+		if settings_file.MatchesAnyGlob(files, segments) && (within == 0 || matchHolds(match, within-1)) {
 			match = binary.AppendUvarint(match, uint64(index))
 		}
 	}
@@ -356,7 +370,7 @@ func (configuration *Configuration) relativePath(path string) string {
 
 // InOurTiers reports whether this configuration's chain reaches one of our tier sets. See InOurTiers.
 func (configuration *Configuration) InOurTiers() bool {
-	return configuration != nil && InOurTiers(configuration.Sources)
+	return configuration != nil && settings_file.InOurTiers(configuration.Sources)
 }
 
 // Applied is the house sets a zero-config run applied, and the ones it looked for and did not, with

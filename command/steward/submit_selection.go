@@ -10,7 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/format/native"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -131,14 +131,14 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 }
 
 // submitIgnored reports whether a path, relative to root, is one the root's Cohere.jsonc ignorePatterns leave out, as
-// cohere's own walk asks it (settings.IgnoreScope). A configuration that can't be read leaves nothing out, so cohere
-// reads every file and says what's wrong with it.
+// cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out, so
+// cohere reads every file and says what's wrong with it.
 func submitIgnored(root string) func(changedPath string) bool {
-	entries, entriesError := settings.IgnoreEntriesOf(filepath.Join(root, "Cohere.jsonc"))
+	entries, entriesError := settings_file.IgnoreEntriesOf(filepath.Join(root, "Cohere.jsonc"))
 	if entriesError != nil {
 		return func(string) bool { return false }
 	}
-	scope := settings.IgnoreScope{From: root, Entries: entries}
+	scope := settings_file.IgnoreScope{From: root, Entries: entries}
 	return func(changedPath string) bool {
 		_, matched := scope.Matching(filepath.Join(root, filepath.FromSlash(changedPath)), false)
 		return matched
