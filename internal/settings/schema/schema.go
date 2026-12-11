@@ -79,7 +79,11 @@ func Build(ruleNames []string) (map[string][]byte, error) {
 		}
 		files[path] = encoded
 	}
-	files[schema_files.Reference] = []byte(reference(ruleNames))
+	referenceDocument, referenceError := reference(ruleNames)
+	if referenceError != nil {
+		return nil, referenceError
+	}
+	files[schema_files.Reference] = []byte(referenceDocument)
 	// In the house format, as the format check at cohere's root reads every file there (#4wjhppw).
 	for path, contents := range files {
 		formatted, formatHouseError := native.FormatHouse(path, contents)
