@@ -87,7 +87,9 @@ var (
 // augmentations are silent. So are the members of an External type, one whose name ends in
 // `ExternalType` or `ExternalInterface`, at any depth of its declared shape, along with a member another
 // type restates from one by extending or intersecting it: the type writes down a spelling someone outside
-// the house decides, while its own name is judged as any other (#84dm6sr). Ownership comes from the
+// the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
+// the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
+// it builds (#y6z69s2). Ownership comes from the
 // checker and from where a member is declared, never from a property-name list.
 //
 // No fix, and that is a deliberate departure from the TypeScript original, which renames the
@@ -472,16 +474,17 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 	if owner == nil {
 		return false
 	}
+	// A member of an External type is the outside contract's spelling, at any depth of its shape, and so
+	// is a key of an External schema's object literals.
+	if rule.IsDependencyDeclaration(member) || rule.IsExternalContractMember(member) {
+		return false
+	}
 	if owner.Kind == ast.KindObjectLiteralExpression {
 		if ruleContext.TypeChecker == nil {
 			return true
 		}
 		contextual := ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsIgnoreNodeInferences)
 		return !abbreviatedContextDeclaresProperty(ruleContext, contextual, name.Text(), owner)
-	}
-	// A member of an External type is the outside contract's spelling, at any depth of its shape.
-	if rule.IsDependencyDeclaration(member) || rule.IsExternalContractMember(member) {
-		return false
 	}
 	for current := member; current != nil; current = current.Parent {
 		if current.Kind == ast.KindModuleDeclaration &&
