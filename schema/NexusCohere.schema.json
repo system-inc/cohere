@@ -789,9 +789,6 @@
                 "nexus/correctness-no-write-only-collection": {
                     "$ref": "#/$defs/ruleSetting"
                 },
-                "nexus/correctness-require-blocking-standard-streams": {
-                    "$ref": "#/$defs/ruleSetting"
-                },
                 "nexus/correctness-require-child-process-error-listener": {
                     "$ref": "#/$defs/ruleSetting"
                 },
@@ -808,6 +805,9 @@
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-narrow-catch": {
+                    "$ref": "#/$defs/ruleSetting"
+                },
+                "nexus/correctness-require-process-end": {
                     "$ref": "#/$defs/ruleSetting"
                 },
                 "nexus/correctness-require-random": {

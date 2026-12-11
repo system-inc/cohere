@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 313,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -1056,10 +1056,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-blocking-standard-streams",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-require-child-process-error-listener",
                 "severity": "error"
             },
@@ -1774,7 +1770,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 378,
+        "rulesOn": 377,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2557,10 +2553,6 @@
             },
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
-                "severity": "error"
-            },
-            {
-                "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
             {
@@ -4416,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 313,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5479,10 +5471,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-blocking-standard-streams",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-require-child-process-error-listener",
                 "severity": "error"
             },
@@ -5505,6 +5493,10 @@
             {
                 "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-process-end",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-random",
@@ -7287,10 +7279,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-blocking-standard-streams",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-require-child-process-error-listener",
                 "severity": "error"
             },
@@ -7321,6 +7309,10 @@
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-process-end",
                 "severity": "error"
             },
             {
@@ -8276,7 +8268,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 302,
+        "rulesOn": 301,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9110,10 +9102,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/correctness-require-blocking-standard-streams",
-                "severity": "error"
-            },
-            {
                 "name": "nexus/correctness-require-child-process-error-listener",
                 "severity": "error"
             },
@@ -9816,7 +9804,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 290,
+        "rulesOn": 289,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10599,10 +10587,6 @@
             },
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
-                "severity": "error"
-            },
-            {
-                "name": "nexus/correctness-require-blocking-standard-streams",
                 "severity": "error"
             },
             {
