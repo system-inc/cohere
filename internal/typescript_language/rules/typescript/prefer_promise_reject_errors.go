@@ -139,7 +139,7 @@ func buildPreferPromiseRejectErrorsMessage() rule.Message {
 //   - It is not the rule's shape. Handed that file's own text through `rule_testing.RunTyped`, this
 //     rule finds all six, at exactly upstream's lines. Reduced versions of the nesting -- arrow
 //     executor and function executor, each wrapping a `socket.connect` callback around an async
-//     IIFE -- both report here.
+//     immediately invoked function expression (IIFE) -- both report here.
 //   - It is not the rule's reach into nested functions generally, since lines 591, 597 and 601 in
 //     the same file are found and sit inside the same kind of nesting.
 //   - It is not a suppression comment; the file has none.

@@ -256,8 +256,8 @@ func TestInputsOfAnUnchangedTreeAreTheSameEveryLoad(test *testing.T) {
 }
 
 // The toolchain named is the one that ran, from the root go env reported in the load's environment: with `GOTOOLCHAIN`
-// switching to one a go.mod asks for, that is a toolchain in the module cache, not PATH's go, so its go, `VERSION` and
-// go.env are named whatever PATH holds, and the build cache's files never are.
+// switching to one a go.mod asks for, that is a toolchain in the module cache, not `PATH`'s go, so its go, `VERSION`
+// and go.env are named whatever `PATH` holds, and the build cache's files never are.
 func TestInputsNameTheToolchainThatRan(test *testing.T) {
 	test.Parallel()
 

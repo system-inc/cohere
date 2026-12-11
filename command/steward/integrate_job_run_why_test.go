@@ -111,9 +111,9 @@ func TestAnIntegrateJobSaysAPathTheLastJobMovedAsTheCause(test *testing.T) {
 // A test package whose binary is the last job's, and whose own test log says it read a copied path whose object moved
 // since the last job, is said to have rerun on that path by name (system_cohere's ask on #d49qcjg): a file it opened
 // whose blob changed, named once though it opened it twice; its own directory, which it only stat'd, since it gained
-// an entry and so its size on APFS; and a directory new since, which it opened after a chdir. A file it only stat'd
-// that didn't change and a path outside the tree aren't named, and a log a killed job left in the work folder is
-// never read, since the job empties it before its tests.
+// an entry and so its size on Apple's file system; and a directory new since, which it opened after a chdir. A file
+// it only stat'd that didn't change and a path outside the tree aren't named, and a log a killed job left in the
+// work folder is never read, since the job empties it before its tests.
 func TestAnIntegrateJobNamesThePathARerunRead(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)

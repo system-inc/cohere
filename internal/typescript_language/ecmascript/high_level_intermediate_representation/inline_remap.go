@@ -93,9 +93,9 @@ func CopyNestedBodyInto(parent *Function, nested *Function, captures []Place) (*
 	}
 
 	// Seed: a captured value keeps the parent's identifier. Seed the declaration map at the same
-	// time. Construction has already put the nested body in SSA form, so other nested identifiers
-	// may be distinct values of this same source binding; those need fresh parent identifiers but
-	// must remain in the capture's declaration equivalence class.
+	// time. Construction has already put the nested body in static single assignment (SSA) form,
+	// so other nested identifiers may be distinct values of this same source binding; those need
+	// fresh parent identifiers but must remain in the capture's declaration equivalence class.
 	declarations := map[static_single_assignment.DeclarationId]static_single_assignment.DeclarationId{}
 	for index, contextValue := range nested.Context {
 		capture := captures[index]
@@ -113,9 +113,10 @@ func CopyNestedBodyInto(parent *Function, nested *Function, captures []Place) (*
 	}
 
 	// Identifiers. Nested declaration ids cannot be copied verbatim because the two functions mint
-	// them independently, but their equivalence classes are semantic: every SSA version of one
-	// source binding must still share one DeclarationId after the copy. Remap each class to one fresh
-	// parent declaration (or to the seeded capture declaration) while keeping IdentifierIds distinct.
+	// them independently, but their equivalence classes are semantic: every static single assignment
+	// (SSA) version of one source binding must still share one DeclarationId after the copy. Remap
+	// each class to one fresh parent declaration (or to the seeded capture declaration) while keeping
+	// IdentifierIds distinct.
 	for id, identifier := range nested.Identifiers {
 		if identifier == nil {
 			continue

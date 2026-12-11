@@ -1,0 +1,16 @@
+{
+    "why": "sh35: the look-alike of sh32: an aside that wraps to the next line has no partner on either line, so its capitals are read",
+    "expect": [
+        {
+            "covers": "NEVER",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

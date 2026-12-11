@@ -174,7 +174,7 @@ func TestNoControlRegexStaysSilentBesideARawControlCharacter(test *testing.T) {
 	}
 }
 
-// terminalEscapes is the allowance the Structure and Base sets configure: ESC and BEL.
+// terminalEscapes is the allowance the Structure and Base sets configure: `ESC` and `BEL`.
 const terminalEscapes = `{"allowedEscapes": ["\u001b", "\u0007"]}`
 
 // runControlRegexWithOptions decodes raw through the rule's own decoder, so the fixtures exercise what a

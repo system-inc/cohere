@@ -91,8 +91,9 @@ func buildMergeCase(test *testing.T, testCase mergeCase) (*Function, *ReactiveSc
 //
 // These five cases were not invented. They were run through React 7.1.1's own
 // `mergeOverlappingReactiveScopesHIR` -- reached by copying the development bundle, appending an
-// export inside its IIFE, and linking the four peer dependencies that live only in the pnpm store --
-// and the expectations below are the output that produced, transcribed.
+// export inside its immediately invoked function expression (IIFE), and linking the four peer
+// dependencies that live only in the pnpm store -- and the expectations below are the output that
+// produced, transcribed.
 //
 // The cases exist to separate implementations rather than to confirm one, and `nestedButInterleaved`
 // is the whole reason this table is here. Two scopes that nest perfectly, [1,9) and [3,5), still

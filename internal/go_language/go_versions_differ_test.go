@@ -16,12 +16,12 @@ import (
 // A run whose go command answers another `GOVERSION` than the release cohere-go was built with lists its packages
 // through go list, since the in-process lister declines, and its summary says both versions, while every file is
 // still checked and the exit is unchanged. A run under cohere-go's own release says nothing (#10jd42n).
-// Not parallel: a case puts its own go first on PATH, which every go command of the run in the process reads
+// Not parallel: a case puts its own go first on `PATH`, which every go command of the run in the process reads
 func TestTheSummarySaysTheGoVersionsWhenTheListerDeclinesForThem(test *testing.T) {
 	cases := []struct {
 		name string
-		// standIn is set to put a go first on PATH that answers go env with another `GOVERSION`, and runs the real one
-		// for everything else.
+		// standIn is set to put a go first on `PATH` that answers go env with another `GOVERSION`, and runs the real
+		// one for everything else.
 		standIn bool
 	}{
 		{name: "the go command is another release", standIn: true},
@@ -30,7 +30,7 @@ func TestTheSummarySaysTheGoVersionsWhenTheListerDeclinesForThem(test *testing.T
 	// Another release than this binary's, whatever it is.
 	otherVersion := runtime.Version() + "-other"
 	for _, each := range cases {
-		// Not parallel: it sets PATH, which every go command of the run in the process reads
+		// Not parallel: it sets `PATH`, which every go command of the run in the process reads
 		test.Run(each.name, func(test *testing.T) {
 			if each.standIn {
 				realGo, lookPathError := exec.LookPath("go")

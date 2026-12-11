@@ -50,7 +50,7 @@ func modifiedAt(test *testing.T, directory string) time.Time {
 // write, and ext4 moves a directory's time in the kernel's coarse ticks, a millisecond or so: a write that soon after
 // can land in the same tick, leave the time where it was, and have the pack serve what it replaced, which no run can
 // reach. The clock is probed in a directory of the test's own, so write alone moves the shard. Where times are in
-// nanoseconds, as on APFS, the first probe is past it and nothing waits.
+// nanoseconds, as on Apple's file system, the first probe is past it and nothing waits.
 func afterTheStamp(test *testing.T, shardDirectory string, write func()) {
 	test.Helper()
 	stamped := modifiedAt(test, shardDirectory)

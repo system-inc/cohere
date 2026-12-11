@@ -73,8 +73,8 @@ func noUnusedVariablesMessage(name string, assigned bool, underscoreSilences boo
 // control-flow graph, and the temptation to route this rule through it is strong: oxc spends
 // roughly 990 lines in `usage.rs` hand-matching patterns (a self-reference inside a function's own
 // body, a variable only ever reassigned to itself, a write nothing reads) that a dataflow answers
-// in one query. oxc has an SSA crate in the same repository and this rule does not touch it, which
-// reads like an omission.
+// in one query. oxc has a static single assignment (SSA) crate in the same repository and this
+// rule does not touch it, which reads like an omission.
 //
 // It is not an omission this port should correct, and the reason is the harness rather than the
 // analysis. The differential compares our findings against oxlint's. A rule that is *more* correct

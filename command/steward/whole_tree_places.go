@@ -25,7 +25,7 @@ const (
 	keyedGoRootRole = "<go root>"
 )
 
-// keyedReaderDirectory, keyedTemporaryRoot and the PATH roles are what a key holds of the variables the wrapper sets,
+// keyedReaderDirectory, keyedTemporaryRoot and the `PATH` roles are what a key holds of the variables the wrapper sets,
 // in place of their paths (integrateJobRun.wholeTreeValue): `PWD`, the reader's directory, which the key's reader
 // input names from the tree's root; `TMPDIR` and `GOTMPDIR`, the root the wrapper makes fresh for each run and removes
 // after, whose place no verdict turns on; and each directory of `PATH` by what it holds, each of which the key holds

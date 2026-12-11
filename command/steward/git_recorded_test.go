@@ -79,7 +79,7 @@ func recordedGit(test errorReporter, answers map[string]gitAnswer) gitReader {
 }
 
 // recordedGitOnPath writes answers as a git in bin, for a test that runs a built steward as a child with bin first
-// on its PATH. It answers each call from answers, keyed by gitCallKey with the child's working directory, symlinks
+// on its `PATH`. It answers each call from answers, keyed by gitCallKey with the child's working directory, symlinks
 // resolved, and refuses any other call with exit 2, saying so on standard error, so the child starts no real git. Once
 // the test is done, an answer never asked for fails it too (checkEveryAnswerAsked).
 func recordedGitOnPath(test *testing.T, bin string, answers map[string]gitAnswer) {
@@ -134,7 +134,7 @@ func askedOnPath(test errorReporter, bin string, answers map[string]gitAnswer) m
 }
 
 // The recorded git answers what it holds, its exit an error as gitOutput's would be, and fails the test on a call it
-// holds no answer for, naming it, and on an answer never asked for; the one on the PATH does the same from a child's
+// holds no answer for, naming it, and on an answer never asked for; the one on the `PATH` does the same from a child's
 // working directory.
 func TestARecordedGitAnswersOnlyWhatItHolds(test *testing.T) {
 	test.Parallel()
@@ -195,7 +195,7 @@ func TestARecordedGitAnswersOnlyWhatItHolds(test *testing.T) {
 				runError, row.output, row.exit)
 		}
 	}
-	// The PATH's check at cleanup, on a git of its own asked for one of its two answers.
+	// The `PATH`'s check at cleanup, on a git of its own asked for one of its two answers.
 	unaskedBin := test.TempDir()
 	unaskedAnswers := map[string]gitAnswer{
 		gitCallKey(resolved, "rev-parse", "HEAD"):            {output: "0123"},

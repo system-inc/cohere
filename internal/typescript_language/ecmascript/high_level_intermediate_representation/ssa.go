@@ -61,8 +61,8 @@ import "github.com/system-inc/cohere/modules/static_single_assignment"
 // is nothing here to rename and no phi to place for it. That is correct for a true global and wrong
 // for a local, and lowering produces the latter for every reference when it was given no type
 // checker. `Construct` cannot distinguish the two cases. `Lower`'s comment carries the measurement;
-// the short version is that SSA over an unresolved function is well-formed, empty of phis, and
-// meaningless.
+// the short version is that static single assignment (SSA) over an unresolved function is
+// well-formed, empty of phis, and meaningless.
 //
 // # Captures, and what renaming does and does not do at a function boundary
 //

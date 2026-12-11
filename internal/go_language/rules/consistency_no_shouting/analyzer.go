@@ -133,12 +133,12 @@ func judgeGroup(pass *analysis.Pass, group *ast.CommentGroup, marker *ast.Commen
 	if !shouting.HasShoutedToken(text) {
 		return
 	}
-	masked := shouting.MaskCodeAndCommands(text)
+	masked, definedAcronyms := shouting.MaskAndFindDefinedAcronyms(text)
 	for _, span := range spans {
 		// Masking keeps every byte's place, so a word's offset in the span is its offset in the body, and the text's
 		// bytes are the file's: go/scanner changes a comment's text only by dropping a carriage return, which gofmt
 		// never writes.
-		for _, shouted := range shouting.ShoutedTokensInMasked(masked[span.start:span.end]) {
+		for _, shouted := range shouting.ShoutedTokensInMasked(masked[span.start:span.end], definedAcronyms) {
 			start := span.comment.Pos() + token.Pos(span.bodyStart+shouted.Offset)
 			pass.Report(analysis.Diagnostic{
 				Pos:      start,

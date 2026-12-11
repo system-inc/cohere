@@ -8,8 +8,8 @@ import (
 // racyStampWindow is how near the clock a shard's stamp may be, when it is read, and still be trusted, as git distrusts
 // an index entry whose file changed in the second the index read it: a file system whose times are coarse, as HFS+'s
 // one-second times, leaves a shard's stamp where it was across a write later in the same tick, so a stamp that close to
-// its reading is never trusted, and no entry of its shard is served from a pack (#b2t9xmf). On APFS, whose times are
-// in nanoseconds, it fires only for a shard written in the two seconds before the run read it.
+// its reading is never trusted, and no entry of its shard is served from a pack (#b2t9xmf). On Apple's file system,
+// whose times are in nanoseconds, it fires only for a shard written in the two seconds before the run read it.
 const racyStampWindow = 2 * time.Second
 
 // ShardStamps are a run's stamps of the shard directories of its stores, each read once a run however many builds ask

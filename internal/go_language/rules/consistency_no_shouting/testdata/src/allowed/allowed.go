@@ -38,7 +38,8 @@ package allowed
 
 // TODO: handle the empty case
 
-// The acronyms the review found, verbatim.
+// The acronyms the review found: TUI and FHIR verbatim, since the list keeps them, and `ARP`, `CDATA` and `CAF` spelled
+// out once or in backticks, since the list keeps only the words every reader knows.
 
 /**
  * A freshly started Codex TUI writes session metadata before the human has typed
@@ -47,12 +48,12 @@ package allowed
 // adapter projects its native TUI into the same two columns.
 
 /*
- * kept dialing .176 on port 7442 for six months (seen on the wire 2026-10-01 as ARP who-has every
+ * kept dialing .176 on port 7442 for six months, seen by the address resolution protocol (ARP) as ARP who-has every
  */
 
-// XML character references are literal inside CDATA. Unwrap the one admitted
+// XML character references are literal inside `CDATA`. Unwrap the one admitted
 
-// Writes `text` spoken by `voice` (an identifier or a voice name) to a CAF file at `outputPath`
+// Writes `text` spoken by `voice` (an identifier or a voice name) to a Core Audio Format (CAF) file, a CAF at `outputPath`
 
 // FHIR interpretation code: "N" = Normal, "A"/"AA"/"H"/"HH"/"L"/"LL" = abnormal.
 

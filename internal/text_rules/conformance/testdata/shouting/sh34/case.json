@@ -1,0 +1,16 @@
+{
+    "why": "sh34: the look-alike of sh32: a parenthesis with no partner on its line blanks nothing, so a list marker leaves the shout read",
+    "expect": [
+        {
+            "covers": "NEVER",
+            "occurrence": 1
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

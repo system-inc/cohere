@@ -27,7 +27,7 @@ list)
 esac
 `
 
-// Not parallel: each case puts its own go first on PATH, which the whole process shares.
+// Not parallel: each case puts its own go first on `PATH`, which the whole process shares.
 func TestTranslationUnavailableSkipsOnlyWhereGoCannotTranslate(test *testing.T) {
 	directory := test.TempDir()
 	if writeError := executable_testing.WriteFile(

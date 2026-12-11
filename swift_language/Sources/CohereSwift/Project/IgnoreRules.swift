@@ -7,7 +7,7 @@ import Foundation
  git does not ignore, and the format phase asked `git rev-parse` where the repository starts. Both answers
  are on disk: the repository starts at the nearest `.git`, what it tracks is its index (`GitIndex`), and what
  it ignores is every `.gitignore` from its root down and `info/exclude` in its git directory, a worktree's in the
- common one. Reading them costs no process launch and does not depend on whichever git is first on PATH.
+ common one. Reading them costs no process launch and does not depend on whichever git is first on `PATH`.
 
  The repository's rules alone, matched case sensitively, by the ruling on #jem2gsa (#jgk8ppa), not by git's
  behaviour: git also reads the global excludes file (`core.excludesFile`, else `git/ignore` under `XDG_CONFIG_HOME`

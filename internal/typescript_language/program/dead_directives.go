@@ -120,7 +120,7 @@ func withoutDeadNames(comment string, kept []string) string {
 		bodyEnd -= 2
 	}
 	// Walk over the comment marker, leading whitespace and directive word. JavaScript whitespace
-	// includes a BOM and no-break space, which strings.Fields and ASCII-only trimming disagree on.
+	// includes a byte order mark (BOM) and no-break space, which strings.Fields and ASCII-only trimming disagree on.
 	position := 2
 	skipSpace := func() {
 		for position < bodyEnd {

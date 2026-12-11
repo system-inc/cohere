@@ -89,7 +89,7 @@ const swiftBinaryFromWorkingTree = "built from the working tree's sources"
 // about 14 ms of git on cohere's checkout, and it is asked only for that choice: a named, shipped or committed
 // binary's bit is fixed in its bytes, and its binary is an input.
 //
-// Then which toolchain answers, which a replay never asks. The `swift`, `xcrun`, `xcodebuild` and `xcodegen` PATH
+// Then which toolchain answers, which a replay never asks. The `swift`, `xcrun`, `xcodebuild` and `xcodegen` `PATH`
 // finds, absolute and with their links resolved, since the child runs each by name through `/usr/bin/env`. The
 // developer directory `xcode-select` points xcrun at. `DEVELOPER_DIR` and `TOOLCHAINS`, which point it elsewhere, and
 // `SDKROOT`. `HOME` and `XDG_CONFIG_HOME`, where git's global settings and excludes file are found, which decide what
@@ -177,7 +177,7 @@ func swiftBinaryChoice(override string, provenance release.Provenance) string {
 
 // declareSwiftRunCacheInputs declares a finished Swift run's inputs to the run cache, as declareContractRunCacheInputs
 // does for every language, with what only the driver knows. The child binary it ran, whose bytes are the rules. The
-// `swift` PATH finds, which answered this driver's own `swift --version`. And for a child built from the working
+// `swift` `PATH` finds, which answered this driver's own `swift --version`. And for a child built from the working
 // tree's sources (swiftSourceCommit empty, no override, a development cohere), those sources: an edit to one is a new
 // binary, built on the next run that resolves it, and a replay would otherwise repeat the old binary's verdict.
 //
@@ -199,7 +199,7 @@ func declareSwiftRunCacheInputs(
 	session.recordedWithin = []string{}
 	declareFileOrAbsent(invocation, binaryPath)
 	if swift, lookPathError := invocation.lookPath("swift"); lookPathError == nil {
-		// Absolute, as a lookup answers one, refusing a name found through a relative PATH entry.
+		// Absolute, as a lookup answers one, refusing a name found through a relative `PATH` entry.
 		if filepath.IsAbs(swift) {
 			declareFileOrAbsent(invocation, filepath.Clean(swift))
 		}

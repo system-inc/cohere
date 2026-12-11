@@ -18,7 +18,7 @@ import (
 // carries them and nothing is copied. The swift on the path here records each call's arguments, a line each, and names
 // a directory holding a product.
 //
-// Not parallel: it puts a fake swift first on PATH and names the set, with test.Setenv.
+// Not parallel: it puts a fake swift first on `PATH` and names the set, with test.Setenv.
 func TestTheSwiftBuildCarriesTheInstalledSetsFlags(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()
@@ -71,7 +71,7 @@ func TestTheSwiftBuildCarriesTheInstalledSetsFlags(test *testing.T) {
 // a swift that builds and the process's holds one that fails, so a swift looked up or started on the process's fails
 // the test.
 //
-// Not parallel: it puts the failing swift on this process's PATH with test.Setenv.
+// Not parallel: it puts the failing swift on this process's `PATH` with test.Setenv.
 func TestTheSwiftBuildStartsTheSwiftTheRunsEnvironmentNames(test *testing.T) {
 	runBin, processBin, product := test.TempDir(), test.TempDir(), test.TempDir()
 	writeFile(test, filepath.Join(product, "cohere-swift"), "#!/bin/sh\n")

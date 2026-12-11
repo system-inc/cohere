@@ -1,0 +1,11 @@
+{
+    "why": "sh47: a plural passes by its lowercase s, defined or not",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

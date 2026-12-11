@@ -205,9 +205,10 @@ func (reader Reader) BelowSkipped(entryPath string) bool {
 // StatedByName names, which its names part keeps beside them, and NamesJudgedReason. Its names part (wholeTreeKey),
 // the absences its proof vouches for (absenceKeyed) and the tests that prove it
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy) each read it there. A tree is copied onto a case-insensitive
-// volume, APFS's default, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it as on go.mod, so a
-// name is matched with its ASCII letters folded, and one holding any other character, which steward-go doesn't fold
-// as the volume does, is kept whatever NamesJudged says: keeping it costs a rerun, never a stale pass.
+// volume, the default on Apple's file system, where a stat of `go.mod` finds `Go.mod` and go's own walk acts on it
+// as on go.mod, so a name is matched with its ASCII letters folded, and one holding any other character, which
+// steward-go doesn't fold as the volume does, is kept whatever NamesJudged says: keeping it costs a rerun, never a
+// stale pass.
 func (reader Reader) JudgedNames() gotest.NamesJudged {
 	return gotest.NamesJudged{
 		Patterns:     reader.NamesJudged,

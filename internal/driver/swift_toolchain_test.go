@@ -47,7 +47,7 @@ func fakeToolchain(test *testing.T, answering bool) (string, string) {
 	return directory, log
 }
 
-// runWithToolchain runs the binary with the stand-in toolchain first on PATH and the extra variables given,
+// runWithToolchain runs the binary with the stand-in toolchain first on `PATH` and the extra variables given,
 // which win over the same names in this process's environment.
 func runWithToolchain(
 	test *testing.T,

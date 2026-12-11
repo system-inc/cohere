@@ -42,10 +42,10 @@ func playSwiftVersion(arguments []string, code int) int {
 
 // Asking Swift its version leaves nothing in the caller's `TMPDIR`, whether swift answers or fails, though the swift
 // it runs leaves a folder in whatever `TMPDIR` it is handed (#w2j5hag). The swift is this test binary, reached through
-// a link named swift on a PATH holding nothing else, so no real toolchain is run. The `TMPDIR` SwiftVersionOutput makes
-// for swift is made inside the caller's, so the same empty folder also shows it was removed.
+// a link named swift on a `PATH` holding nothing else, so no real toolchain is run. The `TMPDIR` SwiftVersionOutput
+// makes for swift is made inside the caller's, so the same empty folder also shows it was removed.
 //
-// Not parallel: it puts the stand-in swift on PATH, sets this process's `TMPDIR` and names the child's role, with
+// Not parallel: it puts the stand-in swift on `PATH`, sets this process's `TMPDIR` and names the child's role, with
 // test.Setenv.
 func TestAskingSwiftItsVersionLeavesNothingInTheCallersTemporaryDirectory(test *testing.T) {
 	for _, row := range []struct {
@@ -56,7 +56,7 @@ func TestAskingSwiftItsVersionLeavesNothingInTheCallersTemporaryDirectory(test *
 		{name: "swift answers", role: "swift"},
 		{name: "swift fails", role: "failing-swift", failed: true},
 	} {
-		// Not parallel: it sets this process's PATH, `TMPDIR` and the child's role, with test.Setenv.
+		// Not parallel: it sets this process's `PATH`, `TMPDIR` and the child's role, with test.Setenv.
 		test.Run(row.name, func(test *testing.T) {
 			executable, executableError := os.Executable()
 			if executableError != nil {

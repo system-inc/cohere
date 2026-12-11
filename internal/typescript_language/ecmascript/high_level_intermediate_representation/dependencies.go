@@ -9,7 +9,7 @@
 //
 // A reactive scope memoizes a group of values together. To know when to recompute them, the scope
 // needs its inputs: the values it reads that were produced before it began. Those inputs are
-// dependencies, and a dependency is not an identifier -- it is an access PATH rooted at one.
+// dependencies, and a dependency is not an identifier -- it is an access path rooted at one.
 //
 //	ReactiveScopeDependency { Identifier, Reactive, Path []DependencyPathEntry }
 //	DependencyPathEntry     { Property string, Optional bool }

@@ -1,0 +1,11 @@
+{
+    "why": "sh32: a parenthesized aside passes whatever capitals it holds, as nexus masks it (#158ma2r)",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

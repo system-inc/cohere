@@ -224,9 +224,10 @@ func TestCopyNestedBodyKeepsCapturesPointingAtTheParent(test *testing.T) {
 	}
 }
 
-// Construction runs before the Go inliner, so a nested body already contains several SSA values
-// for one source binding. IdentifierIds must be renamed into the parent, while DeclarationId
-// equivalence classes must survive the rename for the data-flow passes keyed by declarations.
+// Construction runs before the Go inliner, so a nested body already contains several static
+// single assignment (SSA) values for one source binding. IdentifierIds must be renamed into the
+// parent, while DeclarationId equivalence classes must survive the rename for the data-flow
+// passes keyed by declarations.
 func TestCopyNestedBodyPreservesDeclarationEquivalenceClasses(test *testing.T) {
 	test.Parallel()
 

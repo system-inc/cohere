@@ -43,7 +43,7 @@ type Constant struct {
 
 func (irConstant *Constant) Operands(rands []*Value) []*Value { return rands }
 
-// This file defines the Constant SSA value type.
+// This file defines the Constant static single assignment (SSA) value type.
 
 // soleTypeKind returns a BasicInfo for which constant.Value can
 // represent all zero values for the types in the type set.

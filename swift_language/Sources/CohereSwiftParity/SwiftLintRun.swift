@@ -5,7 +5,7 @@ import Foundation
  SwiftLint over exactly the files cohere-swift owns, with only the mapped rules on, so every finding it
  prints is one a cohere rule claims to match.
 
- The binary is the pinned 0.65.1 under cohere's `.cache`, never one from the PATH: a parity result is a
+ The binary is the pinned 0.65.1 under cohere's `.cache`, never one from the `PATH`: a parity result is a
  statement about one version, recorded beside the comparison.
  */
 struct SwiftLintRun {

@@ -86,7 +86,7 @@ func TestInEnvironmentReadsThePathOfTheEnvironmentItIsGiven(test *testing.T) {
 	); gotError != nil || got != standIn {
 		test.Errorf("an environment naming a PATH answered %q, %v, want %s", got, gotError, standIn)
 	}
-	// The process's PATH holds the tool, so finding none here shows the slice's was read.
+	// The process's `PATH` holds the tool, so finding none here shows the slice's was read.
 	if got, gotError := InEnvironment(
 		[]string{"PATH=" + filepath.Join(root, "third")},
 		"middle",
@@ -97,7 +97,7 @@ func TestInEnvironmentReadsThePathOfTheEnvironmentItIsGiven(test *testing.T) {
 	if got, gotError := InEnvironment(lastWins, "middle"); gotError != nil || got != standIn {
 		test.Errorf("a PATH named twice answered %q, %v, want its last, %s", got, gotError, standIn)
 	}
-	// An entry exec.Cmd does not read as a variable, one with no `=` or one holding a NUL, never hides the PATH
+	// An entry exec.Cmd does not read as a variable, one with no `=` or one holding a NUL, never hides the `PATH`
 	// before it.
 	malformed := []string{
 		"PATH=" + filepath.Join(root, "second"),

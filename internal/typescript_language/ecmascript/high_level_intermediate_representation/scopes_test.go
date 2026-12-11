@@ -26,7 +26,8 @@ func scopesFor(test *testing.T, source string) (*Function, *ReactiveScopes) {
 //
 // These ten cases were not invented. They were run through React 7.1.1's own merge loop -- the body
 // of `inferReactiveScopeVariables` at bundle line 32235, reached by copying the development bundle
-// and appending an export inside its IIFE -- and this table is the output that produced.
+// and appending an export inside its immediately invoked function expression (IIFE) -- and this table is the output
+// that produced.
 //
 // The cases exist to separate implementations rather than to confirm one. A plain
 // `min(start), max(end)` passes `simpleHull`, `singleton`, `identicalRanges` and

@@ -30,7 +30,7 @@ func TestARunLooksUpItsChildrenOnItsOwnPath(test *testing.T) {
 	if want := filepath.Join(root, "second", "middle"); lookPathError != nil || found != want {
 		test.Errorf("the run found %q, %v, want %s from its own PATH", found, lookPathError, want)
 	}
-	// sh is on every Unix process's PATH, and on none of the run's.
+	// sh is on every Unix process's `PATH`, and on none of the run's.
 	if found, lookPathError := invocation.lookPath("sh"); !errors.Is(lookPathError, exec.ErrNotFound) {
 		test.Errorf("the run found %q, %v, a tool only the process's PATH holds", found, lookPathError)
 	}

@@ -1,0 +1,11 @@
+{
+    "why": "sh41: a definition may skip small words, a small word may give a letter, and each part of a hyphenated word counts",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

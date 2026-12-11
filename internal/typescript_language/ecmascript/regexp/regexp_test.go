@@ -112,7 +112,7 @@ func TestTest(test *testing.T) {
 		{name: "modifier group reaches a word boundary", source: `(?i:\b)`, flags: "u", subject: "\u017f", want: true},
 
 		// ---- an escape that resolves to a character is written as that
-		// character; passed through, .NET would read its own meaning ----
+		// character; passed through, `.NET` would read its own meaning ----
 		{name: "identity A anchor", source: `\A`, flags: "", subject: "B"},
 		{name: "identity A anchor matches A", source: `\A`, flags: "", subject: "A", want: true},
 		{name: "identity alarm", source: `\a`, flags: "", subject: "a", want: true},
@@ -123,7 +123,7 @@ func TestTest(test *testing.T) {
 		{name: "bare control escape in class", source: `[\c]`, flags: "", subject: "c", want: true},
 		{name: "bare control escape in class takes backslash", source: `[\c]`, flags: "", subject: "\\", want: true},
 		{name: "control escape still works", source: `\cA`, flags: "", subject: "\x01", want: true},
-		// ---- a word boundary is ASCII, where .NET reads a Unicode word set ----
+		// ---- a word boundary is ASCII, where `.NET` reads a Unicode word set ----
 		{name: "boundary between two greek letters", source: `\b`, flags: "", subject: "\u03a3\u03c3"},
 		{name: "boundary after a non-ascii letter", source: `\bfoo`, flags: "", subject: "\u00e9foo", want: true},
 		{name: "non-boundary between greek letters", source: `\B`, flags: "", subject: "\u03a3\u03c3", want: true},
@@ -241,7 +241,7 @@ func TestCompileRejects(test *testing.T) {
 		{name: "unknown flag", source: "a", flags: "q", is: ErrorUnsupportedFlag},
 		{name: "repeated flag", source: "a", flags: "ii", is: ErrorUnsupportedFlag},
 		{name: "v flag", source: "a", flags: "v", is: ErrorUnsupportedFlag},
-		// `(?i)` sets a flag in .NET and is a syntax error in JavaScript.
+		// `(?i)` sets a flag in `.NET` and is a syntax error in JavaScript.
 		// Taking it would give the pattern a meaning its author never wrote.
 		{name: "inline flags", source: "(?i)a", is: ErrorUnsupportedSyntax},
 		{name: "atomic group", source: "(?>a)", is: ErrorUnsupportedSyntax},

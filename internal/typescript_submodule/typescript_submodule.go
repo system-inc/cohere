@@ -263,9 +263,9 @@ func CheckPlace(root string, path string) error {
 // any element of the path that a volume could take for that element: on a case-insensitive volume the two are one
 // place, so a link `evil` beside `EVIL/X` would put the compiler wherever the link points. An ASCII name is compared
 // by strings.EqualFold, which is ASCII's whole case folding. A name that isn't plain (pathElement) is refused
-// outright, whatever it spells: APFS folds more than Go's simple folding does, a ligature `ﬁx` (U+FB01) found as
-// `fix` and `straße` as `strasse`, so no comparison short of the volume's own is safe, and the tree's other entries
-// at those levels are plain names anyway.
+// outright, whatever it spells: Apple's file system folds more than Go's simple folding does, a ligature `ﬁx`
+// (U+FB01) found as `fix` and `straße` as `strasse`, so no comparison short of the volume's own is safe, and the
+// tree's other entries at those levels are plain names anyway.
 func Gitlink(repository string, commit string, path string) (string, error) {
 	elements := strings.Split(path, "/")
 	directory := commit + "^{tree}"

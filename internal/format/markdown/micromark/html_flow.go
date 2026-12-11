@@ -211,7 +211,7 @@ func tokenizeHtmlFlow(self *Self, effects *Effects, ok State, nok State) State {
 		return nok(code)
 	}
 
-	// After `<!`, at declaration, comment, or CDATA.
+	// After `<!`, at declaration, comment, or `CDATA`.
 	declarationOpen = func(code Code) State {
 		if code == CodeDash {
 			effects.Consume(code)
@@ -256,7 +256,7 @@ func tokenizeHtmlFlow(self *Self, effects *Effects, ok State, nok State) State {
 		return nok(code)
 	}
 
-	// After `<![`, inside CDATA, expecting `CDATA[`.
+	// After `<![`, inside `CDATA`, expecting `CDATA[`.
 	cdataOpenInside = func(code Code) State {
 		value := cdataOpeningString
 		// `value.charCodeAt(index++)`: the increment happens whether or not the comparison passes. index

@@ -5,11 +5,11 @@ import (
 	_ "embed"
 )
 
-// Shouting.json is the uppercase vocabulary the shouting rules judge with: nexus's consistency-no-shouting in Go, and
-// cohere-swift's of the same name in Swift. The Go rule reads and checks it
-// (internal/typescript_language/rules/nexus/shouting_vocabulary.go), refusing an unknown key and panicking at init on a
-// file it refuses, since which words are acronyms is that rule's to interpret. cohere-swift compiles in the same bytes
-// (SwiftFiles), so a released cohere-swift carries the words with nothing handed to it at run time.
+// Shouting.json is the uppercase vocabulary the shouting rules judge with: nexus/consistency-no-shouting and
+// cohere-go/consistency-no-shouting in Go, and cohere-swift's of the same name in Swift. The Go rules read it through
+// internal/text_rules/shouting/vocabulary.go, which refuses an unknown key and panics at init on a file it refuses,
+// since which words are acronyms is the rules' to interpret. cohere-swift compiles in the same bytes (SwiftFiles), so a
+// released cohere-swift carries the words with nothing handed to it at run time.
 //
 //go:embed Shouting.json
 var shoutingFile []byte

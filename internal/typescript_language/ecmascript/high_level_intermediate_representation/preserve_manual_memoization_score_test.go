@@ -241,8 +241,9 @@ func TestPreserveManualMemoizationAgainstGoldens(test *testing.T) {
 	// `exhaustive-deps` lint rule (and can be considered invalid)" -- upstream reports it while
 	// saying it should not have to, the same category as the `todo-repro` fixtures elsewhere in this
 	// corpus. Ten false positives for that one.
-	// Raised from 24 by defining a context binding once in SSA rather than versioning every write.
-	// Both fixtures this rule's scope conditions were missing now fire:
+	// Raised from 24 by defining a context binding once in static single assignment (SSA) rather
+	// than versioning every write. Both fixtures this rule's scope conditions were missing now
+	// fire:
 	//
 	//	new-mutability/error.invalid-useCallback-captures-reassigned-context.js
 	//	preserve-memo-validation/error.invalid-useCallback-captures-reassigned-context.ts

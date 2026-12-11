@@ -1,0 +1,16 @@
+{
+    "why": "sh51: the look-alike of sh50: a blank line ends the run, so a definition in the comment above defines nothing below",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 2
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

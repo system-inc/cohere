@@ -341,7 +341,7 @@ func TestTheSwiftBinaryKeyChangesWithEachInputAlone(test *testing.T) {
 
 // The build passes the configuration the hashes name, so the two can't drift apart.
 //
-// Not parallel: it puts a fake swift first on PATH with test.Setenv.
+// Not parallel: it puts a fake swift first on `PATH` with test.Setenv.
 func TestTheSwiftBuildIsHandedTheConfigurationItsKeyNames(test *testing.T) {
 	bin := test.TempDir()
 	product := test.TempDir()

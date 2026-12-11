@@ -4,7 +4,7 @@ package text
 //
 // 46 named shapes, then 400 strings of one to six code points drawn at random (fixed seed) from a
 // pool of the ones GraphemeCount treats specially: marks, joiners, pictographs, skin tones, regional
-// indicators, jamo, controls and the BOM. count is what Intl.Segmenter reports.
+// indicators, jamo, controls and the byte order mark (BOM). count is what Intl.Segmenter reports.
 
 var graphemeCorpus = []struct {
 	name  string

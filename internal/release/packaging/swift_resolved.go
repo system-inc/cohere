@@ -32,12 +32,12 @@ var swiftResolvedFlags = []string{"--disable-sandbox", "--skip-update"}
 //
 // The set's scratch is copied in when scratchDirectory holds no `checkouts` yet, since SwiftPM writes into its scratch
 // and the set is read-only. One that holds them is left alone: its checkouts are an earlier build's, which SwiftPM
-// keeps. The copy is `cp -cR`, APFS clones, so the set's 280 MB copies in moments. A sandbox that refuses clonefile,
-// as an integrate job's on Shackler does ("clonefile failed: Operation not permitted", J-pjh3d4h), gets a plain `cp -R`
-// into a scratch emptied of the clone's partial copy, the same files at the cost of their bytes (swiftResolvedCopy).
-// Either way the copy is made writable by its owner, since the set is read-only and SwiftPM writes into its scratch. A
-// copy that fails both ways is refused in its own words, never built around, since SwiftPM would then reach for the
-// network it doesn't have.
+// keeps. The copy is `cp -cR`, which clones on Apple's file system, so the set's 280 MB copies in moments. A sandbox
+// that refuses clonefile, as an integrate job's on Shackler does ("clonefile failed: Operation not permitted",
+// J-pjh3d4h), gets a plain `cp -R` into a scratch emptied of the clone's partial copy, the same files at the cost of
+// their bytes (swiftResolvedCopy). Either way the copy is made writable by its owner, since the set is read-only and
+// SwiftPM writes into its scratch. A copy that fails both ways is refused in its own words, never built around, since
+// SwiftPM would then reach for the network it doesn't have.
 func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 	set := strings.TrimSpace(os.Getenv(SwiftResolvedVariable))
 	if set == "" {
@@ -64,8 +64,9 @@ func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 }
 
 // swiftResolvedCopy copies scratch, an installed set's read-only SwiftPM scratch, into scratchDirectory, which exists
-// and holds no checkouts: by APFS clones first, then, when cloning is refused, by a plain copy into a scratchDirectory
-// emptied of whatever the clone left, and at the end makes every copied file and directory writable by its owner.
+// and holds no checkouts: by clones on Apple's file system first, then, when cloning is refused, by a plain copy into
+// a scratchDirectory emptied of whatever the clone left, and at the end makes every copied file and directory writable
+// by its owner.
 func swiftResolvedCopy(scratch string, scratchDirectory string) error {
 	// The source's last element `.` copies the scratch's contents into scratchDirectory rather than a directory named
 	// scratch inside it, in macOS's cp and coreutils' alike. A trailing slash means the contents to macOS's cp alone:

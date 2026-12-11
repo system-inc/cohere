@@ -56,10 +56,11 @@ func classOfName(
 // TestDisjointSetMatchesReact pins the union-find behaviour against React's real DisjointSet.
 //
 // These nine cases were not invented. They were run through React 7.1.1's own `DisjointSet`, reached
-// by copying the development bundle and appending an export inside its IIFE, and this table is the
-// output that produced. All nine agreed on the partition and on the representative, which is the
-// half that would otherwise differ silently: a union-find that picks a different root still answers
-// "are these two together" correctly while handing every consumer a different key.
+// by copying the development bundle and appending an export inside its immediately invoked function
+// expression (IIFE), and this table is the output that produced. All nine agreed on the partition
+// and on the representative, which is the half that would otherwise differ silently: a union-find
+// that picks a different root still answers "are these two together" correctly while handing every
+// consumer a different key.
 //
 // The cases are chosen to separate implementations rather than to confirm one. `twoRootsMerge` and
 // `longChainMerge` merge two already-established classes, which is the only path that exercises the

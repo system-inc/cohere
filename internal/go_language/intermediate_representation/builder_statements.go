@@ -844,7 +844,7 @@ func (packageBuilder *builder) forStatementGo122(function *Function, statement *
 	post := function.newBasicBlock("for.post") // target of 'continue'
 	done := function.newBasicBlock("for.done") // target of 'break'
 
-	// For each of the n loop variables, we create five SSA values,
+	// For each of the n loop variables, we create five static single assignment (SSA) values,
 	// outer, phi, next, load, and store in pre, loop, and post.
 	// There is no limit on n.
 	type loopVariable struct {

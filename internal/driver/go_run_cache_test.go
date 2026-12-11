@@ -178,7 +178,7 @@ func TestGoRunCacheFactsMoveWithWhatALoadReads(test *testing.T) {
 		}
 	}
 
-	// The go PATH finds is a link the toolchain's installer moves, and only where it leads changed.
+	// The go `PATH` finds is a link the toolchain's installer moves, and only where it leads changed.
 	if removeError := os.Remove(link); removeError != nil {
 		test.Fatal(removeError)
 	}

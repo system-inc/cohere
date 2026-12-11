@@ -1,6 +1,6 @@
 //go:build unix
 
-// The stand-in cohere-swift and the stand-in `swift` these scenarios put on PATH are /bin/sh scripts, so the file
+// The stand-in cohere-swift and the stand-in `swift` these scenarios put on `PATH` are /bin/sh scripts, so the file
 // builds on Unix.
 
 package driver
@@ -22,7 +22,7 @@ import (
 )
 
 // swiftReplayFixture is a tiny Swift package the real cohere binary checks, through a stand-in cohere-swift named by
-// the override and a stand-in `swift` first on PATH, so the driver's half of the replay is proved without building
+// the override and a stand-in `swift` first on `PATH`, so the driver's half of the replay is proved without building
 // the child: which runs replay, what a replay prints, and that every input the driver names, the toolchain and the
 // child among them, moves the replay when it changes. Which files the real cohere-swift names is proved by its own
 // tests (swift_language/Tests/CohereSwiftTests/RunInputsTests.swift); this stand-in names every file and directory
@@ -33,7 +33,7 @@ type swiftReplayFixture struct {
 	binary string
 	root   string
 
-	// tools is first on PATH and holds the stand-in `swift`, whose `--version` is the toolchain string.
+	// tools is first on `PATH` and holds the stand-in `swift`, whose `--version` is the toolchain string.
 	tools string
 	// swiftBinary is the stand-in cohere-swift the override names.
 	swiftBinary string

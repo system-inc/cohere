@@ -3,10 +3,10 @@
 // # Why these lower through a real program rather than a bare parse
 //
 // `lowerSource` in lower_test.go parses and nothing more, which is right for testing the shape of a
-// lowered graph. It is wrong for testing SSA, and the reason is the whole point of this file: with
-// no checker, every variable reference lowers to `LoadGlobal`, there is nothing to rename, and
-// construction places zero phis while every structural assertion still passes. A suite built on
-// that harness would be green and would be measuring nothing.
+// lowered graph. It is wrong for testing static single assignment (SSA), and the reason is the
+// whole point of this file: with no checker, every variable reference lowers to `LoadGlobal`,
+// there is nothing to rename, and construction places zero phis while every structural assertion
+// still passes. A suite built on that harness would be green and would be measuring nothing.
 //
 // So these go through `rule_testing.RunTyped`, which builds a real program with a real checker. It
 // costs roughly a second per case, which is why the corpus test caps its sample.
@@ -53,7 +53,7 @@ func lowerTypedForSsa(test *testing.T, code string) *Function {
 	return lowered
 }
 
-// cohereEverywhere checks the SSA invariants on a function and every nested function.
+// cohereEverywhere checks the static single assignment (SSA) invariants on a function and every nested function.
 func cohereEverywhere(test *testing.T, function *Function) {
 	test.Helper()
 	var each func(*Function)
@@ -88,7 +88,7 @@ func TestSsaMatchesReactSpecFixtures(test *testing.T) {
 	}
 }
 
-// Deliberately corrupt a correct SSA function four different ways and confirm
+// Deliberately corrupt a correct static single assignment (SSA) function four different ways and confirm
 // VerifySsa reports each one. A checker that has never been shown to fail is
 // not evidence that the property holds.
 func TestSsaVerifierDetectsEachViolationClass(test *testing.T) {
@@ -297,7 +297,7 @@ func TestSsaAcrossEveryControlFlowConstruct(test *testing.T) {
 // The two switches must yield the same places in the same order for every instruction value. They
 // are separate functions, so nothing but this stops one gaining a variant the other lacks, and the
 // symptom of a drift is that renaming silently skips an operand: the graph stays well formed and a
-// use keeps pointing at a pre-SSA identifier.
+// use keeps pointing at an identifier from before static single assignment (SSA).
 //
 // Rather than list the variants, which would itself drift, this reflects over a constructed
 // instance of every value the printer knows about, which is the same closed set.

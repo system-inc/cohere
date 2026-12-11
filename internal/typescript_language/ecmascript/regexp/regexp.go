@@ -14,9 +14,9 @@
 //     a `.` matches U+2028 and U+2029; `^` and `$` under `m` break on `\n`
 //     alone where JavaScript breaks on all four line terminators; ignoring
 //     case folds by Unicode's rules rather than JavaScript's; `\b` is drawn
-//     over .NET's Unicode word set where ECMAScript keeps it to ASCII; an
-//     escape .NET reads for itself (`\A`, `\a`, `\e`) is a plain character
-//     to JavaScript, and one .NET does not know at all makes it refuse a
+//     over `.NET`'s Unicode word set where ECMAScript keeps it to ASCII; an
+//     escape `.NET` reads for itself (`\A`, `\a`, `\e`) is a plain character
+//     to JavaScript, and one `.NET` does not know at all makes it refuse a
 //     pattern JavaScript accepts; and `y` says where a match may start, which
 //     regexp2 has no flag for.
 //

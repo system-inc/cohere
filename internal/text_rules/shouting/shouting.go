@@ -11,6 +11,8 @@ import (
 	"iter"
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/system-inc/cohere/internal/text"
 )
@@ -28,7 +30,12 @@ import (
 // always has a vowel and is a real word. Vowel-plus-allowlist was right across the whole corpus.
 //
 // Backticks are the escape hatch, and they are what keeps the allowlist small: anything that is code
-// wears backticks, and inside them nothing is read as shouting.
+// wears backticks, and inside them nothing is read as shouting. Quotes and parentheses are masked too:
+// a quote names a literal, and a parenthesis is an aside, never a raised voice.
+//
+// An acronym a text spells out once passes everywhere in that text. Retrieval Augmented Generation
+// (`RAG`) teaches the reader what `RAG` means, so its later uses are names rather than volume, and
+// the allowlist stays for the words every reader knows without being told. definitions.go reads them.
 
 // The words that are never shouting, and the two-letter words that are, are policy/Shouting.json's, read by
 // vocabulary.go into allowedUppercaseTokens and shoutedTwoLetterWords, so every language reads one list.
@@ -73,22 +80,15 @@ var (
 	// sentence discussing "ORDER STATUS" is about a value, not shouting it.
 	//
 	// One line at a time here; a pair that wraps onto the next line is maskWrappedDoubleQuotes's.
-	doubleQuoted = regexp.MustCompile(`"[^"\n]*"`)
+	// Typographic quotes are read the same way, double and single, since their opening mark is never an
+	// apostrophe.
+	doubleQuoted = regexp.MustCompile(`"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’`)
 
 	// Single-quoted tokens, deliberately narrower than the double-quote rule, because an apostrophe
 	// is the same character as an opening single quote and prose is full of them. A naive pair-match
 	// would start at a possessive and swallow the rest of the sentence, blinding the rule to
 	// whatever followed. So only a pair that looks like a token is masked: no spaces inside.
 	singleQuotedToken = regexp.MustCompile(`'[A-Za-z0-9_.\-/]+'`)
-
-	// A single-quoted phrase in capitals, such as 'RENAME COLUMN' or 'ON CONFLICT DO NOTHING'. The
-	// token pattern above stops at the first space, so before this a quoted keyword phrase was read
-	// as shouting even though the writer had quoted it, which is exactly the repair the rule asks for.
-	//
-	// No lowercase letter is allowed inside, and that is what keeps it from repeating the apostrophe
-	// failure: a possessive or a contraction is followed by lowercase prose before any closing quote,
-	// so it can never form a match. The boundary half lives in maskSingleQuotedCapitalPhrases.
-	singleQuotedCapitalPhrase = regexp.MustCompile(`'[A-Z0-9_][A-Z0-9_ .,:=\-/]*[A-Z0-9_]'`)
 
 	jsDocGutter = regexp.MustCompile(`^\s*\*?\s?`)
 	// A block comment's gutter alone, leading whitespace, the asterisk and one space or tab, which
@@ -107,24 +107,69 @@ var (
 	dotBetweenLetters = regexp.MustCompile(`[A-Za-z]\.[A-Za-z]`)
 )
 
-// MaskCodeAndCommands blanks out anything that is code, so nothing inside it is ever read as
-// shouting: fenced blocks, inline backticks, quoted strings, JSDoc examples, and command lines.
+// MaskCodeAndCommands blanks out everything nothing inside of is read as shouting: fenced blocks,
+// inline backticks, quoted strings, JSDoc examples, command lines, and parenthesized asides.
 //
 // Replacing with spaces rather than deleting preserves every offset, so a caller reporting positions
 // keeps true line and column numbers. Newlines are preserved for the same reason: collapsing a
 // fence's newlines to spaces keeps character offsets right but destroys the line count, and every
 // line after the fence then reports against the wrong source line.
 func MaskCodeAndCommands(text string) string {
+	return maskParentheses(maskCodeQuotesAndCommands(text))
+}
+
+// MaskAndFindDefinedAcronyms is MaskCodeAndCommands's text and FindDefinedAcronyms's acronyms from one masking pass,
+// what a rule reads a comment with: the shouted tokens of the masked text that the text does not spell out.
+func MaskAndFindDefinedAcronyms(text string) (string, map[string]bool) {
+	literalMasked := maskCodeQuotesAndCommands(text)
+	return maskParentheses(literalMasked), definedAcronymsIn(literalMasked)
+}
+
+// maskCodeQuotesAndCommands is every mask but the parentheses, the copy definitions are read from, since a
+// definition's acronym sits inside a parenthesis and the code and quotes around it are not the writer's prose.
+func maskCodeQuotesAndCommands(text string) string {
 	masked := blankKeepingNewlines(fencedBlock, text)
 	masked = MaskIndentedCodeBlocks(masked)
 	masked = blankKeepingNewlines(inlineBackticks, masked)
 	masked = blankAll(doubleQuoted, masked)
 	masked = maskWrappedDoubleQuotes(masked)
 	masked = blankAll(singleQuotedToken, masked)
-	masked = maskSingleQuotedCapitalPhrases(masked)
+	masked = maskSingleQuotedPhrases(masked)
 	masked = maskJsDocExamples(masked)
 	masked = maskCommandLines(masked)
 	return masked
+}
+
+// maskParentheses blanks every parenthesized span on a line, parentheses included, so capitals in an aside pass.
+//
+// Each closing parenthesis pairs with the nearest open one before it, and every pair is blanked, so `(see (RAG) here)`
+// blanks whole and the inner pair of `(an (ARM) build` still blanks though its outer parenthesis never closes. A
+// parenthesis with no partner on its line blanks nothing: a list marker like `1)` or an aside that wraps to the next
+// line leaves the rest of the line readable.
+func maskParentheses(text string) string {
+	if !strings.Contains(text, ")") {
+		return text
+	}
+	masked := []byte(text)
+	var openings []int
+	for index := 0; index < len(masked); index++ {
+		switch masked[index] {
+		case '\n':
+			openings = openings[:0]
+		case '(':
+			openings = append(openings, index)
+		case ')':
+			if len(openings) == 0 {
+				continue
+			}
+			opening := openings[len(openings)-1]
+			openings = openings[:len(openings)-1]
+			for blanked := opening; blanked <= index; blanked++ {
+				masked[blanked] = ' '
+			}
+		}
+	}
+	return string(masked)
 }
 
 // blankKeepingNewlines replaces every match with spaces, leaving its newlines in place.
@@ -190,42 +235,78 @@ func maskWrappedDoubleQuotes(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// maskSingleQuotedCapitalPhrases blanks a capital phrase the writer set in single quotes.
+// maskSingleQuotedPhrases blanks a phrase of any length the writer set in single quotes, on one line: 'RENAME COLUMN'
+// names an SQL clause, and 'do NOT disturb' quotes a sign.
 //
-// A quote is only a quote at a word boundary: the opening one must not follow a letter or a digit,
-// and the closing one must not be followed by one. Without that, the plural possessive in "the
-// users' 'NOT NULL'" could open a pair, and a quote glued to a suffix (`'RENAME COLUMN'd`) would mask
-// a phrase the writer never closed. RE2 has no lookaround, so the boundary is checked on the match
-// indices rather than in the pattern.
-func maskSingleQuotedCapitalPhrases(text string) string {
-	// Two quotes and a space between them are the least a phrase can be, and almost no comment holds
-	// a quote at all, so the common case pays one byte scan.
+// An apostrophe is the same character as an opening quote and prose is full of them, so a quote opens only where no
+// letter or digit comes before it and something other than a space comes after, and closes at the next quote on the
+// line only where something other than a space comes before it and no letter or digit after. An apostrophe inside a
+// word opens nothing, so "the caller's job and you must NOT" cannot pair with a later quote, and the plural possessive
+// in "the users' 'NOT NULL'" closes nothing. Letters and digits are Unicode's, as nexus's `\p{L}` and `\p{N}` read
+// them. RE2 has no lookaround, so the scan is by hand.
+func maskSingleQuotedPhrases(text string) string {
+	// Two quotes are the least a phrase can be, and almost no comment holds a quote at all, so the common case pays one
+	// byte scan.
 	if strings.Count(text, "'") < 2 {
 		return text
 	}
 
-	matches := singleQuotedCapitalPhrase.FindAllStringIndex(text, -1)
-	if matches == nil {
-		return text
-	}
-
-	masked := []byte(text)
-	for _, match := range matches {
-		start, end := match[0], match[1]
-		if start > 0 && isAsciiLetterOrDigit(text[start-1]) {
+	var masked []byte
+	for opening := 0; opening < len(text); opening++ {
+		if text[opening] != '\'' || !opensSingleQuote(text, opening) {
 			continue
 		}
-		if end < len(text) && isAsciiLetterOrDigit(text[end]) {
+		// The phrase holds no quote, so the first quote after the opening one, on its line, is the only one that can
+		// close it.
+		closing := opening + 1
+		for closing < len(text) && text[closing] != '\'' && text[closing] != '\n' {
+			closing++
+		}
+		if closing == len(text) || text[closing] != '\'' || !closesSingleQuote(text, closing) {
 			continue
 		}
-		for index := start; index < end; index++ {
+		if masked == nil {
+			masked = []byte(text)
+		}
+		for index := opening; index <= closing; index++ {
 			masked[index] = ' '
 		}
+		opening = closing
+	}
+	if masked == nil {
+		return text
 	}
 	return string(masked)
 }
 
-// isAsciiLetterOrDigit reports whether a byte is a word character a quote could be glued to.
+// opensSingleQuote reports whether the quote at index can open a phrase: no letter or digit before it, and a character
+// after it that is not a space.
+func opensSingleQuote(text string, index int) bool {
+	before, _ := utf8.DecodeLastRuneInString(text[:index])
+	if index > 0 && isLetterOrNumber(before) {
+		return false
+	}
+	after, size := utf8.DecodeRuneInString(text[index+1:])
+	return size > 0 && !unicode.IsSpace(after)
+}
+
+// closesSingleQuote reports whether the quote at index can close a phrase: a character before it that is not a space,
+// and no letter or digit after it.
+func closesSingleQuote(text string, index int) bool {
+	before, _ := utf8.DecodeLastRuneInString(text[:index])
+	if unicode.IsSpace(before) {
+		return false
+	}
+	after, size := utf8.DecodeRuneInString(text[index+1:])
+	return size == 0 || !isLetterOrNumber(after)
+}
+
+// isLetterOrNumber reports whether a rune is a letter or a digit in Unicode's sense, nexus's `[\p{L}\p{N}]`.
+func isLetterOrNumber(character rune) bool {
+	return unicode.IsLetter(character) || unicode.IsNumber(character)
+}
+
+// isAsciiLetterOrDigit reports whether a byte is an `ASCII` letter or digit.
 func isAsciiLetterOrDigit(character byte) bool {
 	return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
 		(character >= '0' && character <= '9')
@@ -434,14 +515,14 @@ type ShoutedToken struct {
 }
 
 // ShoutedTokensInMasked returns every shouted token in text MaskCodeAndCommands has already masked, each occurrence
-// where it sits, in order. It is for a caller that reports each word at the word: masking keeps every byte's place,
-// so an offset into the masked text is the same byte offset into the text it masked, multi-byte runes before the
-// word, or inside code masked before it, included.
-func ShoutedTokensInMasked(masked string) []ShoutedToken {
+// where it sits, in order, but an acronym definedAcronyms names, which the text spells out. It is for a caller that
+// reports each word at the word: masking keeps every byte's place, so an offset into the masked text is the same byte
+// offset into the text it masked, multi-byte runes before the word, or inside code masked before it, included.
+func ShoutedTokensInMasked(masked string, definedAcronyms map[string]bool) []ShoutedToken {
 	var tokens []ShoutedToken
 	for start, end := range uppercaseTokens(masked) {
 		token := masked[start:end]
-		if isShoutedToken(token) {
+		if !definedAcronyms[token] && isShoutedToken(token) {
 			tokens = append(tokens, ShoutedToken{Text: token, Offset: start})
 		}
 	}
@@ -452,8 +533,9 @@ func ShoutedTokensInMasked(masked string) []ShoutedToken {
 // whose capitals are all acronyms, which is most of the texts HasAdjacentUppercaseLetters admits.
 //
 // It cannot skip a finding, because every token of the masked text is a token of the text, the same bytes at the same
-// offset. Masking only blanks, and every mask blanks a run that opens on a quote, a backtick or a line's start and
-// closes on a quote, a backtick or a line's end. None of those is a word character, so a mask never cuts into a word:
+// offset, and a defined acronym only takes a finding away. Masking only blanks, and every mask blanks a run that opens
+// on a quote, a backtick, a parenthesis or a line's start and closes on a quote, a backtick, a parenthesis or a line's
+// end. None of those is a word character, so a mask never cuts into a word:
 // a word left in the masked text has the same bytes as before, and its neighbours are word characters or not just as
 // they were, so it is a token after masking exactly when it was one before. A run of tokens a hyphen or an ampersand
 // joins is the same: no run crosses a line, and a mask's ends are a line's ends or bytes no run holds, so a mask

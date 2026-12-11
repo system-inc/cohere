@@ -46,7 +46,9 @@ func messageShoutingInComment(token string) rule.Message {
 //
 // Backticks are the escape hatch, and they are the whole discipline: the rule is not "no capitals",
 // it is "tell me which kind of capitals this is." Code wears backticks and is never read as
-// shouting. Everything outside them is you talking.
+// shouting, and neither is a quote or a parenthesized aside. Everything outside them is you talking.
+// An acronym the text spells out once, Retrieval Augmented Generation (`RAG`), passes everywhere in
+// that text, before its definition or after.
 //
 // No fix, deliberately. Lowercasing the word leaves the sentence that needed shouting still weak,
 // and the repair is usually to state the reason instead, which a rule cannot write.
@@ -174,9 +176,10 @@ func reportShoutedWords(ruleContext rule.Context, run []comments.Comment) {
 	if !shouting.HasAdjacentUppercaseLetters(runText) {
 		return
 	}
-	masked := shouting.MaskCodeAndCommands(runText)
+	masked, definedAcronyms := shouting.MaskAndFindDefinedAcronyms(runText)
 	for _, span := range spans {
-		for _, shouted := range shouting.ShoutedTokensInMasked(masked[span.joinedStart:span.joinedEnd]) {
+		spanMasked := masked[span.joinedStart:span.joinedEnd]
+		for _, shouted := range shouting.ShoutedTokensInMasked(spanMasked, definedAcronyms) {
 			start := span.comment.Range.Pos() + span.bodyStart + shouted.Offset
 			ruleContext.ReportRange(
 				core.NewTextRange(start, start+len(shouted.Text)),

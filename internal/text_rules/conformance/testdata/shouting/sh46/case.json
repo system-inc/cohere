@@ -1,0 +1,16 @@
+{
+    "why": "sh46: the look-alike of sh40: a definition inside backticks is code, not the writer's prose, and defines nothing",
+    "expect": [
+        {
+            "covers": "RAG",
+            "occurrence": 2
+        }
+    ],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

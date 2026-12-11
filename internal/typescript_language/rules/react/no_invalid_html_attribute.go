@@ -605,7 +605,7 @@ func noInvalidHtmlAttributeWhitespaceRuns(text string) []noInvalidHtmlAttributeW
 //   - JavaScript's `\s` includes `U+FEFF BYTE ORDER MARK`, which `unicode.IsSpace` does not.
 //
 // The list below is the ECMAScript definition: WhiteSpace (tab, vertical tab, form feed, space,
-// no-break space, BOM, and the Unicode Space_Separator category) plus LineTerminator (line feed,
+// no-break space, byte order mark (BOM), and the Unicode Space_Separator category) plus LineTerminator (line feed,
 // carriage return, line separator, paragraph separator).
 func noInvalidHtmlAttributeIsSpaceRune(character rune) bool {
 	switch character {

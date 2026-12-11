@@ -28,7 +28,7 @@ var htmlTextOverrideFixtures = []string{
 	// tagOpenAttributeValueQuoted, the case the fork's header names.
 	"a <b c=\"\n  \"> d",
 
-	// The other return states: comment, CDATA, declaration, instruction, tagCloseBetween.
+	// The other return states: comment, `CDATA`, declaration, instruction, tagCloseBetween.
 	"a <!b\n  c> d",
 	"a </b\n\t> c",
 

@@ -9,8 +9,11 @@ import SwiftSyntax
  `internal/text_rules/conformance`, family `shouting`; #y8whqbe):
    - which words are acronyms is `policy/Shouting.json`, the one list every language reads (`ShoutingVocabulary`);
    - what counts as code is the TypeScript and Go rules' masks, ported here byte for byte: fences, indented code
-     blocks, backticks, double-quoted text and a quote that wraps a line, single-quoted tokens and capital phrases,
-     `@example` blocks, and command lines. Code wears backticks or quotes, and inside them nothing is read;
+     blocks, backticks, double-quoted and typographic quoted text and a quote that wraps a line, single-quoted tokens
+     and phrases, `@example` blocks, and command lines. Code wears backticks or quotes, and inside them nothing is
+     read. A parenthesized aside on one line is blanked last, since an aside is never a raised voice;
+   - an acronym the text spells out once, Retrieval Augmented Generation (`RAG`), passes everywhere in it, read as
+     nexus's `findDefinedAcronyms` reads it (`ShoutingDefinitions`);
    - a run of `//` lines, each on the line after the last, is one text (`CommentText`), so a fence or a backtick span
      across lines masks what it holds, and each line is read past its slashes and the one space after them, as go/doc
      reads a `//` line, so an indented code block is measured by the writer's indentation;
@@ -66,7 +69,7 @@ public struct ConsistencyNoShouting: FileRule {
             for (index, entry) in text.enumerated() where notation.marker.contains(entry.offset) {
                 masked[index] = Self.space
             }
-            Self.maskCodeAndCommands(&masked)
+            Self.maskCodeQuotesAndCommands(&masked)
             /*
              A notation word is blanked after the code masks, since blanking it first would leave its line opening with
              four spaces, which the indented code block mask reads as code, hiding the prose after it.
@@ -74,9 +77,12 @@ public struct ConsistencyNoShouting: FileRule {
             for (index, entry) in text.enumerated() where notation.words.contains(entry.offset) {
                 masked[index] = Self.space
             }
+            /* Definitions are read before the parentheses are blanked, since a definition's acronym sits inside one. */
+            let definedAcronyms = ShoutingDefinitions.definedAcronyms(in: masked)
+            Self.maskParentheses(&masked)
             for word in Self.words(in: masked) {
                 let spelled = String(decoding: masked[word], as: UTF8.self)
-                guard vocabulary.isShouted(spelled) else { continue }
+                guard !definedAcronyms.contains(spelled), vocabulary.isShouted(spelled) else { continue }
                 let start = file.locations.location(for: AbsolutePosition(utf8Offset: text[word.lowerBound].offset))
                 let end = file.locations.location(
                     for: AbsolutePosition(utf8Offset: text[word.upperBound - 1].offset + 1)
@@ -229,20 +235,43 @@ public struct ConsistencyNoShouting: FileRule {
     }
 
     /*
-     Blanks everything that is code, in the order and the shapes of the shared Go masks (`MaskCodeAndCommands`), so
-     nothing inside it is read. Every masked byte becomes a space, one per byte, keeping each offset; a mask that can
-     span lines keeps its line breaks, so the masks after it still see the lines.
+     Blanks everything that is code or quoted, in the order and the shapes of the shared Go masks
+     (`maskCodeQuotesAndCommands`), so nothing inside it is read. Every masked byte becomes a space, one per byte,
+     keeping each offset; a mask that can span lines keeps its line breaks, so the masks after it still see the lines.
+     The parentheses are `maskParentheses`'s, run after the definitions are read.
      */
-    static func maskCodeAndCommands(_ text: inout [UInt8]) {
+    static func maskCodeQuotesAndCommands(_ text: inout [UInt8]) {
         maskFences(&text)
         maskIndentedCodeBlocks(&text)
         maskBacktickSpans(&text)
         maskDoubleQuoted(&text)
         maskWrappedDoubleQuotes(&text)
         maskSingleQuotedTokens(&text)
-        maskSingleQuotedCapitalPhrases(&text)
+        maskSingleQuotedPhrases(&text)
         maskExamples(&text)
         maskCommandLines(&text)
+    }
+
+    /*
+     Every parenthesized span on a line, parentheses included, the shared Go package's `maskParentheses`: each `)`
+     pairs with the nearest `(` before it on its line and every pair blanks, so a nested pair, or a closed pair inside
+     an unclosed one, blanks; a parenthesis with no partner on its line blanks nothing.
+     */
+    static func maskParentheses(_ text: inout [UInt8]) {
+        var openings: [Int] = []
+        for index in text.indices {
+            switch text[index] {
+                case newline:
+                    openings.removeAll()
+                case UInt8(ascii: "("):
+                    openings.append(index)
+                case UInt8(ascii: ")"):
+                    guard let opening = openings.popLast() else { continue }
+                    blank(&text, opening..<(index + 1))
+                default:
+                    continue
+            }
+        }
     }
 
     static func blank(_ text: inout [UInt8], _ range: Range<Int>) {
@@ -331,21 +360,42 @@ public struct ConsistencyNoShouting: FileRule {
         }
     }
 
-    /* `"[^"\n]*"`: a double-quoted phrase on one line, whose words are a value quoted rather than the writer's voice. */
+    /* The quote pairs the double-quote mask reads: straight, typographic double, and typographic single. */
+    static let quotePairs: [(opening: [UInt8], closing: [UInt8])] = [
+        ([doubleQuote], [doubleQuote]),
+        (Array("\u{201C}".utf8), Array("\u{201D}".utf8)),
+        (Array("\u{2018}".utf8), Array("\u{2019}".utf8)),
+    ]
+
+    /*
+     `"[^"\n]*"|“[^”\n]*”|‘[^’\n]*’`: a quoted phrase on one line, whose words are a value quoted rather than the
+     writer's voice. A typographic quote's opening mark is never an apostrophe, so both of its pairs are read too.
+     */
     static func maskDoubleQuoted(_ text: inout [UInt8]) {
         var start = 0
-        while let opening = text[start...].firstIndex(of: doubleQuote) {
-            var closing = opening + 1
-            while closing < text.count, text[closing] != doubleQuote, text[closing] != newline {
+        while start < text.count {
+            guard let (opening, pair) = nextQuote(in: text, from: start) else { return }
+            var closing = opening + pair.opening.count
+            while closing < text.count, text[closing] != newline, !text[closing...].starts(with: pair.closing) {
                 closing += 1
             }
-            guard closing < text.count, text[closing] == doubleQuote else {
+            guard closing < text.count, text[closing] != newline else {
                 start = opening + 1
                 continue
             }
-            blank(&text, opening..<(closing + 1))
-            start = closing + 1
+            blank(&text, opening..<(closing + pair.closing.count))
+            start = closing + pair.closing.count
         }
+    }
+
+    /* The first quote at or after `start` that opens one of `quotePairs`, and its pair. */
+    static func nextQuote(in text: [UInt8], from start: Int) -> (Int, (opening: [UInt8], closing: [UInt8]))? {
+        for index in start..<text.count {
+            if let pair = quotePairs.first(where: { text[index...].starts(with: $0.opening) }) {
+                return (index, pair)
+            }
+        }
+        return nil
     }
 
     /*
@@ -389,48 +439,81 @@ public struct ConsistencyNoShouting: FileRule {
         }
     }
 
-    /* A byte a single-quoted capital phrase opens and closes with, `[A-Z0-9_]`, and one it may hold inside. */
-    static func isCapitalPhraseCharacter(_ byte: UInt8, inside: Bool) -> Bool {
-        isUppercaseWordCharacter(byte) || (inside && Array(" .,:=-/".utf8).contains(byte))
-    }
-
     /*
-     `'[A-Z0-9_][A-Z0-9_ .,:=\-/]*[A-Z0-9_]'`, a capital phrase set in single quotes such as 'ON CONFLICT DO NOTHING',
-     where neither quote is glued to a letter or digit outside it, so a possessive cannot open one.
+     A single-quoted phrase of any length on one line, the shared Go package's `maskSingleQuotedPhrases`: a quote opens
+     only where no letter or digit comes before it and something other than a space comes after, and closes at the
+     next quote on the line only where something other than a space comes before it and no letter or digit after, so
+     an apostrophe inside a word opens nothing. Letters, digits and spaces are Unicode's.
      */
-    static func maskSingleQuotedCapitalPhrases(_ text: inout [UInt8]) {
+    static func maskSingleQuotedPhrases(_ text: inout [UInt8]) {
         guard text.count(where: { $0 == singleQuote }) >= 2 else { return }
-        var matches: [Range<Int>] = []
-        var start = 0
-        while let opening = text[start...].firstIndex(of: singleQuote) {
+        var opening = 0
+        while opening < text.count {
+            defer { opening += 1 }
+            guard text[opening] == singleQuote, opensSingleQuote(text, at: opening) else { continue }
+            /* The phrase holds no quote, so the first quote after the opening one, on its line, is the only closer. */
             var closing = opening + 1
-            while closing < text.count, isCapitalPhraseCharacter(text[closing], inside: true) {
+            while closing < text.count, text[closing] != singleQuote, text[closing] != newline {
                 closing += 1
             }
-            guard closing < text.count, text[closing] == singleQuote, closing - opening - 1 >= 2,
-                isCapitalPhraseCharacter(text[opening + 1], inside: false),
-                isCapitalPhraseCharacter(text[closing - 1], inside: false)
-            else {
-                start = opening + 1
+            guard closing < text.count, text[closing] == singleQuote, closesSingleQuote(text, at: closing) else {
                 continue
             }
-            matches.append(opening..<(closing + 1))
-            start = closing + 1
-        }
-        let original = text
-        for match in matches {
-            if match.lowerBound > 0, isAsciiLetterOrDigit(original[match.lowerBound - 1]) {
-                continue
-            }
-            if match.upperBound < original.count, isAsciiLetterOrDigit(original[match.upperBound]) {
-                continue
-            }
-            blank(&text, match)
+            blank(&text, opening..<(closing + 1))
+            opening = closing
         }
     }
 
-    static func isAsciiLetterOrDigit(_ byte: UInt8) -> Bool {
-        CommentText.isWordCharacter(byte) && byte != UInt8(ascii: "_")
+    /* Whether the quote at `index` can open a phrase: no letter or digit before it, and no space after it. */
+    static func opensSingleQuote(_ text: [UInt8], at index: Int) -> Bool {
+        if index > 0, isLetterOrNumber(scalar(endingAt: index, in: text)) {
+            return false
+        }
+        guard index + 1 < text.count else { return false }
+        return !scalar(startingAt: index + 1, in: text).properties.isWhitespace
+    }
+
+    /* Whether the quote at `index` can close a phrase: no space before it, and no letter or digit after it. */
+    static func closesSingleQuote(_ text: [UInt8], at index: Int) -> Bool {
+        if scalar(endingAt: index, in: text).properties.isWhitespace {
+            return false
+        }
+        return index + 1 == text.count || !isLetterOrNumber(scalar(startingAt: index + 1, in: text))
+    }
+
+    /* Go's `unicode.IsLetter` or `unicode.IsNumber`: a scalar whose general category is a letter or a number. */
+    static func isLetterOrNumber(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber,
+                .letterNumber, .otherNumber:
+                return true
+            default:
+                return false
+        }
+    }
+
+    /* The scalar whose `UTF-8` starts at `index`, or U+FFFD where the bytes there are not one, as Go decodes them. */
+    static func scalar(startingAt index: Int, in text: [UInt8]) -> Unicode.Scalar {
+        var iterator = text[index...].makeIterator()
+        var decoder = UTF8()
+        if case .scalarValue(let scalar) = decoder.decode(&iterator) {
+            return scalar
+        }
+        return "\u{FFFD}"
+    }
+
+    /* The scalar whose `UTF-8` ends just before `index`, or U+FFFD where the bytes there are not one. */
+    static func scalar(endingAt index: Int, in text: [UInt8]) -> Unicode.Scalar {
+        var start = index - 1
+        while start > max(0, index - 4), text[start] & 0xC0 == 0x80 {
+            start -= 1
+        }
+        var iterator = text[start..<index].makeIterator()
+        var decoder = UTF8()
+        if case .scalarValue(let scalar) = decoder.decode(&iterator), iterator.next() == nil {
+            return scalar
+        }
+        return "\u{FFFD}"
     }
 
     /* Go's `\s`: space, tab, line feed, form feed and carriage return. */

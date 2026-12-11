@@ -115,10 +115,11 @@ func findContextIdentifiers(node *ast.Node, checker *checker.Checker) contextIde
 	// fixture reassigns a binding that no closure reads, so the two rules select the same set here.
 	//
 	// Kept as upstream's because the direction matters and this one is not symmetric. Marking a
-	// binding contextual makes SSA define it once, which suppresses the versioning that every later
-	// pass reads -- so a binding no closure captures would lose its phis for no reason, and the
-	// analysis below it would see one value where the program has several. The verdict expires the
-	// moment a fixture reassigns a purely local binding, which any loop counter would produce.
+	// binding contextual makes static single assignment (SSA) define it once, which suppresses the
+	// versioning that every later pass reads -- so a binding no closure captures would lose its
+	// phis for no reason, and the analysis below it would see one value where the program has
+	// several. The verdict expires the moment a fixture reassigns a purely local binding, which any
+	// loop counter would produce.
 	for symbol, entry := range usage {
 		if entry.reassignedByInnerFunction ||
 			(entry.reassigned && entry.referencedByInnerFunction) {

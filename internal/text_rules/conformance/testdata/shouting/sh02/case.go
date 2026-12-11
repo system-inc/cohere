@@ -1,4 +1,4 @@
 package sh02
 
-// The SSA form is built once.
+// The QUIC stream is opened once.
 var sh02Value = 1

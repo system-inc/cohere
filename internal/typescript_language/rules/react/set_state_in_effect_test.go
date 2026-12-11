@@ -753,8 +753,9 @@ func TestSetStateInEffectReachesThroughAMemoizedCallbackThatReturnsAFunction(tes
 		"import {useEffect, useMemo, useState} from \"./react\";\n\nfunction Component() {\n  const [state] = useState(0);\n  const doubled = useMemo(() => state * 2, [state]);\n  useEffect(() => {\n    console.info(doubled);\n  }, [doubled]);\n  return doubled;\n}\n",
 	))
 
-	// A programmer-written IIFE, which nothing marks and which the pass has always inlined. Silent
-	// because there is no setter in it, not because it was declined.
+	// A programmer-written immediately invoked function expression (IIFE), which nothing marks and
+	// which the pass has always inlined. Silent because there is no setter in it, not because it
+	// was declined.
 	rule_testing.ExpectClean(test, runSetStateInEffect(
 		test,
 		"import {useEffect, useState} from \"./react\";\n\nfunction Component() {\n  const [state] = useState(0);\n  const value = (function() {\n    return 1;\n  })();\n  useEffect(() => {\n    console.info(value);\n  }, [value]);\n  return state + value;\n}\n",

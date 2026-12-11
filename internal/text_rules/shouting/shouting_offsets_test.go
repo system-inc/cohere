@@ -11,7 +11,7 @@ import (
 func TestShoutedTokensInMaskedGivesEachWordItsByteOffset(test *testing.T) {
 	test.Parallel()
 	text := "see `café` then NEVER cache the API, crème NEVER"
-	got := ShoutedTokensInMasked(MaskCodeAndCommands(text))
+	got := ShoutedTokensInMasked(MaskCodeAndCommands(text), nil)
 	want := []ShoutedToken{{Text: "NEVER", Offset: 17}, {Text: "NEVER", Offset: 45}}
 	if !slices.Equal(got, want) {
 		test.Fatalf("ShoutedTokensInMasked(%q) = %v, want %v", text, got, want)
@@ -28,7 +28,7 @@ func TestShoutedTokensInMaskedGivesEachWordItsByteOffset(test *testing.T) {
 func distinctShoutedWords(masked string) []string {
 	var words []string
 	seen := map[string]bool{}
-	for _, shouted := range ShoutedTokensInMasked(masked) {
+	for _, shouted := range ShoutedTokensInMasked(masked, nil) {
 		if seen[shouted.Text] {
 			continue
 		}

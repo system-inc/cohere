@@ -272,10 +272,10 @@ const wholeTreeRaceTestLine = `go test $countFlag -timeout ` + sharedBoxTestTime
 
 // wholeTreeGoFound finds, in a build of the whole tree readers, the one go that builds every reader and that a reader
 // which starts go runs (#a7n5308): the go the script runs, asked for its own root, whose bin's go must be that very
-// file, compared by sha256, or the build refuses. So the bin a reader's PATH names alone (wholeTreeWrapper) holds the
+// file, compared by sha256, or the build refuses. So the bin a reader's `PATH` names alone (wholeTreeWrapper) holds the
 // go that built its binary, and no other go can be found first. The go the script runs is the pinned toolchain's where
 // the script names it by a function (sharedBoxPinnedGo), which `command -v` answers as the bare name go, and else the
-// one the PATH names first.
+// one the `PATH` names first.
 const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the build's PATH"
   [ "$wholeTreeGo" != go ] || wholeTreeGo="$goroot/bin/go"
   wholeTreeRoot=$("$wholeTreeGo" env GOROOT) || refuse "go env GOROOT failed for $wholeTreeGo"
@@ -286,7 +286,7 @@ const wholeTreeGoFound = `  wholeTreeGo=$(command -v go) || refuse "no go on the
 // read, as this build has them, which their run will (wholeTreeGo): the root wholeTreeGoFound found, and when that is
 // the pinned toolchain's root the digest the script checked it against before anything ran
 // (sharedBoxToolchainCheck), which a key holds in place of its path (goRootDigest); that go's caches and settings,
-// the `CGO_ENABLED` it answers under this whole PATH, which a reader's go child is held at, and each `GO` and `CGO_`
+// the `CGO_ENABLED` it answers under this whole `PATH`, which a reader's go child is held at, and each `GO` and `CGO_`
 // variable and each name the build was asked of (wholeTreeVariables), each value in base64.
 const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoot"
   if [ "$wholeTreeRoot" = "${goroot:-}" ] && [ -n "${digest:-}" ]; then
@@ -301,10 +301,10 @@ const wholeTreeGoBlock = `  echo "` + boxWholeTreeGoMarker + `root $wholeTreeRoo
   done`
 
 // wholeTreeGitBlock says, in a build of the whole tree readers, the git a reader that starts git runs (#tbhxvrw): the
-// one the build's PATH finds, which is the run's, its version and the host's system, and on darwin the developer
+// one the build's `PATH` finds, which is the run's, its version and the host's system, and on darwin the developer
 // directory and the real git xcrun finds with its version, which stands for macOS's /usr/bin stand-in
-// (boxWholeTreeGitMarker). A PATH with no git says no path, which keys no reader that starts one and leaves the others
-// as they are.
+// (boxWholeTreeGitMarker). A `PATH` with no git says no path, which keys no reader that starts one and leaves the
+// others as they are.
 const wholeTreeGitBlock = `  if wholeTreeGit=$(command -v git); then
     echo "` + boxWholeTreeGitMarker + `path $wholeTreeGit"
     echo "` + boxWholeTreeGitMarker + `version $("$wholeTreeGit" --version)"
@@ -320,11 +320,10 @@ const wholeTreeGitBlock = `  if wholeTreeGit=$(command -v git); then
   fi`
 
 // wholeTreeCcBlock says, in a build of the whole tree readers, the cc a reader's go child runs to build its cgo
-// fixtures (#tbhxvrw): the name `go env CC` answers, where this PATH finds it, or on darwin the real cc `xcrun --find`
-// names, never /usr/bin's stand-in, the host's system, and on darwin the developer directory, the SDK's path, version
-// and build number, which an SDK-only update moves while cc stays the same file, and the linker cc runs
-// (boxWholeTreeCcMarker). A CC not found says no
-// path, which keys no reader that starts cc.
+// fixtures (#tbhxvrw): the name `go env CC` answers, where this `PATH` finds it, or on darwin the real cc
+// `xcrun --find` names, never /usr/bin's stand-in, the host's system, and on darwin the developer directory, the SDK's
+// path, version and build number, which an SDK-only update moves while cc stays the same file, and the linker cc runs
+// (boxWholeTreeCcMarker). A CC not found says no path, which keys no reader that starts cc.
 const wholeTreeCcBlock = `  wholeTreeCc=$("$wholeTreeGo" env CC) || wholeTreeCc=""
   wholeTreeSystem=$("$wholeTreeGo" env GOHOSTOS) || wholeTreeSystem=""
   echo "` + boxWholeTreeCcMarker + `name $wholeTreeCc"

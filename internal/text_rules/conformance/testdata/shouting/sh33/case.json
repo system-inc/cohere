@@ -1,0 +1,11 @@
+{
+    "why": "sh33: every pair of parentheses on a line blanks, nested, and closed inside an outer one that never closes",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}

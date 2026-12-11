@@ -375,11 +375,11 @@ func TestAHostThatKeepsItsCollectorSaysSo(test *testing.T) {
 }
 
 // TestSelfIsFoundOnTheInvocationsPath is Self {adamic, cohere} as a toolchain names itself: the first element a bare
-// name, found on the PATH the Invocation was given and not on the process's own. Where the run stands holds a directory
-// of the same name in the case of the children, which a stat of the name as given would take for the program, and none
-// in the case of the cache, where a stat of the name as given fails.
+// name, found on the `PATH` the Invocation was given and not on the process's own. Where the run stands holds a
+// directory of the same name in the case of the children, which a stat of the name as given would take for the program,
+// and none in the case of the cache, where a stat of the name as given fails.
 //
-// It holds three things at once. Children start by the path found: the process's PATH does not hold the name, so a
+// It holds three things at once. Children start by the path found: the process's `PATH` does not hold the name, so a
 // child started by the bare name would not start. The prefix after Self[0] reaches every child: a child that lost
 // it is the host with no command. And the run's cache is keyed on the file found: a second run of one project
 // replays the first, which it cannot when its key is a stat that failed or found the directory.
@@ -387,7 +387,7 @@ func TestSelfIsFoundOnTheInvocationsPath(test *testing.T) {
 	test.Parallel()
 	binary, host := buildCohere(test), buildHost(test)
 	pathOfHost := filepath.Dir(host)
-	// The bare name is `host`, as the file is; the process's PATH does not have its directory, the Invocation's does.
+	// The bare name is `host`, as the file is; the process's `PATH` does not have its directory, the Invocation's does.
 	environment := func(home string) []string {
 		return environmentFor(home, "HOST_SELF=host",
 			"HOST_PATH="+pathOfHost+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -421,8 +421,8 @@ func TestSelfIsFoundOnTheInvocationsPath(test *testing.T) {
 }
 
 // TestSelfIsRefusedWhenItNamesNoExecutable holds Run's refusal: exit 2 and one sentence on Errors, for a Self[0] that
-// is empty, names nothing on the PATH, or names a directory or a file that does not run, and no refusal for a relative
-// one, which is taken from the working directory.
+// is empty, names nothing on the `PATH`, or names a directory or a file that does not run, and no refusal for a
+// relative one, which is taken from the working directory.
 func TestSelfIsRefusedWhenItNamesNoExecutable(test *testing.T) {
 	test.Parallel()
 	host := buildHost(test)

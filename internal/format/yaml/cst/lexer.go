@@ -116,7 +116,7 @@ func isNotAnchorCharacter(character int) bool {
 //   - Document (Start of Text): A document starts with the next token
 //   - FlowEnd (Cancel): Unexpected end of flow-mode (indicates an error)
 //   - Scalar (Unit Separator): Next token is a scalar value
-//   - BOM (Byte order mark): Emitted separately outside documents
+//   - `BOM` (Byte order mark): Emitted separately outside documents
 type Lexer struct {
 	// atEnd: flag indicating whether the end of the current buffer marks the end of all input.
 	atEnd bool

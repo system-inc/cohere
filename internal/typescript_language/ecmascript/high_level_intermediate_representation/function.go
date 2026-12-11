@@ -15,7 +15,7 @@ import (
 type Function struct {
 	// ContextDeclarations are bindings this function declares, reassigns, and shares with a closure
 	// inside it -- upstream's second `FindContextIdentifiers` rule. Recorded during lowering, and
-	// read by SSA, which defines such a binding once rather than versioning every write.
+	// read by static single assignment (SSA), which defines such a binding once rather than versioning every write.
 	ContextDeclarations map[static_single_assignment.DeclarationId]bool
 
 	// Node is the syntactic function this was lowered from. Retained so a pass can reach the type
