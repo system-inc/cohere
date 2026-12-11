@@ -145,15 +145,6 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 				return
 			}
 
-			// An interface that merges into one a library declares, at a script's top level or inside
-			// `declare global`, carries the library's name, as Structure's `CloudflareEnv` carries
-			// OpenNext's. Renaming it ends the merge, so the name is the library's to judge, as the
-			// members such an interface adds already are (see abbreviatedOwnsProperty).
-			if !property && node.Parent.Kind == ast.KindInterfaceDeclaration &&
-				rule.MergesWithLibrary(ruleContext, node.Parent) {
-				return
-			}
-
 			// A name Next.js reads off this route file by name is the framework's spelling,
 			// not ours, and the options above cannot be trusted to list it: `maxDuration`
 			// passes the `max[A-Z]` gate and no consumer named it, so this rule told route
@@ -172,6 +163,16 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			// compiles in the same file. What follows is policy, which stays here.
 			finding, found := findAbbreviation(name, !property)
 			if !found || (!settings.CapitalizedPrefixes && isCapitalizedPrefix(finding, name)) {
+				return
+			}
+
+			// An interface that merges into one a library declares, at a script's top level or inside
+			// `declare global`, carries the library's name, as Structure's `CloudflareEnv` carries
+			// OpenNext's. Renaming it ends the merge, so the name is the library's to judge, as the
+			// members such an interface adds already are (see abbreviatedOwnsProperty). The checker is
+			// asked only of a name the vocabulary has already found abbreviated.
+			if !property && node.Parent.Kind == ast.KindInterfaceDeclaration &&
+				rule.MergesWithLibrary(ruleContext, node.Parent) {
 				return
 			}
 
