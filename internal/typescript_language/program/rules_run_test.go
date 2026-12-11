@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -20,9 +21,11 @@ func TestRulesRunCountsOnlyTheRulesOfferedAFile(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-listens": "error", "test-declines": "error", "test-off": "off",
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-listens": "error", "test-declines": "error", "test-off": "off",
 			"test-only-in-special": "off"},
 			"overrides": [{"files": ["special.ts"], "rules": {"test-only-in-special": "error"}}]}`,
+		),
 		"main.ts":    "export const value = 1;\n",
 		"special.ts": "export const other = 2;\n",
 	})
@@ -33,7 +36,7 @@ func TestRulesRunCountsOnlyTheRulesOfferedAFile(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -38,10 +39,12 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-by-name": "error", "test-constant": "error"}}`,
-		"main.ts":       "export const a = 1;\nexport const b = 2;\nexport const a2 = a + b;\n",
-		"other.ts":      "export const a = 3;\n",
-		"quiet.ts":      "export function f(): void {}\n",
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-by-name": "error", "test-constant": "error"}}`,
+		),
+		"main.ts":  "export const a = 1;\nexport const b = 2;\nexport const a2 = a + b;\n",
+		"other.ts": "export const a = 3;\n",
+		"quiet.ts": "export function f(): void {}\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
@@ -50,7 +53,7 @@ func TestNotesAreCountedPerFilePerRulePerKey(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
@@ -85,7 +88,9 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		),
 		"hub.ts": "/** @processState the one hub every helper keeps current */\n" +
 			"export interface HubInterface { count: number; names: string[] }\n" +
 			"export interface PlainInterface { count: number }\n" +
@@ -99,7 +104,7 @@ func TestTheCallerDataRuleNotesEachProcessStateExemption(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
@@ -136,7 +141,9 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"nexus/correctness-no-caller-data-mutation": "error"}}`,
+		),
 		"base.ts": "export interface RecordInterface { status: string; log: string[] }\n" +
 			"export abstract class ScheduledExecutable {\n" +
 			"    /** @mutates entity the scheduler persists the record after run returns */\n" +
@@ -155,7 +162,7 @@ func TestTheCallerDataRuleNotesEachOutParameterContract(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}

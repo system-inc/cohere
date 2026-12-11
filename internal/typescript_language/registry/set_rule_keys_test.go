@@ -8,6 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Every set cohere carries loads against the real registry, and every rule key each one writes, at top level
@@ -32,8 +33,12 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 	}
 	for _, setName := range setNames {
 		directory := test.TempDir()
-		path := filepath.Join(directory, "Cohere.jsonc")
-		if writeError := os.WriteFile(path, []byte(`{"extends": "`+setName+`"}`), 0o600); writeError != nil {
+		path := filepath.Join(directory, "Cohere.ts")
+		if writeError := os.WriteFile(
+			path,
+			[]byte(settings_fixture.CohereTypeScript(`{"extends": "`+setName+`"}`)),
+			0o600,
+		); writeError != nil {
 			test.Fatal(writeError)
 		}
 		if _, loadForError := settings.LoadFor(path, names); loadForError != nil {

@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // builtProgram is one command built once for this package's run, in a directory TestMain removes.
@@ -142,7 +143,7 @@ func writeProject(test *testing.T, directory string) {
 	test.Helper()
 	writeFiles(test, directory, map[string]string{
 		"tsconfig.json":   "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"include\": [\"source\"] }\n",
-		"Cohere.jsonc":    `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.ts":       settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
 		"source/Thing.ts": "export function thing(): number {\n  debugger;\n  return 1;\n}\n",
 	})
 }

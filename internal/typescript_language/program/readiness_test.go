@@ -10,6 +10,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -28,9 +29,10 @@ func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) 
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", "test-other": "error"}}`,
-		"a.ts":          "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
-		"b.ts":          "export const third = 3;\n",
+		"Cohere.jsonc": `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", ` +
+			`"test-other": "error"}}`,
+		"a.ts": "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
+		"b.ts": "export const third = 3;\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
@@ -135,7 +137,7 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-set-off": "off", "test-other": "error"}}`,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules": {"test-set-off": "off", "test-other": "error"}}`),
 		"a.ts":          "export const first = 1;\n",
 	})
 	graph, buildError := program.Build(
@@ -145,7 +147,7 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}

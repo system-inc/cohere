@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -149,8 +150,8 @@ func TestBoundaryNoProjectImportReportsAtTheSpecifier(test *testing.T) {
 func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	settingsPath := filepath.Join(directory, "Cohere.jsonc")
-	contents := []byte(`{"extends": "cohere:system-inc/structure"}`)
+	settingsPath := filepath.Join(directory, "Cohere.ts")
+	contents := []byte(settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/structure"}`))
 	if writeError := os.WriteFile(settingsPath, contents, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}

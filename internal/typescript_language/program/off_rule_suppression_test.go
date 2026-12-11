@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -78,7 +79,7 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 			test.Parallel()
 			directory := writeProject(test, map[string]string{
 				"tsconfig.json": minimalConfiguration,
-				"Cohere.jsonc":  settingsText,
+				"Cohere.ts":     settings_fixture.CohereTypeScript(settingsText),
 				"main.ts": "// eslint-disable-next-line " +
 					shape.directive +
 					" -- the reason\nconst a = 1;\n",
@@ -90,7 +91,7 @@ func TestADirectiveNamingAnOffRuleIsDead(test *testing.T) {
 				test.Fatalf("building: %v", buildError)
 			}
 			var loadError error
-			graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+			graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 			if loadError != nil {
 				test.Fatalf("loading the config: %v", loadError)
 			}
@@ -148,7 +149,9 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 	}
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-reporting": "error", "test-quiet": "error"}}`,
+		),
 		"main.ts": "// eslint-disable-next-line test-reporting -- live, it withholds the finding below\n" +
 			"const a = 1;\n" +
 			"// eslint-disable-next-line test-quiet -- dead, the rule ran and found nothing\n" +
@@ -161,7 +164,7 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
