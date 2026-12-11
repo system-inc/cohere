@@ -111,7 +111,7 @@ func TestTheHeaderDifferentialsContextHoldsWhatItsVerdictTurnsOn(test *testing.T
 	for _, each := range read.builds {
 		want = append(want, "build "+each.String())
 	}
-	for _, name := range []string{"go.mod", "Cohere.jsonc"} {
+	for _, name := range []string{"go.mod", "Cohere.ts"} {
 		digest := sha256.Sum256([]byte(headerVerdictFixtureFiles[name]))
 		want = append(want, "membership "+name+" "+hex.EncodeToString(digest[:]))
 	}

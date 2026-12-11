@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,7 +29,7 @@ func writeTree(test *testing.T, root string, files map[string]string) {
 	}
 }
 
-// The settings governing a Go root are the nearest Cohere.jsonc at it or above it, never above the repository it lies
+// The settings governing a Go root are the nearest Cohere.ts at it or above it, never above the repository it lies
 // in, or the one the driver named, as the format walk finds them (#en9z6vh). A module nested in a larger project
 // with no settings of its own, adamic's bench/game, is governed by the project's.
 func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
@@ -38,12 +39,18 @@ func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 		test.Fatal(resolveError)
 	}
 	writeTree(test, base, map[string]string{
-		"Cohere.jsonc":                    `{"ignorePatterns": ["above/**"], "rules": {}}`,
-		"repository/.git/HEAD":            "ref: refs/heads/main\n",
-		"repository/Cohere.jsonc":         ignoredSettings,
-		"repository/bench/go.mod":         "module example.com/bench\n",
-		"repository/own/Cohere.jsonc":     `{"ignorePatterns": ["own/**"], "rules": {}}`,
-		"repository/named/Cohere.jsonc":   `{"ignorePatterns": ["named/**"], "rules": {}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": ["above/**"], "rules": {}}`,
+		),
+		"repository/.git/HEAD":    "ref: refs/heads/main\n",
+		"repository/Cohere.ts":    settings_fixture.CohereTypeScript(ignoredSettings),
+		"repository/bench/go.mod": "module example.com/bench\n",
+		"repository/own/Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": ["own/**"], "rules": {}}`,
+		),
+		"repository/named/Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": ["named/**"], "rules": {}}`,
+		),
 		"bare/go.mod":                     "module example.com/bare\n",
 		"repository/unsettled/.git/HEAD":  "ref: refs/heads/main\n",
 		"repository/unsettled/sub/go.mod": "module example.com/unsettled\n",
@@ -53,17 +60,17 @@ func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 		name, root, explicit, wantFile string
 		wantPatterns                   []string
 	}{
-		{"at the root", repository, "", "repository/Cohere.jsonc", []string{"vendored/{plain,brace}/**"}},
-		{"a nested module, its project's", filepath.Join(repository, "bench"), "", "repository/Cohere.jsonc",
+		{"at the root", repository, "", "repository/Cohere.ts", []string{"vendored/{plain,brace}/**"}},
+		{"a nested module, its project's", filepath.Join(repository, "bench"), "", "repository/Cohere.ts",
 			[]string{"vendored/{plain,brace}/**"}},
-		{"its own beside it", filepath.Join(repository, "own"), "", "repository/own/Cohere.jsonc",
+		{"its own beside it", filepath.Join(repository, "own"), "", "repository/own/Cohere.ts",
 			[]string{"own/**"}},
-		{"the one named", repository, filepath.Join(repository, "named", "Cohere.jsonc"),
-			"repository/named/Cohere.jsonc", []string{"named/**"}},
+		{"the one named", repository, filepath.Join(repository, "named", "Cohere.ts"),
+			"repository/named/Cohere.ts", []string{"named/**"}},
 		{"none inside its repository, never the one above it", filepath.Join(repository, "unsettled", "sub"), "",
 			"", nil},
 		{"in no repository, the nearest up to the file system's root", filepath.Join(base, "bare"), "",
-			"Cohere.jsonc", []string{"above/**"}},
+			"Cohere.ts", []string{"above/**"}},
 	} {
 		// Not parallel: each reads the tree just written, a few microseconds.
 		test.Run(row.name, func(test *testing.T) {
@@ -95,7 +102,7 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 	}
 	writeTree(test, root, map[string]string{
 		"go.mod":                  "module example.com/ignored\n\ngo 1.27\n",
-		"Cohere.jsonc":            ignoredSettings,
+		"Cohere.ts":               settings_fixture.CohereTypeScript(ignoredSettings),
 		"kept/kept.go":            "package kept\n",
 		"vendored/plain/plain.go": "package plain\n",
 		"vendored/brace/brace.go": "package brace\n",
@@ -115,7 +122,7 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 	if want := []string{filepath.Join(root, "kept", "kept.go")}; !slices.Equal(census.Ours, want) {
 		test.Errorf("ours %v, want %v", census.Ours, want)
 	}
-	source := `Cohere.jsonc "vendored/{plain,brace}/**"`
+	source := `Cohere.ts "vendored/{plain,brace}/**"`
 	reason := IgnoredReason(settings_file.IgnoreKindThirdParty)
 	want := []Exclusion{
 		{File: filepath.Join(root, "vendored", "brace", "brace.go"), Reason: reason, Source: source},
@@ -138,8 +145,10 @@ func TestAnExclusionNamesTheFileThatWroteItsEntry(test *testing.T) {
 		test.Fatal(resolveError)
 	}
 	writeTree(test, root, map[string]string{
-		"go.mod":                  "module example.com/based\n\ngo 1.27\n",
-		"Cohere.jsonc":            `{"extends": "./settings/Base.jsonc", "rules": {}}`,
+		"go.mod": "module example.com/based\n\ngo 1.27\n",
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends": "./settings/Base.jsonc", "rules": {}}`,
+		),
 		"settings/Base.jsonc":     `{"ignorePatterns": ["vendored/**"]}`,
 		"vendored/plain/plain.go": "package plain\n",
 	})
@@ -152,7 +161,7 @@ func TestAnExclusionNamesTheFileThatWroteItsEntry(test *testing.T) {
 		test.Fatal(scopeError)
 	}
 	base := filepath.Join(root, "settings", "Base.jsonc")
-	if !slices.Contains(reads.Files, base) || !slices.Contains(reads.Files, filepath.Join(root, "Cohere.jsonc")) {
+	if !slices.Contains(reads.Files, base) || !slices.Contains(reads.Files, filepath.Join(root, "Cohere.ts")) {
 		test.Errorf("IgnoresFor read %v, want the settings file and its base", reads.Files)
 	}
 	census, censusError := TakeCensus(workspace, scope)
@@ -175,21 +184,21 @@ func TestIgnoresForNamesWhatItLookedForAndFoundAbsent(test *testing.T) {
 	}
 	writeTree(test, base, map[string]string{
 		".git/HEAD":         "ref: refs/heads/main\n",
-		"Cohere.jsonc":      ignoredSettings,
+		"Cohere.ts":         settings_fixture.CohereTypeScript(ignoredSettings),
 		"bench/game/go.mod": "module example.com/game\n",
 	})
 	_, reads, scopeError := IgnoresFor(filepath.Join(base, "bench", "game"), "")
 	if scopeError != nil {
 		test.Fatal(scopeError)
 	}
-	governing := filepath.Join(base, "Cohere.jsonc")
+	governing := filepath.Join(base, "Cohere.ts")
 	// Each directory's every name, so a settings file appearing under either moves the key.
 	wantAbsent := []string{
 		filepath.Join(base, "bench", "game", "Cohere.ts"),
 		filepath.Join(base, "bench", "game", "Cohere.jsonc"),
 		filepath.Join(base, "bench", "Cohere.ts"),
 		filepath.Join(base, "bench", "Cohere.jsonc"),
-		filepath.Join(base, "Cohere.ts"),
+		filepath.Join(base, "Cohere.jsonc"),
 	}
 	if !slices.Equal(reads.Absent, wantAbsent) || !slices.Equal(reads.Files, []string{governing}) {
 		test.Errorf("read %v and found absent %v, want %v and %v", reads.Files, reads.Absent, governing,

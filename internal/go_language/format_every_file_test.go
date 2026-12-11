@@ -2,6 +2,7 @@ package go_language
 
 import (
 	"encoding/json"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"go/format"
 	"os"
 	"path/filepath"
@@ -170,8 +171,10 @@ func TestAnIgnoredFileOnlyAnotherBuildCompilesIsNeverFormatted(test *testing.T) 
 	writeTreeAt(test, root, map[string]string{
 		"go.mod":  "module example.com/ignored\n\ngo 1.27\n",
 		"host.go": "package ignored\n\n// Host is a fixture.\nfunc Host() int {\n\treturn 1\n}\n",
-		"Cohere.jsonc": `{"ignorePatterns": [{"pattern": "vendored/**", "reason": "Vendored code, kept byte for ` +
-			`byte.", "kind": "ThirdParty"}], "rules": {}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": [{"pattern": "vendored/**", "reason": "Vendored code, kept byte for ` +
+				`byte.", "kind": "ThirdParty"}], "rules": {}}`,
+		),
 		"vendored/only_windows.go": ignored,
 	})
 	file := filepath.Join(root, "vendored", "only_windows.go")

@@ -134,7 +134,7 @@ func TestTheTrackedWitnessSkipsWhatTheIgnorePatternsLeaveOut(test *testing.T) {
 		"vendored/brace/brace.go": "",
 	})
 	scope := settings_file.IgnoreScope{
-		File: filepath.Join(root, "Cohere.jsonc"),
+		File: filepath.Join(root, "Cohere.ts"),
 		From: root,
 		Entries: []settings_file.IgnoreEntry{
 			{Pattern: "vendored/{plain,brace}/**", Kind: settings_file.IgnoreKindThirdParty},

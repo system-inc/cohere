@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	goformat "go/format"
 	"io/fs"
 	"maps"
@@ -646,8 +647,12 @@ var endToEndCases = []endToEndCase{
 // renameExports writes settings beside the copy's go.mod that set renameExports on the initialism rule.
 func renameExports(root string) error {
 	settingsText := `{"go": {"rules": {"` + consistency_no_uppercase_initialism.Name +
-		`": ["error", {"renameExports": true}]}}}` + "\n"
-	return os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(settingsText), 0o644)
+		`": ["error", {"renameExports": true}]}}}`
+	return os.WriteFile(
+		filepath.Join(root, "Cohere.ts"),
+		[]byte(settings_fixture.CohereTypeScript(settingsText)),
+		0o644,
+	)
 }
 
 // renamingOwnAnalyzers is the registry with each naming rule on an analyzer of its own, so a case that sets
@@ -845,16 +850,24 @@ func keepsLine(relative string, fixture string, prefix string) func(test *testin
 
 // turnOffLongLines writes settings beside the copy's go.mod that turn the long-line rule off.
 func turnOffLongLines(root string) error {
-	settingsText := `{"go": {"rules": {"` + consistency_no_long_line.Name + `": "off"}}}` + "\n"
-	return os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(settingsText), 0o644)
+	settingsText := `{"go": {"rules": {"` + consistency_no_long_line.Name + `": "off"}}}`
+	return os.WriteFile(
+		filepath.Join(root, "Cohere.ts"),
+		[]byte(settings_fixture.CohereTypeScript(settingsText)),
+		0o644,
+	)
 }
 
 // limitLongFiles is a prepare that writes settings beside the copy's go.mod holding files to maximum lines.
 func limitLongFiles(maximum int) func(root string) error {
 	return func(root string) error {
-		settingsText := fmt.Sprintf(`{"go": {"rules": {"%s": ["error", {"max": %d}]}}}`+"\n",
+		settingsText := fmt.Sprintf(`{"go": {"rules": {"%s": ["error", {"max": %d}]}}}`,
 			consistency_no_long_file.Name, maximum)
-		return os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(settingsText), 0o644)
+		return os.WriteFile(
+			filepath.Join(root, "Cohere.ts"),
+			[]byte(settings_fixture.CohereTypeScript(settingsText)),
+			0o644,
+		)
 	}
 }
 

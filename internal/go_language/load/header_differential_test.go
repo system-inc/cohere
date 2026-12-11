@@ -107,7 +107,7 @@ var treeCallees = map[string]string{
 		"guard reads as the test files' own",
 	loadPackagePath + ".writeParts": "no Go file: it hashes the parts it is handed",
 	packageWalkPackagePath + ".MembershipLines": "no Go file: it reads a go.work, go.mod, go.sum, go.work.sum or " +
-		"Cohere.jsonc whole for the verdict store's context, files the integrate job keys load's tests by content, " +
+		"Cohere.ts whole for the verdict store's context, files the integrate job keys load's tests by content, " +
 		"and walks the tree's directories by name and type for its go.mod files",
 	"crypto/sha256.New":           "no Go file: it makes a hash",
 	"crypto/sha256.Sum256":        "no Go file: it hashes the bytes it is handed",
@@ -198,13 +198,13 @@ const headerTail = "\nimport \"C\"\n"
 // the content of: the module files, the ignore files, cohere's settings, and by extension every kind go/build reads a
 // `//go:build` line of (copiedbuild.BuildLineExtensions), cgo's sources and assembly among them, so a build line moved
 // in an `.S` file is held as one in an `.s` file is. A name led by a slash is held at the root alone, as an ignore
-// file anchors one: the settings, since the census reads the Cohere.jsonc at the root or above it and never one below,
+// file anchors one: the settings, since the census reads the Cohere.ts at the root or above it and never one below,
 // so one deeper is a fixture's. Every other file is copied empty, by its name alone, so a reader that came to read
 // one's content reads nothing over the copy and is red, never green. They are the kinds the integrate job keys load's
 // tests by (whole_tree_readers.Reader's Judges for the names, the settings at the root alone, JudgesBuildLineKinds
 // for the extensions, from the same list), so copying opens no file of the tree that key leaves out, as a full copy
 // would.
-var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "/Cohere.jsonc",
+var copiedContents = slices.Concat([]string{"go.mod", "go.sum", "go.work", "go.work.sum", "/Cohere.ts",
 	".gitignore"}, copiedbuild.BuildLineExtensions)
 
 // headerDifferentialReader is the header differential's name in the verdict store.

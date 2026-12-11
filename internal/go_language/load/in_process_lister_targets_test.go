@@ -170,12 +170,12 @@ func coheresBuildsAt(test *testing.T, root string) coheresRead {
 	return coheresRead{workspace: workspace, census: census, builds: builds, unbuilt: unbuilt}
 }
 
-// settingsTargets are the targets the go block of root's Cohere.jsonc adds, as cohere-go reads them
+// settingsTargets are the targets the go block of root's Cohere.ts adds, as cohere-go reads them
 // (settings.parseTargets), matched to their ports. Read through the reader every settings file shares, since the file
-// is JSON with comments and trailing commas.
+// is TypeScript or JSON with comments.
 func settingsTargets(test *testing.T, root string, ports []project.Port) []project.Port {
 	test.Helper()
-	contents, readError := settings_file.Read(filepath.Join(root, "Cohere.jsonc"))
+	contents, readError := settings_file.Read(filepath.Join(root, "Cohere.ts"))
 	if readError != nil {
 		test.Fatal(readError)
 	}

@@ -3,6 +3,7 @@ package go_language
 import (
 	"cmp"
 	"fmt"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"go/types"
 	"maps"
 	"os"
@@ -477,8 +478,9 @@ func TestABuildUnderOtherSizesReachesEveryBody(test *testing.T) {
 	test.Parallel()
 
 	root := copyFixture(test, filepath.Join("testdata", "body-reach"))
-	settingsFile := filepath.Join(root, "Cohere.jsonc")
-	if writeError := os.WriteFile(settingsFile, []byte(`{"go": {"rules": {}, "targets": ["linux/386"]}}`),
+	settingsFile := filepath.Join(root, "Cohere.ts")
+	if writeError := os.WriteFile(settingsFile,
+		[]byte(settings_fixture.CohereTypeScript(`{"go": {"rules": {}, "targets": ["linux/386"]}}`)),
 		0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -864,8 +866,11 @@ func TestABodyReachingAStructThroughAPointerNoExpressionNamesIsReached(test *tes
 	}
 	target := "linux/" + other
 	root := copyFixture(test, filepath.Join("testdata", "body-reach-pointed"))
-	if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"),
-		[]byte(`{"go": {"rules": {}, "targets": ["`+target+`"]}}`), 0o644); writeError != nil {
+	if writeError := os.WriteFile(
+		filepath.Join(root, "Cohere.ts"),
+		[]byte(settings_fixture.CohereTypeScript(`{"go": {"rules": {}, "targets": ["`+target+`"]}}`)),
+		0o644,
+	); writeError != nil {
 		test.Fatal(writeError)
 	}
 	on, stream := runOverConfigured(test, root, exitFindings, func(pipeline *pipeline) {

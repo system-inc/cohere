@@ -1,6 +1,7 @@
 package go_language
 
 import (
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,8 +180,11 @@ func TestASystemCacheUnderAnotherFactOptionRestoresNothing(test *testing.T) {
 	settingMode := func(mode string) func(root string) {
 		return func(root string) {
 			settings := `{"go": {"rules": {"cohere-go/correctness-probe-facts": ["error", {"mode": "` + mode + `"}]}}}`
-			if writeError := os.WriteFile(filepath.Join(root, "Cohere.jsonc"), []byte(settings),
-				0o644); writeError != nil {
+			if writeError := os.WriteFile(
+				filepath.Join(root, "Cohere.ts"),
+				[]byte(settings_fixture.CohereTypeScript(settings)),
+				0o644,
+			); writeError != nil {
 				test.Fatalf("writing the settings: %v", writeError)
 			}
 		}

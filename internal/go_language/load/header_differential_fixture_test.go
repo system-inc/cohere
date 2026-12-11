@@ -1,6 +1,7 @@
 package load
 
 import (
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,8 +28,8 @@ import (
 // that the workspace doesn't use, so go's walk leaves it out and no reader reads its file, which passes read by no
 // reader.
 var headerVerdictFixtureFiles = map[string]string{
-	"go.mod":       "module example.com/verdicts\n\ngo 1.27\n",
-	"Cohere.jsonc": "{\"go\": {\"targets\": [\"linux/amd64\", \"windows/amd64\"]}}\n",
+	"go.mod":    "module example.com/verdicts\n\ngo 1.27\n",
+	"Cohere.ts": settings_fixture.CohereTypeScript("{\"go\": {\"targets\": [\"linux/amd64\", \"windows/amd64\"]}}"),
 	"a/a.go": "package a\n\nimport \"strings\"\n\n// Upper is text in capitals.\n" +
 		"func Upper(text string) string { return strings.ToUpper(text) }\n",
 	"a/a_test.go": "package a_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/verdicts/a\"\n)\n\n" +

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,9 +32,9 @@ var rootFixtures = map[string]map[string]string{
 	"workspace": {"go.work": "go 1.27\n\nuse .\n", "go.mod": "module example.com/workspace\n\ngo 1.27\n"},
 	"module":    {"go.mod": "module example.com/module\n\ngo 1.27\n"},
 	"configured": {
-		"go.work":      "go 1.27\n\nuse .\n",
-		"go.mod":       "module example.com/configured\n\ngo 1.27\n",
-		"Cohere.jsonc": `{"go": {"rules": {"` + parallelRule + `": "off"}}}`,
+		"go.work":   "go 1.27\n\nuse .\n",
+		"go.mod":    "module example.com/configured\n\ngo 1.27\n",
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"go": {"rules": {"` + parallelRule + `": "off"}}}`),
 	},
 }
 
