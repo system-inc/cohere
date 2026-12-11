@@ -45,8 +45,16 @@ func SourceInputs(root string) (Inputs, error) {
 	if inputs.Changelog, readError = os.ReadFile(filepath.Join(root, "CHANGELOG.md")); readError != nil {
 		return inputs, readError
 	}
+	swiftNames, swiftNamesError := schema.SwiftRuleNames(inputs.SwiftRules)
+	if swiftNamesError != nil {
+		return inputs, swiftNamesError
+	}
 	var buildError error
-	if inputs.SettingsSchemas, buildError = schema.Build(names); buildError != nil {
+	if inputs.SettingsSchemas, buildError = schema.Build(schema.RuleCatalogs{
+		TypeScript: names,
+		Go:         go_language.RuleNames(),
+		Swift:      swiftNames,
+	}); buildError != nil {
 		return inputs, buildError
 	}
 	if inputs.Benchmarks, readError = bench_results.Read(

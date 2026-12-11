@@ -123,15 +123,19 @@ func Path(root string, explicitPath string) string {
 // cohere-go runs, and a key outside it is refused. modulePaths are the modules the root governs
 // (project.ModulePaths): when one is ours, every off the block makes must say why.
 func Load(root string, explicitPath string, knownRules []string, modulePaths []string) (Settings, error) {
+	// The root's settings file is found only after Refuse, which refuses a root holding both its names, so the Go child
+	// never reads one of two files alone.
+	if explicitPath == "" {
+		if refusal := settings_file.Refuse(root); refusal != nil {
+			return Settings{}, refusal
+		}
+	}
 	path := Path(root, explicitPath)
 	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) {
 		if explicitPath != "" {
 			return Settings{}, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced "+
 				"by the defaults", path)
-		}
-		if refusal := settings_file.Refuse(root); refusal != nil {
-			return Settings{}, refusal
 		}
 		return defaults(knownRules, fmt.Sprintf("config: no %s beside %s, so every house rule ran at error; "+
 			"put one at %s to change that", settings_file.FileName, rootManifest(root), path)), nil
@@ -147,6 +151,11 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 // differential, which cannot import cohere-go that knows every rule's name, so it reads the builds cohere-go checks
 // without judging the rest of the block, which Load refuses on its own.
 func ReadTargets(root string, explicitPath string) ([]string, error) {
+	if explicitPath == "" {
+		if refusal := settings_file.Refuse(root); refusal != nil {
+			return nil, refusal
+		}
+	}
 	path := Path(root, explicitPath)
 	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) && explicitPath == "" {

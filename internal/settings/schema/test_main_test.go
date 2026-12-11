@@ -7,11 +7,17 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/sealed_git"
 )
 
-// TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
+// TestMain seals git's configuration before any test runs: the test binary links cohere-go, for the rule names a go
+// block may give (go_language.RuleNames), whose `git ls-files` at a go.work's root sets no environment of its own
+// (sealed_git). And every go command this package's tests start away from the machine's Go configuration, its cache
 // program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration.
 func TestMain(suite *testing.M) {
+	if gitSealError := sealed_git.Seal(); gitSealError != nil {
+		panic(gitSealError)
+	}
 	sealError := own_go_cache.Seal()
 	if sealError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

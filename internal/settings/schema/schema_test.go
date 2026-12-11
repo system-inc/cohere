@@ -12,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	// Aliased: the Cohere.jsonc loader is package settings too, and this one reads only its go block.
+	"github.com/system-inc/cohere/internal/go_language"
 	go_settings "github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/schema/schema_files"
@@ -26,9 +27,24 @@ func moduleRoot(test *testing.T) string {
 	return filepath.Join("..", "..", "..")
 }
 
+// catalogs are the rule names each language registers, as the generator hands them to Build: Go's from its registry,
+// Swift's from swift_language/Rules.json.
+func catalogs(test *testing.T) RuleCatalogs {
+	test.Helper()
+	swiftRegistry, readError := os.ReadFile(filepath.Join(moduleRoot(test), "swift_language", "Rules.json"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	swiftNames, swiftNamesError := SwiftRuleNames(swiftRegistry)
+	if swiftNamesError != nil {
+		test.Fatal(swiftNamesError)
+	}
+	return RuleCatalogs{TypeScript: registry.Names(), Go: go_language.RuleNames(), Swift: swiftNames}
+}
+
 func built(test *testing.T) map[string][]byte {
 	test.Helper()
-	files, buildError := Build(registry.Names())
+	files, buildError := Build(catalogs(test))
 	if buildError != nil {
 		test.Fatal(buildError)
 	}

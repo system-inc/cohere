@@ -27,7 +27,7 @@ import (
 )
 
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
-// fixture in the repository, and adamic/, the port's TypeScript.
+// fixture in the repository, adamic/, the port's TypeScript, and schema/, the generated declaration.
 var Roots = []string{
 	"adamic",
 	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
@@ -40,6 +40,9 @@ var Roots = []string{
 	"internal/typescript_language/rename/testdata",
 	"internal/text_rules/conformance/testdata",
 	"internal/typescript_language/unused_exports/testdata",
+	// The declaration a project's Cohere.ts satisfies, generated from the settings loader's types
+	// (internal/settings/schema), which the format check reads as any TypeScript file at cohere's root.
+	"schema",
 }
 
 // Files is every file under Roots whose extension, lowercased, is one of extensions. A root that is missing

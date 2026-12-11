@@ -1,5 +1,5 @@
-// Package schema generates the JSON schemas for Cohere.jsonc and NexusCohere.jsonc,
-// and the reference document beside them, from the types that read those files.
+// Package schema generates the JSON schemas for Cohere.jsonc and NexusCohere.jsonc, the reference document beside
+// them, and the TypeScript declaration a project's Cohere.ts satisfies, from the types that read those files.
 //
 // Nothing here lists a key by hand. The keys come from the lint loader (configuration.TopLevelKeys and
 // OverrideFields, read off the structs it decodes into), the format block's from format_options.BlockKeys
@@ -62,12 +62,12 @@ type schemaNode struct {
 }
 
 // Build renders every generated file, keyed by its path relative to the module root.
-func Build(ruleNames []string) (map[string][]byte, error) {
-	project, documentError := document(ruleNames, false)
+func Build(catalogs RuleCatalogs) (map[string][]byte, error) {
+	project, documentError := document(catalogs.TypeScript, false)
 	if documentError != nil {
 		return nil, documentError
 	}
-	nexus, documentError := document(ruleNames, true)
+	nexus, documentError := document(catalogs.TypeScript, true)
 	if documentError != nil {
 		return nil, documentError
 	}
@@ -79,11 +79,16 @@ func Build(ruleNames []string) (map[string][]byte, error) {
 		}
 		files[path] = encoded
 	}
-	referenceDocument, referenceError := reference(ruleNames)
+	referenceDocument, referenceError := reference(catalogs.TypeScript)
 	if referenceError != nil {
 		return nil, referenceError
 	}
 	files[schema_files.Reference] = []byte(referenceDocument)
+	typeDeclarationText, typeDeclarationsError := renderTypeDeclarations(project, catalogs)
+	if typeDeclarationsError != nil {
+		return nil, typeDeclarationsError
+	}
+	files[schema_files.TypeDeclarations] = []byte(typeDeclarationText)
 	// In the house format, as the format check at cohere's root reads every file there (#4wjhppw).
 	for path, contents := range files {
 		formatted, formatHouseError := native.FormatHouse(path, contents)
@@ -119,7 +124,7 @@ func document(ruleNames []string, nexusTier bool) (*schemaNode, error) {
 		return nil, definitionsError
 	}
 
-	title := settings_file.FileName
+	title := settings_file.JsoncFileName
 	summary := "cohere's settings for one repository: what it checks, how strictly, how it formats, and which paths " +
 		"it never touches. With no file at all, cohere applies the house stack and the house format."
 	if nexusTier {

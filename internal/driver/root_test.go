@@ -137,7 +137,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		if location.Root != nested {
 			test.Errorf("an explicit tsconfig did not anchor the root: %s", location.Root)
 		}
-		if location.LintConfigFileName != filepath.Join(nested, "Cohere.jsonc") {
+		if location.LintConfigFileName != filepath.Join(nested, "Cohere.ts") {
 			test.Errorf("the default lint config did not follow the root: %s", location.LintConfigFileName)
 		}
 	})
@@ -240,7 +240,7 @@ func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 			if location.Kind == projectKindSwiftPackage && location.ConfigurationFileName != "" {
 				test.Errorf("a Swift root carried a tsconfig path: %s", location.ConfigurationFileName)
 			}
-			if location.LintConfigFileName != filepath.Join(testCase.wantRoot, "Cohere.jsonc") {
+			if location.LintConfigFileName != filepath.Join(testCase.wantRoot, "Cohere.ts") {
 				test.Errorf("the default lint config is not beside the marker: %s", location.LintConfigFileName)
 			}
 		})

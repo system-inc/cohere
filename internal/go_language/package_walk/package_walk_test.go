@@ -125,6 +125,7 @@ func TestMembershipLinesNameEachModuleFile(test *testing.T) {
 	want := []string{
 		"membership go.work absent",
 		"membership go.work.sum absent",
+		"membership Cohere.ts absent",
 		"membership Cohere.jsonc absent",
 		"membership go.mod " + digestOf("go.mod"),
 		"membership go.sum absent",

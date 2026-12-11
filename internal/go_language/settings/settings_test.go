@@ -213,8 +213,8 @@ func TestNoConfigRunsEveryRuleAtErrorAndSaysWhere(test *testing.T) {
 				test.Fatalf("loading with no config: %v", loadError)
 			}
 			requireEveryRuleAtError(test, loaded)
-			want := "config: no Cohere.jsonc beside " + testCase.manifest + ", so every house rule ran at " +
-				"error; put one at " + filepath.Join(root, "Cohere.jsonc") + " to change that"
+			want := "config: no Cohere.ts beside " + testCase.manifest + ", so every house rule ran at " +
+				"error; put one at " + filepath.Join(root, "Cohere.ts") + " to change that"
 			if loaded.Note != want {
 				test.Errorf("note is %q, want %q", loaded.Note, want)
 			}
@@ -545,5 +545,27 @@ func TestAGoBlockWithCommentsIsRead(test *testing.T) {
 	targets, targetsError := ReadTargets(root, "")
 	if targetsError != nil || !slices.Equal(targets, []string{"linux/amd64"}) {
 		test.Errorf("the targets read as %q (%v), want linux/amd64", targets, targetsError)
+	}
+}
+
+// A root holding both of the settings file's names is refused before cohere-go reads either, as the driver refuses it,
+// so the Go child never reads Cohere.ts alone while a Cohere.jsonc beside it says other settings (#znqn563).
+func TestARootHoldingBothSettingsNamesIsRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	for name, contents := range map[string]string{
+		"go.mod":       "module example.com/both\n",
+		"Cohere.jsonc": `{"go": {"rules": {}}}`,
+		"Cohere.ts":    "export default {};\n",
+	} {
+		if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	if _, loadError := Load(root, "", nil, nil); !errors.Is(loadError, settings_file.ErrorBothSettingsFiles) {
+		test.Errorf("Load gave %v, want a refusal wrapping ErrorBothSettingsFiles", loadError)
+	}
+	if _, targetsError := ReadTargets(root, ""); !errors.Is(targetsError, settings_file.ErrorBothSettingsFiles) {
+		test.Errorf("ReadTargets gave %v, want a refusal wrapping ErrorBothSettingsFiles", targetsError)
 	}
 }

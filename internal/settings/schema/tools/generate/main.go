@@ -1,5 +1,5 @@
-// Command generate writes the settings schemas and their reference (internal/settings/schema) into the
-// module's schema/ directory. Run it from the module root:
+// Command generate writes the settings schemas, their reference and the Cohere.ts declaration
+// (internal/settings/schema) into the module's schema/ directory. Run it from the module root:
 //
 //	go run ./internal/settings/schema/tools/generate          write the files
 //	go run ./internal/settings/schema/tools/generate -check   exit 1 if any is stale, writing nothing
@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/settings/schema"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
@@ -21,7 +22,19 @@ func main() {
 	check := flag.Bool("check", false, "report stale files and exit 1, writing nothing")
 	flag.Parse()
 
-	files, buildError := schema.Build(registry.Names())
+	swiftRegistry, readError := os.ReadFile(filepath.Join("swift_language", "Rules.json"))
+	if readError != nil {
+		exitWith(readError)
+	}
+	swiftNames, swiftNamesError := schema.SwiftRuleNames(swiftRegistry)
+	if swiftNamesError != nil {
+		exitWith(swiftNamesError)
+	}
+	files, buildError := schema.Build(schema.RuleCatalogs{
+		TypeScript: registry.Names(),
+		Go:         go_language.RuleNames(),
+		Swift:      swiftNames,
+	})
 	if buildError != nil {
 		exitWith(buildError)
 	}

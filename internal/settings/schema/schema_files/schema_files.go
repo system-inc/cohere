@@ -8,7 +8,9 @@ const (
 	Project   = "schema/Cohere.schema.json"
 	Nexus     = "schema/NexusCohere.schema.json"
 	Reference = "schema/Cohere.md"
+	// TypeDeclarations is the type a project's Cohere.ts satisfies, generated from the same nodes as Project.
+	TypeDeclarations = "schema/CohereConfiguration.d.ts"
 )
 
 // Paths are every file schema.Build makes, sorted, as a generator owns them.
-var Paths = []string{Reference, Project, Nexus}
+var Paths = []string{Reference, Project, TypeDeclarations, Nexus}
