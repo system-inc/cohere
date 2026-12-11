@@ -13,7 +13,7 @@ import (
 // written unseen.
 func TestBuildMakesExactlyTheFilesSchemaFilesNames(test *testing.T) {
 	test.Parallel()
-	files, buildError := Build(nil)
+	files, buildError := Build(RuleCatalogs{})
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
