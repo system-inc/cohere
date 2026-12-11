@@ -44,6 +44,27 @@ var messageNoAssignModuleVariable = rule.Message{
 // choice and is preserved: `let a, module = {}` reports once against the whole statement rather than
 // against the offending name. Reporting per declarator would be a narrower range and a different
 // rule, and choosing it here would be us overriding the upstream judgment on a rule we ported.
+//
+// Every declaration list is judged, a loop head's as much as a statement's, because upstream listens
+// on ESTree's VariableDeclaration, which is both. From @next/eslint-plugin-next 16.5.0's
+// dist/rules/no-assign-module-variable.js:
+//
+//	VariableDeclaration: function VariableDeclaration(node) {
+//	    // Checks node.declarations array for variable with id.name of `module`
+//	    var moduleVariableFound = node.declarations.some(function(declaration) {
+//	        if ('name' in declaration.id) {
+//	            return declaration.id.name === 'module';
+//	        }
+//	        return false;
+//	    });
+//	    ...
+//	    context.report({ node: node, message: ... });
+//	}
+//
+// So `for (const module of modules)`, `for (const module in table)` and `for (let module = 0; ...)`
+// all report. In this AST a statement's list sits inside a VariableStatement and a loop head's stands
+// alone, so the finding takes the statement where there is one and the list itself in a loop head,
+// the span ESTree's VariableDeclaration covers in each.
 var NoAssignModuleVariable = rule.Rule[rule.NoOptions]{
 	// The name carries no family prefix, and that is load-bearing rather than stylistic. The config
 	// writes `nextjs/no-assign-module-variable`, and matching strips the namespace on a `/` boundary,
@@ -53,13 +74,8 @@ var NoAssignModuleVariable = rule.Rule[rule.NoOptions]{
 	Name: "@next/next/no-assign-module-variable",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
-			ast.KindVariableStatement: func(node *ast.Node) {
-				statement := node.AsVariableStatement()
-				if statement == nil || statement.DeclarationList == nil {
-					return
-				}
-
-				declarationList := statement.DeclarationList.AsVariableDeclarationList()
+			ast.KindVariableDeclarationList: func(node *ast.Node) {
+				declarationList := node.AsVariableDeclarationList()
 				if declarationList == nil || declarationList.Declarations == nil {
 					return
 				}
@@ -76,7 +92,11 @@ var NoAssignModuleVariable = rule.Rule[rule.NoOptions]{
 						continue
 					}
 
-					ruleContext.ReportNode(node, messageNoAssignModuleVariable)
+					reported := node
+					if node.Parent != nil && node.Parent.Kind == ast.KindVariableStatement {
+						reported = node.Parent
+					}
+					ruleContext.ReportNode(reported, messageNoAssignModuleVariable)
 					return
 				}
 			},
