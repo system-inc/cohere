@@ -11,6 +11,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/documentation_data"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
+	"github.com/system-inc/cohere/internal/documentation_data/paths"
 	"github.com/system-inc/cohere/internal/format/native"
 )
 
@@ -40,7 +41,7 @@ func moduleCopy(test *testing.T) string {
 		"swift_language/HouseRuleVerdicts.json",
 		"swift_language/Rules.json",
 		"CHANGELOG.md",
-		documentation_data.RuleNamesPath,
+		paths.RuleNamesPath,
 	} {
 		copyFile(relative)
 	}
@@ -53,7 +54,7 @@ func moduleCopy(test *testing.T) string {
 	}
 	walkError := filepath.WalkDir(filepath.Join(
 		moduleRoot,
-		documentation_data.Directory,
+		paths.Directory,
 	), func(path string, entry os.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() {
 			return pathError
