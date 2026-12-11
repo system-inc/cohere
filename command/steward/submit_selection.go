@@ -130,9 +130,9 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 	return targets, swift
 }
 
-// submitIgnored reports whether a path, relative to root, is one the root's Cohere.jsonc ignorePatterns leave out, as
-// cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out, so
-// cohere reads every file and says what's wrong with it.
+// submitIgnored reports whether a path, relative to root, is one the ignorePatterns of the root's settings file leave
+// out, as cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out,
+// so cohere reads every file and says what's wrong with it.
 func submitIgnored(root string) func(changedPath string) bool {
 	entries, entriesError := settings_file.IgnoreEntriesOf(settings_file.PathIn(root))
 	if entriesError != nil {

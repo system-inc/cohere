@@ -11,7 +11,7 @@ import (
 )
 
 // The `extends` chain (#rkm5a31): house rulings live once, in a base each project extends, so a ruling
-// is made in one place and cannot drift between copies. Three copies of Cohere.ts had drifted
+// is made in one place and cannot drift between copies. Three copies of the settings file had drifted
 // on fourteen rulings, one of them a security rule, before this existed.
 
 // writeConfigs writes each named file under a fresh directory and returns that directory.
