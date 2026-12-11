@@ -118,7 +118,8 @@ func resolvePackageStylesheet(
 	}
 
 	// `"exports": null` is the same as no `exports`, as Node reads it.
-	if exports, hasExports := manifest["exports"]; hasExports && string(bytes.TrimSpace(exports)) != "null" {
+	exports, hasExports := manifest["exports"]
+	if hasExports && string(bytes.Trim(exports, json_value.Whitespace)) != "null" {
 		target, isMapped, exportsError := exportsTargetFor(exports, subpath)
 		if exportsError != nil {
 			return "", fmt.Errorf("%s's package.json `exports`: %w", packageName, exportsError)
@@ -155,7 +156,7 @@ func resolvePackageStylesheet(
 // part before its star, and the longer key on a tie, which is Node's PATTERN_KEY_COMPARE. Anything else is the
 // mapping for `.` alone.
 func exportsTargetFor(exports json.RawMessage, subpath string) (string, bool, error) {
-	trimmed := bytes.TrimSpace(exports)
+	trimmed := bytes.Trim(exports, json_value.Whitespace)
 	if len(trimmed) > 0 && trimmed[0] == '{' {
 		keys, keysError := json_value.ObjectKeysInOrder(trimmed)
 		if keysError != nil {
@@ -212,7 +213,7 @@ func patternKeyIsBetter(key string, best string) bool {
 // whose first resolving entry wins, or conditions read in the order they are written, where `style` and
 // `default` match and the first that resolves wins. matched replaces each `*` in the path.
 func conditionalTarget(value json.RawMessage, matched string) (string, bool, error) {
-	trimmed := bytes.TrimSpace(value)
+	trimmed := bytes.Trim(value, json_value.Whitespace)
 	if len(trimmed) == 0 {
 		return "", false, fmt.Errorf("an empty value")
 	}

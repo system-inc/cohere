@@ -34,14 +34,15 @@ func (Array) jsonValue()   {}
 func (String) jsonValue()  {}
 func (Boolean) jsonValue() {}
 
-// jsonWhitespace is the four bytes JSON allows around a value, and only those.
-const jsonWhitespace = " \t\r\n"
+// Whitespace is the four bytes JSON allows around a value, and only those: neither Go's set, which adds `\v`,
+// `\f`, U+0085 and U+00A0, nor JavaScript's. Trim JSON text with it, `bytes.Trim(raw, json_value.Whitespace)`.
+const Whitespace = " \t\r\n"
 
 // Parse decodes one JSON value, refusing anything json.Unmarshal refuses. It decides the shape
 // from the value's first byte, and an object's members and an array's elements are read as raw JSON and
 // parsed by this same function, so the whole tree is typed and nothing passes through an untyped value.
 func Parse(raw []byte) (Value, error) {
-	trimmed := bytes.Trim(raw, jsonWhitespace)
+	trimmed := bytes.Trim(raw, Whitespace)
 	if len(trimmed) == 0 {
 		return nil, fmt.Errorf("reading a JSON value: there is none")
 	}
