@@ -288,8 +288,9 @@ func loadConfiguredDesignSystem(
 }
 
 // stylesheetResolverAt is the resolver a design system's `@import`s go through: the installed
-// tailwindcss's, with the tsconfig upstream would find from cwd in front of it. Every question about
-// the disk goes through fileSystem, so the tsconfig, everything it extends and every path it maps are
+// tailwindcss's, behind node_modules for a bare package specifier (packageStylesheetResolver), with the
+// tsconfig upstream would find from cwd in front of both. Every question about the disk goes through
+// fileSystem, so the tsconfig, everything it extends, every path it maps and every package probed are
 // inputs the run cache signs.
 func stylesheetResolverAt(
 	cwd string,
@@ -299,7 +300,7 @@ func stylesheetResolverAt(
 ) (tailwindcollapse.StylesheetResolver, error) {
 	fileExists := func(path string) bool { return fileSystem.FileExists(tspath.RootedFilePath(path)) }
 	readFile := func(path string) (string, bool) { return fileSystem.ReadFile(tspath.RootedFilePath(path)) }
-	next := tailwindcollapse.NodeStylesheetResolver(packageRoot)
+	next := packageStylesheetResolver(tailwindcollapse.NodeStylesheetResolver(packageRoot), fileSystem)
 	configurationPath := findTsconfig(cwd, configured, fileExists)
 	if configurationPath == "" {
 		return next, nil
