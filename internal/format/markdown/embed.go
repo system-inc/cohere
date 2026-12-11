@@ -12,42 +12,6 @@ import (
 // through features.experimental_frontMatterSupport. src/language-markdown/embed.js, which formats fenced
 // code as its language, is left out (#jpejr6y): a fence prints as written.
 
-type inferableLanguage struct {
-	name       string
-	aliases    []string
-	extensions []string
-	parser     string
-}
-
-// inferParserForLanguage is inferParser(options, { language }) (src/utilities/infer-parser.js): by name,
-// then alias, then extension. The name is compared lowercased against the language as given, which is
-// not lowercased.
-func inferParserForLanguage(languageName string) string {
-	if languageName == "" {
-		return ""
-	}
-	for _, language := range inferableLanguages {
-		if strings.ToLower(language.name) == languageName {
-			return language.parser
-		}
-	}
-	for _, language := range inferableLanguages {
-		for _, alias := range language.aliases {
-			if alias == languageName {
-				return language.parser
-			}
-		}
-	}
-	for _, language := range inferableLanguages {
-		for _, extension := range language.extensions {
-			if extension == "."+languageName {
-				return language.parser
-			}
-		}
-	}
-	return ""
-}
-
 type embedPrint = func(printing.TextToDoc, printFunction, *astPath, *options) (doc.Doc, error)
 
 // embed formats front matter as its language. A fenced code block is not embedded, where upstream formats
@@ -76,16 +40,14 @@ func embedFrontMatter(node *Node) embedPrint {
 
 		var embedded doc.Doc = doc.Text("")
 		if value != "" {
-			// Upstream names yaml; ours names front matter's own parser, which keeps each quoted value's quote
-			// as written (#ztfxyw0).
-			parser := printing.FrontMatterYamlParser
+			// No printer formats toml, so toml front matter with content prints as written, as upstream's does
+			// when its parser inference finds none.
 			if frontMatter.Language != "yaml" {
-				parser = inferParserForLanguage(frontMatter.Language)
-			}
-			if parser == "" {
 				return nil, nil
 			}
-			formatted, textToDocError := textToDoc(value, parser)
+			// Upstream names yaml; ours names front matter's own parser, which keeps each quoted value's quote
+			// as written (#ztfxyw0).
+			formatted, textToDocError := textToDoc(value, printing.FrontMatterYamlParser)
 			if textToDocError != nil {
 				return nil, textToDocError
 			}
@@ -111,9 +73,9 @@ func embedFrontMatter(node *Node) embedPrint {
 	}
 }
 
-// EmbeddedParsers names the parsers the markdown printer formats parts of a text with: yaml or toml front
-// matter with content. Fenced code is kept as written (#jpejr6y), so it names none. A test uses it to leave
-// out an input whose output depends on another language's printer.
+// EmbeddedParsers names the languages the markdown printer hands parts of a text to an embed for: yaml or toml
+// front matter with content. Fenced code is kept as written (#jpejr6y), so it names none. A test uses it to leave
+// out an input whose output depends on another language's printer, or, for toml, on there being none.
 func EmbeddedParsers(text string) []string {
 	normalizedText := strings.ReplaceAll(
 		strings.ReplaceAll(strings.TrimPrefix(text, "\ufeff"), "\r\n", "\n"), "\r", "\n")

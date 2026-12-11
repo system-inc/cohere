@@ -18,7 +18,6 @@ func init() {
 		text string,
 		options format_options.Options,
 		_ string,
-		_ string,
 		textToDoc printing.TextToDoc,
 	) (doc.Doc, error) {
 		return css.PrintToDocScss(text, options, textToDoc)
@@ -34,16 +33,6 @@ func init() {
 			docs.Reset()
 			embedDocs.Put(docs)
 		}()
-		return css.Format(text, options, TextToDoc(options, "css", docs))
-	})
-	RegisterDoc(".css", func(
-		_ string,
-		text string,
-		options format_options.Options,
-		_ string,
-		_ string,
-		textToDoc printing.TextToDoc,
-	) (doc.Doc, error) {
-		return css.PrintToDoc(text, options, textToDoc)
+		return css.Format(text, options, TextToDoc(options, docs))
 	})
 }

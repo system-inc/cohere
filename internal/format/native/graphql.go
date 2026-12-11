@@ -18,7 +18,6 @@ func init() {
 		text string,
 		options format_options.Options,
 		_ string,
-		_ string,
 		_ printing.TextToDoc,
 	) (doc.Doc, error) {
 		return graphql.PrintToDoc(text, options)

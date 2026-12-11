@@ -258,18 +258,14 @@ func jsoncComments(text string) []string {
 	return comments
 }
 
-// TestJsoncIsRegisteredForFilesAndFences: the format walk offers a .jsonc file to the printer rather than declining
-// it, whatever its name's case, and an embed asking for the jsonc parser reaches the same printer through
-// embeddedFileNames.
-func TestJsoncIsRegisteredForFilesAndFences(test *testing.T) {
+// TestJsoncIsRegisteredForFiles: the format walk offers a .jsonc file to the printer rather than declining it,
+// whatever its name's case.
+func TestJsoncIsRegisteredForFiles(test *testing.T) {
 	test.Parallel()
 	formatter := Formatter{Options: format_options.Default()}
 	for _, name := range []string{"Cohere.jsonc", "settings.JSONC"} {
 		if !formatter.Handles(name) {
 			test.Errorf("the formatter declines %s", name)
 		}
-	}
-	if embeddedFileNames["jsonc"] != "embedded.jsonc" || !formatter.Handles(embeddedFileNames["jsonc"]) {
-		test.Errorf("a jsonc fence formats as %q, which no printer handles", embeddedFileNames["jsonc"])
 	}
 }

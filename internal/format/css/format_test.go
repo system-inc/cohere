@@ -398,7 +398,7 @@ func TestCoreNormalizedInputMatchesTheFork(test *testing.T) {
 	}
 }
 
-// PrintToDoc is the same doc without its trailing hardline, which an embedding printer lays out.
+// The css parser's doc entry is the same doc without its trailing hardline, which an embedding printer lays out.
 func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 	test.Parallel()
 	options := format_options.Default()
@@ -407,7 +407,7 @@ func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 		if formatError != nil {
 			test.Fatalf("%s: %v", testCase.name, formatError)
 		}
-		document, printToDocError := PrintToDoc(testCase.source, options, nil)
+		document, printToDocError := printToDocWithParser(testCase.source, options, "css", nil)
 		if printToDocError != nil {
 			test.Fatalf("%s: %v", testCase.name, printToDocError)
 		}
@@ -416,7 +416,7 @@ func TestPrintToDocIsFormatWithoutTheTrailingHardline(test *testing.T) {
 			doc.Options{PrintWidth: options.PrintWidth, TabWidth: options.TabWidth, UseTabs: options.UseTabs},
 		)
 		if printed != strings.TrimSuffix(formatted, "\n") {
-			test.Errorf("%s:\n--- Format\n%s--- PrintToDoc\n%s", testCase.name, formatted, printed)
+			test.Errorf("%s:\n--- Format\n%s--- printToDocWithParser\n%s", testCase.name, formatted, printed)
 		}
 	}
 }

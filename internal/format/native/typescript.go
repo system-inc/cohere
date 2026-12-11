@@ -21,7 +21,7 @@ import (
 // parameter keeps its `<T,>` there as in `.tsx`, and shouldForceTrailingComma's suffix test does the same.
 func init() {
 	print := func(fileName string, text string, options format_options.Options) (string, error) {
-		return javascript.Format(fileName, text, options, TextToDoc(options, "typescript", nil))
+		return javascript.Format(fileName, text, options, TextToDoc(options, nil))
 	}
 	printParsed := func(
 		fileName string,
@@ -29,11 +29,10 @@ func init() {
 		parsed *ast.SourceFile,
 		options format_options.Options,
 	) (string, error) {
-		return javascript.FormatParsed(fileName, text, parsed, options, TextToDoc(options, "typescript", nil))
+		return javascript.FormatParsed(fileName, text, parsed, options, TextToDoc(options, nil))
 	}
 	for _, extension := range []string{".ts", ".tsx", ".mts", ".cts", source_name.AdamicExtension} {
 		Register(extension, print)
 		RegisterParsed(extension, printParsed)
-		RegisterDoc(extension, javascript.PrintToDoc)
 	}
 }

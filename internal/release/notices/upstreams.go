@@ -403,15 +403,6 @@ var Upstreams = []Upstream{
 		LicenseFile: "character-entities.txt",
 	},
 	{
-		Name:        "linguist-languages",
-		Url:         "https://github.com/ikatyang/linguist-languages",
-		License:     "MIT",
-		Version:     "9.4.0",
-		Carries:     "GitHub Linguist's language list, captured through Prettier into internal/format/markdown/languages_table.go.",
-		Reach:       Compiled,
-		LicenseFile: "linguist-languages.txt",
-	},
-	{
 		Name: "cjk-regex", Url: "https://github.com/ikatyang/cjk-regex", License: "MIT", Version: "3.4.0",
 		Carries: "Character classes captured through Prettier into internal/format/markdown/classes_table.go.",
 		Reach:   Compiled, LicenseFile: "cjk-regex.txt",

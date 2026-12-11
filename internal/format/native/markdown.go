@@ -35,6 +35,6 @@ func init() {
 			docs.Reset()
 			embedDocs.Put(docs)
 		}()
-		return markdown.Format(text, options, TextToDoc(options, "markdown", docs))
+		return markdown.Format(text, options, TextToDoc(options, docs))
 	})
 }

@@ -48,15 +48,14 @@ type Embed[N Node[N], S any, A any] func(
 ) func(textToDoc TextToDoc, print PrintFunction[A], path *AstPath[N, S], options *Options[N, S, A]) (doc.Doc, error)
 
 // TextToDoc formats text in another language and returns its doc, upstream's textToDoc. The parser
-// name is upstream's (typescript, babel, json, graphql, css, markdown), or FrontMatterYamlParser. Supplied by
+// name is upstream's (json, graphql, scss), or FrontMatterYamlParser. Supplied by
 // whoever knows every language, which is internal/format/native, because the print core cannot import the
 // printers that import it.
 type TextToDoc func(text string, parser string) (doc.Doc, error)
 
 // FrontMatterYamlParser is the parser a front matter embed, markdown's or css's, names for yaml front matter
 // where upstream names yaml. It is the yaml printer all the same, told that it prints front matter, where
-// every quoted value keeps the quote it was written with (#ztfxyw0); a fenced yaml block names yaml and has
-// its quotes picked as Prettier picks them.
+// every quoted value keeps the quote it was written with (#ztfxyw0).
 const FrontMatterYamlParser = "yaml-front-matter"
 
 // Printer is upstream's printer object: what a language supplies to the core. Every field but Print,

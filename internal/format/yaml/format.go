@@ -74,27 +74,13 @@ func formatWithProseWrap(
 	return printFile(fileName, root, text, options, proseWrap, textToDoc, nodes.Len())
 }
 
-// FormatDoc is the doc entry for YAML embedded in another language (markdown's fenced yaml): parse and
-// PrintDoc, as upstream's textToDoc parses the text it is given and prints it to a doc. The text is taken
-// as it is, with no byte order mark or line ending normalization, as textToDoc takes it. The doc still
-// ends in its trailing hardline, which the caller strips (doc.StripTrailingHardline) as upstream's
-// textToDoc does. A text that does not parse fails with an error printing.IsSyntax recognizes.
-func FormatDoc(text string, options format_options.Options, textToDoc printing.TextToDoc) (doc.Doc, error) {
-	return formatDoc(text, options, false, textToDoc)
-}
-
-// FormatFrontMatterDoc is FormatDoc for front matter, markdown's or css's: every quoted value keeps the quote
-// it was written with (#ztfxyw0), where FormatDoc picks the quote as Prettier does.
+// FormatFrontMatterDoc is the doc entry for YAML front matter, markdown's or css's, the only YAML embedded in
+// another language: parse and print to a doc, as upstream's textToDoc parses the text it is given and prints it
+// to a doc. Every quoted value keeps the quote it was written with (#ztfxyw0), where Prettier picks one. The text
+// is taken as it is, with no byte order mark or line ending normalization, as textToDoc takes it. The doc still
+// ends in its trailing hardline, which the caller strips (doc.StripTrailingHardline) as upstream's textToDoc does.
+// A text that does not parse fails with an error printing.IsSyntax recognizes.
 func FormatFrontMatterDoc(text string, options format_options.Options, textToDoc printing.TextToDoc) (doc.Doc, error) {
-	return formatDoc(text, options, true, textToDoc)
-}
-
-func formatDoc(
-	text string,
-	options format_options.Options,
-	quotesAsWritten bool,
-	textToDoc printing.TextToDoc,
-) (doc.Doc, error) {
 	nodes := acquireNodes()
 	defer releaseNodes(nodes)
 	root, parseError := parse(text, nodes)
@@ -102,7 +88,7 @@ func formatDoc(
 		return nil, parseError
 	}
 	// The doc holds only text, no node, so the tree is released once it is built.
-	return printDocFile("", root, text, options, "preserve", quotesAsWritten, textToDoc, nodes.Len())
+	return printDocFile("", root, text, options, "preserve", true, textToDoc, nodes.Len())
 }
 
 // parse is parser-yaml.js's parse: yaml-unist-parser's parse with { uniqueKeys: false }, and root.comments

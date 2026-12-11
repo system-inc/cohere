@@ -1,8 +1,9 @@
 package css
 
 // The printer object of src/language-css/printer-postcss.js, its embed.js, and the entries the rest of
-// cohere calls: Format for a .css file and FormatSCSS for a .scss one, and PrintToDoc and PrintToDocSCSS
-// for CSS or SCSS embedded in another language, which is upstream's textToDoc (src/main/multiparser.js).
+// cohere calls: Format for a .css file and FormatSCSS for a .scss one, and PrintToDocScss for SCSS embedded
+// in another language, which is upstream's textToDoc (src/main/multiparser.js). TypeScript's css templates are
+// the only embed, and upstream formats them as scss.
 // The scss entries are the css ones with options.parser "scss", which the glue and the printer read
 // where upstream does.
 //
@@ -171,13 +172,8 @@ func formatWithParser(
 	}), nil
 }
 
-// PrintToDoc is upstream's textToDoc for CSS embedded in another language: the printed doc with its
+// PrintToDocScss is upstream's textToDoc for SCSS embedded in another language: the printed doc with its
 // trailing hardline stripped. textToDoc is as Format takes it.
-func PrintToDoc(text string, prettierOptions format_options.Options, textToDoc printing.TextToDoc) (doc.Doc, error) {
-	return printToDocWithParser(text, prettierOptions, "css", textToDoc)
-}
-
-// PrintToDocScss is PrintToDoc for SCSS, the parser "scss".
 func PrintToDocScss(
 	text string,
 	prettierOptions format_options.Options,
@@ -186,7 +182,7 @@ func PrintToDocScss(
 	return printToDocWithParser(text, prettierOptions, "scss", textToDoc)
 }
 
-// printToDocWithParser is PrintToDoc under the parser named, "css" or "scss".
+// printToDocWithParser is PrintToDocScss under the parser named, "css" or "scss".
 func printToDocWithParser(
 	text string,
 	prettierOptions format_options.Options,

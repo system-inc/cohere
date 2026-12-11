@@ -117,7 +117,7 @@ func format(
 	// The doc's parts come from a slab released with the tree, for the same reason.
 	docs := acquireDocMemory()
 	defer docs.release()
-	document, printToDocError := printToDoc(fileName, text, parsed, options, parser, "", textToDoc, nodes, docs)
+	document, printToDocError := printToDoc(fileName, text, parsed, options, parser, textToDoc, nodes, docs)
 	if printToDocError != nil {
 		return "", printToDocError
 	}
@@ -131,11 +131,12 @@ func format(
 // PrintToDoc is upstream's textToDoc (src/main/multiparser.js) for a JavaScript-family parser: the doc
 // for text embedded in another language's file, with its trailing hardline stripped, for the outer
 // printer to lay out at its own indentation. parser is "typescript", "babel", "json", "jsonc" or
-// "json-stringify"; parentParser is the outer file's parser, which upstream sets on every embed.
-func PrintToDoc(fileName string, text string, options format_options.Options, parser string, parentParser string,
+// "json-stringify". Upstream also passes the outer file's parser, which only its markdown semicolon rule reads,
+// and that rule is not ported (print_expression_statement.go).
+func PrintToDoc(fileName string, text string, options format_options.Options, parser string,
 	textToDoc printing.TextToDoc) (doc.Doc, error) {
 	// The doc is laid out later, by the outer printer, so its tree outlives this call and comes from the heap.
-	document, printToDocError := printToDoc(fileName, text, nil, options, parser, parentParser, textToDoc, nil, nil)
+	document, printToDocError := printToDoc(fileName, text, nil, options, parser, textToDoc, nil, nil)
 	if printToDocError != nil {
 		return nil, printToDocError
 	}
@@ -154,7 +155,6 @@ func printToDoc(
 	parsed *ast.SourceFile,
 	options format_options.Options,
 	parser string,
-	parentParser string,
 	textToDoc printing.TextToDoc,
 	nodes *estree.Arena,
 	docs *docMemory,
@@ -200,7 +200,6 @@ func printToDoc(
 			Options:      options,
 			FilePath:     fileName,
 			Parser:       parser,
-			ParentParser: parentParser,
 			docs:         docs,
 			strippedText: strippedText,
 		},

@@ -12,22 +12,19 @@ import (
 // trailing hardline as upstream's textToDoc strips it.
 func init() {
 	print := func(fileName string, text string, options format_options.Options) (string, error) {
-		return yaml.Format(fileName, text, options, TextToDoc(options, "yaml", nil))
+		return yaml.Format(fileName, text, options, TextToDoc(options, nil))
 	}
 	// The doc entry is raw: TextToDoc strips its trailing hardline, into the embedding format's slab. Front
-	// matter names its own parser, and keeps every quoted value's quote as written (#ztfxyw0).
+	// matter is the only yaml embedded (printing.FrontMatterYamlParser), and keeps every quoted value's quote as
+	// written (#ztfxyw0).
 	printDoc := func(
 		_ string,
 		text string,
 		options format_options.Options,
-		parser string,
 		_ string,
 		textToDoc printing.TextToDoc,
 	) (doc.Doc, error) {
-		if parser == printing.FrontMatterYamlParser {
-			return yaml.FormatFrontMatterDoc(text, options, textToDoc)
-		}
-		return yaml.FormatDoc(text, options, textToDoc)
+		return yaml.FormatFrontMatterDoc(text, options, textToDoc)
 	}
 	for _, extension := range []string{".yaml", ".yml"} {
 		Register(extension, print)
