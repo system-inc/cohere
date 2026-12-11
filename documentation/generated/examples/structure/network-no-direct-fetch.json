@@ -10,7 +10,7 @@
                 "endLine": 2,
                 "endColumn": 22,
                 "messageId": "noDirectFetch",
-                "message": "This calls `fetch` directly. Every network request goes through NetworkService instead, which is where retries, timeouts, error shaping, authentication headers and cache invalidation live. A direct call gets none of them and fails differently from every other request in the application, which is the kind of inconsistency that only shows up under a flaky connection. NetworkService.ts itself is exempt, since it is the one place the raw primitive is allowed."
+                "message": "This calls `fetch` directly. A request goes through the layer built for it instead: a page uses Structure's NetworkService (`@structure/source/services/network/NetworkService`), where retries, timeouts, error shaping, authentication headers and cache invalidation live, and a command line, a server or any other code uses nexus's Http (`@nexus/source/protocols/Http`), which asks through the adapter its environment provides, so a test can answer without the network. A direct call gets none of that and fails differently from every other request, which is the kind of inconsistency that only shows up under a flaky connection. NetworkService.ts itself is exempt, since it is the one place the raw primitive is allowed."
             }
         ]
     },
