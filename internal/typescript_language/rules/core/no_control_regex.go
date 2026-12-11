@@ -16,7 +16,7 @@ import (
 type NoControlRegexOptions struct {
 	// AllowedEscapes names control characters a pattern may write as a hexadecimal or unicode
 	// escape, each entry one character from U+0000 to U+001F, as `"\u001b"` for the escape character.
-	// A terminal protocol is built on ESC and BEL, so a pattern reading one matches them on purpose.
+	// A terminal protocol is built on `ESC` and `BEL`, so a pattern reading one matches them on purpose.
 	AllowedEscapes []string `json:"allowedEscapes"`
 }
 
@@ -56,7 +56,7 @@ func allowedEscapedControlCharacters(options rule.Given[NoControlRegexOptions]) 
 
 // isAllowedEscape reports whether every control character a spelled character covers is allowed. A
 // single character covers itself; a class range covers each code point from its lower endpoint to its
-// upper one, so `[\x07-\x1b]` with BEL and ESC allowed still reports, since it matches the control
+// upper one, so `[\x07-\x1b]` with `BEL` and `ESC` allowed still reports, since it matches the control
 // characters between them as well.
 func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character) bool {
 	upper := max(character.Value, min(character.Maximum, 0x1F))
@@ -102,7 +102,7 @@ func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character)
 // # Escapes a project allows
 //
 // `allowedEscapes` names control characters a pattern may spell out, which upstream has no way to
-// say. A terminal protocol opens every sequence with ESC and closes some with BEL, so a parser for
+// say. A terminal protocol opens every sequence with `ESC` and closes some with `BEL`, so a parser for
 // one writes `\x1b` and `\x07` because matching them is its job. An allowed character is dropped
 // from the finding by value, so `/\x1b\x00/` with ESC allowed still reports and names only `\x00`.
 // A class range is allowed only when every control character it covers is (isAllowedEscape).
