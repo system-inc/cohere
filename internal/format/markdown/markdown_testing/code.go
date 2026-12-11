@@ -61,8 +61,9 @@ func CodeAsWritten(input string, fork string, ours string) (string, error) {
 	return withOurs.String(), nil
 }
 
-// codeNodeTypes are the nodes whose text the printer keeps as written: code blocks, math, html and liquid tags.
-var codeNodeTypes = map[string]bool{"code": true, "math": true, "html": true, "liquidNode": true}
+// codeNodeTypes are the nodes whose text the printer keeps as written: code blocks, inline code, math, html and
+// liquid tags.
+var codeNodeTypes = map[string]bool{"code": true, "inlineCode": true, "math": true, "html": true, "liquidNode": true}
 
 // codeNodes is every code node in text's tree in document order, with the normalized text their offsets index.
 func codeNodes(text string) (string, []*mdast.Node, error) {
@@ -86,14 +87,22 @@ func codeNodes(text string) (string, []*mdast.Node, error) {
 }
 
 // writtenCode is what a code node says, which the printer keeps as written: a code block's language, meta and
-// text, math's meta and text, and the text of html or a liquid tag.
-func writtenCode(node *mdast.Node, _ string) string {
+// text, math's meta and text, the text of html or a liquid tag, and an inline code span's text and the number of
+// backticks it opened with in text.
+func writtenCode(node *mdast.Node, text string) string {
+	backticks := 0
+	if node.NodeType == "inlineCode" {
+		for offset := node.Position.Start.Offset; offset < len(text) && text[offset] == '`'; offset++ {
+			backticks++
+		}
+	}
 	return fmt.Sprintf(
-		"%s lang %s meta %s value %q",
+		"%s lang %s meta %s value %q backticks %d",
 		node.NodeType,
 		optional(node.Lang),
 		optional(node.Meta),
 		node.Value,
+		backticks,
 	)
 }
 

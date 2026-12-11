@@ -34,6 +34,58 @@ var linesEndingInWhitespace = []string{
 	"{% liquid  \ntag %}\n",
 }
 
+// inlineCodeAsWritten are texts holding inline code opened with more backticks than its code needs, each of which
+// formats to itself under the house options: a span keeps the backticks it was written with (#jpejr6y), where
+// Prettier prints the fewest the code does not hold. With a lone backtick before the span, Prettier's fewer would
+// pair with it and move the code onto other text.
+var inlineCodeAsWritten = []string{
+	"A stray ` backtick, then ``code`` here.\n",
+	"Triple ```fenced``` inline.\n",
+	"Two ``code`` spans and ```more``` here.\n",
+	"``a`b`` and `` `c` ``\n",
+	"# A ``heading`` span\n",
+	"[A ``link`` text](target)\n",
+	"| a     |\n| ----- |\n| ``b`` |\n",
+	"- A ``list`` item\n",
+}
+
+// TestInlineCodeKeepsItsBackticks holds the printer to inline code as written (#jpejr6y): every text in
+// inlineCodeAsWritten formats to itself under the house options, and under every option set and proseWrap keeps every
+// span's code and backticks (markdown_testing.CodeAsWritten) and formats to itself a second time.
+func TestInlineCodeKeepsItsBackticks(test *testing.T) {
+	test.Parallel()
+	for _, input := range inlineCodeAsWritten {
+		formatted, formatError := Format(input, format_options.Default(), nil)
+		if formatError != nil {
+			test.Errorf("%q: %v", input, formatError)
+			continue
+		}
+		if formatted != input {
+			test.Errorf("%q: %s", input, differential.FirstDifference(input, formatted))
+		}
+	}
+	for variantIndex, options := range formatVariants {
+		for _, proseWrap := range []string{"preserve", "always", "never"} {
+			for _, input := range inlineCodeAsWritten {
+				formatted, formatError := formatWithProseWrap(input, options, proseWrap, nil)
+				if formatError != nil {
+					test.Errorf("variant %d, %s, %q: %v", variantIndex, proseWrap, input, formatError)
+					continue
+				}
+				if _, writtenError := markdown_testing.CodeAsWritten(input, input, formatted); writtenError != nil {
+					test.Errorf("variant %d, %s, %q formatted to %q: %v", variantIndex, proseWrap, input, formatted,
+						writtenError)
+				}
+				again, againError := formatWithProseWrap(formatted, options, proseWrap, nil)
+				if againError != nil || again != formatted {
+					test.Errorf("variant %d, %s, %q: formatted again (%v): %s", variantIndex, proseWrap, input,
+						againError, differential.FirstDifference(formatted, again))
+				}
+			}
+		}
+	}
+}
+
 // TestCodeKeepsLinesEndingInWhitespace holds the printer to code as written (#jpejr6y): every text in
 // linesEndingInWhitespace formats to itself under the house options, and under every option set and proseWrap keeps
 // every code node's text (markdown_testing.CodeAsWritten) and formats to itself a second time.

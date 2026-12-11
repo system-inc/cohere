@@ -6,8 +6,9 @@
 // same thing in markdown, so the fork's choice buys nothing and rewrites text kept verbatim.
 //
 // The printer keeps code as the source wrote it (#jpejr6y), where the fork formats a fenced code block as its
-// language. A code block's characters are what the document says, so the formatter may change how the markdown
-// around it is written, never the code.
+// language, trims the spaces and tabs a line of code ends in, and shortens an inline code span's backticks, which can
+// pair them with a lone backtick before it. Code's characters are what the document says, so the formatter may change
+// how the markdown around it is written, never the code.
 //
 // A case where ours differs from the fork's answer by one of these is listed by its test with the departures it
 // takes, and only such a case, so no other difference hides behind one.

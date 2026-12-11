@@ -171,8 +171,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		if path.HasAncestor(func(node *Node) bool { return node.NodeType == "tableCell" }) {
 			code = strings.ReplaceAll(code, "|", `\|`)
 		}
-		backtickCount := getMinNotPresentContinuousCount(code, "`")
-		backtickString := strings.Repeat("`", backtickCount)
+		backtickString := strings.Repeat("`", writtenBacktickCount(node, options.OriginalText, code))
 		padding := ""
 		if strings.HasPrefix(code, "`") || strings.HasSuffix(code, "`") ||
 			(len(code) > 0 && strings.ContainsAny(code[:1], "\n ") && strings.ContainsAny(code[len(code)-1:], "\n ") &&
@@ -423,6 +422,24 @@ func sourceMarker(node *Node, originalText string, asterisks string, underscores
 		}
 	}
 	return asterisks
+}
+
+// writtenBacktickCount is how many backticks opened an inline code span in the source, which the printer keeps
+// (#jpejr6y). Upstream prints the fewest the code does not hold, which can pair with a lone backtick in the text
+// before the span, so the code moves onto other text. The source's own count closed the span where it did there,
+// beside the same text, and does again: the code holds no run of exactly that many backticks, or the span would
+// have closed sooner.
+//
+// A span always starts at its opening backticks, so the fallback, upstream's count, is never expected.
+func writtenBacktickCount(node *Node, originalText string, code string) int {
+	count := 0
+	for offset := node.Position.Start.Offset; offset < len(originalText) && originalText[offset] == '`'; offset++ {
+		count++
+	}
+	if count == 0 {
+		return getMinNotPresentContinuousCount(code, "`")
+	}
+	return count
 }
 
 func isJavaScriptSpace(character rune) bool {
