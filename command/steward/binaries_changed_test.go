@@ -304,9 +304,9 @@ func TestEveryPathAReleasedPartIsComparedByIsHere(test *testing.T) {
 	}
 }
 
-// Each file the release's own lists ship, the settings schemas (SettingsSchemaFileNames) and the licenses and notices
-// (LegalFileNames), changed alone, names its part, so a file dropped from the comparison, or one added to a list, can't
-// ship uncompared.
+// Each file the release's own lists ship, the settings schemas and the configuration type (shippedSchemas) and the
+// licenses and notices (LegalFileNames), changed alone, names its part, so a file dropped from the comparison, or one
+// added to a list, can't ship uncompared.
 func TestEachListedFileShipsItsPart(test *testing.T) {
 	test.Parallel()
 	for part, names := range map[string][]string{"schemas": shippedSchemas(), "notices": release.LegalFileNames} {
