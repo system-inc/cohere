@@ -2,7 +2,10 @@ package settings_file
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -12,22 +15,33 @@ import (
 )
 
 // SourcesOf returns every file the configuration at path reads, itself first and then each file it
-// extends, in order: what Config.Sources holds, for a caller that keys on the configuration's bytes
-// before or without building a Config.
+// extends, in order, and then, for a project's own file that names no `extends`, the tsconfig chain its
+// library was looked for through (Detection): what Config.Sources holds, for a caller that keys on the
+// configuration's bytes before or without building a Config.
 //
 // The run cache, the findings cache and the scoped-run widening guard each keyed on the project's
 // own file alone. With `extends`, an edit to a base changes what runs exactly as an edit to the
-// project's file does, and a key blind to the base replays the old verdict.
+// project's file does, and a key blind to the base replays the old verdict. The `paths` that reach a
+// library decide the sets as a written `extends` would, so they are keyed the same way, and which
+// library they reached is keyed by the sets it gave, which are layers of the chain.
 func SourcesOf(path string) ([]string, error) {
 	layers, readConfigurationLayersError := ReadLayers(path, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
+	return SourcesOfLayers(layers), nil
+}
+
+// SourcesOfLayers is SourcesOf for a chain already read.
+func SourcesOfLayers(layers []Layer) []string {
 	sources := make([]string, 0, len(layers))
 	for index := len(layers) - 1; index >= 0; index-- {
 		sources = append(sources, layers[index].Path)
 	}
-	return sources, nil
+	if len(layers) > 0 {
+		sources = append(sources, layers[len(layers)-1].Detection.inputs()...)
+	}
+	return sources
 }
 
 // IgnorePatternsOf returns the ignorePatterns of the configuration at path, the base's first, exactly as
@@ -107,6 +121,10 @@ type Layer struct {
 
 	// Extended is each layer the file names in `extends`, by its Path, in order.
 	Extended []string
+
+	// Detection is how a project's own file that names no `extends` was looked up, its sets taken from the library
+	// recognized, if any (DetectionFor). Nil for every other layer, and for a project's file that names its own.
+	Detection *Detection
 }
 
 // ReadLayers reads path and everything it extends, outermost base first.
@@ -116,6 +134,12 @@ type Layer struct {
 //
 // path is a file or an embedded set (`cohere:typescript`). A set is its own name, never a path, and it
 // may extend only other sets: it has no directory for a relative path to resolve against.
+//
+// A project's own file, the head of a chain, that names no `extends` takes the sets of the library its
+// tsconfig reaches, when it reaches one of ours (DetectionFor), exactly as if it had written them. A
+// project with no settings file whose tsconfig reaches one reads as a file that says nothing but those
+// sets, so every reader of the settings, discovery's ignores among them, sees what the project stands
+// on. With no library recognized, a missing file is refused as it always was.
 func ReadLayers(path string, chain []string) ([]Layer, error) {
 	absolute := path
 	if !IsSet(path) {
@@ -124,6 +148,23 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 			return nil, fmt.Errorf("resolving lint config %s: %w", path, absolutePathError)
 		}
 		absolute = resolved
+	}
+	isHead := len(chain) == 0 && !IsSet(absolute)
+	if isHead {
+		if _, statError := os.Stat(absolute); errors.Is(statError, fs.ErrNotExist) {
+			detection, detectionForError := DetectionFor(absolute)
+			if detectionForError != nil {
+				return nil, detectionForError
+			}
+			if detection.Found != nil {
+				return withBases(Layer{
+					Path:      absolute,
+					Raw:       RawConfiguration{Extends: detection.Found.Recognition.Extends},
+					Present:   map[string]bool{},
+					Detection: detection,
+				}, chain)
+			}
+		}
 	}
 	for _, seen := range chain {
 		if seen == absolute {
@@ -164,12 +205,27 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 	}
 
 	layer := Layer{Path: absolute, Raw: raw, Present: present}
+	// Written is written, an empty list included: only a file that leaves `extends` out is given a library's sets.
+	if isHead && !present["extends"] {
+		detection, detectionForError := DetectionFor(absolute)
+		if detectionForError != nil {
+			return nil, detectionForError
+		}
+		layer.Detection = detection
+		if detection.Found != nil {
+			layer.Raw.Extends = detection.Found.Recognition.Extends
+		}
+	}
+	return withBases(layer, chain)
+}
 
-	// Each entry's chain in order, a layer already read keeping its first place: two sets that sit on
-	// one base share it, and it applies once, outermost.
+// withBases is layer after everything it extends, each entry's chain in order, a layer already read keeping its first
+// place: two sets that sit on one base share it, and it applies once, outermost.
+func withBases(layer Layer, chain []string) ([]Layer, error) {
+	absolute := layer.Path
 	var layers []Layer
 	read := map[string]bool{}
-	for _, extended := range raw.Extends {
+	for _, extended := range layer.Raw.Extends {
 		base := extended
 		if !IsSet(base) {
 			if IsSet(absolute) {
@@ -185,6 +241,11 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 		}
 		baseLayers, readConfigurationLayersError := ReadLayers(base, append(chain, absolute))
 		if readConfigurationLayersError != nil {
+			if layer.Detection != nil && layer.Detection.Found != nil {
+				return nil, fmt.Errorf("lint config %s stands on %s, recognized by %s, whose sets name %s: %w",
+					absolute, layer.Detection.Found.Recognition.Library, layer.Detection.Found.Module, extended,
+					readConfigurationLayersError)
+			}
 			return nil, fmt.Errorf("lint config %s extends %s: %w", absolute, extended, readConfigurationLayersError)
 		}
 		for _, baseLayer := range baseLayers {

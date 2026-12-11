@@ -738,7 +738,9 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 // declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
-// replayed. Its absence is the input, since creating the file changes what runs.
+// replayed. Its absence is the input, since creating the file changes what runs. So are the module that recognized
+// the library the project stands on, and each path its tsconfig led a library's module to and found no file at
+// (settings_file.RunInputsOf): the library's sets apply only while it is still what it was.
 func declareLintConfigInputs(invocation *cohereInvocation, path string) {
 	session := invocation.runCache
 	if session == nil {
@@ -751,6 +753,9 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string) {
 			session.extraAbsent = append(session.extraAbsent, source)
 		}
 	}
+	present, absent := settings_file.RunInputsOf(path)
+	session.extraFiles = append(session.extraFiles, present...)
+	session.extraAbsent = append(session.extraAbsent, absent...)
 }
 
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index

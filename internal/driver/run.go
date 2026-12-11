@@ -463,6 +463,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if locateError == nil && usesHouseSets(location) {
 			return runEnd{}, errorHouseSetsPerFile
 		}
+		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
+			lintConfigPath,
+			given["lint-config"],
+		); refuseMissingNamedSettingsError != nil {
+			return runEnd{}, refuseMissingNamedSettingsError
+		}
 		lintConfiguration, loadForError := settings.LoadFor(lintConfigPath, registeredRuleNames())
 		if loadForError != nil {
 			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
@@ -1677,7 +1683,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				if explainError != nil {
 					return runEnd{}, fmt.Errorf("explaining %s: %w", *explainFile, explainError)
 				}
-				printExplanation(invocation.streams.output, explanation)
+				printExplanation(invocation.streams.output, explanation, lintConfiguration.SetsAccount())
 			}
 		}
 

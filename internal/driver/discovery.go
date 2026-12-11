@@ -1025,7 +1025,15 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 	}
 	settingsPath := filepath.Join(root, "Cohere.jsonc")
 	if !isRegularFile(settingsPath) {
-		return nil, nil
+		// A root with no settings file whose tsconfig reaches a library of ours reads as a file that names the
+		// library's sets, so the sets' ignores apply here as they do to its lint.
+		detection, detectionForError := settings_file.DetectionFor(settingsPath)
+		if detectionForError != nil {
+			return nil, detectionForError
+		}
+		if detection.Found == nil {
+			return nil, nil
+		}
 	}
 	return settings_file.IgnoreEntriesOf(settingsPath)
 }
