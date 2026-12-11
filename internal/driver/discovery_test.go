@@ -352,14 +352,14 @@ func TestDiscoveryAppliesOnlyToARunThatNamesNoProject(test *testing.T) {
 	if !discoveryApplies(map[string]bool{"no-fix": true, "format-all": true}, nil) {
 		test.Error("a bare --no-fix --format-all run does not discover")
 	}
-	if !discoveryApplies(map[string]bool{"lint-config": true}, nil) {
-		test.Error("a run naming --lint-config does not discover")
+	if !discoveryApplies(map[string]bool{"lint-configuration": true}, nil) {
+		test.Error("a run naming --lint-configuration does not discover")
 	}
 	for _, named := range []string{
 		"directory",
 		"tsconfig",
 		"rules",
-		"print-config",
+		"print-configuration",
 		"explain",
 		"stdin-filepath",
 		"version",

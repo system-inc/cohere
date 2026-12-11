@@ -142,7 +142,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		}
 	})
 
-	test.Run("a typed --lint-config resolves where it was typed", func(test *testing.T) {
+	test.Run("a typed --lint-configuration resolves where it was typed", func(test *testing.T) {
 		test.Parallel()
 		location, locateProjectError := locateProject(locationRequest{
 			WorkingDirectory:        deep,

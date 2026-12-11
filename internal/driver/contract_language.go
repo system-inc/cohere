@@ -62,8 +62,8 @@ type contractLanguage struct {
 	NamedScratch string
 
 	// HandedSettings is whether the driver reads the child's settings and hands them over (swiftSettingsArguments), in
-	// place of forwarding `--lint-config` for the child to find and read, so a project's settings file is read one
-	// way for every language (#znqn563).
+	// place of forwarding `--lint-configuration` for the child to find and read, so a project's settings file is read
+	// one way for every language (#znqn563).
 	HandedSettings bool
 }
 

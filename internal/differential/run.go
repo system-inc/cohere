@@ -43,7 +43,7 @@ type RunOptions struct {
 	// nothing, rather than a clean one.
 	Controls []Control
 	// ExtraCohereRuleSettings are rules to enable for cohere's run only, merged over the tree's own
-	// lint config and handed to cohere with `-lint-config`. The gate always runs against the
+	// lint config and handed to cohere with `-lint-configuration`. The gate always runs against the
 	// unmodified configuration.
 	//
 	// This exists for one narrow purpose and it is worth stating so nobody widens it casually.
@@ -650,7 +650,8 @@ func cohereCommandWithExtraRules(options RunOptions) (GateCommand, func(), error
 	}
 
 	command := options.Cohere
-	command.Arguments = append(append([]string{}, command.Arguments...), "-lint-config", ".oxlintrc.differential.json")
+	command.Arguments = append(append([]string{}, command.Arguments...),
+		"-lint-configuration", ".oxlintrc.differential.json")
 	return command, cleanup, nil
 }
 

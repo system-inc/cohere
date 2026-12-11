@@ -61,8 +61,8 @@ var topLevelDescriptions = map[string]string{
 		"rules are compiled in, so there is nothing to load.",
 
 	"go": "Which of cohere-go's rules run, and how strictly, read from the file beside go.work or go.mod, or the " +
-		"one --lint-config names. Its rules map each cohere-go/<rule> to a severity (error, warn, warning or off, " +
-		"exactly as written) or [severity, options] with one options object. Its departures state why a rule is " +
+		"one --lint-configuration names. Its rules map each cohere-go/<rule> to a severity (error, warn, warning or " +
+		"off, exactly as written) or [severity, options] with one options object. Its departures state why a rule is " +
 		"loosened past the house: an option looser than the house's value, as a cohere-go/consistency-no-long-file " +
 		"max above 2,000, runs only beside a departure for its rule with a reason, and a departure for a rule whose " +
 		"options loosen nothing is refused. Its reasons say why each rule it turns off is off, in a sentence: " +
@@ -98,9 +98,9 @@ var topLevelDescriptions = map[string]string{
 		"only make the rule stricter: cohere-swift/file-length reads max, at or below the house's 2,000 lines. An " +
 		"option a rule does not read is refused by name. A house rule the block does not name runs at error. " +
 		"The language reads the block from the settings file beside a Swift project's root (its " +
-		"Package.swift, project.yml or .xcodeproj), or the file --lint-config names, and never follows extends, " +
-		"so a block in a file another extends, or beside no Swift project, is refused by name. Formatting is not " +
-		"configured here: Swift has one house format, and a format key in this block is refused.",
+		"Package.swift, project.yml or .xcodeproj), or the file --lint-configuration names, and never follows " +
+		"extends, so a block in a file another extends, or beside no Swift project, is refused by name. Formatting " +
+		"is not configured here: Swift has one house format, and a format key in this block is refused.",
 }
 
 var ignoreEntryDescriptions = map[string]string{

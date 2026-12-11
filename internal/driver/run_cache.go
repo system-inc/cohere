@@ -128,9 +128,9 @@ func runCacheEligible(invocation *cohereInvocation) bool {
 
 // runCacheArguments is the part of a command line the run cache judges. For one of discovery's children (child, its
 // kind variable set) that is what its parent was given: the leading `--directory <project>` and `--tsconfig
-// <file>` runProject prepends and the trailing `--lint-config <absolute path>` childArguments appends are taken off,
-// in exactly those places and nowhere else. Without that, every project of a root holding several, cohere's own
-// among them, ran cold every time, since `--directory` admits no run.
+// <file>` runProject prepends and the trailing `--lint-configuration <absolute path>` childArguments appends are
+// taken off, in exactly those places and nowhere else. Without that, every project of a root holding several,
+// cohere's own among them, ran cold every time, since `--directory` admits no run.
 //
 // Sound because the key already holds what those flags choose: every argument as given, the project's root
 // resolved, its tsconfig and lint config, what it yields to nearer projects, and its label (see beginRunCache and
@@ -148,7 +148,7 @@ func runCacheArguments(arguments []string, child bool) []string {
 			judged = judged[2:]
 		}
 	}
-	if last := len(judged) - 2; last >= 0 && judged[last] == "--lint-config" && filepath.IsAbs(judged[last+1]) {
+	if last := len(judged) - 2; last >= 0 && judged[last] == "--lint-configuration" && filepath.IsAbs(judged[last+1]) {
 		judged = judged[:last]
 	}
 	return judged
@@ -197,7 +197,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 	session, replay := beginRunCacheSession(invocation, location.Root, anchor, walkSections,
 		"root="+anchor.Resolved(),
 		"tsconfig="+anchor.Stable(location.ConfigurationFileName),
-		"lint-config="+anchor.Stable(location.LintConfigFileName),
+		"lint-configuration="+anchor.Stable(location.LintConfigFileName),
 		fmt.Sprintf("color=%t", invocation.output.Style.color),
 		// What the run leaves to nearer projects changes what it reports, and it arrives by a variable the
 		// arguments do not show. See ownership.go.
@@ -341,7 +341,7 @@ func beginRunCacheSession(
 
 // answerOnlyFlags are the flags whose run prints an answer about cohere or its configuration and exits, checking
 // nothing: the version, the rule lists, the resolved configuration and the cache table's dump.
-var answerOnlyFlags = []string{"version", "rules", "rules-enabled", "print-config", "cache-dump"}
+var answerOnlyFlags = []string{"version", "rules", "rules-enabled", "print-configuration", "cache-dump"}
 
 // answersOnly reports whether a run was given one of answerOnlyFlags.
 func answersOnly(given map[string]bool) bool {
@@ -1281,7 +1281,8 @@ func findingsCacheKey(
 		if sourceContentsError != nil {
 			return program.RunCacheKeyParts{}, sourceContentsError
 		}
-		facts = append(facts, fmt.Sprintf("lint-config %s=%x", anchor.Stable(lintConfigFile), sha256.Sum256(contents)))
+		facts = append(facts,
+			fmt.Sprintf("lint-configuration %s=%x", anchor.Stable(lintConfigFile), sha256.Sum256(contents)))
 	}
 	// Under zero config which sets a file gets is decided by the whole program, so a file can change sets
 	// without its own bytes changing, when another file starts importing next.

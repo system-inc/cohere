@@ -27,7 +27,7 @@ type projectLocation struct {
 	// LintConfigFileName is the absolute path of the lint config.
 	LintConfigFileName string
 
-	// LintConfigFileNameGiven is whether `--lint-config` named it. A named file that is missing is an
+	// LintConfigFileNameGiven is whether `--lint-configuration` named it. A named file that is missing is an
 	// error; the default one missing is zero config, the house stack (#bfxz13m).
 	LintConfigFileNameGiven bool
 

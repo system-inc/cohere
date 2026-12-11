@@ -19,7 +19,8 @@ type invocation struct {
 	// (resolveRoot).
 	root string
 
-	// lintConfiguration is the settings file `--lint-config` named, absolute, or empty for the one beside the root.
+	// lintConfiguration is the settings file `--lint-configuration` named, absolute, or empty for the one beside the
+	// root.
 	lintConfiguration string
 
 	// handedCacheDirectory is the folder the driver handed the run in cache_directory.Variable, read and checked as
@@ -107,7 +108,7 @@ func (request invocation) check() error {
 		return fmt.Errorf("--root %s is not an absolute path", request.root)
 	}
 	if request.lintConfiguration != "" && !filepath.IsAbs(request.lintConfiguration) {
-		return fmt.Errorf("--lint-config %s is not an absolute path", request.lintConfiguration)
+		return fmt.Errorf("--lint-configuration %s is not an absolute path", request.lintConfiguration)
 	}
 	for _, path := range request.paths {
 		if !filepath.IsAbs(path) {

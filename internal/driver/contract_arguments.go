@@ -77,8 +77,8 @@ func contractArguments(
 		}
 	}
 	// A child the driver hands its settings to is given them by the caller (swiftSettingsArguments), never the path.
-	if given["lint-config"] && !language.HandedSettings {
-		arguments = append(arguments, "--lint-config", location.LintConfigFileName)
+	if given["lint-configuration"] && !language.HandedSettings {
+		arguments = append(arguments, "--lint-configuration", location.LintConfigFileName)
 	}
 	if given["fix-passes"] {
 		arguments = append(arguments, "--fix-passes", value("fix-passes"))

@@ -247,7 +247,7 @@ To see what applies:
 ```sh
 cohere --rules                  # every rule cohere implements for your project's language
 cohere --rules-enabled          # the rules your settings turn on for one file
-cohere --print-config src/a.ts  # each rule's resolved severity and options for one file, as JSON
+cohere --print-configuration src/a.ts  # each rule's resolved severity and options for one file, as JSON
 cohere --explain src/a.ts       # what every rule did on one file, and why it ran or did not
 ```
 
@@ -359,31 +359,31 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 
 ### Scope
 
-| Flag                    | What it does                                                                            |
-| ----------------------- | --------------------------------------------------------------------------------------- |
-| `--directory PATH`      | the project root (default: the nearest project above you)                               |
-| `--tsconfig PATH`       | the tsconfig that defines the program (default: the nearest `tsconfig.json`)            |
-| `--lint-config PATH`    | the settings file (default: `Cohere.jsonc` at the project root)                         |
-| `--languages LIST`      | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift` |
-| `--formats LIST`        | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
-| `--host-build-only`     | in a Go project, check this machine's build alone, not every build its files name       |
-| `--stdin-filepath PATH` | with `--fix`, read one file from stdin and print the fixed text, writing nothing        |
+| Flag                        | What it does                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------- |
+| `--directory PATH`          | the project root (default: the nearest project above you)                               |
+| `--tsconfig PATH`           | the tsconfig that defines the program (default: the nearest `tsconfig.json`)            |
+| `--lint-configuration PATH` | the settings file (default: `Cohere.jsonc` at the project root)                         |
+| `--languages LIST`          | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift` |
+| `--formats LIST`            | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
+| `--host-build-only`         | in a Go project, check this machine's build alone, not every build its files name       |
+| `--stdin-filepath PATH`     | with `--fix`, read one file from stdin and print the fixed text, writing nothing        |
 
 ### Reports and Output
 
-| Flag                 | What it does                                                                                   |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| `--verbose`          | print everything a run can say                                                                 |
-| `--phases`           | put where the time went first in the footer                                                    |
-| `--json`             | print newline-delimited JSON for a program to read                                             |
-| `--coverage`         | name every rule under the coverage fact that describes it, not only count them                 |
-| `--adamic-readiness` | say what share of the files are Adamic-ready, in the footer and in `--json`                    |
-| `--open`             | open files with remaining findings in `code`, in report order                                  |
-| `--explain FILE`     | report what every rule did on one file, and why it ran or did not, writing nothing             |
-| `--print-config`     | print each rule's resolved severity and options for one file, as JSON, and exit                |
-| `--rules`            | print the rules cohere implements for your project's language, and exit                        |
-| `--rules-enabled`    | print the rules your settings turn on for one file, with severity, and exit                    |
-| `--version`          | print the version, what this binary was built from, and the Swift contract it speaks, and exit |
+| Flag                    | What it does                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `--verbose`             | print everything a run can say                                                                 |
+| `--phases`              | put where the time went first in the footer                                                    |
+| `--json`                | print newline-delimited JSON for a program to read                                             |
+| `--coverage`            | name every rule under the coverage fact that describes it, not only count them                 |
+| `--adamic-readiness`    | say what share of the files are Adamic-ready, in the footer and in `--json`                    |
+| `--open`                | open files with remaining findings in `code`, in report order                                  |
+| `--explain FILE`        | report what every rule did on one file, and why it ran or did not, writing nothing             |
+| `--print-configuration` | print each rule's resolved severity and options for one file, as JSON, and exit                |
+| `--rules`               | print the rules cohere implements for your project's language, and exit                        |
+| `--rules-enabled`       | print the rules your settings turn on for one file, with severity, and exit                    |
+| `--version`             | print the version, what this binary was built from, and the Swift contract it speaks, and exit |
 
 ### Performance and Diagnostics
 

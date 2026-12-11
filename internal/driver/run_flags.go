@@ -3,6 +3,7 @@ package driver
 import (
 	"errors"
 	"flag"
+	"fmt"
 )
 
 // newRunFlags is a run's own flag set, so a second run in one process defines its flags afresh rather than
@@ -20,9 +21,15 @@ func newRunFlags(invocation *cohereInvocation) *flag.FlagSet {
 
 // parseRunFlags parses arguments into a run's flags, and reports whether the run goes on. When it does not, the set
 // has already printed what flag.CommandLine printed, the refusal and the usage on stderr, and the run ends with the
-// code flag.CommandLine exited with: 0 for `-h` or `--help`, and 2 for a flag it refused. Returned rather than exited,
-// since only main ends the process.
+// code flag.CommandLine exited with: 0 for `-h` or `--help`, and 2 for a flag it refused. A retired flag is refused
+// first, before the parse, in words naming its replacement (see retiredFlags). Returned rather than exited, since
+// only main ends the process.
 func parseRunFlags(commandLine *flag.FlagSet, arguments []string) (runEnd, bool) {
+	if refusal := retiredFlagRefusal(commandLine, arguments); refusal != "" {
+		// Ignored: the refusal is the run's last word, and a stderr that cannot be written has nowhere to say so.
+		_, _ = fmt.Fprint(commandLine.Output(), refusal)
+		return runEnd{exitCode: 2}, false
+	}
 	parseError := commandLine.Parse(arguments)
 	switch {
 	case parseError == nil:

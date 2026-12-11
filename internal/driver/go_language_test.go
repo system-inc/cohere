@@ -40,7 +40,7 @@ func TestGoChildArgumentsForwardWhatTheGoChildReads(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	given := map[string]bool{
-		"no-fix": true, "lint": true, "single-threaded": true, "lint-config": true,
+		"no-fix": true, "lint": true, "single-threaded": true, "lint-configuration": true,
 		"json": true, "verbose": true, "coverage": true, "phases": true,
 	}
 	arguments, mode, argumentsError := contractArguments(
@@ -50,7 +50,7 @@ func TestGoChildArgumentsForwardWhatTheGoChildReads(test *testing.T) {
 	}
 	expected := []string{
 		"--contract", "4", "--root", root, "--no-fix", "--lint", "--single-threaded",
-		"--lint-config", filepath.Join(root, "Settings.json"), filepath.Join(root, "a.go"), "/elsewhere/b.go",
+		"--lint-configuration", filepath.Join(root, "Settings.json"), filepath.Join(root, "a.go"), "/elsewhere/b.go",
 	}
 	if !slices.Equal(arguments, expected) {
 		test.Errorf("arguments are\n  %q\nexpected\n  %q", arguments, expected)
@@ -76,7 +76,7 @@ func TestGoChildArgumentsForwardWhatTheGoChildReads(test *testing.T) {
 func TestGoChildArgumentsRefuseWhatTheGoChildDoesNotImplement(test *testing.T) {
 	test.Parallel()
 	for _, refused := range []string{
-		"unused", "unused-all", "unused-deep", "explain", "fix-passes", "print-config",
+		"unused", "unused-all", "unused-deep", "explain", "fix-passes", "print-configuration",
 	} {
 		test.Run(refused, func(test *testing.T) {
 			test.Parallel()
@@ -162,9 +162,11 @@ func TestHostBuildOnlyReachesTheGoChildAlone(test *testing.T) {
 		test.Errorf("--host-build-only was not refused by name for Swift: %v", swiftError)
 	}
 
-	given := []string{"--no-fix", "--host-build-only", "-host-build-only=true", "--json", "--lint-config", "/a/b.json"}
+	given := []string{
+		"--no-fix", "--host-build-only", "-host-build-only=true", "--json", "--lint-configuration", "/a/b.json",
+	}
 	if kept := withoutGoOnlySwitches(given); !slices.Equal(kept,
-		[]string{"--no-fix", "--json", "--lint-config", "/a/b.json"}) {
+		[]string{"--no-fix", "--json", "--lint-configuration", "/a/b.json"}) {
 		test.Errorf("another language's child is handed %q, want every flag but --host-build-only", kept)
 	}
 }

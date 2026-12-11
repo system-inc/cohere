@@ -21,7 +21,7 @@ import (
 // loadLintConfiguration loads the configuration a run lints with: the project's own chain when it names its
 // sets, or the house stack detected from graph when it does not.
 //
-// A `--lint-config` that names a missing file is still an error, as it always was: the person asked for
+// A `--lint-configuration` that names a missing file is still an error, as it always was: the person asked for
 // that file. Only the default file's absence means zero config.
 func loadLintConfiguration(graph *program.Graph, location projectLocation) (*settings.Configuration, error) {
 	if !usesHouseSets(location) {
@@ -88,11 +88,11 @@ func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration)
 	}
 }
 
-// errorHouseSetsPerFile is --print-config's and --list-rules-enabled's answer under zero config. Which house
+// errorHouseSetsPerFile is --print-configuration's and --list-rules-enabled's answer under zero config. Which house
 // sets a file gets is read from the program, which those two flags do not build, so an answer without it
 // would be a guess; --explain builds it and says what ran on one file and why.
 var errorHouseSetsPerFile = errors.New(
 	"this project has no Cohere.jsonc that names its sets, so which house sets " +
-		"apply to a file is decided from the program per file, and --print-config does not build the program: " +
+		"apply to a file is decided from the program per file, and --print-configuration does not build the program: " +
 		"run cohere --explain <file> to see what runs on it and why",
 )

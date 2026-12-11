@@ -38,7 +38,7 @@ func RunGoLanguageVerb(
 		standardOutput, standardError)
 }
 
-// goFlags are the flags a Go run takes, as agreed with the child on #a0cgmh6. `lint-config` is forwarded
+// goFlags are the flags a Go run takes, as agreed with the child on #a0cgmh6. `lint-configuration` is forwarded
 // with its absolute path, and the child reads that file's `go` block in place of the root's settings. Any
 // flag in neither list is refused by name, among them the unused report, explain, the tsconfig and fix
 // passes, none of which cohere-go implements yet.
@@ -76,7 +76,7 @@ var goFlags = contractFlags{
 		"duplicates",
 	},
 	DriverFlags: []string{
-		"directory", "lint-config", "verbose", "json", "phases", "coverage", "profile", "open", "stdin-filepath",
+		"directory", "lint-configuration", "verbose", "json", "phases", "coverage", "profile", "open", "stdin-filepath",
 		"languages", "formats",
 	},
 	ProfileName: "go",

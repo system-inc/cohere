@@ -231,15 +231,15 @@ func TestOneProjectIsNotRead(test *testing.T) {
 func TestChildArgumentsCarryTheLintConfigAbsolute(test *testing.T) {
 	test.Parallel()
 	for _, arguments := range [][]string{
-		{"--no-fix", "--lint-config", "settings/Cohere.json", "--json"},
-		{"--no-fix", "-lint-config=settings/Cohere.json", "--json"},
-		{"--no-fix", "--lint-config=settings/Cohere.json", "--json"},
+		{"--no-fix", "--lint-configuration", "settings/Cohere.json", "--json"},
+		{"--no-fix", "-lint-configuration=settings/Cohere.json", "--json"},
+		{"--no-fix", "--lint-configuration=settings/Cohere.json", "--json"},
 	} {
 		got := childArguments(arguments, "/work/settings/Cohere.json", false)
 		if want := []string{
 			"--no-fix",
 			"--json",
-			"--lint-config",
+			"--lint-configuration",
 			"/work/settings/Cohere.json",
 		}; !reflect.DeepEqual(got, want) {
 			test.Errorf("%v became %v, want %v", arguments, got, want)
@@ -271,7 +271,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"packages/a/Cohere.jsonc":  `{"rules":{}}`,
 	})
 
-	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-config",
+	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-configuration",
 		"settings/Cohere.json")
 	if code == 0 {
 		test.Fatalf("a debugger statement passed the run:\n%s", output)

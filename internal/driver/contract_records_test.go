@@ -991,7 +991,7 @@ func TestSwiftContractArguments(test *testing.T) {
 	value := func(name string) string { return values[name] }
 
 	arguments, mode, contractArgumentsError := contractArguments(swiftLanguage, swiftFlags, location,
-		map[string]bool{"no-fix": true, "single-threaded": true, "fix-passes": true, "lint-config": true},
+		map[string]bool{"no-fix": true, "single-threaded": true, "fix-passes": true, "lint-configuration": true},
 		value, []string{"Thing.swift", "/abs/Other.swift"})
 	if contractArgumentsError != nil {
 		test.Fatal(contractArgumentsError)
@@ -1042,9 +1042,9 @@ func TestSwiftContractArgumentsRefuseWhatNothingHonors(test *testing.T) {
 	}
 
 	for flag, says := range map[string]string{
-		"print-config":   "--print-config is not implemented for Swift yet",
-		"stdin-filepath": "--stdin-filepath is not implemented for Swift yet",
-		"cache-dump":     "--cache-dump is not implemented for Swift yet",
+		"print-configuration": "--print-configuration is not implemented for Swift yet",
+		"stdin-filepath":      "--stdin-filepath is not implemented for Swift yet",
+		"cache-dump":          "--cache-dump is not implemented for Swift yet",
 	} {
 		if _, _, contractArgumentsError := contractArguments(
 			swiftLanguage,

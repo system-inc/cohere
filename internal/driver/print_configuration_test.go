@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// `--print-config` answers what runs on a file, rule by registered rule, in ESLint's shape, so a parity
+// `--print-configuration` answers what runs on a file, rule by registered rule, in ESLint's shape, so a parity
 // check can diff the two linters (#mnmx9s4). The cases are the ones a key listing gets wrong: an
 // override turning a rule off for one path, a rule nobody configured, and a core rule configured only
 // through its typescript-eslint twin's key.
@@ -90,12 +90,12 @@ func TestPrintConfigExplainsAFile(test *testing.T) {
 	run := func(file string) ([]byte, int) {
 		test.Helper()
 		// The view as asked, so not runCohereInProcess, which adds --verbose.
-		output, code := runInProcess(test, root, nil, "--print-config", file)
+		output, code := runInProcess(test, root, nil, "--print-configuration", file)
 		return []byte(output), code
 	}
 	output, code := run("Thing.ts")
 	if code != 0 {
-		test.Fatalf("print-config: exit %d\n%s", code, output)
+		test.Fatalf("print-configuration: exit %d\n%s", code, output)
 	}
 	var doc map[string]json.RawMessage
 	if decodeError := json.Unmarshal(output, &doc); decodeError != nil {
@@ -295,9 +295,9 @@ func TestPrintConfigAliasesAndUnusedDisable(test *testing.T) {
 	read := func(file string) (map[string]string, printedUnusedDisable) {
 		test.Helper()
 		// The view as asked, so not runCohereInProcess, which adds --verbose.
-		output, code := runInProcess(test, root, nil, "--print-config", file)
+		output, code := runInProcess(test, root, nil, "--print-configuration", file)
 		if code != 0 {
-			test.Fatalf("print-config: exit %d\n%s", code, output)
+			test.Fatalf("print-configuration: exit %d\n%s", code, output)
 		}
 		var doc struct {
 			RuleAliases   map[string]string

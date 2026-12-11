@@ -43,7 +43,7 @@ All eight are fixtures in `consistency_no_for_in_test.go`.
 ## How the measurement was taken
 
 Binary built from this tree into a scratchpad and run from `~/Projects/ahra` as
-`cohere --no-fix --lint --lint-config <scratch copy>` with the three new nexus rules enabled and the
+`cohere --no-fix --lint --lint-configuration <scratch copy>` with the three new nexus rules enabled and the
 copy's non-`**` globs re-anchored to ahra (a config's globs resolve against its own directory):
 3,745 files, 0 findings for this rule in the working tree. HEAD was measured by parsing a
 `git archive` of ahra and both submodules with the rule directly (the rule reads no types).

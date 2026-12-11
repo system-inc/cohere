@@ -14,6 +14,11 @@ Built with go1.27.5. A cohere lists your Go packages in its own process only whe
 release, and otherwise asks `go list`, which costs about 3 s at a large module's root, so matching it is
 worth an upgrade (#10jd42n).
 
+Two flags spell their names out: `--lint-config` is now `--lint-configuration`, and `--print-config` is now
+`--print-configuration`. The old spellings are refused in every form the flag package reads, bare or with a value,
+with one dash or two, naming the new one, and the run exits 2 before it starts. Scripts, editor settings and CI that
+pass either need the new name (#g93b5p1).
+
 A run keeps every project's cache in one folder, its root's `.cache/cohere`: the root's own there, and each
 project below it under `projects/<its path>`, cohere-swift's build scratch included, so no project of a mixed
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.
