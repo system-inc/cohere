@@ -4,6 +4,7 @@
     "settings": {
         "better-tailwindcss": {
             "entryPoint": "./app/_theme/styles/theme.css",
+            "detectComponentClasses": true,
             "attributes": [
                 "class",
                 "className",

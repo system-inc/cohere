@@ -5135,7 +5135,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["unknownClass"],
+            "messageIds": ["designSystemUnavailable", "unknownClass"],
             "sets": [
                 {
                     "set": "cohere:tailwind",

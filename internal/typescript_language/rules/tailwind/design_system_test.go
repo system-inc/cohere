@@ -658,7 +658,22 @@ func TestDesignSystemRefusesRatherThanHalfBuilding(test *testing.T) {
 		{
 			name:       "an @import modifier that changes what the file means",
 			stylesheet: "@import \"tailwindcss\" theme(reference);\n",
-			wants:      "unsupported @import modifier",
+			wants:      "unsupported @import modifier \"theme(reference)\"",
+		},
+		{
+			name:       "a modifier beside a layer, which the layer does not excuse",
+			stylesheet: "@import \"tailwindcss\" layer(base) supports(display:grid);\n",
+			wants:      "unsupported @import modifier \"supports(display:grid)\"",
+		},
+		{
+			name:       "a layer with an empty name",
+			stylesheet: "@import \"tailwindcss\" layer();\n",
+			wants:      "unsupported @import modifier \"layer()\"",
+		},
+		{
+			name:       "two layers on one import",
+			stylesheet: "@import \"tailwindcss\" layer(base) layer(components);\n",
+			wants:      "unsupported @import modifier \"layer(components)\"",
 		},
 		{
 			name:       "a non-custom-property inside @theme",

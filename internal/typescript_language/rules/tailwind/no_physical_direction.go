@@ -93,9 +93,9 @@ var physicalToLogical = []directionMapping{
 //
 // The other rules in this package read the attributes, callees and variables the configuration
 // names. This one visits every string and template literal in the file, matching the original, and
-// that breadth is load-bearing rather than incidental: all three findings on the tree sit in bare
-// string entries of theme object arrays, reached by neither an attribute nor a known callee. A
-// port that reused the class-literal reader would report zero and look correct.
+// that breadth is load-bearing rather than incidental: Structure's positioning classes sit in bare
+// string entries of theme object arrays, reached by neither an attribute nor a known callee, and the
+// class-literal reader would report none of them and look correct.
 //
 // The cost of that breadth is a false-positive risk on strings that are not classes at all, which
 // the original manages with a shape test rather than a whitelist. That test is reproduced exactly:
@@ -106,29 +106,33 @@ var physicalToLogical = []directionMapping{
 // `md:hover:ml-4` is a violation and `rtl:ml-4` is not. A variant prefix does not change what the
 // class does, so the base is what gets tested; but `rtl:` and `ltr:` are the author saying the
 // physical side is the point, which is the one case where a physical class is correct.
+//
+// # A centered anchor is left alone
+//
+// `left-1/2 -translate-x-1/2` puts the element's middle on its container's middle, which is the same
+// place in either reading direction, so the physical `left` is correct there and its logical twin is
+// not: `start-1/2` is `right: 50%` in a right-to-left locale, and the physical translate would then
+// pull the element off center. So a 50% anchor (`left-1/2`, `left-[50%]`) beside a translate that
+// pulls back by half the element's own width on the x axis (`-translate-x-1/2`, `-translate-1/2`, or
+// their `[50%]` and `[-50%]` spellings) in the same string is not reported. `right-1/2` centers with
+// the positive translate, so it pairs with `translate-x-1/2` and not with the negative one, which
+// leaves it off center. A variant-prefixed anchor pairs only with a translate under the same variants,
+// because `md:left-1/2` beside a bare translate is centered at one width and not at another.
+//
+// The pair must sit in one string: the rule reads each literal on its own, and a translate written in
+// another argument or hidden in a custom utility is not something it can see.
+//
 // # The namespace is `structure`, not `better-tailwindcss`, and the difference is load-bearing
 //
-// This is a hand-written house rule. `TailwindNoPhysicalDirectionRule.ts` builds it with nexus's
-// `createLintRule` and Structure registers it in its own `structure` plugin, so the original's full
-// name is `structure/tailwind-no-physical-direction`. The `better-tailwindcss` package ships no such
-// rule; its nearest equivalent is `enforce-logical-properties`, which is a different rule and is not
-// enabled here. Only that package's `settings` block appears in the config, which is what made the
-// namespace look shared.
+// This is a house rule named `structure/tailwind-no-physical-direction`, the name Structure's own
+// ESLint rule carried. The `better-tailwindcss` package ships no such rule; its nearest equivalent is
+// `enforce-logical-properties`, a different rule that is not enabled here. Only that package's
+// `settings` block appears in the config, which is what makes the namespace look shared.
 //
-// Porting it under `better-tailwindcss/` cost the suppressions. A disable comment names a rule, so
-// `eslint-disable-next-line structure/tailwind-no-physical-direction` matched the original and
-// matched nothing here, and this rule reported three sites their authors had already decided about:
-//
-//	DialogTheme.ts:58, DialogTheme.ts:77, ScrollArea.tsx:76
-//
-// All three carry that comment, and the DialogTheme pair carries the reason with it: "left-[50%] is
-// physical centering, not directional, so it deliberately opts out of the logical-direction
-// convention rather than being an oversight." Those were the whole of this rule's parity gap, and
-// they were not findings the original missed. They were findings the original was told to skip.
-//
-// The lesson generalises past this rule: a ported name is not cosmetic, because the suppression
-// surface is keyed on it. A rule renamed in the port silently ignores every disable comment written
-// for it, and the symptom is extra findings rather than an error.
+// The name matters because a disable comment names a rule. The directives written for this rule
+// match it only under this exact name; a rule registered under any other would ignore every one of
+// them and report sites their authors had already decided about, as extra findings rather than an
+// error.
 var NoPhysicalDirection = rule.Rule[rule.NoOptions]{
 	Name: "structure/tailwind-no-physical-direction",
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -190,12 +194,21 @@ func physicalDirectionViolationsIn(classString string) []physicalDirectionViolat
 		return nil
 	}
 
+	tokens := text.WhitespaceFields(classString)
+	translates := halfWidthTranslatesIn(tokens)
+
 	var violations []physicalDirectionViolation
-	for _, token := range text.WhitespaceFields(classString) {
+	for _, token := range tokens {
 		base, prefixes := splitVariantPrefixes(token)
 
 		// `rtl:` and `ltr:` are the author saying the physical side is deliberate.
 		if isDirectionAware(prefixes) {
+			continue
+		}
+
+		// A 50% anchor pulled back by half the element's width is centering, the same in both directions.
+		if pullsBack, isAnchor := centeringPullFor(base); isAnchor &&
+			translates[halfWidthTranslate{variants: strings.Join(prefixes, ":"), pullsBack: pullsBack}] {
 			continue
 		}
 
@@ -209,6 +222,63 @@ func physicalDirectionViolationsIn(classString string) []physicalDirectionViolat
 		violations = append(violations, physicalDirectionViolation{original: token, replacement: replacement})
 	}
 	return violations
+}
+
+// halfWidthTranslate is an x-axis translate by half the element's own width, under its variants.
+type halfWidthTranslate struct {
+	// variants is the class's variant prefixes joined by `:`, empty for a bare class.
+	variants string
+	// pullsBack is true for -50%, which moves the element left by half its width.
+	pullsBack bool
+}
+
+// halfWidthTranslatesIn is every x-axis half-width translate among a string's classes.
+//
+// `translate-1/2` moves both axes and counts here, because its x half is the one that centers. A
+// `translate-y-` class moves nothing on the x axis, so it never matches: its value starts with `y-`.
+func halfWidthTranslatesIn(tokens []string) map[halfWidthTranslate]bool {
+	var translates map[halfWidthTranslate]bool
+	for _, token := range tokens {
+		base, prefixes := splitVariantPrefixes(token)
+		negative := strings.HasPrefix(base, "-")
+		body := strings.TrimPrefix(base, "-")
+		value, isTranslate := strings.CutPrefix(body, "translate-x-")
+		if !isTranslate {
+			value, isTranslate = strings.CutPrefix(body, "translate-")
+		}
+		if !isTranslate {
+			continue
+		}
+		var pullsBack bool
+		switch {
+		case value == "1/2" || value == "[50%]":
+			pullsBack = negative
+		// `-translate-x-[-50%]` is two negatives, a push forward that no one writes on purpose, so only the
+		// unsigned `[-50%]` reads as a pull back.
+		case value == "[-50%]" && !negative:
+			pullsBack = true
+		default:
+			continue
+		}
+		if translates == nil {
+			translates = map[halfWidthTranslate]bool{}
+		}
+		translates[halfWidthTranslate{variants: strings.Join(prefixes, ":"), pullsBack: pullsBack}] = true
+	}
+	return translates
+}
+
+// centeringPullFor is the translate that centers a 50% anchor: `left-1/2` needs the element pulled back
+// by half its width, `right-1/2` pushed forward by it. Any other class, a negative anchor included, is
+// not an anchor.
+func centeringPullFor(class string) (pullsBack bool, isAnchor bool) {
+	switch class {
+	case "left-1/2", "left-[50%]":
+		return true, true
+	case "right-1/2", "right-[50%]":
+		return false, true
+	}
+	return false, false
 }
 
 // logicalReplacementFor rewrites one bare class, or reports that it is not a physical one.
