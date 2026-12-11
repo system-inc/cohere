@@ -29,8 +29,12 @@ const houseBlock = `{"tabWidth": 4, "useTabs": false, "semi": true, "singleQuote
 // ours has: the project's own file states rules and no format.
 func project(test *testing.T, root string, block string) {
 	test.Helper()
-	writeFile(test, filepath.Join(root, NexusTierFileName), `{"format": `+block+`}`)
-	writeFile(test, filepath.Join(root, SettingsFileName), `{"extends": "./`+NexusTierFileName+`", "rules": {}}`)
+	writeFile(test, filepath.Join(root, settings_file.NexusFileName), `{"format": `+block+`}`)
+	writeFile(
+		test,
+		filepath.Join(root, settings_file.FileName),
+		`{"extends": "./`+settings_file.NexusFileName+`", "rules": {}}`,
+	)
 }
 
 // TestResolveFindsTheNearestSettingsAbove pins inheritance: a nested library with no settings of its
@@ -45,8 +49,8 @@ func TestResolveFindsTheNearestSettingsAbove(test *testing.T) {
 	if resolveError != nil {
 		test.Fatal(resolveError)
 	}
-	if resolution.Source != filepath.Join(root, SettingsFileName) {
-		test.Fatalf("resolved from %q, want the root %s", resolution.Source, SettingsFileName)
+	if resolution.Source != filepath.Join(root, settings_file.FileName) {
+		test.Fatalf("resolved from %q, want the root %s", resolution.Source, settings_file.FileName)
 	}
 	if resolution.Options.TabWidth != 4 ||
 		resolution.Options.PrintWidth != 120 ||
@@ -61,15 +65,19 @@ func TestResolveFindsTheNearestSettingsAbove(test *testing.T) {
 func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	writeFile(test, filepath.Join(root, "nexus", NexusTierFileName), `{"rules": {}, "format": `+houseBlock+`}`)
 	writeFile(
 		test,
-		filepath.Join(root, "structure", "StructureCohere.jsonc"),
-		`{"extends": "../nexus/`+NexusTierFileName+`", "rules": {}}`,
+		filepath.Join(root, "nexus", settings_file.NexusFileName),
+		`{"rules": {}, "format": `+houseBlock+`}`,
 	)
 	writeFile(
 		test,
-		filepath.Join(root, SettingsFileName),
+		filepath.Join(root, "structure", "StructureCohere.jsonc"),
+		`{"extends": "../nexus/`+settings_file.NexusFileName+`", "rules": {}}`,
+	)
+	writeFile(
+		test,
+		filepath.Join(root, settings_file.FileName),
 		`{"extends": "./structure/StructureCohere.jsonc", "rules": {}}`,
 	)
 
@@ -84,8 +92,8 @@ func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {
 	if resolution.Options != want {
 		test.Fatalf("options %+v, want the house block %+v", resolution.Options, want)
 	}
-	if resolution.Source != filepath.Join(root, SettingsFileName) {
-		test.Fatalf("resolved from %q, want the project's %s", resolution.Source, SettingsFileName)
+	if resolution.Source != filepath.Join(root, settings_file.FileName) {
+		test.Fatalf("resolved from %q, want the project's %s", resolution.Source, settings_file.FileName)
 	}
 }
 
@@ -102,16 +110,16 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 		refused string
 	}{
 		{"the project restating the house block", map[string]string{
-			SettingsFileName: `{"extends": "cohere:system-inc/structure", "format": ` + houseBlock + `}`,
-		}, SettingsFileName},
+			settings_file.FileName: `{"extends": "cohere:system-inc/structure", "format": ` + houseBlock + `}`,
+		}, settings_file.FileName},
 		{
 			"the project's own empty block",
-			map[string]string{SettingsFileName: `{"extends": "cohere:system-inc/base", "format": {}}`},
-			SettingsFileName,
+			map[string]string{settings_file.FileName: `{"extends": "cohere:system-inc/base", "format": {}}`},
+			settings_file.FileName,
 		},
 		{"a base between the project and the set", map[string]string{
-			SettingsFileName:     `{"extends": "./shared/Shared.json"}`,
-			"shared/Shared.json": `{"extends": "cohere:system-inc/structure", "format": {"printWidth": 100}}`,
+			settings_file.FileName: `{"extends": "./shared/Shared.json"}`,
+			"shared/Shared.json":   `{"extends": "cohere:system-inc/structure", "format": {"printWidth": 100}}`,
 		}, filepath.Join("shared", "Shared.json")},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -136,7 +144,7 @@ func TestOurTiersRefuseAFormatBlockOutsideTheNexusTier(test *testing.T) {
 	}
 
 	root := test.TempDir()
-	writeFile(test, filepath.Join(root, SettingsFileName), `{"extends": "cohere:system-inc/structure"}`)
+	writeFile(test, filepath.Join(root, settings_file.FileName), `{"extends": "cohere:system-inc/structure"}`)
 	resolution, resolveError := Resolve(root)
 	if resolveError != nil {
 		test.Fatal(resolveError)
@@ -163,12 +171,12 @@ func TestZeroConfigIsTheHouseFormat(test *testing.T) {
 	}
 
 	for name, files := range map[string]map[string]string{
-		"settings extending nothing": {SettingsFileName: `{"rules": {}}`},
+		"settings extending nothing": {settings_file.FileName: `{"rules": {}}`},
 		"a chain of the project's own files": {
-			SettingsFileName: `{"extends": "./base/Base.json"}`,
-			"base/Base.json": `{"rules": {}}`,
+			settings_file.FileName: `{"extends": "./base/Base.json"}`,
+			"base/Base.json":       `{"rules": {}}`,
 		},
-		"a cohere set that is not ours": {SettingsFileName: `{"extends": "cohere:react"}`},
+		"a cohere set that is not ours": {settings_file.FileName: `{"extends": "cohere:react"}`},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -185,7 +193,7 @@ func TestZeroConfigIsTheHouseFormat(test *testing.T) {
 				!resolution.HouseIgnoreDeclared {
 				test.Fatalf("resolved %+v, want the house format and list", resolution)
 			}
-			if resolution.Source != filepath.Join(root, SettingsFileName) {
+			if resolution.Source != filepath.Join(root, settings_file.FileName) {
 				test.Fatalf("resolved from %q, want the project's settings", resolution.Source)
 			}
 		})
@@ -209,7 +217,7 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 	}{
 		{
 			"an empty block",
-			map[string]string{SettingsFileName: `{"extends": "cohere:typescript", "format": {}}`},
+			map[string]string{settings_file.FileName: `{"extends": "cohere:typescript", "format": {}}`},
 			func(*Options) {
 				// An empty block changes nothing, so the want is Prettier's defaults as they are.
 			},
@@ -217,17 +225,17 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 		},
 		{
 			"a block of its own",
-			map[string]string{SettingsFileName: `{"format": {"printWidth": 100, "ignore": ["generated/"]}}`},
+			map[string]string{settings_file.FileName: `{"format": {"printWidth": 100, "ignore": ["generated/"]}}`},
 			func(options *Options) { options.PrintWidth = 100 },
 			"generated/",
 		},
 		{"a base's block", map[string]string{
-			SettingsFileName: `{"extends": "./base/Base.json"}`,
-			"base/Base.json": `{"format": {"semi": false}}`,
+			settings_file.FileName: `{"extends": "./base/Base.json"}`,
+			"base/Base.json":       `{"format": {"semi": false}}`,
 		}, func(options *Options) { options.Semi = false }, strings.Join(house.HouseIgnore, ",")},
 		{"the project's block over its base's", map[string]string{
-			SettingsFileName: `{"extends": "./base/Base.json", "format": {"tabWidth": 8}}`,
-			"base/Base.json": `{"format": {"semi": false}}`,
+			settings_file.FileName: `{"extends": "./base/Base.json", "format": {"tabWidth": 8}}`,
+			"base/Base.json":       `{"format": {"semi": false}}`,
 		}, func(options *Options) { options.TabWidth = 8 }, strings.Join(house.HouseIgnore, ",")},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -254,7 +262,7 @@ func TestAnOutsidersOwnBlockIsAppliedOverPrettiersDefaults(test *testing.T) {
 	test.Run("an unknown option in an outsider's block", func(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
-		settings := filepath.Join(root, SettingsFileName)
+		settings := filepath.Join(root, settings_file.FileName)
 		writeFile(test, settings, `{"format": {"quoteProps": "consistent"}}`)
 		if _, resolveError := Resolve(root); resolveError == nil || !strings.Contains(resolveError.Error(), settings) {
 			test.Fatalf("refusal %v does not name %s", resolveError, settings)
@@ -269,9 +277,13 @@ func TestAChainRefusesWhatOneFileWouldBeRefusedFor(test *testing.T) {
 	test.Run("an unknown option in the Nexus tier", func(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
-		nexusTier := filepath.Join(root, "tiers", NexusTierFileName)
+		nexusTier := filepath.Join(root, "tiers", settings_file.NexusFileName)
 		writeFile(test, nexusTier, `{"format": {"quoteProps": "consistent"}}`)
-		writeFile(test, filepath.Join(root, SettingsFileName), `{"extends": "./tiers/`+NexusTierFileName+`"}`)
+		writeFile(
+			test,
+			filepath.Join(root, settings_file.FileName),
+			`{"extends": "./tiers/`+settings_file.NexusFileName+`"}`,
+		)
 		_, resolveError := Resolve(root)
 		if resolveError == nil || !strings.Contains(resolveError.Error(), nexusTier) {
 			test.Fatalf("refusal %v does not name the Nexus tier %s", resolveError, nexusTier)
@@ -281,7 +293,11 @@ func TestAChainRefusesWhatOneFileWouldBeRefusedFor(test *testing.T) {
 	test.Run("a base that is missing", func(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
-		writeFile(test, filepath.Join(root, SettingsFileName), `{"extends": "./tiers/`+NexusTierFileName+`"}`)
+		writeFile(
+			test,
+			filepath.Join(root, settings_file.FileName),
+			`{"extends": "./tiers/`+settings_file.NexusFileName+`"}`,
+		)
 		if resolution, resolveError := Resolve(root); resolveError == nil {
 			test.Fatalf("a chain naming a missing base resolved to %+v", resolution.Options)
 		}
@@ -375,41 +391,41 @@ func TestNothingConfiguredIsTheHouseNotPrettier(test *testing.T) {
 // with options nobody chose: Prettier's width 80 where the repository meant 120.
 func TestResolveRefusesEveryOptionNobodyChose(test *testing.T) {
 	test.Parallel()
-	extendsNexus := `{"extends": "./` + NexusTierFileName + `"}`
+	extendsNexus := `{"extends": "./` + settings_file.NexusFileName + `"}`
 	for name, testCase := range map[string]struct {
 		files    map[string]string
 		leftover bool
 	}{
 		"unknown option": {files: map[string]string{
-			SettingsFileName:  extendsNexus,
-			NexusTierFileName: `{"format": {"quoteProps": "consistent"}}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {"quoteProps": "consistent"}}`,
 		}},
 		"plugin key in the block": {files: map[string]string{
-			SettingsFileName:  extendsNexus,
-			NexusTierFileName: `{"format": {"plugins": ["prettier-plugin-tailwindcss"]}}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {"plugins": ["prettier-plugin-tailwindcss"]}}`,
 		}},
 		"crlf": {files: map[string]string{
-			SettingsFileName:  extendsNexus,
-			NexusTierFileName: `{"format": {"endOfLine": "crlf"}}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {"endOfLine": "crlf"}}`,
 		}},
 		"package.json": {files: map[string]string{
-			SettingsFileName:  extendsNexus,
-			NexusTierFileName: `{"format": {"tabWidth": 4}}`,
-			"package.json":    `{"prettier": {"tabWidth": 2}}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {"tabWidth": 4}}`,
+			"package.json":              `{"prettier": {"tabWidth": 2}}`,
 		}, leftover: true},
 		".prettierrc": {files: map[string]string{
-			SettingsFileName:  extendsNexus,
-			NexusTierFileName: `{"format": {"tabWidth": 4}}`,
-			".prettierrc":     `{"printWidth": 100, "tabWidth": 4}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {"tabWidth": 4}}`,
+			".prettierrc":               `{"printWidth": 100, "tabWidth": 4}`,
 		}, leftover: true},
 		"old config and no settings": {
 			files:    map[string]string{"package.json": `{"prettier": {"tabWidth": 4}}`},
 			leftover: true,
 		},
 		"javascript config": {files: map[string]string{
-			SettingsFileName:     extendsNexus,
-			NexusTierFileName:    `{"format": {}}`,
-			"prettier.config.js": `module.exports = {}`,
+			settings_file.FileName:      extendsNexus,
+			settings_file.NexusFileName: `{"format": {}}`,
+			"prettier.config.js":        `module.exports = {}`,
 		}, leftover: true},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -496,7 +512,7 @@ func TestTheHouseIgnoreListRidesInTheFormatBlock(test *testing.T) {
 	project(test, malformed, `{"tabWidth": 4, "ignore": "pnpm-lock.yaml"}`)
 	if _, resolveError := Resolve(
 		malformed,
-	); resolveError == nil || !strings.Contains(resolveError.Error(), NexusTierFileName) {
+	); resolveError == nil || !strings.Contains(resolveError.Error(), settings_file.NexusFileName) {
 		test.Fatalf("an ignore that is not a list was accepted or not named: %v", resolveError)
 	}
 
@@ -509,13 +525,13 @@ func TestIgnorePatternsResolveWithTheOptions(test *testing.T) {
 	root := test.TempDir()
 	writeFile(
 		test,
-		filepath.Join(root, "nexus", NexusTierFileName),
+		filepath.Join(root, "nexus", settings_file.NexusFileName),
 		`{"rules": {}, "ignorePatterns": ["**/generated/**"], "format": `+houseBlock+`}`,
 	)
 	writeFile(
 		test,
-		filepath.Join(root, SettingsFileName),
-		`{"extends": "./nexus/`+NexusTierFileName+`", "rules": {}, "ignorePatterns": ["data/**"]}`,
+		filepath.Join(root, settings_file.FileName),
+		`{"extends": "./nexus/`+settings_file.NexusFileName+`", "rules": {}, "ignorePatterns": ["data/**"]}`,
 	)
 	resolution, resolveError := Resolve(root)
 	if resolveError != nil {
@@ -532,7 +548,7 @@ func TestIgnorePatternsResolveWithTheOptions(test *testing.T) {
 func TestADroppedKeyCanNeverReachPrettiersDefaults(test *testing.T) {
 	test.Parallel()
 	withoutBlock := test.TempDir()
-	writeFile(test, filepath.Join(withoutBlock, SettingsFileName), `{"rules": {"no-debugger": "error"}}`)
+	writeFile(test, filepath.Join(withoutBlock, settings_file.FileName), `{"rules": {"no-debugger": "error"}}`)
 	writeFile(test, filepath.Join(withoutBlock, "package.json"), `{"name": "x"}`)
 	resolution, resolveError := Resolve(withoutBlock)
 	if resolveError != nil {
@@ -569,10 +585,10 @@ func resolveUnremembered(directory string) (Resolution, error) {
 				"%s: %w; delete it, since cohere reads format options only from a \"format\" block in %s",
 				leftover,
 				ErrorPrettierConfigRemains,
-				SettingsFileName,
+				settings_file.FileName,
 			)
 		}
-		path := filepath.Join(current, SettingsFileName)
+		path := filepath.Join(current, settings_file.FileName)
 		if _, statError := os.Stat(path); statError == nil {
 			return resolveChain(path)
 		}
@@ -606,27 +622,28 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	for file, contents := range map[string]string{
-		SettingsFileName: `{"format": {"printWidth": 100, "ignore": ["generated/"]}, "ignorePatterns": ["data/**"], ` +
-			`"overrides": [{"files": ["source/generated/**"], "rules": {"no-var": "off"}}]}`,
+		settings_file.FileName: `{"format": {"printWidth": 100, "ignore": ["generated/"]}, ` +
+			`"ignorePatterns": ["data/**"], "overrides": [{"files": ["source/generated/**"], "rules": {"no-var": "off"}}]}`,
 		// cohere reads format options from its settings alone, so an `.editorconfig` saying otherwise changes nothing.
 		".editorconfig":             "root = true\n\n[*]\nindent_style = tab\nindent_size = 8\nmax_line_length = 60\n",
 		"source/index.ts":           "",
 		"source/generated/types.ts": "",
 		"shared/Shared.json":        `{"format": {"semi": false, "tabWidth": 2}}`,
-		"packages/web/" + SettingsFileName: `{"extends": "../../shared/Shared.json", "format": {"tabWidth": 8}, ` +
+		"packages/web/" +
+			settings_file.FileName: `{"extends": "../../shared/Shared.json", "format": {"tabWidth": 8}, ` +
 			`"ignorePatterns": ["dist/**"]}`,
-		"packages/web/.editorconfig":          "[*.ts]\nindent_size = 2\n",
-		"packages/web/components/Button.tsx":  "",
-		"packages/house/" + SettingsFileName:  `{"extends": "cohere:system-inc/structure"}`,
-		"packages/house/source/main.ts":       "",
-		"packages/house/inner/source/main.ts": "",
-		"packages/house/inner/" + SettingsFileName: `{"extends": "cohere:system-inc/structure", ` +
+		"packages/web/.editorconfig":               "[*.ts]\nindent_size = 2\n",
+		"packages/web/components/Button.tsx":       "",
+		"packages/house/" + settings_file.FileName: `{"extends": "cohere:system-inc/structure"}`,
+		"packages/house/source/main.ts":            "",
+		"packages/house/inner/source/main.ts":      "",
+		"packages/house/inner/" + settings_file.FileName: `{"extends": "cohere:system-inc/structure", ` +
 			`"format": {"printWidth": 80}}`,
 		"packages/legacy/package.json":   `{"name": "legacy", "prettier": {"tabWidth": 2}}`,
 		"packages/legacy/source/main.ts": "",
 		"packages/plain/package.json":    `{"name": "plain"}`,
 		"packages/plain/source/main.ts":  "",
-		"packages/overridden/" + SettingsFileName: `{"format": {"overrides": ` +
+		"packages/overridden/" + settings_file.FileName: `{"format": {"overrides": ` +
 			`[{"files": "*.md", "options": {"printWidth": 80}}]}}`,
 		"packages/overridden/notes.md": "",
 	} {
@@ -641,7 +658,7 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 	outsider.PrintWidth = 100
 	rootWant := resolveWant{
 		options:        outsider,
-		source:         filepath.Join(root, SettingsFileName),
+		source:         filepath.Join(root, settings_file.FileName),
 		houseIgnore:    []string{"generated/"},
 		ignorePatterns: []string{"data/**"},
 	}
@@ -650,18 +667,18 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 	web.TabWidth = 8
 	webWant := resolveWant{
 		options:        web,
-		source:         filepath.Join(root, "packages", "web", SettingsFileName),
+		source:         filepath.Join(root, "packages", "web", settings_file.FileName),
 		houseIgnore:    house.HouseIgnore,
 		ignorePatterns: []string{"dist/**"},
 	}
 	houseWant := resolveWant{
 		options:               house.Options,
-		source:                filepath.Join(root, "packages", "house", SettingsFileName),
+		source:                filepath.Join(root, "packages", "house", settings_file.FileName),
 		houseIgnore:           house.HouseIgnore,
 		ignorePatternsFromSet: true,
 	}
 	innerWant := resolveWant{refusal: []string{
-		filepath.Join(root, "packages", "house", "inner", SettingsFileName),
+		filepath.Join(root, "packages", "house", "inner", settings_file.FileName),
 		"only the Nexus tier",
 	}}
 	legacyWant := resolveWant{
@@ -685,7 +702,7 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 		"packages/legacy":             legacyWant,
 		"packages/legacy/source":      legacyWant,
 		"packages/overridden": {refusal: []string{
-			filepath.Join(root, "packages", "overridden", SettingsFileName),
+			filepath.Join(root, "packages", "overridden", settings_file.FileName),
 			`format option "overrides" is not one cohere applies`,
 		}},
 	}
@@ -770,11 +787,11 @@ func TestAResolverAnswersAsResolveDidOverAPlantedTree(test *testing.T) {
 func TestAnEditAnywhereInTheChainIsSeen(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	nexusTier := filepath.Join(root, "nexus", NexusTierFileName)
+	nexusTier := filepath.Join(root, "nexus", settings_file.NexusFileName)
 	writeFile(test, nexusTier, `{"format": {"printWidth": 120}}`)
-	writeFile(test, filepath.Join(root, "other", NexusTierFileName), `{"format": {"printWidth": 90}}`)
-	settings := filepath.Join(root, SettingsFileName)
-	writeFile(test, settings, `{"extends": "./nexus/`+NexusTierFileName+`"}`)
+	writeFile(test, filepath.Join(root, "other", settings_file.NexusFileName), `{"format": {"printWidth": 90}}`)
+	settings := filepath.Join(root, settings_file.FileName)
+	writeFile(test, settings, `{"extends": "./nexus/`+settings_file.NexusFileName+`"}`)
 
 	width := func() int {
 		test.Helper()
@@ -793,7 +810,7 @@ func TestAnEditAnywhereInTheChainIsSeen(test *testing.T) {
 		test.Fatalf("after the Nexus tier changed to 100 at the same size, a run read %d", got)
 	}
 
-	writeFile(test, settings, `{"extends": "./other/`+NexusTierFileName+`"}`)
+	writeFile(test, settings, `{"extends": "./other/`+settings_file.NexusFileName+`"}`)
 	if got := width(); got != 90 {
 		test.Fatalf("after the project's extends moved to another tier, a run read %d, want 90", got)
 	}
@@ -823,7 +840,7 @@ func TestARememberedParentDoesNotAnswerForAChildWithLeftoverConfiguration(test *
 func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	writeFile(test, filepath.Join(root, SettingsFileName), `{"rules": {}}`)
+	writeFile(test, filepath.Join(root, settings_file.FileName), `{"rules": {}}`)
 	writeFile(test, filepath.Join(root, "app", "CohereSettings.json"), `{"rules": {}}`)
 	_, resolveError := Resolve(filepath.Join(root, "app"))
 	if !errors.Is(resolveError, settings_file.ErrorRetired) {

@@ -12,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 )
@@ -175,7 +176,7 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 func folderCheckSeverity(root string, lintConfigFileName string) (settings.Severity, error) {
 	settingsPath := lintConfigFileName
 	if settingsPath == "" {
-		settingsPath = filepath.Join(root, "Cohere.jsonc")
+		settingsPath = settings_file.PathIn(root)
 	}
 	var loaded *settings.Configuration
 	var loadError error

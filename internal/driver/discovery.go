@@ -1023,7 +1023,7 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 	if refusal := settings_file.Refuse(root); refusal != nil {
 		return nil, refusal
 	}
-	settingsPath := filepath.Join(root, "Cohere.jsonc")
+	settingsPath := settings_file.PathIn(root)
 	if !isRegularFile(settingsPath) {
 		return nil, nil
 	}

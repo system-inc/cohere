@@ -130,10 +130,7 @@ func checkDiscoveredProjects(
 	// Asked here because a Swift-only run loads no lint configuration, so this is the one read of the root's
 	// file that every run makes. A file the command line named is cohere-swift's to read wherever it
 	// sits, and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader).
-	if settingsPath := filepath.Join(
-		root,
-		"Cohere.jsonc",
-	); settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
+	if settingsPath := settings_file.PathIn(root); settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			settingsPath,
 		); checkSwiftBlockHasAReaderError != nil {

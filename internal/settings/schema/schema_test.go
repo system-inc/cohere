@@ -628,9 +628,9 @@ func TestTheDocumentedSetupsWork(test *testing.T) {
 		},
 		"a tier of one's own": {
 			"Cohere.jsonc": `{"extends": "./` +
-				format_options.NexusTierFileName +
+				settings_file.NexusFileName +
 				`", "rules": {"no-debugger": "error"}}`,
-			format_options.NexusTierFileName: `{"format": ` + examples[FormatKey] + `}`,
+			settings_file.NexusFileName: `{"format": ` + examples[FormatKey] + `}`,
 		},
 	} {
 		path := writeSettings(test, files)
