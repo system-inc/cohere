@@ -61,6 +61,9 @@ func CodeAsWritten(input string, fork string, ours string) (string, error) {
 	return withOurs.String(), nil
 }
 
+// codeNodeTypes are the nodes whose text the printer keeps as written: code blocks, math, html and liquid tags.
+var codeNodeTypes = map[string]bool{"code": true, "math": true, "html": true, "liquidNode": true}
+
 // codeNodes is every code node in text's tree in document order, with the normalized text their offsets index.
 func codeNodes(text string) (string, []*mdast.Node, error) {
 	normalized, root, parseError := parse(text)
@@ -70,7 +73,7 @@ func codeNodes(text string) (string, []*mdast.Node, error) {
 	var found []*mdast.Node
 	var walk func(node *mdast.Node)
 	walk = func(node *mdast.Node) {
-		if node.NodeType == "code" {
+		if codeNodeTypes[node.NodeType] {
 			found = append(found, node)
 			return
 		}
@@ -83,19 +86,14 @@ func codeNodes(text string) (string, []*mdast.Node, error) {
 }
 
 // writtenCode is what a code node says, which the printer keeps as written: a code block's language, meta and
-// text. The printer trims the spaces and tabs that end a code block's lines, as the fork does, so each line is
-// compared without them.
+// text, math's meta and text, and the text of html or a liquid tag.
 func writtenCode(node *mdast.Node, _ string) string {
-	lines := strings.Split(node.Value, "\n")
-	for index, line := range lines {
-		lines[index] = strings.TrimRight(line, " \t")
-	}
 	return fmt.Sprintf(
 		"%s lang %s meta %s value %q",
 		node.NodeType,
 		optional(node.Lang),
 		optional(node.Meta),
-		strings.Join(lines, "\n"),
+		node.Value,
 	)
 }
 

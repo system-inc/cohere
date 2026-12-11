@@ -90,13 +90,15 @@ var perturbedRowsKeepingMarkers = map[string]bool{
 	"tables.md perturbed narrow":  true,
 }
 
-// perturbedRowsKeepingCode are the kept rows whose fenced code the fork formats as its language and ours keeps as
-// written (#jpejr6y): each holds the input's code where the fork's answer holds its own, and matches the answer
-// everywhere else (see markdown_testing.Compare).
+// perturbedRowsKeepingCode are the kept rows whose code ours keeps as written where the fork rewrites it (#jpejr6y):
+// the fork formats a fence as its language, and trims the spaces perturbMarkdown ends a code line with. Each holds the
+// input's code where the fork's answer holds its own, and matches the answer everywhere else (see
+// markdown_testing.Compare).
 var perturbedRowsKeepingCode = map[string]bool{
-	"embeds.md as written narrow": true,
-	"embeds.md perturbed narrow":  true,
-	"embeds.md perturbed tabs":    true,
+	"embeds.md as written narrow":      true,
+	"embeds.md perturbed narrow":       true,
+	"embeds.md perturbed tabs":         true,
+	"nested_lists.md perturbed narrow": true,
 }
 
 // TestPerturbedDocumentsMatchOracle formats the documents, as written and perturbed, with Formatter and
