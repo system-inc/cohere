@@ -15,22 +15,22 @@ import (
 // as JSON, for cohere-swift to read.
 const swiftSettingsFileName = "swift-settings.json"
 
-// swiftSettingsArguments hands cohere-swift its project's settings (contract 5, #znqn563). The driver reads the
-// project's settings file once, through the reader every language's settings go through (settings_file.Read), so a
-// Cohere.ts and a Cohere.jsonc are read one way, and cohere-swift is given:
+// swiftSettingsArguments hands cohere-swift its project's settings (#znqn563). The driver reads the project's settings
+// file once, through the reader every language's settings go through (settings_file.Read), so a Cohere.ts and a
+// Cohere.jsonc are read one way, and cohere-swift is given:
 //
-//   - `--settings-source`, the file its words name: the one `--lint-config` named, or else the root's settings file
-//     (settings_file.PathIn), there or not;
 //   - `--settings-candidate`, each name the root's settings file may have, which its inputs record names there or
 //     absent, so a settings file appearing under either name misses the replay; none for a file named by flag;
-//   - `--settings-json`, the file's settings as JSON, only when it is there.
+//   - `--settings-source` and `--settings-json` together, only when there is a file: the file its words name, the one
+//     `--lint-config` named or else the root's settings file (settings_file.PathIn), and what the driver read of it as
+//     JSON. cohere-swift refuses one without the other.
 //
 // cohere-swift reads one file, never a chain, so the source is read alone and never through `extends`. The JSON is
 // written only when its bytes change, so a walk of the cache directory never sees it move between runs that read the
 // same settings, and cohere-swift's inputs record never names it.
 func swiftSettingsArguments(cacheDirectory string, location projectLocation) ([]string, error) {
 	source := location.LintConfigFileName
-	arguments := []string{"--settings-source", source}
+	var arguments []string
 	if !location.LintConfigFileNameGiven {
 		for _, candidate := range settings_file.CandidatesIn(location.Root) {
 			arguments = append(arguments, "--settings-candidate", candidate)
@@ -57,5 +57,5 @@ func swiftSettingsArguments(cacheDirectory string, location projectLocation) ([]
 			return nil, fmt.Errorf("handing cohere-swift the settings of %s: %w", source, writeError)
 		}
 	}
-	return append(arguments, "--settings-json", jsonPath), nil
+	return append(arguments, "--settings-source", source, "--settings-json", jsonPath), nil
 }

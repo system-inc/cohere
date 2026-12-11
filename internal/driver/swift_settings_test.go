@@ -36,9 +36,9 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	}
 	jsonPath := filepath.Join(cacheDirectory, swiftSettingsFileName)
 	want := []string{
-		"--settings-source", settingsPath,
 		"--settings-candidate", filepath.Join(root, "Cohere.ts"),
 		"--settings-candidate", filepath.Join(root, "Cohere.jsonc"),
+		"--settings-source", settingsPath,
 		"--settings-json", jsonPath,
 	}
 	if !slices.Equal(arguments, want) {
@@ -72,8 +72,8 @@ func TestSwiftIsHandedItsProjectsSettings(test *testing.T) {
 	}
 }
 
-// A project with no settings file hands its source and candidates and no settings, so cohere-swift's note names the
-// file to write; one named by flag hands no candidates, and when it is missing the run is refused, since a file
+// A project with no settings file hands its candidates alone, so cohere-swift's note names the first, the file to
+// write; one named by flag hands no candidates, and when it is missing the run is refused, since a file
 // asked for by name is never replaced by the defaults.
 func TestSwiftIsHandedNoSettingsWhereThereAreNone(test *testing.T) {
 	test.Parallel()
@@ -86,8 +86,8 @@ func TestSwiftIsHandedNoSettingsWhereThereAreNone(test *testing.T) {
 	if argumentsError != nil {
 		test.Fatal(argumentsError)
 	}
+	// No file, so no source: cohere-swift takes the source and its settings together or not at all.
 	want := []string{
-		"--settings-source", filepath.Join(root, "Cohere.ts"),
 		"--settings-candidate", filepath.Join(root, "Cohere.ts"),
 		"--settings-candidate", filepath.Join(root, "Cohere.jsonc"),
 	}
