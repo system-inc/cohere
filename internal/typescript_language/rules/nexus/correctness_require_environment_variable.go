@@ -158,6 +158,12 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // that hand every run the real world are built and where EnvironmentVariables and its adapters live,
 // EnvironmentVariablesNativeAdapter among them. A `Native*` file is judged, since nexus names none of its adapters
 // that way, and so is a file named `Adapter` alone.
+//
+// Nor is a file Next loads its configuration through judged: next.config at the project root and every file it loads
+// by a relative specifier, transitively (isInNextConfigurationClosure). Next loads it in Node before the program's path
+// aliases resolve (Next issue 74140) and before any environment is entered, so nexus's EnvironmentVariables can't be
+// reached there, and the machine's own variables are the ones it runs with. The closure is read from the program, so
+// its members' paths join the program fingerprint.
 var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironmentVariableOptions]{
 	Name: "nexus/correctness-require-environment-variable",
 
@@ -166,8 +172,9 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 
 	// The module's file is where the program's `paths` map its name, a compiler option, and whether it exports the
 	// capability is a read of that other file, so its text is the program fingerprint, with whether any file imports
-	// `next`, which decides the Next names.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// `next`, which decides the Next names. Whether the file is one next.config loads is where next.config's imports
+	// resolve, this file's own when it is next.config.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
 	// nexus's adapters and environments are declined by their path.
@@ -195,6 +202,9 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 				environmentVariableCapabilityName,
 				environmentVariableCapabilityMembers,
 			),
+			isLoadedByConfiguration: func() bool {
+				return isInNextConfigurationClosure(ruleContext.Program, ruleContext.SourceFile)
+			},
 		}
 		return rule.Listeners{
 			ast.KindPropertyAccessExpression: judgment.checkPropertyAccess,
@@ -239,14 +249,14 @@ func decodeCorrectnessRequireEnvironmentVariableOptions(
 }
 
 // environmentVariableCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the
-// module's name maps to, and whether the program is a Next program.
+// module's name maps to, whether the program is a Next program, and the path of each file next.config loads.
 func environmentVariableCapabilityFingerprint(
 	program rule.Program,
 	_ rule.Given[CorrectnessRequireEnvironmentVariableOptions],
 ) [sha256.Size]byte {
-	moduleFingerprint := mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
-	if !environmentVariableProgramIsNext(program) {
-		return moduleFingerprint
+	fingerprint := mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
+	if environmentVariableProgramIsNext(program) {
+		fingerprint = sha256.Sum256(append(fingerprint[:], "next"...))
 	}
-	return sha256.Sum256(append(moduleFingerprint[:], "next"...))
+	return nextConfigurationClosureFingerprint(program, fingerprint)
 }

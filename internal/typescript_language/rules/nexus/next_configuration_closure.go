@@ -14,10 +14,11 @@ import (
 
 // How a rule asks whether a file is one Next loads its configuration through. Next loads next.config in Node, before
 // the program's path aliases resolve (Next issue 74140), so a file next.config loads can't reach nexus by its alias,
-// and nexus/import-no-node-builtin and nexus/correctness-require-working-directory decline every such file: there is
-// no nexus there to use instead. Node defines `import.meta.dirname` there, so
-// nexus/correctness-no-load-time-import-meta-path declines a file only next.config loads, one no other file of the
-// program loads too, since another importer can put it in a server bundle, where the path reads undefined.
+// and nexus/import-no-node-builtin, nexus/correctness-require-working-directory and
+// nexus/correctness-require-environment-variable decline every such file: there is no nexus there to use instead.
+// Node defines `import.meta.dirname` there, so nexus/correctness-no-load-time-import-meta-path declines a file only
+// next.config loads, one no other file of the program loads too, since another importer can put it in a server
+// bundle, where the path reads undefined.
 //
 // The closure is read from the program, never from a list of file names: the next.config at the project root, which is
 // the directory the program's tsconfig sits in, and every file it loads at run time by a relative specifier,
@@ -46,7 +47,7 @@ type nextConfigurationClosure struct {
 
 // nextConfigurationClosureCache holds one closure per program, for the reason `boundary_no_project_theme_value.go`
 // gives: the file cache is per file, the program does not exist at registration, and the closure is a fact about the
-// whole run, asked by three rules.
+// whole run, asked by four rules.
 var nextConfigurationClosureCache struct {
 	sync.Mutex
 	program rule.ProgramIdentity

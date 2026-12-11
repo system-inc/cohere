@@ -46,9 +46,15 @@ var environmentVariableWriters = map[string]map[string]bool{
 }
 
 // environmentVariableCapabilityJudgment is one file's state: nexus's EnvironmentVariables, read of the program on the
-// first use of a `process`-shaped name's `env`, since most files have none.
+// first use of a `process`-shaped name's `env`, since most files have none, and whether next.config loads the file,
+// asked on its first reach.
 type environmentVariableCapabilityJudgment struct {
 	capability *capabilityJudgment
+	// isLoadedByConfiguration asks whether next.config loads the file, the rule's own read of its program, and
+	// configurationRead and loadedByConfiguration are whether it was asked yet and its answer.
+	isLoadedByConfiguration func() bool
+	configurationRead       bool
+	loadedByConfiguration   bool
 	// buildInlinedNames are the names the project's build replaces with literals, from the rule's option.
 	buildInlinedNames []string
 	// program is the rule's own, asked whether it is a Next program, its file list a read beyond the file.
@@ -67,13 +73,21 @@ type environmentVariableCapabilityJudgment struct {
 }
 
 // checkPropertyAccess reports a use of `process.env`: one variable read, assigned or deleted through it, or the whole
-// object used.
+// object used. In a file next.config loads it reports nothing, asked here, before any reach is judged, so a declined
+// file records none of the notes a reach's missing fix would.
 func (judgment *environmentVariableCapabilityJudgment) checkPropertyAccess(node *ast.Node) {
 	name := node.Name()
 	if name == nil || name.Kind != ast.KindIdentifier || name.Text() != "env" {
 		return
 	}
 	if !judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
+		return
+	}
+	if !judgment.configurationRead {
+		judgment.loadedByConfiguration = judgment.isLoadedByConfiguration()
+		judgment.configurationRead = true
+	}
+	if judgment.loadedByConfiguration {
 		return
 	}
 	holder := ast.WalkUpParenthesizedExpressions(node.Parent)
