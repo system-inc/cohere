@@ -87,7 +87,9 @@ func isAllowedEscape(allowed map[uint32]bool, character regex_pattern.Character)
 // literal byte from U+0000 to U+001F inside the literal. `\t` is U+0009, a control character by
 // value, and is silent, as are `\0` and `\cA`. What is refused is a control code written out by its
 // number or pasted in where no reader can see it, so the predicate is how the character was spelled
-// rather than what it matches.
+// rather than what it matches. A class range reports when either endpoint does, each judged by its
+// own spelling, so `[\t-\x1f]` reports and `[\t-\n]` does not, and the finding names the range as
+// it was written.
 //
 // That is why this uses `regex_pattern.Walk`, whose `CharacterKind` records the spelling. The shelf
 // doc names this rule as the reason that field exists: a walk reporting only values cannot express
@@ -132,12 +134,16 @@ var NoControlRegex = rule.Rule[NoControlRegexOptions]{
 				var raw []string
 				regex_pattern.Walk(pattern, regex_syntax.ParseRegexFlags(flags),
 					func(character regex_pattern.Character) bool {
-						if isRawControlCharacter(character) {
-							raw = append(raw, visibleControlCharacters(pattern[character.Start:character.End]))
+						if !isReportedCharacter(character) {
 							return true
 						}
-						if isSpelledControlCharacter(pattern, character) && !isAllowedEscape(allowed, character) {
-							spelled = append(spelled, pattern[character.Start:character.End])
+						written := pattern[character.Start:character.End]
+						if isWrittenRaw(character) {
+							raw = append(raw, visibleControlCharacters(written))
+							return true
+						}
+						if !isAllowedEscape(allowed, character) {
+							spelled = append(spelled, written)
 						}
 						return true
 					})
@@ -185,11 +191,14 @@ func controlRegexDescription(spelled []string, raw []string) string {
 	return strings.Join(sentences, " ")
 }
 
-// isRawControlCharacter reports whether a character is a control code written as itself, a literal
-// byte from U+0000 to U+001F in the pattern. A class range counts when its lower endpoint is one,
-// since that endpoint is the character the walk reports for the range.
-func isRawControlCharacter(character regex_pattern.Character) bool {
-	return character.Kind == regex_pattern.KindSymbol && character.Value <= 0x1F
+// isWrittenRaw reports whether a reported character holds a control code written as itself, a
+// literal byte from U+0000 to U+001F in the pattern, at either endpoint of a class range. Such a
+// character is named in the raw sentence and no allowance covers it.
+func isWrittenRaw(character regex_pattern.Character) bool {
+	if character.Kind == regex_pattern.KindSymbol && character.Value <= 0x1F {
+		return true
+	}
+	return character.IsRange && character.MaximumKind == regex_pattern.KindSymbol && character.Maximum <= 0x1F
 }
 
 // visibleControlCharacters writes each control byte in a span as `\x1b`, upstream's spelling in its
@@ -207,21 +216,33 @@ func visibleControlCharacters(span string) string {
 	return builder.String()
 }
 
-// isSpelledControlCharacter reports whether a character is a control code written out by number.
+// isReportedCharacter reports whether a character, or either endpoint of a class range, is a
+// control code the rule refuses. Each endpoint is judged by its own spelling, as upstream's
+// `onCharacter` is called once per endpoint, so `[\t-\x1f]` reports for its upper endpoint though
+// its lower one is a named escape.
+func isReportedCharacter(character regex_pattern.Character) bool {
+	if isReportedSpelling(character.Value, character.Kind) {
+		return true
+	}
+	return character.IsRange && isReportedSpelling(character.Maximum, character.MaximumKind)
+}
+
+// isReportedSpelling reports whether one written character is a control code spelled the way the
+// rule refuses.
 //
-// Three conditions, each excluding a real case rather than being defensive. The value has to be in
-// the control range. The spelling has to be a hexadecimal or unicode escape, so a named escape like
-// `\t` is silent even though it is a control character by value. And the null character written as
-// `\0` is excluded by kind, since that is the character written as itself rather than as a number.
-func isSpelledControlCharacter(pattern string, character regex_pattern.Character) bool {
-	if character.Value > 0x1F {
+// Two conditions, each excluding a real case rather than being defensive. The value has to be in
+// the control range. The spelling has to be a hexadecimal or unicode escape, or the character
+// written raw, so a named escape like `\t`, the null written as `\0`, a control letter like `\cA`
+// and a raw character after a backslash are all silent though each is a control character by value.
+// A `\x` or `\u` that is not followed by digits is an identity escape of the letter, whose value is
+// past the control range, so the kind alone is enough once the value is.
+func isReportedSpelling(value uint32, kind regex_pattern.CharacterKind) bool {
+	if value > 0x1F {
 		return false
 	}
-
-	// The spelling decides, and it subsumes the null case rather than needing an arm for it: `\0`
-	// trims to `0`, which is neither prefix, so the character written as itself is excluded by the
-	// same test that excludes `\t`. A `KindNull` check here compiled and changed no fixture, which
-	// is how it was found to be unreachable rather than by reading.
-	trimmed := strings.TrimLeft(pattern[character.Start:character.End], "\\")
-	return strings.HasPrefix(trimmed, "x") || strings.HasPrefix(trimmed, "u")
+	switch kind {
+	case regex_pattern.KindSymbol, regex_pattern.KindHexadecimalEscape, regex_pattern.KindUnicodeEscape:
+		return true
+	}
+	return false
 }

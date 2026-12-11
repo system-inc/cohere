@@ -189,6 +189,107 @@ func runControlRegexWithOptions(test *testing.T, raw string, sourceText string) 
 	return rule_testing.RunWithOptions(test, NoControlRegex, controlRegexFile, sourceText, options)
 }
 
+// A class range reports when either endpoint does, each judged by its own spelling, as upstream's
+// `onCharacter` is called once per endpoint. The rows a lower-endpoint judgment misses are the ones
+// whose lower endpoint is a named escape, a null, a control letter or a printable character. The
+// range is named as it was written. ESLint's corpus holds no range row, so these are written here.
+func TestNoControlRegexJudgesEachRangeEndpoint(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		named      string
+	}{
+		{"a named lower endpoint", "export const r = /[\\t-\\x1f]/;", "\\t-\\x1f"},
+		{"a newline up to a unicode escape", "export const r = /[\\n-\\u001b]/;", "\\n-\\u001b"},
+		{"a null lower endpoint", "export const r = /[\\0-\\x1f]/;", "\\0-\\x1f"},
+		{"a control letter lower endpoint", "export const r = /[\\cA-\\x07]/;", "\\cA-\\x07"},
+		{"a braced upper endpoint under the u flag", "export const r = /[\\t-\\u{1b}]/u;", "\\t-\\u{1b}"},
+		{"a range beside a single character", "export const r = /[a\\t-\\x1fb]/;", "\\t-\\x1f"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, NoControlRegex, controlRegexFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "noControlRegex")
+			want := "This regular expression spells out the control character " + testCase.named + ". A " +
+				"control code written by number is almost always a typo for the text that spells it, and " +
+				"matching one on purpose is rare enough to be worth saying explicitly."
+			if got := result.Diagnostics[0].Message.Description; got != want {
+				test.Errorf("message\n got: %s\nwant: %s", got, want)
+			}
+		})
+	}
+}
+
+// A raw upper endpoint reports in the raw sentence, and the range is named with the raw byte made
+// visible. The lower endpoint is a named escape, so only the upper one can be what reports.
+func TestNoControlRegexReportsARawUpperEndpoint(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, NoControlRegex, controlRegexFile,
+		"export const escapeSequence = /[\\t-\x1f]/;")
+	rule_testing.ExpectFindings(test, result, "noControlRegex")
+	want := "This regular expression holds the control character \\t-\\x1f written raw, which reads as " +
+		"nothing in review. Write it as an escape, and allow that escape in allowedEscapes if the pattern " +
+		"matches it on purpose."
+	if got := result.Diagnostics[0].Message.Description; got != want {
+		test.Errorf("message\n got: %s\nwant: %s", got, want)
+	}
+	// The allowance names escapes, so a raw upper endpoint reports with every character it covers allowed.
+	rule_testing.ExpectFindings(test,
+		runControlRegexWithOptions(test, `{"allowedEscapes": ["\t", "\n", "\u000b", "\f", "\r", "\u000e", `+
+			`"\u000f", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015", "\u0016", "\u0017", `+
+			`"\u0018", "\u0019", "\u001a", "\u001b", "\u001c", "\u001d", "\u001e", "\u001f"]}`,
+			"export const escapeSequence = /[\\t-\x1f]/;"),
+		"noControlRegex")
+}
+
+// A range whose endpoints are both spelled the ways the rule allows stays silent, each row beside the
+// reporting one above that differs from it in the upper endpoint alone.
+func TestNoControlRegexStaysSilentOnARangeOfNamedEndpoints(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+	}{
+		{"a tab to a newline", "export const r = /[\\t-\\n]/;"},
+		{"a newline to a carriage return", "export const r = /[\\n-\\r]/;"},
+		{"a null to a tab", "export const r = /[\\0-\\t]/;"},
+		{"a control letter to a control letter", "export const r = /[\\cA-\\cG]/;"},
+		{"a backspace to a tab", "export const r = /[\\b-\\t]/;"},
+		{"a tab to a printable hexadecimal escape", "export const r = /[\\t-\\x20]/;"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.Run(test, NoControlRegex, controlRegexFile, testCase.sourceText))
+		})
+	}
+}
+
+// The allowance still covers a range by every control character it spans, now that the upper
+// endpoint alone can make a range report: a range from a named escape to an allowed one is allowed
+// when everything between is, and reports when anything between is not. Each reports with no options.
+func TestNoControlRegexAllowsARangeReportedByItsUpperEndpoint(test *testing.T) {
+	test.Parallel()
+
+	sourceText := "export const r = /[\\t-\\x0a]/;"
+	rule_testing.ExpectFindings(test,
+		rule_testing.Run(test, NoControlRegex, controlRegexFile, sourceText),
+		"noControlRegex")
+	rule_testing.ExpectClean(test, runControlRegexWithOptions(test, `{"allowedEscapes": ["\t", "\n"]}`, sourceText))
+	rule_testing.ExpectFindings(test,
+		runControlRegexWithOptions(test, `{"allowedEscapes": ["\n"]}`, sourceText),
+		"noControlRegex")
+	rule_testing.ExpectFindings(test,
+		runControlRegexWithOptions(test, terminalEscapes, "export const r = /[\\t-\\x1b]/;"),
+		"noControlRegex")
+}
+
 // Every pattern here reports with no options, which is the baseline the allowance case beside it is
 // read against: a row that stayed silent for another reason would prove nothing about the option.
 func TestNoControlRegexAllowsANamedEscape(test *testing.T) {
