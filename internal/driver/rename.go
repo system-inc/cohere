@@ -124,6 +124,7 @@ func runRenameVerb(invocation *cohereInvocation, arguments []string) error {
 
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: *configurationFileName,
+		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      base,
 		SingleThreaded:        *singleThreaded,
 	})

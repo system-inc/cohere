@@ -149,6 +149,7 @@ func stdinProposals(
 
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: request.Location.ConfigurationFileName,
+		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      request.Location.Root,
 		SingleThreaded:        request.SingleThreaded,
 		Overlay:               map[string]string{path: text},
