@@ -10,6 +10,9 @@
 // pair them with a lone backtick before it. Code's characters are what the document says, so the formatter may change
 // how the markdown around it is written, never the code.
 //
+// The printer keeps a run of spaces or tabs within a line of prose as the source wrote it (#jpejr6y), where the fork
+// prints every run as one space. Prose is read as raw text too, and there its spacing is part of what it says.
+//
 // A case where ours differs from the fork's answer by one of these is listed by its test with the departures it
 // takes, and only such a case, so no other difference hides behind one.
 package markdown_testing
@@ -31,14 +34,18 @@ type Departures struct {
 	KeepsMarkers bool
 	// KeepsCode is code printed with the source's own text (#jpejr6y).
 	KeepsCode bool
+	// KeepsSpacing is a run of spaces or tabs within a line of prose printed as the source wrote it (#jpejr6y).
+	KeepsSpacing bool
 }
 
 // Compare holds ours, what our printer gave for input, to the fork's recorded answer. A case with no departures
 // must match the answer byte for byte, as every recorded comparison does. A case that keeps code must hold the
 // input's code where the fork's answer holds its own (CodeAsWritten), and match the answer everywhere else once
-// that code is put in the answer's place. A case that keeps markers must then differ from that by markers alone
-// (MarkersSwapped) and keep the input's markers on the same emphasis and strong (MarkersAsWritten). A departure
-// that changes nothing fails as stale, so the lists only shrink.
+// that code is put in the answer's place. A case that keeps spacing must keep the input's prose as written and
+// differ from that only in its runs of spaces and tabs (SpacingAsWritten), which are then made one space on both
+// sides. A case that keeps markers must then differ by markers alone (MarkersSwapped) and keep the input's markers
+// on the same emphasis and strong (MarkersAsWritten). A departure that changes nothing fails as stale, so the lists
+// only shrink.
 func Compare(answer oracle_testing.Answer, input string, ours string, departures Departures) error {
 	if departures == (Departures{}) {
 		if answer.Is(ours) {
@@ -49,7 +56,7 @@ func Compare(answer oracle_testing.Answer, input string, ours string, departures
 	if answer.Output == nil {
 		return errors.New(answer.Against(ours))
 	}
-	fork := *answer.Output
+	fork, compared := *answer.Output, ours
 	if departures.KeepsCode {
 		withOurCode, codeError := CodeAsWritten(input, fork, ours)
 		if codeError != nil {
@@ -63,23 +70,29 @@ func Compare(answer oracle_testing.Answer, input string, ours string, departures
 		}
 		fork = withOurCode
 	}
+	if departures.KeepsSpacing {
+		forkSpaced, oursSpaced, spacingError := SpacingAsWritten(input, fork, ours)
+		if spacingError != nil {
+			return fmt.Errorf("%w, and %s", spacingError, answer.Against(ours))
+		}
+		fork, compared = forkSpaced, oursSpaced
+	}
 	if !departures.KeepsMarkers {
-		if fork == ours {
+		if fork == compared {
 			return nil
 		}
 		return fmt.Errorf(
-			"differs from the fork's answer beyond the code it keeps as written: with ours in place of the fork's "+
-				"code, %s",
-			oracle_testing.Answer{Output: &fork}.Against(ours),
+			"differs from the fork's answer beyond the code and spacing it keeps as written: with those set aside, %s",
+			oracle_testing.Answer{Output: &fork}.Against(compared),
 		)
 	}
-	if fork == ours {
+	if fork == compared {
 		return errors.New(
 			"is listed as keeping markers the fork rewrites (#ztfxyw0), and ours now prints the fork's answer, " +
 				"so take it off the list",
 		)
 	}
-	if swappedError := MarkersSwapped(fork, ours); swappedError != nil {
+	if swappedError := MarkersSwapped(fork, compared); swappedError != nil {
 		return fmt.Errorf("%w, and %s", swappedError, answer.Against(ours))
 	}
 	return MarkersAsWritten(input, ours)

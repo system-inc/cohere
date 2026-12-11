@@ -165,7 +165,16 @@ func isBreakable(path *astPath, value string, proseWrap string, isLink bool) boo
 
 // printWhitespace prints a whitespace node's value. isLink is a special mode of (un)wrapping that
 // preserves the normalized form of link labels (https://spec.commonmark.org/0.30/#matches).
-func printWhitespace(path *astPath, value string, proseWrap string, isLink bool, _ *options) doc.Doc {
+//
+// spacing is the run of spaces and tabs the node stood for within a line. A run of more than one space, or
+// one holding a tab, prints as written (#jpejr6y): the spacing of prose read as raw text is part of what it
+// says, where upstream prints every run as one space. Such a run is never a point to wrap the line at under
+// proseWrap always, since wrapping there would replace it. A run that holds a line break is that line break,
+// which proseWrap always and never may join or move as upstream does.
+func printWhitespace(path *astPath, value string, spacing string, proseWrap string, isLink bool, _ *options) doc.Doc {
+	if spacing != "" && spacing != " " {
+		return doc.Text(spacing)
+	}
 	if proseWrap == "preserve" && value == "\n" {
 		return doc.Hardline
 	}

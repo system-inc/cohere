@@ -117,7 +117,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], doc.Text(textNode.Value)}
 				continue
 			}
-			printed := printWhitespace(path, textNode.Value, settings.proseWrap, true, options)
+			printed := printWhitespace(path, textNode.Value, textNode.Spacing, settings.proseWrap, true, options)
 			if _, isText := printed.(doc.Text); isText {
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], printed}
 				continue
@@ -154,7 +154,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			proseWrap = "never"
 		}
 
-		return printWhitespace(path, node.Value, proseWrap, false, options)
+		return printWhitespace(path, node.Value, node.Spacing, proseWrap, false, options)
 	case "emphasis":
 		marker := sourceMarker(node, options.OriginalText, "*", "_")
 		return doc.Concat{doc.Text(marker), printChildren(path, options, print, nil), doc.Text(marker)}

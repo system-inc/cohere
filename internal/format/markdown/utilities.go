@@ -119,13 +119,14 @@ func splitText(text string, nodes *arena.Arena[Node]) []*Node {
 	// innerTokens is reused for every token: its pieces are read only within the token's iteration.
 	var innerTokens []string
 	for index, token := range tokens {
-		// whitespace
+		// whitespace: a run within a line keeps its spacing as written (#jpejr6y), and a run that holds a
+		// line break is that line break
 		if index%2 == 1 {
-			value := " "
 			if strings.Contains(token, "\n") {
-				value = "\n"
+				split = append(split, nodes.New(Node{NodeType: "whitespace", Value: "\n", IsLiteral: true}))
+				continue
 			}
-			split = append(split, nodes.New(Node{NodeType: "whitespace", Value: value, IsLiteral: true}))
+			split = append(split, nodes.New(Node{NodeType: "whitespace", Value: " ", IsLiteral: true, Spacing: token}))
 			continue
 		}
 

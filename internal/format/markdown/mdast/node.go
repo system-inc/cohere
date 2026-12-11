@@ -87,12 +87,15 @@ type Node struct {
 	HasIndentedCodeblock bool
 
 	// Sentence, word and whitespace nodes, made by splitText. UsesCJSpaces caches a sentence's answer
-	// once whitespace.js computes it, as upstream injects the property.
+	// once whitespace.js computes it, as upstream injects the property. Spacing is a whitespace node's run
+	// of spaces and tabs as the source wrote it, for a run within a line, which the printer keeps
+	// (#jpejr6y); upstream's node holds only the single space it prints.
 	Kind                   string
 	IsCj                   bool
 	HasLeadingPunctuation  bool
 	HasTrailingPunctuation bool
 	UsesCjSpaces           *bool
+	Spacing                string
 
 	comments printing.CommentFields[*Node]
 }
