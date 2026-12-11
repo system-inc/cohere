@@ -67,19 +67,20 @@ func TestCompareHoldsTheListBothWays(test *testing.T) {
 	test.Parallel()
 	forkOutput := "_a_"
 	answer := oracle_testing.Answer{Output: &forkOutput}
-	if compareError := Compare(answer, "*a*", "_a_", false); compareError != nil {
+	none, keepsMarkers := Departures{}, Departures{KeepsMarkers: true}
+	if compareError := Compare(answer, "*a*", "_a_", none); compareError != nil {
 		test.Errorf("an unlisted case matching the fork failed: %v", compareError)
 	}
-	if Compare(answer, "*a*", "*a*", false) == nil {
+	if Compare(answer, "*a*", "*a*", none) == nil {
 		test.Error("an unlisted case differing from the fork passed")
 	}
-	if compareError := Compare(answer, "*a*", "*a*", true); compareError != nil {
+	if compareError := Compare(answer, "*a*", "*a*", keepsMarkers); compareError != nil {
 		test.Errorf("a listed case keeping its marker failed: %v", compareError)
 	}
-	if Compare(answer, "*a*", "_a_", true) == nil {
+	if Compare(answer, "*a*", "_a_", keepsMarkers) == nil {
 		test.Error("a listed case matching the fork again passed, where it is stale")
 	}
-	if Compare(answer, "_a_", "*a*", true) == nil {
+	if Compare(answer, "_a_", "*a*", keepsMarkers) == nil {
 		test.Error("a listed case printing a marker its input did not use passed")
 	}
 }

@@ -22,7 +22,8 @@ func printChildren(path *astPath, options *options, print printFunction, process
 		result, keep := childProcessor(path)
 		if keep {
 			if len(parts) > 0 && shouldPrePrintHardline(path) {
-				parts = append(parts, doc.Hardline)
+				// The break after the previous block keeps a last line it printed as written (#jpejr6y).
+				parts = append(parts, lineBreakAfterNode(previousNode(path)))
 
 				if shouldPrePrintDoubleHardline(path, options) {
 					parts = append(parts, doc.Hardline)

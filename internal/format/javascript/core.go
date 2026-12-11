@@ -59,10 +59,6 @@ type settings struct {
 	// Only print/key.js and utilities/print-string.js read it.
 	Parser string
 
-	// ParentParser is upstream's options.parentParser: the parser of the file this text is embedded in,
-	// set by main/multiparser.js's textToDoc on every embed, "" for a file of its own.
-	ParentParser string
-
 	// strippedText is the text without its comments, shared with the parse's postprocess when it ran one.
 	strippedText *estree.StrippedText
 

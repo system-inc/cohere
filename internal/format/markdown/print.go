@@ -117,7 +117,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], doc.Text(textNode.Value)}
 				continue
 			}
-			printed := printWhitespace(path, textNode.Value, settings.proseWrap, true, options)
+			printed := printWhitespace(path, textNode.Value, textNode.Spacing, "", settings.proseWrap, true, options)
 			if _, isText := printed.(doc.Text); isText {
 				parts[len(parts)-1] = doc.Concat{parts[len(parts)-1], printed}
 				continue
@@ -133,7 +133,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		if len(node.Children) == 0 {
 			return doc.Text("")
 		}
-		return doc.Concat{printRoot(path, options, print), doc.Hardline}
+		return doc.Concat{printRoot(path, options, print), lineBreakAfterNode(node)}
 	case "paragraph":
 		return printParagraph(path, print)
 	case "sentence":
@@ -154,7 +154,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			proseWrap = "never"
 		}
 
-		return printWhitespace(path, node.Value, proseWrap, false, options)
+		return printWhitespace(path, node.Value, node.Spacing, node.Indentation, proseWrap, false, options)
 	case "emphasis":
 		marker := sourceMarker(node, options.OriginalText, "*", "_")
 		return doc.Concat{doc.Text(marker), printChildren(path, options, print, nil), doc.Text(marker)}
@@ -171,8 +171,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		if path.HasAncestor(func(node *Node) bool { return node.NodeType == "tableCell" }) {
 			code = strings.ReplaceAll(code, "|", `\|`)
 		}
-		backtickCount := getMinNotPresentContinuousCount(code, "`")
-		backtickString := strings.Repeat("`", backtickCount)
+		backtickString := strings.Repeat("`", writtenBacktickCount(node, options.OriginalText, code))
 		padding := ""
 		if strings.HasPrefix(code, "`") || strings.HasSuffix(code, "`") ||
 			(len(code) > 0 && strings.ContainsAny(code[:1], "\n ") && strings.ContainsAny(code[len(code)-1:], "\n ") &&
@@ -253,7 +252,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			alignment := strings.Repeat(" ", 4)
 			return doc.AlignWithString(
 				alignment,
-				doc.Concat{doc.Text(alignment), replaceEndOfLine(node.Value, doc.Hardline)},
+				doc.Concat{doc.Text(alignment), printLinesAsWritten(node.Value)},
 			)
 		}
 
@@ -272,8 +271,8 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			doc.Text(lang),
 			doc.Text(meta),
 			doc.Hardline,
-			replaceEndOfLine(node.Value, doc.Hardline),
-			doc.Hardline,
+			printLinesAsWritten(node.Value),
+			lineBreakAfter(lastLine(node.Value)),
 			doc.Text(style),
 		}
 	case "html":
@@ -283,7 +282,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 			value = strings.TrimRight(value, javaScriptSpaceText)
 		}
 		if htmlCommentPattern.MatchString(value) {
-			return replaceEndOfLine(value, doc.Hardline)
+			return printLinesAsWritten(value)
 		}
 		return replaceEndOfLine(value, doc.MarkAsRoot(doc.Literalline))
 	case "list":
@@ -376,12 +375,13 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 	case "tableCell":
 		return printChildren(path, options, print, nil)
 	case "break":
+		// The next line keeps the indentation the source wrote (#jpejr6y; see keepBreakIndentation).
 		if isJavaScriptSpace(firstRuneAt(options.OriginalText, node.Position.Start.Offset)) {
-			return doc.Concat{doc.Text("  "), doc.MarkAsRoot(doc.Literalline)}
+			return doc.Concat{doc.Text("  "), doc.MarkAsRoot(doc.Literalline), doc.Text(node.Indentation)}
 		}
-		return doc.Concat{doc.Text(`\`), doc.Hardline}
+		return doc.Concat{doc.Text(`\`), doc.Hardline, doc.Text(node.Indentation)}
 	case "liquidNode":
-		return replaceEndOfLine(node.Value, doc.Hardline)
+		return printLinesAsWritten(node.Value)
 	case "math":
 		meta := ""
 		if node.Meta != nil && *node.Meta != "" {
@@ -389,7 +389,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		}
 		var value doc.Doc = doc.Text("")
 		if node.Value != "" {
-			value = doc.Concat{replaceEndOfLine(node.Value, doc.Hardline), doc.Hardline}
+			value = doc.Concat{printLinesAsWritten(node.Value), lineBreakAfter(lastLine(node.Value))}
 		}
 		return doc.Concat{doc.Text("$$"), doc.Text(meta), doc.Hardline, value, doc.Text("$$")}
 	case "inlineMath":
@@ -425,6 +425,24 @@ func sourceMarker(node *Node, originalText string, asterisks string, underscores
 	return asterisks
 }
 
+// writtenBacktickCount is how many backticks opened an inline code span in the source, which the printer keeps
+// (#jpejr6y). Upstream prints the fewest the code does not hold, which can pair with a lone backtick in the text
+// before the span, so the code moves onto other text. The source's own count closed the span where it did there,
+// beside the same text, and does again: the code holds no run of exactly that many backticks, or the span would
+// have closed sooner.
+//
+// A span always starts at its opening backticks, so the fallback, upstream's count, is never expected.
+func writtenBacktickCount(node *Node, originalText string, code string) int {
+	count := 0
+	for offset := node.Position.Start.Offset; offset < len(originalText) && originalText[offset] == '`'; offset++ {
+		count++
+	}
+	if count == 0 {
+		return getMinNotPresentContinuousCount(code, "`")
+	}
+	return count
+}
+
 func isJavaScriptSpace(character rune) bool {
 	return character >= 0 && strings.ContainsRune(javaScriptSpaceText, character)
 }
@@ -450,6 +468,57 @@ func replaceEndOfLine(text string, replacement doc.Doc) doc.Doc {
 		parts[index] = doc.Text(line)
 	}
 	return doc.Join(replacement, parts)
+}
+
+// printLinesAsWritten is text's lines, each kept as written (#jpejr6y): a code block's, math's, an html comment's
+// or a liquid tag's, whose characters are what the document says. Upstream joins them with hardlines, and the doc
+// printer trims the spaces and tabs before every hardline, so Prettier drops those a line ends in. Here a line
+// ending in either is followed by lineBreakAfter's literal line, which nothing trims.
+func printLinesAsWritten(text string) doc.Doc {
+	lines := strings.Split(text, "\n")
+	parts := make(doc.Concat, 0, 2*len(lines)-1)
+	for index, line := range lines {
+		if index > 0 {
+			parts = append(parts, lineBreakAfter(lines[index-1]))
+		}
+		parts = append(parts, doc.Text(line))
+	}
+	return parts
+}
+
+// lineBreakAfter is the line break that follows line as written. After a line ending in a space or a tab it is a
+// literal line marked as the root, which breaks to the indentation a hardline would and trims nothing. After any
+// other line it is a hardline, whose trim then removes only the indentation written before an empty line, so an
+// empty line in a code block inside a list or a quote gains no trailing whitespace.
+func lineBreakAfter(line string) doc.Doc {
+	if strings.HasSuffix(line, " ") || strings.HasSuffix(line, "\t") {
+		return doc.MarkAsRoot(doc.Literalline)
+	}
+	return doc.Hardline
+}
+
+// lastLine is text's last line.
+func lastLine(text string) string {
+	return text[strings.LastIndexByte(text, '\n')+1:]
+}
+
+// lineBreakAfterNode is the line break that follows a block. An indented code block or an html block prints its
+// last line as written and ends there, so the break after it, from its container, is the one that would trim that
+// line: it is lineBreakAfter its last line. A container ends where its last child does.
+func lineBreakAfterNode(node *Node) doc.Doc {
+	switch node.NodeType {
+	case "code":
+		if node.IsIndented {
+			return lineBreakAfter(lastLine(node.Value))
+		}
+	case "html":
+		return lineBreakAfter(lastLine(node.Value))
+	case "root", "list", "listItem", "blockquote", "footnoteDefinition":
+		if len(node.Children) > 0 {
+			return lineBreakAfterNode(node.Children[len(node.Children)-1])
+		}
+	}
+	return doc.Hardline
 }
 
 func printRoot(path *astPath, options *options, print printFunction) doc.Doc {

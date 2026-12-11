@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -31,7 +32,7 @@ var examples = map[string]string{
 }
 
 // reference renders the reference document.
-func reference(ruleNames []string) string {
+func reference(ruleNames []string) (string, error) {
 	var document strings.Builder
 	write := func(format string, arguments ...any) { fmt.Fprintf(&document, format, arguments...) }
 
@@ -131,7 +132,11 @@ func reference(ruleNames []string) string {
 			}
 			write("\n")
 		}
-		write("```json\n{ \"%s\": %s }\n```\n\n", key.Name, examples[key.Name])
+		example, exampleError := exampleJson(key.Name)
+		if exampleError != nil {
+			return "", exampleError
+		}
+		write("```json\n%s```\n\n", example)
 	}
 
 	write("## Severities\n\n")
@@ -166,7 +171,21 @@ func reference(ruleNames []string) string {
 		}
 		write("\n</details>\n\n")
 	}
-	return strings.TrimRight(document.String(), "\n") + "\n"
+	return strings.TrimRight(document.String(), "\n") + "\n", nil
+}
+
+// exampleJson is a top-level key's example as a file holding only that key would write it, in the house
+// format. The document's own format pass prints a json fence's code as written (#jpejr6y), so the example is
+// formatted here, as JSON, where it breaks over lines the way a project's own file would.
+func exampleJson(key string) (string, error) {
+	formatted, formatHouseError := native.FormatHouse(
+		"example.json",
+		[]byte(fmt.Sprintf("{ %q: %s }\n", key, examples[key])),
+	)
+	if formatHouseError != nil {
+		return "", fmt.Errorf("the %s example: %w", key, formatHouseError)
+	}
+	return string(formatted), nil
 }
 
 // anchor is the heading anchor GitHub gives "### `name`".

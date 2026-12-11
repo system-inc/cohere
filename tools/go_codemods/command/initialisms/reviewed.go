@@ -37,8 +37,7 @@ var reviewedLiterals = map[string]map[string]string{
 		"internal/text_rules/shouting/shouting.go": shoutingWord,
 	},
 	"CSS": {
-		"internal/text_rules/shouting/shouting.go":    shoutingWord,
-		"internal/format/markdown/languages_table.go": "Linguist's name for the language, in the captured language table",
+		"internal/text_rules/shouting/shouting.go": shoutingWord,
 	},
 	"URL": {
 		"internal/text_rules/shouting/shouting.go":                                       shoutingWord,
@@ -49,8 +48,7 @@ var reviewedLiterals = map[string]map[string]string{
 		"internal/typescript_language/rules/typescript/restrict_template_expressions.go": "a TypeScript library type the rule allows by default",
 	},
 	"YAML": {
-		"internal/text_rules/shouting/shouting.go":    shoutingWord,
-		"internal/format/markdown/languages_table.go": "Linguist's name for the language, in the captured language table",
+		"internal/text_rules/shouting/shouting.go": shoutingWord,
 	},
 	"BOM": {
 		"internal/text_rules/shouting/shouting.go": shoutingWord,

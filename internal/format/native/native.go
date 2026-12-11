@@ -45,9 +45,8 @@ type PrintParsed func(
 
 // PrintDoc is a printer's textToDoc (src/main/multiparser.js): the doc for text embedded in another
 // language's file, with the trailing hardline stripped, for the outer printer to lay out at its own
-// indentation. parser is the one the embedding asked for (a fence's language can pick json for a file
-// named anything), parentParser is the outer file's, and textToDoc formats what this text embeds in turn.
-type PrintDoc func(fileName string, text string, options format_options.Options, parser string, parentParser string,
+// indentation. parser is the one the embedding asked for, and textToDoc formats what this text embeds in turn.
+type PrintDoc func(fileName string, text string, options format_options.Options, parser string,
 	textToDoc printing.TextToDoc) (doc.Doc, error)
 
 var (
@@ -87,42 +86,20 @@ func RegisterRawDoc(extension string, printDoc PrintDoc) {
 }
 
 // embeddedFileNames maps the parser names embeds ask for to a file name the registered printers route
-// by. A parser with no native printer yet is refused, and the core then leaves the embedded text as
-// written, which is what upstream does when an embedded format fails.
+// by: scss and graphql from TypeScript's templates, json from a .prettierrc's yaml, and front matter, markdown's
+// and css's, which the yaml printer formats keeping its quotes as written (#ztfxyw0). Markdown's fences
+// are not embedded (#jpejr6y). A parser with no native printer is refused, and the core then leaves the
+// embedded text as written, which is what upstream does when an embedded format fails.
 var embeddedFileNames = map[string]string{
-	"typescript":     "embedded.tsx",
-	"babel":          "embedded.js",
-	"json":           "embedded.json",
-	"json-stringify": "embedded.json",
-	"json5":          "embedded.json5",
-	"jsonc":          "embedded.jsonc",
-	"yaml":           "embedded.yaml",
-	"graphql":        "embedded.graphql",
-	"css":            "embedded.css",
-	"scss":           "embedded.scss",
-	"less":           "embedded.less",
-	"markdown":       "embedded.md",
-
-	// Front matter is the yaml printer's too, which reads the parser to keep its quotes as written.
+	"json":                         "embedded.json",
+	"graphql":                      "embedded.graphql",
+	"scss":                         "embedded.scss",
 	printing.FrontMatterYamlParser: "embedded.yaml",
 }
 
-// embeddedParsers is the parser a file name an embed passes resolves to, for the embeds that override
-// the file path rather than name a parser: markdown's ts and tsx fences, whose trailing comma of type
-// parameters follows the extension. `.mts` and `.cts` are typescript's as `.ts` is, so a name with
-// either never resolves to no parser, though no embed passes one today.
-var embeddedParsers = map[string]string{
-	".ts":  "typescript",
-	".tsx": "typescript",
-	".mts": "typescript",
-	".cts": "typescript",
-	".js":  "babel",
-	".md":  "markdown",
-}
-
-// TextToDoc is upstream's textToDoc for a file whose parser is parentParser: what an embedding printer
-// calls to format another language's text. The argument is a parser name, or a file name for the
-// embeds that override the path. Every embed passes parentParser on, as main/multiparser.js does.
+// TextToDoc is upstream's textToDoc: what an embedding printer calls to format another language's text,
+// named by its parser. Upstream also passes the outer file's parser on, which only the JavaScript printer's
+// markdown semicolon rule reads, and that rule is not ported.
 //
 // A language with a doc entry (RegisterDoc) returns its doc, which the outer printer lays out at its
 // own indentation, as upstream does. One with only a Print returns its formatted text as a single
@@ -132,14 +109,9 @@ var embeddedParsers = map[string]string{
 // docs is the embedding format's slab, which may be nil: a raw doc entry's stripped doc is cleaned into
 // it, so it must outlive the outer format's layout of every doc it returns (#v6ksqg3). Nested embeds
 // share it, since their docs end up in the same outer doc.
-func TextToDoc(options format_options.Options, parentParser string, docs *arena.Slab[doc.Doc]) printing.TextToDoc {
-	return func(text string, parserOrFile string) (doc.Doc, error) {
-		fileName, parser := parserOrFile, parserOrFile
-		if strings.Contains(parserOrFile, ".") {
-			parser = embeddedParsers[strings.ToLower(filepath.Ext(parserOrFile))]
-		} else {
-			fileName = embeddedFileNames[parserOrFile]
-		}
+func TextToDoc(options format_options.Options, docs *arena.Slab[doc.Doc]) printing.TextToDoc {
+	return func(text string, parser string) (doc.Doc, error) {
+		fileName := embeddedFileNames[parser]
 		extension := strings.ToLower(filepath.Ext(fileName))
 		mutex.RLock()
 		printDoc, raw := docPrinters[extension], rawDocPrinters[extension]
@@ -150,8 +122,7 @@ func TextToDoc(options format_options.Options, parentParser string, docs *arena.
 				text,
 				options,
 				parser,
-				parentParser,
-				TextToDoc(options, parser, docs),
+				TextToDoc(options, docs),
 			)
 			if printDocError != nil || !raw {
 				return printed, printDocError

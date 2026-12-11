@@ -45,6 +45,12 @@ var (
 	delimiterKeptRows  = []int{52, 57, 62, 206, 711}
 )
 
+// delimiterSweepKeepingSpacing are the kept inputs holding a run of spaces in prose, which the fork prints as one
+// space and ours keeps as written (#jpejr6y) (see markdown_testing.Compare).
+var delimiterSweepKeepingSpacing = map[string]bool{
+	"x aa  y": true,
+}
+
 // delimiterSweepKeepingMarkers are the kept inputs whose emphasis or strong markers the fork rewrites and ours
 // keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's (see
 // markdown_testing.Compare).
@@ -92,7 +98,11 @@ func TestDelimiterSweepMatchesOracle(test *testing.T) {
 			}
 			continue
 		}
-		compareError := markdown_testing.Compare(expected, input, actual, delimiterSweepKeepingMarkers[input])
+		departures := markdown_testing.Departures{
+			KeepsMarkers: delimiterSweepKeepingMarkers[input],
+			KeepsSpacing: delimiterSweepKeepingSpacing[input],
+		}
+		compareError := markdown_testing.Compare(expected, input, actual, departures)
 		if compareError != nil {
 			failures++
 			if failures <= 20 {

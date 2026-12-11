@@ -92,8 +92,9 @@ func TestEmptyTextAndNumericSeparatorsMatchTheFork(test *testing.T) {
 // same text under the same name (#9v2x63d). Prettier gives both its typescript parser, and typescript-estree
 // parses them without JSX, so the `<number>a` cast reads as a cast; upstream's /\.ts$/ misses both names, so
 // the arrow's lone type parameter keeps its `<T,>`. `.ts` is the control that drops the comma, and `.tsx` the
-// one that refuses the cast, on both sides. A printer must be registered for every way a file reaches one:
-// its own parse (Register), the program's tree (RegisterParsed) and an embed that names it (RegisterDoc).
+// one that refuses the cast, on both sides. A printer must be registered for both ways a file reaches one: its
+// own parse (Register) and the program's tree (RegisterParsed). No embed names TypeScript, since markdown keeps a
+// fence as written (#jpejr6y).
 func TestModuleAndCommonJsTypeScriptMatchTheFork(test *testing.T) {
 	test.Parallel()
 	text := "import  {join}  from \"node:path\"\nconst a  =   1\nconst b = <number>a\n" +
@@ -129,15 +130,13 @@ func TestModuleAndCommonJsTypeScriptMatchTheFork(test *testing.T) {
 			test.Errorf("%s: from the program's tree, Formatter printed %q (%v), and %s",
 				fileName, fromTree, treeError, expected.Against(fromTree))
 		}
-		// Without these two the tree is parsed again and the embed formatted as text, which print the same,
-		// so their presence is asked of the registry.
+		// Without this the tree is parsed again, which prints the same, so its presence is asked of the registry.
 		extension := filepath.Ext(fileName)
 		mutex.RLock()
 		_, takesTree := parsedPrinters[extension]
-		_, embeds := docPrinters[extension]
 		mutex.RUnlock()
-		if !takesTree || !embeds {
-			test.Errorf("%s: takes a tree %v, embeds as a doc %v, want both", fileName, takesTree, embeds)
+		if !takesTree {
+			test.Errorf("%s: takes no tree", fileName)
 		}
 	}
 	if printed["probe.mts"] == printed["probe.ts"] || printed["probe.cts"] == printed["probe.ts"] {

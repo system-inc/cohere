@@ -9,10 +9,9 @@ import (
 // javascript.FormatJavaScript describes.
 func init() {
 	print := func(fileName string, text string, options format_options.Options) (string, error) {
-		return javascript.FormatJavaScript(fileName, text, options, TextToDoc(options, "babel", nil))
+		return javascript.FormatJavaScript(fileName, text, options, TextToDoc(options, nil))
 	}
 	for _, extension := range []string{".js", ".mjs", ".cjs", ".jsx"} {
 		Register(extension, print)
-		RegisterDoc(extension, javascript.PrintToDoc)
 	}
 }

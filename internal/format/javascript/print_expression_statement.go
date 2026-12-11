@@ -6,37 +6,13 @@ import (
 )
 
 // print/expression-statement.js and semicolon/semicolon.js. The Vue event binding and HTML inline
-// event handler paths answer false here: those hosts never run this printer.
+// event handler paths answer false here: those hosts never run this printer. Upstream's markdown path, the
+// only JSX element in a markdown code block printed without its semicolon, is left out: markdown keeps a
+// fence as written (#jpejr6y) and embeds no code in this printer.
 
 // shouldPrintSemicolon is upstream's shouldPrintSemicolon.
-func shouldPrintSemicolon(path *Path, options *Options) bool {
-	if !settingsOf(options).Semi {
-		return false
-	}
-
-	// Do not append semicolon after the only JSX element in a program
-	if isSingleJsxExpressionStatementInMarkdown(path, options) {
-		return false
-	}
-
-	return true
-}
-
-// isSingleExpressionStatement is upstream's isSingleExpressionStatement. typescript-estree has no
-// directives list: a directive is an ExpressionStatement in the body, so upstream's directives test is
-// its `!parent.directives` branch, always true here.
-func isSingleExpressionStatement(path *Path) bool {
-	parent := parentOf(path)
-	return node(path).Is("ExpressionStatement") && parent.Is("Program") && len(parent.List("body")) == 1
-}
-
-// isSingleJsxExpressionStatementInMarkdown is upstream's isSingleJsxExpressionStatementInMarkdown: a
-// markdown code block holding one JSX element prints without the semicolon.
-func isSingleJsxExpressionStatementInMarkdown(path *Path, options *Options) bool {
-	parentParser := settingsOf(options).ParentParser
-	return (parentParser == "markdown" || parentParser == "mdx") &&
-		isSingleExpressionStatement(path) &&
-		isJsxElement(node(path).Child("expression"))
+func shouldPrintSemicolon(options *Options) bool {
+	return settingsOf(options).Semi
 }
 
 // printExpressionStatement is upstream's printExpressionStatement.
@@ -61,7 +37,7 @@ func printExpressionStatement(path *Path, options *Options, print PrintFunction)
 			)
 		}
 		parts = append([]Doc{doc.Text(";")}, parts...)
-	} else if shouldPrintSemicolon(path, options) {
+	} else if shouldPrintSemicolon(options) {
 		parts = append(parts, doc.Text(";"))
 	}
 	return concatIn(path, parts...)

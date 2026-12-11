@@ -90,6 +90,17 @@ var perturbedRowsKeepingMarkers = map[string]bool{
 	"tables.md perturbed narrow":  true,
 }
 
+// perturbedRowsKeepingCode are the kept rows whose code ours keeps as written where the fork rewrites it (#jpejr6y):
+// the fork formats a fence as its language, and trims the spaces perturbMarkdown ends a code line with. Each holds the
+// input's code where the fork's answer holds its own, and matches the answer everywhere else (see
+// markdown_testing.Compare).
+var perturbedRowsKeepingCode = map[string]bool{
+	"embeds.md as written narrow":      true,
+	"embeds.md perturbed narrow":       true,
+	"embeds.md perturbed tabs":         true,
+	"nested_lists.md perturbed narrow": true,
+}
+
 // TestPerturbedDocumentsMatchOracle formats the documents, as written and perturbed, with Formatter and
 // compares them with the embedded Prettier's recorded answers. It replaces TestPerturbedMarkdownCorpus, which
 // perturbed the markdown of whatever repositories a variable named and formatted it with the live oracle. That
@@ -152,7 +163,11 @@ func TestPerturbedDocumentsMatchOracle(test *testing.T) {
 					test.Errorf("%s %s (%s): %v", name, input.label, optionSet.name, formatError)
 					continue
 				}
-				compareError := markdown_testing.Compare(expected, input.text, actual, perturbedRowsKeepingMarkers[row])
+				departures := markdown_testing.Departures{
+					KeepsMarkers: perturbedRowsKeepingMarkers[row],
+					KeepsCode:    perturbedRowsKeepingCode[row],
+				}
+				compareError := markdown_testing.Compare(expected, input.text, actual, departures)
 				if compareError != nil {
 					test.Errorf("%s %s (%s): %v", name, input.label, optionSet.name, compareError)
 				}

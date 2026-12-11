@@ -101,8 +101,10 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 				test.Errorf("%s, %q: %v", proseWrap, input, formatWithProseWrapError)
 				continue
 			}
-			keepsMarkers := proseWrapFixturesKeepingMarkers[proseWrap+", "+input]
-			if compareError := markdown_testing.Compare(expected, input, actual, keepsMarkers); compareError != nil {
+			departures := markdown_testing.Departures{
+				KeepsMarkers: proseWrapFixturesKeepingMarkers[proseWrap+", "+input],
+			}
+			if compareError := markdown_testing.Compare(expected, input, actual, departures); compareError != nil {
 				test.Errorf("%s, %q: %v", proseWrap, input, compareError)
 				continue
 			}
