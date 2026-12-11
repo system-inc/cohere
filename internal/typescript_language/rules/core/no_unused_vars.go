@@ -738,8 +738,8 @@ func isExemptFromUnusedReport(
 	// `react-jsxdev`) JSX compiles to calls TypeScript imports from `react/jsx-runtime`, so there
 	// is no pragma and an `import React` nothing else reads is unused, as ESLint reports it.
 	// oxc exempts `React` and `h` in every `.tsx` and `.jsx` file instead, saying it cannot tell
-	// `react` from `react-jsx`; cohere can, and that blanket kept ESLint's findings on 756 of
-	// ahra's files silent (#jf1nfgr).
+	// `react` from `react-jsx`. cohere reads the mode from the program, so it exempts the pragma
+	// only where one exists and reports the rest as ESLint does.
 	if candidate.kind == bindingImport && isJsxPragmaImportInJsxFile(ruleContext, candidate) {
 		return true
 	}
