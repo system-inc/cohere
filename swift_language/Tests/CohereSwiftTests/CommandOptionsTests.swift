@@ -24,7 +24,8 @@ struct CommandOptionsTests {
         ["--contract", "1"], ["--fix-passes", "0"],
         ["--format-only", "--fix"], ["--format-only", "--types"], ["--format-only", "--lint"],
         ["--format-only", "--unused"], ["--no-format", "--format"], ["--no-format", "--format-all"],
-        ["--no-format", "--format-only"],
+        ["--no-format", "--format-only"], ["--settings-source", "Cohere.ts"], ["--settings-json", "Settings.json"],
+        ["--settings-candidate"], ["--lint-config", "Cohere.ts"],
     ])
     func refusedCommandLines(arguments: [String]) {
         #expect(throws: CommandOptions.UsageFailure.self) {

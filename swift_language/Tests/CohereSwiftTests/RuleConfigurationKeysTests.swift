@@ -11,7 +11,7 @@ import Testing
 struct RuleConfigurationKeysTests {
     static func refusal(_ document: String) -> String? {
         do {
-            _ = try RuleConfiguration.parse(Data(document.utf8), path: "/project/Cohere.jsonc")
+            _ = try RuleConfiguration.parse(Data(document.utf8), path: "/project/Cohere.ts")
             return nil
         }
         catch let failure as RuleConfiguration.ReadFailure {

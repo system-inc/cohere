@@ -1268,26 +1268,29 @@ struct XcodeProjectPipelineTests {
     }
 
     /*
-     An Xcode root has no Package.swift, so the config note names the file its project is defined by, which the config
-     is looked for beside: the spec for an xcodegen root, the bundle for a committed project (#zskc1pa).
+     An Xcode root has no Package.swift, so the config note names the file its project is defined by, beside which the
+     first settings candidate goes: the spec for an xcodegen root, the bundle for a committed project (#zskc1pa).
      */
     @Test func theConfigNoteNamesTheXcodeProjectsDefinition() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.cleanCounter)
         defer { Self.remove(fixture.repository) }
-        let settings = fixture.root.appendingPathComponent("Cohere.jsonc").path
+        let settings = fixture.root.appendingPathComponent("Cohere.ts").path
+        let arguments = ["--no-fix", "--no-cache", "--lint", "--settings-candidate", settings]
 
-        let generated = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--lint"])
+        let generated = try await Self.run(root: fixture.root, arguments: arguments)
         #expect(
             generated.configurationNote
-                == "config: no Cohere.jsonc beside project.yml, so every house rule ran at error — put one at \(settings) to change that"
+                == "config: no Cohere.ts beside project.yml, so every house rule ran at error, "
+                + "put one at \(settings) to change that"
         )
 
         try Self.commitProject(at: fixture.root)
-        let committed = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--lint"])
+        let committed = try await Self.run(root: fixture.root, arguments: arguments)
         #expect(
             committed.configurationNote
-                == "config: no Cohere.jsonc beside Fixture.xcodeproj, so every house rule ran at error — put one at \(settings) to change that"
+                == "config: no Cohere.ts beside Fixture.xcodeproj, so every house rule ran at error, "
+                + "put one at \(settings) to change that"
         )
     }
 

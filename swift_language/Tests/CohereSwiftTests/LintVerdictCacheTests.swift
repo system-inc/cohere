@@ -34,6 +34,15 @@ struct LintVerdictCacheTests {
 
         var storeFile: URL { LintVerdictCache.storeFile(scratchPath: Pipeline.scratchPath(for: root)) }
 
+        /* `settings` handed over as the driver hands them, read from the root's `Cohere.ts`: the flags naming them. */
+        func handed(_ settings: String) throws -> [String] {
+            try write(settings, to: "Settings.json")
+            return [
+                "--settings-source", root.appendingPathComponent("Cohere.ts").path,
+                "--settings-json", root.appendingPathComponent("Settings.json").path,
+            ]
+        }
+
         /* One run with these arguments after `--root`: what it wrote, read as records. */
         func run(_ arguments: [String]) async throws -> Run {
             let options = try CommandOptions.parse(
@@ -220,34 +229,26 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Control.swift": "struct Control {\n    let value: Int\n    let other: Int\n}\n"
         ])
-        try package.write(
-            #"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":100}]}}}"#,
-            to: "Cohere.jsonc",
+        let loose = try await package.run(
+            Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":100}]}}}"#)
         )
-        let loose = try await package.run(Self.lintOnly)
         #expect(loose.findings(of: Self.fileLength).isEmpty, "\(loose.findings)")
-        try package.write(
-            #"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":2}]}}}"#,
-            to: "Cohere.jsonc",
+        let strict = try await package.run(
+            Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":2}]}}}"#)
         )
-        let strict = try await package.run(Self.lintOnly)
         #expect(strict.findings(of: Self.fileLength).count == 1, "\(strict.findings)")
     }
 
     /* 6. The rule set. A rule turned on reports on an unedited file. Red under: the context without the rule set. */
     @Test func aRuleTurnedOnJudgesKeptFiles() async throws {
         let package = try Package(files: ["Sources/Control/Control.swift": "func ready() {\n    print(\"ready\")\n}\n"])
-        try package.write(
-            #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#,
-            to: "Cohere.jsonc",
+        let off = try await package.run(
+            Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#)
         )
-        let off = try await package.run(Self.lintOnly)
         #expect(off.findings(of: Self.noPrint).isEmpty)
-        try package.write(
-            #"{"swift":{"rules":{"cohere-swift/consistency-no-print":"error"}}}"#,
-            to: "Cohere.jsonc",
+        let on = try await package.run(
+            Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/consistency-no-print":"error"}}}"#)
         )
-        let on = try await package.run(Self.lintOnly)
         #expect(on.findings(of: Self.noPrint).count == 1, "\(on.findings)")
     }
 
