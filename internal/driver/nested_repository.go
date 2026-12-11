@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/format_files"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 /*
@@ -190,7 +190,7 @@ func checkNestedRepositories(
 	}
 	kept := pending[:0:0]
 	for _, relative := range pending {
-		if settings.MatchAny(patterns, filepath.ToSlash(relative)) {
+		if settings_file.MatchAny(patterns, filepath.ToSlash(relative)) {
 			check.Notes = append(check.Notes, fmt.Sprintf(
 				"note: nested repository %s not read: the root's ignorePatterns match it",
 				filepath.ToSlash(relative),

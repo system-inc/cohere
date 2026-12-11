@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/go_root"
 )
 
@@ -33,7 +33,7 @@ func TestBuildsForCoheresOwnCensus(test *testing.T) {
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	census, censusError := project.TakeCensus(covered, settings.IgnoreScope{})
+	census, censusError := project.TakeCensus(covered, settings_file.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}

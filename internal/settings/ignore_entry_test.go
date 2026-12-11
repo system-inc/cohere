@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // An ignorePatterns entry says why (#cxeq6jw): a glob, or an object with the glob, its reason, its kind and the
@@ -22,25 +24,25 @@ func TestAnIgnoreEntryReadsAsAGlobOrAnObject(test *testing.T) {
 	if want := []string{"dist/**", "data/**", "vendor/**"}; !reflect.DeepEqual(loaded.IgnorePatterns, want) {
 		test.Errorf("IgnorePatterns are %v, want each entry's glob, in order: %v", loaded.IgnorePatterns, want)
 	}
-	want := []IgnoreEntry{
+	want := []settings_file.IgnoreEntry{
 		{Pattern: "dist/**", File: settings},
 		{
 			Pattern: "data/**",
 			Reason:  "exports, kept as given",
-			Kind:    IgnoreKindInput,
-			Check:   IgnoreCheckTypes,
+			Kind:    settings_file.IgnoreKindInput,
+			Check:   settings_file.IgnoreCheckTypes,
 			File:    settings,
 		},
-		{Pattern: "vendor/**", Kind: IgnoreKindThirdParty, File: settings},
+		{Pattern: "vendor/**", Kind: settings_file.IgnoreKindThirdParty, File: settings},
 	}
 	if !reflect.DeepEqual(loaded.IgnoreEntries, want) {
 		test.Errorf("IgnoreEntries are\n  %+v\nwant\n  %+v", loaded.IgnoreEntries, want)
 	}
-	entries, ignoreEntriesOfError := IgnoreEntriesOf(settings)
+	entries, ignoreEntriesOfError := settings_file.IgnoreEntriesOf(settings)
 	if ignoreEntriesOfError != nil || !reflect.DeepEqual(entries, want) {
 		test.Errorf("IgnoreEntriesOf = %+v (%v), want Load's", entries, ignoreEntriesOfError)
 	}
-	if patterns, ignorePatternsOfError := IgnorePatternsOf(
+	if patterns, ignorePatternsOfError := settings_file.IgnorePatternsOf(
 		settings,
 	); ignorePatternsOfError != nil || !reflect.DeepEqual(patterns, loaded.IgnorePatterns) {
 		test.Errorf("IgnorePatternsOf = %v (%v), want Load's %v",
@@ -92,7 +94,7 @@ func TestAMalformedIgnoreEntryIsRefused(test *testing.T) {
 			settings := filepath.Join(directory, "Cohere.jsonc")
 			refusedWith(test, settings, check.want)
 			// Discovery and the format walk read the list without Load, and are refused alike.
-			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), check.want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", check.want, ignorePatternsOfError)
 			}
@@ -118,14 +120,14 @@ func TestALowerCaseKindOrCheckIsRefusedWithItsNewSpelling(test *testing.T) {
 			})
 			settings := filepath.Join(directory, "Cohere.jsonc")
 			refusedWith(test, settings, want)
-			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 			}
 		})
 	}
 
-	for _, kind := range IgnoreKinds {
+	for _, kind := range settings_file.IgnoreKinds {
 		test.Run(string(kind)+" loads", func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, map[string]string{
@@ -134,16 +136,16 @@ func TestALowerCaseKindOrCheckIsRefusedWithItsNewSpelling(test *testing.T) {
 			})
 			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 			if len(loaded.IgnoreEntries) != 1 || loaded.IgnoreEntries[0].Kind != kind ||
-				loaded.IgnoreEntries[0].Check != IgnoreCheckTypes {
+				loaded.IgnoreEntries[0].Check != settings_file.IgnoreCheckTypes {
 				test.Errorf("the entry loaded as %+v, want kind %q and check %q", loaded.IgnoreEntries, kind,
-					IgnoreCheckTypes)
+					settings_file.IgnoreCheckTypes)
 			}
 		})
 	}
 }
 
 // A set cohere carries is ours wherever it is read, so an ignore written in one says why, as an off does there.
-// Not parallel: it swaps the package's setFiles for stand-in sets through withSetFiles, which every test that
+// Not parallel: it swaps settings_file's set files for stand-in sets through withSetFiles, which every test that
 // reads a set would see.
 func TestASetsIgnoreGivesAReason(test *testing.T) {
 	withSetFiles(test, map[string]string{
@@ -158,7 +160,7 @@ func TestASetsIgnoreGivesAReason(test *testing.T) {
 	})
 	bare := filepath.Join(directory, "bare", "Cohere.jsonc")
 	refusedWith(test, bare, want)
-	if _, ignorePatternsOfError := IgnorePatternsOf(bare); ignorePatternsOfError == nil ||
+	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(bare); ignorePatternsOfError == nil ||
 		!strings.Contains(ignorePatternsOfError.Error(), want) {
 		test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 	}
@@ -184,7 +186,7 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 			})
 			settings := filepath.Join(directory, "Cohere.jsonc")
 			refusedWith(test, settings, want)
-			if _, ignorePatternsOfError := IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 			}
@@ -197,7 +199,7 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 	})
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
 	own := loaded.IgnoreEntries[len(loaded.IgnoreEntries)-1]
-	if own.Pattern != "dist/**" || own.Kind != IgnoreKindGenerated || own.Reason == "" {
+	if own.Pattern != "dist/**" || own.Kind != settings_file.IgnoreKindGenerated || own.Reason == "" {
 		test.Errorf("the project's own entry loaded as %+v", own)
 	}
 	for _, entry := range loaded.IgnoreEntries {
@@ -220,7 +222,7 @@ func TestOutsideOurTiersAGlobAloneLoads(test *testing.T) {
 	}
 	fromSets := 0
 	for _, entry := range loaded.IgnoreEntries {
-		if !IsSet(entry.File) {
+		if !settings_file.IsSet(entry.File) {
 			continue
 		}
 		fromSets++
@@ -245,7 +247,7 @@ func TestALiteralPrefixStopsAtTheFirstGlobSyntax(test *testing.T) {
 		"{a,b}/generated/**": "",
 		"modules/?/data/**":  "modules",
 	} {
-		if got := LiteralPrefix(pattern); got != want {
+		if got := settings_file.LiteralPrefix(pattern); got != want {
 			test.Errorf("LiteralPrefix(%q) = %q, want %q", pattern, got, want)
 		}
 	}
@@ -255,7 +257,7 @@ func TestALiteralPrefixStopsAtTheFirstGlobSyntax(test *testing.T) {
 // whole, as the format walk prunes one.
 func TestAnIgnoreTallyCountsEachPatternsPaths(test *testing.T) {
 	test.Parallel()
-	tally := NewIgnoreTally([]string{"dist/**", "**/*.code.js", "missing/**"})
+	tally := settings_file.NewIgnoreTally([]string{"dist/**", "**/*.code.js", "missing/**"})
 	for _, considered := range []struct {
 		path      string
 		directory bool

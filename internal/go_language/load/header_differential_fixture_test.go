@@ -9,7 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/git_tree"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/verdict_store"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -85,7 +85,7 @@ func TestTheFixtureNeedsASecondBuildOnEveryHost(test *testing.T) {
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // overlayTree writes a module at root, holding greeting/greeting.go, and replacements in outside, a directory beside
@@ -42,7 +42,7 @@ func readOverlay(test *testing.T, root string, replace map[string]string) (Censu
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	census, censusError := TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -55,7 +55,7 @@ func readOverlay(test *testing.T, root string, replace map[string]string) (Censu
 		test.Fatal(writeError)
 	}
 	read, overlay, readError := ReadFlagsOverlay(root, []string{"-mod=mod", "-overlay=" + overlayFile}, census,
-		settings.IgnoreScope{})
+		settings_file.IgnoreScope{})
 	return census, read, overlay, readError
 }
 
@@ -149,7 +149,7 @@ func TestAFlagsOverlayTheCensusCannotTakeIsRefusedInWords(test *testing.T) {
 	if workspaceError != nil {
 		test.Fatal(workspaceError)
 	}
-	census, censusError := TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		test.Fatal(censusError)
 	}
@@ -159,7 +159,7 @@ func TestAFlagsOverlayTheCensusCannotTakeIsRefusedInWords(test *testing.T) {
 	}
 	for _, overlayFile := range []string{filepath.Join(filepath.Dir(root), "missing.json"), undecoded} {
 		if _, _, readError := ReadFlagsOverlay(root, []string{"-overlay=" + overlayFile}, census,
-			settings.IgnoreScope{}); readError == nil || !strings.Contains(readError.Error(), "overlay") {
+			settings_file.IgnoreScope{}); readError == nil || !strings.Contains(readError.Error(), "overlay") {
 			test.Errorf("the overlay %s was not refused in words: %v", overlayFile, readError)
 		}
 	}

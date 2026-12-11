@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/settings/project_kind"
 )
 
 // A project says what it is in its own file, an application when it says nothing, and a value that is neither kind
@@ -12,10 +12,10 @@ import (
 func TestAProjectsOwnFileDeclaresItsKind(test *testing.T) {
 	test.Parallel()
 
-	for contents, want := range map[string]rule.ProjectKind{
-		`{"project": "Library"}`:     rule.ProjectKindLibrary,
-		`{"project": "Application"}`: rule.ProjectKindApplication,
-		`{"rules": {}}`:              rule.ProjectKindApplication,
+	for contents, want := range map[string]project_kind.Kind{
+		`{"project": "Library"}`:     project_kind.Library,
+		`{"project": "Application"}`: project_kind.Application,
+		`{"rules": {}}`:              project_kind.Application,
 	} {
 		loaded, loadError := Load(writeSettingsFiles(test, map[string]string{"Cohere.jsonc": contents}))
 		if loadError != nil {
@@ -48,7 +48,7 @@ func TestOnlyTheProjectsOwnFileDeclaresItsKind(test *testing.T) {
 	}
 }
 
-// Not parallel: it swaps the package's setFiles for a stand-in set through withSetFiles, which every loading test
+// Not parallel: it swaps settings_file's set files for a stand-in set through withSetFiles, which every loading test
 // would see.
 func TestASetMayNotDeclareAProjectKind(test *testing.T) {
 	withSetFiles(test, map[string]string{"declares-kind": `{"project": "Library"}`})

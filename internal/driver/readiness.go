@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -33,7 +34,7 @@ import (
  */
 
 // readinessSetName is the set a readiness run measures against.
-const readinessSetName = settings.SetPrefix + "adamic"
+const readinessSetName = settings_file.SetPrefix + "adamic"
 
 // adamicOptions are the compiler options Adamic sets itself that change what the checker proves. A
 // project without one is measured under weaker options than Adamic's, and the segment says which.

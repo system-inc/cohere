@@ -1,4 +1,4 @@
-package settings
+package settings_file
 
 import (
 	"encoding/json"
@@ -79,7 +79,7 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 	var keyed map[string]json.RawMessage
 	if decodeError := json.Unmarshal(data, &keyed); decodeError != nil || keyed == nil {
 		return fmt.Errorf("an \"ignorePatterns\" entry is a glob, or an object with \"pattern\" and \"reason\", "+
-			"got %s", truncate(string(data)))
+			"got %s", Truncate(string(data)))
 	}
 	var unknown []string
 	for key := range keyed {
@@ -91,7 +91,7 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 		sort.Strings(unknown)
 		return fmt.Errorf("an \"ignorePatterns\" entry declares %s, which this loader does not read: the key would "+
 			"be discarded silently. An entry takes \"pattern\", \"reason\", \"kind\" and \"check\"",
-			strings.Join(quoteEach(unknown), ", "))
+			strings.Join(QuoteEach(unknown), ", "))
 	}
 
 	var decoded struct {
@@ -101,11 +101,11 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 		Check   *IgnoreCheck `json:"check"`
 	}
 	if decodeError := json.Unmarshal(data, &decoded); decodeError != nil {
-		return fmt.Errorf("an \"ignorePatterns\" entry %s: %w", truncate(string(data)), decodeError)
+		return fmt.Errorf("an \"ignorePatterns\" entry %s: %w", Truncate(string(data)), decodeError)
 	}
 	if decoded.Pattern == nil || *decoded.Pattern == "" {
 		return fmt.Errorf("an \"ignorePatterns\" entry %s names no \"pattern\": say which paths it ignores, as a glob",
-			truncate(string(data)))
+			Truncate(string(data)))
 	}
 	*entry = IgnoreEntry{Pattern: *decoded.Pattern}
 	if decoded.Reason != nil {
@@ -123,7 +123,7 @@ func (entry *IgnoreEntry) UnmarshalJSON(data []byte) error {
 		}
 		if !knownIgnoreKind(*decoded.Kind) {
 			return fmt.Errorf("the \"ignorePatterns\" entry for %q names the kind %q: a kind is one of %s",
-				entry.Pattern, *decoded.Kind, strings.Join(quoteEach(ignoreKindNames()), ", "))
+				entry.Pattern, *decoded.Kind, strings.Join(QuoteEach(ignoreKindNames()), ", "))
 		}
 		entry.Kind = *decoded.Kind
 	}

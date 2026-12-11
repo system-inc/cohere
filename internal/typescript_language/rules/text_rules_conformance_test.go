@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/text_rules/conformance"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -19,7 +20,7 @@ import (
 // textRulesHouseSets are the sets the TypeScript adapter reads each rule's status and options from: the ones
 // the confirmation probe extended (textrules-confirmation.md, "How it was run"), so a rule runs with what the
 // house gives it, read through the configuration layer rather than copied by hand.
-var textRulesHouseSets = []string{settings.TypeScriptSetName, settings.SetPrefix + "style"}
+var textRulesHouseSets = []string{settings.TypeScriptSetName, settings_file.SetPrefix + "style"}
 
 // textRulesProbeRules are the rules the probe turned on in its own settings, beside the sets, because the
 // sets leave them off: `nexus/consistency-no-abbreviated-identifier` and

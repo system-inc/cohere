@@ -1,11 +1,11 @@
-package settings
+package settings_file
 
 // IgnoreTally counts the paths each of a list of ignore globs matches, compiled once and asked of every path a
 // walk considers (#cxeq6jw). A walk asks it before any ignore applies, git's or the project's, so an entry
 // whose paths exist always counts as live, whatever else also keeps them out of the run.
 type IgnoreTally struct {
 	patterns []string
-	globs    []glob
+	globs    []Glob
 
 	// whole is whether each glob takes everything below a directory it matches. See TakesWholeDirectory.
 	whole []bool
@@ -18,12 +18,12 @@ type IgnoreTally struct {
 func NewIgnoreTally(patterns []string) *IgnoreTally {
 	tally := &IgnoreTally{
 		patterns: patterns,
-		globs:    make([]glob, len(patterns)),
+		globs:    make([]Glob, len(patterns)),
 		whole:    make([]bool, len(patterns)),
 		Matched:  make([]int, len(patterns)),
 	}
 	for index, pattern := range patterns {
-		tally.globs[index] = compileGlob(pattern)
+		tally.globs[index] = CompileGlob(pattern)
 		tally.whole[index] = TakesWholeDirectory(pattern)
 	}
 	return tally
@@ -62,7 +62,7 @@ func (tally *IgnoreTally) CountOne(index int, relativePath string, directory boo
 	if directory && !tally.whole[index] {
 		return false
 	}
-	if !tally.globs[index].matches(splitPath(relativePath)) {
+	if !tally.globs[index].Matches(SplitPath(relativePath)) {
 		return false
 	}
 	tally.Matched[index]++
@@ -79,9 +79,9 @@ func (tally *IgnoreTally) Add(other *IgnoreTally) {
 // TakesWhole reports whether any glob takes a directory whole, so a walk counting for liveness has no need to
 // enter it: the glob is live by the directory alone.
 func (tally *IgnoreTally) TakesWhole(relativeDirectory string) bool {
-	segments := splitPath(relativeDirectory)
+	segments := SplitPath(relativeDirectory)
 	for index, pattern := range tally.globs {
-		if tally.whole[index] && pattern.matches(segments) {
+		if tally.whole[index] && pattern.Matches(segments) {
 			return true
 		}
 	}
@@ -95,12 +95,12 @@ func (tally *IgnoreTally) Count(relativePath string, directory bool) {
 	if len(tally.globs) == 0 {
 		return
 	}
-	segments := splitPath(relativePath)
+	segments := SplitPath(relativePath)
 	for index, pattern := range tally.globs {
 		if directory && !tally.whole[index] {
 			continue
 		}
-		if pattern.matches(segments) {
+		if pattern.Matches(segments) {
 			tally.Matched[index]++
 		}
 	}

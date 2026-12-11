@@ -1,16 +1,4 @@
-// Package settings reads Cohere.jsonc and its chain, and decides which rules apply to which files.
-//
-// Without this, every rule is all-or-nothing across the whole tree, and the pressure that creates
-// runs exactly backwards: the only way to accommodate one directory is to disable a rule
-// everywhere, and a rule disabled everywhere is a judgment we have stopped enforcing. A narrow,
-// path-scoped escape hatch is what keeps a rule enabled in the other 3,400 files. That is the same
-// argument suppression comments make one line at a time, made one directory at a time.
-//
-// The live case is 336 findings: `consistency-require-type-suffix` firing across
-// `libraries/structure/source/api/graphql/generated/`, which the gate cohere replaces correctly
-// stays silent on. Generated GraphQL output is not ours to name, so a rule about how we name types
-// has nothing to say about it.
-package settings
+package settings_file
 
 import "strings"
 
@@ -30,15 +18,15 @@ import "strings"
 // nobody excluded. The first failure is loud, the second is invisible, which is why the segment
 // boundary is enforced rather than assumed.
 func Match(pattern string, path string) bool {
-	return compileGlob(pattern).matches(splitPath(path))
+	return CompileGlob(pattern).Matches(SplitPath(path))
 }
 
 // MatchAny reports whether any pattern matches, which is how a `files` list and an `ignorePatterns`
 // list are both evaluated. The path is split once, not once per pattern.
 func MatchAny(patterns []string, path string) bool {
-	segments := splitPath(path)
+	segments := SplitPath(path)
 	for _, pattern := range patterns {
-		if compileGlob(pattern).matches(segments) {
+		if CompileGlob(pattern).Matches(segments) {
 			return true
 		}
 	}
@@ -57,7 +45,7 @@ func TakesWholeDirectory(pattern string) bool {
 // brace. Every path the glob matches lies at or below it.
 func LiteralPrefix(pattern string) string {
 	var literal []string
-	for _, segment := range splitPath(pattern) {
+	for _, segment := range SplitPath(pattern) {
 		if strings.ContainsAny(segment, "*?{") {
 			break
 		}
@@ -66,26 +54,27 @@ func LiteralPrefix(pattern string) string {
 	return strings.Join(literal, "/")
 }
 
-// glob is a pattern compiled once: each of its brace alternatives, already split into segments.
+// Glob is a pattern compiled once: each of its brace alternatives, already split into segments.
 //
 // Match expands the braces and splits both the pattern and the path on every call. Resolve asks every
 // ignore pattern and every override pattern about every file, so that was 484K objects on a cold ahra
 // run (#hsd2dfb). A Config compiles its patterns once (see Config.globs) and splits each path once, and
 // matching then allocates nothing. The matching itself is matchSegments either way, so the answer is
 // the same.
-type glob [][]string
+type Glob [][]string
 
-func compileGlob(pattern string) glob {
+// CompileGlob compiles pattern, its braces expanded and each alternative split into segments.
+func CompileGlob(pattern string) Glob {
 	alternatives := expandBraces(pattern)
-	compiled := make(glob, len(alternatives))
+	compiled := make(Glob, len(alternatives))
 	for index, alternative := range alternatives {
-		compiled[index] = splitPath(alternative)
+		compiled[index] = SplitPath(alternative)
 	}
 	return compiled
 }
 
-// matches reports whether a path, already split by splitPath, matches any alternative.
-func (glob glob) matches(segments []string) bool {
+// Matches reports whether a path, already split by SplitPath, matches any alternative.
+func (glob Glob) Matches(segments []string) bool {
 	for _, alternative := range glob {
 		if matchSegments(alternative, segments) {
 			return true
@@ -94,17 +83,19 @@ func (glob glob) matches(segments []string) bool {
 	return false
 }
 
-// matchesAny reports whether any of several compiled patterns matches a split path.
-func matchesAny(patterns []glob, segments []string) bool {
+// MatchesAnyGlob reports whether any of several compiled patterns matches a split path.
+func MatchesAnyGlob(patterns []Glob, segments []string) bool {
 	for _, pattern := range patterns {
-		if pattern.matches(segments) {
+		if pattern.Matches(segments) {
 			return true
 		}
 	}
 	return false
 }
 
-func splitPath(value string) []string {
+// SplitPath is a slash-separated path's segments, its leading and trailing slashes dropped first, as every pattern
+// and path is split before matching.
+func SplitPath(value string) []string {
 	trimmed := strings.Trim(value, "/")
 	if trimmed == "" {
 		return nil

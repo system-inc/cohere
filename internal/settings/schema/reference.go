@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // examples are a value for each top-level key, as a file would write it. The test decodes every one.
@@ -77,7 +77,7 @@ func reference(ruleNames []string) string {
 
 	write("## Keys\n\n")
 	write("| Key | Type | In |\n| --- | --- | --- |\n")
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		where := "any settings file"
 		switch key.Name {
 		case FormatKey:
@@ -93,10 +93,10 @@ func reference(ruleNames []string) string {
 	}
 	write("\n")
 
-	for _, key := range settings.TopLevelKeys() {
+	for _, key := range settings_file.TopLevelKeys() {
 		write("### `%s`\n\n%s\n\n", key.Name, topLevelDescriptions[key.Name])
 		if key.Name == "extends" {
-			write("The rule sets cohere carries: `%s`.\n\n", strings.Join(settings.SetNames(), "`, `"))
+			write("The rule sets cohere carries: `%s`.\n\n", strings.Join(settings_file.SetNames(), "`, `"))
 		}
 		if key.Name == "ignorePatterns" {
 			write("An entry written as an object takes:\n\n")
@@ -107,7 +107,7 @@ func reference(ruleNames []string) string {
 		}
 		if key.Name == "overrides" {
 			write("Each block takes:\n\n")
-			for _, field := range settings.OverrideFields() {
+			for _, field := range settings_file.OverrideFields() {
 				write("- `%s`: %s\n", field.Name, overrideDescriptions[field.Name])
 			}
 			write("\n")
@@ -174,13 +174,13 @@ func anchor(name string) string {
 	return strings.ToLower(strings.TrimPrefix(name, "$"))
 }
 
-func typeName(key settings.TopLevelKey) string {
+func typeName(key settings_file.TopLevelKey) string {
 	switch {
 	case key.Name == FormatKey || key.Name == "settings":
 		return "object"
-	case key.Field == settings.ExtendsListType:
+	case key.Field == settings_file.ExtendsListType:
 		return "string or array of strings"
-	case key.Field == settings.IgnoreEntryListType:
+	case key.Field == settings_file.IgnoreEntryListType:
 		return "array of globs or entries"
 	case key.Field == nil:
 		return ignoredKeyShapes[key.Name]().Type

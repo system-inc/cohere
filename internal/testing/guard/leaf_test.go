@@ -91,6 +91,11 @@ var allowedRuleImports = map[string]bool{
 	// of about 37 to 39: 0.58 to 0.82s wall, steward's own start included, and `go build -v` names it as the only
 	// package rebuilt each time.
 	"github.com/system-inc/cohere/internal/go_language/go_directories": true,
+	// What a project says it is in its settings file's `project` key, which nexus's test-material rules read to judge a
+	// file by who imports it. It moved out of package rule so the settings file's reader names the one type without
+	// linking rule (#409q5yq). It imports nothing, so it is a leaf by its imports, and it changes only when the kinds a
+	// project may declare do.
+	"github.com/system-inc/cohere/internal/settings/project_kind": true,
 }
 
 // allowedRuleImportPrefixes are subtrees a rule package may depend on wholesale.

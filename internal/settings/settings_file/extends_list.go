@@ -1,4 +1,4 @@
-package settings
+package settings_file
 
 import (
 	"encoding/json"

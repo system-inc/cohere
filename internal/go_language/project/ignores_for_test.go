@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // ignoredSettings is a settings file leaving vendored/ out, its pattern a brace list, as adamic's bench entry is.
@@ -76,9 +76,9 @@ func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 				wantFrom = filepath.Dir(wantFile)
 			}
 			if scope.File != wantFile || scope.From != wantFrom ||
-				!slices.Equal(settings.IgnorePatternsFrom(scope.Entries), row.wantPatterns) {
+				!slices.Equal(settings_file.IgnorePatternsFrom(scope.Entries), row.wantPatterns) {
 				test.Errorf("scope %s from %s, patterns %v; want %s from %s, %v", scope.File, scope.From,
-					settings.IgnorePatternsFrom(scope.Entries), wantFile, wantFrom, row.wantPatterns)
+					settings_file.IgnorePatternsFrom(scope.Entries), wantFile, wantFrom, row.wantPatterns)
 			}
 		})
 	}
@@ -115,7 +115,7 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 		test.Errorf("ours %v, want %v", census.Ours, want)
 	}
 	source := `Cohere.jsonc "vendored/{plain,brace}/**"`
-	reason := IgnoredReason(settings.IgnoreKindThirdParty)
+	reason := IgnoredReason(settings_file.IgnoreKindThirdParty)
 	want := []Exclusion{
 		{File: filepath.Join(root, "vendored", "brace", "brace.go"), Reason: reason, Source: source},
 		{File: filepath.Join(root, "vendored", "plain", "plain.go"), Reason: reason, Source: source},
@@ -123,7 +123,7 @@ func TestTakeCensusExcludesWhatTheIgnorePatternsMatch(test *testing.T) {
 	if !slices.Equal(census.Excluded, want) {
 		test.Errorf("excluded %+v, want %+v", census.Excluded, want)
 	}
-	if kind, ignored := IgnoredKindOf(reason); !ignored || kind != string(settings.IgnoreKindThirdParty) {
+	if kind, ignored := IgnoredKindOf(reason); !ignored || kind != string(settings_file.IgnoreKindThirdParty) {
 		test.Errorf("IgnoredKindOf(%q) is %q, %t", reason, kind, ignored)
 	}
 }

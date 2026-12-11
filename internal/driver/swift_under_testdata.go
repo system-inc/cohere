@@ -9,7 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // countSwiftUnderTestdata is how many `.swift` files sit below a directory named testdata under root, after the
@@ -68,7 +68,7 @@ func countSwiftIn(
 		if !entry.IsDir() {
 			if withinTestdata && strings.HasSuffix(entry.Name(), ".swift") &&
 				!scope.Ignored(childInRepository, false) &&
-				!settings.MatchAny(ignorePatterns, path.Join(directory, entry.Name())) {
+				!settings_file.MatchAny(ignorePatterns, path.Join(directory, entry.Name())) {
 				total++
 			}
 			continue

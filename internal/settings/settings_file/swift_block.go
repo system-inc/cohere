@@ -1,4 +1,4 @@
-package settings
+package settings_file
 
 import (
 	"encoding/json"
@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // The `swift` block is cohere-swift's, which reads it itself
@@ -23,9 +21,9 @@ const swiftBlockKey = "swift"
 // checkSwiftBlockPlacement refuses a swift block in a file cohere-swift never reads as its settings: a
 // base another file extends, or a set cohere carries.
 //
-// Here in readConfigLayers rather than in loadLayers beside the other keys a base may not carry, because a
-// Swift-only run never loads a lint configuration: the only read of its settings this side of the linter is
-// discovery's, through IgnorePatternsOf, so a check made only on Load would never run where it matters most.
+// Here in ReadLayers rather than in the lint configuration's loadLayers beside the other keys a base may not carry,
+// because a Swift-only run never loads a lint configuration: the only read of its settings this side of the linter
+// is discovery's, through IgnorePatternsOf, so a check made only on Load would never run where it matters most.
 //
 // chain is the files extending this one, nearest last, so a file read as a base has a non-empty chain.
 func checkSwiftBlockPlacement(path string, chain []string, present map[string]bool) error {
@@ -55,7 +53,7 @@ func checkSwiftBlockPlacement(path string, chain []string, present map[string]bo
 // named file from the one found beside a project, and refusing every file away from a Swift project would
 // refuse that one wrongly.
 func CheckSwiftBlockHasAReader(path string) error {
-	contents, readError := settings_file.Read(path)
+	contents, readError := Read(path)
 	if readError != nil {
 		return fmt.Errorf("reading lint config %s: %w", path, readError)
 	}

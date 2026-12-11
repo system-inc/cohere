@@ -20,3 +20,13 @@ func (severity Severity) String() string {
 		return "unknown"
 	}
 }
+
+// SeveritySpellings are the severities parseSeverity accepts, lowercase; it compares case-insensitively.
+// The schema test proves parseSeverity accepts exactly these.
+var SeveritySpellings = []string{"off", "allow", "warn", "warning", "error", "deny"}
+
+// ParseSeverity is parseSeverity, for the test that holds SeveritySpellings to it.
+func ParseSeverity(name string) error {
+	_, parseSeverityError := parseSeverity(name)
+	return parseSeverityError
+}

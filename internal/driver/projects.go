@@ -20,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // projectKindVariable names the child a child run checks its --directory with. A directory holding both
@@ -133,13 +134,13 @@ func checkDiscoveredProjects(
 		root,
 		"Cohere.jsonc",
 	); settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
-		if checkSwiftBlockHasAReaderError := settings.CheckSwiftBlockHasAReader(
+		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			settingsPath,
 		); checkSwiftBlockHasAReaderError != nil {
 			return 0, false, checkSwiftBlockHasAReaderError
 		}
 	}
-	found, discoverProjectsError := discoverProjects(root, settings.IgnorePatternsFrom(ignoreEntries))
+	found, discoverProjectsError := discoverProjects(root, settings_file.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
 		return 0, false, discoverProjectsError
 	}
@@ -385,7 +386,7 @@ func checkNarrowedProjectRoot(
 	if rootIgnoreEntriesError != nil {
 		return 0, false, rootIgnoreEntriesError
 	}
-	walked, discoverProjectsError := discoverProjects(location.Root, settings.IgnorePatternsFrom(ignoreEntries))
+	walked, discoverProjectsError := discoverProjects(location.Root, settings_file.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
 		return 0, false, discoverProjectsError
 	}

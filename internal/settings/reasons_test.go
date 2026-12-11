@@ -3,6 +3,8 @@ package settings
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Every off states its reason where coverage prints it (#2qq4yr7): a rule turned off with no sentence
@@ -110,7 +112,7 @@ func TestAReasonFollowsTheRuleUpTheChain(test *testing.T) {
 // a refusal at load, so the standard cannot rot back. Both ways: the unreasoned off is refused, naming the
 // rule and the file that turned it off, wherever in the chain that file sits; the same off with a reason,
 // its own or its departure's, loads.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestAnOffWithNoReasonIsRefusedAndAReasonedOneLoads(test *testing.T) {
 	withOurTierForTest(test)
@@ -204,7 +206,7 @@ func TestOutsideOurTiersAProjectsOwnOffsAndDeparturesNeedNoReason(test *testing.
 
 // A set cohere carries is ours wherever it is read: an off in it with no reason is refused even in a
 // chain that reaches no tier set.
-// Not parallel: it swaps the package's setFiles for its own sets through withSetFiles, which every test
+// Not parallel: it swaps settings_file's set files for its own sets through withSetFiles, which every test
 // that reads a set would see.
 func TestASetsOwnUnreasonedOffIsRefusedInAnyChain(test *testing.T) {
 	withSetFiles(test, map[string]string{"typescript": `{"rules": {"no-continue": "off"}}`})
@@ -219,7 +221,7 @@ func TestASetsOwnUnreasonedOffIsRefusedInAnyChain(test *testing.T) {
 // The loader decides tier membership by InOurTiers over the whole chain, the predicate the format
 // resolver asks too, so a tier set reached through a nested extends holds the project to reasons exactly
 // as one named directly does. The same project with the tier set dropped from the chain loads.
-// Not parallel: it swaps the package's setFiles for a stand-in tier set through withOurTierForTest
+// Not parallel: it swaps settings_file's set files for a stand-in tier set through withOurTierForTest
 // (withSetFiles), which every test that reads a set would see.
 func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T) {
 	withOurTierForTest(test)
@@ -229,8 +231,8 @@ func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T
 		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-continue": "off"}}`,
 	})
 	path := filepath.Join(inTier, "Cohere.jsonc")
-	sources, sourcesOfError := SourcesOf(path)
-	if sourcesOfError != nil || !InOurTiers(sources) {
+	sources, sourcesOfError := settings_file.SourcesOf(path)
+	if sourcesOfError != nil || !settings_file.InOurTiers(sources) {
 		test.Fatalf(
 			"a nested tier set must make the chain ours by the shared predicate: %v %v",
 			sources,

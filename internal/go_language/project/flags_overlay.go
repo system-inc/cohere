@@ -14,7 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/go_directories"
 	copiedbuild "github.com/system-inc/cohere/internal/go_language/load/build"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // FlagsOverlay is the overlay a run's go flags name with `-overlay` (#b5shc3f), the general form of a placed package:
@@ -52,7 +52,7 @@ type FlagsOverlay struct {
 // deletes a file, with no replacement, adds no member. No overlay is the census as it is, and a FlagsOverlay of no
 // File.
 func ReadFlagsOverlay(
-	root string, goFlags []string, census Census, ignores settings.IgnoreScope,
+	root string, goFlags []string, census Census, ignores settings_file.IgnoreScope,
 ) (Census, FlagsOverlay, error) {
 	var overlay FlagsOverlay
 	for _, flag := range goFlags {

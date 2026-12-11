@@ -11,7 +11,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/package_walk"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 	"github.com/system-inc/steward-go/source/gotest"
 )
@@ -120,7 +120,7 @@ func answerAt(test *testing.T, root string) (walkedAnswer, error) {
 	if workspaceError != nil {
 		return walkedAnswer{}, workspaceError
 	}
-	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		return walkedAnswer{}, censusError
 	}

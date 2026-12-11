@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/json_value"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -121,7 +122,10 @@ func joinPath(path, key string) string {
 func describeElements(elements []json.RawMessage, from int) string {
 	described := make([]string, 0, len(elements)-from)
 	for index := from; index < len(elements); index++ {
-		described = append(described, fmt.Sprintf("element %d %s", index+1, truncate(string(elements[index]))))
+		described = append(
+			described,
+			fmt.Sprintf("element %d %s", index+1, settings_file.Truncate(string(elements[index]))),
+		)
 	}
 	return strings.Join(described, ", ")
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // TestTheThreeHundredThirtySixCase is the finding that produced this package.
@@ -69,7 +71,7 @@ func TestDoubleStarCrossesDirectoriesAndStarDoesNot(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		if got := Match(testCase.pattern, testCase.path); got != testCase.want {
+		if got := settings_file.Match(testCase.pattern, testCase.path); got != testCase.want {
 			test.Errorf("Match(%q, %q) = %v, want %v", testCase.pattern, testCase.path, got, testCase.want)
 		}
 	}
@@ -96,7 +98,7 @@ func TestBraceExpansion(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		if got := Match(testCase.pattern, testCase.path); got != testCase.want {
+		if got := settings_file.Match(testCase.pattern, testCase.path); got != testCase.want {
 			test.Errorf("Match(%q, %q) = %v, want %v", testCase.pattern, testCase.path, got, testCase.want)
 		}
 	}
@@ -127,7 +129,7 @@ func TestEveryIgnorePatternBehaves(test *testing.T) {
 		".editor/worktrees/scratch/File.ts",
 	}
 	for _, path := range excluded {
-		if !MatchAny(ignore, path) {
+		if !settings_file.MatchAny(ignore, path) {
 			test.Errorf("%q should be ignored by the list but is not", path)
 		}
 	}
@@ -140,7 +142,7 @@ func TestEveryIgnorePatternBehaves(test *testing.T) {
 		"packages/catalog/source/utilities/Data.ts",
 	}
 	for _, path := range kept {
-		if MatchAny(ignore, path) {
+		if settings_file.MatchAny(ignore, path) {
 			test.Errorf("%q is authored source and must not be ignored", path)
 		}
 	}
@@ -251,38 +253,41 @@ func TestIgnoredFileRunsNoRulesAndSaysWhy(test *testing.T) {
 // a path the explicit one wins, in either order, and is the one named as excluding it.
 func TestAnIgnoreNamingTheTypeCheckKeepsItAndAPlainOneDoesNot(test *testing.T) {
 	test.Parallel()
-	for _, entries := range [][]IgnoreEntry{
-		{{Pattern: "legacy/**"}, {Pattern: "legacy/models/**", Check: IgnoreCheckTypes}},
-		{{Pattern: "legacy/models/**", Check: IgnoreCheckTypes}, {Pattern: "legacy/**"}},
+	for _, entries := range [][]settings_file.IgnoreEntry{
+		{{Pattern: "legacy/**"}, {Pattern: "legacy/models/**", Check: settings_file.IgnoreCheckTypes}},
+		{{Pattern: "legacy/models/**", Check: settings_file.IgnoreCheckTypes}, {Pattern: "legacy/**"}},
 	} {
 		configuration := &Configuration{
 			Rules:          map[string]RuleSetting{"a-rule": {Severity: SeverityError}},
-			IgnorePatterns: IgnorePatternsFrom(entries),
+			IgnorePatterns: settings_file.IgnorePatternsFrom(entries),
 			IgnoreEntries:  entries,
 		}
 
 		plain := configuration.Resolve("legacy/Old.ts")
 		if !plain.Ignored || plain.TypesOnly {
 			test.Errorf("%v: a file only the plain entry matches resolved %+v, want never checked",
-				IgnorePatternsFrom(entries), plain)
+				settings_file.IgnorePatternsFrom(entries), plain)
 		}
 
 		both := configuration.Resolve("legacy/models/Model.ts")
 		if !both.Ignored || !both.TypesOnly {
 			test.Errorf("%v: a file both entries match resolved %+v, want ignored and type-checked",
-				IgnorePatternsFrom(entries), both)
+				settings_file.IgnorePatternsFrom(entries), both)
 		}
 		if both.IgnoredBy != "legacy/models/**" {
 			test.Errorf("%v: a file both entries match names %q as excluding it, want the entry keeping types",
-				IgnorePatternsFrom(entries), both.IgnoredBy)
+				settings_file.IgnorePatternsFrom(entries), both.IgnoredBy)
 		}
 		if both.Enabled("a-rule") {
-			test.Errorf("%v: a rule ran on a file an entry keeping types matched", IgnorePatternsFrom(entries))
+			test.Errorf(
+				"%v: a rule ran on a file an entry keeping types matched",
+				settings_file.IgnorePatternsFrom(entries),
+			)
 		}
 
 		if authored := configuration.Resolve("source/Authored.ts"); authored.Ignored || authored.TypesOnly {
 			test.Errorf("%v: a file no entry matches resolved %+v, want checked as any other file is",
-				IgnorePatternsFrom(entries), authored)
+				settings_file.IgnorePatternsFrom(entries), authored)
 		}
 	}
 
@@ -437,124 +442,6 @@ func TestAGoBlockIsLeftToCohereGo(test *testing.T) {
 	}
 	if loaded.Rules["a-rule"].Severity != SeverityError {
 		test.Errorf("the TypeScript rule beside the go block is %+v, want error", loaded.Rules["a-rule"])
-	}
-}
-
-// TestIgnoredKeyWithoutAReasonIsRefused is the guard on the guard.
-//
-// The escape hatch for an unimplemented key is to record it as deliberately ignored. That hatch is
-// only worth anything if using it costs a sentence of justification -- otherwise the fix for this
-// error is to add a name to a map, which is the same silence with one more step.
-//
-// The map is package state rather than a parameter, so this exercises the check by adding an entry
-// with an empty reason and removing it again. That is a mutation of shared state in a test, and it
-// is done here rather than by restructuring the maps because the alternative is threading a
-// parameter through `Load` for the sole benefit of this assertion.
-// Not parallel: it adds an entry to the package's ignoredTopLevelKeys map, which Load reads for every
-// top-level key it does not parse.
-func TestIgnoredKeyWithoutAReasonIsRefused(test *testing.T) {
-	const key = "keyRecordedWithNoReason"
-	ignoredTopLevelKeys[key] = ""
-	test.Cleanup(func() { delete(ignoredTopLevelKeys, key) })
-
-	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
-	contents := `{"rules": {"a-rule": "error"}, "keyRecordedWithNoReason": true}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-		test.Fatalf("writing the config: %v", writeError)
-	}
-
-	_, loadError := Load(path)
-	if loadError == nil {
-		test.Fatal("a key listed as ignored with no reason loaded successfully; an entry with no " +
-			"reason says only that somebody wanted the config to load")
-	}
-	if !strings.Contains(loadError.Error(), "no reason") {
-		test.Errorf("the error does not say the reason is what is missing: %v", loadError)
-	}
-}
-
-// TestEveryIgnoredKeyCarriesAReason holds the map itself to the standard the guard enforces.
-//
-// The test above proves an empty reason is refused at load time, which only helps if someone
-// actually loads a config carrying that key. This asserts the invariant directly, so an entry added
-// with no reason fails immediately rather than whenever a config happens to use it.
-func TestEveryIgnoredKeyCarriesAReason(test *testing.T) {
-	test.Parallel()
-	if len(ignoredTopLevelKeys) == 0 {
-		test.Fatal("no ignored keys are recorded, so this test asserts nothing")
-	}
-	for key, reason := range ignoredTopLevelKeys {
-		if strings.TrimSpace(reason) == "" {
-			test.Errorf("ignored key %q carries no reason", key)
-		}
-	}
-}
-
-// TestPluginsIsParsedRatherThanIgnored records that one of the three dropped keys is now implemented.
-//
-// `plugins` was discarded, then recorded as deliberately ignored, and is now parsed and acted on.
-// Each of those is a different state and only the last is correct, so this asserts the current one
-// rather than leaving the transition implicit. It also documents why `plugins` is absent from the
-// known-dirty control below: it left that population by being fixed.
-func TestPluginsIsParsedRatherThanIgnored(test *testing.T) {
-	test.Parallel()
-	if !parsedTopLevelKeys["plugins"] {
-		test.Error("`plugins` is not parsed; it was implemented under #0ympke3 and a config declaring " +
-			"it would be refused rather than honoured")
-	}
-	if _, ignored := ignoredTopLevelKeys["plugins"]; ignored {
-		test.Error("`plugins` is recorded as deliberately ignored AND parsed; one of the two is stale " +
-			"and a reader cannot tell which describes the behaviour")
-	}
-}
-
-// TestTheThreeRealKeysWouldHaveBeenCaught is the known-dirty control.
-//
-// The refusal test above uses a synthetic key, which proves the mechanism and not that it would have
-// caught the defect that motivated it. This runs the guard against the three keys that were actually
-// being discarded from the live config -- `plugins`, `jsPlugins` and `settings` -- with each one
-// temporarily removed from the ignored set, so a reader can see the guard produce the finding rather
-// than trust that it would have.
-//
-// Without a control like this, the guard and a guard that fires only on names nobody uses look
-// identical from a green suite.
-// Not parallel: its subtests delete entries from the package's ignoredTopLevelKeys map, which Load reads
-// for every top-level key it does not parse.
-func TestTheThreeRealKeysWouldHaveBeenCaught(test *testing.T) {
-	// `plugins` and `settings` were two of these and are no longer: each is implemented now, so it is
-	// parsed rather than ignored and the decay guard below correctly refused to keep testing it
-	// (`settings` since #gj5nm6e, read for better-tailwindcss). Removed here rather than by weakening
-	// the guard, which is the whole point of the guard.
-	for _, key := range []string{"jsPlugins"} {
-		// Not parallel: each one deletes and restores an entry in the package's ignoredTopLevelKeys map, so
-		// two at once would write the same map.
-		test.Run(key, func(test *testing.T) {
-			reason, recorded := ignoredTopLevelKeys[key]
-			if !recorded {
-				test.Fatalf("%q is no longer recorded as ignored, so this control is testing a key "+
-					"that is not the one that was being dropped; either it was implemented, in "+
-					"which case remove it from this list, or the entry was deleted", key)
-			}
-			delete(ignoredTopLevelKeys, key)
-			test.Cleanup(func() { ignoredTopLevelKeys[key] = reason })
-
-			directory := test.TempDir()
-			path := filepath.Join(directory, "Cohere.jsonc")
-			contents := `{"rules": {"a-rule": "error"}, "` + key + `": ["something"]}`
-			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-				test.Fatalf("writing the config: %v", writeError)
-			}
-
-			_, loadError := Load(path)
-			if loadError == nil {
-				test.Fatalf("a config declaring %q loaded successfully with the key unaccounted for; "+
-					"this is the exact state the live config was in and nothing reported it", key)
-			}
-			if !strings.Contains(loadError.Error(), key) {
-				test.Errorf("the error does not name %q: %v", key, loadError)
-			}
-		})
 	}
 }
 

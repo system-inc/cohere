@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 )
 
@@ -58,7 +58,7 @@ func TestTheTrackedWitnessSeesWhatGoSees(test *testing.T) {
 	test.Parallel()
 
 	_, hidden := writeWitnessTree(test, hiddenFromGo, "deleted.go", "replaced.go")
-	if found, witnessError := TrackedGoFile(hidden, settings.IgnoreScope{}); witnessError != nil || found != "" {
+	if found, witnessError := TrackedGoFile(hidden, settings_file.IgnoreScope{}); witnessError != nil || found != "" {
 		test.Errorf("over files go never reads the witness found %q (%v), want none", found, witnessError)
 	}
 	for name, want := range map[string]string{"kept.go": "kept.go", "vendor/modules.go": "vendor/modules.go"} {
@@ -67,7 +67,7 @@ func TestTheTrackedWitnessSeesWhatGoSees(test *testing.T) {
 			files[hiddenName] = contents
 		}
 		root, workspace := writeWitnessTree(test, files)
-		found, witnessError := TrackedGoFile(workspace, settings.IgnoreScope{})
+		found, witnessError := TrackedGoFile(workspace, settings_file.IgnoreScope{})
 		if witnessError != nil || found != filepath.Join(root, filepath.FromSlash(want)) {
 			test.Errorf("with %s tracked the witness found %q (%v), want it", name, found, witnessError)
 		}
@@ -91,12 +91,15 @@ func TestTheTrackedWitnessReadsEveryModuleAWorkspaceUses(test *testing.T) {
 	workspace := Workspace{
 		Root: root, FromWorkspace: true, Modules: []Module{{Directory: "first"}, {Directory: "second"}},
 	}
-	found, witnessError := TrackedGoFile(workspace, settings.IgnoreScope{})
+	found, witnessError := TrackedGoFile(workspace, settings_file.IgnoreScope{})
 	if witnessError != nil || found != filepath.Join(root, "second", "kept.go") {
 		test.Errorf("the witness found %q (%v), want second/kept.go", found, witnessError)
 	}
 	workspace.Modules = workspace.Modules[:1]
-	if found, witnessError := TrackedGoFile(workspace, settings.IgnoreScope{}); witnessError != nil || found != "" {
+	if found, witnessError := TrackedGoFile(
+		workspace,
+		settings_file.IgnoreScope{},
+	); witnessError != nil || found != "" {
 		test.Errorf("over the first module alone the witness found %q (%v), want none", found, witnessError)
 	}
 }
@@ -114,7 +117,7 @@ func TestTheTrackedWitnessOfAModuleInNoRepositoryIsAnError(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	alone := Workspace{Root: root, Modules: []Module{{Directory: "."}}}
-	if _, witnessError := TrackedGoFile(alone, settings.IgnoreScope{}); witnessError == nil {
+	if _, witnessError := TrackedGoFile(alone, settings_file.IgnoreScope{}); witnessError == nil {
 		test.Error("a module in no repository read a witness, want an error")
 	}
 }
@@ -130,15 +133,20 @@ func TestTheTrackedWitnessSkipsWhatTheIgnorePatternsLeaveOut(test *testing.T) {
 		"vendored/plain/plain.go": "",
 		"vendored/brace/brace.go": "",
 	})
-	scope := settings.IgnoreScope{
-		File:    filepath.Join(root, "Cohere.jsonc"),
-		From:    root,
-		Entries: []settings.IgnoreEntry{{Pattern: "vendored/{plain,brace}/**", Kind: settings.IgnoreKindThirdParty}},
+	scope := settings_file.IgnoreScope{
+		File: filepath.Join(root, "Cohere.jsonc"),
+		From: root,
+		Entries: []settings_file.IgnoreEntry{
+			{Pattern: "vendored/{plain,brace}/**", Kind: settings_file.IgnoreKindThirdParty},
+		},
 	}
 	if found, witnessError := TrackedGoFile(workspace, scope); witnessError != nil || found != "" {
 		test.Errorf("over files the entries leave out the witness found %q (%v), want none", found, witnessError)
 	}
-	if found, witnessError := TrackedGoFile(workspace, settings.IgnoreScope{}); witnessError != nil || found == "" {
+	if found, witnessError := TrackedGoFile(
+		workspace,
+		settings_file.IgnoreScope{},
+	); witnessError != nil || found == "" {
 		test.Errorf("with no entries the witness found %q (%v), so the test above proves nothing", found,
 			witnessError)
 	}

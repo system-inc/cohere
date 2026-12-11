@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -83,7 +83,7 @@ func censusAt(test *testing.T, root string) (censusAnswer, error) {
 	if readError != nil {
 		return censusAnswer{}, readError
 	}
-	census, censusError := project.TakeCensus(workspace, settings.IgnoreScope{})
+	census, censusError := project.TakeCensus(workspace, settings_file.IgnoreScope{})
 	if censusError != nil {
 		return censusAnswer{}, censusError
 	}

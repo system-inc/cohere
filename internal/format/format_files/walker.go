@@ -8,7 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
-	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -285,13 +285,13 @@ func newWalker(root string, handles func(fileName string) bool, listing gitignor
 		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
 	}
 	if resolution.Source != "" && !repositoryBoundaryBetween(root, filepath.Dir(resolution.Source)) {
-		entries := make([]settings.IgnoreEntry, 0, len(resolution.IgnorePatterns))
+		entries := make([]settings_file.IgnoreEntry, 0, len(resolution.IgnorePatterns))
 		for _, pattern := range resolution.IgnorePatterns {
-			entries = append(entries, settings.IgnoreEntry{Pattern: pattern})
+			entries = append(entries, settings_file.IgnoreEntry{Pattern: pattern})
 		}
 		layers = append(layers, ignoreLayer{
 			name: IgnorePatternsLayer,
-			scope: settings.IgnoreScope{
+			scope: settings_file.IgnoreScope{
 				File:    resolution.Source,
 				From:    filepath.Dir(resolution.Source),
 				Entries: entries,

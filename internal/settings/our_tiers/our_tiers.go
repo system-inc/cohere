@@ -1,6 +1,6 @@
 // Package our_tiers says whether code is ours, where the house holds it to more than it holds an outside project:
 // inside our tiers every off says why (#v11k0g2), and outside them a project's own choices stand. TypeScript reads it
-// from a settings chain that reaches one of our sets (internal/settings.InOurTiers). Go has no set to
+// from a settings chain that reaches one of our sets (settings_file.InOurTiers). Go has no set to
 // extend, so a Go module is ours by its path, which every reader of the question takes from here, never spelling the
 // prefix again.
 package our_tiers

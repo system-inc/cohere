@@ -1,25 +1,32 @@
-package settings
+package settings_file
 
 import (
-	"embed"
 	"fmt"
 	"io/fs"
 	"sort"
 	"strings"
+	"testing"
 
-	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/settings/sets"
 )
 
-// The house rule sets, carried in the binary so a repository that installs cohere gets them with no
-// checkout of our libraries (#njhfftt). A configuration names one in `extends` as `cohere:<name>`, and
-// the name is the file's path under sets/ without `.json`: `cohere:typescript`,
-// `cohere:system-inc/structure`.
-//
-//go:embed sets
-var embeddedSetFiles embed.FS
+// The house rule sets, carried in the binary (internal/settings/sets). A configuration names one in `extends` as
+// `cohere:<name>`, and the name is the file's path under internal/settings/sets without `.json`:
+// `cohere:typescript`, `cohere:system-inc/structure`.
 
-// setFiles is what the sets are read from: the embedded tree, which a test replaces with its own.
-var setFiles fs.ReadFileFS = embeddedSetFiles
+// setFiles is what the sets are read from: the embedded tree, which a test replaces with its own through
+// ReplaceSetFilesForTest.
+var setFiles fs.ReadFileFS = sets.Files
+
+// ReplaceSetFilesForTest has the sets read from files, each named as the embedded tree names it
+// (`typescript.json`), until test ends. Exported for the lint configuration's tests, which load chains through
+// sets of their own. Every test that reads a set sees the replacement, so one calling this runs alone.
+func ReplaceSetFilesForTest(test testing.TB, files fs.ReadFileFS) {
+	test.Helper()
+	original := setFiles
+	setFiles = files
+	test.Cleanup(func() { setFiles = original })
+}
 
 // SetPrefix marks an `extends` entry as a rule set cohere carries rather than a path. Never a path:
 // no file a project could write is named with it, so the two readings cannot collide.
@@ -60,7 +67,7 @@ func SourceContents(source string) ([]byte, error) {
 	// A file is read as JSON with comments, its comments and trailing commas made spaces at their offsets (#jxjbf8z):
 	// what keys on it keys on what it says, and a set, which is ours and holds none, reads as it is.
 	if !IsSet(source) {
-		return settings_file.Read(source)
+		return Read(source)
 	}
 	contents, readFileError := setFiles.ReadFile(setFilePath(strings.TrimPrefix(source, SetPrefix)))
 	if readFileError != nil {
@@ -88,11 +95,11 @@ func SourcesOnDisk(sources []string) []string {
 func SetNames() []string {
 	var names []string
 	// Ignored: the walk reads only the embedded tree, which the build checked exists, so it cannot fail.
-	_ = fs.WalkDir(setFiles, "sets", func(path string, entry fs.DirEntry, pathError error) error {
+	_ = fs.WalkDir(setFiles, ".", func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() || !strings.HasSuffix(path, ".json") {
 			return pathError
 		}
-		names = append(names, SetPrefix+strings.TrimSuffix(strings.TrimPrefix(path, "sets/"), ".json"))
+		names = append(names, SetPrefix+strings.TrimSuffix(path, ".json"))
 		return nil
 	})
 	sort.Strings(names)
@@ -100,5 +107,5 @@ func SetNames() []string {
 }
 
 func setFilePath(name string) string {
-	return "sets/" + name + ".json"
+	return name + ".json"
 }
