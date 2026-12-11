@@ -159,7 +159,7 @@ type discovery struct {
 	SwiftFiles map[string]int
 
 	// TypeScriptFiles counts the files a TypeScript program would take, by extension (typeScriptExtensions), that
-	// nothing ignores in each directory that holds any, by directory relative to Root.
+	// nothing ignores in each directory that holds any, by directory relative to Root. A settings file is not one.
 	TypeScriptFiles map[string]int
 	// Walked is every directory the walk read, absolute, in the order the reads finished.
 	Walked []string
@@ -462,7 +462,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			isSwift := strings.HasSuffix(entry.Name(), ".swift")
 			isFormattable := formattableExtensions[strings.ToLower(path.Ext(entry.Name()))]
 			extension := strings.ToLower(path.Ext(entry.Name()))
-			isTypeScript := typeScriptExtensions[extension]
+			// A settings file is cohere's, read as data, never a source a program is missing, so a Cohere.ts an empty
+			// project's config leaves out is not counted against it.
+			isTypeScript := typeScriptExtensions[extension] && !settings_file.IsFileName(entry.Name())
 			if entry.IsDir() || (!isSwift && !isFormattable && !isTypeScript) {
 				continue
 			}
