@@ -180,12 +180,19 @@ func isNexusTier(source string) bool {
 // house list when it has one. A chain with no block formats the house way, the block cohere:typescript
 // carries, whether or not the chain names that set.
 //
-// The chain is read by the lint loader's own SourcesOf rather than by a second walk of `extends` here,
-// so the two readers cannot disagree about which files a configuration is made of.
+// The chain is read by the lint loader's own ReadLayers rather than by a second walk of `extends` here,
+// so the two readers cannot disagree about which files a configuration is made of. Its layers alone are
+// read for a block: the tsconfig a project's library was found through is a source of the chain, keyed
+// beside it, but no settings file.
 func resolveChain(path string) (Resolution, error) {
-	sources, sourcesOfError := settings_file.SourcesOf(path)
-	if sourcesOfError != nil {
-		return Resolution{}, sourcesOfError
+	layers, readLayersError := settings_file.ReadLayers(path, nil)
+	if readLayersError != nil {
+		return Resolution{}, readLayersError
+	}
+	// The project's own file first and each base after the file that extends it, as SourcesOf lists them.
+	sources := make([]string, 0, len(layers))
+	for index := len(layers) - 1; index >= 0; index-- {
+		sources = append(sources, layers[index].Path)
 	}
 
 	blocks := make([]json.RawMessage, len(sources))

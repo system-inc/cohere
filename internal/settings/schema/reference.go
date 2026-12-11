@@ -54,7 +54,8 @@ func reference(ruleNames []string) (string, error) {
 	write(
 		"block. A file that names no `cohere:` set keeps the house stack, detected the same way, and applies its own\n",
 	)
-	write("rules on top, and its own format block, if any, instead of the house format:\n\n")
+	write("rules on top, and its own format block, if any, instead of the house format, unless the project stands\n")
+	write("on a library of ours (below):\n\n")
 	write(
 		"```json\n{\n    \"$schema\": %s,\n    \"extends\": \"%s\",\n    \"rules\": { \"no-debugger\": \"off\" },\n    \"format\": {}\n}\n```\n\n",
 		examples["$schema"],
@@ -71,6 +72,17 @@ func reference(ruleNames []string) (string, error) {
 		format_options.NexusTierSetName,
 	)
 	write("departure needs a reason.\n\n")
+	write("A project of ours need not name its sets. When it has no settings file, or its file leaves `extends` out,\n")
+	write("cohere looks for the [library it stands on](#our-libraries) through the `paths` of the `%s`\n",
+		settings_file.TsconfigFileName)
+	write("beside the settings file, or at the project root when there is none, as module resolution would: the\n")
+	write("matching pattern's first target, relative to the file that declared the paths, following the tsconfig's\n")
+	write("own `extends`. The first library recognized gives the project its `extends`, exactly as if the file had\n")
+	write("written it, and `--verbose`, `--print-configuration` and `--explain` say which library and through which\n")
+	write("pattern. A file that writes `extends`, an empty list included, is taken whole and nothing is looked\n")
+	write("up. Under `--tsconfig` or `--lint-configuration` naming a file elsewhere, the tsconfig read is still\n")
+	write("the one beside the settings file. A project whose tsconfig reaches no library of ours keeps the house\n")
+	write("stack, so a stranger's alias of the same name never makes it one of ours.\n\n")
 	write("Editors validate against [`Cohere.schema.json`](Cohere.schema.json) and\n")
 	write("[`NexusCohere.schema.json`](NexusCohere.schema.json), from this directory of the cohere\n")
 	write("repository; `$schema` names wherever you keep a copy. A key outside these lists is an error cohere names,\n")
@@ -138,6 +150,21 @@ func reference(ruleNames []string) (string, error) {
 		}
 		write("```json\n%s```\n\n", example)
 	}
+
+	write("## Our libraries\n\n")
+	write("cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as\n")
+	write("`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing\n")
+	write("that one file. The project gets that library's sets, and the first row recognized wins:\n\n")
+	write("| Library | Module | Exports | Sets |\n| --- | --- | --- | --- |\n")
+	for _, recognition := range settings_file.Recognitions {
+		write("| %s | `%s` | %s `%s` | `%s` |\n", recognition.Library, recognition.Specifier,
+			strings.ToLower(string(recognition.Kind)), recognition.Export, strings.Join(recognition.Extends, "`, `"))
+	}
+	write("\n")
+	write("Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing\n")
+	write("one judges every file again. The caches key on the outcome, which row matched and the module it\n")
+	write("resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code\n")
+	write("re-judges nothing, and an export gone re-judges everything.\n\n")
 
 	write("## Severities\n\n")
 	write(

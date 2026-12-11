@@ -10,7 +10,8 @@ when the root stylesheet imports tailwindcss. The run's first lines name each se
 
 A file of your own chooses its sets, turns rules off or changes their options, and may set its own format
 block. A file that names no `cohere:` set keeps the house stack, detected the same way, and applies its own
-rules on top, and its own format block, if any, instead of the house format:
+rules on top, and its own format block, if any, instead of the house format, unless the project stands
+on a library of ours (below):
 
 ```json
 {
@@ -25,6 +26,17 @@ A format block is applied over Prettier's defaults, so `{}` means Prettier's def
 format applies. A project that extends a `cohere:system-inc/*` set is one of ours: its format comes only from
 the Nexus tier, `cohere:typescript`, a format block anywhere else in its chain is refused, and an off or a
 departure needs a reason.
+
+A project of ours need not name its sets. When it has no settings file, or its file leaves `extends` out,
+cohere looks for the [library it stands on](#our-libraries) through the `paths` of the `tsconfig.json`
+beside the settings file, or at the project root when there is none, as module resolution would: the
+matching pattern's first target, relative to the file that declared the paths, following the tsconfig's
+own `extends`. The first library recognized gives the project its `extends`, exactly as if the file had
+written it, and `--verbose`, `--print-configuration` and `--explain` say which library and through which
+pattern. A file that writes `extends`, an empty list included, is taken whole and nothing is looked
+up. Under `--tsconfig` or `--lint-configuration` naming a file elsewhere, the tsconfig read is still
+the one beside the settings file. A project whose tsconfig reaches no library of ours keeps the house
+stack, so a stranger's alias of the same name never makes it one of ours.
 
 Editors validate against [`Cohere.schema.json`](Cohere.schema.json) and
 [`NexusCohere.schema.json`](NexusCohere.schema.json), from this directory of the cohere
@@ -78,7 +90,7 @@ For each rule this file sets differently from the file it extends, the reason wh
 
 ### `extends`
 
-What this file builds on: a path to another settings file, relative to this one, or a rule set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides and ignore patterns apply first and this file's after, so a shared tier holds most of the configuration and a project states only what differs. A base two entries share is read once, outermost.
+What this file builds on: a path to another settings file, relative to this one, or a rule set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides and ignore patterns apply first and this file's after, so a shared tier holds most of the configuration and a project states only what differs. A base two entries share is read once, outermost. A project's own file that leaves it out takes the sets of the library of ours its tsconfig's paths reach, when they reach one; written, even as an empty list, it is taken whole and nothing is looked up.
 
 The rule sets cohere carries: `cohere:adamic`, `cohere:next`, `cohere:react`, `cohere:style`, `cohere:system-inc/base`, `cohere:system-inc/structure`, `cohere:tailwind`, `cohere:typescript`.
 
@@ -233,6 +245,22 @@ cohere-swift's rules, read by cohere-swift itself: under rules, each Swift rule'
     }
 }
 ```
+
+## Our libraries
+
+cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as
+`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing
+that one file. The project gets that library's sets, and the first row recognized wins:
+
+| Library   | Module                                              | Exports                     | Sets                                                                            |
+| --------- | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| Structure | `@structure/source/services/network/NetworkService` | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
+| nexus     | `@nexus/source/capabilities/Capability`             | function `defineCapability` | `cohere:system-inc/base`                                                        |
+
+Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing
+one judges every file again. The caches key on the outcome, which row matched and the module it
+resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code
+re-judges nothing, and an export gone re-judges everything.
 
 ## Severities
 

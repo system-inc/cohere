@@ -15,8 +15,9 @@ import (
 /*
  * Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m).
  *
- * A project with no Cohere.jsonc, or one whose chain names no `cohere:` set, gets every set we
- * pick, each where the program shows it fits: cohere:typescript on every file, cohere:react on a file
+ * A project with no settings file, or one whose chain names no `cohere:` set, and whose tsconfig reaches no
+ * library of ours (settings_file.DetectionFor), gets every set we pick, each where the program shows it
+ * fits: cohere:typescript on every file, cohere:react on a file
  * that imports react or holds JSX, cohere:next on a file that imports next or is one of Next's own
  * files, and cohere:tailwind on every file when the project's stylesheet is Tailwind's. The evidence is
  * the program, never package.json: a dependency the code never imports applies nothing.
@@ -65,12 +66,18 @@ type houseVariant struct {
 }
 
 // IsZeroConfiguration reports whether the configuration at path takes the house stack: there is no file
-// there, or its chain names no set cohere carries.
+// there, or its chain names no set cohere carries, and its tsconfig reaches no library of ours
+// (settings_file.DetectionFor).
 //
-// A chain that names any `cohere:` set chose its sets, and is loaded as written.
+// A chain that names any `cohere:` set chose its sets, and is loaded as written, and so is one whose sets a
+// recognized library gave.
 func IsZeroConfiguration(path string) (bool, error) {
 	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
-		return true, nil
+		detection, detectionForError := settings_file.DetectionFor(path)
+		if detectionForError != nil {
+			return false, detectionForError
+		}
+		return detection.Found == nil, nil
 	}
 	sources, sourcesOfError := settings_file.SourcesOf(path)
 	if sourcesOfError != nil {

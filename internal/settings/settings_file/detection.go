@@ -1,0 +1,290 @@
+package settings_file
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+
+	"github.com/system-inc/cohere/internal/settings/tsconfig_paths"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+)
+
+/*
+ * A project of ours names no sets (#v0bpjbt).
+ *
+ * cohere recognizes the library a project stands on by the library's own code, found through the project's tsconfig
+ * `paths` as module resolution would find an import of it, the way the capability rules recognize what nexus exports.
+ * A library carries none of its linter's configuration, so the table of what recognizes each library, and the sets
+ * its projects get, is cohere's, beside the sets it ships. Only a project's own settings file that names no
+ * `extends`, or a project with no settings file, is given a recognized library's sets: a written `extends` is taken
+ * whole, so an explicit choice always wins and the two are never merged. A stranger's alias of the same name reaches
+ * no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
+ */
+
+// moduleExtensions are the files a specifier's mapped path is tried as, in module resolution's order for a
+// TypeScript import written with no extension.
+var moduleExtensions = []string{".ts", ".tsx"}
+
+// TsconfigFileName is the tsconfig a library is looked for through: the one beside the project's settings file, or at
+// its root when it has none. Under --tsconfig naming another tsconfig, or --lint-configuration a settings file
+// elsewhere, it is still this one, beside the settings file, since every reader of the settings knows the settings
+// file's path and nothing else.
+const TsconfigFileName = "tsconfig.json"
+
+// Detection is what a project's own settings file that names no `extends` was looked up as: the tsconfig read and the
+// library recognized, if any.
+type Detection struct {
+	// SettingsFile is the project's settings file, absolute, whether or not it exists.
+	SettingsFile string
+
+	// TsconfigFiles are the tsconfig beside SettingsFile and every file it extends, empty when there is none. They
+	// decide where each specifier leads, so they are sources of the chain.
+	TsconfigFiles []string
+
+	// Found is the library recognized, nil when none was.
+	Found *Recognized
+}
+
+// Recognized is the row that recognized a project's library, and how its module was reached.
+type Recognized struct {
+	Recognition Recognition
+
+	// Pattern and Target are the tsconfig `paths` entry that led to the module, as written: `@structure/*` and its
+	// first target.
+	Pattern string
+	Target  string
+
+	// Module is the file that exports the row's name, absolute: with the row, the outcome the caches key on.
+	Module string
+}
+
+// inputs are the files the detection read that decide where each specifier leads: the tsconfig chain. The recognized
+// module's bytes are not among them, since a library's code changes far more often than what it is, and keying on them
+// would judge every file again on each edit to it. The caches key on the outcome instead, which row matched and the
+// module it resolved (Outcome), detected afresh every run.
+func (detection *Detection) inputs() []string {
+	if detection == nil {
+		return nil
+	}
+	return slices.Clone(detection.TsconfigFiles)
+}
+
+// Outcome is what the detection concluded, for a cache's key: the library recognized and the module that recognized
+// it, as relative names whose form the caller decides, or "none".
+func (detection *Detection) Outcome(relative func(path string) string) string {
+	if detection == nil || detection.Found == nil {
+		return "none"
+	}
+	return detection.Found.Recognition.Library + " " + relative(detection.Found.Module)
+}
+
+// Account is the sentence that says where the project's sets came from, for --verbose, --print-configuration and
+// --explain: `extends cohere:react, ..., since @structure resolves NetworkService
+// (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`. Empty when no library
+// was recognized.
+func (detection *Detection) Account() string {
+	if detection == nil || detection.Found == nil {
+		return ""
+	}
+	root := filepath.Dir(detection.SettingsFile)
+	settingsName := filepath.Base(detection.SettingsFile)
+	why := settingsName + " names none"
+	if _, statError := os.Stat(detection.SettingsFile); statError != nil {
+		why = "there is no " + settingsName
+	}
+	alias, _, _ := strings.Cut(detection.Found.Recognition.Specifier, "/")
+	return fmt.Sprintf("extends %s, since %s resolves %s (%s) and %s",
+		strings.Join(detection.Found.Recognition.Extends, ", "), alias, detection.Found.Recognition.Export,
+		relativeTo(root, detection.Found.Module), why)
+}
+
+// relativeTo is path from root, slash-separated, or path itself when it lies outside root.
+func relativeTo(root string, path string) string {
+	relative, relativePathError := filepath.Rel(root, path)
+	if relativePathError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(relative)
+}
+
+// DetectionFor looks up the library a project whose settings file is settingsFile, an absolute path as every reader of
+// the settings holds it, stands on, whether or not that file exists and whatever it says. A caller that has read the
+// file asks only when it names no `extends`; ReadLayers is the one that decides.
+func DetectionFor(settingsFile string) (*Detection, error) {
+	detection := &Detection{SettingsFile: filepath.Clean(settingsFile)}
+	tsconfig := filepath.Join(filepath.Dir(detection.SettingsFile), TsconfigFileName)
+	mapping, readError := tsconfig_paths.Read(tsconfig)
+	if readError != nil {
+		return nil, fmt.Errorf("reading %s to find the library %s stands on: %w", tsconfig, detection.SettingsFile,
+			readError)
+	}
+	if mapping == nil {
+		return detection, nil
+	}
+	detection.TsconfigFiles = mapping.Files
+	for _, recognition := range Recognitions {
+		resolution, matched := mapping.Resolve(recognition.Specifier)
+		if !matched {
+			continue
+		}
+		module := ""
+		for _, extension := range moduleExtensions {
+			candidate := resolution.Path + extension
+			if information, statError := os.Stat(candidate); statError == nil && information.Mode().IsRegular() {
+				module = candidate
+				break
+			}
+		}
+		if module == "" {
+			continue
+		}
+		exports, exportsNameError := exportsName(module, recognition.Export, recognition.Kind)
+		if exportsNameError != nil {
+			return nil, exportsNameError
+		}
+		if !exports {
+			continue
+		}
+		detection.Found = &Recognized{
+			Recognition: recognition,
+			Pattern:     resolution.Pattern,
+			Target:      resolution.Target,
+			Module:      module,
+		}
+		return detection, nil
+	}
+	return detection, nil
+}
+
+// DetectionOf is how the project whose settings file is path was looked up, read afresh: nil when the file names its
+// own `extends`, or when its chain can't be read, which the run then fails on.
+func DetectionOf(path string) *Detection {
+	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
+		// Ignored: a tsconfig that can't be read leaves nothing detected, and the run's own read of the settings
+		// reports it.
+		detection, _ := DetectionFor(path)
+		return detection
+	}
+	layers, readLayersError := ReadLayers(path, nil)
+	if readLayersError != nil || len(layers) == 0 {
+		return nil
+	}
+	return layers[len(layers)-1].Detection
+}
+
+// exportAnswers are the answers exportsName has given this process, by module and name, each kept with the bytes it
+// was read from: every reader of a project's settings asks, several times a run, so a module is parsed again only when
+// it changes.
+var exportAnswers = struct {
+	mutex      sync.Mutex
+	byQuestion map[exportQuestion]exportAnswer
+}{byQuestion: map[exportQuestion]exportAnswer{}}
+
+// exportQuestion is a module, absolute, and the name and kind asked of it.
+type exportQuestion struct {
+	path string
+	name string
+	kind ExportKind
+}
+
+// exportAnswer is whether the module exported the name, and the bytes it was read from.
+type exportAnswer struct {
+	contents []byte
+	exports  bool
+}
+
+// exportsName reports whether the module at path exports a class or function, as kind says, named name at its top
+// level: `export class name`, `export function name`, or a top-level declaration of that kind exported by
+// `export { name }` or `export { local as name }`. The file is parsed alone, with no program and no checker, so a name
+// re-exported from another module is not followed, and a variable holding a class is not one.
+func exportsName(path string, name string, kind ExportKind) (bool, error) {
+	contents, readError := os.ReadFile(path)
+	if readError != nil {
+		return false, fmt.Errorf("reading %s to see whether it exports %s: %w", path, name, readError)
+	}
+	question := exportQuestion{path: path, name: name, kind: kind}
+	exportAnswers.mutex.Lock()
+	answer, answered := exportAnswers.byQuestion[question]
+	exportAnswers.mutex.Unlock()
+	if answered && bytes.Equal(answer.contents, contents) {
+		return answer.exports, nil
+	}
+	exports := exportsNameIn(path, contents, name, kind)
+	exportAnswers.mutex.Lock()
+	exportAnswers.byQuestion[question] = exportAnswer{contents: contents, exports: exports}
+	exportAnswers.mutex.Unlock()
+	return exports, nil
+}
+
+// exportsNameIn is exportsName on contents already read.
+func exportsNameIn(path string, contents []byte, name string, kind ExportKind) bool {
+	fileName := tspath.NormalizePath(path)
+	sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(fileName),
+		PathKey:  tspath.PathKey(fileName),
+	}, string(contents), core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(fileName))))
+	if sourceFile == nil || sourceFile.Statements == nil {
+		return false
+	}
+	declarationKind := ast.KindClassDeclaration
+	if kind == ExportFunction {
+		declarationKind = ast.KindFunctionDeclaration
+	}
+	// The top-level declarations of the kind, by name, and whether each is exported where it is declared.
+	declared := map[string]bool{}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != declarationKind {
+			continue
+		}
+		identifier := statement.Name()
+		if identifier == nil || identifier.Kind != ast.KindIdentifier {
+			continue
+		}
+		exported := statement.ModifierFlags()&ast.ModifierFlagsExport != 0 &&
+			statement.ModifierFlags()&ast.ModifierFlagsDefault == 0
+		if exported && identifier.Text() == name {
+			return true
+		}
+		declared[identifier.Text()] = true
+	}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindExportDeclaration {
+			continue
+		}
+		declaration := statement.AsExportDeclaration()
+		// `export { name } from './elsewhere'` names another module's binding, whose kind this parse can't see.
+		if declaration.ModuleSpecifier != nil || declaration.ExportClause == nil ||
+			declaration.ExportClause.Kind != ast.KindNamedExports {
+			continue
+		}
+		elements := declaration.ExportClause.AsNamedExports().Elements
+		if elements == nil {
+			continue
+		}
+		for _, specifier := range elements.Nodes {
+			exported := specifier.Name()
+			if exported == nil || exported.Text() != name {
+				continue
+			}
+			local := exported
+			if propertyName := specifier.AsExportSpecifier().PropertyName; propertyName != nil {
+				local = propertyName
+			}
+			if declared[local.Text()] {
+				return true
+			}
+		}
+	}
+	return false
+}
