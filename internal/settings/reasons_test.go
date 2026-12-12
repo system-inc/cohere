@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Every off states its reason where coverage prints it (#2qq4yr7): a rule turned off with no sentence
@@ -15,14 +16,16 @@ import (
 func TestAReasonedOffLoadsAndIsRecorded(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"Cohere.jsonc": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "  style, with no bug class behind it  "}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "  style, with no bug class behind it  "}}`,
+		),
 	})
-	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	offReason, recorded := loaded.OffReasons["no-continue"]
 	if !recorded || offReason.Reason != "style, with no bug class behind it" {
 		test.Fatalf("recorded %+v (%v), want the file's sentence, trimmed", offReason, recorded)
 	}
-	if offReason.File != filepath.Join(directory, "Cohere.jsonc") {
+	if offReason.File != filepath.Join(directory, "Cohere.ts") {
 		test.Errorf("the reason names %s, want the file that gave it", offReason.File)
 	}
 }
@@ -37,28 +40,36 @@ func TestAReasonThatExplainsNothingIsRefused(test *testing.T) {
 		{
 			name: "a reason for a rule the file turns on",
 			files: map[string]string{
-				"Cohere.jsonc": `{"rules": {"no-continue": "error"}, "reasons": {"no-continue": "left over from when it was off"}}`,
+				"Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"rules": {"no-continue": "error"}, "reasons": {"no-continue": "left over from when it was off"}}`,
+				),
 			},
 			want: `names "no-continue" under "reasons", but it does not turn that rule off`,
 		},
 		{
-			name:  "a reason for a rule the file never writes",
-			files: map[string]string{"Cohere.jsonc": `{"reasons": {"no-continue": "stale"}}`},
-			want:  `names "no-continue" under "reasons", but it does not turn that rule off`,
+			name: "a reason for a rule the file never writes",
+			files: map[string]string{
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"reasons": {"no-continue": "stale"}}`),
+			},
+			want: `names "no-continue" under "reasons", but it does not turn that rule off`,
 		},
 		{
 			// The off is the base's, so its reason belongs in the base.
 			name: "a reason for an off another file wrote",
 			files: map[string]string{
-				"base.json":    `{"rules": {"no-continue": "off"}}`,
-				"Cohere.jsonc": `{"extends": "./base.json", "reasons": {"no-continue": "explained from the wrong file"}}`,
+				"base.json": `{"rules": {"no-continue": "off"}}`,
+				"Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"extends": "./base.json", "reasons": {"no-continue": "explained from the wrong file"}}`,
+				),
 			},
 			want: `names "no-continue" under "reasons", but it does not turn that rule off`,
 		},
 		{
 			name: "a reason with no sentence",
 			files: map[string]string{
-				"Cohere.jsonc": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "   "}}`,
+				"Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "   "}}`,
+				),
 			},
 			want: `names "no-continue" under "reasons" and gives no reason`,
 		},
@@ -66,8 +77,8 @@ func TestAReasonThatExplainsNothingIsRefused(test *testing.T) {
 			name: "a reason beside the departure that already says why",
 			files: map[string]string{
 				"base.json": `{"rules": {"no-var": "error"}}`,
-				"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-var": "off"},
-					"departures": {"no-var": "a legacy script keeps var"}, "reasons": {"no-var": "said twice"}}`,
+				"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json", "rules": {"no-var": "off"},
+					"departures": {"no-var": "a legacy script keeps var"}, "reasons": {"no-var": "said twice"}}`),
 			},
 			want: `names "no-var" under both "reasons" and "departures"`,
 		},
@@ -76,7 +87,7 @@ func TestAReasonThatExplainsNothingIsRefused(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, testCase.files)
-			refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), testCase.want)
+			refusedWith(test, filepath.Join(directory, "Cohere.ts"), testCase.want)
 		})
 	}
 }
@@ -90,11 +101,11 @@ func TestAReasonFollowsTheRuleUpTheChain(test *testing.T) {
 		"reasons": {"no-continue": "style", "no-plusplus": "style too"}}`
 	directory := writeConfigs(test, map[string]string{
 		"base.json": base,
-		"Cohere.jsonc": `{"extends": "./base.json",
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json",
 			"rules": {"no-plusplus": "error", "no-continue": "off", "no-var": "off"},
-			"departures": {"no-plusplus": "this project counts by hand", "no-var": "a legacy script keeps var"}}`,
+			"departures": {"no-plusplus": "this project counts by hand", "no-var": "a legacy script keeps var"}}`),
 	})
-	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 
 	if offReason := loaded.OffReasons["no-continue"]; offReason.Reason != "style" ||
 		offReason.File != filepath.Join(directory, "base.json") {
@@ -119,28 +130,32 @@ func TestAnOffWithNoReasonIsRefusedAndAReasonedOneLoads(test *testing.T) {
 	test.Run("an unreasoned off in the project's own file is refused", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"Cohere.jsonc": `{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
+			),
 		})
-		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"),
-			`turns off "no-continue" in `+filepath.Join(directory, "Cohere.jsonc")+` with no reason`)
+		refusedWith(test, filepath.Join(directory, "Cohere.ts"),
+			`turns off "no-continue" in `+filepath.Join(directory, "Cohere.ts")+` with no reason`)
 	})
 
 	test.Run("an unreasoned off in a base is refused, naming the base", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"base.json":    `{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
-			"Cohere.jsonc": `{"extends": "./base.json"}`,
+			"base.json": `{"extends": "cohere:system-inc/test", "rules": {"no-continue": "off"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json"}`),
 		})
-		refusedWith(test, filepath.Join(directory, "Cohere.jsonc"),
+		refusedWith(test, filepath.Join(directory, "Cohere.ts"),
 			`turns off "no-continue" in `+filepath.Join(directory, "base.json")+` with no reason`)
 	})
 
 	test.Run("the same off with a reason loads", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"Cohere.jsonc": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "style"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "style"}}`,
+			),
 		})
-		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 		if !loaded.TurnsOffAtTopLevel("no-continue") {
 			test.Error("TurnsOffAtTopLevel did not see the off")
 		}
@@ -150,10 +165,10 @@ func TestAnOffWithNoReasonIsRefusedAndAReasonedOneLoads(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
 			"base.json": `{"rules": {"no-var": "error"}}`,
-			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-var": "off"},
-				"departures": {"no-var": "a legacy script keeps var"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json", "rules": {"no-var": "off"},
+				"departures": {"no-var": "a legacy script keeps var"}}`),
 		})
-		loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+		loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	})
 }
 
@@ -169,25 +184,32 @@ func withOurTierForTest(test *testing.T) {
 func TestOutsideOurTiersAProjectsOwnOffsAndDeparturesNeedNoReason(test *testing.T) {
 	test.Parallel()
 	cases := map[string]map[string]string{
-		"an unreasoned off in the project's own file": {"Cohere.jsonc": `{"rules": {"no-continue": "off"}}`},
+		"an unreasoned off in the project's own file": {
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules": {"no-continue": "off"}}`),
+		},
 		"an unreasoned off in a base": {
-			"base.json":    `{"rules": {"no-continue": "off"}}`,
-			"Cohere.jsonc": `{"extends": "./base.json"}`,
+			"base.json": `{"rules": {"no-continue": "off"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json"}`),
 		},
 		"an undeclared departure": {
-			"base.json":    `{"rules": {"no-implied-eval": "error"}}`,
-			"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-implied-eval": "off"}}`,
+			"base.json": `{"rules": {"no-implied-eval": "error"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"extends": "./base.json", "rules": {"no-implied-eval": "off"}}`,
+			),
 		},
 		"an undeclared whole-tree override": {
-			"base.json":    `{"rules": {"no-const-assign": "error"}}`,
-			"Cohere.jsonc": `{"extends": "./base.json", "overrides": [{"files": ["**/*.ts"], "rules": {"no-const-assign": "off"}}]}`,
+			"base.json": `{"rules": {"no-const-assign": "error"}}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"extends": "./base.json", ` +
+					`"overrides": [{"files": ["**/*.ts"], "rules": {"no-const-assign": "off"}}]}`,
+			),
 		},
 	}
 	for name, files := range cases {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, files)
-			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+			loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 			if len(loaded.Departures) != 0 {
 				test.Errorf("a departure with no reason was recorded as one: %+v", loaded.Departures)
 			}
@@ -196,7 +218,7 @@ func TestOutsideOurTiersAProjectsOwnOffsAndDeparturesNeedNoReason(test *testing.
 
 	// The unreasoned off is not given a reason it never had: coverage counts it as an off with no reason.
 	directory := writeConfigs(test, cases["an undeclared departure"])
-	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	if _, reasoned := loaded.OffReasonFor(
 		"no-implied-eval",
 	); reasoned || !loaded.TurnsOffAtTopLevel("no-implied-eval") {
@@ -210,10 +232,13 @@ func TestOutsideOurTiersAProjectsOwnOffsAndDeparturesNeedNoReason(test *testing.
 // that reads a set would see.
 func TestASetsOwnUnreasonedOffIsRefusedInAnyChain(test *testing.T) {
 	withSetFiles(test, map[string]string{"typescript": `{"rules": {"no-continue": "off"}}`})
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:typescript"}`})
+	directory := writeConfigs(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:typescript"}`)},
+	)
 	refusedWith(
 		test,
-		filepath.Join(directory, "Cohere.jsonc"),
+		filepath.Join(directory, "Cohere.ts"),
 		`turns off "no-continue" in cohere:typescript with no reason`,
 	)
 }
@@ -226,11 +251,11 @@ func TestASetsOwnUnreasonedOffIsRefusedInAnyChain(test *testing.T) {
 func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T) {
 	withOurTierForTest(test)
 	inTier := writeConfigs(test, map[string]string{
-		"middle.json":  `{"extends": "cohere:system-inc/test"}`,
-		"base.json":    `{"extends": "./middle.json"}`,
-		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-continue": "off"}}`,
+		"middle.json": `{"extends": "cohere:system-inc/test"}`,
+		"base.json":   `{"extends": "./middle.json"}`,
+		"Cohere.ts":   settings_fixture.CohereTypeScript(`{"extends": "./base.json", "rules": {"no-continue": "off"}}`),
 	})
-	path := filepath.Join(inTier, "Cohere.jsonc")
+	path := filepath.Join(inTier, "Cohere.ts")
 	sources, sourcesOfError := settings_file.SourcesOf(path)
 	if sourcesOfError != nil || !settings_file.InOurTiers(sources) {
 		test.Fatalf(
@@ -242,9 +267,9 @@ func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T
 	refusedWith(test, path, `turns off "no-continue" in `+path+` with no reason`)
 
 	outside := writeConfigs(test, map[string]string{
-		"middle.json":  `{}`,
-		"base.json":    `{"extends": "./middle.json"}`,
-		"Cohere.jsonc": `{"extends": "./base.json", "rules": {"no-continue": "off"}}`,
+		"middle.json": `{}`,
+		"base.json":   `{"extends": "./middle.json"}`,
+		"Cohere.ts":   settings_fixture.CohereTypeScript(`{"extends": "./base.json", "rules": {"no-continue": "off"}}`),
 	})
-	loadOrFail(test, filepath.Join(outside, "Cohere.jsonc"))
+	loadOrFail(test, filepath.Join(outside, "Cohere.ts"))
 }
