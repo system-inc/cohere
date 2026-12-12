@@ -513,8 +513,8 @@ type standardStreamsDirectiveCase struct {
 // standardStreamsDirectiveCases are a next-line and a line directive naming each of StandardStreamsConsoleRules, in
 // cohere's spelling and ESLint's, and one naming it among others, each declined. Beside them are the directives that
 // cover nothing of the console's: one naming an unrelated rule, one on the line above a line directive's reach, one
-// two lines above the call, and a blanket one, which silences every rule and so says nothing about the console;
-// each keeps its fix.
+// two lines above the call, one trailing the call's own line, and a blanket one, which silences every rule and so
+// says nothing about the console; each keeps its fix.
 func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
 	cases := []standardStreamsDirectiveCase{}
 	for _, consoleRule := range StandardStreamsConsoleRules {
@@ -545,6 +545,8 @@ func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
 		standardStreamsDirectiveCase{"a next-line directive two lines above",
 			"// cohere-disable-next-line no-console -- the line between\n    void envelope;\n" +
 				"    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a next-line directive trailing the call's own line",
+			"console.error(envelope); // cohere-disable-next-line no-console -- the line after", false},
 		standardStreamsDirectiveCase{"a blanket next-line directive",
 			"// cohere-disable-next-line -- everything\n    console.error(envelope);", false},
 		standardStreamsDirectiveCase{"a next-line directive below the call",
