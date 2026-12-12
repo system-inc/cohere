@@ -32,7 +32,9 @@ func printBlock(path *Path, options *Options, print PrintFunction) Doc {
 		if !(parent.Is("ArrowFunctionExpression", "FunctionExpression", "FunctionDeclaration", "ComponentDeclaration",
 			"HookDeclaration", "ObjectMethod", "ClassMethod", "ClassPrivateMethod", "ForStatement", "WhileStatement",
 			"DoWhileStatement", "DoExpression", "ModuleExpression") ||
-			parent.Is("CatchClause") && parentParent.Child("finalizer") == nil ||
+			// @system-inc: a comment kept on the catch line (#nfrvjes) ends the line `{` opens, so `}` starts the next.
+			parent.Is("CatchClause") && parentParent.Child("finalizer") == nil &&
+				!hasComment(parent, commentDangling, isCommentOnCatchLine) ||
 			parent.Is("TSModuleDeclaration", "DeclareModule", "MatchStatementCase") ||
 			current.Is("StaticBlock")) {
 			parts = append(parts, hardline)
