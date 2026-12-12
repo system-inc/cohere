@@ -105,10 +105,22 @@ type integrateJobReplay struct {
 // never a path of its own.
 var replayKeyPattern = regexp.MustCompile(`^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$`)
 
+// replayLastStep is the store's step each step's last recorded pass is named under: one file a step, by the step's
+// name, holding that pass's key, so a run that misses can say what moved since (movedSinceLastPass) (#51pncv9).
+const replayLastStep = "last"
+
+// replayInputPart names a step's input line by its first word, the path or tool it reads, so a directory keyed by its
+// object and by what a build of it reads (documentationKey) is one part.
+func replayInputPart(input string) string {
+	first, _, _ := strings.Cut(input, " ")
+	return first
+}
+
 // run runs work, the step named step, at root, or replays a pass of it whose key, key's of root, matches, and returns
 // its exit code and what the account says of it, empty when it checked nothing. A pass that checked something is
-// recorded under its key; a failure never is. What it replayed, and what it couldn't key or record, it says on
-// errorStream.
+// recorded under its key, and named the step's last; a failure never is. What it replayed, and what it couldn't key or
+// record, it says on errorStream, and a run that misses says in the account which of its inputs moved since the last
+// pass recorded.
 func (store integrateJobReplay) run(
 	errorStream *bufio.Writer,
 	step string,
@@ -139,6 +151,10 @@ func (store integrateJobReplay) run(
 		}
 		return 0, said + ", replayed from a pass at key " + keyed[:min(12, len(keyed))]
 	}
+	if store.say != nil {
+		store.say(fmt.Sprintf("%s runs: no pass at key %s%s", step, keyed[:min(12, len(keyed))],
+			store.movedSinceLastPass(store.recordPath(replayLastStep, step), step, inputs, replayInputPart)))
+	}
 	code, said := work()
 	if code != 0 || said == "" {
 		return code, said
@@ -147,6 +163,9 @@ func (store integrateJobReplay) run(
 		// The step passed, which is the landing's verdict; a record left unwritten only means the next job runs it.
 		fmt.Fprintf(errorStream, "steward: %s passed, and its record couldn't be written: %v\n", step,
 			recordError)
+	} else if lastError := writeReplayRecord(store.recordPath(replayLastStep, step), keyed+"\n"); lastError != nil {
+		// The record is the pass; a last name left unwritten only means the next miss can't say what moved.
+		fmt.Fprintf(errorStream, "steward: %s's last pass couldn't be named: %v\n", step, lastError)
 	}
 	return code, said
 }

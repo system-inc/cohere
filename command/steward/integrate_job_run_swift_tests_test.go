@@ -234,10 +234,12 @@ func TestTheSwiftTestsCheckNothingInATreeWithNoSwiftPackage(test *testing.T) {
 // swiftStringLiteral is a Swift string literal on one line, in double quotes, its escapes kept.
 var swiftStringLiteral = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
 
-// The Swift tests' key holds every path outside their package they read (swiftTestsFiles), or a change to that path
-// alone replays a pass that never read it. Every Swift test file that finds its way by `#filePath` is read from this
-// module's own tree, and each string literal in it that names a path of the repository's top level, other than
-// swift_language, must be one of swiftTestsFiles or under one.
+// The Swift tests' key holds every path outside their package they read (swiftTestsFiles, swiftTestsReads), or a
+// change to that path alone replays a pass that never read it. Every Swift test file that finds its way by `#filePath`
+// is read from this module's own tree, and each string literal in it that names a path of the repository's top level,
+// other than swift_language, must be one of swiftTestsFiles or under one, the rules directory whose names the key
+// reads (from HouseRuleVerdictsTests alone), or a path of policy its key holds: no Go, and in its messages directory
+// the files listed there.
 func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
@@ -256,7 +258,21 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 		_, statError := os.Stat(filepath.Join(root, first))
 		return statError == nil
 	}
-	covered := func(literal string) bool {
+	// The rules directory is keyed by the names in it alone, which only HouseRuleVerdictsTests reads: another Swift
+	// test reading it would read what the key leaves out.
+	covered := func(file, literal string) bool {
+		if literal == swiftTestsRuleSources {
+			return filepath.Base(file) == "HouseRuleVerdictsTests.swift"
+		}
+		if literal == swiftTestsMessages {
+			return true
+		}
+		if message, inMessages := strings.CutPrefix(literal, swiftTestsMessages+"/"); inMessages {
+			return !strings.Contains(message, "/") && strings.HasSuffix(message, ".json")
+		}
+		if strings.HasPrefix(literal, swiftTestsPolicy+"/") {
+			return !strings.HasSuffix(literal, ".go")
+		}
 		return slices.ContainsFunc(swiftTestsFiles, func(input string) bool {
 			return literal == input || strings.HasPrefix(literal, input+"/")
 		})
@@ -279,7 +295,7 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 			for _, literal := range swiftStringLiteral.FindAllStringSubmatch(line, -1) {
 				named := path.Clean(literal[1])
 				first, _, nested := strings.Cut(named, "/")
-				if !nested || first == swiftTestsPackage || covered(named) || !topLevel(first) {
+				if !nested || first == swiftTestsPackage || covered(file, named) || !topLevel(first) {
 					continue
 				}
 				test.Errorf("%s:%d reads %q, a repository path outside %s that swiftTestsFiles doesn't hold, so a "+

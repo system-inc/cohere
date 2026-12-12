@@ -30,11 +30,11 @@ const (
 )
 
 // swiftTestsFiles are the paths outside swiftTestsPackage its tests read by `#filePath`, each compared whole: the
-// contract's fixtures, the policy files the generated vocabularies are held to, the git index samples, the text rules'
-// conformance corpus and the TypeScript rules the house verdicts are held to. A Swift test that reads another path
-// outside its package adds it here, or a change to that path alone replays a pass that never read it.
+// contract's fixtures, the git index samples and the text rules' conformance corpus. What they read of the Go rules and
+// of policy is keyed by what it is (swiftTestsReads). A Swift test that reads another path outside its package adds it
+// here, or a change to that path alone replays a pass that never read it.
 var swiftTestsFiles = []string{"documentation/contract/fixtures", "internal/gitignore/testdata/index",
-	"internal/text_rules/conformance", "internal/typescript_language/rules", "policy"}
+	"internal/text_rules/conformance"}
 
 // swiftTestsXcodegen is the directory Machines installs xcodegen in on Shackler, put first on the Swift tests' path:
 // the Xcode tests generate their projects with it, and without it 33 of them fail with exit 127.
@@ -55,10 +55,17 @@ func (job *integrateJobRun) testsSwiftToolchain() string {
 
 // swiftTestsKey keys the Swift tests for the replay store by what they read, from the tree's `HEAD` in git alone: the
 // whole of swiftTestsPackage, its Package.resolved and so the installed set among it, each of swiftTestsFiles, the
-// toolchain the job's tests are handed, so an Xcode update runs them again (#z31hzmy), and the xcodegen they find. A
-// tree with no swiftTestsPackage gives no key, and the check runs, finding nothing to test; a toolchain that doesn't
-// answer gives none either, since a pass couldn't be told from another toolchain's.
+// rule names and policy files they read (swiftTestsReads), the toolchain the job's tests are handed, so an Xcode update
+// runs them again (#z31hzmy), and the xcodegen they find. A tree with no swiftTestsPackage gives no key, and the check
+// runs, finding nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from
+// another toolchain's.
 func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error) {
+	return swiftTestsKeyWith(root, job.testsSwiftToolchain)
+}
+
+// swiftTestsKeyWith is swiftTestsKey with the toolchain asked of toolchainOf, only once the tree holds
+// swiftTestsPackage.
+func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string, error) {
 	listing, listError := readTreeListing(root, "HEAD")
 	if listError != nil {
 		return "", nil, listError
@@ -66,7 +73,7 @@ func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error)
 	if listing.object(swiftTestsPackage) == "" {
 		return "", nil, nil
 	}
-	toolchain := job.testsSwiftToolchain()
+	toolchain := toolchainOf()
 	if toolchain == "" {
 		return "", nil, errors.New("no Swift toolchain answered on the tests' path, so a pass can't be told from " +
 			"another toolchain's")
@@ -76,6 +83,11 @@ func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error)
 	for _, input := range slices.Concat([]string{swiftTestsPackage}, swiftTestsFiles) {
 		inputs = append(inputs, input+" "+listing.object(input))
 	}
+	reads, readsError := swiftTestsReads(root, listing)
+	if readsError != nil {
+		return "", nil, readsError
+	}
+	inputs = append(inputs, reads...)
 	slices.Sort(inputs)
 	hash := sha256.Sum256([]byte(strings.Join(inputs, "\n")))
 	return hex.EncodeToString(hash[:]), inputs, nil

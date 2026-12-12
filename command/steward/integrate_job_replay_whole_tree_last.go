@@ -65,18 +65,17 @@ func wholeTreeKeyPart(input string) string {
 			return part
 		}
 	}
-	first, _, _ := strings.Cut(input, " ")
-	return first
+	return replayInputPart(input)
 }
 
-// wholeTreeKeyMoved is each part whose inputs differ between previous and current, a pass's key's and this one's, in
-// the order current holds them and then any only previous held. A file count moved with contents or the Go headers is
-// said beside it, as `contents (812 files, was 813)`.
-func wholeTreeKeyMoved(previous []string, current []string) []string {
+// keyInputsMoved is each part, as partOf names an input's, whose inputs differ between previous and current, a pass's
+// key's and this one's, in the order current holds them and then any only previous held. A file count moved with
+// contents or the Go headers is said beside it, as `contents (812 files, was 813)`.
+func keyInputsMoved(previous []string, current []string, partOf func(input string) string) []string {
 	linesOf := func(inputs []string) map[string][]string {
 		parts := map[string][]string{}
 		for _, input := range inputs {
-			part := wholeTreeKeyPart(input)
+			part := partOf(input)
 			parts[part] = append(parts[part], input)
 		}
 		return parts
@@ -85,7 +84,7 @@ func wholeTreeKeyMoved(previous []string, current []string) []string {
 	order := []string{}
 	for _, inputs := range [][]string{current, previous} {
 		for _, input := range inputs {
-			if part := wholeTreeKeyPart(input); !slices.Contains(order, part) {
+			if part := partOf(input); !slices.Contains(order, part) {
 				order = append(order, part)
 			}
 		}
@@ -144,15 +143,31 @@ func (store integrateJobReplay) wholeTreeMissed(each dueWholeTreeReader) string 
 	if store.directory == "" {
 		return "; no replay store, so no pass of it to compare"
 	}
-	last, readError := os.ReadFile(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)))
+	return store.movedSinceLastPass(store.recordPath(wholeTreeLastStep, wholeTreeLastName(each)), wholeTreeStep,
+		each.inputs, wholeTreeKeyPart)
+}
+
+// replayMovedShown is how many moved parts a miss names before it counts the rest.
+const replayMovedShown = 12
+
+// movedSinceLastPass is what follows `no pass at key ...` on a line saying a run misses: the parts, as partOf names
+// them, inputs moved in since the pass the file last names, read from that pass's record under step, or why there is
+// none to read. It is the last pass recorded, never main's parent's, which the store doesn't know.
+func (store integrateJobReplay) movedSinceLastPass(
+	last string,
+	step string,
+	inputs []string,
+	partOf func(input string) string,
+) string {
+	lastContents, readError := os.ReadFile(last)
 	if readError != nil {
 		return "; no pass of it kept to compare"
 	}
-	key := strings.TrimSpace(string(last))
+	key := strings.TrimSpace(string(lastContents))
 	if !replayKeyPattern.MatchString(key) {
 		return fmt.Sprintf("; its last pass is named by %q, no key", key)
 	}
-	contents, recordError := os.ReadFile(store.recordPath(wholeTreeStep, key))
+	contents, recordError := os.ReadFile(store.recordPath(step, key))
 	if recordError != nil {
 		return fmt.Sprintf("; its last pass, key %s, is no longer kept", key[:min(12, len(key))])
 	}
@@ -161,10 +176,13 @@ func (store integrateJobReplay) wholeTreeMissed(each dueWholeTreeReader) string 
 		return fmt.Sprintf("; its last pass, key %s, holds no inputs", key[:min(12, len(key))])
 	}
 	by := strings.TrimPrefix(lines[1], "recorded by ")
-	moved := wholeTreeKeyMoved(lines[2:], each.inputs)
+	moved := keyInputsMoved(lines[2:], inputs, partOf)
 	if len(moved) == 0 {
 		return fmt.Sprintf("; its inputs are its last pass's (key %s, %s), whose key is another", key[:min(12,
 			len(key))], by)
+	}
+	if len(moved) > replayMovedShown {
+		moved = append(moved[:replayMovedShown], fmt.Sprintf("and %d more", len(moved)-replayMovedShown))
 	}
 	return fmt.Sprintf("; moved since its last pass (key %s, %s): %s", key[:min(12, len(key))], by,
 		strings.Join(moved, ", "))
