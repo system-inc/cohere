@@ -205,7 +205,7 @@ func checkNamedPathOwners(
 		routed.NamedPaths[label] = routedPaths[index]
 	}
 	exitCode := runProjects(invocation, routed, childArguments(flags, lintConfigFileName, false),
-		invocation.streams.output)
+		location.ArgumentBase, invocation.streams.output)
 	if everyPathOutside {
 		return exitCode, true, namedPathsOutsideEveryProgramError(found.Root, location.ArgumentBase, outside)
 	}
