@@ -4,6 +4,7 @@ package main
 
 import (
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,7 +18,8 @@ var swiftTestsRulePattern = regexp.MustCompile(`Name:[\t\n\v\f\r \x{85}\x{a0}\x{
 
 // swiftTestsNamesFiles are rule sources whose names HouseRuleVerdictsTests reads, one a way its pattern and file
 // filter take: a space, a tab, many spaces, the name lines below its `Name:`, a Windows line end, Unicode whitespace,
-// a directory deep down, a testdata directory and a hidden file.
+// a directory deep down, a testdata directory, a hidden file, and a test file whose name Swift reads as not ending
+// `_test.go`, since a Prepend character before it joins its underscore.
 var swiftTestsNamesFiles = map[string]string{
 	"internal/typescript_language/rules/nexus/alpha.go": "package nexus\n\nvar Alpha = Rule{\n\tName: " +
 		"\"nexus/alpha\",\n}\n\nfunc alpha() int { return 1 }\n",
@@ -29,6 +31,7 @@ var swiftTestsNamesFiles = map[string]string{
 	"internal/typescript_language/rules/nexus/deep/deeper/nested.go": "Rule{Name: \"nexus/nested\"}\n",
 	"internal/typescript_language/rules/base/testdata/sample.go":     "Rule{Name: \"base/sample\"}\n",
 	"internal/typescript_language/rules/.hidden.go":                  "Rule{Name: \"nexus/hidden\"}\n",
+	"internal/typescript_language/rules/base/prepend\u0600_test.go":  "Rule{Name: \"base/prepend\"}\n",
 }
 
 // The stretches a rule's name is read from hold every match of HouseRuleVerdictsTests' own pattern, in every way it
@@ -92,8 +95,12 @@ func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfTheRulesAndPolicy(test *testing.
 	rows := []row{
 		{"a rule's code beside its name", "internal/typescript_language/rules/nexus/alpha.go",
 			func(was string) string { return strings.Replace(was, "return 1", "return 2", 1) }, false},
-		{"a name in a rule's test", "internal/typescript_language/rules/nexus/alpha_test.go",
-			func(was string) string { return strings.Replace(was, "fixture", "renamed", 1) }, false},
+		{"a Prepend character before a name, which Swift then doesn't match",
+			"internal/typescript_language/rules/nexus/alpha.go",
+			func(was string) string { return strings.Replace(was, "\tName:", "\t\u0600Name:", 1) }, true},
+		{"a name in a rule's test, held since Swift reads some",
+			"internal/typescript_language/rules/nexus/alpha_test.go",
+			func(was string) string { return strings.Replace(was, "fixture", "renamed", 1) }, true},
 		{"a rule's documentation", "internal/typescript_language/rules/nexus/alpha.md",
 			func(was string) string { return was + "more\n" }, false},
 		{"a rule source added with no name", "internal/typescript_language/rules/nexus/helper.go",
@@ -149,6 +156,80 @@ func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfTheRulesAndPolicy(test *testing.
 				test.Errorf("the key moved %t, want %t:\nwas %q\nnow %q", moved, each.moves, base, reads)
 			}
 		})
+	}
+}
+
+// A symbolic link or a submodule at the rules, policy's messages or any directory above either gives no key, since
+// the listing holds no entry below it to read, and the Swift tests run.
+func TestTheSwiftTestsKeyRefusesALinkAtOrAboveWhatTheyRead(test *testing.T) {
+	test.Parallel()
+	for _, directory := range []string{swiftTestsRuleSources, "internal", swiftTestsMessages, swiftTestsPolicy} {
+		for _, kind := range []string{"link", "submodule"} {
+			test.Run(kind+" at "+directory, func(test *testing.T) {
+				test.Parallel()
+				tree := maps.Clone(swiftTestsReadsTree)
+				maps.DeleteFunc(tree, func(file, _ string) bool { return strings.HasPrefix(file, directory+"/") })
+				// A file beside it keeps its parent directory, where a link's target is read from.
+				if parent := path.Dir(directory); parent != "." {
+					tree[parent+"/kept.txt"] = "kept\n"
+				}
+				var gitlinks map[string]string
+				var links map[string]string
+				if kind == "link" {
+					// Read from the link's own directory, the tree's README.
+					above := strings.Repeat("../", strings.Count(directory, "/"))
+					links = map[string]string{directory: above + "README.md"}
+				} else {
+					gitlinks = map[string]string{directory: strings.Repeat("a", 40)}
+				}
+				root, listing := committedTreeWith(test, tree, nil, gitlinks, links)
+				if _, readsError := swiftTestsReads(root, listing); readsError == nil ||
+					!strings.Contains(readsError.Error(), directory+" is recorded") {
+					test.Errorf("a %s at %s keyed, or refused not naming it: %v", kind, directory, readsError)
+				}
+			})
+		}
+	}
+}
+
+// The Swift tests' key itself moves with a name they read and with their toolchain, and holds for a rule's code: what
+// swiftTestsReads gives reaches the key.
+func TestTheSwiftTestsKeyMovesWithANameTheyRead(test *testing.T) {
+	test.Parallel()
+	tree := maps.Clone(swiftTestsReadsTree)
+	tree[swiftTestsManifest] = "// swift-tools-version:6.0\n"
+	// Each path the tests read whole is there, since a path the tree lacks is keyed by the directory above it.
+	for _, read := range swiftTestsFiles {
+		tree[read+"/sample.txt"] = "sample\n"
+	}
+	// key is the key of tree with toolchain, its inputs beside it for a failure to show.
+	type key struct {
+		key    string
+		inputs []string
+	}
+	keyOf := func(tree map[string]string, toolchain string) key {
+		test.Helper()
+		root, _ := committedTree(test, tree)
+		keyed, inputs, keyError := swiftTestsKeyWith(root, func() string { return toolchain })
+		if keyError != nil || keyed == "" {
+			test.Fatalf("no key: %q, %v", keyed, keyError)
+		}
+		return key{keyed, inputs}
+	}
+	base := keyOf(tree, "swift 6.2")
+	alpha := "internal/typescript_language/rules/nexus/alpha.go"
+	renamed, recoded := maps.Clone(tree), maps.Clone(tree)
+	renamed[alpha] = strings.Replace(tree[alpha], "nexus/alpha", "nexus/beta", 1)
+	recoded[alpha] = strings.Replace(tree[alpha], "return 1", "return 2", 1)
+	if keyOf(renamed, "swift 6.2").key == base.key {
+		test.Error("a renamed rule left the Swift tests' key where it was")
+	}
+	if recodedKey := keyOf(recoded, "swift 6.2"); recodedKey.key != base.key {
+		test.Errorf("a rule's code beside its name moved the Swift tests' key:\nwas %q\nnow %q", base.inputs,
+			recodedKey.inputs)
+	}
+	if keyOf(tree, "swift 6.3").key == base.key {
+		test.Error("another toolchain left the Swift tests' key where it was")
 	}
 }
 

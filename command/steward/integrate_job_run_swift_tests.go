@@ -60,6 +60,12 @@ func (job *integrateJobRun) testsSwiftToolchain() string {
 // runs, finding nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from
 // another toolchain's.
 func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error) {
+	return swiftTestsKeyWith(root, job.testsSwiftToolchain)
+}
+
+// swiftTestsKeyWith is swiftTestsKey with the toolchain asked of toolchainOf, only once the tree holds
+// swiftTestsPackage.
+func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string, error) {
 	listing, listError := readTreeListing(root, "HEAD")
 	if listError != nil {
 		return "", nil, listError
@@ -67,7 +73,7 @@ func (job *integrateJobRun) swiftTestsKey(root string) (string, []string, error)
 	if listing.object(swiftTestsPackage) == "" {
 		return "", nil, nil
 	}
-	toolchain := job.testsSwiftToolchain()
+	toolchain := toolchainOf()
 	if toolchain == "" {
 		return "", nil, errors.New("no Swift toolchain answered on the tests' path, so a pass can't be told from " +
 			"another toolchain's")
