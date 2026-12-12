@@ -44,13 +44,15 @@ type environmentVariableReach struct {
 }
 
 // The reaches the rule reports, each by its message. A read of one variable, a read of all of them, and an
-// assignment of one written as a statement are fixed; a delete and a write of the whole object are not.
+// assignment of one written as a statement are fixed; a variable read more than once in one scope, a delete and a
+// write of the whole object are not.
 var (
-	environmentVariableRead     = environmentVariableReach{id: "environmentVariable"}
-	environmentVariableReadAll  = environmentVariableReach{id: "environmentVariables"}
-	environmentVariableSet      = environmentVariableReach{id: "setEnvironmentVariable"}
-	environmentVariableDelete   = environmentVariableReach{id: "deleteEnvironmentVariable"}
-	environmentVariableWriteAll = environmentVariableReach{id: "writeEnvironmentVariables"}
+	environmentVariableRead      = environmentVariableReach{id: "environmentVariable"}
+	environmentVariableReadAgain = environmentVariableReach{id: "repeatedEnvironmentVariable"}
+	environmentVariableReadAll   = environmentVariableReach{id: "environmentVariables"}
+	environmentVariableSet       = environmentVariableReach{id: "setEnvironmentVariable"}
+	environmentVariableDelete    = environmentVariableReach{id: "deleteEnvironmentVariable"}
+	environmentVariableWriteAll  = environmentVariableReach{id: "writeEnvironmentVariables"}
 )
 
 // environmentVariableTexts are the rule's messages by id, whose wording lives in
@@ -59,6 +61,7 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
 	for _, reach := range []environmentVariableReach{
 		environmentVariableRead,
+		environmentVariableReadAgain,
 		environmentVariableReadAll,
 		environmentVariableSet,
 		environmentVariableDelete,
@@ -142,6 +145,13 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // call: it is one EnvironmentVariables.set call for each name it changes. A read of the whole object in a file that
 // also assigns `process.env` whole has no fix either: such a file saves the real object to put it back, and
 // `EnvironmentVariables.all()` is a read-only view whose type can't be assigned to `process.env`.
+//
+// A variable read more than once in one function body, or in the module's top level outside every function, has no
+// fix for any of its reads, under a note, and its message says to read it once into a local and test the local.
+// `if (process.env.PORT) { port = parseInt(process.env.PORT, 10) }` relies on TypeScript narrowing the second read by
+// the guard's, which it never does for a call's result, so rewriting one read or both leaves the use typed as possibly
+// undefined. A variable is the same where its name is, dotted or a string key, or where its computed key is written
+// the same. A read in a nested function is that function's own, and a variable read once keeps its fix.
 //
 // # Which programs
 //

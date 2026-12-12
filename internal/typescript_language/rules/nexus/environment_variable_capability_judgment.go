@@ -70,6 +70,9 @@ type environmentVariableCapabilityJudgment struct {
 	// quote is the quote the file writes its strings with, read on the first variable read by its dotted name, which
 	// the fix quotes as a string, and empty until then.
 	quote string
+	// readCounts are how many times each variable is read in a function body or the module's top level, by the scope
+	// and then the variable's identity (environmentVariableReadIdentity), each scope counted on the first read in it.
+	readCounts map[*ast.Node]map[string]int
 }
 
 // checkPropertyAccess reports a use of `process.env`: one variable read, assigned or deleted through it, or the whole
@@ -122,12 +125,95 @@ func (judgment *environmentVariableCapabilityJudgment) checkVariable(access *ast
 	if judgment.isBuildInlined(name) {
 		return
 	}
+	if judgment.isReadAgain(access) {
+		// TypeScript narrows `process.env.NAME` where a guard tested it, and never a call's result, so rewriting the
+		// guard's read, or every read, leaves the guarded use typed as possibly undefined.
+		judgment.capability.ruleContext.Note("no fix: a variable read more than once in its scope")
+		judgment.report(access, environmentVariableReadAgain, nil, "")
+		return
+	}
 	judgment.report(
 		access,
 		environmentVariableRead,
 		access,
 		environmentVariableCapabilityName+"."+environmentVariableCapabilityGet+"("+key+")",
 	)
+}
+
+// isReadAgain says whether the variable access reads is read more than once in its scope: the function body it sits
+// in, or the module's top level outside every function. A read in a nested function is that function's own, since
+// TypeScript carries no narrowing of `process.env` into a function from around it.
+func (judgment *environmentVariableCapabilityJudgment) isReadAgain(access *ast.Node) bool {
+	scope := ast.FindAncestor(access.Parent, ast.IsFunctionLikeOrClassStaticBlockDeclaration)
+	if scope == nil {
+		scope = judgment.capability.ruleContext.SourceFile.AsNode()
+	}
+	if judgment.readCounts == nil {
+		judgment.readCounts = map[*ast.Node]map[string]int{}
+	}
+	counts, counted := judgment.readCounts[scope]
+	if !counted {
+		counts = judgment.countReads(scope)
+		judgment.readCounts[scope] = counts
+	}
+	return counts[judgment.readIdentity(access)] > 1
+}
+
+// countReads counts the reads of each variable in scope, by its identity, outside the functions nested in it: each
+// `process.env.NAME` or `process.env[key]` on the global `process` that is neither written nor deleted.
+func (judgment *environmentVariableCapabilityJudgment) countReads(scope *ast.Node) map[string]int {
+	counts := map[string]int{}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if ast.IsFunctionLikeOrClassStaticBlockDeclaration(node) {
+			return false
+		}
+		if access, isRead := judgment.readOf(node); isRead {
+			counts[judgment.readIdentity(access)]++
+		}
+		return node.ForEachChild(visit)
+	}
+	scope.ForEachChild(visit)
+	return counts
+}
+
+// readOf is the access that reads one variable through node, where node is `process.env` on the global `process` and
+// the access around it reads, as checkPropertyAccess and checkVariable tell a read from a write.
+func (judgment *environmentVariableCapabilityJudgment) readOf(node *ast.Node) (*ast.Node, bool) {
+	if node.Kind != ast.KindPropertyAccessExpression {
+		return nil, false
+	}
+	name := node.Name()
+	if name == nil || name.Kind != ast.KindIdentifier || name.Text() != "env" {
+		return nil, false
+	}
+	holder := ast.WalkUpParenthesizedExpressions(node.Parent)
+	if !ast.IsAccessExpression(holder) || ast.SkipParentheses(holder.Expression()) != node ||
+		environmentVariableIsCallee(holder) {
+		return nil, false
+	}
+	if ast.WalkUpParenthesizedExpressions(holder.Parent).Kind == ast.KindDeleteExpression ||
+		ast.GetAssignmentTarget(holder) != nil {
+		return nil, false
+	}
+	if !judgment.capability.isGlobal(ast.SkipParentheses(node.Expression()), environmentVariableGlobal) {
+		return nil, false
+	}
+	return holder, true
+}
+
+// readIdentity is the variable a read names, the same for every read of it: a written-out name, dotted or a string
+// key, as itself, and a computed key as its expression written in brackets, so `process.env[name]` read twice is one
+// variable read twice.
+func (judgment *environmentVariableCapabilityJudgment) readIdentity(access *ast.Node) string {
+	if access.Kind == ast.KindPropertyAccessExpression {
+		return access.Name().Text()
+	}
+	argument := access.AsElementAccessExpression().ArgumentExpression
+	if ast.IsStringLiteralLike(argument) {
+		return argument.Text()
+	}
+	return "[" + judgment.capability.ruleContext.NodeText(argument) + "]"
 }
 
 // isBuildInlined says whether the build writes a variable's value into the code it builds, so a read of it by its

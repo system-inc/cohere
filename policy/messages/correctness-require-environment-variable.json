@@ -12,6 +12,9 @@
         "environmentVariables": {
             "text": "`process.env` used whole is the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a program started from it inherits the machine's. Use `EnvironmentVariables.all()` from '{{module}}', every variable the work was handed, which are the machine's own outside every run. It is read-only; copy it to change it."
         },
+        "repeatedEnvironmentVariable": {
+            "text": "`process.env` reads the machine's own environment variables, so a test or a simulation that hands this work variables of its own is ignored here, and a Cloudflare Worker, which has no process, has nothing there to read. This variable is read more than once here, and TypeScript narrows a second `process.env` read by the guard that tested the first but never a call's result, so rewriting each read would leave the guarded use possibly undefined. Read it once into a local with `EnvironmentVariables.get(name)` from '{{module}}', then test and use the local. Where to put the local is the caller's to spell, so there is no fix."
+        },
         "setEnvironmentVariable": {
             "text": "Assigning to `process.env` changes the machine's own process, so a test or a simulation that hands this work variables of its own never sees the change, and every other test sharing the machine's process does. Use `EnvironmentVariables.set(name, value)` from '{{module}}', which sets it on the variables the work was handed, the machine's own outside every run. An assignment used as a value, a compound assignment, or a value that may be undefined, which Node writes as the text \"undefined\" and the setter removes, is the caller's to spell, so it has no fix."
         },
