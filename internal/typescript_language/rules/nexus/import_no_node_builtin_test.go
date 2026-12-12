@@ -99,7 +99,7 @@ func nodeBuiltinReportedCases() []nodeBuiltinCase {
 			"childProcessImport", "node:child_process"},
 		{"getBuiltinModule of node:os",
 			"const NodeOperatingSystem = process.getBuiltinModule('node:os');\nvoid NodeOperatingSystem;\n",
-			"nodeBuiltinImport", "node:os"},
+			"operatingSystemImport", "node:os"},
 		{"a module only Node's prefix names", "import * as NodeTest from 'node:test';\nvoid NodeTest;\n",
 			"nodeBuiltinImport", "node:test"},
 	}
@@ -140,7 +140,9 @@ func TestImportNoNodeBuiltinReportsEachForm(test *testing.T) {
 }
 
 // Each message that names a replacement names nexus's module for it: File and Directory for the file system, in the
-// words of import-no-forbidden-source's node:fs entry, Path for paths and Program for child processes.
+// words of import-no-forbidden-source's node:fs entry, Path for paths, Program for child processes, Clock for the
+// performance timer, Machine and Directory.createTemporary for the operating system, and Hash for cryptography's
+// hashes (#jdyqrh5), each a name ahra's nexus exports. A built-in with none still gets the general message.
 func TestImportNoNodeBuiltinNamesTheReplacement(test *testing.T) {
 	test.Parallel()
 
@@ -158,6 +160,22 @@ func TestImportNoNodeBuiltinNamesTheReplacement(test *testing.T) {
 			[]string{"'@nexus/source/file-system/Path'", "`PortablePath`"}},
 		{"child processes", "const NodeChildProcess = require('child_process');\nvoid NodeChildProcess;\n",
 			"childProcessImport", []string{"'@nexus/source/system/Program'"}},
+		{"the performance timer", "import * as NodePerfHooks from 'node:perf_hooks';\nvoid NodePerfHooks;\n",
+			"performanceImport", []string{"`Clock.elapsedInMilliseconds()`", "'@nexus/source/time/Clock'",
+				"`performance.now()`"}},
+		{"the bare performance timer", "const NodePerfHooks = require('perf_hooks');\nvoid NodePerfHooks;\n",
+			"performanceImport", []string{"'@nexus/source/time/Clock'"}},
+		{"the operating system", "import * as NodeOperatingSystem from 'node:os';\nvoid NodeOperatingSystem;\n",
+			"operatingSystemImport", []string{"`Machine`", "'@nexus/source/system/Machine'",
+				"`Directory.createTemporary(prefix)`", "'@nexus/source/file-system/Directory'"}},
+		{"cryptography", "import * as NodeCrypto from 'node:crypto';\nvoid NodeCrypto;\n", "cryptographyImport",
+			[]string{"`Hash`", "'@nexus/source/encoding/hashing/Hash'", "`Hash.digest`",
+				"`Hash.digestAsynchronously`", "`cohere-disable-next-line`"}},
+		{"the bare cryptography module", "export { createHash } from 'crypto';\n", "cryptographyImport",
+			[]string{"'@nexus/source/encoding/hashing/Hash'"}},
+		{"the terminal, which nexus has no one module in place of",
+			"import * as NodeTty from 'node:tty';\nvoid NodeTty;\n", "nodeBuiltinImport",
+			[]string{"'node:tty'", "nexus wraps"}},
 		{"a built-in with no one module in its place", "import * as NodeVm from 'node:vm';\nvoid NodeVm;\n",
 			"nodeBuiltinImport", []string{"'node:vm'", "nexus wraps", "`cohere-disable-next-line`"}},
 	} {

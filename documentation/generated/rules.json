@@ -10665,7 +10665,15 @@
             "origin": "house",
             "category": "import",
             "typeAware": false,
-            "messageIds": ["childProcessImport", "fileSystemImport", "nodeBuiltinImport", "pathImport"],
+            "messageIds": [
+                "childProcessImport",
+                "cryptographyImport",
+                "fileSystemImport",
+                "nodeBuiltinImport",
+                "operatingSystemImport",
+                "pathImport",
+                "performanceImport"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

@@ -24,13 +24,24 @@ var importNoNodeBuiltinReplacementIds = map[string]string{
 	"path":          "pathImport",
 	"path/posix":    "pathImport",
 	"child_process": "childProcessImport",
+	"perf_hooks":    "performanceImport",
+	"os":            "operatingSystemImport",
+	"crypto":        "cryptographyImport",
 }
 
 // importNoNodeBuiltinTexts are the rule's messages by id, whose wording lives in
 // `policy/messages/import-no-node-builtin.json`.
 var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 	texts := map[string]policy.MessageHandle{}
-	for _, id := range []string{importNoNodeBuiltinGeneralId, "fileSystemImport", "pathImport", "childProcessImport"} {
+	for _, id := range []string{
+		importNoNodeBuiltinGeneralId,
+		"fileSystemImport",
+		"pathImport",
+		"childProcessImport",
+		"performanceImport",
+		"operatingSystemImport",
+		"cryptographyImport",
+	} {
 		texts[id] = policy.MessageOf("nexus/import-no-node-builtin", id)
 	}
 	return texts
@@ -71,7 +82,9 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // leaves it.
 //
 // The finding names nexus's replacement where there is one module in its place: File and Directory for `fs` and
-// `fs/promises`, Path for `path` and `path/posix`, and Program for `child_process`. Any other built-in gets the
+// `fs/promises`, Path for `path` and `path/posix`, Program for `child_process`, Clock for `perf_hooks`
+// (Clock.elapsedInMilliseconds for `performance.now()`), Machine and Directory.createTemporary for `os`, and Hash
+// for `crypto`'s hashes (Hash.digest, or its asynchronous twin where Web Crypto runs). Any other built-in gets the
 // general message.
 //
 // # Which programs
