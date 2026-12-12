@@ -9755,6 +9755,7 @@
             "typeAware": true,
             "messageIds": [
                 "callerDataMutation",
+                "installsAccessorWithoutReason",
                 "mutatesUnknownParameter",
                 "mutatesWithoutReason",
                 "processStateWithoutReason"

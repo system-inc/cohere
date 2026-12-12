@@ -33,6 +33,10 @@ var (
 		"nexus/correctness-no-caller-data-mutation",
 		"mutatesUnknownParameter",
 	)
+	correctnessNoCallerDataMutationBareInstallsAccessor = policy.MessageOf(
+		"nexus/correctness-no-caller-data-mutation",
+		"installsAccessorWithoutReason",
+	)
 )
 
 // correctnessNoCallerDataMutationProcessStateTag declares a type as state the process shares.
@@ -41,6 +45,10 @@ const correctnessNoCallerDataMutationProcessStateTag = "processState"
 // correctnessNoCallerDataMutationMutatesTag declares a method's or a function's parameter an
 // out-parameter by contract.
 const correctnessNoCallerDataMutationMutatesTag = "mutates"
+
+// correctnessNoCallerDataMutationInstallsAccessorTag declares a decorator one that installs an accessor
+// on the property it decorates.
+const correctnessNoCallerDataMutationInstallsAccessorTag = "installsAccessor"
 
 func correctnessNoCallerDataMutationMessage() rule.Message {
 	return rule.Message{
@@ -116,7 +124,8 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     data is itself the caller's: `Object.entries(byGroup).map(function([group, items]) { return
 //     items.sort(...); })` reorders the caller's arrays, and is not reported.
 //   - A setter. `param.value = x` through a project class's `set value()` calls code the class wrote to
-//     be called that way, which is an API rather than a write into data.
+//     be called that way, which is an API rather than a write into data. So does an assignment or an
+//     update of a property whose decorator installs an accessor on it (below).
 //   - A parameter the function reassigns anywhere (`options = { ...options }`): a write may land in the
 //     copy, and telling which is flow analysis this rule does not do.
 //   - A write through `this`, through an unknown call's result, or through an `as` cast. Only the
@@ -185,6 +194,27 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 // tag without a reason is reported where it is written and exempts nothing, as a bare `@processState`
 // is, and so is one whose first word names none of its method's or function's parameters.
 //
+// # A property written through an accessor: `@installsAccessor <why>`
+//
+// Some decorators install a getter and a setter on the property they decorate when the object is built,
+// which the checker can't see: an ORM's column decorator turns `@OrmColumn(...) declare status` into an
+// accessor whose setter records the field as changed, so the repository writes back only what changed.
+// Assigning such a property calls that setter, as assigning a declared `set value()` does, so the
+// decorator's own declaration says so once:
+//
+//	/** @installsAccessor every column gets a setter that records it as changed */
+//	export function OrmColumn(type: ColumnType, options?: ColumnOptions): PropertyDecorator { ... }
+//
+// An assignment (any operator) or an update of a property one of whose declarations is decorated by a
+// call of, or a reference to, a function whose declaration carries the tag with a reason is then
+// declined. The decorator is resolved by symbol through any import alias, never by name, and an
+// overloaded function is tagged on any of its declarations. Only the decorated property itself: a write
+// into its value (`entity.meta.key = 1`), a collection call on it (`entity.tags.push(tag)`) and a
+// `delete` of it reach no setter and still report, and so does a property decorated by an untagged
+// decorator. The tag goes on a function declaration; a decorator bound to a variable is not read, as
+// `@mutates` on one is not. A bare `@installsAccessor` is reported where it is written
+// (`installsAccessorWithoutReason`) and exempts nothing.
+//
 // # No fix
 //
 // The repair is a contract change: return the new value, build a copy, or rename the parameter to say
@@ -214,6 +244,20 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 				}
 			}
 		}
+		reportBareInstallsAccessorTags := func(node *ast.Node) {
+			for _, tag := range doc_tags.Named(
+				ruleContext.SourceFile,
+				node,
+				correctnessNoCallerDataMutationInstallsAccessorTag,
+			) {
+				if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
+					ruleContext.ReportNode(tag, rule.Message{
+						Id:          correctnessNoCallerDataMutationBareInstallsAccessor.Id,
+						Description: correctnessNoCallerDataMutationBareInstallsAccessor.Render(nil),
+					})
+				}
+			}
+		}
 		reportMutatesTags := func(node *ast.Node) {
 			for _, tag := range doc_tags.Named(
 				ruleContext.SourceFile,
@@ -237,7 +281,10 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 			ast.KindClassDeclaration:     reportBareTags,
 			ast.KindMethodDeclaration:    reportMutatesTags,
 			ast.KindMethodSignature:      reportMutatesTags,
-			ast.KindFunctionDeclaration:  reportMutatesTags,
+			ast.KindFunctionDeclaration: func(node *ast.Node) {
+				reportMutatesTags(node)
+				reportBareInstallsAccessorTags(node)
+			},
 			ast.KindBinaryExpression: func(node *ast.Node) {
 				binary := node.AsBinaryExpression()
 				if !ast.IsAssignmentOperator(binary.OperatorToken.Kind) {
@@ -310,6 +357,13 @@ func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target
 		return
 	}
 	if !correctnessNoCallerDataMutationWritesData(ruleContext, unwrapped) {
+		return
+	}
+	if accessor, throughAccessor := correctnessNoCallerDataMutationInstalledAccessorOf(
+		ruleContext,
+		unwrapped,
+	); throughAccessor {
+		ruleContext.Note(accessor)
 		return
 	}
 	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(ruleContext, parameter); isProcessState {
@@ -989,6 +1043,77 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 			for _, tag := range correctnessNoCallerDataMutationProcessStateTags(file, declaration) {
 				if doc_tags.Reason(file, tag) != "" {
 					return candidate.Name() + " in " + file.FileName().AsString(), true
+				}
+			}
+		}
+	}
+	return "", false
+}
+
+// correctnessNoCallerDataMutationInstalledAccessorOf says whether a written access assigns a property
+// through the accessor its decorator installs: the access names the property by a name or a literal key,
+// it is assigned or updated rather than deleted, and one of the property's declarations carries a
+// decorator that resolves, through any import alias, to a function declaration whose doc tags it
+// `@installsAccessor` with a reason.
+//
+// It answers with the note key the exemption is counted under: the decorator's name and the file
+// declaring it.
+func correctnessNoCallerDataMutationInstalledAccessorOf(ruleContext rule.Context, written *ast.Node) (string, bool) {
+	if ast.WalkUpParenthesizedExpressions(written.Parent).Kind == ast.KindDeleteExpression {
+		// A delete removes the accessor itself, and no setter runs.
+		return "", false
+	}
+	var key *ast.Node
+	switch written.Kind {
+	case ast.KindPropertyAccessExpression:
+		key = written.AsPropertyAccessExpression().Name()
+	case ast.KindElementAccessExpression:
+		key = written.AsElementAccessExpression().ArgumentExpression
+		if !ast.IsStringOrNumericLiteralLike(key) {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	typeChecker := ruleContext.TypeChecker
+	property := typeChecker.GetSymbolAtLocation(key)
+	if property == nil {
+		return "", false
+	}
+	for _, declaration := range property.Declarations() {
+		if declaration.Kind != ast.KindPropertyDeclaration || declaration.Modifiers() == nil {
+			continue
+		}
+		for _, modifier := range declaration.Modifiers().Nodes {
+			if modifier.Kind != ast.KindDecorator {
+				continue
+			}
+			decorator := ast.SkipParentheses(modifier.AsDecorator().Expression)
+			if decorator.Kind == ast.KindCallExpression {
+				decorator = ast.SkipParentheses(decorator.AsCallExpression().Expression)
+			}
+			if decorator.Kind == ast.KindPropertyAccessExpression {
+				decorator = decorator.AsPropertyAccessExpression().Name()
+			}
+			if decorator.Kind != ast.KindIdentifier {
+				continue
+			}
+			symbol := typeChecker.GetSymbolAtLocation(decorator)
+			if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+				symbol = checker.SkipAlias(symbol, typeChecker)
+			}
+			if symbol == nil {
+				continue
+			}
+			for _, function := range symbol.Declarations() {
+				if function.Kind != ast.KindFunctionDeclaration {
+					continue
+				}
+				file := ast.GetSourceFileOfNode(function)
+				for _, tag := range doc_tags.Named(file, function, correctnessNoCallerDataMutationInstallsAccessorTag) {
+					if doc_tags.Reason(file, tag) != "" {
+						return symbol.Name() + " in " + file.FileName().AsString(), true
+					}
 				}
 			}
 		}

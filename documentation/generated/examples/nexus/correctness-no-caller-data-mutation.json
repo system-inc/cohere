@@ -1,25 +1,26 @@
 {
     "rule": "nexus/correctness-no-caller-data-mutation",
     "firing": {
-        "file": "/repository/source/CorrectnessNoCallerDataMutation.ts",
-        "source": "interface CirculationInterface { checkouts: number; returns: number; lateFees: number }\ninterface DiffInterface { path: string }\ninterface MessageInterface { createdAt: number; body: string }\ninterface EntryInterface { status: string; position: number; child?: EntryInterface }\ninterface HubInterface { watchersByPath: Map<string, number>; seen: Set<string>; debounceTimer: number | null }\ninterface RequestInterface { headers: Record<string, string> }\ninterface PanelInterface { canvas: CanvasContextInterface; label: string }\ndeclare function use(value: unknown): void;\nfunction fill(into: number[]): void { into[0] = 1; }\n",
+        "file": "/repository/source/Columns.ts",
+        "source": "/** Registers a column. @installsAccessor every column gets a setter that records it as changed */\nexport function Column(kind: string): PropertyDecorator {\n    return () => kind;\n}\n/** Registers the key. @installsAccessor the key column gets a setter as every column does */\nexport function PrimaryColumn(strategy: 'uuid'): PropertyDecorator;\nexport function PrimaryColumn(strategy: 'serial', size: number): PropertyDecorator;\nexport function PrimaryColumn(strategy: string): PropertyDecorator {\n    return () => strategy;\n}\n/** Registers a column with a setter. @installsAccessor */\nexport function BareColumn(): PropertyDecorator {\n    return () => undefined;\n}\nexport function Relation(target: string): PropertyDecorator {\n    return () => target;\n}\nexport function Label(text: string): PropertyDecorator {\n    return () => text;\n}\nexport const Tracked: PropertyDecorator = () => undefined;\n",
         "findings": [
             {
-                "line": 9,
+                "line": 11,
                 "column": 39,
-                "endLine": 9,
-                "endColumn": 46,
-                "messageId": "callerDataMutation",
-                "message": "This writes into data the caller passed in. The change reaches the caller, and nothing at the call site says it will: the call reads like it hands data over, and the caller's data comes back different. Return what changed and let the caller write it, or build a new value from the parameter."
+                "endLine": 11,
+                "endColumn": 57,
+                "messageId": "installsAccessorWithoutReason",
+                "message": "This `@installsAccessor` tag gives no reason. The tag declines nexus/correctness-no-caller-data-mutation on every assignment of a property this decorator decorates, read as a call of the setter the decorator installs, so it has to say what the accessor does: `@installsAccessor <why>`. Until it does, it exempts nothing."
             }
         ]
     },
     "clean": {
         "file": "/repository/source/CorrectnessNoCallerDataMutation.ts",
-        "source": "interface CirculationInterface { checkouts: number; returns: number; lateFees: number }\ninterface DiffInterface { path: string }\ninterface MessageInterface { createdAt: number; body: string }\ninterface EntryInterface { status: string; position: number; child?: EntryInterface }\ninterface HubInterface { watchersByPath: Map<string, number>; seen: Set<string>; debounceTimer: number | null }\ninterface RequestInterface { headers: Record<string, string> }\ninterface PanelInterface { canvas: CanvasContextInterface; label: string }\ndeclare function use(value: unknown): void;\nexport function truncate(diffs: DiffInterface[]): void {\n    diffs.length = 0;\n}\n"
+        "source": "import { Order } from './Order';\nexport function settle(order: Order) {\n    order.id = 'order-1';\n    order.status = 'settled';\n    order.attempts += 1;\n    order.attempts++;\n    order.note = 'paid';\n    order.title = 'Order';\n    order['status'] = 'closed';\n}\n"
     },
     "assertedMessageIds": [
         "callerDataMutation",
+        "installsAccessorWithoutReason",
         "mutatesUnknownParameter",
         "mutatesWithoutReason",
         "processStateWithoutReason"
