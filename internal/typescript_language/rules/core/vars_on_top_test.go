@@ -361,3 +361,54 @@ func TestVarDeclarationsOnTopTemplateIsNotADirective(test *testing.T) {
 	rule_testing.ExpectFindings(test, rule_testing.Run(test, VarDeclarationsOnTop, "file.ts",
 		"`hello`; var x;"), "top")
 }
+
+// An ambient `var` declares a name and runs nothing, so it is never reported: inside `declare global`, where it is
+// the only way to type a `globalThis` property, `declare module`, `declare namespace`, and a `declare var` past a
+// statement (#6ay6vrt, G10 of #nr5nnna). ESLint 10.16 reports the first, measured. Each sits after a statement that
+// closes the run, and its twin, the same `var` in a plain namespace or a function, still reports.
+func TestVarDeclarationsOnTopLeavesAmbientDeclarations(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name    string
+		ambient string
+		twin    string
+	}{
+		{
+			"declare global, as the reproduction writes it",
+			"export {};\ndeclare global {\n    var BaseMetadata: { modules: string[] } | undefined;\n}",
+			"export {};\nnamespace Local {\n    export const ready = 1;\n" +
+				"    var BaseMetadata: string[] | undefined;\n}",
+		},
+		{
+			"declare global past a statement",
+			"export {};\ndeclare global {\n    interface Window { ready: boolean }\n    var registry: string[];\n}",
+			"export {};\nnamespace Local {\n    export function ready() {}\n    var registry: string[];\n}",
+		},
+		{
+			"declare module",
+			"declare module 'settings' {\n    export function read(): void;\n    var cache: string;\n}",
+			"namespace Settings {\n    export function read(): void {}\n    var cache: string;\n}",
+		},
+		{
+			"declare namespace",
+			"declare namespace Settings {\n    function read(): void;\n    var cache: string;\n}",
+			"namespace Settings {\n    function read(): void {}\n    var cache: string;\n}",
+		},
+		{
+			"a declare var past a statement",
+			"f();\ndeclare var ambient: string;",
+			"f();\nvar ambient: string;",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.Run(test, VarDeclarationsOnTop, "file.ts", testCase.twin),
+				"top",
+			)
+			rule_testing.ExpectClean(test, rule_testing.Run(test, VarDeclarationsOnTop, "file.ts", testCase.ambient))
+		})
+	}
+}
