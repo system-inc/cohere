@@ -8,7 +8,6 @@ import (
 	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/settings/schema"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -44,18 +43,6 @@ func SourceInputs(root string) (Inputs, error) {
 	}
 	if inputs.Changelog, readError = os.ReadFile(filepath.Join(root, "CHANGELOG.md")); readError != nil {
 		return inputs, readError
-	}
-	swiftNames, swiftNamesError := schema.SwiftRuleNames(inputs.SwiftRules)
-	if swiftNamesError != nil {
-		return inputs, swiftNamesError
-	}
-	var buildError error
-	if inputs.SettingsSchemas, buildError = schema.Build(schema.RuleCatalogs{
-		TypeScript: names,
-		Go:         go_language.RuleNames(),
-		Swift:      swiftNames,
-	}); buildError != nil {
-		return inputs, buildError
 	}
 	if inputs.Benchmarks, readError = bench_results.Read(
 		filepath.Join(root, bench_results.Directory),

@@ -2,6 +2,7 @@ package driver
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -23,9 +24,9 @@ import (
 // as the default export of a file the project's own type check holds to cohere's shape. A `.jsonc` object is already
 // a TypeScript object literal, so the file's own text becomes the export, formatted as the directory formats. The new
 // file is read back through the reader every run uses, and it is written, and the old one deleted, only when the two
-// say the same settings: a move that changed what a project's settings say would be a change nobody asked for. It
-// returns the line the run prints.
-func writeCohereTypeScriptIn(directory string) (string, error) {
+// say the same settings, a key the loader refuses (settings_file.RetiredTopLevelKeyNames) left out of both: a move that
+// changed what a project's settings say would be a change nobody asked for. It returns the line the run prints.
+func writeCohereTypeScriptIn(directory string) (line string, writeCohereError error) {
 	jsoncPath := filepath.Join(directory, settings_file.JsoncFileName)
 	typeScriptPath := filepath.Join(directory, settings_file.FileName)
 	if _, statError := os.Stat(typeScriptPath); !errors.Is(statError, fs.ErrNotExist) {
@@ -49,9 +50,39 @@ func writeCohereTypeScriptIn(directory string) (string, error) {
 	if textError != nil {
 		return "", fmt.Errorf("reading %s: %w", jsoncPath, textError)
 	}
-	// The options the Cohere.jsonc's own chain says, what its directory formatted with while that name was read: the
-	// directory itself now refuses the Cohere.jsonc this moves (settings_file.Refuse).
-	resolution, resolveError := format_options.ResolveFile(jsoncPath)
+	// A key the loader refuses is left out, so the file written is one it reads, and it is left out of what the written
+	// file is compared with, which would otherwise differ by exactly it.
+	expected := original
+	for _, key := range settings_file.RetiredTopLevelKeyNames() {
+		text = typescript_literal.WithoutKey(text, key)
+		withoutKey, withoutKeyError := jsonWithoutMember(expected, key)
+		if withoutKeyError != nil {
+			return "", fmt.Errorf("reading %s: %w", jsoncPath, withoutKeyError)
+		}
+		expected = withoutKey
+	}
+	// The text goes to the Cohere.ts itself, created exclusively, so the format options are read through the chain the
+	// file will have: its `extends` are paths from this directory, and the Cohere.jsonc beside it refuses nothing here.
+	// Every way out but a finished conversion removes it, so a refusal leaves nothing written.
+	typeScriptFile, createError := os.OpenFile(
+		typeScriptPath,
+		os.O_WRONLY|os.O_CREATE|os.O_EXCL,
+		information.Mode().Perm(),
+	)
+	if createError != nil {
+		return "", fmt.Errorf("writing %s: %w", typeScriptPath, createError)
+	}
+	finished := false
+	defer func() {
+		if !finished {
+			writeCohereError = errors.Join(writeCohereError, os.Remove(typeScriptPath))
+		}
+	}()
+	_, writeTextError := typeScriptFile.WriteString(text)
+	if closeError := errors.Join(writeTextError, typeScriptFile.Close()); closeError != nil {
+		return "", fmt.Errorf("writing %s: %w", typeScriptPath, closeError)
+	}
+	resolution, resolveError := format_options.ResolveFile(typeScriptPath)
 	if resolveError != nil {
 		return "", fmt.Errorf("resolving how %s formats: %w", jsoncPath, resolveError)
 	}
@@ -60,11 +91,11 @@ func writeCohereTypeScriptIn(directory string) (string, error) {
 		return "", fmt.Errorf("formatting %s: %w", typeScriptPath, formatError)
 	}
 
-	converted, convertedError := typescript_literal.Read(formatted)
+	readBack, convertedError := typescript_literal.Read(formatted)
 	if convertedError != nil {
 		return "", fmt.Errorf("%s, as written from %s, does not read: %w", typeScriptPath, jsoncPath, convertedError)
 	}
-	sameSettings, sameSettingsError := sameJson(original, converted)
+	sameSettings, sameSettingsError := sameJson(expected, readBack)
 	if sameSettingsError != nil {
 		return "", fmt.Errorf("comparing %s with %s: %w", jsoncPath, typeScriptPath, sameSettingsError)
 	}
@@ -76,6 +107,7 @@ func writeCohereTypeScriptIn(directory string) (string, error) {
 	if writeError := os.WriteFile(typeScriptPath, []byte(formatted), information.Mode().Perm()); writeError != nil {
 		return "", fmt.Errorf("writing %s: %w", typeScriptPath, writeError)
 	}
+	finished = true
 	if removeError := os.Remove(jsoncPath); removeError != nil {
 		return "", fmt.Errorf("wrote %s, and deleting %s failed, so the directory holds both: %w", typeScriptPath,
 			jsoncPath, removeError)
@@ -104,6 +136,16 @@ func cohereTypeScriptText(contents []byte, standardized []byte) (string, error) 
 	return "import type { " + typescript_literal.InterfaceName + " } from '" + typescript_literal.ModuleSpecifier +
 		"';\n\n" + leading + "export default " + string(contents[start:end+1]) + " satisfies " +
 		typescript_literal.InterfaceName + ";\n" + trailing, nil
+}
+
+// jsonWithoutMember is a JSON object with the member named key taken out, its other members as they were.
+func jsonWithoutMember(document []byte, key string) ([]byte, error) {
+	var members map[string]json.RawMessage
+	if decodeError := json.Unmarshal(document, &members); decodeError != nil {
+		return nil, decodeError
+	}
+	delete(members, key)
+	return json.Marshal(members)
 }
 
 // sameJson reports whether two JSON documents hold the same value, the order of an object's keys aside and numbers

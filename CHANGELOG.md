@@ -47,6 +47,12 @@ line, column and what to write instead. `Cohere.jsonc` is no longer read: a dire
 to `Cohere.ts`, its comments kept, and deletes the old file only once the new one reads as the same settings. Editors
 and CI that name `Cohere.jsonc` need the new name (#znqn563).
 
+The settings JSON schemas, `Cohere.schema.json` and `NexusCohere.schema.json`, are no longer generated or shipped, in
+the package or in `schema/`: a `Cohere.ts` is checked through `CohereConfigurationInterface`, which its `satisfies`
+names. A `$schema` key in a settings file is refused, naming the file, the key and, in a `Cohere.ts`, its line, with the
+remedy of deleting it, since it names a schema nothing ships. `cohere --write-cohere-ts` leaves the key out of the
+file it writes (#znqn563).
+
 A project on Structure or nexus no longer names its sets. When its settings file leaves `extends` out, or it has none,
 cohere looks through the `paths` of the `tsconfig.json` beside the settings file for a module only one of our libraries
 has: `@structure/source/services/network/NetworkService` exporting the class `NetworkService` gives `cohere:react`,

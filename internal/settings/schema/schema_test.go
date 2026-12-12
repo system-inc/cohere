@@ -15,7 +15,6 @@ import (
 	"github.com/system-inc/cohere/internal/go_language"
 	go_settings "github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/settings/schema/schema_files"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/option_schema"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -52,7 +51,7 @@ func built(test *testing.T) map[string][]byte {
 	return files
 }
 
-// TestTheCommittedFilesAreCurrent: the schemas and the reference in schema/ are what Build produces now.
+// TestTheCommittedFilesAreCurrent: the reference and the type declarations in schema/ are what Build produces now.
 // A rule renamed, a key added to the loader, a format option added: each changes Build's output, and the
 // committed files must follow.
 func TestTheCommittedFilesAreCurrent(test *testing.T) {
@@ -91,7 +90,6 @@ func writeSettings(test *testing.T, files map[string]string) string {
 // keyFixtures is a settings file using each top-level key, valid as the loader reads it. departures needs
 // a base the rule departs from, and extends one to extend.
 var keyFixtures = map[string]map[string]string{
-	"$schema": {"Cohere.ts": `{"$schema": "./schema/Cohere.schema.json"}`},
 	"extends": {
 		"Base.json": `{"rules": {}}`,
 		"Cohere.ts": `{"extends": ["cohere:typescript", "./Base.json"]}`,
@@ -129,12 +127,12 @@ var keyFixtures = map[string]map[string]string{
 // cannot see, so the description says so.
 func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 	test.Parallel()
-	files := built(test)
-	nexusKeys, schemaKeysError := SchemaKeys(files[schema_files.Nexus])
+	schemas := builtSettingsSchemas(test)
+	nexusKeys, schemaKeysError := SchemaKeys(schemas.Nexus)
 	if schemaKeysError != nil {
 		test.Fatal(schemaKeysError)
 	}
-	projectKeys, schemaKeysError := SchemaKeys(files[schema_files.Project])
+	projectKeys, schemaKeysError := SchemaKeys(schemas.Project)
 	if schemaKeysError != nil {
 		test.Fatal(schemaKeysError)
 	}
@@ -152,7 +150,7 @@ func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 
 	// The reverse: a key no schema names is refused, and every key the loader's own tables accept is in
 	// the Nexus schema.
-	for _, unknown := range []string{"env", "globals", "excludedFiles", "formatting"} {
+	for _, unknown := range []string{"env", "globals", "excludedFiles", "formatting", "$schema"} {
 		if _, loadError := settings.Load(
 			writeSettings(test, map[string]string{"Cohere.ts": `{"` + unknown + `": {}}`}),
 		); loadError == nil {
@@ -291,7 +289,7 @@ func compiledGoSchema(test *testing.T) *option_schema.Schema {
 	var published struct {
 		Properties map[string]json.RawMessage `json:"properties"`
 	}
-	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &published); decodeError != nil {
+	if decodeError := json.Unmarshal(builtSettingsSchemas(test).Project, &published); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	goBlock, present := published.Properties["go"]
@@ -403,7 +401,7 @@ func TestTheOverrideSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 			} `json:"override"`
 		} `json:"$defs"`
 	}
-	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(builtSettingsSchemas(test).Project, &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	fixtures := map[string]string{
@@ -455,7 +453,7 @@ func TestTheFormatSchemaHasExactlyTheKeysTheFormatterAccepts(test *testing.T) {
 			} `json:"properties"`
 		} `json:"properties"`
 	}
-	if decodeError := json.Unmarshal(built(test)[schema_files.Nexus], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(builtSettingsSchemas(test).Nexus, &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	options := schema.Properties[FormatKey].Properties
@@ -502,7 +500,7 @@ func TestTheRulesAreTheRegistrys(test *testing.T) {
 			} `json:"rules"`
 		} `json:"$defs"`
 	}
-	if decodeError := json.Unmarshal(built(test)[schema_files.Project], &schema); decodeError != nil {
+	if decodeError := json.Unmarshal(builtSettingsSchemas(test).Project, &schema); decodeError != nil {
 		test.Fatal(decodeError)
 	}
 	var offered []string
@@ -597,12 +595,12 @@ func TestEveryDescriptionNamesAKeyThatExists(test *testing.T) {
 // Nexus schema.
 func TestEveryCarriedSetFitsTheSchema(test *testing.T) {
 	test.Parallel()
-	files := built(test)
-	nexusKeys, nexusKeysError := SchemaKeys(files[schema_files.Nexus])
+	schemas := builtSettingsSchemas(test)
+	nexusKeys, nexusKeysError := SchemaKeys(schemas.Nexus)
 	if nexusKeysError != nil {
 		test.Fatal(nexusKeysError)
 	}
-	projectKeys, projectKeysError := SchemaKeys(files[schema_files.Project])
+	projectKeys, projectKeysError := SchemaKeys(schemas.Project)
 	if projectKeysError != nil {
 		test.Fatal(projectKeysError)
 	}

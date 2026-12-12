@@ -13,7 +13,6 @@ import (
 
 // examples are a value for each top-level key, as a file would write it. The test decodes every one.
 var examples = map[string]string{
-	"$schema":        `"./schema/Cohere.schema.json"`,
 	"extends":        `["cohere:typescript", "./NexusCohere.jsonc"]`,
 	"rules":          `{ "no-debugger": "error", "eqeqeq": ["error", "always", { "null": "ignore" }] }`,
 	"departures":     `{ "no-console": "This command-line tool writes to the console by design." }`,
@@ -57,8 +56,7 @@ func reference(ruleNames []string) (string, error) {
 	write("rules on top, and its own format block, if any, instead of the house format, unless the project stands\n")
 	write("on a library of ours (below):\n\n")
 	write(
-		"```json\n{\n    \"$schema\": %s,\n    \"extends\": \"%s\",\n    \"rules\": { \"no-debugger\": \"off\" },\n    \"format\": {}\n}\n```\n\n",
-		examples["$schema"],
+		"```json\n{\n    \"extends\": \"%s\",\n    \"rules\": { \"no-debugger\": \"off\" },\n    \"format\": {}\n}\n```\n\n",
 		format_options.NexusTierSetName,
 	)
 	write(
@@ -83,10 +81,10 @@ func reference(ruleNames []string) (string, error) {
 	write("up. Under `--tsconfig` or `--lint-configuration` naming a file elsewhere, the tsconfig read is still\n")
 	write("the one beside the settings file. A project whose tsconfig reaches no library of ours keeps the house\n")
 	write("stack, so a stranger's alias of the same name never makes it one of ours.\n\n")
-	write("Editors validate against [`Cohere.schema.json`](Cohere.schema.json) and\n")
-	write("[`NexusCohere.schema.json`](NexusCohere.schema.json), from this directory of the cohere\n")
-	write("repository; `$schema` names wherever you keep a copy. A key outside these lists is an error cohere names,\n")
-	write("never something it silently ignores.\n\n")
+	write("A `Cohere.ts` satisfies `CohereConfigurationInterface`, from\n")
+	write("[`CohereConfiguration.d.ts`](CohereConfiguration.d.ts) in this directory of the cohere repository, and\n")
+	write("the editor checks the file through that type. A key outside these lists is an error cohere names, never\n")
+	write("something it silently ignores.\n\n")
 
 	write("## Keys\n\n")
 	write("| Key | Type | In |\n| --- | --- | --- |\n")
@@ -217,7 +215,7 @@ func exampleJson(key string) (string, error) {
 
 // anchor is the heading anchor GitHub gives "### `name`".
 func anchor(name string) string {
-	return strings.ToLower(strings.TrimPrefix(name, "$"))
+	return strings.ToLower(name)
 }
 
 func typeName(key settings_file.TopLevelKey) string {

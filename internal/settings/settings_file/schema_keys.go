@@ -43,6 +43,17 @@ func ParsedTopLevelKeyNames() []string {
 	return sortedKeys(parsedTopLevelKeys)
 }
 
+// RetiredTopLevelKeyNames are the keys a settings file may no longer write, sorted: the loader refuses each by name,
+// and the converter that moves a Cohere.jsonc to Cohere.ts leaves them out.
+func RetiredTopLevelKeyNames() []string {
+	names := make([]string, 0, len(retiredTopLevelKeys))
+	for name := range retiredTopLevelKeys {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
 // OverrideField is one key an override block may carry.
 type OverrideField struct {
 	Name  string

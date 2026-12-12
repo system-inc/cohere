@@ -101,6 +101,12 @@ func TestWriteCohereTsRefusesWhatItCannotMoveAndWritesNothing(test *testing.T) {
 			"reads as other settings, so nothing was written",
 		},
 		{
+			// Refused once the Cohere.ts has been created, to read the format options through it.
+			"a format block the formatter refuses",
+			map[string]string{"Cohere.jsonc": `{"format": {"quoteProps": "as-needed"}}`},
+			"resolving how",
+		},
+		{
 			"a key written twice",
 			map[string]string{"Cohere.jsonc": `{"rules": {}, "rules": {"no-var": "off"}}`},
 			"the key `rules` is written twice in this object",
@@ -158,5 +164,70 @@ func TestSameJsonComparesWhatTheDocumentsSay(test *testing.T) {
 			test.Errorf("sameJson(%s, %s) is %t, %v, want %t", comparison.left, comparison.right, same, sameError,
 				comparison.same)
 		}
+	}
+}
+
+// A `$schema` key, which the loader refuses, is left out of the Cohere.ts the converter writes, wherever it sits and
+// with the comment on the lines above it, while every other comment stays; the file written reads as the same settings
+// without it, and loads.
+func TestWriteCohereTsLeavesTheSchemaKeyOut(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name     string
+		contents string
+	}{
+		{
+			"first",
+			"{\n\t\"$schema\": \"./schema.json\",\n\t// Kept: about the rules.\n\t\"rules\": { \"no-var\": \"off\" },\n\t\"plugins\": [\"react\"],\n}\n",
+		},
+		{
+			"last",
+			"{\n\t// Kept: about the rules.\n\t\"rules\": { \"no-var\": \"off\" },\n\t\"plugins\": [\"react\"],\n\t\"$schema\": \"./schema.json\"\n}\n",
+		},
+		{
+			"in the middle, with a comment above it",
+			"{\n\t// Kept: about the rules.\n\t\"rules\": { \"no-var\": \"off\" },\n\t// For editors; goes with the key.\n\t\"$schema\": \"./schema.json\", // Goes too.\n\t\"plugins\": [\"react\"],\n}\n",
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			directory := test.TempDir()
+			if writeError := os.WriteFile(
+				filepath.Join(directory, settings_file.JsoncFileName),
+				[]byte(testCase.contents),
+				0o644,
+			); writeError != nil {
+				test.Fatal(writeError)
+			}
+			if _, writeError := writeCohereTypeScriptIn(directory); writeError != nil {
+				test.Fatal(writeError)
+			}
+			typeScriptPath := filepath.Join(directory, settings_file.FileName)
+			text, readError := os.ReadFile(typeScriptPath)
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			for _, gone := range []string{"$schema", "For editors", "Goes too"} {
+				if strings.Contains(string(text), gone) {
+					test.Errorf("the written file still holds %q:\n%s", gone, text)
+				}
+			}
+			if !strings.Contains(string(text), "// Kept: about the rules.") {
+				test.Errorf("the written file lost another property's comment:\n%s", text)
+			}
+			converted, readSettingsError := settings_file.Read(typeScriptPath)
+			if readSettingsError != nil {
+				test.Fatalf("the written file does not read: %v", readSettingsError)
+			}
+			if same, sameError := sameJson(
+				[]byte(`{"rules": {"no-var": "off"}, "plugins": ["react"]}`),
+				converted,
+			); sameError != nil || !same {
+				test.Errorf("the written file reads as %s (%v)", converted, sameError)
+			}
+			if _, layersError := settings_file.ReadLayers(typeScriptPath, nil); layersError != nil {
+				test.Errorf("the written file does not load: %v", layersError)
+			}
+		})
 	}
 }

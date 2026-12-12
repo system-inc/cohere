@@ -1,4 +1,4 @@
-// Command generate writes the settings schemas, their reference and the Cohere.ts declaration
+// Command generate writes the settings reference and the Cohere.ts declaration
 // (internal/settings/schema) into the module's schema/ directory. Run it from the module root:
 //
 //	go run ./internal/settings/schema/tools/generate          write the files

@@ -81,7 +81,7 @@ const releaseVerbFile = "command/steward/release.go"
 // built by SwiftPM from swift_language, whose Package.swift names its Swift tools and whose Package.resolved pins what
 // it links. cohere-dispatch is a dev checkout's launcher, and no release ships it. A release follows what users
 // install, not only binaries (system_cohere's ruling on #5dzpmgm), so the parts after them ship on their own too, each
-// naming itself on the answer, and each made by the build jobs: the settings schemas the dispatcher package carries
+// naming itself on the answer, and each made by the build jobs: the configuration type the dispatcher package carries
 // and the licenses and notices every package carries, read from the lists the release copies them by, so one added
 // there is compared here; and the VS Code extension, its sources but what its `.vscodeignore` leaves out, and the
 // script that packages it, which names the packager's version and writes what the .vsix carries beside them.
@@ -102,14 +102,10 @@ var releasedBinaries = []releasedBinary{
 		pins: []releasePin{releaseJobPin}, shipped: "editors/vscode", shippedIgnore: ".vscodeignore"},
 }
 
-// shippedSchemas are the settings schemas the dispatcher package ships, and the configuration type a project's
-// Cohere.ts imports, by their paths in the repository.
+// shippedSchemas are the generated files the dispatcher package ships: the configuration type a project's Cohere.ts
+// imports, by its path in the repository.
 func shippedSchemas() []string {
-	paths := []string{}
-	for _, name := range release.SettingsSchemaFileNames {
-		paths = append(paths, release.SchemaDirectoryName+"/"+name)
-	}
-	return append(paths, release.SchemaDirectoryName+"/"+release.CohereConfigurationTypesFileName)
+	return []string{release.SchemaDirectoryName + "/" + release.CohereConfigurationTypesFileName}
 }
 
 // changelogSeries is the heading release-go-version.sh reads the 0.2 series' Go under, `## 0.2` alone.

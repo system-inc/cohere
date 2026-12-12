@@ -109,11 +109,10 @@ func cohereSource(test *testing.T, replacements map[string]string) string {
 	test.Helper()
 	registered := catalogs(test)
 	keys := []string{
-		"$schema", "extends", "cohere", "project", "plugins", "jsPlugins", "settings", "output", "rules", "reasons",
+		"extends", "cohere", "project", "plugins", "jsPlugins", "settings", "output", "rules", "reasons",
 		"departures", "overrides", "ignorePatterns", "format", "go", "swift",
 	}
 	values := map[string]string{
-		"$schema":    `'./schema/Cohere.schema.json'`,
 		"extends":    `['cohere:system-inc/structure', './NexusCohere.ts']`,
 		"cohere":     `'^1.0.0'`,
 		"project":    `'Library'`,

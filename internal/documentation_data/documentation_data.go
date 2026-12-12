@@ -3,10 +3,9 @@
 //
 // Nothing here is typed in. Each output reads one source the build already trusts: the rule registry
 // and what each registration declares, the rule sets cohere carries as the loader resolves them, the
-// Swift registry and verdict catalog, cohere-go's registry, the settings schemas
-// internal/settings/schema renders, CHANGELOG.md, the flag set as the binary prints it, the cases the rule
-// tests assert, recorded by the capture hook in internal/typescript_language/rule_testing, and the benchmark runs
-// bench/quiet_machine.sh recorded in bench/results. A field no source holds yet is left out rather than
+// Swift registry and verdict catalog, cohere-go's registry, CHANGELOG.md, the flag set as the binary prints it, the
+// cases the rule tests assert, recorded by the capture hook in internal/typescript_language/rule_testing, and the
+// benchmark runs bench/quiet_machine.sh recorded in bench/results. A field no source holds yet is left out rather than
 // guessed, and the sourceNotes in rules.json say where each field comes from.
 //
 // The per-rule .md files beside the rules are internal working notes and are never read here.
@@ -20,7 +19,6 @@ package documentation_data
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -32,9 +30,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
-
-// settingsSchemaName is the settings schema Build copies into paths.Directory, which every rendering holds.
-const settingsSchemaName = "Cohere.schema.json"
 
 // Inputs is every source Build reads, gathered by the generator, so a test can hand it a changed
 // registry or a changed set and watch the output move.
@@ -62,10 +57,6 @@ type Inputs struct {
 	// GoFixingRules are the names of the Go rules whose findings a run without --no-fix fixes, as the language
 	// reports them (go_language.FixingRules), each of which must name a rule GoRules holds.
 	GoFixingRules []string
-
-	// SettingsSchemas is what internal/settings/schema renders, keyed by its path relative to the module
-	// root. The *.schema.json files are copied beside the rest, so the site reads one directory.
-	SettingsSchemas map[string][]byte
 
 	// Changelog is CHANGELOG.md.
 	Changelog []byte
@@ -161,15 +152,6 @@ func Build(inputs Inputs) (map[string][]byte, error) {
 		files[paths.CommandLineInterfacePath] = encodedCommandLineInterface
 	}
 
-	for path, contents := range inputs.SettingsSchemas {
-		if filepath.Ext(path) != ".json" {
-			continue
-		}
-		files[paths.Directory+"/"+filepath.Base(path)] = contents
-	}
-	if _, present := files[paths.Directory+"/"+settingsSchemaName]; !present {
-		return nil, fmt.Errorf("documentation_data: internal/settings/schema rendered no %s", settingsSchemaName)
-	}
 	return files, nil
 }
 
