@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -13,17 +14,20 @@ import (
 )
 
 // reportDeadDirectives runs after suppression has seen every finding. Only a rule offered this file
-// can prove its name dead; an unselected name stays in the comment, including on a filtered run.
-// Report directly, so a blanket disable cannot silence a finding about itself. These findings are
-// rebuilt even on a findings-cache hit, after its withheld findings have been marked by rule.
+// can prove its name dead, or the config turning the name off for this file; an unselected name stays
+// in the comment, including on a filtered run. Report directly, so a blanket disable cannot silence a
+// finding about itself. These findings are rebuilt even on a findings-cache hit, after its withheld
+// findings have been marked by rule.
 func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, ran []rule.Entry,
-	measureOnly map[string]bool, crashes []RuleCrash, report func(rule.Diagnostic)) {
+	measureOnly map[string]bool, crashes []RuleCrash, resolution settings.Resolved, report func(rule.Diagnostic)) {
 	if len(index.Directives()) == 0 {
 		return
 	}
 	eligible := make([]string, 0, len(ran))
+	applicable := make([]string, 0, len(ran))
 	complete := len(crashes) == 0
 	for _, subject := range ran {
+		applicable = append(applicable, subject.Name)
 		if measureOnly[subject.Name] {
 			complete = false
 			continue
@@ -39,27 +43,51 @@ func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, 
 			eligible = append(eligible, subject.Name)
 		}
 	}
-	ReportDeadDirectives(sourceFile, index, eligible, complete, report)
+	ReportDeadDirectives(sourceFile, index, eligible, complete, TurnedOffFor(resolution, applicable), report)
+}
+
+// TurnedOffFor answers, for a name a directive wrote, whether the config turns it off for the file resolution
+// describes, so the name can never silence anything there: a rule that is off cannot report (#4a6bg51).
+//
+// Looked up by the name the directive wrote, which is the name the config is keyed by, so a rule cohere does
+// not port and the config turns off reads off too, as ESLint reads it. A name a rule applicable to this file
+// answers to is never off, whatever its own key says: under a twin spelling keyed apart from the rule it
+// names (`nexus/x` off, `x` on), that rule may run, or have crashed or been measured only, and the directive
+// may be live for it. applicable is every rule the file's resolution runs, whether or not it completed.
+func TurnedOffFor(resolution settings.Resolved, applicable []string) func(name string) bool {
+	return func(name string) bool {
+		if status, _ := resolution.StatusOf(name); status != settings.StatusScopedOff {
+			return false
+		}
+		named := suppression.Directive{Rules: []string{name}}
+		for _, subject := range applicable {
+			if named.Names(subject) {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // ReportDeadDirectives reports and fixes unused names after a caller has run the given rules and
 // filtered their findings through index. ran contains only rules that completed on these bytes;
 // skipped type-aware rules, unselected rules and crashed rules cannot prove a directive dead.
 // complete says every selected rule completed: without it a blanket may still be live for a
-// skipped rule. The fix relint path uses this too, so dead names settle in one invocation.
+// skipped rule. turnedOff says whether the config turns a name off for this file (TurnedOffFor),
+// which proves it dead with no rule run. The fix relint path uses this too, so dead names settle in
+// one invocation.
 func ReportDeadDirectives(
 	sourceFile *ast.SourceFile,
 	index *suppression.Index,
 	ran []string,
 	complete bool,
+	turnedOff func(name string) bool,
 	report func(rule.Diagnostic),
 ) {
-	if len(ran) == 0 {
-		return
-	}
 	for directiveIndex, directive := range index.Directives() {
 		kept := make([]string, 0, len(directive.Rules))
 		dead := make([]string, 0, len(directive.Rules))
+		off := make([]string, 0, len(directive.Rules))
 		for _, name := range directive.Rules {
 			named := suppression.Directive{Rules: []string{name}}
 			selected := false
@@ -69,14 +97,21 @@ func ReportDeadDirectives(
 					break
 				}
 			}
-			if selected && !directive.AppliedTo(name) {
+			switch {
+			case directive.AppliedTo(name):
+				kept = append(kept, name)
+			case selected:
 				dead = append(dead, name)
-			} else {
+			case turnedOff(name):
+				dead = append(dead, name)
+				off = append(off, name)
+			default:
 				kept = append(kept, name)
 			}
 		}
 		if len(directive.Rules) == 0 {
-			if !complete || index.AppliedCount(directiveIndex) != 0 {
+			// A blanket is dead only when something ran on the file and every rule that ran completed.
+			if len(ran) == 0 || !complete || index.AppliedCount(directiveIndex) != 0 {
 				continue
 			}
 		} else if len(dead) == 0 {
@@ -88,6 +123,10 @@ func ReportDeadDirectives(
 			description = "Unused disable directive for " +
 				strings.Join(dead, ", ") +
 				" (no findings from these rules were suppressed)."
+		}
+		if len(off) > 0 {
+			description += " The config turns " + strings.Join(off, ", ") +
+				" off for this file, and a rule that is off can never report."
 		}
 		comment := sourceFile.Text()[directive.Position:directive.End]
 		report(rule.Diagnostic{

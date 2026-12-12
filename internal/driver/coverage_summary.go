@@ -112,11 +112,15 @@ func (summary coverageSummary) coverageFilesLine(details bool) string {
 		terms = append(terms, fmt.Sprintf("%d findings suppressed, %d without a reason",
 			summary.Suppression.Suppressed, summary.Suppression.SuppressedWithoutReason))
 		// Keep the coverage count beside the walk's fixable unused-disable findings. The walk only
-		// reports names whose rules ran, so a filtered run preserves unselected names.
+		// reports names whose rules ran or are off for the file, so a filtered run preserves unselected
+		// names.
 		if summary.Suppression.Dead > 0 {
 			terms = append(
 				terms,
-				fmt.Sprintf("%d disable comments silenced nothing while their rule ran", summary.Suppression.Dead),
+				fmt.Sprintf(
+					"%d disable comments silenced nothing where their rule ran or is off",
+					summary.Suppression.Dead,
+				),
 			)
 		}
 	}

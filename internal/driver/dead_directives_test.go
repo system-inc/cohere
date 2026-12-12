@@ -1,9 +1,12 @@
 package driver
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -75,6 +78,73 @@ func TestFixRelintRemovesOnlyDeadDisableNames(test *testing.T) {
 				fixture.source,
 				func(fileName, text string) ([]edit.Proposal, error) {
 					return proposalsForText(fileName, text, &program.Graph{}, fixture.rules)
+				},
+				2,
+			)
+			if fixTextError != nil {
+				test.Fatal(fixTextError)
+			}
+			if fixed.Text != fixture.fixed {
+				test.Fatalf("fixed %q, want %q", fixed.Text, fixture.fixed)
+			}
+		})
+	}
+}
+
+// The relint path reports a directive naming a rule the config turns off for its file, as the walk does
+// (#4a6bg51), so the two agree on every pass. Each quiet shape follows a removed one: a rule the config
+// never mentions, and a twin spelling keyed off while the rule it names applies to the file and is skipped
+// here because it reads types, so the directive may be live for it.
+func TestFixRelintRemovesADirectiveNamingAnOffRule(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules": {
+		"no-debugger": "off",
+		"no-restricted-properties": "off",
+		"test-type-aware": "error",
+		"plugin/test-type-aware": "off"
+	}}`)})
+	configuration, loadError := settings.Load(filepath.Join(root, "Cohere.ts"))
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	graph := &program.Graph{LintConfiguration: configuration}
+	rules := []rule.Entry{
+		rule_testing.EntryOf(test, core.NoDebugger),
+		rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{Name: "test-type-aware", NeedsTypeChecker: true}),
+	}
+	fileName := filepath.Join(root, "Probe.ts")
+	for _, fixture := range []struct {
+		name, source, fixed string
+	}{
+		{
+			"a registered rule turned off",
+			"// cohere-disable-next-line no-debugger\ndebugger;\n",
+			"\ndebugger;\n",
+		},
+		{
+			"a rule the config never mentions",
+			"// cohere-disable-next-line plugin/never-mentioned\nconst a = 1;\n",
+			"// cohere-disable-next-line plugin/never-mentioned\nconst a = 1;\n",
+		},
+		{
+			"a rule cohere does not register, turned off",
+			"// eslint-disable-next-line no-restricted-properties -- stale\nconst a = 1;\n",
+			"\nconst a = 1;\n",
+		},
+		{
+			"a twin spelling keyed off, naming a type-aware rule this pass skips",
+			"// cohere-disable-next-line plugin/test-type-aware\nconst a = 1;\n",
+			"// cohere-disable-next-line plugin/test-type-aware\nconst a = 1;\n",
+		},
+	} {
+		test.Run(fixture.name, func(test *testing.T) {
+			test.Parallel()
+			fixed, fixTextError := edit.FixText(
+				fileName,
+				fixture.source,
+				func(fileName, text string) ([]edit.Proposal, error) {
+					return proposalsForText(fileName, text, graph, rules)
 				},
 				2,
 			)

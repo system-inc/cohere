@@ -474,13 +474,13 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 	})
 
 	// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
-	test.Run("disable comments that silenced nothing while their rule ran", func(test *testing.T) {
+	test.Run("disable comments that silenced nothing where their rule ran or is off", func(test *testing.T) {
 		coverage := cleanCoverage()
 		coverage.UnusedSuppressions, coverage.UnusedSuppressionsForUnrunRules = 16, 13
 		output := renderLintReport(
 			lintReport{Result: program.Result{Coverage: coverage}, Rules: rules, WalkCost: "in 1s"},
 		)
-		requireLines(test, output, "3 disable comments silenced nothing while their rule ran")
+		requireLines(test, output, "3 disable comments silenced nothing where their rule ran or is off")
 		// The load-bearing ones are a detail, not an action.
 		forbidLines(test, output, "13 unused disable comments")
 	})
@@ -499,7 +499,8 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 			lintReport{Result: program.Result{Coverage: coverage}, Rules: rules, WalkCost: "in 1s", Details: true},
 		)
 		requireLines(test, detailed,
-			"  dead disable comments (3): each silenced nothing while a rule it names ran\n"+
+			"  dead disable comments (3): each silenced nothing, and a rule it names ran "+
+				"or the config turns off every rule it names\n"+
 				"    /repository/source/Alpha.ts:3 every rule\n"+
 				"    /repository/source/Alpha.ts:41 eqeqeq, no-var\n"+
 				"    /repository/source/Zebra.ts:5 no-console\n",
@@ -509,7 +510,7 @@ func TestActionableCoverageAlwaysPrintsByDefault(test *testing.T) {
 		output := renderLintReport(
 			lintReport{Result: program.Result{Coverage: coverage}, Rules: rules, WalkCost: "in 1s"},
 		)
-		requireLines(test, output, "3 disable comments silenced nothing while their rule ran")
+		requireLines(test, output, "3 disable comments silenced nothing where their rule ran or is off")
 		forbidLines(test, output, "Alpha.ts", "dead disable comments (")
 	})
 

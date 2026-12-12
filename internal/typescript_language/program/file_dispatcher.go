@@ -399,7 +399,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	}
 
 	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
-		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, report)
+		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, report)
 	}
 	silenced = tally(sourceFile.FileName().AsString(), directives, ranRule, resolution)
 	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0

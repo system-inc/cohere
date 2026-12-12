@@ -170,7 +170,7 @@ func TestUnusedDisableSeverity(test *testing.T) {
 				}
 			}
 			verbose, _ := runCohereInProcess(test, root, "--lint", "--coverage", "--verbose", "--no-cache")
-			if !strings.Contains(verbose, "1 disable comments silenced nothing while their rule ran") {
+			if !strings.Contains(verbose, "1 disable comments silenced nothing where their rule ran or is off") {
 				test.Fatalf("coverage lost the dead count:\n%s", verbose)
 			}
 			if strings.Contains(verbose, "parity:") {

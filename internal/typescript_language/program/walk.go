@@ -212,8 +212,8 @@ func anyRuleNeedsTypeChecker(rules []rule.Entry) bool {
 	return false
 }
 
-// DeadSuppression is one directive that silenced nothing while a rule it names ran: where it is, and
-// the rules it names (none for a blanket directive).
+// DeadSuppression is one directive that silenced nothing though a rule it names ran, or though the config
+// turns off every rule it names: where it is, and the rules it names (none for a blanket directive).
 type DeadSuppression struct {
 	File  string
 	Line  int

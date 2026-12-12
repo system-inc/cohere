@@ -138,7 +138,7 @@ type coverageRuleCrash struct {
 type suppressionCoverage struct {
 	Suppressed              int
 	SuppressedWithoutReason int
-	// Dead is the directives that silenced nothing while their rule ran; ForUnrunRules is the ones
+	// Dead is the directives that silenced nothing where their rule ran or is off; ForUnrunRules is the ones
 	// naming only rules this run did not run. They ask for opposite actions: dead scaffolding is worth
 	// deleting, and a directive for a rule cohere has not ported yet is load-bearing today. Measured at
 	// 63 of 171 rules ported, 82 of 100 unused directives were the second kind, so one number told a
@@ -478,7 +478,8 @@ func writeRuleNotes(out *bufio.Writer, notes map[string]map[string]int) {
 	}
 }
 
-// writeDeadSuppressions names each disable comment that silenced nothing while a rule it names ran,
+// writeDeadSuppressions names each disable comment that silenced nothing where a rule it names ran, or
+// where the config turns off every rule it names,
 // one per line as file:line and the rules it names, so the count on the files line can be acted on
 // from a whole-program run rather than hunted for one file at a time.
 func writeDeadSuppressions(out *bufio.Writer, sites []program.DeadSuppression) {
@@ -489,7 +490,11 @@ func writeDeadSuppressions(out *bufio.Writer, sites []program.DeadSuppression) {
 		}
 		return sorted[left].Line < sorted[right].Line
 	})
-	fmt.Fprintf(out, "  dead disable comments (%d): each silenced nothing while a rule it names ran\n", len(sorted))
+	fmt.Fprintf(
+		out,
+		"  dead disable comments (%d): each silenced nothing, and a rule it names ran or the config turns off every rule it names\n",
+		len(sorted),
+	)
 	for _, site := range sorted {
 		named := "every rule"
 		if len(site.Rules) > 0 {
