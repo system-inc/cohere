@@ -108,6 +108,11 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //     `log` (`logger.info`, `this.log.warn`), and a bare `log(...)`;
 //   - a `yield`, which hands results out in order.
 //
+// nexus's bug functions, `rethrowIfBug`, `reportIfBug` and `recordIfBug`, known by the declaration a call resolves
+// to as nexus/correctness-require-narrow-catch knows them, never count: each writes only for a bug, so a catch that
+// opens with one is judged as the same catch without it. A function handed to one runs only for a bug and is not
+// read either; its other arguments are.
+//
 // Inside a `catch` in the body, and one level into every function the body calls (resolved through
 // the checker, imports followed), the list narrows to progress output and explicit pacing:
 // `console.error`/`warn`/`debug`/`trace`, `process.stderr` and `StandardError`, nexus's `Log.error`
@@ -145,13 +150,23 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 	// an iteration, and the binder that answers that runs only with the program.
 	NeedsTypeChecker: true,
 
+	// A bug function is known by the file its declaration sits in, one the program's `paths` map nexus's
+	// bug modules to, a compiler option.
+	ProgramReads: rule.ReadsCompilerOptions,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
 			return nil
 		}
 
+		// Read at the file's first loop rather than for every file, since most files hold none.
+		var functions *bugFunctions
 		check := func(node *ast.Node) {
-			analysis := newIndependentAwaitLoopAnalysis(ruleContext, node)
+			if functions == nil {
+				read := newBugFunctions(ruleContext.TypeChecker, ruleContext.Program)
+				functions = &read
+			}
+			analysis := newIndependentAwaitLoopAnalysis(ruleContext, *functions, node)
 			if analysis == nil || !analysis.isIndependent() {
 				return
 			}
@@ -174,12 +189,17 @@ type independentAwaitLoopPath struct {
 	root     *ast.Node
 }
 
-func newIndependentAwaitLoopAnalysis(ruleContext rule.Context, loop *ast.Node) *independentAwaitLoopAnalysis {
+func newIndependentAwaitLoopAnalysis(
+	ruleContext rule.Context,
+	functions bugFunctions,
+	loop *ast.Node,
+) *independentAwaitLoopAnalysis {
 	analysis := &independentAwaitLoopAnalysis{
 		ruleContext:    ruleContext,
 		loop:           loop,
 		taintedSymbols: map[*ast.Symbol]bool{},
 		orderedBodies:  map[*ast.Node]bool{},
+		bugFunctions:   functions,
 	}
 
 	switch loop.Kind {

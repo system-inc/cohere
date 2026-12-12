@@ -721,3 +721,141 @@ func TestPerformanceNoIndependentAwaitInLoopDeclinesWithoutAChecker(test *testin
 	),
 		"independentAwaitInLoop")
 }
+
+// performanceNoIndependentAwaitInLoopBug stands in for nexus's Bug module, the check and the record as nexus writes
+// them.
+const performanceNoIndependentAwaitInLoopBug = `
+export function isBug(value: unknown): boolean {
+    return value instanceof TypeError;
+}
+export function rethrowIfBug(error: unknown): void {
+    if(isBug(error)) {
+        throw error;
+    }
+}
+export function recordIfBug(error: unknown, record: (bug: Error) => void): boolean {
+    if(!isBug(error) || !(error instanceof Error)) {
+        return false;
+    }
+    record(error);
+    return true;
+}
+`
+
+// performanceNoIndependentAwaitInLoopBugReport stands in for nexus's BugReport module: the report of a bug writes it
+// through the caller's write, a call named as a stream write is, or to the log.
+const performanceNoIndependentAwaitInLoopBugReport = `
+// Dependencies - Nexus
+import { recordIfBug } from '@nexus/source/errors/Bug';
+import { Log } from '@nexus/source/log/Log';
+
+export function reportIfBug(error: unknown, where: string, write?: (text: string) => void): boolean {
+    return recordIfBug(error, function(bug) {
+        if(write === undefined) {
+            Log.error('Bug', { where }, bug);
+            return;
+        }
+        write('bug in ' + where + ': ' + bug.message);
+    });
+}
+`
+
+// performanceNoIndependentAwaitInLoopBugFiles is a program that reaches nexus's bug functions by its alias, as every
+// Structure project does, with subject as the file judged.
+func performanceNoIndependentAwaitInLoopBugFiles(subject string) map[string]string {
+	return map[string]string{
+		"tsconfig.json":                              narrowCatchTsconfig,
+		"libraries/nexus/source/errors/Bug.ts":       performanceNoIndependentAwaitInLoopBug,
+		"libraries/nexus/source/errors/BugReport.ts": performanceNoIndependentAwaitInLoopBugReport,
+		"libraries/nexus/source/log/Log.ts": "export const Log = {\n" +
+			"    error(...values: unknown[]): void {\n        void values;\n    },\n};\n",
+		"source/Feeds.ts": subject,
+	}
+}
+
+// performanceNoIndependentAwaitInLoopBugLoop is a loop over feeds whose catch opens with opener and then records the
+// failure, the library catalog's shape with a bug function in front.
+func performanceNoIndependentAwaitInLoopBugLoop(imports string, opener string) string {
+	return imports + `
+declare function fetchFeed(feed: string): Promise<number>;
+
+export async function refresh(feeds: string[]): Promise<unknown[]> {
+    const results: unknown[] = [];
+    for(const feed of feeds) {
+        try {
+            results.push(await fetchFeed(feed));
+        }
+        catch(error) {
+` + opener + `
+            results.push(error);
+        }
+    }
+    return results;
+}
+`
+}
+
+// A bug function writes only on its bug branch, so opening a catch with one leaves the loop's verdict where it was.
+// Each opener is known by the declaration it resolves to, as narrow-catch knows it: the baseline is the same loop with
+// no opener, and a local function of the report's name that prints is still read as printing.
+func TestPerformanceNoIndependentAwaitInLoopReadsBugFunctionsAsQuiet(test *testing.T) {
+	test.Parallel()
+
+	reportImport := "// Dependencies - Nexus\nimport { reportIfBug } from '@nexus/source/errors/BugReport';\n"
+	checkImport := "// Dependencies - Nexus\nimport { rethrowIfBug } from '@nexus/source/errors/Bug';\n"
+	recordImport := "// Dependencies - Nexus\nimport { recordIfBug } from '@nexus/source/errors/Bug';\n"
+	namespaceImport := "// Dependencies - Nexus\nimport * as BugReports from '@nexus/source/errors/BugReport';\n"
+	fires := []struct {
+		name    string
+		subject string
+	}{
+		{"no opener, the baseline", performanceNoIndependentAwaitInLoopBugLoop("", "")},
+		{"reportIfBug alone", performanceNoIndependentAwaitInLoopBugLoop(
+			reportImport, "            reportIfBug(error, 'one feed');")},
+		{"if reportIfBug, continue", performanceNoIndependentAwaitInLoopBugLoop(
+			reportImport, "            if(reportIfBug(error, 'one feed')) continue;")},
+		{"reportIfBug with its own write", performanceNoIndependentAwaitInLoopBugLoop(
+			reportImport, "            if(reportIfBug(error, 'one feed', (text) => results.push(text))) continue;")},
+		{"reportIfBug through a namespace", performanceNoIndependentAwaitInLoopBugLoop(
+			namespaceImport, "            if(BugReports.reportIfBug(error, 'one feed')) continue;")},
+		{"rethrowIfBug", performanceNoIndependentAwaitInLoopBugLoop(
+			checkImport, "            rethrowIfBug(error);")},
+		{"recordIfBug", performanceNoIndependentAwaitInLoopBugLoop(
+			recordImport, "            if(recordIfBug(error, (bug) => results.push(bug))) continue;")},
+		{"recordIfBug handed a function that prints", performanceNoIndependentAwaitInLoopBugLoop(
+			recordImport+"declare const console: { log(...values: unknown[]): void };\n",
+			"            if(recordIfBug(error, (bug) => console.log(bug))) continue;")},
+	}
+	for _, testCase := range fires {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop,
+				performanceNoIndependentAwaitInLoopBugFiles(testCase.subject), "source/Feeds.ts")
+			rule_testing.ExpectFindings(test, result, "independentAwaitInLoop")
+		})
+	}
+
+	// A function of the report's name that is not nexus's is followed as any callee is, and its write prints.
+	localReport := performanceNoIndependentAwaitInLoopBugLoop(
+		"declare const process: { stdout: { write(text: string): void } };\n"+
+			"function reportIfBug(error: unknown, where: string): boolean {\n"+
+			"    process.stdout.write(where);\n    return error instanceof TypeError;\n}\n",
+		"            if(reportIfBug(error, 'one feed')) continue;")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop,
+		performanceNoIndependentAwaitInLoopBugFiles(localReport), "source/Feeds.ts"))
+
+	// Output after the opener is output each failure shows, as it is without the opener.
+	printsAfter := performanceNoIndependentAwaitInLoopBugLoop(
+		recordImport+"declare const process: { stdout: { write(text: string): void } };\n",
+		"            if(recordIfBug(error, (bug) => results.push(bug))) continue;\n"+
+			"            process.stdout.write(String(error));")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop,
+		performanceNoIndependentAwaitInLoopBugFiles(printsAfter), "source/Feeds.ts"))
+
+	// An argument that isn't a function runs every time the catch does, so its progress output counts.
+	progressArgument := performanceNoIndependentAwaitInLoopBugLoop(
+		reportImport+"declare function progressLabel(feed: string): string;\n",
+		"            if(reportIfBug(error, progressLabel(feed))) continue;")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop,
+		performanceNoIndependentAwaitInLoopBugFiles(progressArgument), "source/Feeds.ts"))
+}

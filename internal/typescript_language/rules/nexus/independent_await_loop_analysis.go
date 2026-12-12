@@ -26,6 +26,9 @@ type independentAwaitLoopAnalysis struct {
 
 	// orderedBodies memoizes which called function bodies make an ordered call.
 	orderedBodies map[*ast.Node]bool
+
+	// bugFunctions knows nexus's bug functions, whose call writes only for a bug.
+	bugFunctions bugFunctions
 }
 
 // isIndependent runs the four judgments, cheapest first.
@@ -162,6 +165,17 @@ func (analysis *independentAwaitLoopAnalysis) hasOrderedSideEffect() bool {
 				return
 			}
 		case ast.KindCallExpression:
+			if analysis.isBugFunctionCall(node) {
+				// The call writes only for a bug, so it is not followed, and neither is a function it is handed,
+				// which runs only on that branch. Its other arguments run every time and are read as any code is.
+				for _, argument := range node.Arguments() {
+					unwrapped := independentAwaitLoopSkipWrappers(argument)
+					if unwrapped.Kind != ast.KindFunctionExpression && unwrapped.Kind != ast.KindArrowFunction {
+						visit(argument, insideFunction, insideCatch)
+					}
+				}
+				return
+			}
 			callee := node.AsCallExpression().Expression
 			ordered := independentAwaitLoopIsOrderedCall(callee)
 			if insideCatch {
@@ -181,6 +195,33 @@ func (analysis *independentAwaitLoopAnalysis) hasOrderedSideEffect() bool {
 	}
 	visit(analysis.body, false, false)
 	return found
+}
+
+// isBugFunctionCall answers whether a call is one of nexus's bug functions, `rethrowIfBug`, `reportIfBug` or
+// `recordIfBug`, known by the declaration its callee resolves to as narrow-catch knows them.
+//
+// Each writes only for a bug, the error that says the code is wrong, so none says the loop's iterations must run in
+// order, and a catch that opens with one is judged as the same catch without it. Followed as any callee is, the report
+// reads as printing, since it writes a bug through the caller's `write`, a name on the stream-write list. Measured on
+// Base: six loops whose catch opened with `reportIfBug` went silent that way.
+func (analysis *independentAwaitLoopAnalysis) isBugFunctionCall(call *ast.Node) bool {
+	callee := independentAwaitLoopSkipWrappers(call.AsCallExpression().Expression)
+	var name *ast.Node
+	switch callee.Kind {
+	case ast.KindIdentifier:
+		name = callee
+	case ast.KindPropertyAccessExpression:
+		name = callee.AsPropertyAccessExpression().Name()
+	default:
+		return false
+	}
+	symbol := analysis.ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	for _, function := range []string{narrowCatchBugCheck, narrowCatchBugReport, narrowCatchBugRecord} {
+		if analysis.bugFunctions.declares(symbol, function) {
+			return true
+		}
+	}
+	return false
 }
 
 // calleeMakesOrderedCall follows a call to the function it names, one level, and answers whether
