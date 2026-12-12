@@ -184,11 +184,11 @@ func checkDescription(name string) string {
 		"self-check": "cohere built at the merge's tree and run on it, refusing unless it reads 0 findings, 0 type " +
 			"errors and no gap, before the tests, and skipped on a fill or a proof",
 		"documentation": "the documentation check, its examples recaptured from the lint tests, run beside the " +
-			"checks and the tests from the moment the box is taken and collected after the tests, replayed when a " +
-			"pass keyed its inputs, and skipped on a fill or a proof",
-		"swift-tests": "the Swift package's tests, run beside the checks and the Go tests from the moment the box " +
-			"is taken and collected after them, replayed when a pass keyed their inputs, then the pool token given " +
-			"back when one was taken, and skipped on a fill or a proof",
+			"tests from the moment they start and collected after them, replayed when a pass keyed its inputs, and " +
+			"skipped on a fill or a proof",
+		"swift-tests": "the Swift package's tests, run beside the Go tests from the moment they start and collected " +
+			"after them, replayed when a pass keyed their inputs, then the pool token given back when one was taken, " +
+			"and skipped on a fill or a proof",
 	}[name]
 }
 
@@ -316,12 +316,12 @@ func (job *integrateJobRun) takeBox() error {
 	return nil
 }
 
-// checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox) and starts
-// the checks that run beside the steps on it (startBesideChecks), and each runs its check on it, or collects the one
-// beside (check), the account and the report naming the check, and its seconds the report's checks step's, added
-// (stepReportedAs). The checks that read nothing the tests leave run before them, so a refusal there ends the job in
-// seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then refused in its
-// checks in 17 s on one long line the self-check found. A check that refuses leaves the checks still beside unread,
+// checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox), and each
+// runs its check on it, or collects the one that ran beside the tests (check), the account and the report naming the
+// check, and its seconds the report's checks step's, added (stepReportedAs). The checks that read nothing the tests
+// leave run before them, so a refusal there ends the job in seconds rather than after the tests' minutes (#1j7qd09),
+// with nothing yet started beside the tests: J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
+// one long line the self-check found. A check after the tests that refuses leaves the one still beside unread,
 // interrupting the Swift tests (stopBeside), and gives the box back, and the last gives it back whatever it did, so
 // the measurement runs with it free. A check the run leaves out (checkSkipped) is skipped, its report's step Skipped
 // saying why.
@@ -331,7 +331,6 @@ func (job *integrateJobRun) checkStep(name string) error {
 		if takeError := job.takeBox(); takeError != nil {
 			return takeError
 		}
-		job.startBesideChecks()
 	}
 	if skipped := job.checkSkipped(name); skipped != "" {
 		if last {
@@ -362,17 +361,19 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)
 }
 
-// testsStep runs the tests on the box the checks before them took, leaving the checks beside them unread
-// (stopBeside) and giving the box back when they refuse, then reports the test-result cache gets the verdicts line
-// said (sayVerdicts) as the step's Counts, on a refusal too when the gets were read, and none when the line said none:
-// no snapshot program, no snapshot, or the counts unread. The Counts are steward-go's, each column once by the name
-// Loom's framed report reader reads (gotest.CountVerdictsSnapshot, Local and Missed), since that reader leaves the
-// whole group out when a name comes twice. Each is written though an earlier one is refused, and a refused write fails
-// the step, beside any refusal of the tests'.
+// testsStep starts the checks that run beside the tests (startBesideChecks), then runs the tests on the box the checks
+// before them took, leaving the checks beside them unread (stopBeside) and giving the box back when they refuse, then
+// reports the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a refusal too when
+// the gets were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The
+// Counts are steward-go's, each column once by the name Loom's framed report reader reads
+// (gotest.CountVerdictsSnapshot, Local and Missed), since that reader leaves the whole group out when a name comes
+// twice. Each is written though an earlier one is refused, and a refused write fails the step, beside any refusal of
+// the tests'.
 func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
+	job.startBesideChecks()
 	code := job.step("tests", func() (string, int) { return job.tests(job.token.share) })
 	if code != 0 {
 		job.stopBeside("the tests step refused")

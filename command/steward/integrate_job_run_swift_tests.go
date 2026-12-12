@@ -19,8 +19,8 @@ import (
 
 // The integrate job's Swift tests (#9csbtmc): swift_language's own tests, one package and one test target, about 1,240
 // tests in 110 suites, ran in no gate, so a Swift change could land with them red. Swift's sandbox fix (#gcnmps2) made
-// them runnable inside Shackler's job sandbox, and the integrate job runs them among its checks, beside the others and
-// the Go tests once the box is taken (startBeside): `swift test` of the merge's swift_language, built offline from the
+// them runnable inside Shackler's job sandbox, and the integrate job runs them among its checks, beside the Go tests
+// from the moment they start (startBeside): `swift test` of the merge's swift_language, built offline from the
 // installed set nameSwiftResolved named, on a SwiftPM scratch kept between jobs so it builds what changed, and
 // replayed when nothing its key reads changed.
 

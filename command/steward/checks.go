@@ -124,9 +124,14 @@ type checkSaying struct {
 	errors      io.Writer
 }
 
+// documentationBound is how long the documentation check may run before its go is killed and it is refused: about
+// 110 s on Shackler with its key missed, so the bound is there only for a run that hangs.
+const documentationBound = 15 * time.Minute
+
 // checkDocumentationSaying is checkDocumentation saying through saying. It is never interrupted, beside the steps
 // either: go run ignores an interrupt once its program runs (cmd/go's RunStdin), so stopping it would kill the go
-// alone and leave the generator and its go test running past the job, and it runs to its own end.
+// alone and leave the generator and its go test running past the job, and it runs to its own end, unless it runs past
+// documentationBound, when a generator left running beats a job that hangs.
 func checkDocumentationSaying(worktree string, environment func() []string, kept *checkOutput,
 	saying checkSaying) (int, bool) {
 	// Only a generator that isn't there passes unchecked: one that can't be read is a check that couldn't run.
@@ -142,13 +147,22 @@ func checkDocumentationSaying(worktree string, environment func() []string, kept
 	}
 	started := time.Now()
 	documentationEnvironment := environment()
-	check := exec.Command("go", goShareArguments(documentationEnvironment,
+	bounded, cancel := context.WithTimeout(context.Background(), documentationBound)
+	defer cancel()
+	// Past the bound, exec kills the go this started, by its own pid, never a group or a name.
+	check := exec.CommandContext(bounded, "go", goShareArguments(documentationEnvironment,
 		[]string{"run", documentationGenerator, "-check"})...)
 	check.Dir, check.Env = worktree, documentationEnvironment
 	streams.Show(saying.errorStream)
 	check.Stdout, check.Stderr = saying.output, saying.errors
 	check.WaitDelay = checkOutputDelay(kept)
 	if runError := kept.run(check, "documentation", saying.errorStream); runError != nil {
+		if errors.Is(bounded.Err(), context.DeadlineExceeded) {
+			fmt.Fprintf(saying.errorStream, "steward: the documentation check ran past its bound of %s, so its go "+
+				"was killed and the documentation has no verdict, and nothing landed; the generator that go started "+
+				"may outlive it\n", documentationBound)
+			return 1, true
+		}
 		fmt.Fprintf(
 			saying.errorStream,
 			"steward: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+

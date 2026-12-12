@@ -109,7 +109,7 @@ func (fixture *integrateJobFixture) replied(file string) bool {
 	return statError == nil
 }
 
-// The Swift tests start once the box is taken, so swift is running before the Go tests end: the stand-in tests wait
+// The Swift tests start as the tests step starts, so swift is running before the Go tests end: the stand-in tests wait
 // for it, bounded, and find it started. Their step still comes after the tests, and says it ran beside.
 func TestTheSwiftTestsStartBeforeTheGoTestsEnd(test *testing.T) {
 	test.Parallel()
@@ -170,6 +170,13 @@ func TestARedGoTestStopsTheSwiftTestsBesideIt(test *testing.T) {
 			test.Errorf("the job says %q of Swift tests it stopped:\n%s", red, ran.errors)
 		}
 	}
+	// What it said is still said, each line marked unread, with its exit code.
+	for _, want := range []string{integrateJobAccount + "swift-tests unread: steward: swift test was stopped after ",
+		integrateJobAccount + "swift-tests unread: exit code 1\n"} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the job doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
 }
 
 // A red Go test leaves the documentation running beside it uninterrupted, since interrupting its go would leave the
@@ -212,19 +219,28 @@ func TestARedGoTestWaitsForTheDocumentationBesideIt(test *testing.T) {
 		test.Errorf("the job doesn't say the documentation ended, its result unread since the tests step "+
 			"refused:\n%s", ran.errors)
 	}
+	for _, want := range []string{integrateJobAccount + "documentation unread: steward: the documentation is current",
+		integrateJobAccount + "documentation unread: exit code 0\n"} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the job doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
 }
 
-// A red Swift run beside green Go tests refuses at its own step, after the tests passed, failing the checks, and the
-// log says swift's lines in that step, where they would have been said had it run there.
+// A red Swift run beside green Go tests, which wait for it to start, refuses at its own step, after the tests passed,
+// failing the checks, and the log says swift's lines in that step, where they would have been said had it run there.
 func TestARedSwiftRunBesideGreenGoTestsRefusesAtItsStep(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
-	environment := fixture.withSwiftTests(true, swiftTestsFailing)
+	environment := fixture.withSwiftBeside(swiftTestsFailing)
 	fixture.reply("swift.exit", "1")
 	ran := fixture.integrateJob(fixture.merged(), environment...)
 	if ran.exit != 1 || ran.integrated != "" {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 			ran.lastLine, ran.errors)
+	}
+	if !fixture.replied("tests.saw-beside") || fixture.replied("tests.missed-beside") {
+		test.Errorf("the Go tests ran without the Swift tests started beside them:\n%s", ran.errors)
 	}
 	if said := failedStepSaid(test, ran.errors); said != (reportFailedStep{Step: "checks"}) ||
 		!fixture.stepPassed(ran, "Tests") || !fixture.stepFailed(ran, "SwiftTests") {
@@ -307,5 +323,131 @@ func TestAFillAndAProofStartNothingBeside(test *testing.T) {
 	if calls, checks := fixture.swiftTestsCalls(), fixture.documentationChecks(); calls != 0 || checks != 0 {
 		test.Errorf("swift ran %d times and the documentation check %d over a proof and a fill, want neither", calls,
 			checks)
+	}
+}
+
+// A check before the tests that refuses ends the job in seconds with nothing started beside the tests (#1j7qd09): a
+// red vet, beside a Swift package whose stand-in swift would sleep 60 s and a generator to document, never runs swift
+// or the documentation, and the job never says either ran, stopped or ended beside.
+func TestARefusalBeforeTheTestsStartsNothingBeside(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.documented()
+	environment := fixture.withSwiftBeside(swiftTestsPassing)
+	fixture.reply("swift.sleeps", "")
+	started := time.Now()
+	ran := fixture.integrateJob(fixture.merged(), append(environment, "INTEGRATE_JOB_GO_FAILS= vet ")...)
+	took := time.Since(started)
+	if ran.exit != 1 || !fixture.stepFailed(ran, "Vet") {
+		test.Fatalf("the integrate job exited %d, want 1 with Vet Failed:\n%s", ran.exit, ran.errors)
+	}
+	if calls, checks := fixture.swiftTestsCalls(), fixture.documentationChecks(); calls != 0 || checks != 0 ||
+		fixture.replied("swift.started") {
+		test.Errorf("swift ran %d times and the documentation check %d after vet refused, want neither:\n%s", calls,
+			checks, ran.errors)
+	}
+	for _, check := range besideCheckNames {
+		for _, said := range []string{check + " ran beside", check + " stopped", check + " ended beside"} {
+			if strings.Contains(ran.errors, integrateJobAccount+said) {
+				test.Errorf("the job says %q after vet refused:\n%s", said, ran.errors)
+			}
+		}
+	}
+	// Timing assertion: a job that started swift waits out at least its interrupt, and one that waited out its sleep
+	// takes 60 s, while this one takes a few seconds, so 45 s leaves a loaded pool room; the counts above say the same
+	// without a clock.
+	if took > 45*time.Second {
+		test.Errorf("the job took %s after vet refused, want it to end in seconds", took)
+	}
+}
+
+// besideCountsShellForm stands in for bash ahead of the fixture's own, whose path replaces besideShellOwn: when the
+// script it is handed is the tests', it writes `tests.started`, waits up to 30 s for the stand-in documentation's
+// `documentation.counted`, writing `tests.missed-beside` when it never came, then appends the tests' own counts line,
+// `7 2 1`, to the runner's counts file, whose path replaces besideCountsFile, as the tests' go processes would, and
+// hands the script on.
+const besideCountsShellForm = `#!/bin/sh
+replies="$INTEGRATE_JOB_REPLIES"
+staged="$replies/beside-stdin.$$"
+cat > "$staged"
+if ! grep -q '` + performanceMarker + `' "$staged" && ! grep -qxF '` + macBoxBuildOnlySetting + `' "$staged"; then
+  touch "$replies/tests.started"
+  waited=0
+  while [ ! -e "$replies/documentation.counted" ] && [ "$waited" -lt 600 ]; do
+    sleep 0.05; waited=$((waited + 1))
+  done
+  [ -e "$replies/documentation.counted" ] || touch "$replies/tests.missed-beside"
+  echo '7 2 1' >> besideCountsFile
+fi
+exec besideShellOwn "$@" < "$staged"
+`
+
+// besideCountsGoForm stands in for go ahead of the fixture's own, whose path replaces besideShellOwn: a `go run`, the
+// documentation's, waits up to 30 s for the tests' `tests.started`, then appends `100 100 100` to the counts file in
+// the notes folder its `GOCACHEPROG` names last, as the runner's verdict-cache program would for its go processes,
+// keeps that program in `documentation.program` and writes `documentation.counted`. Every call is then the fixture's
+// go's.
+const besideCountsGoForm = `#!/bin/sh
+replies="$INTEGRATE_JOB_REPLIES"
+if [ "$1" = run ]; then
+  waited=0
+  while [ ! -e "$replies/tests.started" ] && [ "$waited" -lt 600 ]; do sleep 0.05; waited=$((waited + 1)); done
+  printf '%s\n' "$GOCACHEPROG" > "$replies/documentation.program"
+  echo '100 100 100' >> "${GOCACHEPROG##* }/` + loomCountsName + `"
+  touch "$replies/documentation.counted"
+fi
+exec besideShellOwn "$@"
+`
+
+// besideCountsFile is where besideCountsShellForm names the runner's counts file.
+const besideCountsFile = "besideCountsFile"
+
+// The documentation's go processes, beside the tests and on the runner's verdict-cache program, count their cache gets
+// in a notes folder of their own, so the tests' verdicts line says the tests' gets alone: the stand-in documentation
+// counts 100 of each while the tests run, and the line says the tests' 7, 2 and 1. Its program keeps the runner's
+// snapshot and owned folder, so it reads the cache the tests read.
+func TestAGoProcessBesideTheTestsAddsNothingToTheirCounts(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.documented()
+	kept := filepath.Join(test.TempDir(), "kept")
+	gocache := filepath.Join(kept, "gocache")
+	notes := test.TempDir()
+	counts := filepath.Join(notes, loomCountsName)
+	program := "/usr/local/sbin/loom-job-runner verdict-cache /snapshots/main --owned " + gocache
+	goStandIn := filepath.Join(filepath.Dir(fixture.log), "go")
+	ownGo := goStandIn + ".fixture"
+	if renameError := os.Rename(goStandIn, ownGo); renameError != nil {
+		test.Fatal(renameError)
+	}
+	if writeError := executable_testing.WriteFile(goStandIn, []byte(strings.Replace(besideCountsGoForm,
+		besideShellOwn, shellQuoted(ownGo), 1)), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	shell := filepath.Join(test.TempDir(), "shell")
+	form := strings.Replace(strings.Replace(besideCountsShellForm, besideShellOwn,
+		shellQuoted(environmentValue(fixture.environment, integrateJobShellVariable)), 1), besideCountsFile,
+		shellQuoted(counts), 1)
+	if writeError := executable_testing.WriteFile(shell, []byte(form), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	ran := fixture.integrateJob(fixture.merged(), append(keptSettings(kept), "GOCACHEPROG="+program+" "+notes,
+		integrateJobShellVariable+"="+shell)...)
+	if ran.exit != 0 {
+		test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
+	}
+	if !fixture.replied("documentation.counted") || fixture.replied("tests.missed-beside") {
+		test.Fatalf("the documentation counted nothing while the tests ran:\n%s", ran.errors)
+	}
+	want := integrateJobAccount + "verdicts: test-result cache gets: 7 from Loom's snapshot, each one the shared " +
+		"folder missed, 2 from the shared folder, 1 from neither"
+	if !strings.Contains(ran.errors, want) {
+		test.Errorf("the job doesn't say %q, the tests' gets alone:\n%s", want, ran.errors)
+	}
+	documentationProgram := strings.TrimSpace(string(readMaybeMissing(test, filepath.Join(fixture.replies,
+		"documentation.program"))))
+	if apart, kept := strings.CutPrefix(documentationProgram, program+" "); !kept || apart == notes {
+		test.Errorf("the documentation's go ran on the program %q, want %q over a notes folder of its own",
+			documentationProgram, program)
 	}
 }

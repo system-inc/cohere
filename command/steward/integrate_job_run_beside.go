@@ -6,7 +6,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
@@ -15,12 +17,14 @@ import (
 // The checks that run beside the job's other steps (#51pncv9). The documentation and the Swift package's tests read
 // nothing the Go tests write, and on Shackler, their keys missed, the Swift tests took 236 to 312 s and the
 // documentation about 100 s after the tests, while the tests mostly replayed and left the box's cores idle. So each
-// starts on a goroutine of its own once the box is taken (startBesideChecks), runs beside the checks before the tests
-// and the tests themselves, and its own step, still where it was, waits for it and says what it said, in order, on the
-// step's streams (collectBeside). The goroutine writes only into a record of its own, never a stream of the package's
+// starts on a goroutine of its own as the tests step starts (startBesideChecks), runs beside the tests, and its own
+// step, still where it was, waits for it and says what it said, in order, on the step's streams (collectBeside). They
+// start no sooner, so a check before the tests that refuses ends the job in seconds with nothing beside it to wait for
+// or stop (#1j7qd09). The goroutine writes only into a record of its own, never a stream of the package's
 // or a field of the job: a bufio.Writer is safe from one goroutine alone, and each step swaps streams.Errors for a
 // stream of its own (keepingErrors). A step that refuses before they are collected interrupts the Swift tests
-// (stopBeside), and the job waits for both before it ends (awaitBeside), so nothing of the job runs after its steps.
+// (stopBeside), and the job waits for both before it ends (awaitBeside), so nothing of the job runs after its steps,
+// and says what each said, marked unread (sayBesideUnread).
 // The documentation is never interrupted: its go run ignores an interrupt once the generator runs, so stopping it
 // would kill the go alone and leave the generator and its go test running past the job, which is worse than the wait.
 
@@ -51,8 +55,8 @@ type besideRun struct {
 	endedFirst   bool
 }
 
-// startBesideChecks starts each check of besideCheckNames the run doesn't skip (checkSkipped) beside the steps, on the
-// box the first check's step just took: a fill and a proof start neither.
+// startBesideChecks starts each check of besideCheckNames the run doesn't skip (checkSkipped) beside the tests, on the
+// box the checks before them took, as the tests step starts: a fill and a proof start neither.
 func (job *integrateJobRun) startBesideChecks() {
 	for _, name := range besideCheckNames {
 		if job.checkSkipped(name) == "" {
@@ -65,8 +69,9 @@ func (job *integrateJobRun) startBesideChecks() {
 // replay store's run of it, replayed when its key matches a pass (integrateJobReplay), else the check, as check ran it
 // in its step. Everything it reads of the job is read here, on the main goroutine, before it starts, and the
 // documentation's environment is asked of share here too, since a pool token's share rebalances what the run borrowed
-// and says so on streams.Errors (tokenRun.step). Its lines are kept in its record alone, and teed into its output, as
-// a check's errorStream is in its step (keepingJobErrors).
+// and says so on streams.Errors (tokenRun.step). The documentation's go processes count their cache gets in a notes
+// folder of their own (verdictCountsApart), removed once it ends, so the tests' counts are the tests' alone. Its lines
+// are kept in its record alone, and teed into its output, as a check's errorStream is in its step (keepingJobErrors).
 func (job *integrateJobRun) startBeside(name string, share func(string) []string) *besideRun {
 	run := &besideRun{begun: time.Now(), done: make(chan struct{}), output: &checkOutput{}, said: &besideSaid{}}
 	printed := io.MultiWriter(run.said, run.output)
@@ -87,8 +92,22 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 	var work func() (int, string, bool)
 	switch name {
 	case "documentation":
-		environment := gateEnvironment(share("the documentation check"))
+		environment, notes, notesError := verdictCountsApart(gateEnvironment(share("the documentation check")),
+			job.scratch)
+		if notesError != nil {
+			// Said, not refused: the counts the tests' verdicts line says then hold the documentation's gets too.
+			fmt.Fprintf(errorStream, "steward: the documentation's go processes count their cache gets among the "+
+				"tests', since a notes folder of their own couldn't be made: %v\n", notesError)
+		}
 		work = func() (int, string, bool) {
+			if notes != "" {
+				defer func() {
+					if removeError := os.RemoveAll(notes); removeError != nil {
+						fmt.Fprintf(errorStream, "steward: removing the documentation's notes folder: %v\n",
+							removeError)
+					}
+				}()
+			}
 			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
 			// nothing.
 			ran := false
@@ -146,7 +165,7 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 // or, when none was, starts it now and waits for the whole of it, says on the step's streams every line it said, in
 // order, and one line of when it began, its own seconds and how long its step waited, then keeps what check keeps of
 // a check (checkEnded), the documentation's own seconds in its part. The step's seconds are the wait, which is what
-// the check added to the job.
+// the check added to the job. One whose result goes unread already is said as awaitBeside says it.
 func (job *integrateJobRun) collectBeside(name string, share func(string) []string) (string, int) {
 	run := job.beside[name]
 	if run == nil {
@@ -159,12 +178,12 @@ func (job *integrateJobRun) collectBeside(name string, share func(string) []stri
 		run.stop()
 	}
 	delete(job.beside, name)
-	job.sayBesideLines(run)
 	if run.stoppedSince != "" {
 		// Unread already, so another step refused and set the failed step: this one never sets it.
 		job.sayBesideUnread(name, run)
 		return "", 1
 	}
+	job.sayBesideLines(name, run)
 	job.say("%s ran beside from %s into the job, its own %s, its step waited %s", name,
 		integrateJobSeconds(run.begun.Sub(job.started)), integrateJobSeconds(run.own),
 		integrateJobSeconds(waited))
@@ -174,8 +193,10 @@ func (job *integrateJobRun) collectBeside(name string, share func(string) []stri
 	return job.checkEnded(name, run.output, run.code, run.checked)
 }
 
-// sayBesideLines says every line run said, in order, on the job's errorStream and on its account.
-func (job *integrateJobRun) sayBesideLines(run *besideRun) {
+// sayBesideLines says every line run, the check named name, said, in order, on the job's errorStream and on its
+// account, after saying how much of its start was dropped, when it said more than is kept (besideSaid).
+func (job *integrateJobRun) sayBesideLines(name string, run *besideRun) {
+	job.sayBesideDropped(name, run)
 	for _, part := range run.said.taken() {
 		if part.account {
 			job.sayOpening("", "%s", bytes.TrimSuffix(part.text, []byte("\n")))
@@ -225,12 +246,34 @@ func (job *integrateJobRun) awaitBeside() {
 }
 
 // sayBesideUnread says how the check named name, whose result goes unread, ended: on its own, when it had ended before
-// the step refused or is never interrupted, or stopped.
+// the step refused or is never interrupted, or stopped. Then every line it said, each on the account marked
+// `<name> unread: `, and its exit code, so a drift or a panic it said still reaches the log, and none of it reads as
+// the job's red or as a line of the step it would have been said in.
 func (job *integrateJobRun) sayBesideUnread(name string, run *besideRun) {
 	if run.endedFirst || run.stop == nil {
 		job.say("%s ended beside after its own %s, and its result goes unread, since %s", name,
 			integrateJobSeconds(run.own), run.stoppedSince)
-		return
+	} else {
+		job.say("%s stopped after its own %s, since %s", name, integrateJobSeconds(run.own), run.stoppedSince)
 	}
-	job.say("%s stopped after its own %s, since %s", name, integrateJobSeconds(run.own), run.stoppedSince)
+	job.sayBesideDropped(name, run)
+	said := []byte{}
+	for _, part := range run.said.taken() {
+		said = append(said, part.text...)
+	}
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(said), "\n"), "\n") {
+		if line != "" {
+			job.say("%s unread: %s", name, line)
+		}
+	}
+	job.say("%s unread: exit code %d", name, run.code)
+}
+
+// sayBesideDropped says how many of the first bytes run, the check named name, said were dropped, when it said more
+// than besideSaid keeps, and nothing when it dropped none.
+func (job *integrateJobRun) sayBesideDropped(name string, run *besideRun) {
+	if dropped := run.said.dropped(); dropped > 0 {
+		job.say("%s said more beside the steps than is kept, so its first %d bytes were dropped and its last %d "+
+			"follow", name, dropped, checkOutputMost)
+	}
 }

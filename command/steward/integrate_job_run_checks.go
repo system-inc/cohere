@@ -26,8 +26,8 @@ const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, 
 // its account lines say: go vet, the rule CPU budget, the unit isolation of the rules the landing changes and cohere
 // on the tree before the tests, which read nothing the tests leave (#1j7qd09), and the documentation and the Swift
 // package's tests after them. Those two read nothing the Go tests write either, and are minutes of their own whenever
-// their keys move, so each runs beside the checks and the tests from the moment the box is taken (besideCheckNames),
-// and its step after the tests waits for it.
+// their keys move, so each runs beside the tests from the moment the tests step starts (besideCheckNames), and its
+// step after the tests waits for it.
 var integrateJobCheckNames = []string{"vet", "rule-cpu", "isolation", "self-check", "documentation", "swift-tests"}
 
 // checkVerifyName is the check named name's name in verify, which schema 7's failedStep names a check that refused by
