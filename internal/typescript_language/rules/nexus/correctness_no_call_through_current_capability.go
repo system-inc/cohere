@@ -101,8 +101,8 @@ var currentCapabilityTexts = func() map[string]policy.MessageHandle {
 // The fix writes the import of the capability from the module that declares the function, as
 // nexus/correctness-require-clock writes `Clock`'s (namedImportEdit through the shared capabilityJudgment), joined
 // with the call into one fix. It offers none where the capability's name already means something else at the call,
-// where a comment sits inside the callee, in a script, and through more than one member. Each is counted under a
-// note that says why.
+// where a comment sits inside the callee, in a script, in a `.cjs` or `.cts` file, CommonJS by its extension, where
+// the import can't go, and through more than one member. Each is counted under a note that says why.
 //
 // A call through `currentFileSystem()` has no fix: nexus has no capability named for the file system, and which of
 // its capabilities the member names is for the caller to write.

@@ -113,8 +113,9 @@ var clockTexts = func() map[string]policy.MessageHandle {
 // settles on the next run.
 //
 // It offers no fix where `Clock` already means something else at the call, a local `Clock`; where a comment sits inside
-// the read; in a script, which an import would make a module; and in the clock's own module, where `Clock` is defined,
-// so a read rewritten to call it could call itself. Each is counted under a note that says why.
+// the read; in a script, which an import would make a module; in a `.cjs` or `.cts` file, CommonJS by its extension,
+// where the import can't go; and in the clock's own module, where `Clock` is defined, so a read rewritten to call it
+// could call itself. Each is counted under a note that says why.
 //
 // A timer has no fix. The clock runs work once with `Clock.schedule(work, delayInMilliseconds)`, given
 // `{ holdsProcess: false }` for a wait that shouldn't hold the process open, and every interval with

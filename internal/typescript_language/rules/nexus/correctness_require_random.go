@@ -86,8 +86,9 @@ var randomTexts = func() map[string]policy.MessageHandle {
 //
 // The fix writes the import of `Random` when the file has none (namedImportEdit), joined with the replacement into one
 // fix so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix
-// where `Random` already means something else at the call, where a comment sits inside the draw, in a script, and in
-// the random's own module. Each is counted under a note that says why.
+// where `Random` already means something else at the call, where a comment sits inside the draw, in a script, in a
+// `.cjs` or `.cts` file, CommonJS by its extension, where the import can't go, and in the random's own module. Each is
+// counted under a note that says why.
 //
 // `crypto.getRandomValues(...)` has no fix: it fills a typed array the caller made, of any width, in place, and
 // `Random` draws bytes with `Random.bytes(length)` and fills with `Random.fillBytes(bytes)` or
