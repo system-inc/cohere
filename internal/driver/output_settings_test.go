@@ -3,6 +3,8 @@ package driver
 import (
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestTheOutputSettingIsHonored runs the default view, with no flag, over a project whose settings set
@@ -31,22 +33,24 @@ func TestTheOutputSettingIsHonored(test *testing.T) {
 		return ""
 	}
 
-	withPhases, code := run(map[string]string{"Cohere.jsonc": `{"output":{"phases":true}}`})
+	withPhases, code := run(
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"output":{"phases":true}}`)},
+	)
 	if footer := footerOf(withPhases); code != 0 || !strings.Contains(footer, "(🕸 ") {
 		test.Errorf("phases: true did not put the timings in the footer (exit %d):\n%s", code, withPhases)
 	}
-	without, code := run(map[string]string{"Cohere.jsonc": `{}`})
+	without, code := run(map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{}`)})
 	if footer := footerOf(without); code != 0 || footer == "" || strings.Contains(footer, "🕸") {
 		test.Errorf("a project with no output setting printed the timings, or no footer (exit %d):\n%s", code, without)
 	}
 
-	unknown, code := run(map[string]string{"Cohere.jsonc": `{"output":{"phase":true}}`})
+	unknown, code := run(map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"output":{"phase":true}}`)})
 	if code == 0 || !strings.Contains(unknown, `"output" block`) {
 		test.Errorf("an output key the block does not know was not refused (exit %d):\n%s", code, unknown)
 	}
 	inherited, code := run(map[string]string{
-		"Cohere.jsonc": `{"extends":"./Base.json"}`,
-		"Base.json":    `{"output":{"phases":true}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends":"./Base.json"}`),
+		"Base.json": `{"output":{"phases":true}}`,
 	})
 	if code == 0 || !strings.Contains(inherited, `declares "output"`) {
 		test.Errorf("an output block in a file another extends was not refused (exit %d):\n%s", code, inherited)

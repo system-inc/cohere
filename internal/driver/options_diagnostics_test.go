@@ -3,6 +3,8 @@ package driver
 import (
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // optionsProject writes a project whose tsconfig carries the compiler options given and whose one file
@@ -13,8 +15,8 @@ func optionsProject(test *testing.T, compilerOptions string, source string) stri
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"target":"ES2022","module":"esnext","moduleResolution":"bundler",` +
 			`"strict":true,"noEmit":true` + compilerOptions + `},"include":["**/*.ts"]}`,
-		"Cohere.jsonc": `{"rules":{"no-debugger":"error"}}`,
-		"index.ts":     "export function value(): number {\n  debugger;\n  return 1;\n}\n" + source,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
+		"index.ts":  "export function value(): number {\n  debugger;\n  return 1;\n}\n" + source,
 	})
 	return root
 }
@@ -99,7 +101,7 @@ func TestAConfigThatDoesNotParseStillRefusesTheBuild(test *testing.T) {
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
 				"tsconfig.json": shape.tsconfig,
-				"Cohere.jsonc":  `{"rules":{"no-debugger":"error"}}`,
+				"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
 				"index.ts":      "export const value = 1;\n",
 			})
 			output, code := runCohereInProcess(test, root, "--no-fix", "--no-format")

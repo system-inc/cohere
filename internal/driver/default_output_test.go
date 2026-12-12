@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestADefaultRunPrintsNoNotes is the default view end to end, golden: a clean run whose cache table was
@@ -22,7 +23,7 @@ func TestADefaultRunPrintsNoNotes(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":   `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
-		"Cohere.jsonc":    `{"rules":{}}`,
+		"Cohere.ts":       settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		"source/index.ts": "export const value = 1;\n",
 		// Left without `.cache/` on purpose: that note is one of the two a default run must not print.
 		".gitignore": "node_modules/\n",

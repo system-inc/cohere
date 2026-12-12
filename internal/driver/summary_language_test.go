@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // summaryCounts is what a `--json` summary line says it checked and how: its language, the files in scope split into
@@ -103,12 +105,12 @@ func TestEveryProjectsSummaryNamesItsLanguage(test *testing.T) {
 		test.Errorf("a TypeScript project's summaries name %q", named)
 	}
 	goRoot := newRepository(test, map[string]string{
-		".gitignore":   ".cache/\n",
-		"go.mod":       "module example.com/named\n\ngo 1.27\n",
-		"go.sum":       "",
-		"a.go":         goReplaySource("named", "Greet"),
-		"Cohere.jsonc": "{ \"go\": { \"rules\": {} } }\n",
-		"README.md":    "# named\n",
+		".gitignore": ".cache/\n",
+		"go.mod":     "module example.com/named\n\ngo 1.27\n",
+		"go.sum":     "",
+		"a.go":       goReplaySource("named", "Greet"),
+		"Cohere.ts":  settings_fixture.CohereTypeScript("{ \"go\": { \"rules\": {} } }\n"),
+		"README.md":  "# named\n",
 	})
 	if named := languages(goRoot); !slices.Equal(named, []string{"Format", "Go"}) {
 		test.Errorf("a Go module and its format project's summaries name %q", named)

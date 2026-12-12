@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // writeTree writes files under a directory, creating whatever directories they need.
@@ -32,7 +34,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":                 "{}",
-		"Cohere.jsonc":                  "{}",
+		"Cohere.ts":                     settings_fixture.CohereTypeScript("{}"),
 		"modules/tasks/source/A.ts":     "",
 		"projects/nested/tsconfig.json": "{}",
 	})
@@ -43,7 +45,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		location, locateProjectError := locateProject(locationRequest{
 			WorkingDirectory:      deep,
 			ConfigurationFileName: projectMarker,
-			LintConfigFileName:    "Cohere.jsonc",
+			LintConfigFileName:    "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -54,7 +56,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		if location.ConfigurationFileName != filepath.Join(root, "tsconfig.json") {
 			test.Errorf("tsconfig = %s", location.ConfigurationFileName)
 		}
-		if location.LintConfigFileName != filepath.Join(root, "Cohere.jsonc") {
+		if location.LintConfigFileName != filepath.Join(root, "Cohere.ts") {
 			test.Errorf("a default lint config resolved somewhere other than the root: %s", location.LintConfigFileName)
 		}
 		// Typed paths stay where they were typed. Resolving them against the root would make
@@ -71,7 +73,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 	test.Run("silent at the root", func(test *testing.T) {
 		test.Parallel()
 		location, locateProjectError := locateProject(locationRequest{
-			WorkingDirectory: root, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.jsonc",
+			WorkingDirectory: root, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -87,7 +89,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		test.Parallel()
 		nested := filepath.Join(root, "projects", "nested")
 		location, locateProjectError := locateProject(locationRequest{
-			WorkingDirectory: nested, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.jsonc",
+			WorkingDirectory: nested, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -103,7 +105,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 			WorkingDirectory:      deep,
 			Directory:             "../..",
 			ConfigurationFileName: projectMarker,
-			LintConfigFileName:    "Cohere.jsonc",
+			LintConfigFileName:    "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -128,7 +130,7 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 			WorkingDirectory:           deep,
 			ConfigurationFileName:      "../../../projects/nested/tsconfig.json",
 			ConfigurationFileNameGiven: true,
-			LintConfigFileName:         "Cohere.jsonc",
+			LintConfigFileName:         "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -183,7 +185,7 @@ func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 		return locationRequest{
 			WorkingDirectory:      workingDirectory,
 			ConfigurationFileName: projectMarker,
-			LintConfigFileName:    "Cohere.jsonc",
+			LintConfigFileName:    "Cohere.ts",
 		}
 	}
 	macos := filepath.Join(root, "projects", "macos")
@@ -265,7 +267,7 @@ func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 			WorkingDirectory:      root,
 			Directory:             "projects/macos",
 			ConfigurationFileName: projectMarker,
-			LintConfigFileName:    "Cohere.jsonc",
+			LintConfigFileName:    "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -281,7 +283,7 @@ func TestLocateProjectFindsSwiftPackages(test *testing.T) {
 			WorkingDirectory:           filepath.Join(macos, "Sources", "App"),
 			ConfigurationFileName:      filepath.Join(root, "tsconfig.json"),
 			ConfigurationFileNameGiven: true,
-			LintConfigFileName:         "Cohere.jsonc",
+			LintConfigFileName:         "Cohere.ts",
 		})
 		if locateProjectError != nil {
 			test.Fatal(locateProjectError)
@@ -312,7 +314,7 @@ func TestLocateProjectFailsLoudlyOutsideAnyProject(test *testing.T) {
 	}
 
 	_, locateProjectError := locateProject(locationRequest{
-		WorkingDirectory: outside, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.jsonc",
+		WorkingDirectory: outside, ConfigurationFileName: projectMarker, LintConfigFileName: "Cohere.ts",
 	})
 	if locateProjectError == nil {
 		test.Fatal("no tsconfig anywhere above, and locateProject returned a location")

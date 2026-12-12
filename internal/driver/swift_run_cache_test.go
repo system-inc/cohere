@@ -20,7 +20,7 @@ func TestSwiftRunCacheFactsMoveWithTheToolchainAndTheBinary(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	anchor := program.NewPathAnchor(root)
-	settingsFile := filepath.Join(root, "Cohere.jsonc")
+	settingsFile := filepath.Join(root, "Cohere.ts")
 	toolchains := test.TempDir()
 	tool := func(name string) string {
 		path := filepath.Join(toolchains, name)
@@ -234,7 +234,7 @@ func TestASwiftRecordKeepsNoHoldingDirectoryItDidNotList(test *testing.T) {
 		testInvocation,
 		run,
 		0,
-		filepath.Join(root, "Cohere.jsonc"),
+		filepath.Join(root, "Cohere.ts"),
 		swiftBinary,
 		"named "+swiftBinary,
 	)
@@ -260,7 +260,7 @@ func TestASwiftRecordKeepsNoHoldingDirectoryItDidNotList(test *testing.T) {
 			test.Errorf("the record kept %s, a directory the child never listed", left)
 		}
 	}
-	if absent, found := inputs[filepath.Join(root, "Cohere.jsonc")]; !found || absent.Exists {
+	if absent, found := inputs[filepath.Join(root, "Cohere.ts")]; !found || absent.Exists {
 		test.Error("the settings file the driver handed the child was not recorded absent")
 	}
 }

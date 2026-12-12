@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // withheldOf is the `withheld` of each `--json` summary line of output, in the order printed, nil for a summary
@@ -97,8 +99,8 @@ func TestAGoRunSaysWhatItWithheldInGeneratedAndCopiedFiles(test *testing.T) {
 func TestARootOfSeveralGoModulesSumsWhatEachWithheld(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
-		".gitignore":   ".cache/\n",
-		"Cohere.jsonc": goReplaySettings,
+		".gitignore": ".cache/\n",
+		"Cohere.ts":  settings_fixture.CohereTypeScript(goReplaySettings),
 	}
 	for _, module := range []string{"first", "second"} {
 		files[module+"/go.mod"] = "module example.com/" + module + "\n\ngo 1.27\n"
