@@ -234,10 +234,11 @@ func TestTheSwiftTestsCheckNothingInATreeWithNoSwiftPackage(test *testing.T) {
 // swiftStringLiteral is a Swift string literal on one line, in double quotes, its escapes kept.
 var swiftStringLiteral = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
 
-// The Swift tests' key holds every path outside their package they read (swiftTestsFiles), or a change to that path
-// alone replays a pass that never read it. Every Swift test file that finds its way by `#filePath` is read from this
-// module's own tree, and each string literal in it that names a path of the repository's top level, other than
-// swift_language, must be one of swiftTestsFiles or under one.
+// The Swift tests' key holds every path outside their package they read (swiftTestsFiles, swiftTestsReads), or a
+// change to that path alone replays a pass that never read it. Every Swift test file that finds its way by `#filePath`
+// is read from this module's own tree, and each string literal in it that names a path of the repository's top level,
+// other than swift_language, must be one of swiftTestsFiles or under one, the rules directory whose names the key
+// reads, or a path of policy its key holds: no Go, and in its messages directory the files listed there.
 func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
@@ -257,6 +258,15 @@ func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T)
 		return statError == nil
 	}
 	covered := func(literal string) bool {
+		if literal == swiftTestsRuleSources || literal == swiftTestsMessages {
+			return true
+		}
+		if message, inMessages := strings.CutPrefix(literal, swiftTestsMessages+"/"); inMessages {
+			return !strings.Contains(message, "/") && strings.HasSuffix(message, ".json")
+		}
+		if strings.HasPrefix(literal, swiftTestsPolicy+"/") {
+			return !strings.HasSuffix(literal, ".go")
+		}
 		return slices.ContainsFunc(swiftTestsFiles, func(input string) bool {
 			return literal == input || strings.HasPrefix(literal, input+"/")
 		})

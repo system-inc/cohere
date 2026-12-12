@@ -44,7 +44,7 @@ var wholeTreeKeyInputs = []string{
 // part, and the same inputs name none.
 func TestEachPartOfAWholeTreeKeyIsNamedWhenItMoves(test *testing.T) {
 	test.Parallel()
-	if moved := wholeTreeKeyMoved(wholeTreeKeyInputs, wholeTreeKeyInputs); len(moved) != 0 {
+	if moved := keyInputsMoved(wholeTreeKeyInputs, wholeTreeKeyInputs, wholeTreeKeyPart); len(moved) != 0 {
 		test.Errorf("the same inputs named %v as moved", moved)
 	}
 	for index, input := range wholeTreeKeyInputs {
@@ -53,7 +53,11 @@ func TestEachPartOfAWholeTreeKeyIsNamedWhenItMoves(test *testing.T) {
 		test.Run(want, func(test *testing.T) {
 			current := slices.Clone(wholeTreeKeyInputs)
 			current[index] = input + "-moved"
-			if moved := wholeTreeKeyMoved(wholeTreeKeyInputs, current); !slices.Equal(moved, []string{want}) {
+			if moved := keyInputsMoved(
+				wholeTreeKeyInputs,
+				current,
+				wholeTreeKeyPart,
+			); !slices.Equal(moved, []string{want}) {
 				test.Errorf("%q moved alone, and the parts named are %v, want %q", input, moved, want)
 			}
 		})
@@ -72,7 +76,7 @@ func TestEachPartOfAWholeTreeKeyIsNamedWhenItMoves(test *testing.T) {
 	} {
 		// Not parallel: each is a few microseconds over its own literals.
 		test.Run(row.name, func(test *testing.T) {
-			if moved := wholeTreeKeyMoved(row.previous, row.current); !slices.Equal(moved, row.want) {
+			if moved := keyInputsMoved(row.previous, row.current, wholeTreeKeyPart); !slices.Equal(moved, row.want) {
 				test.Errorf("named %v, want %v", moved, row.want)
 			}
 		})

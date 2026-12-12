@@ -1,0 +1,173 @@
+//go:build unix
+
+package main
+
+import (
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// swiftTestsRulePattern is HouseRuleVerdictsTests' pattern in Go's syntax, its `\s` Swift's: every character of
+// Unicode's White_Space, where Go's `\s` takes ASCII's alone.
+var swiftTestsRulePattern = regexp.MustCompile(`Name:[\t\n\v\f\r \x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}` +
+	`\x{2029}\x{202f}\x{205f}\x{3000}]+"((?:nexus|structure|base)/[a-z0-9-]+)"`)
+
+// swiftTestsNamesFiles are rule sources whose names HouseRuleVerdictsTests reads, one a way its pattern and file
+// filter take: a space, a tab, many spaces, the name lines below its `Name:`, a Windows line end, Unicode whitespace,
+// a directory deep down, a testdata directory and a hidden file.
+var swiftTestsNamesFiles = map[string]string{
+	"internal/typescript_language/rules/nexus/alpha.go": "package nexus\n\nvar Alpha = Rule{\n\tName: " +
+		"\"nexus/alpha\",\n}\n\nfunc alpha() int { return 1 }\n",
+	"internal/typescript_language/rules/structure/tabbed.go":         "Rule{Name:\t\"structure/tabbed\"}\n",
+	"internal/typescript_language/rules/base/spaced.go":              "Rule{Name:    \"base/spaced\"}\n",
+	"internal/typescript_language/rules/base/below.go":               "Rule{\n\tName:\n\n\t\t\"base/below\",\n}\n",
+	"internal/typescript_language/rules/base/windows.go":             "Rule{\r\n\tName:\r\n\t\"base/windows\",\r\n}\r\n",
+	"internal/typescript_language/rules/base/wide.go":                "Rule{Name:\u00a0\u2028\u3000\"base/wide\"}\n",
+	"internal/typescript_language/rules/nexus/deep/deeper/nested.go": "Rule{Name: \"nexus/nested\"}\n",
+	"internal/typescript_language/rules/base/testdata/sample.go":     "Rule{Name: \"base/sample\"}\n",
+	"internal/typescript_language/rules/.hidden.go":                  "Rule{Name: \"nexus/hidden\"}\n",
+}
+
+// The stretches a rule's name is read from hold every match of HouseRuleVerdictsTests' own pattern, in every way it
+// matches, so a key over them moves whenever that test's reading does: each match lies inside a region.
+func TestTheSwiftTestsNameRegionsHoldEveryMatchOfTheirPattern(test *testing.T) {
+	test.Parallel()
+	matched := 0
+	for file, contents := range swiftTestsNamesFiles {
+		regions := swiftTestsNameRegions([]byte(contents))
+		for _, match := range swiftTestsRulePattern.FindAllString(contents, -1) {
+			matched++
+			if !slices.ContainsFunc(regions, func(region string) bool { return strings.Contains(region, match) }) {
+				test.Errorf("%s: the match %q lies in no region of %q", file, match, regions)
+			}
+		}
+	}
+	// A pattern that matched nothing would hold every region to nothing.
+	if matched != len(swiftTestsNamesFiles) {
+		test.Errorf("the pattern matched %d names in %d files, want one a file", matched, len(swiftTestsNamesFiles))
+	}
+}
+
+// swiftTestsReadsTree is a tree with every kind of file the Swift tests' key reads of the rules and of policy, and
+// beside them the kinds it leaves out: a rule's test and its documentation, policy's Go, a message only TypeScript
+// renders, and a messages file below the directory RuleMessagesTests lists.
+var swiftTestsReadsTree = func() map[string]string {
+	tree := maps.Clone(swiftTestsNamesFiles)
+	maps.Copy(tree, map[string]string{
+		"internal/typescript_language/rules/nexus/alpha_test.go": "Rule{Name: \"nexus/fixture\"}\n",
+		"internal/typescript_language/rules/nexus/alpha.md":      "# alpha\n",
+		"policy/Words.txt":                  "alpha\n",
+		"policy/words.go":                   "package policy\n",
+		"policy/messages/swift.json":        `{"rules": {"Swift": "s", "TypeScript": "nexus/s"}, "messages": {}}`,
+		"policy/messages/escaped.json":      `{"rules": {"\u0053wift": "e"}, "messages": {}}`,
+		"policy/messages/typescript.json":   `{"rules": {"TypeScript": "nexus/t"}, "messages": {"a": {"text": "A."}}}`,
+		"policy/messages/nested/swift.json": `{"rules": {"Swift": "n"}}`,
+		"README.md":                         "# fixture\n",
+	})
+	return tree
+}()
+
+// The Swift tests' key moves with every name HouseRuleVerdictsTests reads and every policy file the Swift tests
+// compare, and holds for what they never read (#51pncv9): a rule's code beside its name, its tests and documentation,
+// policy's Go, and a message no Swift rule renders. A messages file the key can't prove is TypeScript's alone is
+// keyed: one that fails to parse, or holds a number, a key twice, an escape or the word Swift.
+func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfTheRulesAndPolicy(test *testing.T) {
+	test.Parallel()
+	root, listing := committedTree(test, swiftTestsReadsTree)
+	base, baseError := swiftTestsReads(root, listing)
+	if baseError != nil {
+		test.Fatal(baseError)
+	}
+	typescript := "policy/messages/typescript.json"
+	// row is an edit of one file of the tree, and whether the key moves with it.
+	type row struct {
+		name  string
+		path  string
+		edit  func(string) string
+		moves bool
+	}
+	rows := []row{
+		{"a rule's code beside its name", "internal/typescript_language/rules/nexus/alpha.go",
+			func(was string) string { return strings.Replace(was, "return 1", "return 2", 1) }, false},
+		{"a name in a rule's test", "internal/typescript_language/rules/nexus/alpha_test.go",
+			func(was string) string { return strings.Replace(was, "fixture", "renamed", 1) }, false},
+		{"a rule's documentation", "internal/typescript_language/rules/nexus/alpha.md",
+			func(was string) string { return was + "more\n" }, false},
+		{"a rule source added with no name", "internal/typescript_language/rules/nexus/helper.go",
+			func(string) string { return "package nexus\n\nfunc helper() {}\n" }, false},
+		{"policy's Go", "policy/words.go", func(was string) string { return was + "// more\n" }, false},
+		{"a message only TypeScript renders", typescript,
+			func(was string) string { return strings.Replace(was, "A.", "B.", 1) }, false},
+		{"a messages file below the listed directory", "policy/messages/nested/swift.json",
+			func(was string) string { return strings.Replace(was, `"n"`, `"m"`, 1) }, false},
+		{"something outside both", "README.md", func(was string) string { return was + "more\n" }, false},
+		{"a rule source added with a name", "internal/typescript_language/rules/nexus/added.go",
+			func(string) string { return "Rule{Name: \"nexus/added\"}\n" }, true},
+		{"a vocabulary", "policy/Words.txt", func(was string) string { return was + "beta\n" }, true},
+		{"a policy file added", "policy/Shouting.json", func(string) string { return "[]\n" }, true},
+		{"a Swift rule's message", "policy/messages/swift.json",
+			func(was string) string { return strings.Replace(was, `"s"`, `"t"`, 1) }, true},
+		{"a Swift rule spelled by an escape", "policy/messages/escaped.json",
+			func(was string) string { return strings.Replace(was, `"e"`, `"f"`, 1) }, true},
+		{"a message that no longer parses", typescript, func(was string) string { return was + "," }, true},
+		{"a message holding a number", typescript,
+			func(was string) string { return strings.Replace(was, `"A."`, `1e400`, 1) }, true},
+		{"a message with a key twice", typescript,
+			func(was string) string { return strings.Replace(was, `"messages"`, `"rules": {}, "messages"`, 1) }, true},
+		{"a message with an escape", typescript,
+			func(was string) string { return strings.Replace(was, `"A."`, `"\u00c0."`, 1) }, true},
+		{"a message naming Swift", typescript,
+			func(was string) string { return strings.Replace(was, `"A."`, `"Swift."`, 1) }, true},
+		{"a message that is an array", typescript, func(was string) string { return "[" + was + "]" }, true},
+	}
+	for file, contents := range swiftTestsNamesFiles {
+		match := swiftTestsRulePattern.FindStringSubmatch(contents)
+		if match == nil {
+			test.Fatalf("%s holds no name the Swift tests' pattern reads", file)
+		}
+		rows = append(rows, row{"the name in " + file, file, func(was string) string {
+			return strings.Replace(was, match[1], match[1]+"-renamed", 1)
+		}, true})
+	}
+	for _, each := range rows {
+		test.Run(each.name, func(test *testing.T) {
+			test.Parallel()
+			tree := maps.Clone(swiftTestsReadsTree)
+			tree[each.path] = each.edit(tree[each.path])
+			if tree[each.path] == swiftTestsReadsTree[each.path] {
+				test.Fatalf("the edit left %s as it was", each.path)
+			}
+			editedRoot, edited := committedTree(test, tree)
+			reads, readsError := swiftTestsReads(editedRoot, edited)
+			if readsError != nil {
+				test.Fatal(readsError)
+			}
+			if moved := !slices.Equal(reads, base); moved != each.moves {
+				test.Errorf("the key moved %t, want %t:\nwas %q\nnow %q", moved, each.moves, base, reads)
+			}
+		})
+	}
+}
+
+// A symbolic link under the rules or policy gives no key, since its object is its target's name and not what a test
+// reading through it reads, and the Swift tests run.
+func TestTheSwiftTestsKeyRefusesALinkUnderWhatTheyRead(test *testing.T) {
+	test.Parallel()
+	// Each link's target is read from the link's own directory, the tree's README either way.
+	for link, target := range map[string]string{
+		"internal/typescript_language/rules/nexus/linked.go": "../../../../README.md",
+		"policy/Linked.txt": "../README.md",
+	} {
+		test.Run(link, func(test *testing.T) {
+			test.Parallel()
+			root, listing := committedTreeWith(test, swiftTestsReadsTree, nil, nil, map[string]string{link: target})
+			if _, readsError := swiftTestsReads(root, listing); readsError == nil ||
+				!strings.Contains(readsError.Error(), link) {
+				test.Errorf("a link at %s keyed, or refused not naming it: %v", link, readsError)
+			}
+		})
+	}
+}
