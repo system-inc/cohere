@@ -1910,11 +1910,11 @@ func TestCorrectnessRequireNarrowCatchReadsTheModuleFileByTheHostsCase(test *tes
 	test.Parallel()
 	modulePaths := []string{"/repository/Libraries/nexus/source/errors/Bug"}
 	fileName := "/repository/libraries/nexus/source/errors/Bug.ts"
-	insensitive := &narrowCatchJudgment{modulePaths: modulePaths, caseSensitive: false}
+	insensitive := bugFunctions{modulePaths: modulePaths, caseSensitive: false}
 	if !insensitive.isModuleFile(fileName) {
 		test.Errorf("a case-insensitive host reads %s as another file than %s", fileName, modulePaths[0])
 	}
-	sensitive := &narrowCatchJudgment{modulePaths: modulePaths, caseSensitive: true}
+	sensitive := bugFunctions{modulePaths: modulePaths, caseSensitive: true}
 	if sensitive.isModuleFile(fileName) {
 		test.Errorf("a case-sensitive host reads %s as the file %s", fileName, modulePaths[0])
 	}

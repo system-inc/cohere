@@ -44,7 +44,10 @@ fires only when every condition holds; the rule's doc comment carries the precis
    bare `log(...)`; a `yield`. Inside a `catch` in the body, and one level into every called
    function (resolved through the checker, imports followed by alias), only progress output and
    explicit pacing count: `console.error`/`warn`, `process.stderr`, `setTimeout` and anything inside
-   the callee's own `catch` do not.
+   the callee's own `catch` do not. nexus's bug functions, `rethrowIfBug`, `reportIfBug` and
+   `recordIfBug`, never count, known by the declaration they resolve to as
+   `nexus/correctness-require-narrow-catch` knows them: each writes only for a bug, so a catch that
+   opens with one is judged as the same catch without it, and a function handed to one is not read.
 
 The finding spans the loop header, so `// cohere-disable-next-line
 nexus/performance-no-independent-await-in-loop -- <why it is sequential>` goes above the loop.

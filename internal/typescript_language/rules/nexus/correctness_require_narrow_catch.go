@@ -182,11 +182,10 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		judgment := &narrowCatchJudgment{
-			ruleContext:   ruleContext,
-			modulePaths:   narrowCatchModulePaths(ruleContext.Program),
-			caseSensitive: ruleContext.Program.UseCaseSensitiveFileNames(),
+			ruleContext:  ruleContext,
+			bugFunctions: newBugFunctions(ruleContext.TypeChecker, ruleContext.Program),
 		}
-		if !judgment.exportsBugCheck(mappedModuleFiles(ruleContext.Program, judgment.modulePaths)) {
+		if !judgment.exportsBugCheck(mappedModuleFiles(ruleContext.Program, judgment.bugFunctions.modulePaths)) {
 			// A program with no nexus, or one whose nexus predates the bug check, has no call a boundary could
 			// open with.
 			return nil

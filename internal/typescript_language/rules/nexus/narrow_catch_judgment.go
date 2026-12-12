@@ -15,11 +15,8 @@ import (
 // judged, since a program without the bug check declines every file.
 type narrowCatchJudgment struct {
 	ruleContext rule.Context
-	// modulePaths is where the program's `paths` map the module's name, each without an extension, and empty when
-	// they don't map it.
-	modulePaths []string
-	// caseSensitive is whether the program's host tells file names apart by case.
-	caseSensitive bool
+	// bugFunctions knows the openers by the declaration a call resolves to.
+	bugFunctions bugFunctions
 }
 
 // check judges one catch clause, and reports it unless it takes one of the shapes the rule allows.
@@ -336,7 +333,7 @@ func (judgment *narrowCatchJudgment) isBugCheckCall(call *ast.Node, bindingSymbo
 	if arguments == nil || len(arguments.Nodes) != 1 || !judgment.isBinding(arguments.Nodes[0], bindingSymbol) {
 		return false
 	}
-	return judgment.isBugModuleExport(judgment.calleeSymbol(call), narrowCatchBugCheck)
+	return judgment.bugFunctions.declares(judgment.calleeSymbol(call), narrowCatchBugCheck)
 }
 
 // isBugReportCall says whether a call is nexus's report of a bug, or its record of one, called with the binding
@@ -348,10 +345,10 @@ func (judgment *narrowCatchJudgment) isBugReportCall(call *ast.Node, bindingSymb
 		return false
 	}
 	callee := judgment.calleeSymbol(call)
-	if judgment.isBugModuleExport(callee, narrowCatchBugRecord) {
+	if judgment.bugFunctions.declares(callee, narrowCatchBugRecord) {
 		return true
 	}
-	return whereSaysSomething(arguments.Nodes[1]) && judgment.isBugModuleExport(callee, narrowCatchBugReport)
+	return whereSaysSomething(arguments.Nodes[1]) && judgment.bugFunctions.declares(callee, narrowCatchBugReport)
 }
 
 // whereSaysSomething says whether a report's where names a place in its own text: a string literal, or a template
@@ -422,7 +419,7 @@ func (judgment *narrowCatchJudgment) calleeSymbol(call *ast.Node) *ast.Symbol {
 // exportsBugCheck says whether one of the module's files exports the bug check a call is known by, read
 // through the checker: the file's module symbol, and among its exports one of the check's name that is, through any
 // alias, the module's own declaration of it. A module that exports another function under the check's name, or the
-// check only under another name, has no call isBugModuleExport would know.
+// check only under another name, has no call bugFunctions.declares would know.
 func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFile) bool {
 	for _, moduleFile := range moduleFiles {
 		module := judgment.ruleContext.TypeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
@@ -431,38 +428,10 @@ func (judgment *narrowCatchJudgment) exportsBugCheck(moduleFiles []*ast.SourceFi
 			continue
 		}
 		for _, exported := range judgment.ruleContext.TypeChecker.GetExportsOfModule(module) {
-			if exported.Name() == narrowCatchBugCheck && judgment.isBugModuleExport(exported, narrowCatchBugCheck) {
+			if exported.Name() == narrowCatchBugCheck && judgment.bugFunctions.declares(exported, narrowCatchBugCheck) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-// isBugModuleExport says whether a symbol, through any import alias, is the function of a name the module declares:
-// the bug check, or the report of a bug.
-func (judgment *narrowCatchJudgment) isBugModuleExport(symbol *ast.Symbol, name string) bool {
-	if symbol == nil {
-		return false
-	}
-	resolved := symbol
-	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		resolved = checker.SkipAlias(symbol, judgment.ruleContext.TypeChecker)
-	}
-	if resolved == nil || resolved.Name() != name || len(resolved.Declarations()) == 0 {
-		return false
-	}
-	for _, declaration := range resolved.Declarations() {
-		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil || !judgment.isModuleFile(file.FileName().AsString()) {
-			return false
-		}
-	}
-	return true
-}
-
-// isModuleFile says whether a file is the one the module's name maps to: a mapped path with a source extension,
-// or the index file of a mapped directory.
-func (judgment *narrowCatchJudgment) isModuleFile(fileName string) bool {
-	return isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, fileName)
 }
