@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +41,7 @@ func goVet(bounded context.Context, worktree string, patterns []string, environm
 	streams.Show(streams.Errors)
 	vet.Stdout, vet.Stderr = checkStreams(kept)
 	vet.WaitDelay = checkOutputDelay(kept)
-	if runError := kept.run(vet, "vet"); runError != nil {
+	if runError := kept.run(vet, "vet", streams.Errors); runError != nil {
 		return exitCodeOf(runError)
 	}
 	return 0
@@ -87,7 +89,7 @@ func checkRuleCpu(worktree string, environment func() []string, kept *checkOutpu
 	streams.Show(streams.Errors)
 	check.Stdout, check.Stderr = checkStreams(kept)
 	check.WaitDelay = checkOutputDelay(kept)
-	if runError := kept.run(check, "ruleCpu"); runError != nil {
+	if runError := kept.run(check, "ruleCpu", streams.Errors); runError != nil {
 		return exitCodeOf(runError), true
 	}
 	fmt.Fprintf(streams.Errors, "steward: rule CPU budget passed (%s)\n",
@@ -106,36 +108,70 @@ const documentationRecapture = "go run " + documentationGenerator + " -capture"
 // boolean reports whether the check ran. What it printed, its lint tests' go test among it, is kept in kept as well,
 // when it is not nil.
 func checkDocumentation(worktree string, environment func() []string, kept *checkOutput) (int, bool) {
+	// The command writes to the terminal itself, so what this run said first is delivered first.
+	streams.Show(streams.Output)
+	output, errorOutput := checkStreams(kept)
+	return checkDocumentationSaying(worktree, environment, kept,
+		checkSaying{errorStream: streams.Errors, output: output, errors: errorOutput})
+}
+
+// checkSaying is where a check says what it says, errorStream, and where its command prints, output and errors: the
+// terminal's own for a check on the main goroutine, and a record of its own for one run beside the job's steps
+// (startBeside), which a goroutine may write while the main one writes the terminal.
+type checkSaying struct {
+	errorStream *bufio.Writer
+	output      io.Writer
+	errors      io.Writer
+}
+
+// documentationBound is how long the documentation check may run before its go is killed and it is refused: about
+// 110 s on Shackler with its key missed, so the bound is there only for a run that hangs.
+const documentationBound = 15 * time.Minute
+
+// checkDocumentationSaying is checkDocumentation saying through saying. It is never interrupted, beside the steps
+// either: go run ignores an interrupt once its program runs (cmd/go's RunStdin), so stopping it would kill the go
+// alone and leave the generator and its go test running past the job, and it runs to its own end, unless it runs past
+// documentationBound, when a generator left running beats a job that hangs.
+func checkDocumentationSaying(worktree string, environment func() []string, kept *checkOutput,
+	saying checkSaying) (int, bool) {
 	// Only a generator that isn't there passes unchecked: one that can't be read is a check that couldn't run.
 	if _, statError := os.Stat(filepath.Join(worktree, documentationGenerator)); errors.Is(statError,
 		os.ErrNotExist) {
-		fmt.Fprintf(streams.Errors, "steward: no %s here, so no documentation to check\n", documentationGenerator)
+		fmt.Fprintf(saying.errorStream, "steward: no %s here, so no documentation to check\n",
+			documentationGenerator)
 		return 0, false
 	} else if statError != nil {
-		fmt.Fprintf(streams.Errors, "steward: the documentation wasn't checked: reading %s: %v\n",
+		fmt.Fprintf(saying.errorStream, "steward: the documentation wasn't checked: reading %s: %v\n",
 			documentationGenerator, statError)
 		return 1, true
 	}
 	started := time.Now()
 	documentationEnvironment := environment()
-	check := exec.Command("go", goShareArguments(documentationEnvironment,
+	bounded, cancel := context.WithTimeout(context.Background(), documentationBound)
+	defer cancel()
+	// Past the bound, exec kills the go this started, by its own pid, never a group or a name.
+	check := exec.CommandContext(bounded, "go", goShareArguments(documentationEnvironment,
 		[]string{"run", documentationGenerator, "-check"})...)
 	check.Dir, check.Env = worktree, documentationEnvironment
-	// The command writes to the terminal itself, so what this run said first is delivered first.
-	streams.Show(streams.Output)
-	streams.Show(streams.Errors)
-	check.Stdout, check.Stderr = checkStreams(kept)
+	streams.Show(saying.errorStream)
+	check.Stdout, check.Stderr = saying.output, saying.errors
 	check.WaitDelay = checkOutputDelay(kept)
-	if runError := kept.run(check, "documentation"); runError != nil {
+	if runError := kept.run(check, "documentation", saying.errorStream); runError != nil {
+		if errors.Is(bounded.Err(), context.DeadlineExceeded) {
+			fmt.Fprintf(saying.errorStream, "steward: the documentation check ran past its bound of %s, so its go "+
+				"was killed and the documentation has no verdict, and nothing landed; the generator that go started "+
+				"may outlive it\n", documentationBound)
+			return 1, true
+		}
 		fmt.Fprintf(
-			streams.Errors,
+			saying.errorStream,
 			"steward: the documentation is stale, so nothing landed: recapture it with `%s`, commit "+
 				"documentation/generated, and land again\n",
 			documentationRecapture,
 		)
-		return exitCodeOf(runError), true
+		return exitCodeSaying(runError, saying.errorStream), true
 	}
-	fmt.Fprintf(streams.Errors, "steward: the documentation is current (%s)\n",
+	fmt.Fprintf(saying.errorStream, "steward: the documentation is current (%s)\n",
 		time.Since(started).Round(time.Second))
 	return 0, true
 }

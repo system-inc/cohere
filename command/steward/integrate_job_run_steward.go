@@ -147,7 +147,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 				},
 				{
 					Name: "Documentation",
-					// Test, though it checks, since it runs after the tests, and a step's phase sets its place.
+					// Test, though it checks, since it is collected after the tests, and a step's phase sets its place.
 					Phase:       report.PhaseTest,
 					Description: checkDescription("documentation"),
 					Run:         func(*steward.Context) error { return job.checkStep("documentation") },
@@ -183,10 +183,12 @@ func checkDescription(name string) string {
 			"skipped on a fill, which changes nothing of its own",
 		"self-check": "cohere built at the merge's tree and run on it, refusing unless it reads 0 findings, 0 type " +
 			"errors and no gap, before the tests, and skipped on a fill or a proof",
-		"documentation": "the documentation check, after the tests, whose lint output it recaptures its examples " +
-			"from, replayed when a pass keyed its inputs, and skipped on a fill or a proof",
-		"swift-tests": "the Swift package's tests, after the Go tests, replayed when a pass keyed their inputs, " +
-			"then the pool token given back when one was taken, and skipped on a fill or a proof",
+		"documentation": "the documentation check, its examples recaptured from the lint tests, run beside the " +
+			"tests from the moment they start and collected after them, replayed when a pass keyed its inputs, and " +
+			"skipped on a fill or a proof",
+		"swift-tests": "the Swift package's tests, run beside the Go tests from the moment they start and collected " +
+			"after them, replayed when a pass keyed their inputs, then the pool token given back when one was taken, " +
+			"and skipped on a fill or a proof",
 	}[name]
 }
 
@@ -315,12 +317,14 @@ func (job *integrateJobRun) takeBox() error {
 }
 
 // checkStep is the step of the check named name (integrateJobCheckNames): the first takes the box (takeBox), and each
-// runs its check on it (check), the account and the report naming the check, and its seconds the report's checks
-// step's, added (stepReportedAs). The checks that read nothing the tests leave run before them, so a refusal there
-// ends the job in seconds rather than after the tests' minutes (#1j7qd09): J-424p486 spent 778 s in its tests, then
-// refused in its checks in 17 s on one long line the self-check found. A check that refuses gives the box back, and
-// the last gives it back whatever it did, so the measurement runs with it free. A check the run leaves out
-// (checkSkipped) is skipped, its report's step Skipped saying why.
+// runs its check on it, or collects the one that ran beside the tests (check), the account and the report naming the
+// check, and its seconds the report's checks step's, added (stepReportedAs). The checks that read nothing the tests
+// leave run before them, so a refusal there ends the job in seconds rather than after the tests' minutes (#1j7qd09),
+// with nothing yet started beside the tests: J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
+// one long line the self-check found. A check after the tests that refuses leaves the one still beside unread,
+// interrupting the Swift tests (stopBeside), and gives the box back, and the last gives it back whatever it did, so
+// the measurement runs with it free. A check the run leaves out (checkSkipped) is skipped, its report's step Skipped
+// saying why.
 func (job *integrateJobRun) checkStep(name string) error {
 	last := name == integrateJobCheckNames[len(integrateJobCheckNames)-1]
 	if name == integrateJobCheckNames[0] {
@@ -338,6 +342,9 @@ func (job *integrateJobRun) checkStep(name string) error {
 		return fmt.Errorf("the %s check holds no box to run on, since the first check took none", name)
 	}
 	code := job.stepReportedAs(name, "checks", func() (string, int) { return job.check(name, job.token.share) })
+	if code != 0 {
+		job.stopBeside("the " + name + " step refused")
+	}
 	if code != 0 || last {
 		job.releaseToken()
 	}
@@ -354,18 +361,22 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)
 }
 
-// testsStep runs the tests on the box the checks before them took, giving it back when they refuse, then reports
-// the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a refusal too when the gets
-// were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The Counts are
-// steward-go's, each column once by the name Loom's framed report reader reads (gotest.CountVerdictsSnapshot, Local
-// and Missed), since that reader leaves the whole group out when a name comes twice. Each is written though an
-// earlier one is refused, and a refused write fails the step, beside any refusal of the tests'.
+// testsStep starts the checks that run beside the tests (startBesideChecks), then runs the tests on the box the checks
+// before them took, leaving the checks beside them unread (stopBeside) and giving the box back when they refuse, then
+// reports the test-result cache gets the verdicts line said (sayVerdicts) as the step's Counts, on a refusal too when
+// the gets were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The
+// Counts are steward-go's, each column once by the name Loom's framed report reader reads
+// (gotest.CountVerdictsSnapshot, Local and Missed), since that reader leaves the whole group out when a name comes
+// twice. Each is written though an earlier one is refused, and a refused write fails the step, beside any refusal of
+// the tests'.
 func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
+	job.startBesideChecks()
 	code := job.step("tests", func() (string, int) { return job.tests(job.token.share) })
 	if code != 0 {
+		job.stopBeside("the tests step refused")
 		job.releaseToken()
 	}
 	var countsError error
@@ -375,10 +386,11 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	return errors.Join(verifyOutcome("tests", code), countsError)
 }
 
-// releaseToken gives back the pool token the checks and the tests ran through, when one is held, and waits for the
-// tests' leftovers, removed beside the checks, so nothing of the job's runs after its steps. Once released, it does
-// nothing again.
+// releaseToken waits for the checks still beside the steps, interrupting the Swift tests (awaitBeside), gives back the
+// pool token the checks and the tests ran through, when one is held, and waits for the tests' leftovers, removed
+// beside the checks, so nothing of the job's runs after its steps. Once released, it does nothing again.
 func (job *integrateJobRun) releaseToken() {
+	job.awaitBeside()
 	if job.token != nil {
 		job.token.release()
 	}

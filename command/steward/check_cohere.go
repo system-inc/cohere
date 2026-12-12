@@ -154,7 +154,7 @@ func checkCohere(
 		streams.Show(streams.Errors)
 		building.Stdout, building.Stderr = checkStreams(kept)
 		building.WaitDelay = checkOutputDelay(kept)
-		buildError := kept.run(building, "selfCheck")
+		buildError := kept.run(building, "selfCheck", streams.Errors)
 		built := time.Since(buildStarted)
 		ran.build = &built
 		if buildError != nil {
@@ -174,7 +174,7 @@ func checkCohere(
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
 	// Its exit is read from the records, which say why, and a run that wrote none is refused below.
-	runError := kept.run(checking, "selfCheck")
+	runError := kept.run(checking, "selfCheck", streams.Errors)
 	wall := time.Since(started)
 	ran.records, ran.wall = output.Bytes(), &wall
 	for _, line := range cohereAccount(output.Bytes()) {

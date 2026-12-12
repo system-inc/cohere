@@ -96,15 +96,15 @@ func checkHeldSentence(check string, wait time.Duration) string {
 
 // run runs command, the check named check, whose streams and wait its caller set from output (checkStreams,
 // checkOutputDelay), output nil when nothing of it is kept. A command that passed but left a process holding its
-// output past the wait returns exec.ErrWaitDelay, a refusal with no failure in it, so it is said in words, the check
-// named, and output records that it was held, so the report says why the check is red (#550).
-func (output *checkOutput) run(command *exec.Cmd, check string) error {
+// output past the wait returns exec.ErrWaitDelay, a refusal with no failure in it, so it is said in words on
+// errorStream, the check named, and output records that it was held, so the report says why the check is red (#550).
+func (output *checkOutput) run(command *exec.Cmd, check string, errorStream *bufio.Writer) error {
 	runError := command.Run()
 	if output != nil && errors.Is(runError, exec.ErrWaitDelay) {
 		output.mutex.Lock()
 		output.held = true
 		output.mutex.Unlock()
-		fmt.Fprintf(streams.Errors, "steward: %s, so nothing landed\n", checkHeldSentence(check,
+		fmt.Fprintf(errorStream, "steward: %s, so nothing landed\n", checkHeldSentence(check,
 			checkOutputDelay(output)))
 	}
 	return runError

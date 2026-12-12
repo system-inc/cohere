@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/system-inc/steward-go/source/gotest"
 )
@@ -99,4 +103,31 @@ func (job *integrateJobRun) sayVerdicts(start verdictCountsStart, ran int, read 
 	said, counts := verdictsSaid(start, ran, read)
 	job.say("%s", said)
 	job.verdictCounts = counts
+}
+
+// verdictCountsApart is environment with the runner's verdict-cache program, when its `GOCACHEPROG` is that program
+// (runnerVerdictCacheProgram), handed a notes folder of its own made under scratch in place of the runner's, its
+// snapshot and its owned folder kept, and that folder, which its caller removes. So the go processes of a check beside
+// the tests (startBeside) read the cache the tests read, and append their counts to a loomCountsName of their own,
+// never the one the tests' counts are read from past its size before them (verdictCountsBefore): the program finds the
+// file by that argument alone. Any other environment is returned as it is, with no folder.
+func verdictCountsApart(environment []string, scratch string) ([]string, string, error) {
+	match := runnerVerdictCacheProgram.FindStringSubmatch(strings.TrimSpace(environmentValue(environment,
+		"GOCACHEPROG")))
+	if match == nil {
+		return environment, "", nil
+	}
+	notes, makeError := os.MkdirTemp(scratch, "beside-notes-")
+	if makeError != nil {
+		return environment, "", makeError
+	}
+	// The program's command line is split at its spaces (runnerVerdictCacheForm), so its folder can hold none.
+	if strings.Contains(notes, " ") {
+		return environment, "", errors.Join(fmt.Errorf("its notes folder %s holds a space, which the program's "+
+			"command line can't carry", notes), os.Remove(notes))
+	}
+	apart := slices.DeleteFunc(slices.Clone(environment), func(variable string) bool {
+		return strings.HasPrefix(variable, "GOCACHEPROG=")
+	})
+	return append(apart, "GOCACHEPROG="+strings.TrimSuffix(match[0], match[3])+notes), notes, nil
 }

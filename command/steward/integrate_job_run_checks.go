@@ -25,9 +25,9 @@ const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, 
 // integrateJobCheckNames are the checks the job runs, each a step of its own (cohereProject, checkStep), by the name
 // its account lines say: go vet, the rule CPU budget, the unit isolation of the rules the landing changes and cohere
 // on the tree before the tests, which read nothing the tests leave (#1j7qd09), and the documentation and the Swift
-// package's tests after them. The documentation recaptures its examples from the lint tests' output, which Go replays
-// from the cache the tests just filled (capture.ToOutput), and costs minutes run before them, and the Swift package's
-// tests are a suite of minutes of their own whenever its key moves, which waits behind the Go tests as their tests do.
+// package's tests after them. Those two read nothing the Go tests write either, and are minutes of their own whenever
+// their keys move, so each runs beside the tests from the moment the tests step starts (besideCheckNames), and its
+// step after the tests waits for it.
 var integrateJobCheckNames = []string{"vet", "rule-cpu", "isolation", "self-check", "documentation", "swift-tests"}
 
 // checkVerifyName is the check named name's name in verify, which schema 7's failedStep names a check that refused by
@@ -53,20 +53,20 @@ func (job *integrateJobRun) checkSkipped(name string) string {
 }
 
 // check runs the check named name here, through the gate's own function and in its environment: go vet, the rule CPU
-// budget, the unit isolation of the rules the landing changes, the documentation, replayed when its inputs match a
-// pass the store recorded (integrateJobReplay), cohere on the tree, on the cohere cache the runner keeps when it
-// declares one (linkCohereCache), or the Swift package's tests, replayed as the documentation is (swiftTests). share is
-// a step's environment, a pool token's or the whole box's. It returns what the gate's account says of the check, empty
-// when it checked nothing, and its exit code. A check that says it ran here, passed or refused, keeps its seconds in
-// part, schema 5's verify's; one the tree lacks, or one the replay store replayed, leaves part unset, never 0. What
-// the check printed and said is kept on the job by its name in verify for the report once it ends (checkOutputs),
-// which it writes to the terminal as well.
+// budget, the unit isolation of the rules the landing changes, or cohere on the tree, on the cohere cache the runner
+// keeps when it declares one (linkCohereCache); the documentation and the Swift package's tests ran beside the steps,
+// and it collects them (collectBeside). share is a step's environment, a pool token's or the whole box's. It returns
+// what the gate's account says of the check, empty when it checked nothing, and its exit code. A check that says it
+// ran here, passed or refused, keeps its seconds in part, schema 5's verify's; one the tree lacks, or one the replay
+// store replayed, leaves part unset, never 0. What the check printed and said is kept on the job by its name in verify
+// for the report once it ends (checkOutputs), which it writes to the terminal as well.
 func (job *integrateJobRun) check(name string, share func(string) []string) (string, int) {
-	verifyName := checkVerifyName(name)
+	if slices.Contains(besideCheckNames, name) {
+		return job.collectBeside(name, share)
+	}
 	output := &checkOutput{}
 	// part is where verify keeps the check's seconds, nil for the self-check, whose parts, its build, its run and its
-	// summaries, it times apart (verifySelfCheck), so the cache link before them is in no part, and nil for the Swift
-	// tests, since report schema 6's verify keys are fixed.
+	// summaries, it times apart (verifySelfCheck), so the cache link before them is in no part.
 	var part **float64
 	var run func() (int, string, bool)
 	switch name {
@@ -95,22 +95,6 @@ func (job *integrateJobRun) check(name string, share func(string) []string) (str
 				func() []string { return gateEnvironment(share("the unit isolation")) }, output)
 			return code, map[bool]string{true: said}[ran], ran
 		}
-	case "documentation":
-		part = &job.verify.Documentation
-		run = func() (int, string, bool) {
-			say := func(line string) { job.say("%s", line) }
-			// Set only when the check itself ran: a replay never calls it, and a tree with no generator checked
-			// nothing.
-			documentationRan := false
-			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				job.errorStream, "documentation", documentationKey, job.tree, func() (int, string) {
-					documentationCode, documentationChecked := checkDocumentation(job.tree,
-						func() []string { return gateEnvironment(share("the documentation check")) }, output)
-					documentationRan = documentationChecked
-					return documentationCode, map[bool]string{true: "the documentation"}[documentationChecked]
-				})
-			return code, said, documentationRan
-		}
 	case "self-check":
 		run = func() (int, string, bool) {
 			// Before the tests, its caches withdrawn from the tree once it ends (withdrawCohereCaches), so the cache
@@ -130,20 +114,6 @@ func (job *integrateJobRun) check(name string, share func(string) []string) (str
 			}
 			return code, map[bool]string{true: "cohere on the tree, 0 findings and no gaps"}[ran && code == 0], ran
 		}
-	case "swift-tests":
-		run = func() (int, string, bool) {
-			say := func(line string) { job.say("%s", line) }
-			// Set only when swift test itself ran: a replay never calls it, and a tree with no Swift package tested
-			// nothing.
-			swiftRan := false
-			code, said := integrateJobReplay{directory: job.replayDirectory(), by: job.merge, say: say}.run(
-				job.errorStream, "swift-tests", job.swiftTestsKey, job.tree, func() (int, string) {
-					swiftCode, swiftSaid, swiftChecked := job.swiftTests()
-					swiftRan = swiftChecked
-					return swiftCode, swiftSaid
-				})
-			return code, said, swiftRan
-		}
 	default:
 		fmt.Fprintf(job.errorStream, "steward: the job has no check named %s\n", name)
 		return "", 1
@@ -154,6 +124,15 @@ func (job *integrateJobRun) check(name string, share func(string) []string) (str
 	if part != nil && ranHere {
 		*part = reportSeconds(time.Since(started))
 	}
+	return job.checkEnded(name, output, code, said)
+}
+
+// checkEnded keeps what the check named name left once it ended, here or beside the steps: output, what it printed and
+// said, by its name in verify (checkOutputs), whether a process held that output past its wait (heldCheck), and, its
+// exit code not 0, the failed step with the check named; and on a pass what it said, which it returns, among what the
+// gate ran (ran).
+func (job *integrateJobRun) checkEnded(name string, output *checkOutput, code int, said string) (string, int) {
+	verifyName := checkVerifyName(name)
 	if job.checkOutputs == nil {
 		job.checkOutputs = map[string][]byte{}
 	}
