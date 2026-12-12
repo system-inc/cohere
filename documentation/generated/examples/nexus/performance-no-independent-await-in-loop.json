@@ -15,8 +15,8 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/NextFreeSnapshotName.ts",
-        "source": "// Find the first unused snapshot number in a folder. A `while (true)` where each probe decides\n// whether there is another, and `index` is carried from one iteration to the next.\ndeclare const NodeFileSystemPromises: {\n    access(path: string): Promise<void>;\n    mkdir(path: string, options: { recursive: boolean }): Promise<void>;\n};\ndeclare const NodePath: { join(...parts: string[]): string };\n\nexport async function nextSnapshotPath(snapshotDirectory: string): Promise<string> {\n    await NodeFileSystemPromises.mkdir(snapshotDirectory, { recursive: true });\n\n    // Step past every number already taken\n    let index = 0;\n    while(true) {\n        try {\n            await NodeFileSystemPromises.access(NodePath.join(snapshotDirectory, `${index}.png`));\n            index++;\n        }\n        catch {\n            break;\n        }\n    }\n\n    return NodePath.join(snapshotDirectory, `${index}.png`);\n}\n"
+        "file": "/repository/source/SensorReadingsInBatches.ts",
+        "source": "// Read every greenhouse sensor's latest reading, thirty sensors at a time. Each chunk's reads start\n// together under Promise.all, and the chunks run in turn so that no more than thirty reads are in\n// flight against the controller. The loop is already the bounded pool the finding would ask for.\n// Silent because the loop's only await is Promise.all over its own element mapped.\ndeclare function arrayChunk<ValueType>(values: ValueType[], size: number): ValueType[][];\ndeclare function readSensor(identifier: string): Promise<number>;\n\nexport async function readAllSensors(identifiers: string[]): Promise<number[]> {\n    const readings: number[] = [];\n    for(const batch of arrayChunk(identifiers, 30)) {\n        readings.push(...(await Promise.all(batch.map((identifier) => readSensor(identifier)))));\n    }\n    return readings;\n}\n"
     },
     "assertedMessageIds": ["independentAwaitInLoop"]
 }

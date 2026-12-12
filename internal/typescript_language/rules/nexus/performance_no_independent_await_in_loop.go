@@ -35,6 +35,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //	valid:   for (const chapter of chapters) { console.log(chapter.name); await printRecipes(chapter); }
 //	valid:   for (const host of hosts) { if (await isUp(host)) return host; }
 //	valid:   for (const item of items) { await sleep(250); await send(item); }
+//	valid:   for (const batch of arrayChunk(ids, 30)) { results.push(...(await Promise.all(batch.map(read)))); }
 //
 // # Why this exists rather than `no-await-in-loop`
 //
@@ -55,7 +56,10 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // The loop itself holds an await. An await inside a nested loop belongs to that loop and is judged
 // there, so a finding names the innermost loop that waits, once, however many awaits it holds. An
 // await inside a nested function does not count, because the function is not called by being
-// written. An await on the for-of iterable runs once and does not count either.
+// written. An await on the for-of iterable runs once and does not count either. Nor does an await on
+// `Promise.all` or `Promise.allSettled` over the loop's own element mapped (`Promise.all(batch.map(read))`
+// in a loop over chunks): each chunk's items already start together, and running the chunks in turn is
+// the bounded pool the finding would ask for.
 //
 // No loop-carried state. Every identifier in the body is resolved through the checker, and a
 // binding is outer when none of its declarations lies inside the loop. Then:
