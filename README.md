@@ -237,8 +237,8 @@ sets in `extends` chooses them instead, and they apply to every file:
 export default { extends: ['cohere:react', 'cohere:next'] } satisfies CohereConfigurationInterface;
 ```
 
-A `Cohere.jsonc`, the settings file's earlier name, is still read where no `Cohere.ts` is, and goes in a
-coming release. `cohere --write-cohere-ts` moves one: it writes the same settings as `Cohere.ts`, reads
+A `Cohere.jsonc`, the settings file's earlier name, is no longer read: a directory holding one is refused before
+anything runs. `cohere --write-cohere-ts` moves one: it writes the same settings as `Cohere.ts`, reads
 them back to prove they match, and deletes the `Cohere.jsonc`.
 
 | Key                     | What it sets                                                                                                                                               |

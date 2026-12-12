@@ -37,14 +37,15 @@ sets: line and block comments and trailing commas are read as JSON with comments
 without the new one is refused by name ("CohereSettings.json is no longer read; rename it Cohere.jsonc"),
 rather than run on the defaults (#w4j7hdr).
 
-A project's settings may be `Cohere.ts`: TypeScript whose default export is the settings object, `export default
+A project's settings are `Cohere.ts`: TypeScript whose default export is the settings object, `export default
 { ... } satisfies CohereConfigurationInterface;` beneath `import type { CohereConfigurationInterface } from
 '@system-inc/cohere/CohereConfiguration';`, so the project's own type check catches a misspelled key or rule where
 it's typed. cohere reads it as data and never runs it: the object holds strings, numbers, `true`, `false`, `null`,
 arrays and objects, and anything else, a call, a spread, a name, a cast, or a key written twice, is refused with its
-line, column and what to write instead. A directory's `Cohere.ts` is read before its `Cohere.jsonc`, and one holding
-both is refused. `cohere --write-cohere-ts` moves a `Cohere.jsonc` to `Cohere.ts`, its comments kept, and deletes the
-old file only once the new one reads as the same settings (#znqn563).
+line, column and what to write instead. `Cohere.jsonc` is no longer read: a directory holding one, alone or beside a
+`Cohere.ts`, is refused before anything runs, naming the converter. `cohere --write-cohere-ts` moves a `Cohere.jsonc`
+to `Cohere.ts`, its comments kept, and deletes the old file only once the new one reads as the same settings. Editors
+and CI that name `Cohere.jsonc` need the new name (#znqn563).
 
 A project on Structure or nexus no longer names its sets. When its settings file leaves `extends` out, or it has none,
 cohere looks through the `paths` of the `tsconfig.json` beside the settings file for a module only one of our libraries
