@@ -138,11 +138,11 @@
     // What Measure times every binary-changing integration against: a frozen tag of cohere, refreshed only when how
     // cohere is configured changes. pins names each submodule as that commit pins it, under its path then.
     "performanceReference": {
-        "tag": "performance/2026-12-04",
-        "tagObject": "3e98a4fc82782e9b5adb02026606eb0da0ceea53",
-        "commit": "2d1e538fd8b9ed994bf6f350b4b19a3e603cb6c8",
+        "tag": "performance/2026-12-12",
+        "tagObject": "528d0061f2b284ccbc3d77eaedf92f09cb147393",
+        "commit": "2ecd37eeee68d8e4578988ad3dda36708cfafdfe",
         "pins": {
-            "libraries/typescript": "4c947079567871c49398ee901979f411e59f1ab6",
+            "libraries/typescript_go": "4c947079567871c49398ee901979f411e59f1ab6",
         },
     },
 }
