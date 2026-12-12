@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -21,7 +22,7 @@ import (
  * true}]` loaded clean and reported 0 where the option exists to report 1, while every
  * prefer-destructuring fixture stayed green. PortingARule.md section 7c is that blindness.
  *
- * So every row here starts from config text: it is written to a Cohere.jsonc, loaded by
+ * So every row here starts from config text: it is written to a Cohere.ts, loaded by
  * `configuration.Load`, resolved, handed through `Options().Decode` exactly as the lint walk does,
  * and the decoded value runs the rule. Each row is a pair. The control writes the rule without the
  * element under test, the treatment writes upstream's spelling with it, and the two must disagree.
@@ -316,13 +317,13 @@ func TestAnElementTheRuleDoesNotTakeIsALoudError(test *testing.T) {
 		{
 			rule:          "array-callback-return",
 			configuration: `["error", {"allowImplicit": true}, {"checkForEach": true}]`,
-			mustName:      []string{"array-callback-return", `element 2 {"checkForEach": true}`},
+			mustName:      []string{"array-callback-return", `element 2 {"checkForEach":true}`},
 		},
 		// default-case-last takes none; any option is refused.
 		{
 			rule:          "default-case-last",
 			configuration: `["error", {"ignored": true}]`,
-			mustName:      []string{"default-case-last", `element 1 {"ignored": true}`},
+			mustName:      []string{"default-case-last", `element 1 {"ignored":true}`},
 		},
 		// A list rule given more elements than upstream's schema allows.
 		{
@@ -441,7 +442,7 @@ func TestANullInARulesOptionsIsRefused(test *testing.T) {
 	}
 }
 
-// optionsThroughTheConfigLayer writes one rule's config value to a Cohere.jsonc, loads and
+// optionsThroughTheConfigLayer writes one rule's config value to a Cohere.ts, loads and
 // resolves it, and decodes the result through the registry exactly as the lint walk does, returning the rule
 // bound to it.
 func optionsThroughTheConfigLayer(test *testing.T, ruleName string, value string) (rule.Bound, error) {
@@ -450,9 +451,9 @@ func optionsThroughTheConfigLayer(test *testing.T, ruleName string, value string
 		test.Fatalf("the row's config value is not JSON: %s", value)
 	}
 	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
+	path := filepath.Join(directory, "Cohere.ts")
 	contents := `{"rules": {"` + ruleName + `": ` + value + `}}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o600); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(contents)), 0o600); writeError != nil {
 		test.Fatalf("writing %s: %v", path, writeError)
 	}
 	loaded, loadError := settings.Load(path)

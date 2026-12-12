@@ -2,7 +2,7 @@
 // hold them, for a test whose corpus is our TypeScript: the format proofs that the fix pass's guard's tree is
 // the tree the formatter would parse (#dk2502g). Those proofs only read a file, parse it and compare two
 // results, never writing it, so the corpus takes adamic/ whole too: cohere's port into Adamic, whose sources
-// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.jsonc keeps the formatter
+// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.ts keeps the formatter
 // from rewriting the gaps/ inputs, whose bytes are what they record; reading them changes nothing.
 //
 // Those proofs once walked the whole module for .ts files, so Go's test cache keyed them on every directory in
@@ -27,7 +27,9 @@ import (
 )
 
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
-// fixture in the repository, adamic/, the port's TypeScript, and schema/, the generated declaration.
+// fixture in the repository, adamic/, the port's TypeScript, and schema/, the generated declaration, and the settings
+// files written as TypeScript, each named alone as a root of one file: the directory holding one holds Go and goldens
+// too, and naming it would key the proofs on every file there.
 var Roots = []string{
 	"adamic",
 	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
@@ -43,6 +45,16 @@ var Roots = []string{
 	// The declaration a project's Cohere.ts satisfies, generated from the settings loader's types
 	// (internal/settings/schema), which the format check reads as any TypeScript file at cohere's root.
 	"schema",
+	// Settings files, Cohere.ts, which cohere formats as any TypeScript file (#znqn563).
+	"Cohere.ts",
+	"internal/go_language/testdata/configured/Cohere.ts",
+	"internal/go_language/testdata/generated-rules-withheld/Cohere.ts",
+	"internal/go_language/testdata/ignore-patterns/Cohere.ts",
+	"internal/go_language/testdata/ignore-patterns-package/Cohere.ts",
+	"internal/go_language/testdata/option-unknown/Cohere.ts",
+	"internal/go_language/testdata/options/Cohere.ts",
+	"internal/go_language/testdata/placed-packages/Cohere.ts",
+	"internal/settings/testdata/project/Cohere.ts",
 }
 
 // Files is every file under Roots whose extension, lowercased, is one of extensions. A root that is missing
@@ -56,10 +68,10 @@ func Files(test testing.TB, extensions ...string) []string {
 	return files
 }
 
-// Under is every file under root whose extension, lowercased, is one of extensions, outside dependency, build
-// and cache directories and the compiler's checkout at typescript_submodule.Path below root, never following a
-// symbolic link. It reads whatever root holds, so a test that calls it on the repository's root is keyed on every
-// file there.
+// Under is every file under root, or root itself where it is a file, whose extension, lowercased, is one of
+// extensions, outside dependency, build and cache directories and the compiler's checkout at typescript_submodule.Path
+// below root, never following a symbolic link. It reads whatever root holds, so a test that calls it on the
+// repository's root is keyed on every file there.
 func Under(root string, extensions ...string) []string {
 	wanted := map[string]bool{}
 	for _, extension := range extensions {

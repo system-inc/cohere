@@ -476,7 +476,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
 			lintConfigPath,
-			given["lint-config"],
+			given["lint-configuration"],
 		); refuseMissingNamedSettingsError != nil {
 			return runEnd{}, refuseMissingNamedSettingsError
 		}

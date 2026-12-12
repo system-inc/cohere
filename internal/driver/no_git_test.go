@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestCohereRunsNoGit holds that cohere runs no git process on any path, and that what it reports does
@@ -80,8 +81,10 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 	home := test.TempDir()
 	formatted := "export const tidy = 1;\n"
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		".gitignore":        "ignored/\n",
 		"Producer.ts":       "export function value(): number {\n  debugger;\n  return 1;\n}\n",
@@ -175,7 +178,7 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 		test.Fatalf("the first run did not say why it checks every file:\n%s", output)
 	}
 	expectWouldChange("the first format check", output,
-		"Cohere.jsonc", "NexusCohere.jsonc", "Producer.ts", "Ugly.ts", "tsconfig.json")
+		"Cohere.ts", "NexusCohere.jsonc", "Producer.ts", "Ugly.ts", "tsconfig.json")
 
 	if !strings.Contains(
 		output,

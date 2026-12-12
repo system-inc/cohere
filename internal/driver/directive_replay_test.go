@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A file with directives replays from the findings cache, and its directives are counted exactly as a run with no
@@ -24,8 +26,10 @@ func TestADirectiveFileReplaysAndCountsItsDirectivesAsAColdRunDoes(test *testing
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write(
-		"Cohere.jsonc",
-		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
+		"Cohere.ts",
+		settings_fixture.CohereTypeScript(
+			`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
+		),
 	)
 	value := func(union string) {
 		fixture.write(
@@ -175,8 +179,10 @@ func TestADirectiveFileReplaysWithItsAdamicReadiness(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write(
-		"Cohere.jsonc",
-		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
+		"Cohere.ts",
+		settings_fixture.CohereTypeScript(
+			`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","@typescript-eslint/non-nullable-type-assertion-style":"error"}}`,
+		),
 	)
 	fixture.write(
 		"source/Value.ts",

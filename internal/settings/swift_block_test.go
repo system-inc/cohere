@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // The `swift` block is cohere-swift's (RuleConfiguration.swift): one settings file configures every
@@ -19,24 +20,30 @@ const swiftBlock = `"swift": {"rules": {"cohere-swift/file-length": ["error", {"
 // makes of a Swift-only package's settings. Another key the loader does not know is still refused beside it.
 func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) {
 	test.Parallel()
-	alone := writeConfigs(test, map[string]string{"Cohere.jsonc": `{` + swiftBlock + `}`})
-	loadOrFail(test, filepath.Join(alone, "Cohere.jsonc"))
+	alone := writeConfigs(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{` + swiftBlock + `}`),
+	})
+	loadOrFail(test, filepath.Join(alone, "Cohere.ts"))
 	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
-		filepath.Join(alone, "Cohere.jsonc"),
+		filepath.Join(alone, "Cohere.ts"),
 	); ignorePatternsOfError != nil {
 		test.Errorf("discovery's read refused a swift block: %v", ignorePatternsOfError)
 	}
 
 	withRules := writeConfigs(
 		test,
-		map[string]string{"Cohere.jsonc": `{"rules": {"no-debugger": "error"}, ` + swiftBlock + `}`},
+		map[string]string{
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules": {"no-debugger": "error"}, ` + swiftBlock + `}`),
+		},
 	)
-	loadOrFail(test, filepath.Join(withRules, "Cohere.jsonc"))
+	loadOrFail(test, filepath.Join(withRules, "Cohere.ts"))
 
-	beside := writeConfigs(test, map[string]string{"Cohere.jsonc": `{` + swiftBlock + `, "swiftRules": {}}`})
+	beside := writeConfigs(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{` + swiftBlock + `, "swiftRules": {}}`),
+	})
 	refusedWith(
 		test,
-		filepath.Join(beside, "Cohere.jsonc"),
+		filepath.Join(beside, "Cohere.ts"),
 		`"swiftRules", which this loader does not implement`,
 	)
 }
@@ -46,11 +53,11 @@ func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) 
 func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"Base.json":    `{"rules": {}, ` + swiftBlock + `}`,
-		"Cohere.jsonc": `{"extends": "./Base.json"}`,
+		"Base.json": `{"rules": {}, ` + swiftBlock + `}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./Base.json"}`),
 	})
 	base := filepath.Join(directory, "Base.json")
-	own := filepath.Join(directory, "Cohere.jsonc")
+	own := filepath.Join(directory, "Cohere.ts")
 	want := `lint config ` + base + ` declares "swift", and it is extended by ` + own
 	refusedWith(test, own, want)
 	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
@@ -72,8 +79,10 @@ func TestASwiftBlockInASetIsRefused(test *testing.T) {
 	); loadError == nil || !strings.Contains(loadError.Error(), `rule set cohere:swifty declares "swift"`) {
 		test.Errorf("a set holding a swift block, read directly, was not refused naming it: %v", loadError)
 	}
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:swifty"}`})
-	refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `rule set cohere:swifty declares "swift"`)
+	directory := writeConfigs(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:swifty"}`),
+	})
+	refusedWith(test, filepath.Join(directory, "Cohere.ts"), `rule set cohere:swifty declares "swift"`)
 }
 
 // A swift block is read only beside a Swift project, by the linter's own rule: a regular Package.swift, a
@@ -105,7 +114,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			files := map[string]string{"Cohere.jsonc": settings}
+			files := map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(settings)}
 			for name, contents := range testCase.files {
 				files[name] = contents
 			}
@@ -118,7 +127,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 					test.Fatal(createDirectoryError)
 				}
 			}
-			path := filepath.Join(directory, "Cohere.jsonc")
+			path := filepath.Join(directory, "Cohere.ts")
 			checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(path)
 			if testCase.read {
 				if checkSwiftBlockHasAReaderError != nil {
@@ -141,10 +150,10 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 	test.Run("no swift block, or a file that does not parse", func(test *testing.T) {
 		test.Parallel()
 		directory := writeConfigs(test, map[string]string{
-			"Cohere.jsonc": `{"rules": {}}`,
-			"Broken.json":  `{"swift": `,
+			"Cohere.ts":   settings_fixture.CohereTypeScript(`{"rules": {}}`),
+			"Broken.json": `{"swift": `,
 		})
-		for _, name := range []string{"Cohere.jsonc", "Broken.json"} {
+		for _, name := range []string{"Cohere.ts", "Broken.json"} {
 			if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 				filepath.Join(directory, name),
 			); checkSwiftBlockHasAReaderError != nil {

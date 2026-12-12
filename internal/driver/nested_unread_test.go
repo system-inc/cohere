@@ -7,6 +7,8 @@ package driver
 import (
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A nested repository that can't be read stops nothing: the project's own types and lint run, and the summary
@@ -18,7 +20,7 @@ func TestANestedRepositoryThatCannotBeReadStopsNothing(test *testing.T) {
 	test.Parallel()
 	root := newRepository(test, map[string]string{
 		"tsconfig.json":              `{"compilerOptions":{"strict":true,"noEmit":true},"include":["source"]}`,
-		"Cohere.jsonc":               `{"rules":{"no-debugger":"error"}}`,
+		"Cohere.ts":                  settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`),
 		"source/a.ts":                "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 		".gitmodules":                "[submodule \"vendor/lib\"]\n\tpath = vendor/lib\n\turl = ./vendor/lib\n",
 		"vendor/lib/.git/HEAD":       "ref: refs/heads/main\n",

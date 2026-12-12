@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A fix that rewrites a file while the early type check is still running never crashes the run (#sm79kfv).
@@ -37,7 +39,7 @@ func TestAFixThatRewritesAFileDuringTheEarlyCheckDoesNotCrashTheRun(test *testin
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"prefer-const":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"prefer-const":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write(
@@ -101,7 +103,7 @@ func TestExplainWritesNothing(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"prefer-const":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"prefer-const":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	const fixable = "export function fixable(): number {\n    let unchanged = 1;\n    return unchanged;\n}\n"

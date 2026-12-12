@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // fixturesTsconfig is the program's: the files under lib/testdata.
@@ -29,8 +30,11 @@ func fixturesProject(test *testing.T, extra map[string]string) string {
 	test.Helper()
 	root := test.TempDir()
 	files := map[string]string{
-		"tsconfig.json":           fixturesTsconfig,
-		"Cohere.jsonc":            `{"extends":"./NexusCohere.jsonc","rules":{}}`,
+		"tsconfig.json": fixturesTsconfig,
+		// Formatted as NexusCohere.jsonc has it, which holds no house format, so it is the formatter's own.
+		"Cohere.ts": "import type { CohereConfigurationInterface } " +
+			"from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} satisfies CohereConfigurationInterface;\n",
 		"NexusCohere.jsonc":       `{"format":{"ignore":["tsconfig.json","*.jsonc"]}}`,
 		".gitignore":              ".cache/\n",
 		"lib/testdata/member.ts":  "export const   member  =  1;\n",
@@ -102,8 +106,10 @@ func TestAClaimedTestdataFileGitIgnoresIsNotJoined(test *testing.T) {
 func TestAnEditUnderTestdataEndsTheReplayOfAFormatRun(test *testing.T) {
 	test.Parallel()
 	root := fixturesProject(test, map[string]string{
-		"lib/testdata/.gitignore":   "member.ts\n",
-		"lib/testdata/Cohere.jsonc": `{"extends":"../../NexusCohere.jsonc","rules":{}}`,
+		"lib/testdata/.gitignore": "member.ts\n",
+		"lib/testdata/Cohere.ts": "import type { CohereConfigurationInterface } " +
+			"from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"../../NexusCohere.jsonc\",\n  rules: {},\n} satisfies CohereConfigurationInterface;\n",
 	})
 	run := func() (string, int) {
 		test.Helper()
@@ -128,7 +134,9 @@ func TestAnEditUnderTestdataEndsTheReplayOfAFormatRun(test *testing.T) {
 	}
 	// Only the join declares this directory's settings file, and an edit in place moves no directory's stamp.
 	writeTree(test, root, map[string]string{
-		"lib/testdata/Cohere.jsonc": `{"extends":"../../NexusCohere.jsonc","rules":{"x":"off"}}`,
+		"lib/testdata/Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"../../NexusCohere.jsonc","rules":{"x":"off"}}`,
+		),
 	})
 	if output, _ := run(); strings.HasPrefix(output, "cached: ") {
 		test.Fatalf("an edit to a settings file under testdata did not end the replay:\n%s", output)

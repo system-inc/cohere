@@ -62,7 +62,7 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 // # This rule is enabled on the live tree, and `--rules-enabled` says it is not
 //
 // Read this before you conclude anything about whether this rule runs. It was landed deliberately
-// unenabled, `Cohere.jsonc` contains no `no-invalid-this` key, and it runs anyway.
+// unenabled, `Cohere.ts` contains no `no-invalid-this` key, and it runs anyway.
 //
 // `settingFor` (`internal/settings/resolve.go:96`) resolves a config key by exact match,
 // and failing that by trimming each configured key by the rule name and requiring what remains to
@@ -113,7 +113,7 @@ var messageNoInvalidThisUnexpectedThis = rule.Message{
 //
 // # Two decisions this rule does not make
 //
-// Silencing it would take an explicit `"no-invalid-this": "off"` in `Cohere.jsonc`, which is
+// Silencing it would take an explicit `"no-invalid-this": "off"` in `Cohere.ts`, which is
 // a well-established shape there (fifteen keys are already `off`). That is Kirk's call, not a
 // porter's, and turning a rule on or off through a spelling difference rather than because someone
 // changed their mind is the worst way to make such a change -- it leaves no trace and reads as an

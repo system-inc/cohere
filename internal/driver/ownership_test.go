@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // ownedDiscovery discovers a repository's projects and decides their ownership, as a bare run does.
@@ -268,7 +270,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"packages/a/src/inner.ts":  debugger,
 		"packages/a/notes.json":    `{"a":1}`,
 		"settings/Cohere.json":     settings,
-		"packages/a/Cohere.jsonc":  `{"rules":{}}`,
+		"packages/a/Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{}}`),
 	})
 
 	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-configuration",
@@ -303,7 +305,7 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"tsconfig.json":     `{"files":[],"references":[{"path":"./tsconfig.app.json"}]}`,
 		"tsconfig.app.json": `{` + ownershipOptions + `,"include":["src"]}`,
 		"src/main.ts":       debugger,
-		"Cohere.jsonc":      settings,
+		"Cohere.ts":         settings_fixture.CohereTypeScript(settings),
 	})
 	output, code = runInProcessWithSwiftBinary(test, withChildren, "", solution, "--no-fix", "--no-format")
 	if code == 0 ||

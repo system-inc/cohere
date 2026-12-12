@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A TypeScript run that checked nothing fails and says why, in the footer and in `--json` (#08cv2mp). Before, nothing
@@ -26,11 +28,28 @@ const (
 // noFilesToCheckMarker is the footer's warning for a program with no file of its own, which passes.
 const noFilesToCheckMarker = "⚠ no files to check"
 
+// programWithoutSettingsConfiguration is incrementalFixtureConfiguration with the Cohere.ts left out of its program,
+// for the tests that count the files of a run one by one: a settings file that is a program file adds itself to
+// every count, and these tests are about the files beside it.
+const programWithoutSettingsConfiguration = `{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true,
+        "incremental": true,
+        "tsBuildInfoFile": "./tsconfig.tsbuildinfo"
+    },
+    "include": ["**/*.ts"],
+    "exclude": ["Cohere.ts"]
+}`
+
 // legacyIgnored is the reason the plain entry gives for the two files under legacy/.
 var legacyIgnored = excludedReason{
 	Reason: `matched ignorePatterns "legacy/**"`,
 	Count:  2,
-	Source: "Cohere.jsonc",
+	Source: "Cohere.ts",
 }
 
 func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
@@ -45,7 +64,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 	}
 	quiet := []string{"--no-fix", "--no-format", "--no-cache"}
 	everyLegacyFileIgnored := `no files checked: 2 files excluded, ` +
-		`matched ignorePatterns "legacy/**" (Cohere.jsonc)`
+		`matched ignorePatterns "legacy/**" (Cohere.ts)`
 
 	for _, testCase := range []struct {
 		name      string
@@ -84,7 +103,7 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 		{name: "named paths that reach only ignored files", files: withIndex, settings: legacyIgnoredSettings,
 			arguments: quiet, paths: []string{"legacy"},
 			sentence: `no files checked: 3 files excluded, 1 outside the named paths; ` +
-				`2 matched ignorePatterns "legacy/**" (Cohere.jsonc)`,
+				`2 matched ignorePatterns "legacy/**" (Cohere.ts)`,
 			excluded: []excludedReason{{Reason: outsideNamedPaths, Count: 1}, legacyIgnored}},
 
 		// A program with no file of its own had nothing to keep out: the warning, and a pass.
@@ -111,8 +130,8 @@ func TestARunThatCheckedNothingFailsAndSaysWhy(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			tree := map[string]string{
-				"tsconfig.json": incrementalFixtureConfiguration,
-				"Cohere.jsonc":  testCase.settings,
+				"tsconfig.json": programWithoutSettingsConfiguration,
+				"Cohere.ts":     settings_fixture.CohereTypeScript(testCase.settings),
 				".gitignore":    "tsconfig.tsbuildinfo\n.cache/\n",
 				"NOTES.md":      "# Notes\n",
 			}

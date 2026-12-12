@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestTheCacheLivesInTheProjectAndNoCacheTouchesNone holds where cohere keeps a project's cache and what
@@ -27,8 +28,10 @@ func TestTheCacheLivesInTheProjectAndNoCacheTouchesNone(test *testing.T) {
 	project := func(gitignore string) string {
 		root := test.TempDir()
 		files := map[string]string{
-			"tsconfig.json":     incrementalFixtureConfiguration,
-			"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			"tsconfig.json": incrementalFixtureConfiguration,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			),
 			"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 			"index.ts":          "export function value(): number {\n  debugger;\n  return 1;\n}\n",
 			"Ugly.ts":           "export const ugly   =   1\n",

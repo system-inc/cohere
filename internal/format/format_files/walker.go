@@ -210,7 +210,7 @@ func newWalker(root string, handles func(fileName string) bool, listing gitignor
 	leftover := filepath.Join(root, ".prettierignore")
 	if _, statError := os.Lstat(leftover); statError == nil {
 		return failed, fmt.Errorf(
-			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of Cohere.jsonc say what the walk skips",
+			"%s: %w; delete it, since the format block's \"ignore\" in the Nexus tier (%s) and the ignorePatterns of the settings file say what the walk skips",
 			leftover,
 			format_options.ErrorPrettierConfigRemains,
 			settings_file.NexusFileName,

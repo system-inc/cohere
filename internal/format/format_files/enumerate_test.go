@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // writeTree materializes a fixture project and returns its root.
@@ -219,7 +220,7 @@ func TestEnumerateNamesTheDirectoriesItEntered(test *testing.T) {
 	}
 }
 
-// settingsTree writes a repository whose Cohere.jsonc extends a Nexus tier, with the format
+// settingsTree writes a repository whose Cohere.ts extends a Nexus tier, with the format
 // block's `ignore` (omitted when house is empty) and the project's own ignorePatterns.
 func settingsTree(test *testing.T, house string, ignorePatterns string, files map[string]string) string {
 	test.Helper()
@@ -230,9 +231,11 @@ func settingsTree(test *testing.T, house string, ignorePatterns string, files ma
 	// The settings files join a copy, so the caller's map still holds only the files it named.
 	tree := maps.Clone(files)
 	tree["nexus/NexusCohere.jsonc"] = `{"rules": {}, "format": ` + block + `}`
-	tree["Cohere.jsonc"] = `{"extends": "./nexus/NexusCohere.jsonc", "rules": {}, "ignorePatterns": ` +
-		ignorePatterns +
-		`}`
+	tree["Cohere.ts"] = settings_fixture.CohereTypeScript(
+		`{"extends": "./nexus/NexusCohere.jsonc", "rules": {}, "ignorePatterns": ` +
+			ignorePatterns +
+			`}`,
+	)
 	return writeTree(test, tree)
 }
 

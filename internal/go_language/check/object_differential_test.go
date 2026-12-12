@@ -22,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/settings"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // objectBuild is one build the object differential loads a tree under: its name, as a failure names it, and its
@@ -902,9 +903,9 @@ func TestTheObjectDifferentialChecksTheTargetsASettingsFileNames(test *testing.T
 		test.Helper()
 		root := test.TempDir()
 		files := map[string]string{
-			"go.mod":       "module scratch\n\ngo 1.24\n",
-			"scratch.go":   "package scratch\n\nconst Answer = 42\n",
-			"Cohere.jsonc": `{"go": {"rules": {}, "targets": ` + targets + `}}`,
+			"go.mod":     "module scratch\n\ngo 1.24\n",
+			"scratch.go": "package scratch\n\nconst Answer = 42\n",
+			"Cohere.ts":  settings_fixture.CohereTypeScript(`{"go": {"rules": {}, "targets": ` + targets + `}}`),
 		}
 		for name, contents := range files {
 			if writeError := os.WriteFile(filepath.Join(root, name), []byte(contents), 0o644); writeError != nil {

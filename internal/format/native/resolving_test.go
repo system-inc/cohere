@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestResolvingFormatsEachFileWithItsOwnDirectorysOptions: two repositories with different configs,
@@ -34,9 +35,9 @@ func TestResolvingFormatsEachFileWithItsOwnDirectorysOptions(test *testing.T) {
 		); writeError != nil {
 			test.Fatal(writeError)
 		}
-		settings := `{"extends": "./NexusCohere.jsonc"}`
+		settings := settings_fixture.CohereTypeScript(`{"extends": "./NexusCohere.jsonc"}`)
 		if writeError := os.WriteFile(
-			filepath.Join(root, name, "Cohere.jsonc"),
+			filepath.Join(root, name, "Cohere.ts"),
 			[]byte(settings),
 			0o644,
 		); writeError != nil {

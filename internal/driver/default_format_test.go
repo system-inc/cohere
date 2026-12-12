@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestABareRunFormats is Kirk's ruling through the run, in process (#b1sjy7b, 2026-10-04: "running cohere should
@@ -17,8 +19,10 @@ func TestABareRunFormats(test *testing.T) {
 		test.Helper()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":     fixScopeTsconfig,
-			"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			"tsconfig.json": fixScopeTsconfig,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+			),
 			"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 			".gitignore":        ".cache/\n",
 			"Ugly.ts":           unformatted,

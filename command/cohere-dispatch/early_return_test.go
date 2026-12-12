@@ -135,7 +135,7 @@ func buildDispatcherAndCohere(test *testing.T) (dispatcher string, cohere string
 // its root.
 //
 // The settings are written formatted, as the formatter leaves them: a bare run formats (#b1sjy7b), so a
-// fixture whose own JSON the formatter would rewrite turns every clean run into one that exits 1 on it.
+// fixture whose own settings the formatter would rewrite turns every clean run into one that exits 1 on it.
 func writeEarlyReturnProject(test *testing.T, extra map[string]string) string {
 	root := test.TempDir()
 	files := map[string]string{
@@ -149,7 +149,10 @@ func writeEarlyReturnProject(test *testing.T, extra map[string]string) string {
 			"  },\n" +
 			"  \"include\": [\"**/*.ts\"]\n" +
 			"}\n",
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": { \"no-debugger\": \"error\" } }\n",
+		"Cohere.ts": "import type { CohereConfigurationInterface } " +
+			"from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: { \"no-debugger\": \"error\" },\n} " +
+			"satisfies CohereConfigurationInterface;\n",
 		"NexusCohere.jsonc": "{ \"format\": {} }\n",
 	}
 	for name, contents := range extra {

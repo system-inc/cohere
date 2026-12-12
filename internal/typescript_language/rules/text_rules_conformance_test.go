@@ -11,6 +11,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/text_rules/conformance"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -54,8 +55,12 @@ func loadTextRulesHouse(test *testing.T) textRulesHouse {
 	if encodeError != nil {
 		test.Fatal(encodeError)
 	}
-	settingsPath := filepath.Join(directory, "Cohere.jsonc")
-	if writeError := os.WriteFile(settingsPath, settingsJson, 0o600); writeError != nil {
+	settingsPath := filepath.Join(directory, "Cohere.ts")
+	if writeError := os.WriteFile(
+		settingsPath,
+		[]byte(settings_fixture.CohereTypeScript(string(settingsJson))),
+		0o600,
+	); writeError != nil {
 		test.Fatal(writeError)
 	}
 	loaded, loadForError := settings.LoadFor(settingsPath, registry.Names())

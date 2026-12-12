@@ -23,7 +23,11 @@ func TestANoFixFormatRunReplaysUntilWhatItsWalkReadMoves(test *testing.T) {
 	// the format walk lists, as most of a real tree's are.
 	writeTree(test, root, map[string]string{
 		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
-		"Cohere.jsonc":  "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the house's.
+		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
+			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} " +
+			"satisfies CohereConfigurationInterface;\n",
 		// The shared tsconfig is written in four-space JSON, which the formatter would rewrite.
 		"NexusCohere.jsonc":  "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 		".gitignore":         ".cache/\nignored/\n",
@@ -94,8 +98,12 @@ func TestAnIgnoreFileTheWalkReadBreaksTheFormatReplay(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
+		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the house's.
+		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
+			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} " +
+			"satisfies CohereConfigurationInterface;\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 		".gitignore":        ".cache/\n",
 		".git/HEAD":         "ref: refs/heads/main\n",

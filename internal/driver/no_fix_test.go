@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // treeSnapshot reads every file under a root, so a run can be held to having written nothing at all:
@@ -75,8 +76,10 @@ func TestNoFixReportsWhatFixAndFormatWouldChange(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		"Clean.ts":          "export const clean = 1;\n",
 	})

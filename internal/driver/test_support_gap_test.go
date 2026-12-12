@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // testSupportProject is a project whose one helper only its tests import, beside its product, as kind declares it,
@@ -23,9 +25,9 @@ func testSupportProjectRuling(test *testing.T, kind string, severity string) str
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
-		"Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n" + declaration +
+		"Cohere.ts": settings_fixture.CohereTypeScript("{\n    \"extends\": \"cohere:typescript\",\n" + declaration +
 			"    \"rules\": { \"nexus/consistency-require-test-material-in-tests-folder\": \"" + severity +
-			"\" },\n}\n",
+			"\" },\n}\n"),
 		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"source/codec/Codec.ts":      "export function decode(text: string): string { return text; }\n",

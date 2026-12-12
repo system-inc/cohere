@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // swiftReplayFixture is a tiny Swift package the real cohere binary checks, through a stand-in cohere-swift named by
@@ -307,7 +308,7 @@ func TestASwiftRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			}
 		}},
 		{"the settings file created", func(fixture *swiftReplayFixture) {
-			fixture.write("Cohere.jsonc", `{"swift":{"rules":{}}}`)
+			fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(`{"swift":{"rules":{}}}`))
 		}},
 		// The same `swift` in the same place now names another toolchain, as an Xcode update leaves /usr/bin/swift.
 		{"the toolchain string changed", func(fixture *swiftReplayFixture) {
@@ -458,7 +459,7 @@ func TestEveryProjectOfARootWithGoAndSwiftReplays(test *testing.T) {
 		"go.mod":                      "module example.com/service\n\ngo 1.27\n",
 		"go.sum":                      "",
 		"a.go":                        goReplaySource("service", "Greet"),
-		"Cohere.jsonc":                `{"go":{"rules":{}}}`,
+		"Cohere.ts":                   settings_fixture.CohereTypeScript(`{"go":{"rules":{}}}`),
 		"swift/Package.swift":         "// swift-tools-version:6.2\nimport PackageDescription\n",
 		"swift/Sources/App/App.swift": "let value: Int? = 1\nlet forced = value!\n",
 	})

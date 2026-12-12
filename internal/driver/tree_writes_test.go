@@ -75,8 +75,10 @@ func TestARunWritesNoBuildOutputIntoTheTree(test *testing.T) {
 			root := filepath.Join(parent, "project")
 			writeTree(test, root, map[string]string{
 				"tsconfig.json": compositeFixtureConfiguration,
-				"Cohere.jsonc":  "{ \"rules\": {} }\n",
-				"main.ts":       "export const answer = 42;\n",
+				"Cohere.ts": "import type { CohereConfigurationInterface } from " +
+					"'@system-inc/cohere/CohereConfiguration';\n\n" +
+					"export default { rules: {} } satisfies CohereConfigurationInterface;\n",
+				"main.ts": "export const answer = 42;\n",
 			})
 			cacheDirectory := filepath.Join(root, ".cache", "cohere")
 			before := treeOutsideCohereCache(test, parent, cacheDirectory)

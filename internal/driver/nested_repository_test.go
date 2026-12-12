@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -377,8 +378,10 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		// The project's own files: a fixable finding and a formatting one, which no run inside the
 		// library may touch.
@@ -559,7 +562,11 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 	test.Parallel()
 	ownInvocation := isolatedInvocation()
 	root := nestedTree(test)
-	writeTree(test, root, map[string]string{"Cohere.jsonc": `{"ignorePatterns":["library/**"]}`})
+	writeTree(
+		test,
+		root,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"ignorePatterns":["library/**"]}`)},
+	)
 	formatter := prettierLike()
 	formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
@@ -589,16 +596,29 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
+	// Written as the formatter prints them, so the format check counts only the files the test means to drift.
+	rootSettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
+
+export default {
+  extends: "./NexusCohere.jsonc",
+} satisfies CohereConfigurationInterface;
+`
+	librarySettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
+
+export default {
+  extends: "./NexusCohere.jsonc",
+  ignorePatterns: ["vendored/**"],
+} satisfies CohereConfigurationInterface;
+`
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"files\": [\"Root.ts\"] }\n",
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\" }\n",
-		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
-		".gitignore":        ".cache/\n",
-		"Root.ts":           "export const root = 1;\n",
-		".gitmodules":       "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
-		"library/.git":      "gitdir: ../.git/modules/library\n",
-		"library/Cohere.jsonc": "{ \"extends\": \"./NexusCohere.jsonc\", " +
-			"\"ignorePatterns\": [\"vendored/**\"] }\n",
+		"tsconfig.json":              "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, \"files\": [\"Root.ts\"] }\n",
+		"Cohere.ts":                  rootSettings,
+		"NexusCohere.jsonc":          "{ \"format\": { \"ignore\": [] } }\n",
+		".gitignore":                 ".cache/\n",
+		"Root.ts":                    "export const root = 1;\n",
+		".gitmodules":                "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git":               "gitdir: ../.git/modules/library\n",
+		"library/Cohere.ts":          librarySettings,
 		"library/NexusCohere.jsonc":  "{ \"format\": { \"ignore\": [] } }\n",
 		"library/vendored/Theirs.ts": "export const theirs   =   1\n",
 		"library/Unprintable.ts":     "let value: ?string = null;\n",

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestTheThreeHundredThirtySixCase is the finding that produced this package.
@@ -397,9 +398,9 @@ func TestAnUnknownSeverityIsRefused(test *testing.T) {
 func TestUnimplementedTopLevelKeyIsRefused(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
+	path := filepath.Join(directory, "Cohere.ts")
 	contents := `{"rules": {"a-rule": "error"}, "notAKeyThisLoaderKnows": {"anything": 1}}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(contents)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 
@@ -423,13 +424,13 @@ func TestUnimplementedTopLevelKeyIsRefused(test *testing.T) {
 	}
 }
 
-// TestAGoBlockIsLeftToCohereGo: one Cohere.jsonc serves a repository holding both a tsconfig and
+// TestAGoBlockIsLeftToCohereGo: one Cohere.ts serves a repository holding both a tsconfig and
 // a go.mod, so the TypeScript loader accepts cohere-go's block and reads none of its rules as its own.
 func TestAGoBlockIsLeftToCohereGo(test *testing.T) {
 	test.Parallel()
-	path := filepath.Join(test.TempDir(), "Cohere.jsonc")
+	path := filepath.Join(test.TempDir(), "Cohere.ts")
 	contents := `{"rules": {"a-rule": "error"}, "go": {"rules": {"cohere-go/a-go-rule": ["warn", {"limit": 3}]}}}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(contents)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 	loaded, loadError := Load(path)
@@ -449,9 +450,9 @@ func TestAGoBlockIsLeftToCohereGo(test *testing.T) {
 func TestPluginDeclarationEnablesItsRules(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
+	path := filepath.Join(directory, "Cohere.ts")
 	contents := `{"plugins": ["react"], "rules": {"some-named-rule": "error"}}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(contents)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 
@@ -493,9 +494,9 @@ func TestPluginDeclarationEnablesItsRules(test *testing.T) {
 func TestAnExplicitLineBeatsAPluginDefault(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
+	path := filepath.Join(directory, "Cohere.ts")
 	contents := `{"plugins": ["react"], "rules": {"react/no-children-prop": "off"}, "reasons": {"react/no-children-prop": "turned off on purpose"}}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(contents)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 
@@ -515,10 +516,10 @@ func TestAnExplicitLineBeatsAPluginDefault(test *testing.T) {
 func TestTheFormatBlockLoadsAndAnUnknownKeyBesideItStillDoesNot(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
+	path := filepath.Join(directory, "Cohere.ts")
 
 	accepted := `{"rules": {"a-rule": "error"}, "format": {"printWidth": 120, "tabWidth": 4}}`
-	if writeError := os.WriteFile(path, []byte(accepted), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(accepted)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 	if _, loadError := Load(path); loadError != nil {
@@ -526,7 +527,7 @@ func TestTheFormatBlockLoadsAndAnUnknownKeyBesideItStillDoesNot(test *testing.T)
 	}
 
 	refused := `{"rules": {"a-rule": "error"}, "format": {"printWidth": 120}, "formatter": {}}`
-	if writeError := os.WriteFile(path, []byte(refused), 0o644); writeError != nil {
+	if writeError := os.WriteFile(path, []byte(settings_fixture.CohereTypeScript(refused)), 0o644); writeError != nil {
 		test.Fatalf("writing the config: %v", writeError)
 	}
 	_, loadError := Load(path)

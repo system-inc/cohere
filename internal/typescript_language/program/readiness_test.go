@@ -10,10 +10,26 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
+
+// readinessConfiguration is a tsconfig that includes only sources, a JSON array of file names, so the Cohere.ts
+// beside them is settings, not a program file whose own measurement would move the per-file counts.
+func readinessConfiguration(sources string) string {
+	return `{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "esnext",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true
+    },
+    "include": ` + sources + `
+}`
+}
 
 // Readiness measures every file against the set whatever the chain enables (#drbrp8c). Three set rules
 // and one other, over two files:
@@ -27,10 +43,13 @@ import (
 func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", "test-other": "error"}}`,
-		"a.ts":          "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
-		"b.ts":          "export const third = 3;\n",
+		"tsconfig.json": readinessConfiguration(`["a.ts", "b.ts"]`),
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-set-enabled": "error", "test-set-off": "off", "test-set-skips": "error", ` +
+				`"test-other": "error"}}`,
+		),
+		"a.ts": "// cohere-disable-next-line test-set-enabled -- suppressed, still counted\nexport const first = 1;\nexport const second = 2;\n",
+		"b.ts": "export const third = 3;\n",
 	})
 	graph, buildError := program.Build(
 		program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory, SingleThreaded: true},
@@ -39,7 +58,7 @@ func TestReadinessCountsEverySetRuleAndReportsOnlyTheChainsOwn(test *testing.T) 
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
@@ -135,7 +154,7 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-set-off": "off", "test-other": "error"}}`,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules": {"test-set-off": "off", "test-other": "error"}}`),
 		"a.ts":          "export const first = 1;\n",
 	})
 	graph, buildError := program.Build(
@@ -145,7 +164,7 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
@@ -179,8 +198,8 @@ func TestReadinessOffMeasuresNothing(test *testing.T) {
 func TestReadinessRunsATierEnabledSetRuleOncePerFile(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
-		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-set-enabled": "error"}}`,
+		"tsconfig.json": readinessConfiguration(`["a.ts", "b.ts"]`),
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules": {"test-set-enabled": "error"}}`),
 		"a.ts":          "export const first = 1;\n",
 		"b.ts":          "export const second = 2;\n",
 	})
@@ -191,7 +210,7 @@ func TestReadinessRunsATierEnabledSetRuleOncePerFile(test *testing.T) {
 		test.Fatalf("building: %v", buildError)
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}
@@ -242,10 +261,12 @@ func TestAWarmReplayRunsNoRuleForReadiness(test *testing.T) {
 	test.Parallel()
 	typeAware := typeAwareRule(test)
 	root := writeProject(test, map[string]string{
-		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc": `{"rules": {"test-set-enabled": "error", "test-set-off": "off", "` +
-			typeAware.Name +
-			`": "off"}}`,
+		"tsconfig.json": readinessConfiguration(`["a.ts", "b.ts", "c.ts"]`),
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-set-enabled": "error", "test-set-off": "off", "` +
+				typeAware.Name +
+				`": "off"}}`,
+		),
 		"a.ts": "export const first = 1;\nexport const negated = -first;\n",
 		"b.ts": "export const second = 2;\n",
 		"c.ts": "// cohere-disable-next-line test-set-enabled -- the directive file\nexport const third = 3;\n",
@@ -286,7 +307,7 @@ func TestAWarmReplayRunsNoRuleForReadiness(test *testing.T) {
 			test.Fatalf("building: %v", buildError)
 		}
 		var loadError error
-		graph.LintConfiguration, loadError = settings.Load(filepath.Join(root, "Cohere.jsonc"))
+		graph.LintConfiguration, loadError = settings.Load(filepath.Join(root, "Cohere.ts"))
 		if loadError != nil {
 			test.Fatalf("loading the config: %v", loadError)
 		}

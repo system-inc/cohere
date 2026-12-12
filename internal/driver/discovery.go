@@ -159,7 +159,8 @@ type discovery struct {
 	SwiftFiles map[string]int
 
 	// TypeScriptFiles counts the files a TypeScript program would take, by extension (typeScriptExtensions), that
-	// nothing ignores in each directory that holds any, by directory relative to Root.
+	// nothing ignores in each directory that holds any, by directory relative to Root. The root's settings file is not
+	// one.
 	TypeScriptFiles map[string]int
 	// Walked is every directory the walk read, absolute, in the order the reads finished.
 	Walked []string
@@ -462,7 +463,11 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			isSwift := strings.HasSuffix(entry.Name(), ".swift")
 			isFormattable := formattableExtensions[strings.ToLower(path.Ext(entry.Name()))]
 			extension := strings.ToLower(path.Ext(entry.Name()))
-			isTypeScript := typeScriptExtensions[extension]
+			// The root's settings file is cohere's, read as data, never a source a program is missing, so the Cohere.ts
+			// an empty project's config leaves out is not counted against it. Only the root's: a Cohere.ts anywhere
+			// below is a source file like any other.
+			rootSettings := relative == "." && settings_file.IsFileName(entry.Name())
+			isTypeScript := typeScriptExtensions[extension] && !rootSettings
 			if entry.IsDir() || (!isSwift && !isFormattable && !isTypeScript) {
 				continue
 			}
@@ -1129,7 +1134,7 @@ func (found discovery) notes() []string {
 // phase alone over the same walk, leaving each TypeScript project's directory below it to that project's run.
 // The format project joins the projects found holds, which the caller runs.
 //
-// Not a marker, such as a Cohere.jsonc without a tsconfig: a project nobody declares needs no file
+// Not a marker, such as a Cohere.ts without a tsconfig: a project nobody declares needs no file
 // every repository would then have to carry, and covers a repository that never added one.
 func (found *discovery) addRootFormatProject() {
 	typeScriptDirectories := []string{}

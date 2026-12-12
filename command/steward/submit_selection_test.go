@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -56,13 +57,13 @@ func TestSubmitsCohereChecksThePackagesTheChangeTouches(test *testing.T) {
 	}
 }
 
-// submit's cohere leaves out a file the root's Cohere.jsonc ignores, as the job's run over the whole tree does: cohere
+// submit's cohere leaves out a file the root's Cohere.ts ignores, as the job's run over the whole tree does: cohere
 // checks a file named by itself whatever its ignores say, so naming one refused a change the job passes. A file the
 // ignore doesn't reach, beside it, is still checked.
 func TestSubmitsCohereLeavesOutWhatTheConfigurationIgnores(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	writeFixtureFile(test, filepath.Join(root, "Cohere.jsonc"), `{
+	writeFixtureFile(test, filepath.Join(root, "Cohere.ts"), settings_fixture.CohereTypeScript(`{
     "ignorePatterns": [
         {
             "pattern": "port/**/gaps/**",
@@ -70,8 +71,7 @@ func TestSubmitsCohereLeavesOutWhatTheConfigurationIgnores(test *testing.T) {
             "kind": "Input",
         },
     ],
-}
-`)
+}`))
 	for _, path := range []string{"port/json/gaps/broken.json", "port/json/print.ts", "port/json/gaps/case.ts"} {
 		writeFixtureFile(test, filepath.Join(root, filepath.FromSlash(path)), "x\n")
 	}

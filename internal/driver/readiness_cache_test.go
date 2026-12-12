@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Adamic readiness through the caches (#drbrp8c): every number a cached run prints is the number a `--no-cache`
@@ -103,8 +105,10 @@ func TestASuppressedAdamicFindingKeepsItsFileUnreadyWarm(test *testing.T) {
 	)
 	fixture.write("source/chained.ts", "export let total!: number;\n")
 	fixture.write(
-		"Cohere.jsonc",
-		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","adamic/no-definite-assignment":"off"}}`,
+		"Cohere.ts",
+		settings_fixture.CohereTypeScript(
+			`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off","no-debugger":"error","no-var":"error","adamic/no-definite-assignment":"off"}}`,
+		),
 	)
 	fixture.commit()
 	cold := fixture.coldReadiness()

@@ -3,6 +3,8 @@ package settings
 import (
 	"path/filepath"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // cohere:next reports a module-scope import.meta path everywhere a Next server bundle could import the
@@ -11,9 +13,9 @@ import (
 func TestNextLeavesImportMetaPathsToTestsAndEslintConfigs(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"Cohere.jsonc": `{"extends": "cohere:next"}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:next"}`),
 	})
-	loaded, loadError := Load(filepath.Join(directory, "Cohere.jsonc"))
+	loaded, loadError := Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

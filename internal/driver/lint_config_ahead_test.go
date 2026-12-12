@@ -3,6 +3,8 @@ package driver
 import (
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A project that names its own sets has its config read beside the graph build (lintConfigAhead), and a config it
@@ -17,7 +19,7 @@ func TestAConfigReadAheadOfTheGraphRefusesWhatItAlwaysRefused(test *testing.T) {
 		writeTree(test, root, map[string]string{
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 			"source/A.ts":   "export const a = 1;\n",
-			"Cohere.jsonc":  settings,
+			"Cohere.ts":     settings_fixture.CohereTypeScript(settings),
 		})
 		return root
 	}

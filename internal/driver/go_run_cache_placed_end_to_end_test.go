@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // placedReplaySource is cohere-go's placed-packages case, whose oracles compile only as a package of its tool module
@@ -24,7 +26,7 @@ const placedReplaySettings = `{"go":{"rules":{},"placedPackages":[{` +
 	`"files":["oracles/testdata/main.go","oracles/rules/*/oracle.go","oracles/rules/delta/*.go"],` +
 	`"module":"tool","as":"placed_oracle","tags":["placedoracle"],` +
 	`"reason":"Each oracle registers itself with the tool's internal registry."}]},` +
-	`"ignorePatterns":["Cohere.jsonc","tool/**"]}`
+	`"ignorePatterns":["Cohere.ts","tool/**"]}`
 
 // newPlacedReplayFixture is a replay fixture whose module is the placed-packages case's Go files and go.mod files,
 // with its own settings, an empty go.sum and a `.gitignore` for the cache.
@@ -58,7 +60,7 @@ func newPlacedReplayFixture(test *testing.T) *goReplayFixture {
 	}
 	fixture.write("go.sum", "")
 	fixture.write(".gitignore", ".cache/\n")
-	fixture.write("Cohere.jsonc", placedReplaySettings)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(placedReplaySettings))
 	return fixture
 }
 

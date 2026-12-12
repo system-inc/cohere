@@ -171,7 +171,7 @@ func pluginContributing(ruleName string) string {
 //   - The tool being replaced is the floor rather than the target. cohere exists because that gate
 //     was insufficient, so inheriting its severity because it is the incumbent proves too much.
 //
-// The choice was originally made by someone who left no note, and `Cohere.jsonc` is untracked
+// The choice was originally made by someone who left no note, and `Cohere.ts` is untracked
 // so there is no author or date to recover. That is a gap in the record rather than evidence the
 // choice was careless: reverting an undocumented decision to a weaker one because it is undocumented
 // is how a codebase loses hard-won strictness one blameless commit at a time.

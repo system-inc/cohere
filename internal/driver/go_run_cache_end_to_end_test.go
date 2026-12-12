@@ -24,6 +24,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // goReplayFixture is a tiny Go module, in a directory of its own so an ancestor go.work can be planted beside it,
@@ -51,7 +52,7 @@ type goReplayFixture struct {
 // the format walk, the one file of theirs the house formatter reads, so a root of them is the Go module alone. A
 // format project beside it (#4wjhppw) would make every run two projects, whose replays are each their own, and these
 // tests are about cohere-go's.
-const goReplaySettings = `{"go":{"rules":{}},"ignorePatterns":["Cohere.jsonc"]}`
+const goReplaySettings = `{"go":{"rules":{}},"ignorePatterns":["Cohere.ts"]}`
 
 // goReplayFinding is a line the printf rule reports, the finding every planted file carries, so a run that loaded
 // the file says so in its verdict.
@@ -77,7 +78,7 @@ func newGoReplayFixtureAt(test *testing.T, relative string) *goReplayFixture {
 	fixture.write("go.mod", "module example.com/replay\n\ngo 1.27\n")
 	fixture.write("go.sum", "")
 	fixture.write(".gitignore", ".cache/\n")
-	fixture.write("Cohere.jsonc", goReplaySettings)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(goReplaySettings))
 	fixture.write("a.go", goReplaySource("replay", "Greet"))
 	fixture.write("sub/b.go", "package sub\n\n// Answer answers.\nfunc Answer() int {\n\treturn 42\n}\n")
 	// A directory `./...` reaches that holds no Go file, so only its listing says when a package appears below it.
@@ -580,8 +581,8 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			}
 			// The workspace is the root now, so its settings are the ones that keep every settings file, its own and
 			// the module's, out of the format walk, as goReplaySettings does at the module.
-			settings := filepath.Join(fixture.parent, "Cohere.jsonc")
-			contents := []byte(`{"ignorePatterns":["**/Cohere.jsonc"]}`)
+			settings := filepath.Join(fixture.parent, "Cohere.ts")
+			contents := []byte(settings_fixture.CohereTypeScript(`{"ignorePatterns":["**/Cohere.ts"]}`))
 			if writeError := os.WriteFile(settings, contents, 0o644); writeError != nil {
 				fixture.test.Fatal(writeError)
 			}
@@ -604,26 +605,34 @@ func TestAGoRunWithAStaleInputIsNeverReplayed(test *testing.T) {
 			}
 		}},
 		{"the settings file edited", nil, func(fixture *goReplayFixture) {
-			fixture.write("Cohere.jsonc", strings.Replace(goReplaySettings, `{"rules":{}}`,
-				`{"rules":{"cohere-go/printf":"off"}}`, 1))
+			fixture.write(
+				"Cohere.ts",
+				settings_fixture.CohereTypeScript(strings.Replace(goReplaySettings, `{"rules":{}}`,
+					`{"rules":{"cohere-go/printf":"off"}}`, 1)),
+			)
 		}},
 		// A module with no settings of its own is governed by the nearest above it, whose ignorePatterns the census
 		// reads (#en9z6vh), so an entry added there leaves sub/b.go out, and only the file's being named can tell.
 		{"a parent's ignorePatterns edited, governing a module with none", func(fixture *goReplayFixture) {
-			if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+			if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.ts")); removeError != nil {
 				fixture.test.Fatal(removeError)
 			}
-			fixture.writeParent("Cohere.jsonc", `{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc"]}`)
+			fixture.writeParent(
+				"Cohere.ts",
+				settings_fixture.CohereTypeScript(`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.ts"]}`),
+			)
 		}, func(fixture *goReplayFixture) {
-			fixture.writeParent("Cohere.jsonc",
-				`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc","module/sub/**"]}`)
+			fixture.writeParent("Cohere.ts", settings_fixture.CohereTypeScript(
+				`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.ts","module/sub/**"]}`,
+			))
 		}},
 		// The module's settings extend a base above it, whose ignorePatterns the census reads with the module's own
 		// (#en9z6vh), so an entry added to the base leaves sub/b.go out.
 		{"a base its settings extend edited", func(fixture *goReplayFixture) {
 			fixture.writeParent("Base.jsonc", `{"ignorePatterns":[]}`)
-			fixture.write("Cohere.jsonc",
-				`{"extends":"../Base.jsonc","go":{"rules":{}},"ignorePatterns":["Cohere.jsonc"]}`)
+			fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+				`{"extends":"../Base.jsonc","go":{"rules":{}},"ignorePatterns":["Cohere.ts"]}`,
+			))
 		}, func(fixture *goReplayFixture) {
 			fixture.writeParent("Base.jsonc", `{"ignorePatterns":["sub/**"]}`)
 		}},
@@ -722,19 +731,24 @@ func requireStaleInputNoticed(fixture *goReplayFixture, change func(fixture *goR
 	}
 }
 
-// A module two levels below the settings governing it, so its census looked for a Cohere.jsonc in the directory
+// A module two levels below the settings governing it, so its census looked for a Cohere.ts in the directory
 // between and found none: one created there is now the nearest and governs, leaving sub/b.go out, and only that
 // path's recorded absence moves the key (#en9z6vh).
 func TestASettingsFileCreatedBetweenAGoModuleAndItsGoverningOneIsNoticed(test *testing.T) {
 	test.Parallel()
 	fixture := newGoReplayFixtureAt(test, "mid/module")
-	if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+	if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.ts")); removeError != nil {
 		test.Fatal(removeError)
 	}
-	fixture.writeParent("Cohere.jsonc", `{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc"]}`)
+	fixture.writeParent(
+		"Cohere.ts",
+		settings_fixture.CohereTypeScript(`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.ts"]}`),
+	)
 	requireStaleInputNoticed(fixture, func(fixture *goReplayFixture) {
-		fixture.writeParent("mid/Cohere.jsonc",
-			`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.jsonc","module/sub/**"]}`)
+		fixture.writeParent(
+			"mid/Cohere.ts",
+			settings_fixture.CohereTypeScript(`{"go":{"rules":{}},"ignorePatterns":["**/Cohere.ts","module/sub/**"]}`),
+		)
 	})
 }
 
@@ -862,7 +876,7 @@ func TestAnUnchangedGoModuleReplays(test *testing.T) {
 			fixture := newGoReplayFixture(test)
 			switch shape {
 			case "no settings file":
-				if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.jsonc")); removeError != nil {
+				if removeError := os.Remove(filepath.Join(fixture.root, "Cohere.ts")); removeError != nil {
 					test.Fatal(removeError)
 				}
 			case "a file added above the module":
@@ -1005,11 +1019,13 @@ func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 		"web/tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},` +
 			`"include":["source"]}`,
-		"web/Cohere.jsonc": `{"rules":{"nexus/consistency-no-ambiguous-identifier":"off",` +
-			`"@typescript-eslint/no-inferrable-types":"off","no-debugger":"error"}}`,
-		"web/package.json":     `{"name":"fixture","private":true,"type":"module"}`,
-		"web/source/a.ts":      "export const a: number = 1;\n",
-		"service/Cohere.jsonc": `{"go":{"rules":{}}}`,
+		"web/Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off",` +
+				`"@typescript-eslint/no-inferrable-types":"off","no-debugger":"error"}}`,
+		),
+		"web/package.json":  `{"name":"fixture","private":true,"type":"module"}`,
+		"web/source/a.ts":   "export const a: number = 1;\n",
+		"service/Cohere.ts": settings_fixture.CohereTypeScript(`{"go":{"rules":{}}}`),
 	})
 	run := func() string {
 		test.Helper()
@@ -1060,12 +1076,12 @@ func TestAGoModuleAndItsFormatProjectEachReplay(test *testing.T) {
 	test.Parallel()
 	children := buildCohere(test)
 	root := newRepository(test, map[string]string{
-		".gitignore":   ".cache/\n",
-		"go.mod":       "module example.com/formatted\n\ngo 1.27\n",
-		"go.sum":       "",
-		"a.go":         goReplaySource("formatted", "Greet"),
-		"Cohere.jsonc": "{ \"go\": { \"rules\": {} } }\n",
-		"README.md":    "# formatted\n",
+		".gitignore": ".cache/\n",
+		"go.mod":     "module example.com/formatted\n\ngo 1.27\n",
+		"go.sum":     "",
+		"a.go":       goReplaySource("formatted", "Greet"),
+		"Cohere.ts":  settings_fixture.CohereTypeScript("{ \"go\": { \"rules\": {} } }\n"),
+		"README.md":  "# formatted\n",
 	})
 	run := func() map[string]string {
 		test.Helper()
@@ -1115,7 +1131,7 @@ func TestAGoWorkspaceInAWorktreeReplaysOverItsGitDirectory(test *testing.T) {
 		"module/go.mod": "module example.com/worked\n\ngo 1.27\n",
 		"module/go.sum": "",
 		"module/a.go":   goReplaySource("worked", "Greet"),
-		"Cohere.jsonc":  goReplaySettings,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(goReplaySettings),
 	}
 	writeTree(test, worktree, files)
 	gitDirectory := filepath.Join(main, ".git", "worktrees", "worktree")

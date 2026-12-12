@@ -473,7 +473,7 @@ var Readers = []Reader{
 			"dependency of ours it reaches and lists every directory go.work uses; the module files, each go.mod, " +
 			"go.sum, go.work and go.work.sum; every file of a kind go/build reads a build line of; and the " +
 			"TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, no " +
-			"Cohere.jsonc and no repository, and starts no git or cc. The embedded files the load stats by name are " +
+			"settings file and no repository, and starts no git or cc. The embedded files the load stats by name are " +
 			"each below a package that embeds, so its go child's reads key them (goChildReads). Its -race run, with " +
 			"the gate unset, reads no root and judges less: its fixtures, Go files of check's testdata and " +
 			"build_dependence's, and the module files of those fixtures, all within the plain run's judges. It is " +
@@ -500,7 +500,7 @@ var Readers = []Reader{
 			"content, every Go file of the tree, since the load parses whole each package it reaches; the module " +
 			"files, each go.mod, go.sum, go.work and go.work.sum; every file of a kind go/build reads a build line " +
 			"of; and the TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, " +
-			"no Cohere.jsonc and no repository, and starts no git or cc. The embedded files the load stats by name " +
+			"no settings file and no repository, and starts no git or cc. The embedded files the load stats by name " +
 			"are each below a package that embeds, so its go child's reads key them (goChildReads)",
 	},
 	{
@@ -523,7 +523,7 @@ var Readers = []Reader{
 			"of the repository (#zychpb8). It judges Go source by content, every Go file of the tree; the module " +
 			"files, each go.mod, go.sum, go.work and go.work.sum, since the load reads the root's go.mod and go.sum " +
 			"and finds no go.work with GOWORK=off; and every file of a kind go/build reads a build line of. It reads " +
-			"no submodule, no ignore file, no Cohere.jsonc and no repository, and starts no git or cc",
+			"no submodule, no ignore file, no settings file and no repository, and starts no git or cc",
 	},
 	{
 		Directory: "internal/testing/guard",

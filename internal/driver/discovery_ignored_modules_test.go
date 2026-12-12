@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // ignoredModuleSettings leaves out bench/game's vendored programs and nothing else of that module, as adamic's entry
@@ -20,7 +22,7 @@ func TestDiscoverySkipsAGoModuleItsIgnorePatternsWhollyLeaveOut(test *testing.T)
 	vendored := map[string]string{
 		"go.mod":                    "module example.com/root\n\ngo 1.27\n",
 		"root.go":                   "package root\n",
-		"Cohere.jsonc":              ignoredModuleSettings,
+		"Cohere.ts":                 settings_fixture.CohereTypeScript(ignoredModuleSettings),
 		"bench/game/go.mod":         "module example.com/game\n\ngo 1.27\n",
 		"bench/game/nbody/nbody.go": "package main\n",
 		"bench/game/fasta/fasta.go": "package main\n",
@@ -33,7 +35,9 @@ func TestDiscoverySkipsAGoModuleItsIgnorePatternsWhollyLeaveOut(test *testing.T)
 		".gitignore": "bench/game/nbody/\n",
 		// An entry reaching into the module, matching none of its files, so the census runs there and git's ignore
 		// rules are what leave its one file out.
-		"Cohere.jsonc":              `{"ignorePatterns": ["bench/game/fasta/**"], "rules": {}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": ["bench/game/fasta/**"], "rules": {}}`,
+		),
 		"bench/game/go.mod":         "module example.com/game\n\ngo 1.27\n",
 		"bench/game/nbody/nbody.go": "package main\n",
 	}

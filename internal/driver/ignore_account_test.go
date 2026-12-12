@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Every ignore says what it kept out of the run (#cxeq6jw): --verbose lists each entry with its reason, kind,
@@ -27,7 +29,7 @@ func ignoreFixture(test *testing.T) string {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":        incrementalFixtureConfiguration,
-		"Cohere.jsonc":         ignoreFixtureSettings,
+		"Cohere.ts":            settings_fixture.CohereTypeScript(ignoreFixtureSettings),
 		"index.ts":             "export const value = 1;\n",
 		"generated/Schema.ts":  "export const schema = 2;\n",
 		".gitignore":           "tsconfig.tsbuildinfo\n",
@@ -48,8 +50,8 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		}
 		// generated/ itself, taken whole, and its two files.
 		for _, want := range []string{
-			`ignore: "generated/**" in Cohere.jsonc, Generated, matched 3 paths: Written by the schema tool.`,
-			`ignore: "build/**" in Cohere.jsonc, Generated, matched 0 paths: Build output, not built yet.`,
+			`ignore: "generated/**" in Cohere.ts, Generated, matched 3 paths: Written by the schema tool.`,
+			`ignore: "build/**" in Cohere.ts, Generated, matched 0 paths: Build output, not built yet.`,
 		} {
 			if !strings.Contains(output, want) {
 				test.Errorf("--verbose did not list %q:\n%s", want, output)
@@ -76,7 +78,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 				test.Fatal(decodeError)
 			}
 		}
-		settings := filepath.Join(root, "Cohere.jsonc")
+		settings := filepath.Join(root, "Cohere.ts")
 		want := []ignoreAccount{
 			{
 				Pattern: "generated/**",
@@ -108,14 +110,16 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json": incrementalFixtureConfiguration,
-			"Cohere.jsonc": `{"rules": {}, "ignorePatterns": [{"pattern": "**/*.snapshot", ` +
-				`"reason": "Snapshots a test writes.", "kind": "Generated"}]}`,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"rules": {}, "ignorePatterns": [{"pattern": "**/*.snapshot", ` +
+					`"reason": "Snapshots a test writes.", "kind": "Generated"}]}`,
+			),
 			"index.ts":               "export const value = 1;\n",
 			"cases.snapshot/Case.ts": "export const snapshotCase = 2;\n",
 			".gitignore":             "tsconfig.tsbuildinfo\n",
 		})
 		output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
-		if !strings.Contains(output, `ignore: "**/*.snapshot" in Cohere.jsonc, Generated, matched 0 paths`) {
+		if !strings.Contains(output, `ignore: "**/*.snapshot" in Cohere.ts, Generated, matched 0 paths`) {
 			test.Errorf("the directory named cases.snapshot was counted for the glob:\n%s", output)
 		}
 	})
@@ -128,17 +132,19 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json": incrementalFixtureConfiguration,
-			"Cohere.jsonc":  `{"rules": {}, "ignorePatterns": ["**/graphql/schemas/**"]}`,
-			"index.ts":      "export const value = 1;\n",
-			".gitignore":    "tsconfig.tsbuildinfo\n",
-			"library/.git":  "gitdir: ../.git/modules/library\n",
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"rules": {}, "ignorePatterns": ["**/graphql/schemas/**"]}`,
+			),
+			"index.ts":     "export const value = 1;\n",
+			".gitignore":   "tsconfig.tsbuildinfo\n",
+			"library/.git": "gitdir: ../.git/modules/library\n",
 			"library/source/graphql/schemas/Schema.ts": "export const schema = 2;\n",
 		})
 		output, code := runCohereInProcess(test, root, "--no-fix", "--no-format", "--no-cache")
 		if code != 0 {
 			test.Errorf("exit %d, want 0:\n%s", code, output)
 		}
-		if !strings.Contains(output, `ignore: "**/graphql/schemas/**" in Cohere.jsonc, matched 1 path`) {
+		if !strings.Contains(output, `ignore: "**/graphql/schemas/**" in Cohere.ts, matched 1 path`) {
 			test.Errorf("--verbose did not count the submodule's paths:\n%s", output)
 		}
 	})
@@ -150,8 +156,10 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json":                     incrementalFixtureConfiguration,
-			"Cohere.jsonc":                      `{"rules": {}, "ignorePatterns": ["source/testdata/refuse/**"]}`,
+			"tsconfig.json": incrementalFixtureConfiguration,
+			"Cohere.ts": settings_fixture.CohereTypeScript(
+				`{"rules": {}, "ignorePatterns": ["source/testdata/refuse/**"]}`,
+			),
 			"index.ts":                          "export const value = 1;\n",
 			".gitignore":                        "tsconfig.tsbuildinfo\n",
 			"source/testdata/refuse/Refused.ts": "export const refused = 2;\n",
@@ -160,7 +168,7 @@ func TestVerboseListsEveryIgnoreWithItsCount(test *testing.T) {
 		if code != 0 {
 			test.Errorf("exit %d, want 0:\n%s", code, output)
 		}
-		if !strings.Contains(output, `ignore: "source/testdata/refuse/**" in Cohere.jsonc, matched 1 path`) {
+		if !strings.Contains(output, `ignore: "source/testdata/refuse/**" in Cohere.ts, matched 1 path`) {
 			test.Errorf("--verbose did not count the directory the entry names:\n%s", output)
 		}
 	})
@@ -174,7 +182,7 @@ func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 	withChildren := inProcessRun{children: buildCohere(test)}
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc":           ignoreFixtureSettings,
+		"Cohere.ts":              settings_fixture.CohereTypeScript(ignoreFixtureSettings),
 		"first/tsconfig.json":    incrementalFixtureConfiguration,
 		"first/index.ts":         "export const first = 1;\n",
 		"second/tsconfig.json":   incrementalFixtureConfiguration,
@@ -188,7 +196,7 @@ func TestSeveralProjectsCarryTheIgnoresOnce(test *testing.T) {
 	if code != 0 {
 		test.Fatalf("exit %d, want 0:\n%s", code, output)
 	}
-	if !strings.Contains(output, `ignore: "generated/**" in Cohere.jsonc, Generated, matched 3 paths`) {
+	if !strings.Contains(output, `ignore: "generated/**" in Cohere.ts, Generated, matched 3 paths`) {
 		test.Errorf("--verbose did not list the live entry:\n%s", output)
 	}
 
@@ -303,9 +311,9 @@ func TestAnIgnoreLineSaysWhereItCameFromAndWhy(test *testing.T) {
 		{
 			Pattern:   "data/**",
 			Check:     "Types",
-			File:      "/repository/Cohere.jsonc",
+			File:      "/repository/Cohere.ts",
 			Matched:   1,
-			shownFile: "Cohere.jsonc",
+			shownFile: "Cohere.ts",
 		},
 	} {
 		if _, writeError := out.WriteString(account.line()); writeError != nil {
@@ -316,7 +324,7 @@ func TestAnIgnoreLineSaysWhereItCameFromAndWhy(test *testing.T) {
 		test.Fatal(flushError)
 	}
 	want := `  ignore: "**/.next/**" in cohere:next, Generated, matched 12 paths: Next's build output.` + "\n" +
-		`  ignore: "data/**" in Cohere.jsonc, read by the Types check, matched 1 path: (no reason)` + "\n"
+		`  ignore: "data/**" in Cohere.ts, read by the Types check, matched 1 path: (no reason)` + "\n"
 	if buffer.String() != want {
 		test.Errorf("got\n%s\nwant\n%s", buffer.String(), want)
 	}

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A warm run's type diagnostics are a cold run's, through every kind of edit: one inside a body, which
@@ -34,7 +36,7 @@ func TestTypeDiagnosticsReplayOnlyWhatAnEditCannotReach(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	const original = "export function value(): number {\n    return 1;\n}\n"
@@ -111,7 +113,7 @@ func TestTypeDiagnosticsReplayOnAScopedRun(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	const original = "export function value(): number {\n    return 1;\n}\n"
@@ -200,7 +202,7 @@ func TestTypeDiagnosticsDoNotReplayAcrossCompilerOptions(test *testing.T) {
 		)
 	}
 	write("tsconfig.json", tsconfig(false))
-	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/a.ts", "export function identity(value) {\n    return value;\n}\n")
@@ -248,7 +250,7 @@ func TestARunWhoseFixRewritesAFileStillReplays(test *testing.T) {
 		"tsconfig.json",
 		`{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler"},"include":["source"]}`,
 	)
-	write("Cohere.jsonc", `{"rules":{"no-debugger":"error"}}`)
+	write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{"no-debugger":"error"}}`))
 	write("package.json", `{"name":"fixture","private":true,"type":"module"}`)
 	write(".gitignore", ".cache/\nnode_modules/\n")
 	write("source/a.ts", "export function value(): number {\n    return 1;\n}\n")

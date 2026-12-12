@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // globProbePaths are paths each glob form is asked about: a path built from each of the pattern's brace
@@ -41,8 +42,10 @@ func TestCompiledGlobsAnswerAsMatchDid(test *testing.T) {
 	test.Parallel()
 	forms := 0
 	for _, name := range settings_file.SetNames() {
-		directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "` + name + `"}`})
-		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+		directory := writeConfigs(test, map[string]string{
+			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`),
+		})
+		loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 
 		patterns := append([]string{}, loaded.IgnorePatterns...)
 		for _, override := range loaded.Overrides {

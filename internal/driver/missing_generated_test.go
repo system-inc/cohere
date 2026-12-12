@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestAMissingGeneratedFileLeadsAsOneCause is #wxsqavy end to end, both ways. A Next project whose
@@ -30,7 +32,7 @@ func TestAMissingGeneratedFileLeadsAsOneCause(test *testing.T) {
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext","moduleResolution":"bundler","types":[],"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
-			"Cohere.jsonc":  `{"rules":{}}`,
+			"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{}}`),
 			".gitignore":    ".next/\n.cache/\n",
 			"next-env.d.ts": nextEnvironment,
 			"app/page.ts":   page,
@@ -188,9 +190,9 @@ func TestAnInputThatDoesNotLoadHoldsEveryFix(test *testing.T) {
 			"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 				`"module":"esnext","moduleResolution":"bundler","types":[` + types + `],` +
 				`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
-			"Cohere.jsonc": `{"rules":{}}`,
-			".gitignore":   "node_modules/\n",
-			"app/page.ts":  page,
+			"Cohere.ts":   settings_fixture.CohereTypeScript(`{"rules":{}}`),
+			".gitignore":  "node_modules/\n",
+			"app/page.ts": page,
 		})
 		// A repository, as the binary's fixture made one with git init; the ignore rules are its `.gitignore`.
 		markRepository(test, root)
@@ -306,12 +308,12 @@ func TestAHoldSaysHowMuchItHolds(test *testing.T) {
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 			`"module":"esnext","moduleResolution":"bundler","types":[],` +
 			`"lib":["es2022"],"skipLibCheck":true},"include":["app"]}`,
-		"Cohere.jsonc": `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
-		".gitignore":   "node_modules/\n",
-		"app/page.ts":  "import type { View } from \"apple/appkit/view\";\n\nexport type Local = View;\n" + inferrable,
-		"app/one.ts":   inferrable,
-		"app/two.ts":   inferrable,
-		"app/ugly.ts":  "export   const   ugly   =   1\n",
+		"Cohere.ts":   settings_fixture.CohereTypeScript(`{"rules":{},"ignorePatterns":["app/vendored.ts"]}`),
+		".gitignore":  "node_modules/\n",
+		"app/page.ts": "import type { View } from \"apple/appkit/view\";\n\nexport type Local = View;\n" + inferrable,
+		"app/one.ts":  inferrable,
+		"app/two.ts":  inferrable,
+		"app/ugly.ts": "export   const   ugly   =   1\n",
 		// In the program and left out by an ignore pattern, so it is no file in scope and the hold never counts it.
 		"app/vendored.ts": "export const vendored = 1;\n",
 	})
@@ -361,7 +363,7 @@ func TestAHoldWhileLintRunsCountsTheFilesInScope(test *testing.T) {
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",` +
 			`"module":"esnext","moduleResolution":"bundler","types":[],` +
 			`"lib":["es2022"],"skipLibCheck":true},"include":["next-env.d.ts","app"]}`,
-		"Cohere.jsonc":  `{"rules":{},"ignorePatterns":["app/vendored.ts"]}`,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{},"ignorePatterns":["app/vendored.ts"]}`),
 		".gitignore":    ".next/\n",
 		"next-env.d.ts": "import \"./.next/types/routes.d.ts\";\n",
 		"app/page.ts":   inferrable,

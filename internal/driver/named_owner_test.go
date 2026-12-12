@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // namedOwnerOptions are the compiler options every project here shares, less its types: no DOM, so `process` is
@@ -31,7 +33,7 @@ func solutionRepository(test *testing.T) string {
 		"plain/src/environment.ts": namedEnvironmentFile,
 		"loose.ts":                 "export const   loose = 1;\n",
 		"tidy.ts":                  "export const tidy = 1;\n",
-		"Cohere.jsonc":             `{"rules":{}}`,
+		"Cohere.ts":                settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		filepath.Join("node_modules", "@types", "node", "index.d.ts"): nodeTypesStandIn,
 	})
 }
@@ -125,7 +127,7 @@ func TestATerminatorBeforeTheNamedPathsRoutesThem(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
 	root := solutionRepository(test)
-	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-configuration", "Cohere.jsonc", "--",
+	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-configuration", "Cohere.ts", "--",
 		filepath.Join("node", "src", "environment.ts"))
 	if exitCode != 0 || strings.Contains(output, "--lint-configuration") {
 		test.Errorf("a run given `--` did not route its path (exit %d):\n%s", exitCode, output)
@@ -142,7 +144,7 @@ func TestANamedFileANestedTsconfigOwnsIsCheckedThere(test *testing.T) {
 		"index.ts":          "export const index = 1;\n",
 		"sub/tsconfig.json": namedOwnerTsconfig(``, `["inner.ts"]`),
 		"sub/inner.ts":      "export const count: number = \"text\";\n",
-		"Cohere.jsonc":      `{"rules":{}}`,
+		"Cohere.ts":         settings_fixture.CohereTypeScript(`{"rules":{}}`),
 	})
 	output, exitCode := runCohere(test, binary, root, "--no-fix", filepath.Join("sub", "inner.ts"))
 	if exitCode == 0 || !strings.Contains(output, filepath.Join("sub", "inner.ts")+":1:14") ||
@@ -165,12 +167,12 @@ func TestANamedFileTheLocatedProjectOwnsStaysInProcess(test *testing.T) {
 			"sub/tsconfig.json":     namedOwnerTsconfig(``, `["source"]`),
 			"sub/source/inner.ts":   "export const inner = 1;\n",
 			"sub/scripts/script.ts": typeError,
-			"Cohere.jsonc":          `{"rules":{}}`,
+			"Cohere.ts":             settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		},
 		"in one project": {
 			"tsconfig.json":         namedOwnerTsconfig(``, `["**/*.ts"]`),
 			"sub/scripts/script.ts": typeError,
-			"Cohere.jsonc":          `{"rules":{}}`,
+			"Cohere.ts":             settings_fixture.CohereTypeScript(`{"rules":{}}`),
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

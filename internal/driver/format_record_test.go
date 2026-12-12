@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // The format record decides what the default format scope holds, so each test below asserts the exact
@@ -344,8 +345,10 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		),
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		"Tidy.ts":           "export const tidy = 1;\n",
 		"Ugly.ts":           "export const ugly   =   1\n",
@@ -391,7 +394,7 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 	}
 	writeTree(test, root, map[string]string{
 		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      settings("off"),
+		"Cohere.ts":         settings_fixture.CohereTypeScript(settings("off")),
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		".gitignore":        ".cache/\n",
 		"Tidy.ts":           "export const tidy = 1;\n",
@@ -445,7 +448,7 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 	// 3. The rule turned on, Fixed.ts is fixed. Its bytes are still on record, so the scope holds only the
 	// settings file just written, and Fixed.ts is formatted because the fixer proposed a change there.
 	writeTree(test, root, map[string]string{
-		"Cohere.jsonc": settings("error"),
+		"Cohere.ts": settings_fixture.CohereTypeScript(settings("error")),
 	})
 	output = run()
 	if !strings.Contains(output, "format scope: 1 of 6 files not on record as formatted") {

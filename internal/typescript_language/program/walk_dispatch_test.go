@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -28,7 +29,10 @@ func TestOneWorkerHandsEveryFileItsOwnRuleState(test *testing.T) {
 	declarations := "export const first = 1;\nexport function second(): void {}\n"
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": minimalConfiguration,
-		"Cohere.jsonc":  `{"rules": {"test-run-crashes-on-a": "error", "test-listener-crashes-on-a": "error", "test-functions-only-in-a": "error", "test-notes": "error"}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"rules": {"test-run-crashes-on-a": "error", "test-listener-crashes-on-a": "error", ` +
+				`"test-functions-only-in-a": "error", "test-notes": "error"}}`,
+		),
 		"a.ts": "// cohere-disable-next-line test-run-crashes-on-a -- covers a.ts alone\n" +
 			declarations,
 		"b.ts": "// a plain comment, the length of a.ts's directive, nothing else at all\n" +
@@ -46,7 +50,7 @@ func TestOneWorkerHandsEveryFileItsOwnRuleState(test *testing.T) {
 		test.Fatalf("the walk has %d workers, so files need not meet each other's leftovers", graph.Workers())
 	}
 	var loadError error
-	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.jsonc"))
+	graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatalf("loading the config: %v", loadError)
 	}

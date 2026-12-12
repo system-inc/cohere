@@ -84,7 +84,7 @@ func TestTheInputsRecordNamesWhatDescribingTheProjectRead(test *testing.T) {
 		filepath.Join(root, ".gitignore"),
 		filepath.Join(root, ".git"),
 		filepath.Join(root, "go.mod"),
-		filepath.Join(root, "Cohere.jsonc"),
+		filepath.Join(root, "Cohere.ts"),
 		filepath.Join(repository, ".git", "info", "exclude"),
 		filepath.Join(root, "sub", "staticcheck.conf"),
 		filepath.Join(root, "staticcheck.conf"),

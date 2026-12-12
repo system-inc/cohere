@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // structureHouseStyleInNexus names the structure rules Nexus follows as Structure does, so they stay on in
@@ -21,9 +23,9 @@ var structureHouseStyleInNexus = map[string]bool{
 func TestStructureRulesStayOutOfNexus(test *testing.T) {
 	test.Parallel()
 	directory := writeConfigs(test, map[string]string{
-		"Cohere.jsonc": `{"extends": "cohere:system-inc/structure"}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/structure"}`),
 	})
-	loaded, loadError := Load(filepath.Join(directory, "Cohere.jsonc"))
+	loaded, loadError := Load(filepath.Join(directory, "Cohere.ts"))
 	if loadError != nil {
 		test.Fatal(loadError)
 	}

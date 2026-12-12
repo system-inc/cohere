@@ -85,7 +85,7 @@ func submitTested(packages []string) ([]string, []string) {
 // package, `.` for the root's, and each changed file the house formatter formats; and the Swift files it leaves to the
 // job, since checking one builds cohere-swift. A file the change deleted is left out, and so is one in a testdata
 // folder or the compiler's submodule, which cohere never checks as ours, though a deleted Go file's package is still
-// checked, since its siblings may have lost their last use. So is a file the root's Cohere.jsonc ignorePatterns leave
+// checked, since its siblings may have lost their last use. So is a file the root's Cohere.ts ignorePatterns leave
 // out (submitIgnored): cohere checks a file named by itself whatever its ignores say (#wax4mdn), and the job's run
 // over the whole tree never reads one, so naming it would refuse a change the job passes. A copied port's gaps
 // inputs, kept as their bytes, were refused that way.
@@ -130,9 +130,9 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 	return targets, swift
 }
 
-// submitIgnored reports whether a path, relative to root, is one the root's Cohere.jsonc ignorePatterns leave out, as
-// cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out, so
-// cohere reads every file and says what's wrong with it.
+// submitIgnored reports whether a path, relative to root, is one the ignorePatterns of the root's settings file leave
+// out, as cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out,
+// so cohere reads every file and says what's wrong with it.
 func submitIgnored(root string) func(changedPath string) bool {
 	entries, entriesError := settings_file.IgnoreEntriesOf(settings_file.PathIn(root))
 	if entriesError != nil {

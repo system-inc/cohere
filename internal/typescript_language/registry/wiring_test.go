@@ -14,7 +14,7 @@ import (
 // registered rule ever runs, and this reads them through the chain a real project extends. It is read from
 // that package's testdata rather than copied here, so the two tests that read it can't drift apart.
 func projectConfigurationPath() string {
-	return filepath.Join("..", "..", "settings", "testdata", "project", "Cohere.jsonc")
+	return filepath.Join("..", "..", "settings", "testdata", "project", "Cohere.ts")
 }
 
 // A rule's fixture proves it works. The config decides whether it runs, and nothing else connects

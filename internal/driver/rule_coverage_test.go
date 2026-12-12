@@ -612,11 +612,11 @@ func TestADepartureFromAHouseRulingPrintsByDefault(test *testing.T) {
 		Rules: map[string]settings.RuleSetting{"guard-for-in": {Severity: settings.SeverityError}},
 		Root:  root,
 		Departures: map[string]settings.Departure{
-			"guard-for-in": {File: root + "/Cohere.jsonc", Reason: "no for-in replacement here yet"},
+			"guard-for-in": {File: root + "/Cohere.ts", Reason: "no for-in replacement here yet"},
 		},
 	}
 	output := renderLintReport(lintReport{LintConfiguration: withDeparture})
-	want := "  departure: guard-for-in is set differently from the house ruling in Cohere.jsonc: no for-in replacement here yet"
+	want := "  departure: guard-for-in is set differently from the house ruling in Cohere.ts: no for-in replacement here yet"
 	if !strings.Contains(output, want+"\n") {
 		test.Errorf("the departure did not print as\n%s\nin:\n%s", want, output)
 	}
@@ -644,7 +644,7 @@ func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 			{
 				Files: []string{"**/*.test.ts"},
 				Rules: map[string]settings.RuleSetting{"max-lines": {Severity: settings.SeverityOff}},
-				File:  root + "/Cohere.jsonc",
+				File:  root + "/Cohere.ts",
 			},
 			{
 				Files: []string{"**/api/graphql/*.generated.ts"},
@@ -695,7 +695,7 @@ func TestAnOffPrintsItsReasonAndAnUnreasonedOffIsCountedByDefault(test *testing.
 		},
 		OffReasons: map[string]settings.OffReason{
 			"prefer-arrow-callback": {
-				File:   root + "/Cohere.jsonc",
+				File:   root + "/Cohere.ts",
 				Reason: "we write function callbacks on purpose",
 			},
 		},

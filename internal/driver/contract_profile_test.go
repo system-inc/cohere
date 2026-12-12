@@ -13,9 +13,9 @@ import (
 	"testing"
 
 	"github.com/google/pprof/profile"
-
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A child's profile sits beside the driver's, the child's name before the extension (#r33n96f), absolute
@@ -218,8 +218,10 @@ func TestAProfiledRunsProjectRunProfilesToAFileOfItsOwn(test *testing.T) {
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
 		".gitignore": ".cache/\n",
-		"apps/web/Cohere.jsonc": "{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
-			"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+		"apps/web/Cohere.ts": settings_fixture.CohereTypeScript(
+			"{\n    \"extends\": \"cohere:typescript\",\n    \"rules\": {\n" +
+				"        \"" + settings.AbbreviatedFolderName + "\": \"error\"\n    }\n}\n",
+		),
 		"apps/web/tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 			"\"include\": [\"source\"] }\n",
 		"apps/web/source/tidy.ts": "export const tidy = 1;\n",

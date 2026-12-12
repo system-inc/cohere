@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Kirk's rulings on what an ignore leaves checked (#cxeq6jw): a plain entry means never checked at all, its files'
@@ -27,8 +29,8 @@ func checkIgnoreFixture(test *testing.T, files map[string]string) string {
 	test.Helper()
 	root := test.TempDir()
 	tree := map[string]string{
-		"tsconfig.json": incrementalFixtureConfiguration,
-		"Cohere.jsonc":  checkIgnoreSettings,
+		"tsconfig.json": programWithoutSettingsConfiguration,
+		"Cohere.ts":     settings_fixture.CohereTypeScript(checkIgnoreSettings),
 		".gitignore":    "tsconfig.tsbuildinfo\n",
 		"index.ts":      "export const value = 1;\n",
 	}
@@ -174,8 +176,8 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 		test.Parallel()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json": incrementalFixtureConfiguration,
-			"Cohere.jsonc":  `{"rules": {}}`,
+			"tsconfig.json": programWithoutSettingsConfiguration,
+			"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules": {}}`),
 			".gitignore":    "tsconfig.tsbuildinfo\n",
 			"index.ts":      "export const value = 1;\n",
 		})
@@ -217,8 +219,10 @@ func TestTheDefaultIgnoresAreListedAndActOnNoProgramFile(test *testing.T) {
 			test.Parallel()
 			root := test.TempDir()
 			writeTree(test, root, map[string]string{
-				"tsconfig.json":                  incrementalFixtureConfiguration,
-				"Cohere.jsonc":                   `{"rules": {"no-debugger": "error"}}`,
+				"tsconfig.json": programWithoutSettingsConfiguration,
+				"Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"rules": {"no-debugger": "error"}}`,
+				),
 				".gitignore":                     "tsconfig.tsbuildinfo\n",
 				"index.ts":                       "export const value = 1;\n",
 				directory + "/Broken.ts":         "export const broken: number = \"text\";\n",

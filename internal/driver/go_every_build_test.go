@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // everyBuildWindowsFile is the fixture's file only windows builds, whose printf finding is the module's only one.
@@ -31,7 +33,7 @@ func newEveryBuildFixture(test *testing.T) *goReplayFixture {
 	fixture.write("go.mod", "module example.com/every\n\ngo 1.27\n")
 	fixture.write("go.sum", "")
 	fixture.write(".gitignore", ".cache/\n")
-	fixture.write("Cohere.jsonc", goReplaySettings)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(goReplaySettings))
 	fixture.write("greet.go", "package every\n\n// Greet greets.\nfunc Greet() string {\n\treturn \"hello\"\n}\n")
 	fixture.write(everyBuildWindowsFile, goReplaySource("every", "OnWindows"))
 	return fixture

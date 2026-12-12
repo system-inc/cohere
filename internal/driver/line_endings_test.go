@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A file handed to the formatter with CRLF is counted once, however many passes it takes, and the note
@@ -74,8 +75,10 @@ func TestACrlfFilesWouldChangeFindingSaysWhy(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      "{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		),
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
 		// Formatted but for its line endings.
 		"Windows.ts": "export const windows = 1;\r\nexport const checkout = 2;\r\n",

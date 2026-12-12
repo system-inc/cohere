@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // TestTheIgnoreNoteReadsTheRepositorysRules: whether a project's cache would be tracked is asked of git's ignore rules
@@ -36,7 +37,7 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 		root := newRepository(test, map[string]string{
 			".gitignore":             fixture.rootRules,
 			"apps/web/tsconfig.json": incrementalFixtureConfiguration + "\n",
-			"apps/web/Cohere.jsonc":  "{ \"rules\": {} }\n",
+			"apps/web/Cohere.ts":     settings_fixture.CohereTypeScript("{ \"rules\": {} }\n"),
 			"apps/web/index.ts":      "export const value = 1;\n",
 		})
 		project := filepath.Join(root, "apps", "web")

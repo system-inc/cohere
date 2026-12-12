@@ -593,7 +593,7 @@ func TestIdDenylistStaysSilent(test *testing.T) {
 // decided by a surface cohere does not have.
 //
 // ESLint lets a configuration declare a global the source never mentions, through
-// `languageOptions.globals` or a `/* global */` comment directive. `Cohere.jsonc` carries no
+// `languageOptions.globals` or a `/* global */` comment directive. `Cohere.ts` carries no
 // such key, and the checker's answer to "is this a global" comes from the lib and @types the file
 // is actually compiled against. So a name that is neither declared in source nor declared by any
 // lib cannot be told to this port that it is ambient.
@@ -606,7 +606,7 @@ func TestIdDenylistStaysSilent(test *testing.T) {
 // Five of the eight diverge. Every one of them runs in the same direction and has the same cause: a
 // name ESLint was told is global resolves to nothing here and is therefore checked, and a name
 // ESLint was told to switch off stays a lib global here and is therefore exempt. None is a defect in
-// the walk, and none is repairable without a globals surface in Cohere.jsonc.
+// the walk, and none is repairable without a globals surface in Cohere.ts.
 //
 // Established by:
 //

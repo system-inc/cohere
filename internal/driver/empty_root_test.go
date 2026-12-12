@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A root with no file of its language and a root whose files nothing read are told apart in the summary. The first is
@@ -125,7 +126,9 @@ func TestABlindSwiftRootSaysHowManyFilesUnderTestdataItDidNotCount(test *testing
 		"Sources/Toy/testdata/notes.txt": "not swift\n",
 		// A vendored copy's fixtures the root's ignorePatterns call not its own, as adamic's cohere/** is: counted
 		// in neither number.
-		"Cohere.jsonc":                      `{"ignorePatterns": ["vendored/**"], "rules": {}}`,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"ignorePatterns": ["vendored/**"], "rules": {}}`,
+		),
 		"vendored/Kit/testdata/Three.swift": "let three = 3\n",
 		// A repository of its own, as adamic's cohere submodule is: stepped past, never a count that fails.
 		"Library/.git":                "gitdir: elsewhere\n",
@@ -215,15 +218,23 @@ func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing
 		{name: "a file only a Types ignore entry matches",
 			files: map[string]string{
 				"tsconfig.json": `{"include": ["scr"]}`, "vendor/Client.ts": "export const client = 1;\n",
-				"Cohere.jsonc": vendorTypesSettings,
+				"Cohere.ts": settings_fixture.CohereTypeScript(vendorTypesSettings),
 			},
+			// The settings file is cohere's data, never a source the config left out, so it is not counted.
 			leftOut: "1 TypeScript file is"},
-		// A file an entry leaves wholly unchecked is set aside.
+		// A file an entry leaves wholly unchecked is set aside, and so is the settings file beside it: a project
+		// holding only those is empty.
 		{name: "a file a plain ignore entry matches",
 			files: map[string]string{
 				"tsconfig.json": `{"include": ["scr"]}`, "legacy/Old.ts": "export const old = 1;\n",
-				"Cohere.jsonc": legacyIgnoredSettings,
+				"Cohere.ts": settings_fixture.CohereTypeScript(legacyIgnoredSettings),
 			}},
+		// A file named Cohere.ts below the root is a source file, so the config leaving it out counts.
+		{name: "a Cohere.ts below the root",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["scr"]}`, "src/Cohere.ts": "export const cohere = 1;\n",
+			},
+			leftOut: "1 TypeScript file is"},
 		{name: "no file at all", files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, "src/.keep": ""}},
 		{name: "files nothing counts",
 			files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, ".gitignore": "dist/\n",

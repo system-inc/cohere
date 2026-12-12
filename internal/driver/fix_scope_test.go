@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -43,8 +44,10 @@ const fixScopeTsconfig = `{
 func fixScopeProject(test *testing.T, root string, extra map[string]string) {
 	test.Helper()
 	files := map[string]string{
-		"tsconfig.json":     fixScopeTsconfig,
-		"Cohere.jsonc":      `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`,
+		),
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		"Producer.ts":       "export function value(): number {\n    debugger;\n    return 1;\n}\n",
 		"Consumer.ts":       "import { value } from './Producer';\n\nexport function doubled(): number {\n    debugger;\n    return value() * 2;\n}\n",

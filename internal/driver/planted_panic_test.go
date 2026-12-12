@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // plantedPanicBinary is this command built with the cohere_planted_panic tag, once for the package run, and removed
@@ -67,8 +68,10 @@ func TestARuleCrashFailsTheRunAndNamesItselfAsCohere(test *testing.T) {
 		test.Helper()
 		root := test.TempDir()
 		writeTree(test, root, map[string]string{
-			"tsconfig.json": fixScopeTsconfig,
-			"Cohere.jsonc":  `{"rules":{` + rules + `}}`,
+			// The program holds the two sources alone: Cohere.ts is type-checked when it is in the program, and its
+			// type does not know the planted rule.
+			"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"crashes.ts", "survives.ts"`, 1),
+			"Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{` + rules + `}}`),
 			"crashes.ts":    "// cohere-test: panic here\n" + body,
 			"survives.ts":   body,
 		})

@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // An override's `rulesFrom` (#xm60qr6): for the files it matches, the lint rules that run are exactly the rules the
@@ -28,8 +30,8 @@ const rulesFromProject = `{
 
 func TestRulesFromNarrowsItsFilesToTheNamedSetsRules(test *testing.T) {
 	test.Parallel()
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": rulesFromProject})
-	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+	directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(rulesFromProject)})
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	narrowed := loaded.Resolve("bench/holdout/primes.a")
 	outside := loaded.Resolve("bench/primes.a")
 
@@ -87,9 +89,12 @@ func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 			`{"files": ["**/*.test.a"], "reason": "Tests declare fixtures.", "rules": {"no-var": "warn"}}]}`,
 		"other": `{"rules": {"no-var": "warn"}}`,
 	})
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"rules": {"no-var": "off"},
-		"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", "rulesFrom": ["cohere:narrow"]}]}`})
-	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.jsonc"))
+	directory := writeConfigs(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules": {"no-var": "off"},
+		"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", "rulesFrom": ["cohere:narrow"]}]}`)},
+	)
+	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	for path, want := range map[string]Severity{
 		"holdout/primes.a":      SeverityError,
 		"holdout/primes.test.a": SeverityWarn,
@@ -100,9 +105,12 @@ func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 		}
 	}
 
-	conflicting := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"overrides": [{"files": ["holdout/**"],
-		"reason": "Measured as written.", "rulesFrom": ["cohere:narrow", "cohere:other"]}]}`})
-	refusedWith(test, filepath.Join(conflicting, "Cohere.jsonc"),
+	conflicting := writeConfigs(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"overrides": [{"files": ["holdout/**"],
+		"reason": "Measured as written.", "rulesFrom": ["cohere:narrow", "cohere:other"]}]}`)},
+	)
+	refusedWith(test, filepath.Join(conflicting, "Cohere.ts"),
 		`names cohere:narrow and cohere:other under "rulesFrom", and they configure "no-var" differently`)
 }
 
@@ -113,10 +121,10 @@ func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 // Not parallel: withSetFiles, as above.
 func TestRulesFromDropsAKeyThatRulesWhatANarrowedKeyRules(test *testing.T) {
 	withSetFiles(test, map[string]string{"narrow": `{"rules": {"structure/consistency-no-enum": "error"}}`})
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{
+	directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{
 		"rules": {"nexus/consistency-no-enum": "off"},
-		"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", "rulesFrom": ["cohere:narrow"]}]}`})
-	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.jsonc"), []string{"consistency-no-enum"})
+		"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", "rulesFrom": ["cohere:narrow"]}]}`)})
+	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), []string{"consistency-no-enum"})
 	if loadForError != nil {
 		test.Fatal(loadForError)
 	}
@@ -160,8 +168,11 @@ func TestRulesFromIsRefusedForWhatItCannotRead(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			directory := writeConfigs(test, map[string]string{"Cohere.jsonc": check.settings})
-			refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), check.want)
+			directory := writeConfigs(
+				test,
+				map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(check.settings)},
+			)
+			refusedWith(test, filepath.Join(directory, "Cohere.ts"), check.want)
 		})
 	}
 }
@@ -175,6 +186,9 @@ func TestRulesFromInASetIsRefused(test *testing.T) {
 		"narrowing": `{"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", ` +
 			`"rulesFrom": ["cohere:adamic"]}]}`,
 	})
-	directory := writeConfigs(test, map[string]string{"Cohere.jsonc": `{"extends": "cohere:narrowing"}`})
-	refusedWith(test, filepath.Join(directory, "Cohere.jsonc"), `names "rulesFrom", and a rule set composes`)
+	directory := writeConfigs(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:narrowing"}`)},
+	)
+	refusedWith(test, filepath.Join(directory, "Cohere.ts"), `names "rulesFrom", and a rule set composes`)
 }
