@@ -501,3 +501,92 @@ func TestCorrectnessRequireStandardStreamsReadsNodesGlobals(test *testing.T) {
 	rule_testing.ExpectFixedSource(test, result, want)
 	expectFixedProgramTypeChecks(test, files, standardStreamsSubject, want)
 }
+
+// standardStreamsDirectiveCase is a console call beside a disable directive, as lines of the function's body: whether
+// the directive covers the call for another rule that judges the console, which leaves the finding with no fix.
+type standardStreamsDirectiveCase struct {
+	name     string
+	body     string
+	declined bool
+}
+
+// standardStreamsDirectiveCases are a next-line and a line directive naming each of StandardStreamsConsoleRules, in
+// cohere's spelling and ESLint's, and one naming it among others, each declined. Beside them are the directives that
+// cover nothing of the console's: one naming an unrelated rule, one on the line above a line directive's reach, one
+// two lines above the call, one trailing the call's own line, and a blanket one, which silences every rule and so
+// says nothing about the console; each keeps its fix.
+func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
+	cases := []standardStreamsDirectiveCase{}
+	for _, consoleRule := range StandardStreamsConsoleRules {
+		for _, spelling := range []string{"cohere", "eslint"} {
+			cases = append(cases,
+				standardStreamsDirectiveCase{
+					spelling + "-disable-next-line " + consoleRule,
+					"// " + spelling + "-disable-next-line " + consoleRule + " -- this is the logger\n" +
+						"    console.error(envelope);",
+					true},
+				standardStreamsDirectiveCase{
+					spelling + "-disable-line " + consoleRule,
+					"console.error(envelope); // " + spelling + "-disable-line " + consoleRule + " -- the capture path",
+					true},
+			)
+		}
+	}
+	return append(cases,
+		standardStreamsDirectiveCase{"a next-line directive naming a console rule among others",
+			"// cohere-disable-next-line no-debugger, base/consistency-no-console -- this is the logger\n" +
+				"    console.error(envelope);", true},
+		standardStreamsDirectiveCase{"a next-line directive naming an unrelated rule",
+			"// eslint-disable-next-line no-debugger -- unrelated\n    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a line directive naming an unrelated rule",
+			"console.error(envelope); // cohere-disable-line no-debugger -- unrelated", false},
+		standardStreamsDirectiveCase{"a line directive on the line above",
+			"void envelope; // cohere-disable-line no-console -- the line above\n    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a next-line directive two lines above",
+			"// cohere-disable-next-line no-console -- the line between\n    void envelope;\n" +
+				"    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a next-line directive trailing the call's own line",
+			"console.error(envelope); // cohere-disable-next-line no-console -- the line after", false},
+		standardStreamsDirectiveCase{"a blanket next-line directive",
+			"// cohere-disable-next-line -- everything\n    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a next-line directive below the call",
+			"console.error(envelope);\n    // cohere-disable-next-line no-console -- the line after\n" +
+				"    void envelope;", false},
+	)
+}
+
+// TestCorrectnessRequireStandardStreamsDeclinesUnderAnotherConsoleRulesDirective: a call a directive covers for
+// another rule that judges the console is reported with no fix, under the note, since the directive says the call is
+// meant to reach the console and speaks to that rule, not this one. A directive that covers nothing of the console's
+// leaves the fix, which lands and type-checks: the positive baseline beside each.
+func TestCorrectnessRequireStandardStreamsDeclinesUnderAnotherConsoleRulesDirective(test *testing.T) {
+	test.Parallel()
+	for _, directiveCase := range standardStreamsDirectiveCases() {
+		test.Run(directiveCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := standardStreamsFunction("envelope: string", directiveCase.body)
+			files := standardStreamsFiles(standardStreamsSubject, source)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, standardStreamsSubject)
+			rule_testing.ExpectFindings(test, result, "log")
+			note := result.Notes["no fix: a directive for another console rule covers the call"]
+			if !directiveCase.declined {
+				if note != 0 {
+					test.Errorf("want no note where the fix is offered, got notes %v", result.Notes)
+				}
+				fixed := standardStreamsLogImport + standardStreamsFunction(
+					"envelope: string",
+					strings.Replace(directiveCase.body, "console.error(", "Log.error(", 1),
+				)
+				rule_testing.ExpectFixedSource(test, result, fixed)
+				expectFixedProgramTypeChecks(test, files, standardStreamsSubject, fixed)
+				return
+			}
+			if len(result.Diagnostics[0].Fixes) != 0 {
+				test.Errorf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
+			}
+			if note != 1 {
+				test.Errorf("want the note on the finding, got notes %v", result.Notes)
+			}
+		})
+	}
+}
