@@ -1011,6 +1011,110 @@ func TestNoUnusedVariablesTreatsADecoratedClassOrParameterAsUsed(test *testing.T
 	}
 }
 
+// TestNoUnusedVariablesLeavesAProbeUnderExpectError pins a deliberate divergence from ESLint, by
+// @system_cohere's ruling on #nr5nnna (G8, #gqndkah): a variable a `@ts-expect-error` directive covers is a
+// compile-time probe, declared so the compiler reports the error the directive expects, and nothing is meant to
+// read it. typescript-eslint 8.74 reports it, measured.
+//
+// The directive covers the name's line as the compiler reads it: from the line above, past blank lines and `//`
+// comment lines. Each exempt row has a neighbour that must still report: a `@ts-ignore`, which asserts nothing, a
+// line of code between, the binding a line further down a multi-line declaration list, and a parameter or a
+// function the directive's line sits above.
+func TestNoUnusedVariablesLeavesAProbeUnderExpectError(test *testing.T) {
+	test.Parallel()
+
+	interfaces := "export interface FullInterface { read: () => void; write: () => void }\n" +
+		"export interface ReadOnlyInterface { read: () => void }\n" +
+		"declare const readOnly: ReadOnlyInterface;\n"
+	cases := []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{
+			"control, the probe with no directive reports",
+			interfaces + "const reverse = readOnly;\n",
+			[]string{"reverse"},
+		},
+		{
+			"a binding directly under a ts-expect-error",
+			interfaces + "// @ts-expect-error a read-only view lacks the write surface\n" +
+				"const reverse: FullInterface = readOnly;\n",
+			nil,
+		},
+		{
+			"a block-comment ts-expect-error, which the compiler also reads",
+			interfaces + "/* @ts-expect-error a read-only view lacks the write surface */\n" +
+				"const reverse: FullInterface = readOnly;\n",
+			nil,
+		},
+		{
+			"past a blank line and a comment line, as the compiler looks",
+			interfaces + "// @ts-expect-error a read-only view lacks the write surface\n\n" +
+				"// the second line of the reason\n" +
+				"const reverse: FullInterface = readOnly;\n",
+			nil,
+		},
+		{
+			"inside a function",
+			interfaces + "export function probe(): void {\n" +
+				"    // @ts-expect-error a read-only view lacks the write surface\n" +
+				"    const reverse: FullInterface = readOnly;\n}\n",
+			nil,
+		},
+		{
+			"control, a ts-ignore asserts nothing",
+			interfaces + "// @ts-ignore a read-only view lacks the write surface\n" +
+				"const reverse: FullInterface = readOnly;\n",
+			[]string{"reverse"},
+		},
+		{
+			"control, a line of code between",
+			interfaces + "// @ts-expect-error a read-only view lacks the write surface\n" +
+				"const reverse: FullInterface = readOnly;\nconst unread = 1;\n",
+			[]string{"unread"},
+		},
+		{
+			"control, the second binding of a list a line further down",
+			interfaces + "// @ts-expect-error a read-only view lacks the write surface\n" +
+				"const reverse: FullInterface = readOnly,\n    unread = 1;\n",
+			[]string{"unread"},
+		},
+		{
+			"control, a function under the directive is no probe binding",
+			interfaces + "// @ts-expect-error a read-only view lacks the write surface\n" +
+				"function reverse(): FullInterface { return readOnly; }\n",
+			[]string{"reverse"},
+		},
+		{
+			"control, a parameter on the directive's next line",
+			interfaces + "export function probe(\n" +
+				"    // @ts-expect-error a read-only view lacks the write surface\n" +
+				"    reverse: FullInterface = readOnly,\n): void {}\n",
+			[]string{"reverse"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedGiven(
+				test,
+				NoUnusedVariables,
+				"a.ts",
+				testCase.source,
+				rule.Given[NoUnusedVariablesOptions]{},
+			)
+			var got []string
+			for _, diagnostic := range result.Diagnostics {
+				got = append(got, testCase.source[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if strings.Join(got, ",") != strings.Join(testCase.want, ",") {
+				test.Fatalf("reported %v, want %v", got, testCase.want)
+			}
+		})
+	}
+}
+
 // ignoreRestSiblings keeps a binding alive beside a rest element, and only there (#6qxs15e).
 //
 // cohere declared the option and never read it, so a config turning it on changed nothing and every

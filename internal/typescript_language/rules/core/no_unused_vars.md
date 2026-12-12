@@ -23,6 +23,22 @@ handling here and reports both. The exemption is the decorator itself, never a n
 `argsIgnorePattern` stays unset. A decorator on a member does not make its class used. The fixture is
 `TestNoUnusedVarsTreatsADecoratedClassOrParameterAsUsed`.
 
+## Deliberate divergence: a probe under `@ts-expect-error` is used
+
+A variable that a `@ts-expect-error` directive covers is never reported. It is a compile-time probe:
+it exists so the compiler reports the error the directive expects, and nothing is meant to read it.
+
+    // @ts-expect-error a read-only view lacks the write surface
+    const reverse: FullInterface = readOnly;
+
+Deleting it deletes the assertion, and the directive, with nothing left to expect, then fails the
+build. By @system_cohere's ruling on #nr5nnna (G8, #gqndkah), from api's
+`OrmReadonlyAssignability.test.ts`. typescript-eslint 8.74 reports it, measured. The directive covers
+the name's line as the compiler reads it, from the line above, past blank lines and `//` comment
+lines. A `@ts-ignore`, which asserts nothing, a function or a parameter under the directive, and a
+second binding a line further down still report. The fixture is
+`TestNoUnusedVariablesLeavesAProbeUnderExpectError`.
+
 ## Why this recommendation
 
 The stated reason is wrong (it is a correctness rule, not formatting), but the verdict stands for a different reason: verify already ships no-unused-vars and all 12 sites are already suppressed with `eslint-disable-next-line @typescript-eslint/no-unused-vars`, so the base rule would double-report and its disable comments would not match.
