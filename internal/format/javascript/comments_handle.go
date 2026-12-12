@@ -18,6 +18,15 @@ type commentContext = printing.CommentContext[*estree.Node, *settings, printArgu
 // undefined, which `.some` reads as false; here they return false.
 type commentHandler func(context *commentContext) bool
 
+// The markers of the dangling comments a try statement keeps where they were written (#nfrvjes):
+// commentBeforeCatch on a CatchClause and commentBeforeFinally on a TryStatement are each on its own line
+// before the keyword, and commentOnCatchLine on a CatchClause ends the `catch (error) {` line.
+const (
+	commentBeforeCatch   = "commentBeforeCatch"
+	commentBeforeFinally = "commentBeforeFinally"
+	commentOnCatchLine   = "commentOnCatchLine"
+)
+
 // someHandler is upstream's `[...].some((fn) => fn(context))`.
 func someHandler(context *commentContext, handlers ...commentHandler) bool {
 	for _, handler := range handlers {
@@ -69,6 +78,7 @@ func handleEndOfLineComment(context *commentContext) bool {
 		handleWhileLikeComments,
 		handleSwitchStatementComments,
 		handleTryStatementComments,
+		handleCatchLineComments,
 		handleClassComments,
 		handleForXStatementComments,
 		handleLabeledStatementComments,
@@ -126,6 +136,12 @@ func handleClosureTypeCastComments(context *commentContext) bool {
 }
 
 // Same as IfStatement but for TryStatement
+//
+// @system-inc: a comment between a block's `}` and the `catch` or `finally` after it stays there (#nfrvjes),
+// where upstream moves it into the next block's first line. A `cohere-disable-next-line` written above `catch`
+// covers the catch line, and moved into the block it would cover the block's first statement instead. One on
+// its own line dangles from what follows, for printCatchClause or printTryStatement to print on its own line
+// before the keyword; one after the `}` on that line trails the block it follows.
 func handleTryStatementComments(context *commentContext) bool {
 	comment, precedingNode, enclosingNode, followingNode := context.Comment, context.Preceding, context.Enclosing,
 		context.Following
@@ -135,6 +151,19 @@ func handleTryStatementComments(context *commentContext) bool {
 
 	if enclosingNode.Is("CatchClause") && precedingNode != nil {
 		printing.AddTrailingComment(precedingNode, comment)
+		return true
+	}
+
+	if enclosingNode.Is("TryStatement") && precedingNode != nil &&
+		(followingNode == enclosingNode.Child("handler") || followingNode == enclosingNode.Child("finalizer")) {
+		switch {
+		case context.Placement != "ownLine":
+			printing.AddTrailingComment(precedingNode, comment)
+		case followingNode == enclosingNode.Child("handler"):
+			printing.AddDanglingComment(followingNode, comment, commentBeforeCatch)
+		default:
+			printing.AddDanglingComment(enclosingNode, comment, commentBeforeFinally)
+		}
 		return true
 	}
 
@@ -154,6 +183,50 @@ func handleTryStatementComments(context *commentContext) bool {
 	}
 
 	return false
+}
+
+// isCommentOnCatchLine says whether comment is one handleCatchLineComments kept on the catch line.
+func isCommentOnCatchLine(comment Node) bool {
+	return comment.CommentData().Marker == commentOnCatchLine
+}
+
+// handleCatchLineComments keeps a comment that ends the `catch (error) {` line on that line (#nfrvjes),
+// where upstream makes it lead the block's first statement on the line below. A `cohere-disable-line` there
+// covers the catch line, so its place is part of what it says. It dangles from the CatchClause for
+// printCatchClause to print after the `{`.
+func handleCatchLineComments(context *commentContext) bool {
+	comment, precedingNode, enclosingNode := context.Comment, context.Preceding, context.Enclosing
+	if !enclosingNode.Is("BlockStatement") || precedingNode != nil ||
+		hasNewlineInRange(context.Text, locStart(enclosingNode), locStart(comment)) {
+		return false
+	}
+	catchClause := parentInTree(context.Ast, enclosingNode)
+	if !catchClause.Is("CatchClause") {
+		return false
+	}
+	printing.AddDanglingComment(catchClause, comment, commentOnCatchLine)
+	return true
+}
+
+// parentInTree is the node whose child is target, found by descending from root through the child that
+// holds target's range, or nil when none does. Comment attachment keeps no parents, and this runs only for
+// the rare comment that needs one.
+func parentInTree(root Node, target Node) Node {
+	current := root
+	for current != nil {
+		var holder Node
+		for _, child := range estree.ChildNodes(current) {
+			if child == target {
+				return current
+			}
+			if child.Start() <= target.Start() && target.End() <= child.End() {
+				holder = child
+				break
+			}
+		}
+		current = holder
+	}
+	return nil
 }
 
 // handleMemberExpressionComments is upstream's handleMemberExpressionComments.

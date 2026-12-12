@@ -162,11 +162,36 @@ func printTryStatement(path *Path, options *Options, print PrintFunction) Doc {
 		handler = print("handler", nil)
 	}
 	if current.Child("finalizer") != nil {
-		finalizer = concatIn(path, hardline, doc.Text("finally "), print("finalizer", nil))
+		finalizer = concatIn(path, hardline, printCommentsBeforeKeyword(path, options, commentBeforeFinally),
+			doc.Text("finally "), print("finalizer", nil))
 	}
 	// @system-inc: block boundaries always break the line, so neither `catch` nor `finally` is cuddled
 	// with the preceding `}`. printCatchClause emits its own leading hardline; `finally` gets one here.
 	return concatIn(path, doc.Text("try "), print("block", nil), handler, finalizer)
+}
+
+// printCommentsBeforeKeyword is the current node's comments with marker, which were written on their own lines
+// between a `}` and the `catch` or `finally` after it, each on its own line ahead of the keyword (#nfrvjes).
+func printCommentsBeforeKeyword(path *Path, options *Options, marker string) Doc {
+	comments := printing.PrintDanglingComments(path, options, printing.DanglingOptions[Node]{Marker: marker})
+	if isEmptyText(comments) {
+		return emptyDoc
+	}
+	return concatIn(path, comments, hardline)
+}
+
+// printCommentOnCatchLine is the comment that ended the `catch (error) {` line in the source, printed as a line
+// suffix so it ends that line again, after the `{` (#nfrvjes).
+func printCommentOnCatchLine(path *Path, options *Options) Doc {
+	comments := printing.PrintDanglingComments(
+		path,
+		options,
+		printing.DanglingOptions[Node]{Marker: commentOnCatchLine},
+	)
+	if isEmptyText(comments) {
+		return emptyDoc
+	}
+	return concatIn(path, doc.NewLineSuffix(concatIn(path, doc.Text(" "), comments)), doc.BreakParent)
 }
 
 // printCatchClause is upstream's printCatchClause.
@@ -194,9 +219,11 @@ func printCatchClause(path *Path, options *Options, print PrintFunction) Doc {
 			parameter = concatIn(path, doc.Text("("), printedParameter, doc.Text(") "))
 		}
 		// @system-inc: `catch` starts on its own line, never cuddled with `}`.
-		return concatIn(path, hardline, doc.Text("catch"), parameter, print("body", nil))
+		return concatIn(path, hardline, printCommentsBeforeKeyword(path, options, commentBeforeCatch),
+			doc.Text("catch"), parameter, printCommentOnCatchLine(path, options), print("body", nil))
 	}
-	return concatIn(path, hardline, doc.Text("catch "), print("body", nil))
+	return concatIn(path, hardline, printCommentsBeforeKeyword(path, options, commentBeforeCatch),
+		doc.Text("catch "), printCommentOnCatchLine(path, options), print("body", nil))
 }
 
 // printSwitchStatement is upstream's printSwitchStatement.
