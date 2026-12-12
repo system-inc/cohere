@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -48,11 +49,13 @@ func writeCohereTypeScriptIn(directory string) (string, error) {
 	if textError != nil {
 		return "", fmt.Errorf("reading %s: %w", jsoncPath, textError)
 	}
-	resolving, resolvingError := native.NewResolving(directory)
-	if resolvingError != nil {
-		return "", fmt.Errorf("resolving how %s formats: %w", directory, resolvingError)
+	// The options the Cohere.jsonc's own chain says, what its directory formatted with while that name was read: the
+	// directory itself now refuses the Cohere.jsonc this moves (settings_file.Refuse).
+	resolution, resolveError := format_options.ResolveFile(jsoncPath)
+	if resolveError != nil {
+		return "", fmt.Errorf("resolving how %s formats: %w", jsoncPath, resolveError)
 	}
-	formatted, formatError := resolving.Format(typeScriptPath, text)
+	formatted, formatError := native.Formatter{Options: resolution.Options}.Format(typeScriptPath, text)
 	if formatError != nil {
 		return "", fmt.Errorf("formatting %s: %w", typeScriptPath, formatError)
 	}

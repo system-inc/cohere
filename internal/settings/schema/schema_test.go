@@ -11,11 +11,12 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
-	// Aliased: the Cohere.jsonc loader is package settings too, and this one reads only its go block.
+	// Aliased: the Cohere.ts loader is package settings too, and this one reads only its go block.
 	"github.com/system-inc/cohere/internal/go_language"
 	go_settings "github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/schema/schema_files"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/option_schema"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
@@ -67,11 +68,15 @@ func TestTheCommittedFilesAreCurrent(test *testing.T) {
 	}
 }
 
-// writeSettings writes files into a fresh directory and returns the path of its Cohere.jsonc.
+// writeSettings writes files into a fresh directory and returns the path of its Cohere.ts. A file given as Cohere.ts is
+// the object it holds, JSON as the fixtures write it, which is written as the Cohere.ts a project keeps.
 func writeSettings(test *testing.T, files map[string]string) string {
 	test.Helper()
 	root := test.TempDir()
 	for name, contents := range files {
+		if name == settings_file.FileName {
+			contents = settings_fixture.CohereTypeScript(contents)
+		}
 		path := filepath.Join(root, name)
 		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
 			test.Fatal(createDirectoryError)
@@ -80,40 +85,40 @@ func writeSettings(test *testing.T, files map[string]string) string {
 			test.Fatal(writeError)
 		}
 	}
-	return filepath.Join(root, "Cohere.jsonc")
+	return filepath.Join(root, "Cohere.ts")
 }
 
 // keyFixtures is a settings file using each top-level key, valid as the loader reads it. departures needs
 // a base the rule departs from, and extends one to extend.
 var keyFixtures = map[string]map[string]string{
-	"$schema": {"Cohere.jsonc": `{"$schema": "./schema/Cohere.schema.json"}`},
+	"$schema": {"Cohere.ts": `{"$schema": "./schema/Cohere.schema.json"}`},
 	"extends": {
-		"Base.json":    `{"rules": {}}`,
-		"Cohere.jsonc": `{"extends": ["cohere:typescript", "./Base.json"]}`,
+		"Base.json": `{"rules": {}}`,
+		"Cohere.ts": `{"extends": ["cohere:typescript", "./Base.json"]}`,
 	},
-	"rules": {"Cohere.jsonc": `{"rules": {"no-debugger": "error", "eqeqeq": ["error", "always"]}}`},
+	"rules": {"Cohere.ts": `{"rules": {"no-debugger": "error", "eqeqeq": ["error", "always"]}}`},
 	"departures": {
-		"Base.json":    `{"rules": {"no-debugger": "warn"}}`,
-		"Cohere.jsonc": `{"extends": "./Base.json", "rules": {"no-debugger": "error"}, "departures": {"no-debugger": "A debugger statement never ships here."}}`,
+		"Base.json": `{"rules": {"no-debugger": "warn"}}`,
+		"Cohere.ts": `{"extends": "./Base.json", "rules": {"no-debugger": "error"}, "departures": {"no-debugger": "A debugger statement never ships here."}}`,
 	},
 	"reasons": {
-		"Cohere.jsonc": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "Style, with no bug class behind it."}}`,
+		"Cohere.ts": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "Style, with no bug class behind it."}}`,
 	},
 	"overrides": {
-		"Cohere.jsonc": `{"overrides": [{"files": ["**/*.test.ts"], "rules": {"no-debugger": "off"}, "reason": "fixtures"}]}`,
+		"Cohere.ts": `{"overrides": [{"files": ["**/*.test.ts"], "rules": {"no-debugger": "off"}, "reason": "fixtures"}]}`,
 	},
-	"ignorePatterns": {"Cohere.jsonc": `{"ignorePatterns": ["dist/**"]}`},
-	"cohere":         {"Cohere.jsonc": `{"cohere": "^1.0.0"}`},
-	"project":        {"Cohere.jsonc": `{"project": "Library"}`},
-	"plugins":        {"Cohere.jsonc": `{"plugins": ["react"]}`},
-	"jsPlugins":      {"Cohere.jsonc": `{"jsPlugins": ["./rules.js"]}`},
-	"settings":       {"Cohere.jsonc": `{"settings": {"better-tailwindcss": {"callees": ["cn"]}}}`},
-	"output":         {"Cohere.jsonc": `{"output": {"phases": true}}`},
-	"go":             {"Cohere.jsonc": `{"go": ` + examples["go"] + `}`},
-	FormatKey:        {"Cohere.jsonc": `{"format": {"tabWidth": 4}}`},
+	"ignorePatterns": {"Cohere.ts": `{"ignorePatterns": ["dist/**"]}`},
+	"cohere":         {"Cohere.ts": `{"cohere": "^1.0.0"}`},
+	"project":        {"Cohere.ts": `{"project": "Library"}`},
+	"plugins":        {"Cohere.ts": `{"plugins": ["react"]}`},
+	"jsPlugins":      {"Cohere.ts": `{"jsPlugins": ["./rules.js"]}`},
+	"settings":       {"Cohere.ts": `{"settings": {"better-tailwindcss": {"callees": ["cn"]}}}`},
+	"output":         {"Cohere.ts": `{"output": {"phases": true}}`},
+	"go":             {"Cohere.ts": `{"go": ` + examples["go"] + `}`},
+	FormatKey:        {"Cohere.ts": `{"format": {"tabWidth": 4}}`},
 	SwiftKey: {
 		"Package.swift": "// swift-tools-version:6.0\n",
-		"Cohere.jsonc":  `{"swift": {"rules": {"cohere-swift/file-length": "error"}}}`,
+		"Cohere.ts":     `{"swift": {"rules": {"cohere-swift/file-length": "error"}}}`,
 	},
 }
 
@@ -149,7 +154,7 @@ func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 	// the Nexus schema.
 	for _, unknown := range []string{"env", "globals", "excludedFiles", "formatting"} {
 		if _, loadError := settings.Load(
-			writeSettings(test, map[string]string{"Cohere.jsonc": `{"` + unknown + `": {}}`}),
+			writeSettings(test, map[string]string{"Cohere.ts": `{"` + unknown + `": {}}`}),
 		); loadError == nil {
 			test.Errorf("the loader accepts %q, which no schema names", unknown)
 		}
@@ -166,7 +171,7 @@ func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 		test.Errorf("project schema keys %v, want the Nexus schema's: %v", projectKeys, nexusKeys)
 	}
 	outsider := filepath.Dir(
-		writeSettings(test, map[string]string{"Cohere.jsonc": `{"format": {"tabWidth": 2}}`}),
+		writeSettings(test, map[string]string{"Cohere.ts": `{"format": {"tabWidth": 2}}`}),
 	)
 	if resolution, resolveError := format_options.Resolve(
 		outsider,
@@ -178,7 +183,7 @@ func TestTheSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 		)
 	}
 	ours := filepath.Dir(writeSettings(test, map[string]string{
-		"Cohere.jsonc": `{"extends": "cohere:system-inc/structure", "format": {"tabWidth": 2}}`,
+		"Cohere.ts": `{"extends": "cohere:system-inc/structure", "format": {"tabWidth": 2}}`,
 	}))
 	if _, resolveError := format_options.Resolve(ours); resolveError == nil {
 		test.Error(
@@ -263,7 +268,7 @@ func TestTheGoSchemaAcceptsExactlyWhatCohereGoAccepts(test *testing.T) {
 	test.Parallel()
 	goSchema := compiledGoSchema(test)
 	for _, block := range goBlocks {
-		path := writeSettings(test, map[string]string{"Cohere.jsonc": `{"go": ` + block + `}`})
+		path := writeSettings(test, map[string]string{"Cohere.ts": `{"go": ` + block + `}`})
 		_, loadError := go_settings.Load(filepath.Dir(path), path, []string{goBlockRule}, nil)
 		schemaError := goSchema.Validate([]json.RawMessage{json.RawMessage(block)})
 		switch {
@@ -418,7 +423,7 @@ func TestTheOverrideSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 			block = `{"files": ["**/*.ts"], ` + fixture + `}`
 		}
 		if _, loadError := settings.Load(
-			writeSettings(test, map[string]string{"Cohere.jsonc": `{"overrides": [` + block + `]}`}),
+			writeSettings(test, map[string]string{"Cohere.ts": `{"overrides": [` + block + `]}`}),
 		); loadError != nil {
 			test.Errorf("the override schema names %q and the loader refuses it: %v", key, loadError)
 		}
@@ -432,7 +437,7 @@ func TestTheOverrideSchemaHasExactlyTheKeysTheLoaderAccepts(test *testing.T) {
 	}
 	if _, loadError := settings.Load(writeSettings(
 		test,
-		map[string]string{"Cohere.jsonc": `{"overrides": [{"files": ["**/*.ts"], "excludedFiles": ["x.ts"]}]}`},
+		map[string]string{"Cohere.ts": `{"overrides": [{"files": ["**/*.ts"], "excludedFiles": ["x.ts"]}]}`},
 	)); loadError == nil {
 		test.Error("the loader accepts an override's excludedFiles, which the schema does not name")
 	}
@@ -471,7 +476,7 @@ func TestTheFormatSchemaHasExactlyTheKeysTheFormatterAccepts(test *testing.T) {
 		}
 		root := filepath.Dir(writeSettings(test, map[string]string{
 			"NexusCohere.jsonc": `{"format": {"` + name + `": ` + value + `}}`,
-			"Cohere.jsonc":      `{"extends": "./NexusCohere.jsonc"}`,
+			"Cohere.ts":         `{"extends": "./NexusCohere.jsonc"}`,
 		}))
 		if _, resolveError := format_options.Resolve(root); resolveError != nil {
 			test.Errorf("the format schema names %q and the formatter refuses it: %v", name, resolveError)
@@ -479,7 +484,7 @@ func TestTheFormatSchemaHasExactlyTheKeysTheFormatterAccepts(test *testing.T) {
 	}
 	root := filepath.Dir(writeSettings(test, map[string]string{
 		"NexusCohere.jsonc": `{"format": {"quoteProps": "as-needed"}}`,
-		"Cohere.jsonc":      `{"extends": "./NexusCohere.jsonc"}`,
+		"Cohere.ts":         `{"extends": "./NexusCohere.jsonc"}`,
 	}))
 	if _, resolveError := format_options.Resolve(root); resolveError == nil {
 		test.Error("the formatter accepts quoteProps, which the format schema does not name")
@@ -638,12 +643,12 @@ func TestTheDocumentedSetupsWork(test *testing.T) {
 	test.Parallel()
 	for name, files := range map[string]map[string]string{
 		"the carried set": {
-			"Cohere.jsonc": `{"extends": "` +
+			"Cohere.ts": `{"extends": "` +
 				format_options.NexusTierSetName +
 				`", "rules": {"no-debugger": "error"}, "ignorePatterns": ["dist/**"]}`,
 		},
 		"a tier of one's own": {
-			"Cohere.jsonc": `{"extends": "./` +
+			"Cohere.ts": `{"extends": "./` +
 				settings_file.NexusFileName +
 				`", "rules": {"no-debugger": "error"}}`,
 			settings_file.NexusFileName: `{"format": ` + examples[FormatKey] + `}`,

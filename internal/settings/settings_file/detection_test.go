@@ -156,53 +156,51 @@ func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	}
 }
 
-// A written `extends` is taken whole: nothing is looked up, though both libraries are there to find. Whichever name
-// the settings file has, it is what it says that decides, never how it is written.
+// A written `extends` is taken whole: nothing is looked up, though both libraries are there to find. It is what the
+// settings file says that decides, never how it is written.
 func TestAWrittenExtendsTurnsDetectionOff(test *testing.T) {
 	test.Parallel()
 	for _, written := range []string{`"cohere:typescript"`, `[]`} {
-		for name, contents := range map[string]string{
-			FileName:      typeScriptSettings("{ extends: " + written + " }"),
-			JsoncFileName: `{"extends": ` + written + `}`,
-		} {
-			root := projectWith(test, houseLayout(map[string]string{
-				name:                contents,
-				structureModulePath: structureModule,
-				nexusModulePath:     nexusModule,
-			}))
-			layers := readProject(test, root)
-			if detection := layers[len(layers)-1].Detection; detection != nil {
-				test.Errorf("%s extends %s: the project was looked up anyway: %+v", name, written, detection)
-			}
-			paths := layerPaths(layers)
-			if slices.Contains(paths, "cohere:system-inc/structure") ||
-				slices.Contains(paths, "cohere:system-inc/base") {
-				test.Errorf("%s extends %s: a library's sets were applied over the written extends: %v", name, written,
-					paths)
-			}
-			if sources := SourcesOfLayers(layers); slices.Contains(sources, filepath.Join(root, "tsconfig.json")) {
-				test.Errorf("%s extends %s: the tsconfig is a source though nothing was looked up through it: %v",
-					name, written, sources)
-			}
+		root := projectWith(test, houseLayout(map[string]string{
+			FileName:            typeScriptSettings("{ extends: " + written + " }"),
+			structureModulePath: structureModule,
+			nexusModulePath:     nexusModule,
+		}))
+		layers := readProject(test, root)
+		if detection := layers[len(layers)-1].Detection; detection != nil {
+			test.Errorf("Cohere.ts extends %s: the project was looked up anyway: %+v", written, detection)
+		}
+		paths := layerPaths(layers)
+		if slices.Contains(paths, "cohere:system-inc/structure") ||
+			slices.Contains(paths, "cohere:system-inc/base") {
+			test.Errorf("Cohere.ts extends %s: a library's sets were applied over the written extends: %v", written,
+				paths)
+		}
+		if sources := SourcesOfLayers(layers); slices.Contains(sources, filepath.Join(root, "tsconfig.json")) {
+			test.Errorf("Cohere.ts extends %s: the tsconfig is a source though nothing was looked up through it: %v",
+				written, sources)
 		}
 	}
 }
 
-// A Cohere.jsonc that names no `extends`, in a directory holding no Cohere.ts, is looked up as a Cohere.ts is, and its
-// account names the file the project has.
-func TestAJsoncSettingsFileNamingNoExtendsTakesTheLibrarysSets(test *testing.T) {
+// A Cohere.ts holding an empty object names no `extends`, so the project is looked up, and its account names the file
+// the project has.
+func TestAnEmptyCohereTsTakesTheLibrarysSets(test *testing.T) {
 	test.Parallel()
-	root := projectWith(test, houseLayout(map[string]string{JsoncFileName: `{}`, structureModulePath: structureModule}))
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName:            typeScriptSettings("{}"),
+		structureModulePath: structureModule,
+	}))
 	layers := readProject(test, root)
 	own := layers[len(layers)-1]
-	if own.Path != filepath.Join(root, JsoncFileName) || own.Detection == nil || own.Detection.Found == nil {
-		test.Fatalf("the project's Cohere.jsonc read as %v, %+v", layerPaths(layers), own.Detection)
+	if own.Path != filepath.Join(root, FileName) || own.Detection == nil || own.Detection.Found == nil {
+		test.Fatalf("the project's Cohere.ts read as %v, %+v", layerPaths(layers), own.Detection)
 	}
 	if !slices.Contains(layerPaths(layers), "cohere:system-inc/structure") {
 		test.Errorf("the chain reads %v, want Structure's sets", layerPaths(layers))
 	}
-	if account := own.Detection.Account(); !strings.HasSuffix(account, "and Cohere.jsonc names none") {
-		test.Errorf("the account %q does not name the project's Cohere.jsonc", account)
+	if account := own.Detection.Account(); !strings.HasSuffix(account, "and Cohere.ts names none") {
+		test.Errorf("the account %q does not name the project's Cohere.ts", account)
 	}
 }
 

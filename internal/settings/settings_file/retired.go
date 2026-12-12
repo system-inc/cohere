@@ -6,12 +6,12 @@
 // rules on the layers, and discovery, the format walk and the Go census read the ignores. It imports nothing of ours
 // but those readers, the sets and project_kind, so a change to a rule never reaches what reads the ignores.
 //
-// It also finds a directory's settings file (PathIn), `Cohere.ts` or else `Cohere.jsonc`, and refuses one it can't
-// read for settings (Refuse): a directory holding both names, and one holding a name cohere no longer reads and not
-// its replacement. The Nexus tier's lives in `NexusCohere.jsonc` (Kirk's word, Nov 30). The names before them are
-// never read, as their own or as a fallback, so a directory still holding one and not its replacement would run on
-// defaults and print green over the settings it meant. Every reader that looks for a settings file in a directory
-// asks Refuse first.
+// It also finds a directory's settings file (PathIn), `Cohere.ts`, and refuses one it can't read for settings
+// (Refuse): a directory holding `Cohere.ts` and `Cohere.jsonc`, and one holding a name cohere no longer reads and not
+// its replacement, `Cohere.jsonc` among them since #znqn563. The Nexus tier's lives in `NexusCohere.jsonc` (Kirk's
+// word, Nov 30). The names before them are never read, as their own or as a fallback, so a directory still holding
+// one and not its replacement would run on defaults and print green over the settings it meant. Every reader that
+// looks for a settings file in a directory asks Refuse first.
 package settings_file
 
 import (
@@ -34,13 +34,19 @@ func isRegularFile(path string) bool {
 	return statError == nil && information.Mode().IsRegular()
 }
 
-// Retired is each name a settings file had before, to the name that replaced it, in the order Refuse looks for them.
+// Retired is each name a settings file had before, to the name that replaced it and what moves a file from one to
+// the other, in the order Refuse looks for them.
 var Retired = []struct {
 	OldName string
 	NewName string
+	Remedy  string
 }{
-	{OldName: "CohereSettings.json", NewName: JsoncFileName},
-	{OldName: "NexusCohereSettings.json", NewName: NexusFileName},
+	{OldName: JsoncFileName, NewName: FileName,
+		Remedy: "run `cohere --write-cohere-ts`, which writes " + FileName + " from it with the same settings"},
+	{OldName: "CohereSettings.json", NewName: FileName,
+		Remedy: "rename it " + JsoncFileName + " and run `cohere --write-cohere-ts`, which writes " + FileName +
+			" from it with the same settings"},
+	{OldName: "NexusCohereSettings.json", NewName: NexusFileName, Remedy: "rename it " + NexusFileName},
 }
 
 // Refuse returns why directory can't be read for settings, and nil when it can. It refuses a directory holding both
@@ -59,16 +65,11 @@ func Refuse(directory string) error {
 		if _, oldError := os.Stat(filepath.Join(directory, retired.OldName)); oldError != nil {
 			continue
 		}
-		// The project's settings file replaced the old one under either of its names.
-		replacement := filepath.Join(directory, retired.NewName)
-		if retired.NewName == JsoncFileName {
-			replacement = PathIn(directory)
-		}
-		if _, newError := os.Stat(replacement); !errors.Is(newError, os.ErrNotExist) {
+		if _, newError := os.Stat(filepath.Join(directory, retired.NewName)); !errors.Is(newError, os.ErrNotExist) {
 			continue
 		}
-		return fmt.Errorf("%s: %s %w; rename it %s", filepath.Join(directory, retired.OldName), retired.OldName,
-			ErrorRetired, retired.NewName)
+		return fmt.Errorf("%s: %s %w; %s", filepath.Join(directory, retired.OldName), retired.OldName,
+			ErrorRetired, retired.Remedy)
 	}
 	return nil
 }

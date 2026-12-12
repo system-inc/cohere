@@ -105,6 +105,13 @@ func Resolve(directory string) (Resolution, error) {
 	return NewResolver().Resolve(directory)
 }
 
+// ResolveFile is the options one settings file's chain says, its own format block over those it extends, read
+// whatever the file is named: what a directory holding it resolved to while that name was read. The converter that
+// moves a Cohere.jsonc to Cohere.ts asks it, since the directory itself now refuses the Cohere.jsonc it moves.
+func ResolveFile(path string) (Resolution, error) {
+	return chainOf(path)
+}
+
 // resolved is one directory's answer, a refusal included, since a refusal is as much the answer for
 // every directory below it as options are.
 type resolved struct {

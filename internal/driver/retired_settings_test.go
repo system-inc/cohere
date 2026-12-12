@@ -8,7 +8,8 @@ import (
 )
 
 // A project whose settings are still CohereSettings.json, with no Cohere.jsonc, is refused by name, never run on the
-// house defaults: that run would print green over the settings the file meant. Renamed, the same project runs. Under
+// house defaults: that run would print green over the settings the file meant. Renamed Cohere.jsonc, it is refused
+// again, naming the converter, and once `--write-cohere-ts` has written its Cohere.ts the same project runs. Under
 // --lint, which formats nothing, so the refusal is the located project's and never the format walk's.
 func TestARunRefusesARetiredSettingsFileAlone(test *testing.T) {
 	test.Parallel()
@@ -28,9 +29,17 @@ func TestARunRefusesARetiredSettingsFileAlone(test *testing.T) {
 		filepath.Join(root, "Cohere.jsonc")); renameError != nil {
 		test.Fatal(renameError)
 	}
+	output, exitCode = runCohereInProcessAs(test, run, root, "--lint")
+	want = "Cohere.jsonc is no longer read; run `cohere --write-cohere-ts`"
+	if exitCode == 0 || !strings.Contains(output, want) {
+		test.Fatalf("the renamed project: exit %d, and the run does not say %q:\n%s", exitCode, want, output)
+	}
+	if output, exitCode = runCohereInProcessAs(test, run, root, "--write-cohere-ts"); exitCode != 0 {
+		test.Fatalf("the converter exited %d:\n%s", exitCode, output)
+	}
 	output, _ = runCohereInProcessAs(test, run, root, "--lint")
 	if strings.Contains(output, "no longer read") {
-		test.Fatalf("the renamed project is still refused:\n%s", output)
+		test.Fatalf("the converted project is still refused:\n%s", output)
 	}
 }
 

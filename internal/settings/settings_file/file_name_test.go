@@ -28,9 +28,9 @@ func writeFiles(test *testing.T, directory string, files map[string]string) {
 	}
 }
 
-// A directory's settings file is its Cohere.ts, or else its Cohere.jsonc, or else the Cohere.ts a project writes, and
-// a record of what a run read names both names either way.
-func TestPathInFindsCohereTsBeforeCohereJsonc(test *testing.T) {
+// A directory's settings file is its Cohere.ts whatever the directory holds, a Cohere.jsonc included, which is refused
+// and never read in its place, and a record of what a run read names both names either way.
+func TestPathInNamesCohereTsWhateverTheDirectoryHolds(test *testing.T) {
 	test.Parallel()
 	for _, holding := range []struct {
 		name  string
@@ -38,7 +38,7 @@ func TestPathInFindsCohereTsBeforeCohereJsonc(test *testing.T) {
 		want  string
 	}{
 		{"Cohere.ts alone", []string{"Cohere.ts"}, "Cohere.ts"},
-		{"Cohere.jsonc alone", []string{"Cohere.jsonc"}, "Cohere.jsonc"},
+		{"Cohere.jsonc alone", []string{"Cohere.jsonc"}, "Cohere.ts"},
 		{"neither", nil, "Cohere.ts"},
 		{"both", []string{"Cohere.ts", "Cohere.jsonc"}, "Cohere.ts"},
 	} {

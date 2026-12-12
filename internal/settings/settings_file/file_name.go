@@ -9,37 +9,32 @@ import (
 // to cohere's shape, read as data (#znqn563).
 const FileName = "Cohere.ts"
 
-// JsoncFileName is the settings file's other name, JSON with comments, read where a directory holds no FileName.
+// JsoncFileName is the settings file's earlier name, JSON with comments. It is never read as settings: a directory
+// holding one is refused (Refuse), naming the converter that writes FileName from it, which reads it.
 const JsoncFileName = "Cohere.jsonc"
 
-// FileNames are the names a directory's settings file may have, in the order PathIn looks for them.
+// FileNames are the names whose presence in a directory decides its settings: FileName, read, and JsoncFileName,
+// refused. A record of what a run read names both, since either appearing changes the run.
 var FileNames = []string{FileName, JsoncFileName}
 
 // NexusFileName is the Nexus tier as a file, the copy the Nexus repository keeps for its ESLint twin. No chain names
 // it: ours reach the tier as the set cohere carries.
 const NexusFileName = "NexusCohere.jsonc"
 
-// IsFileName reports whether name, a file's base name, is one a settings file may have.
+// IsFileName reports whether name, a file's base name, is one of FileNames.
 func IsFileName(name string) bool {
 	return slices.Contains(FileNames, name)
 }
 
-// PathIn is the path of the settings file directory holds: the first of FileNames there as a regular file, or else
-// FileName's path, the one a project writes. Every reader looking for a project's settings asks it, so which file
-// that is gets decided in one place. A directory holding both is refused by Refuse, which every such reader asks
-// first.
+// PathIn is the path of the settings file in directory, FileName's, whether or not it is there. Every reader looking
+// for a project's settings asks it, so which file that is gets decided in one place. A directory holding
+// JsoncFileName is refused by Refuse, which every such reader asks first.
 func PathIn(directory string) string {
-	for _, name := range FileNames {
-		if path := filepath.Join(directory, name); isRegularFile(path) {
-			return path
-		}
-	}
 	return filepath.Join(directory, FileName)
 }
 
-// CandidatesIn is the path of every name directory's settings file may have, for a record of what a run read: a key
-// that names only the file a directory held would miss the other one appearing, which changes the settings as an
-// edit does.
+// CandidatesIn is the path of each of FileNames in directory, for a record of what a run read: a key that names only
+// the file a directory held would miss the other one appearing, which changes the run as an edit does.
 func CandidatesIn(directory string) []string {
 	candidates := make([]string, 0, len(FileNames))
 	for _, name := range FileNames {
