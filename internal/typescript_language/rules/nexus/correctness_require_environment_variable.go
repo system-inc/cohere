@@ -132,7 +132,9 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // The fix writes the import of `EnvironmentVariables` when the file has none (namedImportEdit), joined with the
 // replacement into one fix so a call never lands without its import, as nexus/correctness-require-clock writes its own.
 // It offers no fix where `EnvironmentVariables` already means something else at the use, where a comment sits inside
-// what the fix rewrites, in a script, and in the capability's own module. Each is counted under a note that says why.
+// what the fix rewrites, in a script, in a `.cjs` or `.cts` file, CommonJS by its extension, where the import can't
+// go, and in the capability's own module. Each is counted under a note that says why. A `.js` or `.ts` file its
+// package.json makes CommonJS keeps its fix for now.
 //
 // Some writes are reported with no fix, each under a note. An assignment used as a value has no call to stand in for
 // it, since `EnvironmentVariables.set` answers nothing. A compound assignment, an increment and a destructured write

@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -167,8 +168,17 @@ func exportHasEveryMember(typeChecker *checker.Checker, exported *ast.Symbol, me
 	return true
 }
 
+// commonJsExtensions are the extensions that make a file CommonJS whatever its package says, JavaScript's and
+// TypeScript's. Its author chose CommonJS by the name, and a `.cjs` file fails to load with an ES `import` in it.
+var commonJsExtensions = []string{tspath.ExtensionCjs, tspath.ExtensionCts}
+
 // fix is node rewritten as replacement, a call through the capability's name, joined with the import that name needs,
 // and false where the rule offers none, each such reason counted under a note.
+//
+// A fix that needs the import is never offered in a file whose extension makes it CommonJS (commonJsExtensions), so
+// a fixed `.cjs` file is never handed an `import` it can't load. It is told by the file's name alone, which the
+// findings cache keys on. A `.js` or `.ts` file its package.json makes CommonJS keeps its fix: that answer comes from
+// a file outside this one, which no read the rule declares covers.
 func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	fileName := ruleContext.SourceFile.FileName().AsString()
@@ -196,6 +206,10 @@ func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rul
 	}
 	if inScope {
 		return replaced, true
+	}
+	if tspath.FileExtensionIsOneOf(fileName, commonJsExtensions) {
+		ruleContext.Note("no fix: a CommonJS file by its extension")
+		return rule.Fix{}, false
 	}
 	importEdit, writable := namedImportEdit(ruleContext, judgment.module, judgment.name)
 	if !writable {

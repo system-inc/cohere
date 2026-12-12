@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit"
@@ -80,5 +81,114 @@ func expectFixedProgramTypeChecks(test *testing.T, files map[string]string, subj
 	}
 	if len(diagnostics) > 0 {
 		test.Fatalf("the fixed source:\n%s", fixed)
+	}
+}
+
+// capabilityModuleFormatTsconfig is the standard-streams fixture's project with JavaScript in it, so a `.cjs`, `.js`
+// or `.mjs` file is in the program and judged.
+var capabilityModuleFormatTsconfig = strings.NewReplacer(
+	`"strict": true,`, `"strict": true,
+		"allowJs": true,`,
+	`"include": ["**/*.ts"]`, `"include": ["**/*.ts", "**/*.cts", "**/*.mts", "**/*.js", "**/*.cjs", "**/*.mjs"]`,
+).Replace(standardStreamsTsconfig)
+
+// capabilityModuleFormatCase is one console call in a file of a module format: at subject, with a package.json of
+// packageType at the root where it is set, and whether its fix is declined for want of a place for the import.
+type capabilityModuleFormatCase struct {
+	name        string
+	subject     string
+	packageType string
+	declined    bool
+}
+
+// capabilityModuleFormatCases are a `.cjs` and a `.cts` file, CommonJS by their extension, each declined, beside the
+// files that keep the fix: an ES module by its extension or its package, a file with no package type, and a `.js` and
+// a `.ts` file whose package says CommonJS, which the fix can't tell apart by the file's name and so keeps for now.
+func capabilityModuleFormatCases() []capabilityModuleFormatCase {
+	return []capabilityModuleFormatCase{
+		{"a .ts file", "source/orders/Orders.ts", "", false},
+		{"a .js file", "source/orders/Orders.js", "", false},
+		{"a .mts file", "source/orders/Orders.mts", "", false},
+		{"a .mjs file", "source/orders/Orders.mjs", "", false},
+		{"a .js file its package makes an ES module", "source/orders/Orders.js", "module", false},
+		{"a .js file its package makes CommonJS, kept for now", "source/orders/Orders.js", "commonjs", false},
+		{"a .ts file its package makes CommonJS, kept for now", "source/orders/Orders.ts", "commonjs", false},
+		{"a .cjs file", "source/startup/CachingTranspiler.cjs", "", true},
+		{"a .cjs file its package makes an ES module", "source/startup/CachingTranspiler.cjs", "module", true},
+		{"a .cts file", "source/startup/RegisterRuntime.cts", "", true},
+	}
+}
+
+// TestCapabilityFixDeclinesTheImportInACommonJsFile: a capability fix that writes an import is declined in a file
+// CommonJS by its extension, `.cjs` or `.cts`, under the note, since a `.cjs` file with an ES `import` in it fails to
+// load, and the finding stays. Every other file keeps the fix, which lands with its import: the positive baselines,
+// an ES module and a file whose package alone says CommonJS among them.
+func TestCapabilityFixDeclinesTheImportInACommonJsFile(test *testing.T) {
+	test.Parallel()
+	for _, formatCase := range capabilityModuleFormatCases() {
+		test.Run(formatCase.name, func(test *testing.T) {
+			test.Parallel()
+			body := "console.error(envelope);"
+			typed := strings.HasSuffix(formatCase.subject, "ts")
+			parameters := "envelope"
+			if typed {
+				parameters = "envelope: string"
+			}
+			source := "export function announce(" + parameters + ") {\n    " + body + "\n}\n"
+			files := standardStreamsFiles(formatCase.subject, source)
+			files["tsconfig.json"] = capabilityModuleFormatTsconfig
+			if formatCase.packageType != "" {
+				files["package.json"] = `{ "name": "orders", "type": "` + formatCase.packageType + `" }`
+			}
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireStandardStreams, files, formatCase.subject)
+			rule_testing.ExpectFindings(test, result, "log")
+			note := result.Notes["no fix: a CommonJS file by its extension"]
+			if formatCase.declined {
+				if len(result.Diagnostics[0].Fixes) != 0 {
+					test.Errorf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
+				}
+				if note != 1 {
+					test.Errorf("want the note on the finding, got notes %v", result.Notes)
+				}
+				return
+			}
+			if note != 0 {
+				test.Errorf("want no note where the fix is offered, got notes %v", result.Notes)
+			}
+			rule_testing.ExpectFixedSource(
+				test,
+				result,
+				standardStreamsLogImport+strings.Replace(source, "console.error(", "Log.error(", 1),
+			)
+		})
+	}
+}
+
+// TestCapabilityFixDeclinesTheImportInACommonJsFileForEveryCapability: the decline is the shared fix's, so another
+// capability's fix is declined the same way: nexus/correctness-require-environment-variable's read in a `.cts` file,
+// beside the same read in a `.ts` file, fixed, as the baseline.
+func TestCapabilityFixDeclinesTheImportInACommonJsFileForEveryCapability(test *testing.T) {
+	test.Parallel()
+	source := "export function home(): string | undefined {\n    return process.env.HOME;\n}\n"
+	baseline := rule_testing.RunTypedFiles(
+		test,
+		CorrectnessRequireEnvironmentVariable,
+		environmentVariableFiles(environmentVariableSubject, source),
+		environmentVariableSubject,
+	)
+	rule_testing.ExpectFindings(test, baseline, "environmentVariable")
+	rule_testing.ExpectFixedSource(test, baseline, environmentVariableImport+
+		"export function home(): string | undefined {\n    return EnvironmentVariables.get('HOME');\n}\n")
+
+	subject := "source/startup/RegisterRuntime.cts"
+	files := environmentVariableFiles(subject, source)
+	files["tsconfig.json"] = strings.Replace(environmentVariableTsconfig, `"**/*.ts"`, `"**/*.ts", "**/*.cts"`, 1)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireEnvironmentVariable, files, subject)
+	rule_testing.ExpectFindings(test, result, "environmentVariable")
+	if len(result.Diagnostics[0].Fixes) != 0 {
+		test.Errorf("the finding carries a fix: %+v", result.Diagnostics[0].Fixes)
+	}
+	if result.Notes["no fix: a CommonJS file by its extension"] != 1 {
+		test.Errorf("want the note on the finding, got notes %v", result.Notes)
 	}
 }

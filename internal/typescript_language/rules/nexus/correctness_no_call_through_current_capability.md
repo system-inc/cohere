@@ -43,4 +43,5 @@ plain functions), or no `current<Capability>` function at all.
 The fix carries the import of the capability from the module that declares the function, through the same
 helper the capability rules use. It offers none through more than one member, for `currentClockForWait` but a
 schedule given exactly its work and delay, where the capability's name means something else at the call, where a
-comment sits inside the callee, and in a script. The rule's doc comment carries each case.
+comment sits inside the callee, in a script, and in a `.cjs` or `.cts` file, CommonJS by its extension, where the
+import can't go. The rule's doc comment carries each case.

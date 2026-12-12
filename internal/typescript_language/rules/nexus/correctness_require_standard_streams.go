@@ -86,6 +86,8 @@ var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standar
 // streams, its output a reader parses or its refusal on standard error, and a console call is a line of the log, so
 // the rule neither asks whether a program has them nor writes their import.
 //
+// A `.cjs` or `.cts` file, CommonJS by its extension, gets no fix, under a note, since the import can't go there.
+//
 // The fix writes the log's import when the file has none (namedImportEdit), joined with the replacement into one fix
 // so a call never lands without its import, as nexus/correctness-require-clock writes its own. It offers no fix where
 // `Log` already means something else at the call, where a comment sits inside the callee, in a script, and in the

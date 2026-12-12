@@ -64,3 +64,10 @@ computed read alone.
 ```
 
 A bare severity leaves the list empty. `cohere:system-inc/structure` sets it to Structure's own build names.
+
+## CommonJS files
+
+A fix that writes the import of `EnvironmentVariables` is declined in a file CommonJS by its extension, `.cjs` or
+`.cts`, where an ES `import` can't go: a `.cjs` file with one fails to load. The finding stays. The fix is declined
+by extension today, so a `.js` or `.ts` file that its package.json's `"type": "commonjs"` makes CommonJS still gets
+it; telling that file apart needs a read of its package.json the findings cache keys on.
