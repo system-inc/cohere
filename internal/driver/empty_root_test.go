@@ -229,6 +229,12 @@ func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing
 				"tsconfig.json": `{"include": ["scr"]}`, "legacy/Old.ts": "export const old = 1;\n",
 				"Cohere.ts": settings_fixture.CohereTypeScript(legacyIgnoredSettings),
 			}},
+		// A file named Cohere.ts below the root is a source file, so the config leaving it out counts.
+		{name: "a Cohere.ts below the root",
+			files: map[string]string{
+				"tsconfig.json": `{"include": ["scr"]}`, "src/Cohere.ts": "export const cohere = 1;\n",
+			},
+			leftOut: "1 TypeScript file is"},
 		{name: "no file at all", files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, "src/.keep": ""}},
 		{name: "files nothing counts",
 			files: map[string]string{"tsconfig.json": `{"include": ["src"]}`, ".gitignore": "dist/\n",
