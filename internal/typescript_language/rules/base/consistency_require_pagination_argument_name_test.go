@@ -48,6 +48,15 @@ func TestPaginationDecoratorFires(test *testing.T) {
 			"class C { m(@GraphQlArgument(() => UserPaginationInput, 'ignored') wrong: string) {} }"},
 		{"a constructor parameter property",
 			"class C { constructor(@GraphQlArgument('bad') private p: PaginationInput) {} }"},
+		// A destructured parameter has no name of its own, but the decorator's literal names the
+		// argument a client sends, which is what is judged. Base's ESLint rule reported the thunk
+		// form, where cohere was silent, found by phi_api's parity check (#n2nb03e). It missed the
+		// annotation form, since it read an annotation only off an identifier: a true positive
+		// cohere reports in its favour.
+		{"a destructured parameter named by a literal, recognized by its thunk",
+			"class C { m(@GraphQlArgument('page', () => PaginationInput) { itemsPerPage }: PaginationInput) {} }"},
+		{"a destructured parameter named by a literal, recognized by its annotation",
+			"class C { m(@GraphQlArgument('page') { itemsPerPage }: PaginationInput) {} }"},
 	}
 
 	for _, testCase := range cases {
@@ -101,6 +110,12 @@ func TestPaginationDecoratorStaysSilent(test *testing.T) {
 			"class C { @GraphQlArgument('bad') m() {} }"},
 		{"a decorator on the class itself",
 			"@GraphQlArgument('bad') class C {}"},
+		// The same destructured parameter, rightly named, and with no literal at all, where nothing
+		// names the argument for the rule to judge.
+		{"a destructured parameter named pagination by its literal",
+			"class C { m(@GraphQlArgument('pagination', () => PaginationInput) { itemsPerPage }: PaginationInput) {} }"},
+		{"a destructured parameter with no literal",
+			"class C { m(@GraphQlArgument(() => PaginationInput) { itemsPerPage }: PaginationInput) {} }"},
 	}
 
 	for _, testCase := range cases {

@@ -129,11 +129,6 @@ func checkPaginationDecorator(ruleContext rule.Context, node *ast.Node) {
 	if parameter == nil {
 		return
 	}
-	parameterName := parameter.Name()
-	if parameterName == nil || parameterName.Kind != ast.KindIdentifier {
-		return
-	}
-
 	arguments := []*ast.Node{}
 	if call.Arguments != nil {
 		arguments = call.Arguments.Nodes
@@ -145,11 +140,24 @@ func checkPaginationDecorator(ruleContext rule.Context, node *ast.Node) {
 
 	// The name is the first string literal when the decorator gives one, otherwise the parameter's.
 	// The node reported is whichever supplied it, so the finding lands on the token to edit.
-	name := parameterName.Text()
-	reported := parameterName
+	//
+	// A destructured parameter, `{ itemsPerPage }: PaginationInput`, has no name of its own, but the
+	// argument the client sends is still named by the decorator's literal, and that is what this rule
+	// judges. So only the parameter's name is skipped when it is a binding pattern, never the
+	// literal, matching the original, whose parameter identifier is null there while its literal is
+	// read the same as anywhere.
+	name := ""
+	var reported *ast.Node
+	if parameterName := parameter.Name(); parameterName != nil && parameterName.Kind == ast.KindIdentifier {
+		name = parameterName.Text()
+		reported = parameterName
+	}
 	if literal := firstStringLiteralArgument(arguments); literal != nil {
 		name = literal.Text()
 		reported = literal
+	}
+	if reported == nil {
+		return
 	}
 
 	if name == "pagination" || paginationArgumentName.MatchString(name) {
