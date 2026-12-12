@@ -1,4 +1,4 @@
-// Package settings decides which rules apply to which files, from Cohere.jsonc and its chain as settings_file reads
+// Package settings decides which rules apply to which files, from Cohere.ts and its chain as settings_file reads
 // them.
 //
 // Without this, every rule is all-or-nothing across the whole tree, and the pressure that creates

@@ -16,7 +16,7 @@ import (
  * Which options a directory is formatted with.
  *
  * Zero config is the house stack, our format included (Kirk, 2026-10-04, #bfxz13m): a tree with no
- * Cohere.jsonc, or settings that never say how to format, formats with the house block that
+ * Cohere.ts, or settings that never say how to format, formats with the house block that
  * cohere:typescript carries. A project going its own way sets a `format` block in its own settings,
  * applied over Prettier's defaults, so `{}` means Prettier's defaults.
  *
@@ -24,9 +24,9 @@ import (
  * (configuration.InOurTiers, the predicate the lint loader shares) takes its block from the Nexus tier alone, and a
  * `format` key anywhere else in it is refused, naming the file, as is a Nexus tier without the block.
  *
- * So this resolves from the nearest Cohere.jsonc walking up from the directory and follows its
+ * So this resolves from the nearest Cohere.ts walking up from the directory and follows its
  * `extends` chain as the lint loader does. Prettier config left behind in its old place is refused
- * wherever the walk meets it, whatever it says: cohere reads format options from Cohere.jsonc
+ * wherever the walk meets it, whatever it says: cohere reads format options from Cohere.ts
  * alone. A refusal says which file and why.
  */
 
@@ -63,7 +63,7 @@ var prettierConfigFiles = []string{
 type Resolution struct {
 	Options Options
 
-	// Source is the Cohere.jsonc the options were resolved from, or empty when none was found and
+	// Source is the Cohere.ts the options were resolved from, or empty when none was found and
 	// Prettier's own defaults apply. The files it extends may have written some of them.
 	Source string
 
@@ -99,7 +99,7 @@ func PrettierDefaults() Options {
 	}
 }
 
-// Resolve finds the Cohere.jsonc governing directory and applies its format block over
+// Resolve finds the Cohere.ts governing directory and applies its format block over
 // Prettier's defaults.
 func Resolve(directory string) (Resolution, error) {
 	return NewResolver().Resolve(directory)

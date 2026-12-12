@@ -780,7 +780,7 @@ func noteFormatWalkGaps(invocation *cohereInvocation, enumeration format_files.E
 // renamed, which is also what catches a new .git, settings file or leftover Prettier config inside the
 // tree; and the files it read or would read, each recorded when present, since its directory already
 // covers its appearing. Those are the root's .gitmodules, the .prettierignore the walk refuses, and every
-// Cohere.jsonc a directory resolves its options from, with the files it extends.
+// settings file a directory resolves its options from, with the files it extends.
 //
 // The git ignore files the walk read or looked for (Enumeration.IgnoreFiles: each entered directory's
 // .gitignore, info/exclude, and the repository's index, whose tracked paths are never ignored) are recorded

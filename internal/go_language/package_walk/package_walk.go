@@ -83,7 +83,7 @@ func ModulesBelow(root string) ([]string, error) {
 // MembershipLines are a line for each file that decides which of the Go files of the workspace at root a reader reads,
 // and under which module versions: go.work and go.work.sum at root, the go.mod and go.sum of each of moduleDirectories,
 // every module it holds (project.Workspace.ModuleDirectories), every other go.mod below root that go's walk reaches
-// (ModulesBelow), since a module of its own is where that walk stops, and Cohere.jsonc at root, whose targets the
+// (ModulesBelow), since a module of its own is where that walk stops, and Cohere.ts at root, whose targets the
 // builds read. Each is `membership `, the file's slash path below the root, and the sha256 of its bytes in lowercase
 // hex, or `absent`, so a verdict judged under one membership never replays under another: a go.work that comes to use a
 // module, or a nested go.mod deleted, judges the files it brings in afresh, never replaying a pass from when no reader

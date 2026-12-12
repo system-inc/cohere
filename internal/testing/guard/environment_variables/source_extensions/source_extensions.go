@@ -19,6 +19,6 @@ var Extensions = []string{
 // LeftOut are the directories, each a slash path from the repository's root, the guard's walk never enters, whatever
 // they hold. adamic/ is cohere's port written in Adamic: nothing in it runs while it sits ignored until Adamic is ready
 // (#3xnakvg), so a name it mentions is read by no program cohere starts. Its entry comes out when the port's programs
-// run. The list is the guard's own, never read from Cohere.jsonc, since a lint setting doesn't move what a guard
+// run. The list is the guard's own, never read from Cohere.ts, since a lint setting doesn't move what a guard
 // judges.
 var LeftOut = []string{"adamic"}

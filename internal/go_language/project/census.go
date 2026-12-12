@@ -86,7 +86,7 @@ type Exclusion struct {
 
 	// Source is the rule that decided, so a reader can find what left the file out: for git, `path:line` with the
 	// path relative to the workspace's root, such as `.gitignore:1`; for ignorePatterns, the settings file that wrote
-	// the entry, a base it extends included, then the pattern quoted, such as `Cohere.jsonc "vendored/**"`.
+	// the entry, a base it extends included, then the pattern quoted, such as `Cohere.ts "vendored/**"`.
 	Source string
 }
 
@@ -233,7 +233,7 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 // ignoreSource is the entry that left a file out, as an Exclusion's Source names it: the settings file that wrote it,
 // relative to root where it lies below root, absolute where it lies above, the governing file of a module nested in a
 // larger project or a base it extends, and by its name where it is a set cohere carries, then the pattern quoted, as
-// `Cohere.jsonc "vendored/**"`.
+// `Cohere.ts "vendored/**"`.
 func ignoreSource(root string, settingsFile string, pattern string) string {
 	shown := settingsFile
 	if relative, relativeError := filepath.Rel(root, settingsFile); !settings_file.IsSet(settingsFile) &&

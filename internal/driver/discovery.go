@@ -1129,7 +1129,7 @@ func (found discovery) notes() []string {
 // phase alone over the same walk, leaving each TypeScript project's directory below it to that project's run.
 // The format project joins the projects found holds, which the caller runs.
 //
-// Not a marker, such as a Cohere.jsonc without a tsconfig: a project nobody declares needs no file
+// Not a marker, such as a Cohere.ts without a tsconfig: a project nobody declares needs no file
 // every repository would then have to carry, and covers a repository that never added one.
 func (found *discovery) addRootFormatProject() {
 	typeScriptDirectories := []string{}

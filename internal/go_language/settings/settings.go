@@ -1,5 +1,5 @@
 // Package settings reads which of cohere-go's rules run, and how strictly, from the `go` block of
-// `Cohere.jsonc`:
+// `Cohere.ts`:
 //
 //	{ "go": { "rules": { "cohere-go/performance-require-parallel-test": "error" } } }
 //
@@ -110,7 +110,7 @@ type Settings struct {
 }
 
 // Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the driver named one
-// with `--lint-configuration`, or else the Cohere.jsonc beside go.work or go.mod, there or not. cohere-go's
+// with `--lint-configuration`, or else the Cohere.ts beside go.work or go.mod, there or not. cohere-go's
 // inputs record names it, so a replay sees the file appear, change or go.
 func Path(root string, explicitPath string) string {
 	if explicitPath != "" {

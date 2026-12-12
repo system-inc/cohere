@@ -12,7 +12,7 @@ import (
 
 // projectMarker is the file whose directory is a project's root.
 //
-// The tsconfig alone, and not Cohere.jsonc beside it, for two reasons. It is what every phase
+// The tsconfig alone, and not Cohere.ts beside it, for two reasons. It is what every phase
 // actually stands on: the type graph cannot be built without it, while the lint config is only
 // loaded by the phases that lint, so `--types` is a complete run in a directory that has a tsconfig
 // and no lint config. And it is the rule tsc itself uses when given no project, so `cohere` and

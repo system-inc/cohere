@@ -15,7 +15,7 @@ import (
 // inputsRecord is the run's inputs record (contract.InputsRecord says what it is for and the rule it holds): what
 // the load read, which load.Inputs names, and what describing the project read before it to decide which files are
 // ours and which rules run. That is the root's go.work and go.mod, the settings file, the settings the
-// ignorePatterns came from with every file they extend and each Cohere.jsonc looked for on the way there, each file of
+// ignorePatterns came from with every file they extend and each Cohere.ts looked for on the way there, each file of
 // ours that could not be read (named as a file, so a replay that cannot read it either runs cold), and what the
 // census reads git's
 // ignore rules from: the nearest repository at or above the root, so each directory above the root and below it
@@ -79,7 +79,7 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 		}
 	}
 	// The settings the census's ignorePatterns came from, which may lie above the root and extend others, and each
-	// Cohere.jsonc it looked for between them and found absent (project.IgnoresFor, #en9z6vh).
+	// Cohere.ts it looked for between them and found absent (project.IgnoresFor, #en9z6vh).
 	for _, file := range pipeline.described.ignoreReads.Files {
 		fileOrAbsent(file)
 	}

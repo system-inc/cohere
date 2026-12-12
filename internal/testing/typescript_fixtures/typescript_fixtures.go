@@ -2,7 +2,7 @@
 // hold them, for a test whose corpus is our TypeScript: the format proofs that the fix pass's guard's tree is
 // the tree the formatter would parse (#dk2502g). Those proofs only read a file, parse it and compare two
 // results, never writing it, so the corpus takes adamic/ whole too: cohere's port into Adamic, whose sources
-// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.jsonc keeps the formatter
+// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.ts keeps the formatter
 // from rewriting the gaps/ inputs, whose bytes are what they record; reading them changes nothing.
 //
 // Those proofs once walked the whole module for .ts files, so Go's test cache keyed them on every directory in

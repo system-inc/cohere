@@ -311,7 +311,7 @@ var ignoredTopLevelKeys = map[string]string{
 		"reads first. It decides nothing a rule does, so the linter leaves it alone on purpose.",
 
 	"go": "cohere-go's rules, read by internal/go_language/settings. A repository that holds both a tsconfig and " +
-		"a go.mod keeps one Cohere.jsonc for both languages, so the TypeScript linter leaves the key alone on " +
+		"a go.mod keeps one settings file for both languages, so the TypeScript linter leaves the key alone on " +
 		"purpose: its rules are cohere-go's, not this linter's.",
 
 	swiftBlockKey: "cohere-swift's rules, read by cohere-swift itself " +
