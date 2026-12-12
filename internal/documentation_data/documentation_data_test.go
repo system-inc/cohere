@@ -382,7 +382,8 @@ func TestEveryFieldHasASourceNote(test *testing.T) {
 	test.Parallel()
 	encoded, encodeError := json.Marshal(
 		RuleRow{Options: &RuleOptions{}, Swift: &SwiftVerdict{}, Sets: []RuleSetSeverity{{}}, MessageIds: []string{""},
-			Namespace: "-", UpstreamName: "-", Category: "-", FixKind: "-", TypeScriptRules: []string{""}},
+			Namespace: "-", UpstreamName: "-", Aliases: []string{""}, Category: "-", FixKind: "-",
+			TypeScriptRules: []string{""}},
 	)
 	if encodeError != nil {
 		test.Fatal(encodeError)
