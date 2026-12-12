@@ -727,3 +727,178 @@ func TestCorrectnessRequireEnvironmentVariableRecordsNothingInAFileNextConfigLoa
 		test.Errorf("want no note in a file next.config loads, got notes %v", declined.Notes)
 	}
 }
+
+// environmentVariableRepeatedCase is a variable read more than once in one scope, beside the same work with the
+// variable read once into a local, which the message asks for: once is fixed to fixedOnce, and again is reported at
+// each of its reads, wantReads of them, with no fix.
+type environmentVariableRepeatedCase struct {
+	name      string
+	once      string
+	fixedOnce string
+	again     string
+	wantReads int
+}
+
+// environmentVariableRepeatedCases are each shape where code tests a variable and uses it, relying on TypeScript
+// narrowing the use by the test: an if guard, a ternary, an `&&` chain, the same name dotted and as a string key, a
+// computed key written twice, and the module's top level.
+func environmentVariableRepeatedCases() []environmentVariableRepeatedCase {
+	inPort := func(body string) string {
+		return "export function port(): number {\n    let port = 80;\n" + body + "    return port;\n}\n"
+	}
+	guardedOnce := "    const portText = process.env.PORT;\n" +
+		"    if (portText) {\n        port = parseInt(portText, 10);\n    }\n"
+	guardedOnceFixed := environmentVariableImport + inPort("    const portText = EnvironmentVariables.get('PORT');\n"+
+		"    if (portText) {\n        port = parseInt(portText, 10);\n    }\n")
+	return []environmentVariableRepeatedCase{
+		{"an if guard and the use it guards", inPort(guardedOnce), guardedOnceFixed,
+			inPort("    if (process.env.PORT) {\n        port = parseInt(process.env.PORT, 10);\n    }\n"), 2},
+		{"a ternary",
+			"export function directory(fallback: string): string {\n" +
+				"    const initialDirectory = process.env.INIT_CWD;\n" +
+				"    return initialDirectory ? initialDirectory : fallback;\n}\n",
+			environmentVariableImport + "export function directory(fallback: string): string {\n" +
+				"    const initialDirectory = EnvironmentVariables.get('INIT_CWD');\n" +
+				"    return initialDirectory ? initialDirectory : fallback;\n}\n",
+			"export function directory(fallback: string): string {\n" +
+				"    return process.env.INIT_CWD ? process.env.INIT_CWD : fallback;\n}\n", 2},
+		{"an && chain",
+			"export function verbose(): boolean {\n    const logs = process.env.VERBOSE_LOGS;\n" +
+				"    return logs !== undefined && logs.length > 0;\n}\n",
+			environmentVariableImport + "export function verbose(): boolean {\n" +
+				"    const logs = EnvironmentVariables.get('VERBOSE_LOGS');\n" +
+				"    return logs !== undefined && logs.length > 0;\n}\n",
+			"export function verbose(): boolean {\n" +
+				"    return process.env.VERBOSE_LOGS !== undefined && process.env.VERBOSE_LOGS.length > 0;\n}\n", 2},
+		{"the same name dotted and as a string key", inPort(guardedOnce), guardedOnceFixed,
+			inPort("    if (process.env['PORT']) {\n        port = parseInt(process.env.PORT, 10);\n    }\n"), 2},
+		{"a computed key written twice",
+			"export function size(name: string): number {\n    const value = process.env[name];\n" +
+				"    return value ? value.length : 0;\n}\n",
+			environmentVariableImport + "export function size(name: string): number {\n" +
+				"    const value = EnvironmentVariables.get(name);\n    return value ? value.length : 0;\n}\n",
+			"export function size(name: string): number {\n" +
+				"    return process.env[name] ? process.env[name].length : 0;\n}\n", 2},
+		{"the module's top level",
+			"const portText = process.env.PORT;\nexport const port = portText ? parseInt(portText, 10) : 80;\n",
+			environmentVariableImport + "const portText = EnvironmentVariables.get('PORT');\n" +
+				"export const port = portText ? parseInt(portText, 10) : 80;\n",
+			"export const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 80;\n" +
+				"export const portLabel = 'port ' + process.env.PORT;\n", 3},
+	}
+}
+
+// TestCorrectnessRequireEnvironmentVariableDeclinesAVariableReadAgain: a variable read more than once in one scope is
+// reported at each read with no fix, under the note, since TypeScript narrows the use by the guard's read and never by
+// a call's result, so no rewrite of the reads type-checks. The fix pass leaves the file as written, which type-checks.
+// The baseline first: the same work read once into a local, as the message asks, is fixed and type-checks.
+func TestCorrectnessRequireEnvironmentVariableDeclinesAVariableReadAgain(test *testing.T) {
+	test.Parallel()
+	for _, repeatedCase := range environmentVariableRepeatedCases() {
+		test.Run(repeatedCase.name, func(test *testing.T) {
+			test.Parallel()
+			onceFiles := environmentVariableFiles(environmentVariableSubject, repeatedCase.once)
+			once := rule_testing.RunTypedFiles(
+				test,
+				CorrectnessRequireEnvironmentVariable,
+				onceFiles,
+				environmentVariableSubject,
+			)
+			rule_testing.ExpectFindings(test, once, "environmentVariable")
+			rule_testing.ExpectFixedSource(test, once, repeatedCase.fixedOnce)
+			expectFixedProgramTypeChecks(test, onceFiles, environmentVariableSubject, repeatedCase.fixedOnce)
+
+			files := environmentVariableFiles(environmentVariableSubject, repeatedCase.again)
+			result := rule_testing.RunTypedFiles(
+				test,
+				CorrectnessRequireEnvironmentVariable,
+				files,
+				environmentVariableSubject,
+			)
+			wantIds := make([]string, repeatedCase.wantReads)
+			for index := range wantIds {
+				wantIds[index] = "repeatedEnvironmentVariable"
+			}
+			rule_testing.ExpectFindings(test, result, wantIds...)
+			for index, diagnostic := range result.Diagnostics {
+				if len(diagnostic.Fixes) != 0 {
+					test.Errorf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
+				}
+			}
+			if result.Notes["no fix: a variable read more than once in its scope"] != repeatedCase.wantReads {
+				test.Errorf("want the note on each of %d reads, got notes %v", repeatedCase.wantReads, result.Notes)
+			}
+			fixed := fixedThroughTheFixPass(
+				test,
+				CorrectnessRequireEnvironmentVariable,
+				files,
+				environmentVariableSubject,
+			)
+			if fixed != rule_testing.FixtureText(repeatedCase.again) {
+				test.Errorf("the fix pass changed the file:\n%s", fixed)
+			}
+			expectFixedProgramTypeChecks(test, files, environmentVariableSubject, fixed)
+		})
+	}
+}
+
+// TestCorrectnessRequireEnvironmentVariableFixesEachVariableReadOnceInItsScope: reads that are each one variable read
+// once in its scope keep their fixes, and the fixed program type-checks: two different variables in one function,
+// one variable read once in each of two functions, and one read in a function and once more in a function nested in
+// it, which TypeScript narrows apart.
+func TestCorrectnessRequireEnvironmentVariableFixesEachVariableReadOnceInItsScope(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name   string
+		source string
+		fixed  string
+		reads  int
+	}{
+		{"two different variables",
+			"export function address(): string {\n" +
+				"    return (process.env.HOST ?? 'localhost') + ':' + (process.env.PORT ?? '80');\n}\n",
+			environmentVariableImport + "export function address(): string {\n" +
+				"    return (EnvironmentVariables.get('HOST') ?? 'localhost') + ':' + " +
+				"(EnvironmentVariables.get('PORT') ?? '80');\n}\n", 2},
+		{"one variable in each of two functions",
+			"export function port(): string {\n    return process.env.PORT ?? '80';\n}\n" +
+				"export function portLabel(): string {\n    return 'port ' + process.env.PORT;\n}\n",
+			environmentVariableImport + "export function port(): string {\n" +
+				"    return EnvironmentVariables.get('PORT') ?? '80';\n}\n" +
+				"export function portLabel(): string {\n" +
+				"    return 'port ' + EnvironmentVariables.get('PORT');\n}\n", 2},
+		{"one variable in a function and in a function nested in it",
+			"export function ports(values: string[]): string[] {\n    const port = process.env.PORT ?? '80';\n" +
+				"    return values.map((value) => value + (process.env.PORT ?? port));\n}\n",
+			environmentVariableImport + "export function ports(values: string[]): string[] {\n" +
+				"    const port = EnvironmentVariables.get('PORT') ?? '80';\n" +
+				"    return values.map((value) => value + (EnvironmentVariables.get('PORT') ?? port));\n}\n", 2},
+	}
+	for _, onceCase := range cases {
+		test.Run(onceCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := environmentVariableFiles(environmentVariableSubject, onceCase.source)
+			result := rule_testing.RunTypedFiles(
+				test,
+				CorrectnessRequireEnvironmentVariable,
+				files,
+				environmentVariableSubject,
+			)
+			wantIds := make([]string, onceCase.reads)
+			for index := range wantIds {
+				wantIds[index] = "environmentVariable"
+			}
+			rule_testing.ExpectFindings(test, result, wantIds...)
+			fixed := fixedThroughTheFixPass(
+				test,
+				CorrectnessRequireEnvironmentVariable,
+				files,
+				environmentVariableSubject,
+			)
+			if fixed != onceCase.fixed {
+				test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, onceCase.fixed)
+			}
+			expectFixedProgramTypeChecks(test, files, environmentVariableSubject, fixed)
+		})
+	}
+}

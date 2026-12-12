@@ -17,6 +17,31 @@ the ones read. The rule judges a program only where that module exports `Environ
 `set`, so a project on an older nexus, whose variables are still members of Process, is told nothing. The doc comment
 on `CorrectnessRequireEnvironmentVariable` holds every form it reports and every fix.
 
+## A variable read more than once
+
+A variable read more than once in one function body, or in the module's top level, is reported at each read with
+no fix, and the message says to read it once into a local and test the local:
+
+```ts
+if (process.env.PORT) {
+    port = parseInt(process.env.PORT, 10);
+}
+```
+
+TypeScript narrows the second `process.env.PORT` by the guard that tested the first, so the code type-checks as
+written. It never narrows a call's result, so rewriting the guard alone, or both reads, leaves the use typed as
+possibly undefined. Read once into a local, the guard and the use share one value:
+
+```ts
+const portText = EnvironmentVariables.get('PORT');
+if (portText) {
+    port = parseInt(portText, 10);
+}
+```
+
+A ternary and an `&&` chain over the same variable are the same shape. A read in a nested function is that
+function's own, two different variables each keep their fix, and a variable read once keeps its fix.
+
 ## Files next.config loads
 
 A file Next loads its configuration through is never judged: next.config at the project root, and every file it
