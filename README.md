@@ -273,8 +273,10 @@ debugger;
 ```
 
 `cohere-disable-line` covers the same line, and `/* cohere-disable rule-name */` covers a block until a
-matching `/* cohere-enable rule-name */` or the end of the file. Comma-separated names suppress several
-rules, and omitting names suppresses every rule. The equivalent `eslint-` spellings also work.
+matching `/* cohere-enable rule-name */` or the end of the file. A range opens and closes only in a block
+comment: written as `// cohere-disable rule-name` it does nothing, and `unused-disable` reports it.
+Comma-separated names suppress several rules, and omitting names suppresses every rule. The equivalent
+`eslint-` spellings also work.
 
 A directive that silences nothing while its named rules ran reports as `unused-disable`, an error by
 default, and `--fix` removes it. So does one naming a rule the config turns off for its file, since a rule

@@ -3,7 +3,8 @@ package program
 // suppressionTally is what one file's directives did, summed across the run.
 //
 // directives and withheld are one file's, for the findings cache, and add leaves them out: whether the file has
-// a directive or names a rule in one, and which of its findings the directives withheld.
+// a directive, names a rule in one or writes a range as a line comment, and which of its findings the directives
+// withheld.
 type suppressionTally struct {
 	directives bool
 	withheld   []LintCacheWithheld

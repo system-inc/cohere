@@ -145,9 +145,9 @@ type LintCacheEntry struct {
 	// and found nothing, which is exactly the case worth caching since most files are clean.
 	Findings []LintCacheFinding
 
-	// Directives is whether the file has a suppression directive, or names a rule in a disable or enable comment.
-	// A replay of such a file still reads its comments, so its directives are tallied and its unknown rule names
-	// reported as a walk's are.
+	// Directives is whether the file has a suppression directive, names a rule in a disable or enable comment, or
+	// writes a range directive as a line comment. A replay of such a file still reads its comments, so its
+	// directives are tallied, and its unknown rule names and line-comment ranges reported, as a walk's are.
 	Directives bool
 
 	// Withheld is the cacheable rules' findings a directive silenced, each as its rule and the directive's index

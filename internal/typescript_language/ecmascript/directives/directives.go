@@ -139,6 +139,63 @@ func ParseEnable(commentText string) (rules []string, found bool) {
 	return nil, false
 }
 
+// LineCommentRange is a range directive written as a line comment, `// cohere-disable no-var` or
+// `// eslint-enable`, which is no directive at all: a range opens and closes only in a block comment
+// (isLineComment). It does nothing, so it is read to be reported, never silently passed over (#4yvrfnk).
+type LineCommentRange struct {
+	// Word is the directive word as written, such as `cohere-disable` or `eslint-enable`.
+	Word string
+
+	// Enable is whether the word closes a range rather than opening one.
+	Enable bool
+
+	// Rules are the names the comment wrote. Empty means every rule.
+	Rules []string
+}
+
+// ParseLineCommentRange reads one comment's full source text as a range directive written as a line
+// comment, in any honored spelling.
+//
+// Only a comment shaped like a directive counts: the word, then nothing, or names each of one word, then an
+// optional reason. A name holding whitespace is no rule's name, so the comment is a sentence that opens with
+// the word, and stays prose as isLineComment rules: phi web's
+// `// eslint-disable + generated banner keep the linter and future readers out.` is not one.
+func ParseLineCommentRange(commentText string) (LineCommentRange, bool) {
+	if !isLineComment(commentText) {
+		return LineCommentRange{}, false
+	}
+	body, _ := splitReason(stripCommentMarkers(commentText))
+
+	word, rest, enable, found := splitRangeWord(body)
+	if !found {
+		return LineCommentRange{}, false
+	}
+	rules := parseRuleNames(text.TrimWhitespace(rest))
+	for _, name := range rules {
+		if strings.IndexFunc(name, text.IsWhitespace) >= 0 {
+			return LineCommentRange{}, false
+		}
+	}
+	return LineCommentRange{Word: word, Enable: enable, Rules: rules}, true
+}
+
+// splitRangeWord finds the bare disable word or an enable word at the start of a comment body, as a whole
+// word. `-line` and `-next-line` follow a disable word with no space, so they are not the bare word, and a
+// comment holding one is a directive ParseDisable reads.
+func splitRangeWord(body string) (word string, rest string, enable bool, found bool) {
+	for _, candidate := range disableDirectives {
+		if strings.HasPrefix(body, candidate) && endsWord(body[len(candidate):]) {
+			return candidate, body[len(candidate):], false, true
+		}
+	}
+	for _, candidate := range enableDirectives {
+		if strings.HasPrefix(body, candidate) && endsWord(body[len(candidate):]) {
+			return candidate, body[len(candidate):], true, true
+		}
+	}
+	return "", "", false, false
+}
+
 // The scope words of the directives honored here, in ESLint's vocabulary.
 //
 // Normalized to the `eslint-` spelling because that is the vocabulary upstream's

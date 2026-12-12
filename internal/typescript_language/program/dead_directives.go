@@ -140,6 +140,42 @@ func ReportDeadDirectives(
 	}
 }
 
+// reportLineCommentRanges reports each range directive written as a line comment under unused-disable, since it
+// silences or closes nothing: a range opens and closes only in a block comment, which is ESLint's grammar too
+// (directives.isLineComment). Left unreported, `// cohere-disable no-var` reads to its author as a range of
+// silenced findings, and the findings it was written for come back with nothing saying why (#4yvrfnk).
+//
+// It carries no fix, since either repair changes what the author wrote for: a block comment silences a range
+// no run has shown silenced, and deleting it drops the intent the finding asks them to settle. Reported
+// directly, as reportDeadDirectives does, so no directive can silence a finding about a directive.
+func reportLineCommentRanges(sourceFile *ast.SourceFile, index *suppression.Index, report func(rule.Diagnostic)) {
+	for _, lineRange := range index.LineCommentRanges() {
+		report(rule.Diagnostic{
+			RuleName:   "unused-disable",
+			SourceFile: sourceFile,
+			Range:      core.NewTextRange(lineRange.Position, lineRange.End),
+			Message:    rule.Message{Id: "lineCommentRange", Description: lineCommentRangeDescription(lineRange)},
+		})
+	}
+}
+
+// lineCommentRangeDescription says what a range directive written as a line comment does, which is nothing,
+// and the forms that do what it was written for, in the spelling and with the names its author wrote.
+func lineCommentRangeDescription(lineRange suppression.LineCommentRange) string {
+	names := ""
+	if len(lineRange.Rules) > 0 {
+		names = " " + strings.Join(lineRange.Rules, ", ")
+	}
+	if lineRange.Enable {
+		return "`// " + lineRange.Word + names + "` is a line comment, so it closes nothing: a range opens " +
+			"and closes only in a block comment. Write `/* " + lineRange.Word + names + " */`."
+	}
+	enable := strings.TrimSuffix(lineRange.Word, "-disable") + "-enable"
+	return "`// " + lineRange.Word + names + "` is a line comment, so it silences nothing: a range opens " +
+		"and closes only in a block comment. Write `/* " + lineRange.Word + names + " */` and close it with `/* " +
+		enable + names + " */`, or write `// " + lineRange.Word + "-next-line" + names + "` for the next line alone."
+}
+
 // withoutDeadNames preserves the directive spelling, remaining names, and reason. Removing the
 // whole comment keeps line terminators (other next-line directives must still target the same line)
 // and leaves a space for a one-line block comment that may separate two tokens.
