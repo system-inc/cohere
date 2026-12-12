@@ -197,10 +197,17 @@ const sharedBoxTestsRunnerVariables = swiftEngineSharedVariable + " " + swiftEng
 // process with its own environment on every variable that process reads: J-95mbxe4 reran internal/go_language/load and
 // eight more on `LOOM_CACHE_GO_BYTES`, `LOOM_CACHE_GO_BYTES_BEFORE` and `LOOM_JOB_COMMIT` alone (#d49qcjg). The rest
 // are read by steward and this script before the tests start, never by a test.
+//
+// It takes every `STEWARD_` variable out too, the job's facts the runner hands steward (the event, the candidate, its
+// base, the task, the history and what steward was built from), which steward reads before the script runs and no
+// test reads (#6mnvk9x). That is a guard, not what reran a package: a test that inherited one would have an outcome
+// that depends on which job ran it, and a rerun's why-line names every variable of the tests' environment that moved,
+// read or not, so with them kept it named variables no test reads.
 const sharedBoxRunnerVariablesBlock = `dropped=""
 for name in $(compgen -e | LC_ALL=C sort); do
   case "$name" in
   LOOM_*) case " ` + sharedBoxTestsRunnerVariables + ` " in *" $name "*) continue ;; esac ;;
+  STEWARD_*) ;;
   *) continue ;;
   esac
   unset "$name"; dropped="$dropped $name"
