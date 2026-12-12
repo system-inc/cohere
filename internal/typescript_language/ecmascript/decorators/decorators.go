@@ -110,19 +110,27 @@ func BooleanOption(decorator *ast.Node, keyName string) (value bool, skip bool, 
 			continue
 		}
 		for _, property := range argument.AsObjectLiteralExpression().Properties.Nodes {
-			if property == nil || property.Kind != ast.KindPropertyAssignment {
+			if property == nil {
 				continue
 			}
-			assignment := property.AsPropertyAssignment()
-			name := assignment.Name()
+			// Every named member counts, not only `key: value`. A shorthand `{ nullable }`, a method
+			// or an accessor names the key just as surely, and its value is not a literal this can
+			// read, so it is present and skipped. Read as absent, an unknowable flag would become
+			// `false` in the callers that fold absent into false, and a nullable property would
+			// report. estree, where the original runs, gives all of these one node kind with an
+			// identifier key, so it skips them too. A spread has no name and is passed over, as it
+			// is there.
+			name := property.Name()
 			if name == nil || !ast.IsIdentifier(name) || name.Text() != keyName {
 				continue
 			}
-			switch assignment.Initializer.Kind {
-			case ast.KindTrueKeyword:
-				return true, false, true
-			case ast.KindFalseKeyword:
-				return false, false, true
+			if property.Kind == ast.KindPropertyAssignment {
+				switch property.AsPropertyAssignment().Initializer.Kind {
+				case ast.KindTrueKeyword:
+					return true, false, true
+				case ast.KindFalseKeyword:
+					return false, false, true
+				}
 			}
 			// Present but not a boolean literal, which the callers read as "not my question".
 			return false, true, true

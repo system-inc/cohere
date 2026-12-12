@@ -58,6 +58,14 @@ func TestGraphQlNullableParityStaysSilent(test *testing.T) {
 		// diverge, because reading the flag as false would report typeNullableButDecoratorNot.
 		// Measured silent against the real ESLint rule on a seeded file.
 		"class C {\n  @GraphQlField(() => [String], { nullable: 'items' })\n  a!: string[] | null;\n}\n",
+
+		// Shorthand `{ nullable }` names the key with a value no literal reading can know, so it is
+		// skipped like any non-boolean value. Read as absent, it became `false` and reported this
+		// nullable property, which Base's ESLint rule never did: estree gives shorthand the same node
+		// kind as `key: value`. Found by phi_api on api-phi-health (#n2nb03e). A method spelling
+		// names the key too.
+		"declare const nullable: boolean;\nclass C {\n  @GraphQlField(() => String, { nullable })\n  a?: string;\n}\n",
+		"class C {\n  @GraphQlField(() => String, { nullable() { return true; } })\n  a?: string;\n}\n",
 		"class C {\n  @GraphQlField(() => [String], { nullable: 'itemsAndList' })\n  a?: string[];\n}\n",
 
 		// A relation is out of scope. Its schema declares the business contract while the type
