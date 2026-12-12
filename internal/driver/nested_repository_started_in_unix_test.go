@@ -51,8 +51,9 @@ func startedInTree(test *testing.T) (string, string) {
 	git(middleOrigin, "commit", "--quiet", "-m", "the leaf")
 	top := filepath.Join(temporary, "top")
 	commitAll(top, map[string]string{
-		"tsconfig.json":        discoveryTsconfig,
-		"Cohere.jsonc":         "{ \"rules\": {} }\n",
+		"tsconfig.json": discoveryTsconfig,
+		"Cohere.ts": "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
+			"export default { rules: {} } satisfies CohereConfigurationInterface;\n",
 		"Top.ts":               "export const top = 1;\n",
 		"apple/Greeting.swift": "let greeting = 1\n",
 	})

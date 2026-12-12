@@ -522,16 +522,17 @@ func TestARetiredSettingsFileAloneIsRefused(test *testing.T) {
 	}
 }
 
-// The go block of a Cohere.jsonc that says why in comments, with trailing commas, reads as it would without them
+// The go block of a Cohere.ts that says why in comments, with trailing commas, reads as it would without them
 // (#jxjbf8z), for Load and for ReadTargets alike.
 func TestAGoBlockWithCommentsIsRead(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
-	contents := "{\n\t// the go block\n\t\"go\": {\n\t\t\"rules\": {\"" + parallelRule +
-		"\": \"off\",}, /* why: a fixture */\n\t\t\"reasons\": {\"" + parallelRule +
-		"\": \"a fixture's off\",},\n\t\t\"targets\": [\"linux/amd64\",],\n\t},\n}\n"
+	contents := "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
+		"export default {\n\t// the go block\n\tgo: {\n\t\trules: {'" + parallelRule +
+		"': 'off',}, /* why: a fixture */\n\t\treasons: {'" + parallelRule +
+		"': \"a fixture's off\",},\n\t\ttargets: ['linux/amd64',],\n\t},\n} satisfies CohereConfigurationInterface;\n"
 	for name, text := range map[string]string{"go.mod": "module example.com/commented\n\ngo 1.27\n",
-		"Cohere.jsonc": contents} {
+		"Cohere.ts": contents} {
 		if writeError := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); writeError != nil {
 			test.Fatal(writeError)
 		}

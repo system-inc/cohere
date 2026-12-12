@@ -61,9 +61,9 @@ func TestResolveFindsTheNearestSettingsAbove(test *testing.T) {
 	}
 }
 
-// A directory whose settings file is still a Cohere.jsonc, the earlier name, resolves its format from it, as it did
-// before Cohere.ts, until that name stops being read (#znqn563).
-func TestResolveReadsASettingsFileStillNamedCohereJsonc(test *testing.T) {
+// A directory whose settings file is still a Cohere.jsonc, the earlier name, is refused, not resolved from, and the
+// refusal names the converter that writes its Cohere.ts (#znqn563).
+func TestResolveRefusesASettingsFileStillNamedCohereJsonc(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeFile(test, filepath.Join(root, settings_file.NexusFileName), `{"format": {"tabWidth": 3}}`)
@@ -73,16 +73,12 @@ func TestResolveReadsASettingsFileStillNamedCohereJsonc(test *testing.T) {
 		`{"extends": "./`+settings_file.NexusFileName+`", "rules": {}}`,
 	)
 
-	resolution, resolveError := Resolve(root)
-	if resolveError != nil {
-		test.Fatal(resolveError)
+	_, resolveError := Resolve(root)
+	if !errors.Is(resolveError, settings_file.ErrorRetired) {
+		test.Fatalf("Resolve gave %v, want a refusal wrapping ErrorRetired", resolveError)
 	}
-	if resolution.Source != filepath.Join(root, settings_file.JsoncFileName) {
-		test.Fatalf("resolved from %q, want the root %s", resolution.Source, settings_file.JsoncFileName)
-	}
-	if resolution.Options.TabWidth != 3 {
-		test.Fatalf("options %+v did not take the Nexus tier's format block through the Cohere.jsonc",
-			resolution.Options)
+	if !strings.Contains(resolveError.Error(), "cohere --write-cohere-ts") {
+		test.Fatalf("the refusal %q does not name the converter", resolveError)
 	}
 }
 

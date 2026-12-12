@@ -243,7 +243,7 @@ func TestTheJoinedCountSurvivesAFormattedTree(test *testing.T) {
 // never replayed with its warning.
 func TestAFailedJoinDeclinesTheRunCache(test *testing.T) {
 	test.Parallel()
-	root := fixturesProject(test, map[string]string{"Cohere.jsonc": "{ not json"})
+	root := fixturesProject(test, map[string]string{"Cohere.ts": "export default { not valid"})
 	invocation := &cohereInvocation{streams: &runStreams{}}
 	invocation.runCache = &runCacheSession{invocation: invocation}
 	var errorsOutput strings.Builder

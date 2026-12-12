@@ -7,10 +7,18 @@ import (
 	"testing"
 )
 
-// A directory holding a retired settings file alone is refused in words that name the old file and the new one, and
-// one holding the new file, or both, or neither, is not.
+// A directory holding a retired settings file alone is refused in words that name the old file and the remedy that
+// moves it to the new one, and one holding the new file, or neither, is not. Both is refused only for Cohere.jsonc,
+// whose settings would apply to nothing beside a Cohere.ts; any other retired file beside its replacement is not read
+// and not refused.
 func TestARetiredSettingsFileAloneIsRefusedByName(test *testing.T) {
 	test.Parallel()
+	remedies := map[string]string{
+		"Cohere.jsonc": "run `cohere --write-cohere-ts`, which writes Cohere.ts from it with the same settings",
+		"CohereSettings.json": "rename it Cohere.jsonc and run `cohere --write-cohere-ts`, which writes Cohere.ts " +
+			"from it with the same settings",
+		"NexusCohereSettings.json": "rename it NexusCohere.jsonc",
+	}
 	for _, retired := range Retired {
 		for _, holding := range []struct {
 			name    string
@@ -19,7 +27,7 @@ func TestARetiredSettingsFileAloneIsRefusedByName(test *testing.T) {
 		}{
 			{"the old file alone", []string{retired.OldName}, true},
 			{"the new file alone", []string{retired.NewName}, false},
-			{"both", []string{retired.OldName, retired.NewName}, false},
+			{"both", []string{retired.OldName, retired.NewName}, retired.OldName == JsoncFileName},
 			{"neither", nil, false},
 		} {
 			test.Run(retired.OldName+", "+holding.name, func(test *testing.T) {
@@ -38,8 +46,14 @@ func TestARetiredSettingsFileAloneIsRefusedByName(test *testing.T) {
 					}
 					return
 				}
+				if holding.name == "both" {
+					if !errors.Is(refusal, ErrorBothSettingsFiles) {
+						test.Fatalf("got %v, want the refusal of both names, wrapping ErrorBothSettingsFiles", refusal)
+					}
+					return
+				}
 				want := filepath.Join(directory, retired.OldName) + ": " + retired.OldName +
-					" is no longer read; rename it " + retired.NewName
+					" is no longer read; " + remedies[retired.OldName]
 				if refusal == nil || refusal.Error() != want || !errors.Is(refusal, ErrorRetired) {
 					test.Fatalf("got %v, want %q wrapping ErrRetired", refusal, want)
 				}

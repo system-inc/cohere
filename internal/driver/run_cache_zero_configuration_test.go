@@ -6,17 +6,17 @@ import (
 	"testing"
 )
 
-// A project with no settings file records its runs and replays them, and creating one afterward, under either of its
-// names, is noticed (#e0tybvv, #znqn563). Zero config is a missing settings file, and the run declared the file as an
-// input it read, so recording stat'ed a file that was not there and refused the whole record: no zero-config project
-// ever replayed. The file is an input by its absence, under each name, since creating one changes what runs.
+// A project with no settings file records its runs and replays them, and creating one afterward is noticed (#e0tybvv,
+// #znqn563). Zero config is a missing settings file, and the run declared the file as an input it read, so recording
+// stat'ed a file that was not there and refused the whole record: no zero-config project ever replayed. The file is an
+// input by its absence, since creating one changes what runs. A Cohere.jsonc made there is no settings file but a
+// refusal, which the driver's retired-settings tests hold.
 func TestAZeroConfigProjectReplaysAndNoticesASettingsFileCreated(test *testing.T) {
 	test.Parallel()
 	for _, created := range []struct {
 		name     string
 		contents string
 	}{
-		{"Cohere.jsonc", `{"rules":{"no-debugger":"off"}}`},
 		{"Cohere.ts", "import type { CohereConfigurationInterface } from " +
 			"'@system-inc/cohere/CohereConfiguration';\n\n" +
 			"export default { rules: { 'no-debugger': 'off' } } satisfies CohereConfigurationInterface;\n"},
