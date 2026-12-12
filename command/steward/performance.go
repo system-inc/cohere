@@ -89,8 +89,8 @@ const performanceScratch = macBoxScratch + "/performance"
 // and its directory under the script's scratch, copied once on Shackler and kept. Where it holds TypeScript is read
 // from its own `.gitmodules`, as the merge's is.
 const (
-	performanceReferenceTag  = "performance/2026-12-04"
-	performanceReference     = "2d1e538fd8b9ed994bf6f350b4b19a3e603cb6c8"
+	performanceReferenceTag  = "performance/2026-12-12"
+	performanceReference     = "2ecd37eeee68d8e4578988ad3dda36708cfafdfe"
 	performanceReferenceTree = "reference"
 )
 
