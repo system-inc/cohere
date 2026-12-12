@@ -18,5 +18,13 @@
         "file": "source/settings/Settings.ts",
         "source": "export * from 'node:fs';\n"
     },
-    "assertedMessageIds": ["childProcessImport", "fileSystemImport", "nodeBuiltinImport", "pathImport"]
+    "assertedMessageIds": [
+        "childProcessImport",
+        "cryptographyImport",
+        "fileSystemImport",
+        "nodeBuiltinImport",
+        "operatingSystemImport",
+        "pathImport",
+        "performanceImport"
+    ]
 }

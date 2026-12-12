@@ -6,14 +6,23 @@
         "childProcessImport": {
             "text": "'{{module}}' is Node's child processes, which nexus wraps, so only nexus's own source imports it. Use `Program` from '@nexus/source/system/Program' instead, which answers how a program went as a result the caller handles, where Node's functions throw it."
         },
+        "cryptographyImport": {
+            "text": "'{{module}}' is Node's cryptography, which nexus wraps, so only nexus's own source imports it. For a hash, `createHash('sha256')` among them, use `Hash` from '@nexus/source/encoding/hashing/Hash': `Hash.digest` in Node, or `Hash.digestAsynchronously` where the code may run in a Worker or a page, since Web Crypto answers only with a promise. Where nexus has nothing for what this import does, the import carries a `cohere-disable-next-line` that says why."
+        },
         "fileSystemImport": {
             "text": "'{{module}}' is Node's file system, which nexus wraps, so only nexus's own source imports it. Use '@nexus/source/file-system/File' or '@nexus/source/file-system/Directory' instead, which return a failure as a value the caller handles, where Node's functions throw it."
         },
         "nodeBuiltinImport": {
             "text": "'{{module}}' is a Node built-in, which nexus wraps, so only nexus's own source imports it. Reach it through the nexus module that wraps it, so the code runs wherever nexus does. Where nexus has none yet, the import carries a `cohere-disable-next-line` that says why."
         },
+        "operatingSystemImport": {
+            "text": "'{{module}}' is Node's operating system module, which nexus wraps, so only nexus's own source imports it. Use `Machine` from '@nexus/source/system/Machine' for the home and temporary directories, the host name, the user and the processor count, and `Directory.createTemporary(prefix)` from '@nexus/source/file-system/Directory' in place of `os.tmpdir()` with `mkdtempSync`."
+        },
         "pathImport": {
             "text": "'{{module}}' is Node's path module, which nexus wraps, so only nexus's own source imports it. Use `Path` from '@nexus/source/file-system/Path' instead, or `PortablePath` for a path written with '/' wherever the code runs, which refuse an empty or relative path where Node quietly reads the working directory."
+        },
+        "performanceImport": {
+            "text": "'{{module}}' is Node's performance timer, which nexus wraps, so only nexus's own source imports it. Use `Clock.elapsedInMilliseconds()` from '@nexus/source/time/Clock' in place of `performance.now()`: it reads the clock in effect, so a test or a simulation that hands this work a clock of its own is the one it measures."
         }
     }
 }
