@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -58,7 +59,8 @@ func (analysis *independentAwaitLoopAnalysis) holdsItsOwnAwait() bool {
 		switch node.Kind {
 		case ast.KindAwaitExpression:
 			operand := node.AsAwaitExpression().Expression
-			if owned && !analysis.awaitsTheItemItself(operand) && !analysis.awaitsFanOutOverTheItem(operand) {
+			if owned && !analysis.awaitsTheItemItself(operand) && !analysis.awaitsFanOutOverTheItem(operand) &&
+				!analysis.awaitsTheItemCalled(operand) && !analysis.awaitsAMethodThatRunsInOrder(operand) {
 				found = true
 				return
 			}
@@ -174,6 +176,59 @@ func (analysis *independentAwaitLoopAnalysis) awaitsFanOutOverTheItem(operand *a
 	}
 	mapAccess := mapCallee.AsPropertyAccessExpression()
 	return mapAccess.Name().Text() == "map" && analysis.awaitsTheItemItself(mapAccess.Expression)
+}
+
+// awaitsTheItemCalled answers whether an await's operand calls the collection's own element as a function: `await
+// callback()` over a list of callbacks, `await hooks[index](context)` in the indexed form. It is the callback form of
+// awaitsTheItemItself. Each element is code the loop was handed rather than work it starts on an item, so nothing here
+// shows one callback is free of what an earlier one did, and a list of hooks or cleanups is usually run in turn on
+// purpose. A method called on the element (`await user.save()`) is not this: that is the item's own work, and it is
+// the finding's commonest true case.
+func (analysis *independentAwaitLoopAnalysis) awaitsTheItemCalled(operand *ast.Node) bool {
+	unwrapped := independentAwaitLoopSkipWrappers(operand)
+	return unwrapped.Kind == ast.KindCallExpression &&
+		analysis.awaitsTheItemItself(unwrapped.AsCallExpression().Expression)
+}
+
+// independentAwaitLoopRunsInOrderTag declares a method one whose calls run in turn by contract.
+const independentAwaitLoopRunsInOrderTag = "runsInOrder"
+
+// awaitsAMethodThatRunsInOrder answers whether an await's operand calls a method whose declaration, or a method it
+// overrides or implements at any depth, carries `@runsInOrder <why>`. A module's `onInitialize`, a processor chain's
+// `process`: hooks whose contract is that each finishes before the next starts, which the loop calling them cannot
+// show and the method's own declaration can say once. The method is the one the call resolves to through the
+// checker, so a method that only shares the tagged one's name is not it. A bare tag declines nothing.
+func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(operand *ast.Node) bool {
+	unwrapped := independentAwaitLoopSkipWrappers(operand)
+	if unwrapped.Kind != ast.KindCallExpression {
+		return false
+	}
+	callee := independentAwaitLoopSkipWrappers(unwrapped.AsCallExpression().Expression)
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return false
+	}
+	method := analysis.ruleContext.TypeChecker.GetSymbolAtLocation(callee.AsPropertyAccessExpression().Name())
+	if method == nil {
+		return false
+	}
+	for _, declaration := range method.Declarations() {
+		var contracts []*ast.Node
+		switch declaration.Kind {
+		case ast.KindMethodSignature:
+			contracts = []*ast.Node{declaration}
+		case ast.KindMethodDeclaration:
+			contracts = append([]*ast.Node{declaration}, overriddenMethods(analysis.ruleContext, declaration)...)
+		}
+		for _, contract := range contracts {
+			file := ast.GetSourceFileOfNode(contract)
+			for _, tag := range doc_tags.Named(file, contract, independentAwaitLoopRunsInOrderTag) {
+				if doc_tags.Reason(file, tag) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // hasOrderedSideEffect looks for output, pacing, progress and yields anywhere the iteration runs,

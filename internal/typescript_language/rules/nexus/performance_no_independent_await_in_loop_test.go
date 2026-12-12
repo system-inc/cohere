@@ -22,6 +22,9 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"declare const record: Record<string, string>;",
 	"declare const stream: AsyncIterable<string>;",
 	"declare const options: { retries: number };",
+	"declare const callbacks: Array<(settings?: { retries: number }) => Promise<void>>;",
+	"declare const namedHooks: Array<[string, (name: string) => Promise<void>]>;",
+	"declare const tasks: Array<{ name: string; run(): Promise<number> }>;",
 	"declare const console: { log(...values: unknown[]): void; warn(...values: unknown[]): void };",
 	"declare const process: { stdout: { write(text: string): void; clearLine(direction: number): void } };",
 	"declare const logger: { info(...values: unknown[]): void };",
@@ -83,6 +86,7 @@ var performanceNoIndependentAwaitInLoopWholeFiles = map[string]int{
 	"silent/NewsletterDigests.ts":       0,
 	"silent/ConcertProgramPages.ts":     0,
 	"silent/SensorReadingsInBatches.ts": 0,
+	"silent/ShipmentLedgerCallbacks.ts": 0,
 }
 
 func TestPerformanceNoIndependentAwaitInLoopWholeFiles(test *testing.T) {
@@ -277,6 +281,16 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 			"        async warm(): Promise<void> { for (const item of items) { this.cache.set(item, await this.fetch(item)); } },",
 			"    };",
 			"    await service.warm();",
+		}},
+		{"a method called on the item, which is the item's own work", []string{
+			"    const results: number[] = [];",
+			"    for (const task of tasks) { results.push(await task.run()); }",
+		}},
+		{"a callback called beside a second await that is the loop's own", []string{
+			"    for (const callback of callbacks) { await callback(); await fetchItem('audit'); }",
+		}},
+		{"a function called with the item, not the item called", []string{
+			"    for (const callback of callbacks) { await fetchWith(String(callback), options); }",
 		}},
 		{"a method named like a sink prefix but lower-case after it", []string{
 			"    const book = { label: 'x', address(name: string): string { return name; } };",
@@ -546,6 +560,23 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 		}},
 		{"a Promise.all over the indexed chunk", []string{
 			"    for (let index = 0; index < groups.length; index++) { await Promise.all(groups[index].map((item) => fetchItem(item))); }",
+		}},
+
+		// The loop calls each element, code it was handed rather than work it starts on an item.
+		{"awaiting the for-of item called", []string{
+			"    for (const callback of callbacks) { await callback(); }",
+		}},
+		{"awaiting the for-of item called with an argument", []string{
+			"    for (const callback of callbacks) { await callback(options); }",
+		}},
+		{"awaiting the for-of item called optionally", []string{
+			"    for (const callback of callbacks) { await callback?.(); }",
+		}},
+		{"awaiting a destructured element called", []string{
+			"    for (const [name, hook] of namedHooks) { await hook(name); }",
+		}},
+		{"awaiting the indexed element called", []string{
+			"    for (let index = 0; index < callbacks.length; index++) { await callbacks[index](); }",
 		}},
 
 		// The ordered effect lives one call down.
@@ -883,4 +914,164 @@ func TestPerformanceNoIndependentAwaitInLoopReadsBugFunctionsAsQuiet(test *testi
 		"            if(reportIfBug(error, progressLabel(feed))) continue;")
 	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop,
 		performanceNoIndependentAwaitInLoopBugFiles(progressArgument), "source/Feeds.ts"))
+}
+
+// performanceNoIndependentAwaitInLoopHooks is a module list whose setup hook is declared with doc, the contract each
+// case below tags or leaves bare, and a loop over the list calling the hook through receiver's type.
+func performanceNoIndependentAwaitInLoopHooks(doc string, declarations string, receiver string) string {
+	return `
+interface ConfigurationInterface {
+    readonly name: string;
+}
+interface ModuleInterface {
+` + doc + `
+    onInitialize(configuration: ConfigurationInterface): Promise<void>;
+}
+` + declarations + `
+declare const configuration: ConfigurationInterface;
+declare const modules: ` + receiver + `[];
+export async function initialize(): Promise<void> {
+    for(const module of modules) {
+        await module.onInitialize(configuration);
+    }
+}
+`
+}
+
+// A method whose declaration, or a method it overrides or implements, carries `@runsInOrder <why>` is awaited in turn
+// by contract, so a loop awaiting it is not reported. Each silent case has a baseline beside it: the same program with
+// the tag left off, which reports.
+func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrder(test *testing.T) {
+	test.Parallel()
+
+	tagged := "    /** @runsInOrder a module's setup can rely on every module listed before it */"
+	bare := "    /** @runsInOrder */"
+	subclass := `
+abstract class BaseModule implements ModuleInterface {
+    abstract onInitialize(configuration: ConfigurationInterface): Promise<void>;
+}
+declare function prepare(name: string): Promise<void>;
+class StageModule extends BaseModule {
+    async onInitialize(configuration: ConfigurationInterface): Promise<void> {
+        await prepare(configuration.name);
+    }
+}
+`
+	implementer := `
+declare function prepare(name: string): Promise<void>;
+class LightingModule implements ModuleInterface {
+    async onInitialize(configuration: ConfigurationInterface): Promise<void> {
+        await prepare(configuration.name);
+    }
+}
+`
+	unrelated := `
+declare function prepare(name: string): Promise<void>;
+class SoundModule {
+    async onInitialize(configuration: ConfigurationInterface): Promise<void> {
+        await prepare(configuration.name);
+    }
+}
+`
+	cases := []struct {
+		name     string
+		source   string
+		findings []string
+	}{
+		{"an untagged interface method, the baseline",
+			performanceNoIndependentAwaitInLoopHooks("", "", "ModuleInterface"),
+			[]string{"independentAwaitInLoop"}},
+		{"a tagged interface method called through the interface",
+			performanceNoIndependentAwaitInLoopHooks(tagged, "", "ModuleInterface"),
+			nil},
+		{"an untagged contract called through a subclass's override, the baseline",
+			performanceNoIndependentAwaitInLoopHooks("", subclass, "StageModule"),
+			[]string{"independentAwaitInLoop"}},
+		{"a tagged contract called through a subclass's override of an abstract implementation",
+			performanceNoIndependentAwaitInLoopHooks(tagged, subclass, "StageModule"),
+			nil},
+		{"an untagged contract called through a class that implements it, the baseline",
+			performanceNoIndependentAwaitInLoopHooks("", implementer, "LightingModule"),
+			[]string{"independentAwaitInLoop"}},
+		{"a tagged contract called through a class that implements it",
+			performanceNoIndependentAwaitInLoopHooks(tagged, implementer, "LightingModule"),
+			nil},
+		{"a method that only shares the tagged one's name",
+			performanceNoIndependentAwaitInLoopHooks(tagged, unrelated, "SoundModule"),
+			[]string{"independentAwaitInLoop"}},
+		{"a bare tag, reported where it is written and declining nothing",
+			performanceNoIndependentAwaitInLoopHooks(bare, "", "ModuleInterface"),
+			[]string{"runsInOrderWithoutReason", "independentAwaitInLoop"}},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(
+				test,
+				PerformanceNoIndependentAwaitInLoop,
+				performanceNoIndependentAwaitInLoopFile,
+				testCase.source,
+			)
+			if len(testCase.findings) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.findings...)
+		})
+	}
+
+	// A tag on a function declaration reaches nothing, since the tag is a method's contract: the loop reports, and the
+	// tag is not read as bare either.
+	function := `
+/** @runsInOrder each step builds on the last */
+declare function prepare(name: string): Promise<void>;
+declare const names: string[];
+export async function initialize(): Promise<void> {
+    for(const name of names) {
+        await prepare(name);
+    }
+}
+`
+	rule_testing.ExpectFindings(test, rule_testing.RunTyped(
+		test,
+		PerformanceNoIndependentAwaitInLoop,
+		performanceNoIndependentAwaitInLoopFile,
+		function,
+	), "independentAwaitInLoop")
+}
+
+// The tag is read where the method is declared, so a contract imported from another module declines a loop here, and
+// the same contract imported without its tag does not.
+func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrderAcrossModules(test *testing.T) {
+	test.Parallel()
+
+	contract := func(doc string) string {
+		return "export interface ProcessorInterface {\n" + doc + "\n" +
+			"    process(input: string): Promise<string[]>;\n}\n"
+	}
+	subject := strings.Join([]string{
+		"import type { ProcessorInterface } from './Processor';",
+		"declare const processors: ProcessorInterface[];",
+		"export async function processAll(input: string): Promise<string[]> {",
+		"    const results: string[] = [];",
+		"    for(const processor of processors) {",
+		"        results.push(...(await processor.process(input)));",
+		"    }",
+		"    return results;",
+		"}",
+		"",
+	}, "\n")
+
+	baseline := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, map[string]string{
+		"/repository/source/Processor.ts": contract(""),
+		"/repository/source/Subject.ts":   subject,
+	}, "/repository/source/Subject.ts")
+	rule_testing.ExpectFindings(test, baseline, "independentAwaitInLoop")
+
+	tagged := rule_testing.RunTypedFiles(test, PerformanceNoIndependentAwaitInLoop, map[string]string{
+		"/repository/source/Processor.ts": contract(
+			"    /** @runsInOrder each processor sends the whole file to one image worker */"),
+		"/repository/source/Subject.ts": subject,
+	}, "/repository/source/Subject.ts")
+	rule_testing.ExpectClean(test, tagged)
 }

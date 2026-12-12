@@ -1,6 +1,7 @@
 // Package doc_tags reads the tags a declaration's own doc comment carries in the form `@name <why>`, the way a
 // rule lets a declaration say once, where it is declared, what would otherwise be a suppression at every use:
-// nexus/correctness-no-caller-data-mutation's `@processState` and `@mutates`, and
+// nexus/correctness-no-caller-data-mutation's `@processState` and `@mutates`,
+// nexus/performance-no-independent-await-in-loop's `@runsInOrder`, and
 // @typescript-eslint/no-empty-object-type's `@augmentationTarget`.
 //
 // It lives on the shared shelf because each of those rules holds a tag to the same grammar, a name and then a
