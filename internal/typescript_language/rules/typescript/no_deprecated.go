@@ -51,6 +51,17 @@ import (
 // `deprecationOnSymbol` unions across declarations while `deprecationOnSignatureDeclaration` asks
 // about the single declaration a call actually resolved to.
 //
+// # A use inside a deprecated declaration is not reported, which upstream does
+//
+// A declaration that is itself `@deprecated` goes away with what it uses, so a deprecated function
+// calling another deprecated one is one removal, not two: `/** @deprecated use newest */ function
+// alsoOld() { return older(); }` is silent. typescript-eslint 8.74 reports `older` there, measured, so
+// this is a deliberate divergence in cohere's favour, by @system_cohere_lint's ruling on #2sa23cv
+// (#6ay6vrt).
+// Every use inside the declaration counts, at any depth: a deprecated class's methods, a deprecated
+// variable's initializer, a deprecated type alias's members. A use beside it, or inside a sibling that
+// carries no tag, still reports (isInsideDeprecatedDeclaration).
+//
 // # The reason text
 //
 // `deprecatedWithReason` is a distinct message id and 26 of upstream's cases assert its text, so the
@@ -90,6 +101,9 @@ var NoDeprecated = rule.Rule[NoDeprecatedOptions]{
 		// different states and only the presence flag separates them, which is why every helper
 		// below returns (string, bool) rather than a string whose emptiness means absent.
 		report := func(node *ast.Node, name string, reason string) {
+			if isInsideDeprecatedDeclaration(node) {
+				return
+			}
 			if reason != "" {
 				ruleContext.ReportNode(node, rule.Message{
 					Id:          "deprecatedWithReason",
@@ -172,6 +186,20 @@ var NoDeprecated = rule.Rule[NoDeprecatedOptions]{
 			ast.KindSetAccessor:                 checkObjectLiteralKey,
 		}
 	},
+}
+
+// isInsideDeprecatedDeclaration reports whether a use sits inside a declaration whose own JSDoc carries
+// `@deprecated`. The parser sets NodeFlagsPossiblyContainsDeprecatedTag on each node such a comment is
+// attached to, so the walk tests a flag per ancestor and reads JSDoc only where it is set. A tag on a
+// variable statement covers its declarations, which is where the statement's JSDoc attaches.
+func isInsideDeprecatedDeclaration(use *ast.Node) bool {
+	for ancestor := use.Parent; ancestor != nil; ancestor = ancestor.Parent {
+		if ancestor.Flags&ast.NodeFlagsPossiblyContainsDeprecatedTag != 0 &&
+			ast.GetJSDocDeprecatedTag(ancestor) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // reportedDeprecationName is upstream's `getReportedNodeName`.
