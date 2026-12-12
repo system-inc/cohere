@@ -51,6 +51,7 @@ func writeResolvedConfiguration(
 	graph, buildError := program.Build(
 		program.Options{
 			ConfigurationFileName: location.ConfigurationFileName,
+			FallbackModules:       cohereFallbackModules(),
 			CurrentDirectory:      location.Root,
 			SingleThreaded:        true,
 		},

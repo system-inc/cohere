@@ -798,6 +798,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		contentPackOpened = time.Since(buildStart)
 		built, buildError := program.Build(program.Options{
 			ConfigurationFileName: location.ConfigurationFileName,
+			FallbackModules:       cohereFallbackModules(),
 			CurrentDirectory:      location.Root,
 			SingleThreaded:        *singleThreaded,
 			Checkers:              testCheckerCount(invocation),
@@ -1794,6 +1795,7 @@ func rebuildGraph(
 	distrustCheckStats(invocation)
 	rebuilt, buildError := program.Build(program.Options{
 		ConfigurationFileName: configurationFileName,
+		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      directory,
 		SingleThreaded:        singleThreaded,
 		Checkers:              testCheckerCount(invocation),

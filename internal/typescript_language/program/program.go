@@ -74,6 +74,16 @@ type Options struct {
 	// format or a report, while every file the program checks sees what it declares. Nil hands none.
 	ExtraRoots []RootDeclaration
 
+	// FallbackModules are modules the build answers itself, each by one exact specifier, when the project's own
+	// resolution answers it nowhere: cohere's settings type, `@system-inc/cohere/CohereConfiguration`, which a
+	// project's Cohere.ts imports, answered from the declaration the running binary carries when no package is
+	// installed (#znqn563). The program is built as it would be without them first. Only when some file imports
+	// the specifier, every such import resolved to nothing, and no ambient module already declares it, is the
+	// program built once more with the declaration added as an ambient module, an extra root. So an installed
+	// package always wins, and a specifier that is any other name resolves, or fails, exactly as before. Nil
+	// answers none.
+	FallbackModules []FallbackModule
+
 	// Inputs, when set, is told every path the build reads or looks for on disk, so the run cache can
 	// record what this build depended on by observation rather than by a list. Nil records nothing and
 	// costs nothing.
@@ -112,6 +122,14 @@ type Options struct {
 	// than reading those directories again. Beneath the input recorder, so a run cache still records every
 	// listing the build asked for. Nil reads every listing from disk. See DirectoryListings.
 	Listings *DirectoryListings
+}
+
+// FallbackModule is one module the build answers when the project does not (Options.FallbackModules): the exact
+// specifier a file imports it by, and the text of a declaration file, which the build serves as the module's
+// body.
+type FallbackModule struct {
+	Specifier   string
+	Declaration string
 }
 
 // RootDeclaration is one declaration an embedder hands the program (Options.ExtraRoots): an absolute path that
@@ -209,6 +227,15 @@ func Build(options Options) (*Graph, error) {
 		return nil, errors.New(
 			projectFilesMismatchMessage(len(graph.namedRoots), len(graph.projectFiles)),
 		)
+	}
+	if fallbacks := graph.unansweredFallbacks(options.FallbackModules); len(fallbacks) > 0 {
+		answered := options
+		answered.FallbackModules = nil
+		answered.ExtraRoots = slices.Clone(options.ExtraRoots)
+		for _, fallback := range fallbacks {
+			answered.ExtraRoots = append(answered.ExtraRoots, fallbackDeclaration(graph, fallback))
+		}
+		return Build(answered)
 	}
 	// After verifying, which holds the program to every file the config named, yielded ones included.
 	graph.yield(options.Yielded)
