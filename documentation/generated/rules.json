@@ -10378,6 +10378,7 @@
                 "deleteEnvironmentVariable",
                 "environmentVariable",
                 "environmentVariables",
+                "repeatedEnvironmentVariable",
                 "setEnvironmentVariable",
                 "writeEnvironmentVariables"
             ],
