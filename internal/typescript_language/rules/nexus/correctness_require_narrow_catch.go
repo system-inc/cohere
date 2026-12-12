@@ -100,8 +100,8 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // counts as a rethrow: it is that catch sending on the rest of what it narrowed on, and it is judged on its own. A
 // call that might throw is the callee's exception, not a path the block chose.
 //
-// Or it is a boundary that reports: a command's entry, a request or message handler, a loop isolating one item, a
-// cleanup that must not mask the first error. Those take everything on purpose, so they open with the bug check,
+// Or it is a boundary that reports: a command's entry, a request or message handler, a loop isolating one item.
+// Those take everything on purpose, so they open with the bug check,
 // `rethrowIfBug(error)` from `@nexus/source/errors/Bug`, as their first statement, which sends a bug on up (an
 // AssertionError, a TypeError, a ReferenceError, a SyntaxError, a RangeError, or an error marked `bug`, as a
 // BugError is) and lets the failures the boundary is for through. A boundary with no caller to throw to, a timer's
@@ -118,6 +118,29 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // fallback reads that takes the rest silently. The rule can't tell a boundary from a fallback that logs, so this
 // shape is what it asks of one, and a person judges the rest at review. A nexus wrapper turning a throw into an
 // outcome, `return { outcome: 'Failure', error }` after the check, is this shape.
+//
+// An opener followed by a rethrow on every path, `rethrowIfBug(error); throw error;`, is the second shape and
+// passes: the binding is thrown on every path, so the opener adds nothing there and takes nothing away.
+//
+// # A cleanup that must run before anything goes on up
+//
+// A cleanup that must run whatever was thrown, a bug among them, restoring a subscription's billing date after a
+// failed rebill, can't open with the bug check: a bug would skip the restore. It is the second shape, nested inside
+// the boundary, so the restore runs first and the outer catch then sorts a bug from a failure:
+//
+//	try {
+//	    try { await rebill(subscription); }
+//	    catch(error) { await restoreBillingDate(subscription); throw error; }
+//	}
+//	catch(error) { rethrowIfBug(error); throw new RebillError(subscription, error); }
+//
+// # A builtin that throws a bug's kind for a failure
+//
+// The platform's `fetch` says a server it couldn't reach with a `TypeError`, and `JSON.parse` says text that isn't
+// JSON with a `SyntaxError`, both kinds the bug check counts as a bug. So a delivery path that opens with
+// `rethrowIfBug(error)` around a bare `fetch` turns a network blip into a crash. Read them through nexus's own
+// calls, `Http.requestText` from `@nexus/source/protocols/Http` and `Json.decode`, which answer them as values, so
+// no catch needs to take them.
 //
 // Each opener is known by the declaration its callee resolves to, through any import alias or a namespace import,
 // never by how the file spells it: a local function of the same name is not nexus's.
