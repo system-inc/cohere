@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -59,7 +60,7 @@ func (analysis *independentAwaitLoopAnalysis) holdsItsOwnAwait() bool {
 		case ast.KindAwaitExpression:
 			operand := node.AsAwaitExpression().Expression
 			if owned && !analysis.awaitsTheItemItself(operand) && !analysis.awaitsFanOutOverTheItem(operand) &&
-				!analysis.awaitsTheItemCalled(operand) {
+				!analysis.awaitsTheItemCalled(operand) && !analysis.awaitsAMethodThatRunsInOrder(operand) {
 				found = true
 				return
 			}
@@ -187,6 +188,47 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemCalled(operand *ast.N
 	unwrapped := independentAwaitLoopSkipWrappers(operand)
 	return unwrapped.Kind == ast.KindCallExpression &&
 		analysis.awaitsTheItemItself(unwrapped.AsCallExpression().Expression)
+}
+
+// independentAwaitLoopRunsInOrderTag declares a method one whose calls run in turn by contract.
+const independentAwaitLoopRunsInOrderTag = "runsInOrder"
+
+// awaitsAMethodThatRunsInOrder answers whether an await's operand calls a method whose declaration, or a method it
+// overrides or implements at any depth, carries `@runsInOrder <why>`. A module's `onInitialize`, a processor chain's
+// `process`: hooks whose contract is that each finishes before the next starts, which the loop calling them cannot
+// show and the method's own declaration can say once. The method is the one the call resolves to through the
+// checker, so a method that only shares the tagged one's name is not it. A bare tag declines nothing.
+func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(operand *ast.Node) bool {
+	unwrapped := independentAwaitLoopSkipWrappers(operand)
+	if unwrapped.Kind != ast.KindCallExpression {
+		return false
+	}
+	callee := independentAwaitLoopSkipWrappers(unwrapped.AsCallExpression().Expression)
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return false
+	}
+	method := analysis.ruleContext.TypeChecker.GetSymbolAtLocation(callee.AsPropertyAccessExpression().Name())
+	if method == nil {
+		return false
+	}
+	for _, declaration := range method.Declarations() {
+		var contracts []*ast.Node
+		switch declaration.Kind {
+		case ast.KindMethodSignature:
+			contracts = []*ast.Node{declaration}
+		case ast.KindMethodDeclaration:
+			contracts = append([]*ast.Node{declaration}, overriddenMethods(analysis.ruleContext, declaration)...)
+		}
+		for _, contract := range contracts {
+			file := ast.GetSourceFileOfNode(contract)
+			for _, tag := range doc_tags.Named(file, contract, independentAwaitLoopRunsInOrderTag) {
+				if doc_tags.Reason(file, tag) != "" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // hasOrderedSideEffect looks for output, pacing, progress and yields anywhere the iteration runs,

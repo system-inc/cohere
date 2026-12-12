@@ -5,15 +5,21 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
 
-// performanceNoIndependentAwaitInLoopText is the rule's message, whose wording lives in
-// `policy/messages/performance-no-independent-await-in-loop.json`.
-var performanceNoIndependentAwaitInLoopText = policy.MessageOf(
-	"nexus/performance-no-independent-await-in-loop",
-	"independentAwaitInLoop",
+// The rule's messages, whose wording lives in `policy/messages/performance-no-independent-await-in-loop.json`.
+var (
+	performanceNoIndependentAwaitInLoopText = policy.MessageOf(
+		"nexus/performance-no-independent-await-in-loop",
+		"independentAwaitInLoop",
+	)
+	performanceNoIndependentAwaitInLoopBareRunsInOrder = policy.MessageOf(
+		"nexus/performance-no-independent-await-in-loop",
+		"runsInOrderWithoutReason",
+	)
 )
 
 func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
@@ -62,11 +68,25 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // in a loop over chunks): each chunk's items already start together, and running the chunks in turn is
 // the bounded pool the finding would ask for.
 //
-// An await on the loop's own element called as a function (`await callback()` over a list of callbacks,
-// `await hooks[index]()`) does not count either. It runs code the loop was handed rather than work it
-// starts on an item, so nothing shows one callback is free of what an earlier one did, and a list of
+// Two more awaits do not count, because each calls code whose order the loop cannot judge. An await on the
+// loop's own element called as a function (`await callback()` over a list of callbacks, `await
+// hooks[index]()`) runs code the loop was handed rather than work it starts on an item, and a list of
 // hooks or cleanups is usually run in turn on purpose. A method called on the element (`await
-// user.save()`) is the item's own work and still counts.
+// user.save()`) is the item's own work and still counts. And an await on a call to a method whose
+// declaration, or a method it overrides or implements at any depth, carries `@runsInOrder <why>` does
+// not count, so a hook's contract is said once where the hook is declared rather than at every loop
+// that runs the hooks:
+//
+//	interface ModuleInterface {
+//	    /** @runsInOrder a module's setup can rely on every module listed before it */
+//	    onInitialize(configuration: ConfigurationInterface): Promise<void>;
+//	}
+//
+// The method is the one the call resolves to through the checker, found as
+// nexus/correctness-no-caller-data-mutation finds a `@mutates` contract, so a method that only shares a
+// tagged one's name is not it. The tag goes on a method declaration or an interface's method signature.
+// A bare `@runsInOrder` is reported where it is written (`runsInOrderWithoutReason`) and declines
+// nothing.
 //
 // No loop-carried state. Every identifier in the body is resolved through the checker, and a
 // binding is outer when none of its declarations lies inside the loop. Then:
@@ -187,9 +207,24 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 			)
 		}
 
+		// A bare `@runsInOrder` declines nothing, so it is reported where it is written rather than left to look like
+		// it does.
+		reportBareRunsInOrderTags := func(node *ast.Node) {
+			for _, tag := range doc_tags.Named(ruleContext.SourceFile, node, independentAwaitLoopRunsInOrderTag) {
+				if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
+					ruleContext.ReportNode(tag, rule.Message{
+						Id:          performanceNoIndependentAwaitInLoopBareRunsInOrder.Id,
+						Description: performanceNoIndependentAwaitInLoopBareRunsInOrder.Render(nil),
+					})
+				}
+			}
+		}
+
 		return rule.Listeners{
-			ast.KindForOfStatement: check,
-			ast.KindForStatement:   check,
+			ast.KindForOfStatement:    check,
+			ast.KindForStatement:      check,
+			ast.KindMethodDeclaration: reportBareRunsInOrderTags,
+			ast.KindMethodSignature:   reportBareRunsInOrderTags,
 		}
 	},
 }

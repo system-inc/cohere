@@ -16,6 +16,10 @@
                     "Swift": "Start them together with `withTaskGroup` (collect each result with its index when the order matters, since a group hands results back as they finish), with `async let` when the items are a fixed few, or with a bounded group when the collection can be large or the far side rate-limits."
                 }
             }
+        },
+        "runsInOrderWithoutReason": {
+            "text": "This `@runsInOrder` tag gives no reason. The tag declines nexus/performance-no-independent-await-in-loop wherever a loop awaits a call of this method or of one that overrides or implements it, so it has to say why each call must finish before the next starts: `@runsInOrder <why>`. Until it does, it declines nothing.",
+            "languages": ["TypeScript"]
         }
     }
 }
