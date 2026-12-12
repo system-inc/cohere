@@ -51,6 +51,15 @@ var messageVarDeclarationsOnTop = rule.Message{
 // This is fidelity to the decision rather than to the mechanism. The three cases behave identically
 // and the reasoning is here so the absence does not read as an oversight.
 //
+// # An ambient `var` is never reported, which upstream does
+//
+// A `var` in an ambient context, `declare var x`, or any `var` inside `declare global`, `declare module`
+// or `declare namespace`, declares a name and runs nothing, so there is nothing to hoist and the rule's
+// order has nothing to say. Inside `declare global` it is the only way to type a `globalThis` property:
+// `declare global { var registry: string[] | undefined; }`. ESLint 10.16 with typescript-eslint 8.74's
+// parser reports that `var` (measured), so this is a deliberate divergence, by @system_cohere's ruling
+// on #nr5nnna (G10, #6ay6vrt). A `var` in a plain `namespace`, which runs, is still judged.
+//
 // # Two things the directive skip gets right that are easy to get wrong
 //
 // The skip is a prefix scan rather than a filter. `'use strict'; var x; 'directive'; var y;` reports
@@ -79,6 +88,11 @@ var VarDeclarationsOnTop = rule.Rule[rule.NoOptions]{
 				// the complaint does not apply.
 				if declarationList.Flags&(ast.NodeFlagsLet|ast.NodeFlagsConst|ast.NodeFlagsUsing|
 					ast.NodeFlagsAwaitUsing) != 0 {
+					return
+				}
+				// An ambient `var` declares a name and runs nothing, so it has nothing to hoist. The
+				// parser carries the flag into every `declare` block, so one test covers them all.
+				if declarationList.Flags&ast.NodeFlagsAmbient != 0 {
 					return
 				}
 
