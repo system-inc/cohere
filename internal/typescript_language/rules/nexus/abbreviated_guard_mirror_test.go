@@ -23,6 +23,7 @@ type ObjectOutputType<Shape extends ShapeType> = FlattenedObjectType<
     { [Key in keyof Shape as undefined extends OutputOfType<Shape[Key]> ? never : Key]: OutputOfType<Shape[Key]> } &
     { [Key in keyof Shape as undefined extends OutputOfType<Shape[Key]> ? Key : never]?: OutputOfType<Shape[Key]> }
 >;
+export declare function atIndex<Output>(guard: GuardType<Output>): (index: number, value: unknown) => value is Output;
 export declare const Schema: {
     object<Shape extends ShapeType>(shape: Shape): SchemaInterface<ObjectOutputType<Shape>>;
     array<Output>(item: SchemaInterface<Output>): SchemaInterface<Output[]>;
@@ -49,7 +50,7 @@ export interface TaggedJournalInterface {
 `
 
 // abbreviatedGuardImports opens each subject: the stand-in validation module and the journal's interfaces.
-const abbreviatedGuardImports = "import { Schema, type GuardType } from './validation';\n" +
+const abbreviatedGuardImports = "import { atIndex, Schema, type GuardType } from './validation';\n" +
 	"import type { JournalEntryInterface, JournalInterface, TaggedEntryInterface, TaggedJournalInterface } " +
 	"from './journal';\n"
 
@@ -70,8 +71,9 @@ func abbreviatedGuardFiles(source string) map[string]string {
 // the top of the shape, inside an array's elements under `.optional()`, and with the interface in the same file,
 // where only its own member reports. Each silent row follows a reporting twin: the schema with no annotated guard,
 // annotated to an interface that leaves the key out, annotated to the schema's own output, a literal beside the
-// schema, and a second schema the guard doesn't cover. Each row names the text and the zero-based line of every
-// finding, in order.
+// schema, a second schema the guard doesn't cover, and a function whose predicate names its second parameter,
+// `(index: number, value: unknown) => value is I`, which is no guard of the kind a check is. Each row names the
+// text and the zero-based line of every finding, in order.
 func TestConsistencyNoAbbreviatedIdentifierLeavesAKeyTheGuardedInterfaceDeclares(test *testing.T) {
 	test.Parallel()
 	entrySchema := "const entrySchema = Schema.object({\n    idx: Schema.number(),\n    tag: Schema.string(),\n});\n"
@@ -98,6 +100,12 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesAKeyTheGuardedInterfaceDeclares
 		{
 			"control, annotated to the schema's own output",
 			entrySchema + "export const isEntry: typeof entrySchema.check = entrySchema.check;\n",
+			[]string{fmt.Sprintf("idx@%d", first+1)},
+		},
+		{
+			"control, a guard whose predicate names a later parameter",
+			entrySchema + "export const isJournalEntryAt: (index: number, value: unknown) => " +
+				"value is JournalEntryInterface = atIndex(entrySchema.check);\n",
 			[]string{fmt.Sprintf("idx@%d", first+1)},
 		},
 		{
