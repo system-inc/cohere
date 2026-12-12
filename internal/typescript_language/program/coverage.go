@@ -87,7 +87,8 @@ type Coverage struct {
 	UnusedSuppressions int
 
 	// DeadSuppressions names each directive counted in UnusedSuppressions and not in
-	// UnusedSuppressionsForUnrunRules: one that silenced nothing while a rule it names ran. A count
+	// UnusedSuppressionsForUnrunRules: one that silenced nothing though a rule it names ran, or though the
+	// config turns off every rule it names, so nothing it names could report. A count
 	// alone sends a reader linting files one at a time to find them, and a single file is the wrong
 	// tool, because without the whole program the type-aware rules go quiet and every directive for
 	// one of them reads as dead.

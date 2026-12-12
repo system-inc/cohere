@@ -3,9 +3,11 @@ package program_test
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -188,5 +190,168 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 	if filepath.Base(sites[0].File) != "main.ts" || sites[0].Line != 2 ||
 		len(sites[0].Rules) != 1 || sites[0].Rules[0] != "test-quiet" {
 		test.Errorf("named %+v, want main.ts at zero-based line 2 naming test-quiet", sites[0])
+	}
+}
+
+// A directive naming a rule the config turns off for its file is reported by unused-disable and fixed
+// away, whether or not cohere ports the rule (#4a6bg51, G12 on #nr5nnna). A rule that is off cannot report,
+// so the directive can never silence anything, and before this only `--coverage` counted it while the gate
+// read 0. Each quiet shape follows a reported one that differs from it in one respect, so the pair says
+// what keeps it quiet: an override turning the rule on, a rule the config turns on or never mentions, a
+// twin spelling keyed off while the rule it names runs on the file.
+func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
+	test.Parallel()
+	listening := func(name string, reports bool) rule.Rule[rule.NoOptions] {
+		return rule.Rule[rule.NoOptions]{
+			Name: name,
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				return rule.Listeners{ast.KindDebuggerStatement: func(node *ast.Node) {
+					if reports {
+						ruleContext.ReportNode(node, rule.Message{Id: "debugger", Description: "debugger"})
+					}
+				}}
+			},
+		}
+	}
+	// Panics as it starts, so the walk records a crash and never proves a directive naming it dead.
+	crashing := rule.Rule[rule.NoOptions]{
+		Name: "test-crash",
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			panic("test-crash crashes on every file")
+		},
+	}
+	rules := rule_testing.EntriesOf(
+		test,
+		listening("test-live", true),
+		listening("test-registered-off", true),
+		listening("test-overridden-off", true),
+		listening("test-overridden-on", true),
+		crashing,
+	)
+	settingsText := `{"rules": {
+		"test-live": "error",
+		"test-registered-off": "off",
+		"test-overridden-off": "error",
+		"test-overridden-on": "off",
+		"no-restricted-properties": "off",
+		"plugin/unported-on": "error",
+		"test-crash": "error",
+		"plugin/test-crash": "off"
+	}, "overrides": [{"files": ["main.ts"], "rules": {
+		"test-overridden-off": "off",
+		"test-overridden-on": "error"
+	}}]}`
+	lint := func(source string) []rule.Diagnostic {
+		directory := writeProject(test, map[string]string{
+			"tsconfig.json": minimalConfiguration,
+			"Cohere.ts":     settings_fixture.CohereTypeScript(settingsText),
+			"main.ts":       source,
+		})
+		graph, buildError := program.Build(
+			program.Options{ConfigurationFileName: "tsconfig.json", CurrentDirectory: directory},
+		)
+		if buildError != nil {
+			test.Fatalf("building: %v", buildError)
+		}
+		var loadError error
+		graph.LintConfiguration, loadError = settings.Load(filepath.Join(directory, "Cohere.ts"))
+		if loadError != nil {
+			test.Fatalf("loading the config: %v", loadError)
+		}
+		result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules)
+		if walkError != nil {
+			test.Fatalf("walking: %v", walkError)
+		}
+		return result.Diagnostics
+	}
+
+	for _, shape := range []struct {
+		name, source, fixed, offNames string
+	}{
+		{
+			name:     "a rule an override turns off for this file",
+			source:   "// eslint-disable-next-line test-overridden-off -- stale\ndebugger;\n",
+			fixed:    "\ndebugger;\n",
+			offNames: "test-overridden-off",
+		},
+		{
+			name:   "a rule an override turns on for this file, which the directive silences",
+			source: "// eslint-disable-next-line test-overridden-on -- needed\ndebugger;\n",
+		},
+		{
+			name: "an off rule cohere does not register, the reproduction",
+			source: "// eslint-disable-next-line no-restricted-properties -- should be reported unused\n" +
+				"export const parsed: unknown = JSON.parse('{}');\n",
+			fixed:    "\nexport const parsed: unknown = JSON.parse('{}');\n",
+			offNames: "no-restricted-properties",
+		},
+		{
+			name:   "a rule cohere does not register that the config turns on",
+			source: "// eslint-disable-next-line plugin/unported-on -- needed\nconst a = 1;\n",
+		},
+		{
+			name:   "a rule the config never mentions",
+			source: "// eslint-disable-next-line plugin/never-mentioned -- needed\nconst a = 1;\n",
+		},
+		{
+			name:     "an off rule cohere registers",
+			source:   "// eslint-disable-next-line test-registered-off -- stale\ndebugger;\n",
+			fixed:    "\ndebugger;\n",
+			offNames: "test-registered-off",
+		},
+		{
+			name:   "a twin spelling keyed off, naming a rule that runs on this file and crashed",
+			source: "// eslint-disable-next-line plugin/test-crash -- needed\nconst a = 1;\n",
+		},
+		{
+			name:     "an off rule beside one the directive silences",
+			source:   "// eslint-disable-next-line test-live, test-registered-off -- needed\ndebugger;\n",
+			fixed:    "// eslint-disable-next-line test-live -- needed\ndebugger;\n",
+			offNames: "test-registered-off",
+		},
+	} {
+		test.Run(shape.name, func(test *testing.T) {
+			test.Parallel()
+			unused := func(source string) []rule.Diagnostic {
+				found := []rule.Diagnostic{}
+				for _, diagnostic := range lint(source) {
+					if diagnostic.RuleName == "unused-disable" {
+						found = append(found, diagnostic)
+					}
+				}
+				return found
+			}
+			findings := unused(shape.source)
+			if shape.offNames == "" {
+				if len(findings) != 0 {
+					test.Fatalf("want no unused-disable finding, got %v", diagnosticKeys(findings))
+				}
+				return
+			}
+			if len(findings) != 1 {
+				test.Fatalf("want one unused-disable finding, got %v", diagnosticKeys(findings))
+			}
+			wantSentence := "The config turns " + shape.offNames + " off for this file"
+			if !strings.Contains(findings[0].Message.Description, wantSentence) {
+				test.Errorf("the finding should say %q, got %q", wantSentence, findings[0].Message.Description)
+			}
+			fixed, fixTextError := edit.FixText(
+				"main.ts",
+				shape.source,
+				func(fileName, text string) ([]edit.Proposal, error) {
+					return edit.ProposalsFrom(unused(text)), nil
+				},
+				2,
+			)
+			if fixTextError != nil {
+				test.Fatal(fixTextError)
+			}
+			if fixed.Text != shape.fixed {
+				test.Fatalf("fixed text\n got %q\nwant %q", fixed.Text, shape.fixed)
+			}
+			if after := unused(fixed.Text); len(after) != 0 {
+				test.Fatalf("%d unused-disable findings after the fix, want 0", len(after))
+			}
+		})
 	}
 }

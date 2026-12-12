@@ -747,13 +747,15 @@ func proposalsForText(
 	 * fixes ever needs a second pass at all.
 	 */
 	applicable := make([]rule.Bound, 0, len(rules))
+	// resolution stays empty with no configuration, where no rule is turned off.
+	resolution := settings.Resolved{}
 	if graph.LintConfiguration == nil {
 		// No configuration decodes nothing, so every rule runs as a bare severity would.
 		for _, subject := range rules {
 			applicable = append(applicable, subject.Unconfigured)
 		}
 	} else {
-		resolution := graph.LintConfiguration.Resolve(fileName)
+		resolution = graph.LintConfiguration.Resolve(fileName)
 		if resolution.Ignored {
 			return nil, nil
 		}
@@ -788,6 +790,12 @@ func proposalsForText(
 	 * came out. The cost is bounded and worth naming: a fix that introduces a type-aware violation
 	 * is not caught by the pass that applied it, and is caught by the next real lint run.
 	 */
+	// Every applicable rule's name, the skipped type-aware ones included, since a directive naming one of them
+	// may be live for it however the config keys the name (program.TurnedOffFor).
+	applicableNames := make([]string, 0, len(applicable))
+	for _, subject := range applicable {
+		applicableNames = append(applicableNames, subject.Name)
+	}
 	withoutTypeChecker := applicable[:0:0]
 	for _, subject := range applicable {
 		if subject.NeedsTypeChecker {
@@ -856,9 +864,11 @@ func proposalsForText(
 		for _, subject := range applicable {
 			ran = append(ran, subject.Name)
 		}
-		program.ReportDeadDirectives(sourceFile, directives, ran, complete, func(diagnostic rule.Diagnostic) {
+		turnedOff := program.TurnedOffFor(resolution, applicableNames)
+		report := func(diagnostic rule.Diagnostic) {
 			diagnostics = append(diagnostics, diagnostic)
-		})
+		}
+		program.ReportDeadDirectives(sourceFile, directives, ran, complete, turnedOff, report)
 	}
 	return edit.ProposalsFrom(diagnostics), nil
 }
