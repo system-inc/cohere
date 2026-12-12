@@ -14,22 +14,31 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// The checks that run beside the job's other steps (#51pncv9). The documentation and the Swift package's tests read
-// nothing the Go tests write, and on Shackler, their keys missed, the Swift tests took 236 to 312 s and the
-// documentation about 100 s after the tests, while the tests mostly replayed and left the box's cores idle. So each
-// starts on a goroutine of its own as the tests step starts (startBesideChecks), runs beside the tests, and its own
-// step, still where it was, waits for it and says what it said, in order, on the step's streams (collectBeside). They
-// start no sooner, so a check before the tests that refuses ends the job in seconds with nothing beside it to wait for
-// or stop (#1j7qd09). The goroutine writes only into a record of its own, never a stream of the package's
-// or a field of the job: a bufio.Writer is safe from one goroutine alone, and each step swaps streams.Errors for a
-// stream of its own (keepingErrors). A step that refuses before they are collected interrupts the Swift tests
-// (stopBeside), and the job waits for both before it ends (awaitBeside), so nothing of the job runs after its steps,
-// and says what each said, marked unread (sayBesideUnread).
+// The checks that run beside the job's other steps (#51pncv9). The documentation reads nothing the Go tests write, and
+// on Shackler, its key missed, it took about 100 s after the tests, while the tests mostly replayed and left the box's
+// cores idle. So it starts on a goroutine of its own as the tests step starts (startBesideChecks), runs beside the
+// tests, and its own step, still where it was, waits for it and says what it said, in order, on the step's streams
+// (collectBeside). It starts no sooner, so a check before the tests that refuses ends the job in seconds with nothing
+// beside it to wait for or stop (#1j7qd09). The Swift package's tests are collected the same way but start at their
+// own step, after the Go tests, and run there whole: on J-q8kt0sg, the first landing where they ran beside the Go
+// tests, the Go tests went red twice in internal/go_language/load, an order test failing under the CPU the Swift tests
+// took and load's -race tests stat'ing `$HOME/go`, which the whole tree guard refused, two reds that came only with
+// Swift beside. The goroutine writes only into a record of its own, never a stream of the package's or a field of the
+// job: a bufio.Writer is safe from one goroutine alone, and each step swaps streams.Errors for a stream of its own
+// (keepingErrors). A step that refuses before a check is collected leaves it unread and interrupts the Swift tests
+// were they beside (stopBeside), which is kept so they can go beside again, and the job waits for each before it ends
+// (awaitBeside), so nothing of the job runs after its steps, and says what each said, marked unread (sayBesideUnread).
 // The documentation is never interrupted: its go run ignores an interrupt once the generator runs, so stopping it
 // would kill the go alone and leave the generator and its go test running past the job, which is worse than the wait.
 
-// besideCheckNames are the checks that run beside the job's steps, in the order their steps collect them.
+// besideCheckNames are the checks run on a goroutine of their own and collected at their steps (collectBeside), in the
+// order their steps collect them.
 var besideCheckNames = []string{"documentation", "swift-tests"}
+
+// besideStartedNames are the checks of besideCheckNames that start beside the tests as the tests step starts
+// (startBesideChecks): the documentation alone, since the Go tests went red beside the Swift tests (J-q8kt0sg),
+// so collectBeside starts the Swift tests at their own step and waits for them there.
+var besideStartedNames = []string{"documentation"}
 
 // besideRun is one check running beside the job's steps.
 type besideRun struct {
@@ -55,10 +64,10 @@ type besideRun struct {
 	endedFirst   bool
 }
 
-// startBesideChecks starts each check of besideCheckNames the run doesn't skip (checkSkipped) beside the tests, on the
-// box the checks before them took, as the tests step starts: a fill and a proof start neither.
+// startBesideChecks starts each check of besideStartedNames the run doesn't skip (checkSkipped) beside the tests, on
+// the box the checks before them took, as the tests step starts: a fill and a proof start none.
 func (job *integrateJobRun) startBesideChecks() {
-	for _, name := range besideCheckNames {
+	for _, name := range besideStartedNames {
 		if job.checkSkipped(name) == "" {
 			job.startBeside(name, job.token.share)
 		}
@@ -162,13 +171,15 @@ func (job *integrateJobRun) startBeside(name string, share func(string) []string
 }
 
 // collectBeside is the step of the check named name, one of besideCheckNames: it waits for the run startBeside started,
-// or, when none was, starts it now and waits for the whole of it, says on the step's streams every line it said, in
-// order, and one line of when it began, its own seconds and how long its step waited, then keeps what check keeps of
-// a check (checkEnded), the documentation's own seconds in its part. The step's seconds are the wait, which is what
-// the check added to the job. One whose result goes unread already is said as awaitBeside says it.
+// or, when none was, as for the Swift tests (besideStartedNames), starts it now and waits for the whole of it, says on
+// the step's streams every line it said, in order, and one line of when it began, its own seconds and, for one that
+// ran beside, how long its step waited, then keeps what check keeps of a check (checkEnded), the documentation's own
+// seconds in its part. The step's seconds are the wait, which is what the check added to the job. One whose result
+// goes unread already is said as awaitBeside says it.
 func (job *integrateJobRun) collectBeside(name string, share func(string) []string) (string, int) {
 	run := job.beside[name]
-	if run == nil {
+	ranBeside := run != nil
+	if !ranBeside {
 		run = job.startBeside(name, share)
 	}
 	waitStarted := time.Now()
@@ -184,9 +195,14 @@ func (job *integrateJobRun) collectBeside(name string, share func(string) []stri
 		return "", 1
 	}
 	job.sayBesideLines(name, run)
-	job.say("%s ran beside from %s into the job, its own %s, its step waited %s", name,
-		integrateJobSeconds(run.begun.Sub(job.started)), integrateJobSeconds(run.own),
-		integrateJobSeconds(waited))
+	if ranBeside {
+		job.say("%s ran beside from %s into the job, its own %s, its step waited %s", name,
+			integrateJobSeconds(run.begun.Sub(job.started)), integrateJobSeconds(run.own),
+			integrateJobSeconds(waited))
+	} else {
+		job.say("%s ran in its step from %s into the job, its own %s", name,
+			integrateJobSeconds(run.begun.Sub(job.started)), integrateJobSeconds(run.own))
+	}
 	if name == "documentation" && run.ranHere {
 		job.verify.Documentation = reportSeconds(run.own)
 	}
@@ -208,9 +224,10 @@ func (job *integrateJobRun) sayBesideLines(name string, run *besideRun) {
 }
 
 // stopBeside leaves the result of every check still beside the steps unread, since refused, the step that refused,
-// `the tests step refused`, and interrupts the Swift tests, so the job never waits out a run whose verdict can no
-// longer matter. The documentation runs on to its own end (besideRun.stop), and one that had already ended is left as
-// it was.
+// `the tests step refused`, and interrupts the Swift tests were they beside, so the job never waits out a run whose
+// verdict can no longer matter. They start at their own step today (besideStartedNames), so none is beside to
+// interrupt. The documentation runs on to its own end (besideRun.stop), and one that had already ended is left as it
+// was.
 func (job *integrateJobRun) stopBeside(refused string) {
 	for _, name := range besideCheckNames {
 		run := job.beside[name]

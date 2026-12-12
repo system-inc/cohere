@@ -26,8 +26,9 @@ const goVerdictsOnly = "a fill or a proof records the Go tests' verdicts alone, 
 // its account lines say: go vet, the rule CPU budget, the unit isolation of the rules the landing changes and cohere
 // on the tree before the tests, which read nothing the tests leave (#1j7qd09), and the documentation and the Swift
 // package's tests after them. Those two read nothing the Go tests write either, and are minutes of their own whenever
-// their keys move, so each runs beside the tests from the moment the tests step starts (besideCheckNames), and its
-// step after the tests waits for it.
+// their keys move, so each runs on a goroutine of its own that its step after the tests waits for (besideCheckNames):
+// the documentation beside the tests from the moment the tests step starts, and the Swift tests at their own step,
+// since the Go tests went red beside them (J-q8kt0sg, besideStartedNames).
 var integrateJobCheckNames = []string{"vet", "rule-cpu", "isolation", "self-check", "documentation", "swift-tests"}
 
 // checkVerifyName is the check named name's name in verify, which schema 7's failedStep names a check that refused by
@@ -54,12 +55,12 @@ func (job *integrateJobRun) checkSkipped(name string) string {
 
 // check runs the check named name here, through the gate's own function and in its environment: go vet, the rule CPU
 // budget, the unit isolation of the rules the landing changes, or cohere on the tree, on the cohere cache the runner
-// keeps when it declares one (linkCohereCache); the documentation and the Swift package's tests ran beside the steps,
-// and it collects them (collectBeside). share is a step's environment, a pool token's or the whole box's. It returns
-// what the gate's account says of the check, empty when it checked nothing, and its exit code. A check that says it
-// ran here, passed or refused, keeps its seconds in part, schema 5's verify's; one the tree lacks, or one the replay
-// store replayed, leaves part unset, never 0. What the check printed and said is kept on the job by its name in verify
-// for the report once it ends (checkOutputs), which it writes to the terminal as well.
+// keeps when it declares one (linkCohereCache); the documentation, which ran beside the tests, and the Swift package's
+// tests, which start at their step, it collects (collectBeside). share is a step's environment, a pool token's or the
+// whole box's. It returns what the gate's account says of the check, empty when it checked nothing, and its exit code.
+// A check that says it ran here, passed or refused, keeps its seconds in part, schema 5's verify's; one the tree
+// lacks, or one the replay store replayed, leaves part unset, never 0. What the check printed and said is kept on the
+// job by its name in verify for the report once it ends (checkOutputs), which it writes to the terminal as well.
 func (job *integrateJobRun) check(name string, share func(string) []string) (string, int) {
 	if slices.Contains(besideCheckNames, name) {
 		return job.collectBeside(name, share)
