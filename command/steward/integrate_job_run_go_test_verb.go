@@ -22,14 +22,20 @@ import (
 // the verb, one after another (throughGoTestVerb); the shard listing, the whole tree readers, the test binaries'
 // builds, the checks' own go tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own
 // go.
-// The verb tests a copy of the work, never the tree the job copies, and the runner proves that copy is the job's commit
-// (#verbcopy): the second account runs the merge's code, so nothing steward checks of the work can vouch for it.
-// Steward only refuses early a work that isn't the commit it judges (workHeldToMerge, road (c)), and refuses the verb
-// while a whole tree reader's tests would run in the recorded runs (wholeTreeReadersInRecordedRuns).
+// The verb tests a pristine tree root lays at a commit from the job's signed body, never the tree the job copies, and
+// names that commit in goTestTreeVariable, where the job can't set it (#stewverb, road (c) by commit). Steward runs its
+// tests through the verb only when that commit is the one it judges (treeHeldToMerge), so the verb's verdicts are that
+// commit's, and refuses the verb while a whole tree reader's tests would run in the recorded runs
+// (wholeTreeReadersInRecordedRuns).
 
 // goTestFileVariable names the descriptor of the runner's go-test verb, which the runner sets in a second account's
 // script alone.
 const goTestFileVariable = "LOOM_GO_TEST_FD"
+
+// goTestTreeVariable names the commit whose tree the runner's go-test verb tests, by its whole sha. The runner sets it
+// from the job's signed body (the merge for an integration, the test merge for a proof), in the environment the job
+// can't override, so it says what the verb's verdicts are of.
+const goTestTreeVariable = "LOOM_GO_TEST_TREE"
 
 // goTestRunner is where loom-node's release installs the runner, root:root 0755, on Linux and on a Mac alike: its
 // runnerPath (loom-node job_wrapper/jobwrapper.go), the path every job's sudoers line and a Mac's LaunchDaemon run
@@ -102,17 +108,16 @@ func goTestVerbRunner(lookup func(string) string) (string, error) {
 	return runner, nil
 }
 
-// workHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
+// treeHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
 // (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
-// (goTestEndNumber), the work's commit and first parent held to the merge and its base (workHeld), and then the
-// runner kept as the one the tests run through (gateScript) and the end taken as the file their script is handed
-// (takeGoTestEnd, goTestHanded). The runner copies no `.git` into the work, on any road: it hands the work's commit as
-// LOOM_JOB_COMMIT, which steward keeps as job.running, and its history beside the tree, so the commit's parents are
-// read there (historyGit), as the preflight reads the merge's, and never in the job's own directory. It is steward's
-// early check: a runner that isn't there, an end that isn't a descriptor's number, a commit the history doesn't hold,
-// or one that isn't the merge refuses the job before any test, saying why. That the copy the verb tests is the
-// merge's is the runner's to prove (#verbcopy).
-func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string, int) {
+// (goTestEndNumber), the commit the verb tests (goTestTreeVariable) held to the one the job judges (treeHeld), and
+// then the runner kept as the one the tests run through (gateScript) and the end taken as the file their script is
+// handed (takeGoTestEnd, goTestHanded). The commit the job judges is job.merge on every road: an integration's merge,
+// a proof's test merge, a fill's own commit. The job's work is never read here: the verb tests the tree root lays at
+// the named commit, whatever the work holds, so a work at the base can't vouch for the merge's verdicts, nor a work at
+// the merge for a tree laid at the base. A runner that isn't there, an end that isn't a descriptor's number, or a
+// tree that isn't the judged commit refuses the job before any test, saying why, and nothing falls back to the work.
+func (job *integrateJobRun) treeHeldToMerge(lookup func(string) string) (string, int) {
 	runner, runnerError := goTestVerbRunner(lookup)
 	if runnerError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", runnerError)
@@ -126,50 +131,44 @@ func (job *integrateJobRun) workHeldToMerge(lookup func(string) string) (string,
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", numberError)
 		return "", 1
 	}
-	parents, parentsError := job.historyGit("rev-list", "--parents", "-n", "1", job.running)
-	if parentsError != nil {
-		fmt.Fprintf(job.errorStream, "steward: the job's commit %s, the work the runner's go-test verb tests, "+
-			"doesn't read in its history %s (%v), so no test runs\n", job.running, job.historyRepository,
-			parentsError)
-		return "", 1
-	}
-	if refusal := workHeld(parents, job.merge, job.base); refusal != "" {
+	if refusal := treeHeld(lookup(goTestTreeVariable), job.merge); refusal != "" {
 		fmt.Fprintf(job.errorStream, "steward: %s, so no test runs\n", refusal)
 		return "", 1
 	}
 	job.goTestRunner, job.goTestEnd = runner, takeGoTestEnd(number)
-	return "the tests through " + runner + "'s go-test verb; the job's commit is the merge " + shortCommit(job.merge) +
-		", steward's early check, and the runner proves its copy is", 0
+	return "the tests through " + runner + "'s go-test verb, which tests the merge " + shortCommit(job.merge) +
+		", as " + goTestTreeVariable + " names it", 0
 }
 
-// workHeld is why the work, whose commit and parents parents says as `git rev-list --parents -n 1` prints them, read
-// from the job's history, isn't the tree the job judges, empty when it is: its commit must be merge by its whole sha,
-// and its first parent base, the merge's first parent as the preflight read it from the job's history. A fill judges
-// the commit it runs at and read no base, so with base empty the first parent isn't held. Each refusal names both
-// commits.
-func workHeld(parents string, merge string, base string) string {
-	fields := strings.Fields(parents)
-	if len(fields) == 0 || fields[0] != merge {
-		head := "nothing"
-		if len(fields) > 0 {
-			head = fields[0]
-		}
-		return fmt.Sprintf("the job's work is at %s, and the job judges %s: the runner's go-test verb tests the "+
-			"work, so its verdicts would be another tree's", head, merge)
-	}
-	if base == "" {
-		return ""
-	}
-	if len(fields) < 2 || fields[1] != base {
-		first := "no parent"
-		if len(fields) >= 2 {
-			first = fields[1]
-		}
-		return fmt.Sprintf("the job's work at %s has %s as its first parent, and the preflight read the merge onto "+
-			"%s: the runner's go-test verb tests the work, so its verdicts would be another base's", merge, first,
-			base)
+// treeHeld is why tree, goTestTreeVariable's value, isn't the commit merge the job judges, empty when it is: it must
+// be a commit's whole sha, 40 lowercase hex, and merge exactly. Unset, or any other spelling, is refused rather than
+// matched loosely, since the verb's verdicts are recorded as tree's. Each refusal names both.
+func treeHeld(tree string, merge string) string {
+	switch {
+	case tree == "":
+		return fmt.Sprintf("%s is unset, so the commit the runner's go-test verb tests is unknown, and the job "+
+			"judges %s", goTestTreeVariable, merge)
+	case !isWholeCommit(tree):
+		return fmt.Sprintf("%s is %q, not a commit's whole sha, and the job judges %s", goTestTreeVariable, tree,
+			merge)
+	case tree != merge:
+		return fmt.Sprintf("the runner's go-test verb tests %s, as %s names it, and the job judges %s: its "+
+			"verdicts would be another tree's", tree, goTestTreeVariable, merge)
 	}
 	return ""
+}
+
+// isWholeCommit is whether said is a commit's whole sha as git prints it, 40 lowercase hex digits.
+func isWholeCommit(said string) bool {
+	if len(said) != 40 {
+		return false
+	}
+	for _, digit := range said {
+		if (digit < '0' || digit > '9') && (digit < 'a' || digit > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // goTestVerbBlock is the part of the gate's script, before sharedBoxRunnerVariablesBlock, that defines goTestVerb, the

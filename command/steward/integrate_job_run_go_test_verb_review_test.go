@@ -331,29 +331,35 @@ func TestUnderTheVerbTheSwiftPinRunsOnTheAccountsOwnGo(test *testing.T) {
 	}
 }
 
-// The preflight holds a proof's work to its merge before any test once the job is handed the verb (S4). The runner
-// copies no `.git` into the work, as J-4e4d856's had none, and hands its commit as LOOM_JOB_COMMIT with its history
-// beside it, so the work's commit and parents are read there. A job at the merge is tested through the verb, its tests'
-// script calling goTestVerb, and its account says what the verb keeps no log of (S5); a job at another commit, or at
-// one its history doesn't hold, refuses in the preflight, naming the commits, and no test runs.
-func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T) {
+// The preflight holds the commit the verb tests, LOOM_GO_TEST_TREE, to the proof's merge before any test once the job
+// is handed the verb (road (c) by commit on #stewverb). The runner copies no `.git` into the work, as J-4e4d856's had
+// none. A job whose tree is the merge is tested through the verb, its tests' script calling goTestVerb, and its
+// account says what the verb keeps no log of (S5), even with its work at another commit, since the work isn't what the
+// verb tests. A tree at the base (Loom's fourth mutant), or none named, refuses in the preflight, naming the commits,
+// and no test runs.
+func TestAProofHandedTheVerbHoldsItsTreeToItsMergeBeforeAnyTest(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
-		// commit is the job's commit, its LOOM_JOB_COMMIT, read from the fixture's merge and candidate.
-		commit func(merge string, candidate string) string
+		// work is the job's commit, its LOOM_JOB_COMMIT, and tree the verb's, its LOOM_GO_TEST_TREE, each read from
+		// the fixture's merge and base.
+		work, tree func(merge string, base string) string
 		// refused is what the refusal says, with the commits it names, empty when the job is tested.
-		refused func(merge string, candidate string) []string
+		refused func(merge string, base string) []string
 	}{
-		{name: "a job at the merge", commit: func(merge string, _ string) string { return merge }},
-		{name: "a job at another commit", commit: func(_ string, candidate string) string { return candidate },
-			refused: func(merge string, candidate string) []string {
-				return []string{"the job's work is at " + candidate, "the job judges " + merge}
+		{name: "a tree at the merge", work: func(merge string, _ string) string { return merge },
+			tree: func(merge string, _ string) string { return merge }},
+		{name: "a tree at the merge, the work at the base", work: func(_ string, base string) string { return base },
+			tree: func(merge string, _ string) string { return merge }},
+		{name: "a tree at the base", work: func(merge string, _ string) string { return merge },
+			tree: func(_ string, base string) string { return base },
+			refused: func(merge string, base string) []string {
+				return []string{"the runner's go-test verb tests " + base, "the job judges " + merge}
 			}},
-		{name: "a job at a commit its history lacks",
-			commit: func(string, string) string { return strings.Repeat("e", 40) },
-			refused: func(string, string) []string {
-				return []string{"the job's commit " + strings.Repeat("e", 40), "doesn't read in its history"}
+		{name: "no tree named", work: func(merge string, _ string) string { return merge },
+			tree: func(string, string) string { return "" },
+			refused: func(merge string, _ string) []string {
+				return []string{goTestTreeVariable + " is unset", "the job judges " + merge}
 			}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -370,16 +376,16 @@ func TestAProofHandedTheVerbHoldsItsWorkToItsMergeBeforeAnyTest(test *testing.T)
 			}
 			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
 			fixture.handed = []*os.File{end}
-			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
+			base := fixture.git(fixture.worktree("a"), "rev-parse", merge+"^1")
 			ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-				integrateJobCommitVariable+"="+row.commit(merge, candidate), goTestFileVariable+"=3",
-				goTestRunnerVariable+"="+runner)
+				integrateJobCommitVariable+"="+row.work(merge, base), goTestFileVariable+"=3",
+				goTestTreeVariable+"="+row.tree(merge, base), goTestRunnerVariable+"="+runner)
 			if _, statError := os.Lstat(filepath.Join(fixture.job, ".git")); !errors.Is(statError, fs.ErrNotExist) {
 				test.Fatalf("the job's work holds a `.git` (%v), and the runner copies none", statError)
 			}
 			script := string(readMaybeMissing(test, filepath.Join(fixture.replies, "tests.script")))
 			if row.refused != nil {
-				refused := row.refused(merge, candidate)
+				refused := row.refused(merge, base)
 				if ran.exit == 0 || script != "" || !strings.Contains(ran.errors, "so no test runs") {
 					test.Errorf("%s exited %d, its tests' script %d bytes:\n%s", row.name, ran.exit, len(script),
 						ran.errors)
@@ -506,7 +512,8 @@ func TestUnderTheVerbAJobWithAReaderInTheRecordedRunsRefusesBeforeAnyTest(test *
 			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
 			fixture.handed = []*os.File{end}
 			ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-				integrateJobCommitVariable+"="+merge, goTestFileVariable+"=3", goTestRunnerVariable+"="+runner)
+				integrateJobCommitVariable+"="+merge, goTestFileVariable+"=3", goTestTreeVariable+"="+merge,
+				goTestRunnerVariable+"="+runner)
 			refused := "steward: under the runner's go-test verb these whole tree readers' tests would run in the " +
 				"recorded runs, so no test ran: " + reader + " in Tests"
 			if ran.exit == 0 || !strings.Contains(ran.errors, refused) ||

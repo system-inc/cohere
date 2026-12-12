@@ -322,8 +322,8 @@ type integrateJobRun struct {
 	candidate string
 	merge     string
 	// base is the merge's first parent as the preflight read it from the history, empty for a fill, which judges the
-	// commit it runs at, and goTestRunner the runner whose go-test verb the tests run through, kept once the work was
-	// held to the merge (workHeldToMerge), empty when the job hands no verb and the tests run go themselves.
+	// commit it runs at, and goTestRunner the runner whose go-test verb the tests run through, kept once the verb's
+	// tree was held to the merge (treeHeldToMerge), empty when the job hands no verb and the tests run go themselves.
 	base         string
 	goTestRunner string
 	// goTestEnd is the verb's end steward was handed, kept beside goTestRunner, nil with no verb (goTestHanded).
@@ -1452,8 +1452,8 @@ func (job *integrateJobRun) gateScript() (string, error) {
 		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
 	}
 	if scriptError == nil && job.goTestRunner != "" {
-		// The recorded runs through the runner's go-test verb, once the preflight held the work to the merge
-		// (workHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
+		// The recorded runs through the runner's go-test verb, once the preflight held the verb's tree to the merge
+		// (treeHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
 		script, scriptError = throughGoTestVerb(script, job.goTestRunner)
 	}
 	return script, scriptError
