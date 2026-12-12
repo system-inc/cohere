@@ -115,47 +115,36 @@ func testRunKey(importPath string, part int) string {
 }
 
 // readTestParts reads the tests step's parts from output, the tests' script's, by the steps its box said it ended
-// (boxStepMarker): `tests` the plain job, `sharded:<package>` each sharded package's, `beside` the stage's wall when
-// the jobs ran at once, and after boxRaceMarker the -race jobs. testsSeconds is the step's own seconds, which box is
-// read against, and stepRan whether the step said them. It is nil when the script said no test job's step.
+// (readBoxSteps, testPartsOfSteps).
 func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTestParts {
+	return testPartsOfSteps(readBoxSteps(output), testsSeconds, stepRan)
+}
+
+// testPartsOfSteps is the tests step's parts from steps, the run's in order, on either road: `tests` the plain job,
+// `sharded:<package>` each sharded package's, `beside` the stage's wall when the jobs ran at once, and in the -race
+// half the -race jobs. testsSeconds is the step's own seconds, which box is read against, and stepRan whether the step
+// said them. It is nil when no test job's step was said.
+func testPartsOfSteps(steps []boxStep, testsSeconds float64, stepRan bool) *reportTestParts {
 	parts := reportTestParts{}
 	// The stage's wall, the slowest shard's and -race job's seconds, and the plain job's, each 0 until a step says it,
 	// and the shards' and -race jobs' sums, which are theirs when the jobs ran one after another.
 	stage, shards, race, plain := 0.0, 0.0, 0.0, 0.0
 	sharded, raced, planned, staged := false, false, false, false
 	shardsSum, raceSum := 0.0, 0.0
-	section := ""
-	for _, line := range strings.Split(string(output), "\n") {
-		if line == boxRaceMarker {
-			section = "-race"
-			continue
-		}
-		step, isStep := strings.CutPrefix(line, boxStepMarker)
-		if !isStep {
-			continue
-		}
-		fields := strings.Fields(step)
-		if len(fields) < 2 {
-			continue
-		}
-		seconds, parseError := strconv.ParseFloat(fields[1], 64)
-		if parseError != nil || seconds < 0 {
-			continue
-		}
-		if len(fields) >= 3 && fields[2] == boxStepBeside {
+	for _, step := range steps {
+		if step.beside {
 			parts.Beside = true
 		}
-		name := fields[0]
+		seconds, name := step.seconds, step.name
 		switch {
-		case section == "" && name == "tests":
+		case !step.race && name == "tests":
 			plain, planned = seconds, true
-		case section == "" && strings.HasPrefix(name, "sharded:"):
+		case !step.race && strings.HasPrefix(name, "sharded:"):
 			shards, sharded = max(shards, seconds), true
 			shardsSum += seconds
-		case section == "" && name == "beside":
+		case !step.race && name == "beside":
 			stage, staged = seconds, true
-		case section == "-race" && (name == "race" || name == "race-runs" || strings.HasPrefix(name, "race-sharded:")):
+		case step.race && (name == "race" || name == "race-runs" || strings.HasPrefix(name, "race-sharded:")):
 			race, raced = max(race, seconds), true
 			raceSum += seconds
 		}
@@ -201,6 +190,13 @@ func readTestRuns(output []byte, module string, causes map[string]string, most i
 	// Ignored: the report reads runs only from output its counts read whole, through this same reader, so it never
 	// fails here.
 	parts, _ := testParts(output)
+	return testRunsOf(parts, module, causes, most, leftOut)
+}
+
+// testRunsOf is readTestRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts).
+func testRunsOf(parts []testPart, module string, causes map[string]string, most int,
+	leftOut func(string),
+) []reportTestRun {
 	runs := []reportTestRun{}
 	for partIndex, part := range parts {
 		race := strings.HasPrefix(part.name, "-race")

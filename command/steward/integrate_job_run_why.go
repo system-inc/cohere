@@ -193,6 +193,13 @@ func raceLogs(output []byte, reads map[string]map[string][]string) (map[string][
 // ones otherwise.
 func logsOfParts(output []byte, reads map[string]map[string][]string, race bool) (map[string][]string, error) {
 	parts, partsError := testParts(output)
+	return logsOfRunParts(parts, partsError, reads, race)
+}
+
+// logsOfRunParts is logsOfParts of parts, the tests' go tests in order on either road (testParts, libraryTestParts),
+// read only in part when partsError says why.
+func logsOfRunParts(parts []testPart, partsError error, reads map[string]map[string][]string,
+	race bool) (map[string][]string, error) {
 	if partsError != nil {
 		return nil, fmt.Errorf("the tests' output was read only in part: %w", partsError)
 	}
@@ -205,15 +212,16 @@ func logsOfParts(output []byte, reads map[string]map[string][]string, race bool)
 	return gotest.JoinedLogs(chosen, reads), nil
 }
 
-// sayWhy says, for each test package that ran rather than replayed in each part of the tests (testParts), why it ran
+// sayWhy says, for each test package that ran rather than replayed in each of parts, the tests' go tests in order on
+// either road (testParts, libraryTestParts), read only in part when partsError says why, why it ran
 // (gotest.ExplainReruns, then rerunCauseOf), against the record the last job left in rerunRecordDirectory, then leaves
-// this job's record there for the next. A part's reruns are read from its own go test's logs in reads, by its work
-// directory. Every part but the plain run is named after the package, and one whose log isn't there says so before its
-// cause (gotest.Rerun.Why); the plain run's lines are the package and its cause alone, and it says once that its logs
-// aren't there. Nothing it can't read stops the job: the account says what it couldn't read, and the tests' verdict is
-// the tests'.
-func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []string, moved []string,
-	environment []string, listing []string, reads map[string]map[string][]string,
+// this job's record there for the next, and keeps what it read for the library's units (rerunReport). A part's
+// reruns are read from its own go test's logs in reads, by its work directory. Every part but the plain run is named
+// after the package, and one whose log isn't there says so before its cause (gotest.Rerun.Why); the plain run's lines
+// are the package and its cause alone, and it says once that its logs aren't there. Nothing it can't read stops the
+// job: the account says what it couldn't read, and the tests' verdict is the tests'.
+func (job *integrateJobRun) sayWhy(parts []testPart, partsError error, packages []string, races []string,
+	moved []string, environment []string, listing []string, reads map[string]map[string][]string,
 ) {
 	directory := job.rerunRecordDirectory()
 	if directory == "" {
@@ -237,7 +245,6 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 	if treeError != nil {
 		job.say("why tests the copy's objects are unread, so no read is named: %v", treeError)
 	}
-	parts, partsError := testParts(output)
 	if partsError != nil {
 		job.say("why tests the tests' output is unread past a line, so no part after it names a cause: %v", partsError)
 	}
@@ -262,6 +269,7 @@ func (job *integrateJobRun) sayWhy(output []byte, packages []string, races []str
 		job.say("why tests not read: %v", explainError)
 		return
 	}
+	job.rerunReport = &report
 	logs := 0
 	for _, held := range reads {
 		logs += len(held)

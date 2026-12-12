@@ -207,9 +207,14 @@ func stewardEnvironment() steward.Environment {
 // runVerify runs cohere's verify through the library, handed arguments, `verify` and its flags, and returns its exit
 // code. On a pass it does what follows the steps: a fill keeps its passed skips and ends on `filled <tree>`, a proof on
 // `proved <tree>`, and an integration keeps its passed skips and whole tree readers' passes and ends on the landing's
-// lines, never the finisher's lines on a fill or a proof.
+// lines, never the finisher's lines on a fill or a proof. With the tests through the library, the library finds go as
+// the pinned toolchain's (testsToolFind), the go the script runs.
 func (job *integrateJobRun) runVerify(arguments []string) int {
-	code := job.runSteps(cohereProject(job), arguments, stewardEnvironment())
+	environment := stewardEnvironment()
+	if job.testsThroughLibrary {
+		environment.Tools.Find = testsToolFind(environment.Tools.Find)
+	}
+	code := job.runSteps(cohereProject(job), arguments, environment)
 	if code != 0 {
 		return code
 	}
@@ -373,7 +378,7 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
 	}
 	job.startBesideChecks()
-	code := job.step("tests", func() (string, int) { return job.tests(job.token.share) })
+	code := job.step("tests", func() (string, int) { return job.tests(stepContext, job.token.share) })
 	if code != 0 {
 		job.stopBeside("the tests step refused")
 		job.releaseToken()

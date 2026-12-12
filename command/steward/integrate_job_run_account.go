@@ -178,18 +178,24 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 // packages that ran here over both runs, which the verdicts line says beside Loom's snapshot (sayVerdicts), and read,
 // false when either run's stream was read only in part.
 func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
+	return job.sayPackagesOf(scriptTestsRun(output))
+}
+
+// sayPackagesOf is sayPackages of tests, a run read on either road (scriptTestsRun, libraryTestsRun), its plain half
+// and its -race half each read part by part.
+func (job *integrateJobRun) sayPackagesOf(tests testsRun) (ran int, read bool) {
 	read = true
-	plain, race, raced := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	for _, run := range []struct {
 		name   string
-		stream []byte
+		parts  []testPart
+		unread error
 		was    bool
-	}{{"tests", plain, true}, {"-race", race, raced}} {
+	}{{"tests", tests.plain, tests.plainUnread, true}, {"-race", tests.race, tests.raceUnread, tests.raced}} {
 		if !run.was {
 			job.say("packages %s none run", run.name)
 			continue
 		}
-		counts := packagesCounted(run.stream)
+		counts := packagesCounted(run.parts, run.unread)
 		if counts.unread != nil {
 			job.say("packages %s unread: %v", run.name, counts.unread)
 			read = false
@@ -362,12 +368,11 @@ func packagesCached(streams ...[]byte) packageCounts {
 	return counts
 }
 
-// packagesCounted is packagesCached of every part of section, one run of the tests' output, the plain run's or the
-// -race run's, each part read as its own stream (testParts), never the section whole: a package whose shard 1 replayed
-// and shard 2 ran read as replayed from the whole, which hid shard 2's run from the counts (#mcmxn9v). A section
-// read only in part says why in unread.
-func packagesCounted(section []byte) packageCounts {
-	parts, partsError := testParts(section)
+// packagesCounted is packagesCached of every part of parts, one run of the tests, the plain run's or the -race run's,
+// on either road (testParts, libraryTestParts), each part read as its own stream, never the run whole: a package whose
+// shard 1 replayed and shard 2 ran read as replayed from the whole, which hid shard 2's run from the counts
+// (#mcmxn9v). A run read only in part, as partsError says, says why in unread.
+func packagesCounted(parts []testPart, partsError error) packageCounts {
 	streams := [][]byte{}
 	for _, part := range parts {
 		streams = append(streams, part.Stream)

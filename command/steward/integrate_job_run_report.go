@@ -147,15 +147,27 @@ var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9
 // part by part (packagesCounted) and its tests, first failure and race reports in the stream's order. A stream that
 // couldn't be read whole, a line past the reader's buffer, is said in unread, so nothing of it reads as clean.
 func readReportRun(stream []byte) reportRun {
+	parts, partsError := testParts(stream)
+	return readReportRunOf(parts, partsError)
+}
+
+// readReportRunOf is readReportRun of parts, one run's go tests in order on either road (testParts,
+// libraryTestParts), read only in part when unread says why: its events read part after part, in the order the
+// run's own stream holds them.
+func readReportRunOf(parts []testPart, unread error) reportRun {
 	run := reportRun{tests: map[string]bool{}}
-	counts := packagesCounted(stream)
+	counts := packagesCounted(parts, unread)
 	run.ended, run.replayed, run.failed, run.unread = counts.ended, counts.replayed, counts.failed, counts.unread
 	// Each top-level test's output and each package's own, by key, until it ends, so a failure's message is its own.
 	testOutput, packageOutput := map[string][]string{}, map[string][]string{}
 	// racing is each package whose race report the stream is inside, by the report's index in races, from its
 	// opening line to the rule that ends it: a report's lines are the race's, never its test's as well.
 	racing := map[string]int{}
-	scanner := bufio.NewScanner(bytes.NewReader(stream))
+	streams := [][]byte{}
+	for _, part := range parts {
+		streams = append(streams, part.Stream)
+	}
+	scanner := bufio.NewScanner(bytes.NewReader(bytes.Join(streams, nil)))
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		var event testEvent
@@ -668,11 +680,11 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	linesHoused := 0
 	var runs []reportRun
 	raced := false
-	if job.testOutput != nil {
-		plain, race, cut := bytes.Cut(job.testOutput, []byte("\n"+boxRaceMarker+"\n"))
-		runs, raced = []reportRun{readReportRun(plain)}, cut
+	tests := job.testsRead()
+	if tests != nil {
+		runs, raced = []reportRun{readReportRunOf(tests.plain, tests.plainUnread)}, tests.raced
 		if raced {
-			runs = append(runs, readReportRun(race))
+			runs = append(runs, readReportRunOf(tests.race, tests.raceUnread))
 			report.races = runs[1].races
 		}
 		for _, run := range runs {
@@ -685,7 +697,7 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	if schema >= 7 {
 		checks = job.readChecks()
 		if runs != nil && report.testsUnread == nil {
-			partFailures = readPartFailures(job.testOutput)
+			partFailures = partsFailures(tests.parts)
 		}
 	}
 	// Output read only in part reads as tests the job never reached, its counts and its failure left out, so a stream
@@ -814,8 +826,8 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	// From 6: the tests step's parts and its package runs, read from the output that was read whole, as the counts are.
 	if schema >= 6 && runs != nil && report.testsUnread == nil {
 		testsSeconds, stepRan := job.stepSeconds["tests"]
-		report.TestParts = readTestParts(job.testOutput, testsSeconds, stepRan)
-		report.TestRuns = readTestRuns(job.testOutput, modulePath(job.tree, ""), job.rerunCauses,
+		report.TestParts = testPartsOfSteps(tests.steps, testsSeconds, stepRan)
+		report.TestRuns = testRunsOf(tests.parts, modulePath(job.tree, ""), job.rerunCauses,
 			reportTestRunsMost(schema), func(line string) { job.say("%s", line) })
 	}
 	return report

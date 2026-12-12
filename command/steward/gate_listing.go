@@ -15,9 +15,11 @@ import (
 // packages it was given.
 
 // gateListing is what the gate tests, as `go list` read it here: every package of the module's patterns, by import
-// path in the listing's order.
+// path in the listing's order, and the import path of each race token's directory, by the directory as the token
+// writes it, `./<directory>`, for a run that hands go import paths in place of directories (testsPlan).
 type gateListing struct {
-	packages []string
+	packages        []string
+	raceImportPaths map[string]string
 }
 
 // listGatePackages lists what the gate tests, `go list` of patterns in worktree in the gate's environment testing, and
@@ -33,7 +35,7 @@ func listGatePackages(worktree string, patterns []string, races []string, testin
 	if listError != nil {
 		return gateListing{}, fmt.Errorf("go list: %w: %s", listError, strings.TrimSpace(standardError.String()))
 	}
-	listing := gateListing{}
+	listing := gateListing{raceImportPaths: map[string]string{}}
 	byDirectory := map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
 		importPath, directory, found := strings.Cut(strings.TrimSpace(line), " ")
@@ -46,9 +48,11 @@ func listGatePackages(worktree string, patterns []string, races []string, testin
 	root := resolvedPath(worktree)
 	for _, token := range races {
 		directory, _, _ := strings.Cut(token, raceRunSeparator)
-		if _, listed := byDirectory[filepath.Join(root, filepath.FromSlash(directory))]; !listed {
+		importPath, listed := byDirectory[filepath.Join(root, filepath.FromSlash(directory))]
+		if !listed {
 			return gateListing{}, fmt.Errorf("the race token %s names no package the gate lists", token)
 		}
+		listing.raceImportPaths[directory] = importPath
 	}
 	return listing, nil
 }

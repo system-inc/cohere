@@ -41,6 +41,12 @@ type gatedRuns struct {
 // why.
 func readGatedRuns(output []byte, reads map[string]map[string][]string) (gatedRuns, error) {
 	parts, partsError := testParts(output)
+	return gatedRunsOf(parts, partsError, reads)
+}
+
+// gatedRunsOf is readGatedRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts),
+// read only in part when partsError says why.
+func gatedRunsOf(parts []testPart, partsError error, reads map[string]map[string][]string) (gatedRuns, error) {
 	if partsError != nil {
 		return gatedRuns{}, fmt.Errorf("the tests' output was read only in part: %w", partsError)
 	}
@@ -93,12 +99,14 @@ func gatedResults(stream []byte) map[string]map[string]string {
 	return results
 }
 
-// readWholeTreeGatedRuns keeps what output, the tests' script's, says of each package's Tests run and keyed run apart
-// (readGatedRuns), from reads, gotest.TestReads of the tests' work folder. Output read only in part was refused before
-// this when a reader was due; with none due only the walkers read it, and an account unread holds no gated reader's
-// Tests log to them, which is said.
-func (job *integrateJobRun) readWholeTreeGatedRuns(output []byte, reads map[string]map[string][]string) {
-	runs, runsError := readGatedRuns(output, reads)
+// readWholeTreeGatedRuns keeps what parts, the tests' go tests in order on either road (testParts, libraryTestParts),
+// read only in part when partsError says why, say of each package's Tests run and keyed run apart (gatedRunsOf), from
+// reads, gotest.TestReads of the tests' work folder. Output read only in part was refused before this when a reader
+// was due; with none due only the walkers read it, and an account unread holds no gated reader's Tests log to them,
+// which is said.
+func (job *integrateJobRun) readWholeTreeGatedRuns(parts []testPart, partsError error,
+	reads map[string]map[string][]string) {
+	runs, runsError := gatedRunsOf(parts, partsError, reads)
 	if runsError != nil {
 		job.say("whole tree gated runs unread: %v", runsError)
 	}
