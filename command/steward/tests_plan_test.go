@@ -22,7 +22,7 @@ import (
 // packages, one of them the driver's shard row, three race tokens, one with a run, a forecast in series with one
 // package and one -race run to rerun, and an environment holding something of every kind the script sets or takes out.
 func fixedTestsPlanInputs() testsPlanInputs {
-	handed := []string{"PATH=/account/bin", "HOME=/home/job", "GOFLAGS=-mod=mod", "GOCACHE=/account/cache",
+	handed := []string{"PATH=/account/bin", "HOME=/home/job", "GOFLAGS=-mod=mod",
 		"GOMODCACHE=/opt/loom-tools/gomod-cohere", "GOPATH=/account/go", "GOTMPDIR=/account/tmp",
 		"LOOM_JOB_COMMIT=abc", swiftEngineSharedVariable + "=/swift/shared", "STEWARD_EVENT=Land",
 		needs.SwiftToolchainVariable + "=xcode"}
@@ -38,8 +38,8 @@ func fixedTestsPlanInputs() testsPlanInputs {
 		cache: testsGoCache{cache: "/scratch/temporary/" + testsGoCacheOwn, own: true,
 			testsCache: "/scratch/temporary/" + testsGoCacheOwn},
 		handed: handed,
-		// A gate taken out of what the script is handed, which the steward itself still runs with.
-		running:   append(slices.Clone(handed), "COHERE_DEV_GATE_EXAMPLE=1"),
+		// A variable taken out of what the script is handed, which the steward itself still runs with.
+		running:   append(slices.Clone(handed), "EXAMPLE_STEWARD_ONLY=1"),
 		git:       "/developer/usr/bin/git",
 		temporary: "/scratch/temporary",
 		tree:      "/scratch/tree",
@@ -120,7 +120,7 @@ func TestTheTestsPlansEnvironmentIsTheScriptsLineForLine(test *testing.T) {
 	if !maps.Equal(plan.Variables, want) {
 		test.Errorf("the plan's variables are %v, want %v", plan.Variables, want)
 	}
-	wantUnset := []string{"COHERE_DEV_GATE_EXAMPLE", "GOCACHEPROG", "GOINSECURE", "GONOSUMCHECK", "GONOSUMDB",
+	wantUnset := []string{"EXAMPLE_STEWARD_ONLY", "GOCACHEPROG", "GOINSECURE", "GONOSUMCHECK", "GONOSUMDB",
 		"GOPATH", "GOPRIVATE", "GOTMPDIR", "GOWORK", "LOOM_JOB_COMMIT", "STEWARD_EVENT"}
 	if !slices.Equal(plan.Unset, wantUnset) {
 		test.Errorf("the plan unsets %q, want %q", plan.Unset, wantUnset)
