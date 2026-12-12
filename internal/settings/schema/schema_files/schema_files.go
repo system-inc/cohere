@@ -5,12 +5,10 @@ package schema_files
 
 // The files schema.Build makes, relative to the module root.
 const (
-	Project   = "schema/Cohere.schema.json"
-	Nexus     = "schema/NexusCohere.schema.json"
 	Reference = "schema/Cohere.md"
-	// TypeDeclarations is the type a project's Cohere.ts satisfies, generated from the same nodes as Project.
+	// TypeDeclarations is the type a project's Cohere.ts satisfies.
 	TypeDeclarations = "schema/CohereConfiguration.d.ts"
 )
 
 // Paths are every file schema.Build makes, sorted, as a generator owns them.
-var Paths = []string{Reference, Project, TypeDeclarations, Nexus}
+var Paths = []string{Reference, TypeDeclarations}

@@ -15,7 +15,6 @@ on a library of ours (below):
 
 ```json
 {
-    "$schema": "./schema/Cohere.schema.json",
     "extends": "cohere:typescript",
     "rules": { "no-debugger": "off" },
     "format": {}
@@ -38,16 +37,15 @@ up. Under `--tsconfig` or `--lint-configuration` naming a file elsewhere, the ts
 the one beside the settings file. A project whose tsconfig reaches no library of ours keeps the house
 stack, so a stranger's alias of the same name never makes it one of ours.
 
-Editors validate against [`Cohere.schema.json`](Cohere.schema.json) and
-[`NexusCohere.schema.json`](NexusCohere.schema.json), from this directory of the cohere
-repository; `$schema` names wherever you keep a copy. A key outside these lists is an error cohere names,
-never something it silently ignores.
+A `Cohere.ts` satisfies `CohereConfigurationInterface`, from
+[`CohereConfiguration.d.ts`](CohereConfiguration.d.ts) in this directory of the cohere repository, and
+the editor checks the file through that type. A key outside these lists is an error cohere names, never
+something it silently ignores.
 
 ## Keys
 
 | Key                                 | Type                       | In                                                                                                     |
 | ----------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`$schema`](#schema)                | string                     | any settings file                                                                                      |
 | [`cohere`](#cohere)                 | string                     | any settings file                                                                                      |
 | [`departures`](#departures)         | object of reasons          | any settings file                                                                                      |
 | [`extends`](#extends)               | string or array of strings | any settings file                                                                                      |
@@ -63,14 +61,6 @@ never something it silently ignores.
 | [`rules`](#rules)                   | object of rule settings    | any settings file                                                                                      |
 | [`settings`](#settings)             | object                     | the file cohere reads first                                                                            |
 | [`swift`](#swift)                   | object                     | the file beside a Swift project, or the one --lint-configuration names; never a file another extends   |
-
-### `$schema`
-
-The schema an editor validates this file against. cohere does not read it.
-
-```json
-{ "$schema": "./schema/Cohere.schema.json" }
-```
 
 ### `cohere`
 

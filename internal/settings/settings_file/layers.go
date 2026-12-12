@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/settings/settings_file/typescript_literal"
 )
 
 // SourcesOf returns every file the configuration at path reads, itself first and then each file it
@@ -294,9 +295,6 @@ var parsedTopLevelKeys = map[string]bool{
 // entry with no reason says only that somebody wanted the config to load, which is the move this
 // whole guard exists to stop -- the same defect one level down.
 var ignoredTopLevelKeys = map[string]string{
-	"$schema": "editor metadata; nothing in the linter reads it and nothing should, so it is " +
-		"ignored on purpose rather than by omission",
-
 	"jsPlugins": "paths to the JavaScript rule implementations the gate being replaced loads at " +
 		"runtime. This linter compiles its rules in, so there is nothing to load and nothing to " +
 		"honour. Ignored deliberately, and it stays in the config because oxlint still reads it " +
@@ -320,7 +318,14 @@ var ignoredTopLevelKeys = map[string]string{
 		"and refuses only a block no Swift run reads (swift_block.go).",
 }
 
-// checkTopLevelKeys refuses a config carrying a key the loader does not implement.
+// retiredTopLevelKeys are keys settings files used to write that nothing reads now, each with what to do about it. A
+// retired key is refused by name where an ignored one is accepted: it names a setting that no longer exists, so
+// leaving it in the file would read as a choice cohere honours.
+var retiredTopLevelKeys = map[string]string{
+	"$schema": "delete it: the satisfies on " + typescript_literal.InterfaceName + " checks this file now",
+}
+
+// checkTopLevelKeys refuses a config carrying a key the loader does not implement, or one it retired.
 //
 // # Why this refuses rather than warning
 //
@@ -350,6 +355,23 @@ func checkTopLevelKeys(contents []byte, path string) error {
 		// Not this function's error to report. Returning nil hands the real parse failure to the
 		// caller's own Unmarshal, which produces the better message for a malformed file.
 		return nil
+	}
+
+	var retired []string
+	for key := range keyed {
+		if _, isRetired := retiredTopLevelKeys[key]; isRetired {
+			retired = append(retired, key)
+		}
+	}
+	if len(retired) > 0 {
+		sort.Strings(retired)
+		key := retired[0]
+		where := ""
+		if line, column, found := keyPosition(path, key); found {
+			where = fmt.Sprintf(" on line %d, column %d", line, column)
+		}
+		return fmt.Errorf("lint config %s declares %q%s, which is retired: %s", path, key, where,
+			retiredTopLevelKeys[key])
 	}
 
 	var unimplemented []string

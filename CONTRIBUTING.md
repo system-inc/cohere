@@ -610,7 +610,7 @@ It needs each package's npm trust set to publish directly (below). `release.yml`
 1. **The gate.** `go run ./command/steward binaries-changed` (#5dzpmgm) compares what each shipped part is made
    from with the last `v0.2.*` tag in the history: the Go packages feeding `cohere` and those `steward release`
    stages it with, with its steps, the embedded policy and data and `default.pgo`, and cohere-swift's sources; the Go the changelog names and the release
-   job whole, runner and environment included; the settings schemas, the licenses and notices, and the VS Code
+   job whole, runner and environment included; the configuration type, the licenses and notices, and the VS Code
    extension's shipped files and the script that packages it. With none moved, the run ends in seconds and publishes
    nothing.
 2. **The plan.** The version is 0.2.N, picked by `.github/scripts/release-version.sh`, which says which rule picked

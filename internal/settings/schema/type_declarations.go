@@ -305,7 +305,7 @@ func comment(description string) string {
 	return "/** " + strings.ReplaceAll(description, "*/", "*\\/") + " */\n"
 }
 
-// propertyName is a key as an object type writes it, quoted when it is not an identifier ($schema is not).
+// propertyName is a key as an object type writes it, quoted when it is not an identifier (`better-tailwindcss` is not).
 func propertyName(name string) string {
 	if identifierPattern.MatchString(name) {
 		return name

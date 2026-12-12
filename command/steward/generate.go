@@ -12,7 +12,7 @@ import (
 var generateSteps = []generateStep{
 	{
 		name:        "SettingsSchema",
-		description: "the settings schemas and their reference in schema/, from internal/settings/schema",
+		description: "the settings reference and the configuration type in schema/, from internal/settings/schema",
 		generator:   &settingsSchemaGenerator,
 	},
 	{

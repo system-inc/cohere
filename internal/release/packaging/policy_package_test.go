@@ -82,9 +82,6 @@ func TestDispatcherPackageRefusesAShoutingListThatAllowsNothing(test *testing.T)
 			test.Parallel()
 
 			module := test.TempDir()
-			for _, name := range SettingsSchemaFileNames {
-				writeFile(test, filepath.Join(module, SchemaDirectoryName, name), `{"type":"object"}`)
-			}
 			if testCase.contents != nil {
 				writeFile(test, filepath.Join(module, PolicyDirectoryName, "Shouting.json"), *testCase.contents)
 			}

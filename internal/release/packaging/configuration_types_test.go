@@ -25,9 +25,6 @@ func TestDispatcherPackageRefusesAConfigurationTypeThatIsntThere(test *testing.T
 			test.Parallel()
 
 			module := test.TempDir()
-			for _, name := range SettingsSchemaFileNames {
-				writeFile(test, filepath.Join(module, SchemaDirectoryName, name), `{"type":"object"}`)
-			}
 			for _, name := range ShippedPolicyFileNames {
 				writeFile(test, filepath.Join(module, PolicyDirectoryName, name), `{"allowed":{}}`)
 			}

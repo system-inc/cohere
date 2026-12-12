@@ -2,10 +2,10 @@
 
 // The extension's gate in a real VS Code, from its .vsix, in a profile with nothing else in it.
 //
-//     node test-vscode/run.js <path.vsix> <project folder> <cohere binary> [<project with cohere installed>]
-//     node test-vscode/run.js dist/cohere-1.0.0.vsix ~/Projects/ahra ~/.local/bin/cohere /tmp/installed
+//     node test-vscode/run.js <path.vsix> <project folder> <cohere binary>
+//     node test-vscode/run.js dist/cohere-1.0.0.vsix ~/Projects/ahra ~/.local/bin/cohere
 //
-// Two cases, each in a fresh profile: the user data and extensions directories are new and empty, the
+// Three cases, each in a fresh profile: the user data and extensions directories are new and empty, the
 // .vsix is installed with VS Code's own `--install-extension`, and the only settings are the two the
 // README tells a person to set, plus the TypeScript override explained in freshProfile. VS Code is then started in its extension test mode, which runs
 // suite.js inside the extension host and exits with its result.
@@ -16,8 +16,6 @@
 //   go       in a Go module, with cohere reached through a stand-in that logs each command line: a Go
 //            file's save must reach cohere and come back as gofmt prints it (#qtna8m4), and a TypeScript
 //            file's, which cohere-go declines there, must leave the file as typed.
-//   schema   when the fourth argument is given, a project with @system-inc/cohere installed from its npm
-//            package: a Cohere.jsonc naming the installed schema must have a misspelled key flagged.
 //
 // macOS only, with VS Code in /Applications. It opens visible windows while it runs.
 
@@ -30,7 +28,7 @@ const application = '/Applications/Visual Studio Code.app';
 const cli = NodePath.join(application, 'Contents', 'Resources', 'app', 'bin', 'code');
 const electron = NodePath.join(application, 'Contents', 'MacOS', 'Code');
 
-const [vsix, projectFolder, cohereBinary, installedProject] = process.argv.slice(2).map(function(argument) {
+const [vsix, projectFolder, cohereBinary] = process.argv.slice(2).map(function(argument) {
     return NodePath.resolve(argument);
 });
 if(cohereBinary === undefined) {
@@ -155,5 +153,4 @@ const withRecorder = {
 const present = runCase('present', projectFolder, withCohere);
 const absent = runCase('absent', empty, withoutCohere);
 const go = runCase('go', goModule, withRecorder);
-const schema = installedProject === undefined ? true : runCase('schema', installedProject, withoutCohere);
-process.exit(present && absent && go && schema ? 0 : 1);
+process.exit(present && absent && go ? 0 : 1);

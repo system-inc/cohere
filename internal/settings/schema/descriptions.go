@@ -9,8 +9,6 @@ import (
 // key here the loader does not accept, and a key the loader accepts that is not here.
 
 var topLevelDescriptions = map[string]string{
-	"$schema": "The schema an editor validates this file against. cohere does not read it.",
-
 	"extends": "What this file builds on: a path to another settings file, relative to this one, or a rule " +
 		"set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides " +
 		"and ignore patterns apply first and this file's after, so a shared tier holds most of the " +
