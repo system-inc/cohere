@@ -11,10 +11,11 @@ import (
 	"testing"
 )
 
-// Every flag the run asks whether it was given, `given["<name>"]`, is a flag the run defines. A name the run no longer
-// defines is never in the map, so the branch it guards goes dead without a word: a rename of `--lint-config` to
-// `--lint-configuration` left one such read behind (#g93b5p1). The defined flags are read from the run's own usage, the
-// list a person sees, and the reads from this package's source.
+// Every flag the run asks whether it was given, `given["<name>"]` or a name in a list of flags, is a flag the run
+// defines. A name the run no longer defines is never in the map, so the branch it guards goes dead without a word: a
+// rename of `--lint-config` to `--lint-configuration` left one such read behind (#g93b5p1). The defined flags are read
+// from the run's own usage, the list a person sees, the literal reads from this package's source, and the lists from
+// the package itself.
 func TestEveryFlagTheRunAsksAboutIsOneItDefines(test *testing.T) {
 	test.Parallel()
 	_, usage, _ := runInProcessApart(test, test.TempDir(), nil, "-help")
@@ -67,5 +68,22 @@ func TestEveryFlagTheRunAsksAboutIsOneItDefines(test *testing.T) {
 	}
 	if asked == 0 {
 		test.Fatal("no `given[...]` read was found, so this test checks nothing")
+	}
+
+	// The lists the run asks about through a variable, rather than a literal key: each name in them is a flag too.
+	for list, names := range map[string][]string{
+		"narrowingFlags":                  narrowingFlags,
+		"answerOnlyFlags":                 answerOnlyFlags,
+		"goFlags.PassThroughSwitches":     goFlags.PassThroughSwitches,
+		"goFlags.DriverFlags":             goFlags.DriverFlags,
+		"swiftFlags.PassThroughSwitches":  swiftFlags.PassThroughSwitches,
+		"swiftFlags.DriverFlags":          swiftFlags.DriverFlags,
+		"the language choice's two flags": {languagesFlagName, formatsFlagName},
+	} {
+		for _, flagName := range names {
+			if !defined[flagName] {
+				test.Errorf("%s names --%s, and the run defines no such flag", list, flagName)
+			}
+		}
 	}
 }
