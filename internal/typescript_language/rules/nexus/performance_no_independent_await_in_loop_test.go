@@ -82,6 +82,7 @@ var performanceNoIndependentAwaitInLoopWholeFiles = map[string]int{
 	"silent/PreStartedDownloads.ts":     0,
 	"silent/NewsletterDigests.ts":       0,
 	"silent/ConcertProgramPages.ts":     0,
+	"silent/SensorReadingsInBatches.ts": 0,
 }
 
 func TestPerformanceNoIndependentAwaitInLoopWholeFiles(test *testing.T) {
@@ -208,6 +209,18 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 		}},
 		{"an awaited Promise.all inside the body is still one wait per item", []string{
 			"    for (const item of items) { await Promise.all(item.split(',').map((part) => fetchItem(part))); }",
+		}},
+		{"a Promise.all over the chunk filtered first, a list computed from the item", []string{
+			"    for (const group of groups) { await Promise.all(group.filter((item) => item !== '').map((item) => fetchItem(item))); }",
+		}},
+		{"a Promise.all over a list from outside the loop, once per item", []string{
+			"    for (const group of groups) { await Promise.all(items.map((item) => fetchItem(item + group.length))); }",
+		}},
+		{"a Promise.race over the chunk, which settles on the first rather than all", []string{
+			"    for (const group of groups) { await Promise.race(group.map((item) => fetchItem(item))); }",
+		}},
+		{"a Promise.all over the chunk beside a second await per chunk", []string{
+			"    for (const group of groups) { await Promise.all(group.map((item) => fetchItem(item))); await fetchItem(group.join(',')); }",
 		}},
 		{"an await on a nested loop's iterable belongs to the outer loop", []string{
 			"    const results: string[] = [];",
@@ -521,6 +534,18 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 			"    const pending = items.map((item) => fetchItem(item));",
 			"    const results: number[] = [];",
 			"    for (let index = 0; index < pending.length; index++) { results.push(await pending[index]); }",
+		}},
+
+		// The loop is the bounded pool: each element is a chunk whose items start together.
+		{"a Promise.all over the chunk the loop iterates", []string{
+			"    const results: number[] = [];",
+			"    for (const group of groups) { results.push(...(await Promise.all(group.map((item) => fetchItem(item))))); }",
+		}},
+		{"a Promise.allSettled over the chunk the loop iterates", []string{
+			"    for (const group of groups) { await Promise.allSettled(group.map((item) => fetchItem(item))); }",
+		}},
+		{"a Promise.all over the indexed chunk", []string{
+			"    for (let index = 0; index < groups.length; index++) { await Promise.all(groups[index].map((item) => fetchItem(item))); }",
 		}},
 
 		// The ordered effect lives one call down.

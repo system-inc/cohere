@@ -57,7 +57,8 @@ func (analysis *independentAwaitLoopAnalysis) holdsItsOwnAwait() bool {
 		}
 		switch node.Kind {
 		case ast.KindAwaitExpression:
-			if owned && !analysis.awaitsTheItemItself(node.AsAwaitExpression().Expression) {
+			operand := node.AsAwaitExpression().Expression
+			if owned && !analysis.awaitsTheItemItself(operand) && !analysis.awaitsFanOutOverTheItem(operand) {
 				found = true
 				return
 			}
@@ -141,6 +142,38 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemItself(operand *ast.N
 			strings.Join(independentAwaitLoopSegments(access.Expression), ".") == strings.Join(collection, ".")
 	}
 	return false
+}
+
+// independentAwaitLoopFanOutMethods are the `Promise` methods that start every promise they are handed together and
+// settle when all of them have.
+var independentAwaitLoopFanOutMethods = map[string]bool{"all": true, "allSettled": true}
+
+// awaitsFanOutOverTheItem answers whether an await's operand is `Promise.all` or `Promise.allSettled` over the
+// collection's own element mapped, `Promise.all(batch.map(read))` in a loop over batches. The loop is already the
+// bounded pool the finding would ask for: each element is a chunk whose items start together, and the chunks run in
+// turn so that no more than one chunk is in flight. Only the element itself counts as the mapped array, as in
+// awaitsTheItemItself: a list computed from it (`item.split(',')`) is one wait per item like any other.
+func (analysis *independentAwaitLoopAnalysis) awaitsFanOutOverTheItem(operand *ast.Node) bool {
+	unwrapped := independentAwaitLoopSkipWrappers(operand)
+	if unwrapped.Kind != ast.KindCallExpression {
+		return false
+	}
+	call := unwrapped.AsCallExpression()
+	callee := independentAwaitLoopSegments(call.Expression)
+	if len(callee) != 2 || callee[0] != "Promise" || !independentAwaitLoopFanOutMethods[callee[1]] ||
+		call.Arguments == nil || len(call.Arguments.Nodes) != 1 {
+		return false
+	}
+	mapped := independentAwaitLoopSkipWrappers(call.Arguments.Nodes[0])
+	if mapped.Kind != ast.KindCallExpression {
+		return false
+	}
+	mapCallee := independentAwaitLoopSkipWrappers(mapped.AsCallExpression().Expression)
+	if mapCallee.Kind != ast.KindPropertyAccessExpression {
+		return false
+	}
+	mapAccess := mapCallee.AsPropertyAccessExpression()
+	return mapAccess.Name().Text() == "map" && analysis.awaitsTheItemItself(mapAccess.Expression)
 }
 
 // hasOrderedSideEffect looks for output, pacing, progress and yields anywhere the iteration runs,

@@ -20,7 +20,10 @@ fires only when every condition holds; the rule's doc comment carries the precis
    pagination.
 2. **The loop itself waits.** An await, an `await using`, or a nested `for await` in the body, not in
    a nested loop's re-entered parts and not in a nested function. An await whose operand is the item
-   itself (`await promise` over pre-started promises) does not count.
+   itself (`await promise` over pre-started promises) does not count, and neither does
+   `await Promise.all(batch.map(...))` or `Promise.allSettled` over the item itself mapped: a loop over
+   chunks whose items start together is already the bounded pool the finding would ask for. A list
+   computed from the item (`item.split(',').map(...)`) is still one wait per item.
 3. **No loop-carried state.** Bindings are resolved through the checker; a binding is outer when no
    declaration of it lies inside the loop. Any write to an outer binding is silence, as is a `var` in
    the body, a write to the indexed form's counter, `+=`/`++` on an outer property, or a consuming
