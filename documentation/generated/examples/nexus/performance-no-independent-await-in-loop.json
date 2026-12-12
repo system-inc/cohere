@@ -1,22 +1,22 @@
 {
     "rule": "nexus/performance-no-independent-await-in-loop",
     "firing": {
-        "file": "/repository/source/EditorShortcutPlugins.ts",
-        "source": "// A text editor gathers keyboard shortcuts from its plugins at startup. Each loader imports one\n// plugin and reads its shortcut table, so no load depends on another. The Object.assign into the\n// shared table cares about order only when two plugins bind the same key, and assigning the\n// Promise.all results one after another in the same order keeps exactly that precedence.\n// Expected: 1 finding.\ninterface EditorShortcutInterface {\n    description: string;\n}\ntype PluginShortcutLoaderType = () => Promise<Record<string, EditorShortcutInterface>>;\ndeclare const pluginShortcutLoaders: Array<[string, PluginShortcutLoaderType]>;\ndeclare function loadPluginShortcuts(\n    pluginName: string,\n    load: PluginShortcutLoaderType,\n): Promise<Record<string, EditorShortcutInterface>>;\n\nexport async function composeShortcuts(): Promise<Record<string, EditorShortcutInterface>> {\n    const composedShortcuts: Record<string, EditorShortcutInterface> = {};\n    for(const [pluginName, load] of pluginShortcutLoaders) {\n        Object.assign(composedShortcuts, await loadPluginShortcuts(pluginName, load));\n    }\n    return composedShortcuts;\n}\n",
+        "file": "/repository/source/PerformanceNoIndependentAwaitInLoop.ts",
+        "source": "/** @runsInOrder each step builds on the last */\ndeclare function prepare(name: string): Promise<void>;\ndeclare const names: string[];\nexport async function initialize(): Promise<void> {\n    for(const name of names) {\n        await prepare(name);\n    }\n}\n",
         "findings": [
             {
-                "line": 18,
+                "line": 5,
                 "column": 5,
-                "endLine": 18,
-                "endColumn": 59,
+                "endLine": 5,
+                "endColumn": 29,
                 "messageId": "independentAwaitInLoop",
                 "message": "This loop awaits once per item, so the items run one after another, yet nothing carries from one iteration to the next: the awaited work reads only the item, its index and values the loop never changes, no outer variable is reassigned, nothing leaves the loop on an awaited result, and nothing prints, reports progress or sleeps between iterations. Start them together with `await Promise.all(items.map(async (item) => ...))`, or through a bounded concurrency helper when the collection can be large or the far side rate-limits. If the order is deliberate, say so where it lives: `// cohere-disable-next-line nexus/performance-no-independent-await-in-loop -- <why it is sequential>`."
             }
         ]
     },
     "clean": {
-        "file": "/repository/source/SensorReadingsInBatches.ts",
-        "source": "// Read every greenhouse sensor's latest reading, thirty sensors at a time. Each chunk's reads start\n// together under Promise.all, and the chunks run in turn so that no more than thirty reads are in\n// flight against the controller. The loop is already the bounded pool the finding would ask for.\n// Silent because the loop's only await is Promise.all over its own element mapped.\ndeclare function arrayChunk<ValueType>(values: ValueType[], size: number): ValueType[][];\ndeclare function readSensor(identifier: string): Promise<number>;\n\nexport async function readAllSensors(identifiers: string[]): Promise<number[]> {\n    const readings: number[] = [];\n    for(const batch of arrayChunk(identifiers, 30)) {\n        readings.push(...(await Promise.all(batch.map((identifier) => readSensor(identifier)))));\n    }\n    return readings;\n}\n"
+        "file": "/repository/source/PerformanceNoIndependentAwaitInLoop.ts",
+        "source": "interface ConfigurationInterface {\n    readonly name: string;\n}\ninterface ModuleInterface {\n    /** @runsInOrder a module's setup can rely on every module listed before it */\n    onInitialize(configuration: ConfigurationInterface): Promise<void>;\n}\n\ndeclare const configuration: ConfigurationInterface;\ndeclare const modules: ModuleInterface[];\nexport async function initialize(): Promise<void> {\n    for(const module of modules) {\n        await module.onInitialize(configuration);\n    }\n}\n"
     },
-    "assertedMessageIds": ["independentAwaitInLoop"]
+    "assertedMessageIds": ["independentAwaitInLoop", "runsInOrderWithoutReason"]
 }

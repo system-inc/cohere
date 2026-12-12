@@ -10843,7 +10843,7 @@
             "origin": "house",
             "category": "performance",
             "typeAware": true,
-            "messageIds": ["independentAwaitInLoop"],
+            "messageIds": ["independentAwaitInLoop", "runsInOrderWithoutReason"],
             "sets": [
                 {
                     "set": "cohere:next",
