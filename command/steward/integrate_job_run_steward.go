@@ -269,7 +269,7 @@ func verifyOutcome(name string, code int) error {
 }
 
 // preflightStep is the job's first step: preflight, or a fill's (fillPreflight) or a proof's (proofPreflight), and
-// then, when the job hands the tests the runner's go-test verb, the work held to the merge (workHeldToMerge).
+// then, when the job hands the tests the runner's go-test verb, the verb's tree held to the merge (treeHeldToMerge).
 func (job *integrateJobRun) preflightStep() error {
 	work := job.preflight
 	if job.options.Fill {
@@ -283,7 +283,7 @@ func (job *integrateJobRun) preflightStep() error {
 		if code != 0 {
 			return said, code
 		}
-		held, heldCode := job.workHeldToMerge(os.Getenv)
+		held, heldCode := job.treeHeldToMerge(os.Getenv)
 		if heldCode != 0 || held == "" {
 			return said, heldCode
 		}

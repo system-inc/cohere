@@ -349,55 +349,32 @@ func TestWithoutTheVerbsEndTheGateScriptIsTheOneItWasByteForByte(test *testing.T
 	}
 }
 
-// The verb tests the job's work, so before any test the work must be the merge the job judges, by its whole sha, and
-// its first parent the base the preflight read (road (c) on #stewverb). The runner copies no `.git` into the work and
-// hands its commit and its history instead, so the commit's parents are read from a bare history, as the job reads
-// them (historyGit). Each guard refuses naming both commits, and a fill, which read no base, holds its commit alone.
-func TestTheWorkIsHeldToTheMergeAndItsBaseBeforeTheVerbTestsIt(test *testing.T) {
+// The verb tests the tree root lays at the commit LOOM_GO_TEST_TREE names, so before any test that commit must be the
+// one the job judges, by its whole sha (road (c) by commit on #stewverb). Unset, a short or uppercase sha, or another
+// commit refuses naming both; Loom's fourth mutant is the verb handed the base while steward judges the merge.
+func TestTheVerbsTreeIsHeldToTheCommitTheJobJudges(test *testing.T) {
 	test.Parallel()
-	needs.Tool(test, "git", "the job's commits are read with it")
-	made := test.TempDir()
-	// os.Environ carries TestMain's GIT_CONFIG_PARAMETERS, so this git runs without automatic maintenance.
-	environment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
-		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
-		"GIT_COMMITTER_EMAIL=test@example.com")
-	fixtureGit(test, environment, made, "", "init", "-q")
-	writeFixtureFile(test, filepath.Join(made, "a.txt"), "main\n")
-	fixtureGit(test, environment, made, "", "add", ".")
-	fixtureGit(test, environment, made, "", "commit", "-q", "-m", "main")
-	base := fixtureGit(test, environment, made, "", "rev-parse", "HEAD")
-	writeFixtureFile(test, filepath.Join(made, "a.txt"), "merged\n")
-	fixtureGit(test, environment, made, "", "commit", "-q", "-am", "the merge")
-	merge := fixtureGit(test, environment, made, "", "rev-parse", "HEAD")
-	history := filepath.Join(test.TempDir(), "cohere.git")
-	fixtureGit(test, environment, made, "", "init", "-q", "--bare", history)
-	fixtureGit(test, environment, made, "", "push", "-q", history, merge+":refs/heads/merge")
-	job := &integrateJobRun{historyRepository: history}
-	parents, parentsError := job.historyGit("rev-list", "--parents", "-n", "1", merge)
-	if parentsError != nil {
-		test.Fatalf("the merge's parents don't read in the history: %v", parentsError)
-	}
-	other := strings.Repeat("e", 40)
+	merge := strings.Repeat("a", 40)
+	base := strings.Repeat("b", 40)
 	for _, row := range []struct {
-		name, parents, merge, base string
-		// refuses is every commit the refusal names, none when the work is held.
+		name, tree string
+		// refuses is every word the refusal says, none when the tree is held.
 		refuses []string
 	}{
-		{name: "the work at the merge onto its base", parents: parents, merge: merge, base: base},
-		{name: "a fill's work at its commit", parents: parents, merge: merge},
-		{name: "the work at another commit", parents: parents, merge: other, base: base,
-			refuses: []string{merge, other}},
-		{name: "the work onto another base", parents: parents, merge: merge, base: other,
-			refuses: []string{base, other}},
-		{name: "a commit whose parents didn't read", merge: merge, base: base, refuses: []string{"nothing", merge}},
+		{name: "the tree at the merge", tree: merge},
+		{name: "the tree at the base, the merge judged", tree: base, refuses: []string{base, merge}},
+		{name: "no tree named", refuses: []string{goTestTreeVariable + " is unset", merge}},
+		{name: "a short sha", tree: merge[:12], refuses: []string{merge[:12], merge}},
+		{name: "an uppercase sha", tree: strings.ToUpper(merge), refuses: []string{strings.ToUpper(merge), merge}},
+		{name: "a ref", tree: "HEAD", refuses: []string{`"HEAD"`, merge}},
 	} {
-		refusal := workHeld(row.parents, row.merge, row.base)
+		refusal := treeHeld(row.tree, merge)
 		if (refusal == "") != (len(row.refuses) == 0) {
 			test.Errorf("%s: refused %q, want it refused %t", row.name, refusal, len(row.refuses) > 0)
 		}
-		for _, named := range row.refuses {
-			if !strings.Contains(refusal, named) {
-				test.Errorf("%s: the refusal %q doesn't name %s", row.name, refusal, named)
+		for _, said := range row.refuses {
+			if !strings.Contains(refusal, said) {
+				test.Errorf("%s: the refusal %q doesn't say %s", row.name, refusal, said)
 			}
 		}
 	}
