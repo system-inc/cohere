@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +33,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/concurrency_no_buffered_wait_delay"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_file"
 	"github.com/system-inc/cohere/internal/go_language/settings"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/text_rules/conformance"
 )
 

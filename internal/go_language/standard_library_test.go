@@ -1,7 +1,6 @@
 package go_language
 
 import (
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/rules"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // testsStamp is the stamp cohere-go's tests write their tables under, in cohere-go's identity's place.

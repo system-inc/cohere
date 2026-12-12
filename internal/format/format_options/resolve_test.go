@@ -61,6 +61,31 @@ func TestResolveFindsTheNearestSettingsAbove(test *testing.T) {
 	}
 }
 
+// A directory whose settings file is still a Cohere.jsonc, the earlier name, resolves its format from it, as it did
+// before Cohere.ts, until that name stops being read (#znqn563).
+func TestResolveReadsASettingsFileStillNamedCohereJsonc(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFile(test, filepath.Join(root, settings_file.NexusFileName), `{"format": {"tabWidth": 3}}`)
+	writeFile(
+		test,
+		filepath.Join(root, settings_file.JsoncFileName),
+		`{"extends": "./`+settings_file.NexusFileName+`", "rules": {}}`,
+	)
+
+	resolution, resolveError := Resolve(root)
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	if resolution.Source != filepath.Join(root, settings_file.JsoncFileName) {
+		test.Fatalf("resolved from %q, want the root %s", resolution.Source, settings_file.JsoncFileName)
+	}
+	if resolution.Options.TabWidth != 3 {
+		test.Fatalf("options %+v did not take the Nexus tier's format block through the Cohere.jsonc",
+			resolution.Options)
+	}
+}
+
 // TestTheHouseBlockResolvesThroughTheTiers is every repository's real chain: the project extends a
 // Structure (or Base) tier, which extends the Nexus tier, and only the Nexus tier holds the block.
 func TestTheHouseBlockResolvesThroughTheTiers(test *testing.T) {

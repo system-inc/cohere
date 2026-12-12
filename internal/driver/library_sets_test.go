@@ -51,9 +51,8 @@ func newLibrarySetsFixture(test *testing.T) *runCacheFixture {
 	test.Helper()
 	fixture := newRunCacheFixture(test)
 	fixture.write("tsconfig.json", librarySetsTsconfig("libraries"))
-	// The project's own Cohere.ts, in place of the fixture's Cohere.jsonc, names no extends, and inside our tiers it
-	// may turn nothing off without a reason.
-	fixture.remove("Cohere.jsonc")
+	// The project's own Cohere.ts, in place of the fixture's, names no extends, and inside our tiers it may turn
+	// nothing off without a reason.
 	fixture.write("Cohere.ts", cohereTsHolding("{}"))
 	fixture.write(networkServicePath, networkService)
 	fixture.write(nexusCapabilityPath, nexusCapability)

@@ -2,13 +2,13 @@ package project
 
 import (
 	"errors"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // ignoredSettings is a settings file leaving vendored/ out, its pattern a brace list, as adamic's bench entry is.

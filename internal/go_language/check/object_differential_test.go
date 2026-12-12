@@ -2,7 +2,6 @@ package check
 
 import (
 	"fmt"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"go/types"
 	"maps"
 	"os"
@@ -23,6 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/settings"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // objectBuild is one build the object differential loads a tree under: its name, as a failure names it, and its

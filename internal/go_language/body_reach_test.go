@@ -3,7 +3,6 @@ package go_language
 import (
 	"cmp"
 	"fmt"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"go/types"
 	"maps"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/project"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // Under the body reach census, with `--build-dependence`, windows's census of the body-reach fixture

@@ -2,7 +2,6 @@ package go_language
 
 import (
 	"encoding/json"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"go/format"
 	"os"
 	"path/filepath"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_long_line"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // formatFinding is a finding record as these tests read it: where it stands and which rule made it.

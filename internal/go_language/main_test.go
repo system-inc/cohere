@@ -7,7 +7,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	goformat "go/format"
 	"io/fs"
 	"maps"
@@ -70,6 +69,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/security_no_interpolated_sql_string"
 	"github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/testing/go_root"
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
 
