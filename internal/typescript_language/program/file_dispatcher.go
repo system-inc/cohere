@@ -266,6 +266,8 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// through the same index. Scanning is proportional to the file rather than to the rule count, so
 	// a file with no directives costs one pass and then answers every query with an empty slice.
 	directives := suppression.Build(sourceFile.Text())
+	spelling := RuleSpelling(dispatcher.graph.RuleAliases, resolution)
+	directives.SetSpelling(spelling)
 	reportUnknownRuleReferences(sourceFile, directives, dispatcher.catalog, report, dispatcher.unrunRuleReferences)
 	// The replayed rules' withheld findings, which this walk does not produce. FindingsReuse.lookup proved each
 	// names a directive that can silence its rule.
@@ -399,7 +401,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	}
 
 	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
-		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, report)
+		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, spelling, report)
 	}
 	silenced = tally(sourceFile.FileName().AsString(), directives, ranRule, resolution)
 	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0

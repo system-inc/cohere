@@ -5,15 +5,19 @@ import (
 	"testing"
 )
 
+// twinSpelling is the spelling RuleSpelling gives a file under a registry where core `no-use-before-define`
+// declares Nexus's twin as its alias, and no config key reaches it.
+func twinSpelling(named string, ruleName string) bool {
+	return named == "nexus/no-use-before-define" && ruleName == "no-use-before-define"
+}
+
 // A directive may name a rule by the id ESLint runs it under in a house repo, the Nexus twin of a core
 // rule, and cohere honors it as naming the core rule it pairs with (#004vj72).
 //
 // ESLint matches a directive by exact id, and where Nexus' twin replaces a core rule only the twin's id
-// silences it, so a house directive has to be twin-spelled. cohere registers the core id, and the
-// plugin-qualified suffix match in matchesRuleName reads `nexus/no-use-before-define` as naming it, so
-// one spelling works in both languages with no table in cohere. The core spelling keeps working too: cohere
-// ships to users with no Nexus, whose core-spelled directives must not change meaning. Flagging a
-// core-spelled directive in a house repo is the parity tool's job, which knows the twins are loaded.
+// silences it, so a house directive has to be twin-spelled. cohere registers the core id, and the rule
+// declares the twin as its alias, so one spelling works in both linters. The core spelling keeps working
+// too: cohere ships to users with no Nexus, whose core-spelled directives must not change meaning.
 func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing.T) {
 	test.Parallel()
 
@@ -25,6 +29,7 @@ func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing
 				named +
 				" -- the cycle cannot run early\n    return later();\n}\nfunction later() {\n    return 1;\n}\n"
 			index := Build(source)
+			index.SetSpelling(twinSpelling)
 			if !index.Suppresses("no-use-before-define", strings.Index(source, "later();")) {
 				test.Fatalf("a directive naming %s did not silence no-use-before-define on the line below", named)
 			}
@@ -35,13 +40,39 @@ func TestTwinSpelledAndCoreSpelledDirectivesBothSilenceTheCoreRule(test *testing
 		})
 	}
 
-	// The control: the twin spelling silences by naming the rule, not by being a directive at all.
+	// The controls: the twin spelling silences by naming the rule, not by being a directive at all.
 	source := "export function run() {\n    // eslint-disable-next-line nexus/no-use-before-define -- the cycle cannot run early\n    return later();\n}\nfunction later() {\n    return 1;\n}\n"
 	index := Build(source)
+	index.SetSpelling(twinSpelling)
 	if index.Suppresses("require-await", strings.Index(source, "later();")) {
 		test.Fatal("a directive naming nexus/no-use-before-define silenced require-await")
 	}
 	if len(index.Unused()) != 1 {
 		test.Fatalf("a directive that silenced nothing read as used: %d unused", len(index.Unused()))
+	}
+}
+
+// A plugin prefix on a rule's name is a spelling of it only when the index is told so (#gkw218q). Before, any
+// `<prefix>/x` silenced core `x` by its shape, so `structure/no-use-before-define`, a rule no plugin has,
+// silenced the core rule and nothing said so. Each prefixed name here follows the twin that does silence.
+func TestAPrefixNoSpellingDeclaresSilencesNothing(test *testing.T) {
+	test.Parallel()
+	for _, shape := range []struct {
+		named    string
+		spelling Spelling
+		silences bool
+	}{
+		{"nexus/no-use-before-define", twinSpelling, true},
+		{"structure/no-use-before-define", twinSpelling, false},
+		{"nexus/no-use-before-define", nil, false},
+		{"no-use-before-define", nil, true},
+	} {
+		source := "// eslint-disable-next-line " + shape.named + " -- why\nlater();\n"
+		index := Build(source)
+		index.SetSpelling(shape.spelling)
+		if got := index.Suppresses("no-use-before-define", strings.Index(source, "later();")); got != shape.silences {
+			test.Errorf("%s with a spelling given %v silences no-use-before-define %v, want %v",
+				shape.named, shape.spelling != nil, got, shape.silences)
+		}
 	}
 }

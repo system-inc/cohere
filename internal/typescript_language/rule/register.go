@@ -60,6 +60,7 @@ func Bind[Options any](subject Rule[Options], options Given[Options]) Bound {
 func traitsOf[Options any](subject Rule[Options]) Traits {
 	return Traits{
 		Name:                    subject.Name,
+		Aliases:                 subject.Aliases,
 		NoListener:              subject.NoListener,
 		NeedsTypeChecker:        subject.NeedsTypeChecker,
 		ProgramReads:            subject.ProgramReads,

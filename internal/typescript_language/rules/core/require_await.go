@@ -60,6 +60,8 @@ import (
 // reports the outer function, and the inner arrow is separately clean because it does await.
 var RequireAwait = rule.Rule[rule.NoOptions]{
 	Name: "require-await",
+	// Nexus runs this rule under ESLint as its twin, with the same contract exemption (#004vj72).
+	Aliases: []string{"nexus/require-await"},
 	// The contract check reads the checker. Without this the checker is nil, the guard silently
 	// never fires, and the rule quietly reverts to upstream's blindness.
 	NeedsTypeChecker: true,

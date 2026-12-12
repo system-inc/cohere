@@ -55,6 +55,18 @@ func Names() []string {
 	return names
 }
 
+// Aliases maps each alias a rule declares (rule.Rule.Aliases) to the registered name it answers for, the
+// spellings a disable directive may name a rule by besides its own.
+func Aliases() map[string]string {
+	aliases := map[string]string{}
+	for _, registeredRule := range All() {
+		for _, alias := range registeredRule.Aliases {
+			aliases[alias] = registeredRule.Name
+		}
+	}
+	return aliases
+}
+
 // Count is how many rules exist, for the coverage line.
 func Count() int {
 	return len(All())

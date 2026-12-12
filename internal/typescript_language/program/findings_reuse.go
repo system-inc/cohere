@@ -229,9 +229,14 @@ type cacheKeys struct {
 // range, one that cannot silence the rule it is said to have silenced, or a rule the entry did not run, is not
 // replayed: it is a miss, never repaired. text is the file's bytes, which a pure hit has already proven are the
 // entry's.
-func (reuse *FindingsReuse) lookup(path string, keys cacheKeys, text string) (entry LintCacheEntry, hits classHits) {
+func (reuse *FindingsReuse) lookup(
+	path string,
+	keys cacheKeys,
+	text string,
+	spelling suppression.Spelling,
+) (entry LintCacheEntry, hits classHits) {
 	entry, pureHit := reuse.previous.Lookup(path, keys.contentHash, reuse.key, keys.pure)
-	if pureHit && !withheldFits(entry, text) {
+	if pureHit && !withheldFits(entry, text, spelling) {
 		pureHit = false
 	}
 	switch {
@@ -259,8 +264,8 @@ func (reuse *FindingsReuse) lookup(path string, keys cacheKeys, text string) (en
 }
 
 // withheldFits reports whether every finding an entry says a directive withheld names a rule the entry ran and a
-// directive in text that could silence it.
-func withheldFits(entry LintCacheEntry, text string) bool {
+// directive in text that could silence it, read with the file's spelling (RuleSpelling) as the walk reads it.
+func withheldFits(entry LintCacheEntry, text string, spelling suppression.Spelling) bool {
 	if len(entry.Withheld) == 0 {
 		return true
 	}
@@ -277,7 +282,9 @@ func withheldFits(entry LintCacheEntry, text string) bool {
 			ran[name] = true
 		}
 	}
-	directives := suppression.Build(text).Directives()
+	index := suppression.Build(text)
+	index.SetSpelling(spelling)
+	directives := index.Directives()
 	for _, withheld := range entry.Withheld {
 		if !ran[withheld.RuleName] || withheld.Directive < 0 || int(withheld.Directive) >= len(directives) ||
 			!directives[withheld.Directive].Names(withheld.RuleName) {

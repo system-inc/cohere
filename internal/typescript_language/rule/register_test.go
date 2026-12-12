@@ -98,6 +98,12 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 			field.SetUint(1)
 		case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Int:
 			field.SetInt(1)
+		case reflect.Slice:
+			if field.Type().Elem().Kind() != reflect.String {
+				test.Fatalf("Rule.%s is a slice of %s, which this test does not know how to set; teach it",
+					name, field.Type().Elem().Kind())
+			}
+			field.Set(reflect.ValueOf([]string{"probe " + name}))
 		default:
 			test.Fatalf("Rule.%s is a %s, which this test does not know how to set; teach it", name, field.Kind())
 		}
@@ -109,7 +115,8 @@ func TestTraitsCarryEveryRuleField(test *testing.T) {
 
 	traits := reflect.ValueOf(traitsOf(subject))
 	for _, name := range carried {
-		if !traits.FieldByName(name).Equal(subjectValue.FieldByName(name)) {
+		// DeepEqual, since a slice is not comparable and Value.Equal panics on one.
+		if !reflect.DeepEqual(traits.FieldByName(name).Interface(), subjectValue.FieldByName(name).Interface()) {
 			test.Errorf("traitsOf does not copy Rule.%s: the rule declares %v and its Traits read %v",
 				name, subjectValue.FieldByName(name), traits.FieldByName(name))
 		}

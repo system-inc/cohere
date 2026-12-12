@@ -291,6 +291,8 @@ var logicalAssignmentLongForm = map[ast.Kind]string{
 // the default is the side where an unattended rewrite cannot cost a component its compilation.
 var LogicalAssignmentOperators = rule.Rule[LogicalAssignmentOperatorsOptions]{
 	Name: "logical-assignment-operators",
+	// Nexus runs this rule under ESLint as its twin (#004vj72).
+	Aliases: []string{"nexus/logical-assignment-operators"},
 	// Two judgments resolve a name: whether `undefined` is the global rather than a local shadowing
 	// it, and whether `Boolean` is. Upstream asks eslint-scope; the same question is asked here
 	// through ctx.TypeChecker in logicalAssignmentIsShadowedInThisFile.

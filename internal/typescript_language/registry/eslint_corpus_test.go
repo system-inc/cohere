@@ -377,7 +377,10 @@ func corpusVerdict(
 	}
 	// The row's own disable comments silence its findings, as they do in a cohere run (the dispatcher asks the
 	// same index) and as ESLint honoured them when the row was recorded. The fix pass sees only what is left.
+	// ESLint's RuleTester registers the rule under test as `rule-to-test/<name>`, so a row's directive names it
+	// that way, the one spelling of the rule a row can write besides its own.
 	directives := suppression.Build(code)
+	directives.SetSpelling(func(named string, ruleName string) bool { return named == "rule-to-test/"+ruleName })
 	kept := make([]rule.Diagnostic, 0, len(result.Diagnostics))
 	for _, diagnostic := range result.Diagnostics {
 		if !directives.Suppresses(registration.Name, diagnostic.Range.Pos()) {

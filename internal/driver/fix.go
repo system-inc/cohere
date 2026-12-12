@@ -820,6 +820,8 @@ func proposalsForText(
 	 * run reverted it, reintroducing a circular import worth 108 findings across five rules.
 	 */
 	directives := suppression.Build(sourceFile.Text())
+	spelling := program.RuleSpelling(graph.RuleAliases, resolution)
+	directives.SetSpelling(spelling)
 
 	/*
 	 * One file cache for every rule re-linting this text, as the lint walk keeps one per file.
@@ -864,7 +866,7 @@ func proposalsForText(
 		for _, subject := range applicable {
 			ran = append(ran, subject.Name)
 		}
-		turnedOff := program.TurnedOffFor(resolution, applicableNames)
+		turnedOff := program.TurnedOffFor(resolution, applicableNames, spelling)
 		report := func(diagnostic rule.Diagnostic) {
 			diagnostics = append(diagnostics, diagnostic)
 		}

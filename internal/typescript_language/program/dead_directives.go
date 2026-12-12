@@ -19,7 +19,8 @@ import (
 // finding about itself. These findings are rebuilt even on a findings-cache hit, after its withheld
 // findings have been marked by rule.
 func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, ran []rule.Entry,
-	measureOnly map[string]bool, crashes []RuleCrash, resolution settings.Resolved, report func(rule.Diagnostic)) {
+	measureOnly map[string]bool, crashes []RuleCrash, resolution settings.Resolved, spelling suppression.Spelling,
+	report func(rule.Diagnostic)) {
 	if len(index.Directives()) == 0 {
 		return
 	}
@@ -43,7 +44,7 @@ func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, 
 			eligible = append(eligible, subject.Name)
 		}
 	}
-	ReportDeadDirectives(sourceFile, index, eligible, complete, TurnedOffFor(resolution, applicable), report)
+	ReportDeadDirectives(sourceFile, index, eligible, complete, TurnedOffFor(resolution, applicable, spelling), report)
 }
 
 // TurnedOffFor answers, for a name a directive wrote, whether the config turns it off for the file resolution
@@ -53,15 +54,19 @@ func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, 
 // not port and the config turns off reads off too, as ESLint reads it. A name a rule applicable to this file
 // answers to is never off, whatever its own key says: under a twin spelling keyed apart from the rule it
 // names (`nexus/x` off, `x` on), that rule may run, or have crashed or been measured only, and the directive
-// may be live for it. applicable is every rule the file's resolution runs, whether or not it completed.
-func TurnedOffFor(resolution settings.Resolved, applicable []string) func(name string) bool {
+// may be live for it. applicable is every rule the file's resolution runs, whether or not it completed, and
+// spelling is the file's index's (RuleSpelling).
+func TurnedOffFor(
+	resolution settings.Resolved,
+	applicable []string,
+	spelling suppression.Spelling,
+) func(name string) bool {
 	return func(name string) bool {
 		if status, _ := resolution.StatusOf(name); status != settings.StatusScopedOff {
 			return false
 		}
-		named := suppression.Directive{Rules: []string{name}}
 		for _, subject := range applicable {
-			if named.Names(subject) {
+			if suppression.NamesRule(spelling, name, subject) {
 				return false
 			}
 		}
@@ -89,10 +94,9 @@ func ReportDeadDirectives(
 		dead := make([]string, 0, len(directive.Rules))
 		off := make([]string, 0, len(directive.Rules))
 		for _, name := range directive.Rules {
-			named := suppression.Directive{Rules: []string{name}}
 			selected := false
 			for _, subject := range ran {
-				if named.Names(subject) {
+				if directive.Spells(name, subject) {
 					selected = true
 					break
 				}

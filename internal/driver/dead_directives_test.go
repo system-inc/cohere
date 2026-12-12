@@ -108,7 +108,11 @@ func TestFixRelintRemovesADirectiveNamingAnOffRule(test *testing.T) {
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
-	graph := &program.Graph{LintConfiguration: configuration}
+	// The type-aware rule's twin spelling, declared, as the driver sets it from the registry.
+	graph := &program.Graph{
+		LintConfiguration: configuration,
+		RuleAliases:       map[string]string{"plugin/test-type-aware": "test-type-aware"},
+	}
 	rules := []rule.Entry{
 		rule_testing.EntryOf(test, core.NoDebugger),
 		rule_testing.EntryOf(test, rule.Rule[rule.NoOptions]{Name: "test-type-aware", NeedsTypeChecker: true}),

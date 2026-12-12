@@ -256,7 +256,9 @@ func useBeforeDefineRunsLater(identifier *ast.Node, declaration *ast.Node) bool 
 // live in the same class body and only the enclosing construct separates them, which is why this
 // rule walks the parent chain rather than comparing offsets and stopping.
 var NoUseBeforeDefine = rule.Rule[NoUseBeforeDefineOptions]{
-	Name:             "no-use-before-define",
+	Name: "no-use-before-define",
+	// Nexus runs this rule under ESLint as its twin (#004vj72).
+	Aliases:          []string{"nexus/no-use-before-define"},
 	NeedsTypeChecker: true,
 	// Reads only this file's declarations (rule.DeclarationsIn), so its findings key on imports' shapes.
 	TypeReach: rule.TypeReachShapes,

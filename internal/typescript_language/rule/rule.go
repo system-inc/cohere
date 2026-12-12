@@ -165,6 +165,13 @@ type Rule[Options any] struct {
 	Name string
 	Run  func(ruleContext Context, options Given[Options]) Listeners
 
+	// Aliases are the other names a disable directive may call this rule by: the twin a house plugin runs in its
+	// place under ESLint, such as Nexus's `nexus/require-await` for core `require-await`, so one directive spelling
+	// works in both linters (#004vj72). A directive naming the rule by a prefixed name that is neither its own, an
+	// alias declared here, nor a key the configuration resolves onto it silences nothing (#gkw218q). Each alias
+	// carries a plugin prefix this tree recognizes, which TestDeclaredAliasesNameARealPluginTwin holds.
+	Aliases []string
+
 	// NoListener declares why this rule may register no listener on a file it was offered and still
 	// have done its job. See NoListenerKind. Left undeclared, a rule offered files that registers no
 	// listener on any of them is reported by default as having checked nothing.
@@ -309,6 +316,7 @@ type Rule[Options any] struct {
 // Bound without knowing the rule's options type. TestTraitsCarryEveryRuleField holds the two field lists equal.
 type Traits struct {
 	Name                    string
+	Aliases                 []string
 	NoListener              NoListenerKind
 	NeedsTypeChecker        bool
 	ProgramReads            ProgramRead

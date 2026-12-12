@@ -24,11 +24,7 @@
 // exactly where the walk did not reach. Text in, offsets out, no parse required.
 package suppression
 
-import (
-	"strings"
-
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
-)
+import "github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 
 const (
 	// KindNextLine silences the line after the comment. 372 of 387 directives in the corpus, so this
@@ -42,20 +38,6 @@ const (
 	// 4 in the corpus, all of them around a run of declarations.
 	KindFile
 )
-
-// matchesRuleName resolves a comment's rule name against a registry rule name.
-//
-// Exact first, then plugin-qualified. The suffix has to fall on a `/` boundary, or `no-enum` would
-// match `consistency-no-enum` and a directive would silence rules its author never named.
-func matchesRuleName(named string, ruleName string) bool {
-	if named == ruleName {
-		return true
-	}
-	if prefix := strings.TrimSuffix(named, ruleName); prefix != named {
-		return strings.HasSuffix(prefix, "/")
-	}
-	return false
-}
 
 // RuleReference is one rule name a disable or enable comment names, with the comment's byte range.
 //
