@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -10,12 +11,19 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
+// exitCodeOf is the exit code runError, a command's, says, saying on streams.Errors an error that is no exit.
 func exitCodeOf(runError error) int {
+	return exitCodeSaying(runError, streams.Errors)
+}
+
+// exitCodeSaying is exitCodeOf saying on errorStream, for a check beside the job's steps, which says nothing on a
+// stream of the package's.
+func exitCodeSaying(runError error, errorStream *bufio.Writer) int {
 	var exited *exec.ExitError
 	if errors.As(runError, &exited) {
 		return exited.ExitCode()
 	}
-	fmt.Fprintf(streams.Errors, "steward: %v\n", runError)
+	fmt.Fprintf(errorStream, "steward: %v\n", runError)
 	return 1
 }
 

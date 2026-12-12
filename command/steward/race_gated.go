@@ -28,7 +28,8 @@ var raceGated = []raceEntry{
 			"by the census's count (#fk3108s): the whole package took about 185 s under -race on Shackler. The " +
 			"package-wide streams, which two parallel tests raced on Home (#bnabymg), are held by " +
 			"TestNoParallelTestReachesThePackageWideStreams: no test that runs in parallel reaches them. The " +
-			"integrate job's own goroutine is recorded rather than claimed, since only the built binary reaches it. " +
+			"integrate job's own goroutine and those of the checks it runs beside its steps are recorded rather " +
+			"than claimed, since only the built binary reaches them. " +
 			"The pool's token, borrowing and quiet-window tests it leaves out are left out on purpose: those that " +
 			"run the steward binary, as most do, run it as a child built without -race, which no -race leg sees " +
 			"into, and the rest drive the pool's files from the test's own goroutine, beside no goroutine of the " +
@@ -120,6 +121,12 @@ var raceGated = []raceEntry{
 					digest: "0a185c82",
 					reason: "reached only in a child built without -race: every integrate-job test runs the built " +
 						"steward binary",
+				},
+				{
+					site:   "integrate_job_run_beside.go:integrateJobRun.startBeside#1",
+					digest: "0a185c82",
+					reason: "reached only in a child built without -race: the checks beside the steps start in the " +
+						"first check's step, which every integrate-job test reaches through the built steward binary",
 				},
 			},
 		},

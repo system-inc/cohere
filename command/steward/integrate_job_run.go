@@ -369,6 +369,9 @@ type integrateJobRun struct {
 	// (boxIsTheRuns), taken by the checks before the tests and given back by the checks after them (releaseToken), nil
 	// while none was taken.
 	token *steppedToken
+	// beside is each check running beside the steps by its name (startBeside), until its step collects it or the job
+	// waits for it (awaitBeside), and read and written on the main goroutine alone.
+	beside map[string]*besideRun
 	// passedSkips is what the tests step's gate skipped, kept for the next job by keepPassedSkips only once every step
 	// has passed, nil when the tests never passed.
 	passedSkips *gateSkips

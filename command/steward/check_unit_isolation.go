@@ -754,7 +754,7 @@ func runIsolationTest(worktree string, name string, environment []string, kept *
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)
 	streams.Show(streams.Errors)
-	if runError := kept.run(check, "isolation"); runError != nil {
+	if runError := kept.run(check, "isolation", streams.Errors); runError != nil {
 		return exitCodeOf(runError), output.String()
 	}
 	return 0, output.String()
