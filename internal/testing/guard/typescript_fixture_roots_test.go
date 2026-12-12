@@ -25,7 +25,7 @@ func TestEveryTypeScriptFixtureIsUnderANamedRoot(test *testing.T) {
 	}
 	named := make([]string, len(typescript_fixtures.Roots))
 	for index, relative := range typescript_fixtures.Roots {
-		named[index] = filepath.Join(root, filepath.FromSlash(relative)) + string(filepath.Separator)
+		named[index] = filepath.Join(root, filepath.FromSlash(relative))
 	}
 	files := typescript_fixtures.Under(root, typeScriptExtensions...)
 	if len(files) < 50 {
@@ -34,7 +34,8 @@ func TestEveryTypeScriptFixtureIsUnderANamedRoot(test *testing.T) {
 	for _, file := range files {
 		covered := false
 		for _, prefix := range named {
-			if strings.HasPrefix(file, prefix) {
+			// A root names a directory, or a single file.
+			if file == prefix || strings.HasPrefix(file, prefix+string(filepath.Separator)) {
 				covered = true
 				break
 			}
