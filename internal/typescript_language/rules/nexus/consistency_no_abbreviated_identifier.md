@@ -79,6 +79,32 @@ What stays judged:
 - A `let`, and a look-alike name: `SearchExternalSchemas`, `MyExternal`.
 - A literal beside the schema in the same file.
 
+## Schemas whose check is annotated to an interface
+
+A key of a schema's object literal takes a record as its contextual type, so no declaration reaches it.
+When the schema's check is annotated to an interface, and the interface declares the key, the name was
+chosen at that declaration and is judged there, under its own directive, so the schema's copy is not
+judged again (#502an5t):
+
+    export interface JournalEntryInterface {
+        // cohere-disable-next-line nexus/consistency-no-abbreviated-identifier -- drizzle-kit's key
+        idx: number;
+    }
+    const journalEntrySchema = Schema.object({ idx: Schema.number() });
+    export const isJournalEntry: GuardType<JournalEntryInterface> = journalEntrySchema.check;
+
+The checker decides it, never a name: a guard is a value with one call signature narrowing its first
+parameter, the key is found in the type the schema's check narrows to by the declaration the checker
+carries over from the literal, and the interface's member is the property at the same place in the
+annotated type, through unions, `undefined`, and an array's elements, so a nested
+`Schema.array(Schema.object({ idx }))` mirrors `entries?: JournalEntryInterface[]`.
+
+What stays judged:
+
+- A schema with no annotated guard, or one annotated to its own output (`typeof schema.check`).
+- A key the interface leaves out, at the top or in an array's elements.
+- A literal beside the schema, and a second schema the guard does not cover.
+
 External exempts the rules about names and nothing else. `nexus/consistency-require-identifier-casing`
 and `nexus/consistency-no-ambiguous-identifier` honor it the same way, through the same helper,
 `rule.IsExternalContractMember`; every other rule judges an External type or schema as any other.

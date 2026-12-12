@@ -89,7 +89,9 @@ var (
 // type restates from one by extending or intersecting it: the type writes down a spelling someone outside
 // the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
 // the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
-// it builds (#y6z69s2). Ownership comes from the
+// it builds (#y6z69s2). A key of a schema's object literal is silent where the interface the schema's check is
+// annotated to declares it, `const isEntry: GuardType<EntryInterface> = entrySchema.check`, since the name was chosen
+// and is judged at that declaration (#502an5t, abbreviated_guard_mirror.go). Ownership comes from the
 // checker and from where a member is declared, never from a property-name list. An interface that
 // merges into a library's declaration of the same name, lib's or an installed package's, takes its name
 // from that library, so its own name is not judged either (rule.MergesWithLibrary).
@@ -119,6 +121,11 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 		isFrameworkParameterFile := matchesAnyFilePattern(fileName, settings.FrameworkParameterFilePatterns)
 		isFrameworkConstantFile := matchesAnyFilePattern(fileName, settings.FrameworkConstantFilePatterns)
 		routeContract := next_js.RouteContractExports(fileName)
+
+		// The file's annotated guards, read once and only for a literal's key the vocabulary has already found
+		// abbreviated, since most files hold none.
+		var guardMirrors []abbreviatedGuardMirror
+		guardMirrorsRead := false
 
 		judge := func(node *ast.Node) {
 			name := node.Text()
@@ -174,6 +181,18 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			if !property && node.Parent.Kind == ast.KindInterfaceDeclaration &&
 				rule.MergesWithLibrary(ruleContext, node.Parent) {
 				return
+			}
+
+			// A schema's key that the interface its check is annotated to declares was chosen at that
+			// declaration and is judged there (abbreviated_guard_mirror.go).
+			if member := abbreviatedPropertyMember(node); property && member.Parent != nil &&
+				member.Parent.Kind == ast.KindObjectLiteralExpression {
+				if !guardMirrorsRead {
+					guardMirrors, guardMirrorsRead = abbreviatedGuardMirrors(ruleContext), true
+				}
+				if abbreviatedGuardMirrorsKey(ruleContext, guardMirrors, member) {
+					return
+				}
 			}
 
 			// Spellings a framework or a convention mandates, each silencing exactly the finding
