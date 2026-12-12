@@ -23,7 +23,9 @@ mkdir -p "$logs" "$gate/packs"
 npm pack --silent --pack-destination "$gate/packs" "./dist/cohere" > /dev/null
 npm pack --silent --pack-destination "$gate/packs" "./dist/cohere-$platform" > /dev/null
 
-# The project every case starts from: a clean file, the house tier and a config that turns one rule on.
+# The project every case starts from: a clean file, the house tier and a Cohere.ts that turns one rule on.
+# Cohere.ts is in the project's program, so every case also type-checks its import of the configuration
+# type from the installed package, through the manifest's `exports` under bundler resolution.
 template="$gate/template"
 mkdir -p "$template"
 # The JSON is written the way Prettier formats it, since a bare run formats JSON too (73d2b8a7) and the
@@ -43,7 +45,15 @@ cat > "$template/tsconfig.json" <<'JSON'
 }
 JSON
 printf '{ "format": {} }\n' > "$template/NexusCohere.jsonc"
-printf '{ "extends": "./NexusCohere.jsonc", "rules": { "no-debugger": "error" } }\n' > "$template/Cohere.jsonc"
+# Written as the empty format tier formats it, Prettier's defaults, for the same reason.
+cat > "$template/Cohere.ts" <<'TYPESCRIPT'
+import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
+
+export default {
+  extends: "./NexusCohere.jsonc",
+  rules: { "no-debugger": "error" },
+} satisfies CohereConfigurationInterface;
+TYPESCRIPT
 printf 'node_modules\n.cache/\ndist\n' > "$template/.gitignore"
 printf 'export const clean = 1;\n' > "$template/Clean.ts"
 printf '{\n  "name": "gate",\n  "private": true\n}\n' > "$template/package.json"
