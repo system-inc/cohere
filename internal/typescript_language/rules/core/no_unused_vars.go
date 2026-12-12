@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -763,6 +764,19 @@ func isExemptFromUnusedReport(
 		return true
 	}
 
+	// A variable a `@ts-expect-error` directive covers is a compile-time probe: it exists so the compiler
+	// reports the error the directive expects, `const reverse: Full = readOnly` under "a read-only view
+	// lacks the write surface", and nothing is meant to read it. Deleting it deletes the assertion, and the
+	// directive with nothing left to expect then fails the build.
+	//
+	// A deliberate divergence from ESLint, by @system_cohere's ruling on #nr5nnna (G8, #gqndkah):
+	// typescript-eslint 8.74's no-unused-vars reports it, measured. Only a `@ts-expect-error` counts, which fails
+	// when no error follows, never a `@ts-ignore`, which asserts nothing.
+	if candidate.kind == bindingVariable && candidate.declaration.Kind == ast.KindVariableDeclaration &&
+		isCoveredByExpectErrorDirective(ruleContext.SourceFile, candidate.name) {
+		return true
+	}
+
 	// Under the default `after-used`, only parameters following the last used one are reported
 	// (`args: "none"` was settled before this). A name destructured out of a parameter is a
 	// parameter for all of this except the last: upstream's isAfterLastUsedArg applies only when the
@@ -1167,6 +1181,44 @@ func carriesDecorator(declaration *ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// isCoveredByExpectErrorDirective reports whether a `@ts-expect-error` directive covers the line a name is
+// declared on, as the compiler reads one: on the line above it, or above that with only blank lines and `//`
+// comment lines between (getDiagnosticsWithPrecedingDirectives in the compiler's program.go). The compiler
+// reports a declaration's own error, an assignment its annotation refuses, at the name, so that is the line.
+func isCoveredByExpectErrorDirective(sourceFile *ast.SourceFile, name *ast.Node) bool {
+	if sourceFile == nil || len(sourceFile.CommentDirectives) == 0 {
+		return false
+	}
+	directiveLines := map[int]ast.CommentDirectiveKind{}
+	for _, directive := range sourceFile.CommentDirectives {
+		directiveLines[scanner.GetECMALineOfPosition(sourceFile, directive.Loc.Pos())] = directive.Kind
+	}
+	lineStarts := scanner.GetECMALineStarts(sourceFile)
+	text := sourceFile.Text()
+	nameStart := scanner.SkipTrivia(text, name.Pos())
+	for line := scanner.ComputeLineOfPosition(lineStarts, nameStart) - 1; line >= 0; line-- {
+		if kind, isDirective := directiveLines[line]; isDirective {
+			return kind == ast.CommentDirectiveKindExpectError
+		}
+		if !isCommentOrBlankLine(text, int(lineStarts[line])) {
+			return false
+		}
+	}
+	return false
+}
+
+// isCommentOrBlankLine reports whether the line starting at lineStart holds nothing but whitespace, or a `//`
+// comment after it: the lines the compiler looks past on its way up to a directive.
+func isCommentOrBlankLine(text string, lineStart int) bool {
+	position := lineStart
+	for position < len(text) && (text[position] == ' ' || text[position] == '\t') {
+		position++
+	}
+	return position == len(text) ||
+		text[position] == '\r' || text[position] == '\n' ||
+		strings.HasPrefix(text[position:], "//")
 }
 
 func isStructurallyRequiredParameter(parameter *ast.Node) bool {
