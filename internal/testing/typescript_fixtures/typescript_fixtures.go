@@ -70,8 +70,8 @@ func Files(test testing.TB, extensions ...string) []string {
 
 // Under is every file under root, or root itself where it is a file, whose extension, lowercased, is one of
 // extensions, outside dependency, build and cache directories and the compiler's checkout at typescript_submodule.Path
-// below root, never following a symbolic link. It reads whatever root holds, so a test that calls it on the repository's root is keyed on every
-// file there.
+// below root, never following a symbolic link. It reads whatever root holds, so a test that calls it on the
+// repository's root is keyed on every file there.
 func Under(root string, extensions ...string) []string {
 	wanted := map[string]bool{}
 	for _, extension := range extensions {
