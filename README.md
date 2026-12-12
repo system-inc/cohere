@@ -169,7 +169,7 @@ types, through the `go` on your `PATH`, formats with gofmt, and runs vet's analy
 over what it loaded. A `go.work` is one project over every module it uses, and a `go.mod` no workspace
 uses is a project of its own.
 
-Go rules are set under a `go` key in `Cohere.jsonc`, and a finding is suppressed with
+Go rules are set under a `go` key in `Cohere.ts`, and a finding is suppressed with
 `//cohere:ignore <rule> <reason>`, where the reason is required.
 
 ### Swift on macOS
@@ -215,24 +215,31 @@ name the library and the pattern that reached it. A written `extends` turns this
 tsconfig reaches no library of ours keeps the house stack. The table is in
 [schema/Cohere.md](schema/Cohere.md#our-libraries).
 
-To go your own way, write a `Cohere.jsonc` at the project root. It is JSON with comments, so it can say
-why beside what it sets. One that names no `cohere:` set keeps the detected stack and applies its own
-rules and format on top:
+To go your own way, write a `Cohere.ts` at the project root: one object, exported as the default and
+checked against cohere's type, so a misspelled rule is caught where you type it, and a comment can say
+why beside what it sets. cohere reads the object as data; it never runs the file. One that names no
+`cohere:` set keeps the detected stack and applies its own rules and format on top:
 
-```jsonc
-{
+```ts
+import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';
+
+export default {
     // Loops read more clearly here with continue.
-    "rules": { "no-continue": "off", "eqeqeq": ["error", "smart"] },
-    "format": {},
-}
+    rules: { 'no-continue': 'off', eqeqeq: ['error', 'smart'] },
+    format: {},
+} satisfies CohereConfigurationInterface;
 ```
 
 A `format` block applies over Prettier's defaults, so `{}` means Prettier's defaults. A file that names
 sets in `extends` chooses them instead, and they apply to every file:
 
-```json
-{ "extends": ["cohere:react", "cohere:next"] }
+```ts
+export default { extends: ['cohere:react', 'cohere:next'] } satisfies CohereConfigurationInterface;
 ```
+
+A `Cohere.jsonc`, the settings file's earlier name, is still read where no `Cohere.ts` is, and goes in a
+coming release. `cohere --write-cohere-ts` moves one: it writes the same settings as `Cohere.ts`, reads
+them back to prove they match, and deletes the `Cohere.jsonc`.
 
 | Key                     | What it sets                                                                                                                                               |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -244,11 +251,8 @@ sets in `extends` chooses them instead, and they apply to every file:
 | `format`                | `printWidth`, `tabWidth`, `useTabs`, `semi`, `singleQuote`, `trailingComma`, `bracketSpacing`, `bracketSameLine`, `arrowParens`, `endOfLine`, and `ignore` |
 
 Every key, with an example, is in [schema/Cohere.md](schema/Cohere.md), generated from the loader itself.
-An editor can validate the file against the JSON schema that ships in the package:
-
-```json
-{ "$schema": "./node_modules/@system-inc/cohere/schema/Cohere.schema.json" }
-```
+The type the file satisfies ships in the package as `schema/CohereConfiguration.d.ts`, generated from the
+same loader, so an editor with `@system-inc/cohere` installed checks the file as you type.
 
 To see what applies:
 
@@ -371,7 +375,7 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 | --------------------------- | --------------------------------------------------------------------------------------- |
 | `--directory PATH`          | the project root (default: the nearest project above you)                               |
 | `--tsconfig PATH`           | the tsconfig that defines the program (default: the nearest `tsconfig.json`)            |
-| `--lint-configuration PATH` | the settings file (default: `Cohere.jsonc` at the project root)                         |
+| `--lint-configuration PATH` | the settings file (default: `Cohere.ts` at the project root)                            |
 | `--languages LIST`          | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift` |
 | `--formats LIST`            | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
 | `--host-build-only`         | in a Go project, check this machine's build alone, not every build its files name       |
