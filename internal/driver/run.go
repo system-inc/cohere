@@ -741,7 +741,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// repository (@system_cohere, 2026-10-03), so the run there formats and fixes the library, and its
 	// check still reads the whole program. See nested_repository.go. Computed once, here, since the format
 	// walk ahead and the early format pass read the tree it names before the fix phase does.
-	repositoryRoot := writeRepositoryRoot(location.ArgumentBase, location.Root)
+	repositoryRoot := runWriteRepositoryRoot(invocation, location)
 	if formatter != nil && len(commandLine.Args()) == 0 {
 		// Walked from discovery's listings where it has them (#g3046x5), when discovery ran.
 		var listing gitignore.Listing

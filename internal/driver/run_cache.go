@@ -203,6 +203,11 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 		// arguments do not show. See ownership.go.
 		"yield="+projectYieldFingerprint(invocation),
 		"library="+libraryOutcome(location, anchor),
+		// The repository the run writes, which its report is about: a run started inside a library formats and
+		// checks that library, and one at the project reads the library as nested, from the same root and
+		// arguments. Keyed on the repository rather than the directory, so a run from any directory of one
+		// repository replays another's.
+		"writes="+anchor.Stable(runWriteRepositoryRoot(invocation, location)),
 	)
 	if session == nil {
 		return nil, replay
@@ -381,7 +386,7 @@ func startRunCacheClock(
 	}
 	// Any run that checks and keeps a cache may read the libraries' records, eligible for replay or not.
 	if locateError == nil && !invocation.cacheOff && !answersOnly(given) {
-		prepareNestedCacheDirectories(writeRepositoryRoot(location.ArgumentBase, location.Root))
+		prepareNestedCacheDirectories(runWriteRepositoryRoot(invocation, location))
 	}
 	invocation.runCacheClock = time.Now()
 	if !eligible {

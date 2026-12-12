@@ -56,6 +56,21 @@ func writeRepositoryRoot(start string, projectRoot string) string {
 	}
 }
 
+// runWriteRepositoryRoot is the repository this run may write (writeRepositoryRoot), started from where the run
+// began. A project's run that discovery started (runDepthVariable) stands in its project's directory, and the
+// directory the person ran cohere in arrives by startedInVariable instead. Read from the child's own directory, a run
+// started in ahra's nexus, whose root also holds Swift and so runs each project as a child, would write ahra and
+// never nexus, and its fix run would read green over nexus's unformatted files (#wzmrf71).
+func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocation) string {
+	start := location.ArgumentBase
+	if startedIn := invocation.environmentValue(startedInVariable); startedIn != "" &&
+		filepath.IsAbs(startedIn) &&
+		invocation.environmentValue(runDepthVariable) != "" {
+		start = startedIn
+	}
+	return writeRepositoryRoot(start, location.Root)
+}
+
 // unwritableRepository says why a run writing repositoryRoot may not write fileName, as the phrase a
 // note prints: "nested repository X" for a repository below the root that holds it, or "the project
 // outside X" when the file lies outside the root altogether, as the project's files do for a run inside

@@ -42,6 +42,11 @@ const runDepthVariable = "COHERE_RUN_DEPTH"
 // footer can say which project it is about (#ytqqv8v).
 const projectLabelVariable = "COHERE_PROJECT_LABEL"
 
+// startedInVariable names the directory the run that started a project's run began in, absolute: where the person
+// ran cohere, or the directory `--directory` named. The project's run stands in its project's directory, so this is
+// how it knows which repository it may write when the run began inside a library below it (runWriteRepositoryRoot).
+const startedInVariable = "COHERE_STARTED_IN"
+
 // narrowingFlags are the flags beside `--directory` that name one project or answer about one, so a run given
 // any of them never discovers (discoveryApplies).
 var narrowingFlags = []string{
@@ -247,6 +252,7 @@ func checkDiscoveredProjects(
 			invocation,
 			found,
 			childArguments(invocation.commandArguments(), lintConfigFileName, atNamedDirectory),
+			location.ArgumentBase,
 			invocation.streams.output,
 		),
 		true, nil
@@ -441,7 +447,7 @@ func checkNarrowedProjectRoot(
 		arguments = append(arguments, "--profile",
 			contractProfilePath(location.WorkingDirectory, flagValue("profile"), "project"))
 	}
-	return runProjects(invocation, found, arguments, invocation.streams.output), true, nil
+	return runProjects(invocation, found, arguments, location.ArgumentBase, invocation.streams.output), true, nil
 }
 
 // goOnlySwitches are the switches only a Go run takes (goFlags), each with what it asks of a Go run, which its refusal
@@ -559,7 +565,8 @@ type projectRun struct {
 // runProjects checks every discovered project, each in its own run of this binary, all at once, and
 // reports them as one: a section per project in the order discovery found them, then one summary line.
 // It exits with the worst exit code among them, so the run is green only when every project is, and a
-// project whose run crashed or could not start fails it.
+// project whose run crashed or could not start fails it. startedIn is the directory this run began in, absolute,
+// which each project's run is handed (startedInVariable).
 //
 // Each project is a child process rather than a goroutine, because a run is a whole program: its own
 // type graph, its own settings and cache table, and its own memory ceiling. A child is exactly the run
@@ -571,7 +578,13 @@ type projectRun struct {
 // time the cores do not already give one.
 //
 // Mutates: invocation the run's open report is settled from what each project's run checked
-func runProjects(invocation *cohereInvocation, found discovery, arguments []string, out *bufio.Writer) int {
+func runProjects(
+	invocation *cohereInvocation,
+	found discovery,
+	arguments []string,
+	startedIn string,
+	out *bufio.Writer,
+) int {
 	if depth := invocation.environmentValue(runDepthVariable); depth != "" {
 		// Exit 2, "did not run", so the run above reports this project as not checked.
 		failRunProjects(
@@ -682,8 +695,8 @@ func runProjects(invocation *cohereInvocation, found discovery, arguments []stri
 			defer group.Done()
 			running <- struct{}{}
 			defer func() { <-running }()
-			runs[launch.index] = runProject(invocation, invocation.childEnvironment(), found.Root, launch.project,
-				labels[launch.index],
+			runs[launch.index] = runProject(invocation, invocation.childEnvironment(), found.Root, startedIn,
+				launch.project, labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
 				invocation.output.Mode == outputJson)
 		}()
@@ -933,6 +946,7 @@ func projectChildEnvironment(
 	environment []string,
 	project discoveredProject,
 	label string,
+	startedIn string,
 	yieldFile string,
 	openPath string,
 	summaryPath string,
@@ -944,6 +958,7 @@ func projectChildEnvironment(
 	child := append(withoutVariable(withoutVariable(environment, VerdictVariable), projectYieldVariable),
 		projectKindVariable+"="+string(project.Kind), projectLabelVariable+"="+label, runDepthVariable+"=1")
 	child = append(withoutVariable(child, cache_directory.Variable), cache_directory.Variable+"="+cacheDirectory)
+	child = append(withoutVariable(child, startedInVariable), startedInVariable+"="+startedIn)
 	if yieldFile != "" {
 		child = append(child, projectYieldVariable+"="+yieldFile)
 	}
@@ -967,10 +982,10 @@ func withMemoryShare(environment []string, share int) []string {
 	return append(without, memoryShareVariable+"="+strconv.Itoa(share))
 }
 
-// runProject runs one project's check as a child and keeps everything it printed. yieldFile, when set,
-// names what it yields to nearer projects (see ownership.go). memoryShare is how many project children share the
-// run's half of available memory (projectMemoryShares). The child is held in children while it runs, so a signal to
-// this run reaches it.
+// runProject runs one project's check as a child and keeps everything it printed. startedIn is where this run
+// began, which the child is told (startedInVariable). yieldFile, when set, names what it yields to nearer projects
+// (see ownership.go). memoryShare is how many project children share the run's half of available memory
+// (projectMemoryShares). The child is held in children while it runs, so a signal to this run reaches it.
 //
 // separateStandardError keeps the child's stderr apart from its stdout, for `--json`, whose stdout a program
 // reads one record per line. The human views keep the two together, in the order the child wrote them.
@@ -980,6 +995,7 @@ func runProject(
 	invocation *cohereInvocation,
 	environment []string,
 	root string,
+	startedIn string,
 	project discoveredProject,
 	label string,
 	arguments []string,
@@ -1005,7 +1021,7 @@ func runProject(
 	// started: the section's heading already says which project it is.
 	placeChild(
 		child,
-		projectChildEnvironment(environment, project, label, yieldFile, openPath, summaryPath, memoryShare,
+		projectChildEnvironment(environment, project, label, startedIn, yieldFile, openPath, summaryPath, memoryShare,
 			cache_directory.For(root, project.Directory)),
 		directory,
 	)
