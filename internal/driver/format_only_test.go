@@ -270,7 +270,8 @@ func TestFormatOnlyBuildsNoGraph(test *testing.T) {
 		"tsconfig.json": "{ \"compilerOptions\": \n",
 		// Formatted text, as the printer's defaults write it (this project's format settings change none), since this
 		// test counts the files a format-only run would change.
-		"Cohere.ts": "import type { CohereConfigurationInterface } from \"@system-inc/cohere/CohereConfiguration\";\n\n" +
+		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
+			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
 			"export default {\n  extends: \"./NexusCohere.jsonc\",\n} satisfies CohereConfigurationInterface;\n",
 		"NexusCohere.jsonc": "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
 		".gitignore":        ".cache/\n",
