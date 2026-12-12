@@ -42,14 +42,15 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // `cohere-disable-next-line`, which the unused-disable check takes out once the import goes.
 //
 //	invalid: import * as NodeFileSystem from 'node:fs';
-//	invalid: import type { Stats } from 'fs';
+//	invalid: import { type Stats } from 'fs';
 //	invalid: export { join } from 'node:path';
 //	invalid: import NodeOs = require('node:os');
 //	invalid: const NodeFileSystem = await import('node:fs');
 //	invalid: const NodePath = require('path');
 //	invalid: const NodeOs = process.getBuiltinModule('node:os');
-//	invalid: type FileSystem = typeof import('node:fs');
 //	valid:   import { File } from '@nexus/source/file-system/File';
+//	valid:   import type * as NodeHttp from 'node:http';
+//	valid:   type FileSystem = typeof import('node:fs');
 //	valid:   const name = 'node:fs';
 //
 // # Which specifiers
@@ -57,10 +58,17 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // A string-literal specifier that is a built-in as import-require-node-namespace reads one under everyNodeImport
 // (isNodeBuiltin): any `node:` specifier, or a bare name Node also loads without the prefix (`fs`, `path`,
 // `fs/promises`). A bare `fsevents`, `buffer/` or `./fs` is a package or a file, not Node. The specifier is read in
-// every form that loads a module or its types: a static import, `import type`, `export ... from`,
-// `import x = require(...)`, a dynamic `import(...)`, `require(...)`, `process.getBuiltinModule(...)`, and an import
-// type, `typeof import(...)` or `import(...).Stats`, which reaches the module's types as `import type` does. A string
-// anywhere else, a test's data or a message that names a module, is never a specifier, so it is never read.
+// every form that loads a module: a static import, `export ... from`, `import x = require(...)`, a dynamic
+// `import(...)`, `require(...)` and `process.getBuiltinModule(...)`. A string anywhere else, a test's data or a
+// message that names a module, is never a specifier, so it is never read.
+//
+// A type-only form is never reported, since it emits nothing and so carries no Node dependency: `import type`,
+// `import type x = require(...)`, `export type ... from`, and an import type, `typeof import(...)` or
+// `import(...).Stats`. A third-party API typed by Node's own types (ws takes Node's request and socket) can only be
+// typed that way. An import whose every name carries an inline `type`, `import { type Stats } from 'node:fs'`, is
+// still reported: under `verbatimModuleSyntax` it compiles to `import {} from 'node:fs'`, which loads the module, and
+// typescript-eslint's no-import-type-side-effects already asks for the `type` to move to the top, where this rule
+// leaves it.
 //
 // The finding names nexus's replacement where there is one module in its place: File and Directory for `fs` and
 // `fs/promises`, Path for `path` and `path/posix`, and Program for `child_process`. Any other built-in gets the
@@ -134,31 +142,32 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 		}
 
 		return rule.Listeners{
-			// A static import, `import type` among them.
+			// A static import. `import type` emits nothing, so it is left.
 			ast.KindImportDeclaration: func(node *ast.Node) {
+				if ast.IsExclusivelyTypeOnlyImportOrExport(node) {
+					return
+				}
 				report(node.AsImportDeclaration().ModuleSpecifier)
 			},
 			// `export ... from`, which loads the module as an import does. An export with no `from` has no
-			// specifier.
+			// specifier, and `export type ... from` emits nothing.
 			ast.KindExportDeclaration: func(node *ast.Node) {
+				if ast.IsExclusivelyTypeOnlyImportOrExport(node) {
+					return
+				}
 				report(node.AsExportDeclaration().ModuleSpecifier)
 			},
-			// `import x = require('...')`. The other form, `import x = Namespace.Member`, names no module.
+			// `import x = require('...')`, unless written `import type x = require('...')`, which emits nothing.
+			// The other form, `import x = Namespace.Member`, names no module.
 			ast.KindImportEqualsDeclaration: func(node *ast.Node) {
+				if node.IsTypeOnly() {
+					return
+				}
 				moduleReference := node.AsImportEqualsDeclaration().ModuleReference
 				if moduleReference == nil || moduleReference.Kind != ast.KindExternalModuleReference {
 					return
 				}
 				report(moduleReference.AsExternalModuleReference().Expression)
-			},
-			// An import type, `typeof import('...')` or `import('...').Member`, whose argument is a literal type
-			// holding the specifier.
-			ast.KindImportType: func(node *ast.Node) {
-				argument := node.AsImportTypeNode().Argument
-				if argument == nil || argument.Kind != ast.KindLiteralType {
-					return
-				}
-				report(argument.AsLiteralTypeNode().Literal)
 			},
 			// A dynamic `import(...)`, `require(...)` and `process.getBuiltinModule(...)`.
 			ast.KindCallExpression: func(node *ast.Node) {
