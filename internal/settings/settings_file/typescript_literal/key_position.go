@@ -5,6 +5,8 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+
+	ecmascripttext "github.com/system-inc/cohere/internal/text"
 )
 
 // topLevelProperty is the property named key in the object literal a Cohere.ts exports, or nil when the file holds no
@@ -92,7 +94,7 @@ func WithoutKey(text string, key string) string {
 	if startsItsLine(text, start) {
 		start = strings.LastIndexByte(text[:start], '\n') + 1
 		lineEnd := strings.IndexByte(text[end:], '\n')
-		if lineEnd >= 0 && strings.TrimSpace(text[end:end+lineEnd]) == "" {
+		if lineEnd >= 0 && ecmascripttext.TrimWhitespace(text[end:end+lineEnd]) == "" {
 			end += lineEnd + 1
 		}
 	} else {
@@ -104,7 +106,7 @@ func WithoutKey(text string, key string) string {
 
 // startsItsLine reports whether only whitespace sits before position on its line.
 func startsItsLine(text string, position int) bool {
-	return strings.TrimSpace(text[strings.LastIndexByte(text[:position], '\n')+1:position]) == ""
+	return ecmascripttext.TrimWhitespace(text[strings.LastIndexByte(text[:position], '\n')+1:position]) == ""
 }
 
 // lineOf is the zero-based line a byte offset sits on.
