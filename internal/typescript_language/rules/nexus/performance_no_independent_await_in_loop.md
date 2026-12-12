@@ -23,7 +23,10 @@ fires only when every condition holds; the rule's doc comment carries the precis
    itself (`await promise` over pre-started promises) does not count, and neither does
    `await Promise.all(batch.map(...))` or `Promise.allSettled` over the item itself mapped: a loop over
    chunks whose items start together is already the bounded pool the finding would ask for. A list
-   computed from the item (`item.split(',').map(...)`) is still one wait per item.
+   computed from the item (`item.split(',').map(...)`) is still one wait per item. Nor does the item
+   called as a function (`await callback()` over a list of callbacks), which runs code the loop was
+   handed and is usually run in turn on purpose. A method called on the item (`await user.save()`)
+   still counts.
 3. **No loop-carried state.** Bindings are resolved through the checker; a binding is outer when no
    declaration of it lies inside the loop. Any write to an outer binding is silence, as is a `var` in
    the body, a write to the indexed form's counter, `+=`/`++` on an outer property, or a consuming

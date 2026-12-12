@@ -36,6 +36,7 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //	valid:   for (const host of hosts) { if (await isUp(host)) return host; }
 //	valid:   for (const item of items) { await sleep(250); await send(item); }
 //	valid:   for (const batch of arrayChunk(ids, 30)) { results.push(...(await Promise.all(batch.map(read)))); }
+//	valid:   for (const callback of this.successCallbacks) { await callback(); }
 //
 // # Why this exists rather than `no-await-in-loop`
 //
@@ -60,6 +61,12 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // `Promise.all` or `Promise.allSettled` over the loop's own element mapped (`Promise.all(batch.map(read))`
 // in a loop over chunks): each chunk's items already start together, and running the chunks in turn is
 // the bounded pool the finding would ask for.
+//
+// An await on the loop's own element called as a function (`await callback()` over a list of callbacks,
+// `await hooks[index]()`) does not count either. It runs code the loop was handed rather than work it
+// starts on an item, so nothing shows one callback is free of what an earlier one did, and a list of
+// hooks or cleanups is usually run in turn on purpose. A method called on the element (`await
+// user.save()`) is the item's own work and still counts.
 //
 // No loop-carried state. Every identifier in the body is resolved through the checker, and a
 // binding is outer when none of its declarations lies inside the loop. Then:

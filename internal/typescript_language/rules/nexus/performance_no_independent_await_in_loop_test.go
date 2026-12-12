@@ -22,6 +22,9 @@ var performanceNoIndependentAwaitInLoopPrelude = strings.Join([]string{
 	"declare const record: Record<string, string>;",
 	"declare const stream: AsyncIterable<string>;",
 	"declare const options: { retries: number };",
+	"declare const callbacks: Array<(settings?: { retries: number }) => Promise<void>>;",
+	"declare const namedHooks: Array<[string, (name: string) => Promise<void>]>;",
+	"declare const tasks: Array<{ name: string; run(): Promise<number> }>;",
 	"declare const console: { log(...values: unknown[]): void; warn(...values: unknown[]): void };",
 	"declare const process: { stdout: { write(text: string): void; clearLine(direction: number): void } };",
 	"declare const logger: { info(...values: unknown[]): void };",
@@ -83,6 +86,7 @@ var performanceNoIndependentAwaitInLoopWholeFiles = map[string]int{
 	"silent/NewsletterDigests.ts":       0,
 	"silent/ConcertProgramPages.ts":     0,
 	"silent/SensorReadingsInBatches.ts": 0,
+	"silent/ShipmentLedgerCallbacks.ts": 0,
 }
 
 func TestPerformanceNoIndependentAwaitInLoopWholeFiles(test *testing.T) {
@@ -277,6 +281,16 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 			"        async warm(): Promise<void> { for (const item of items) { this.cache.set(item, await this.fetch(item)); } },",
 			"    };",
 			"    await service.warm();",
+		}},
+		{"a method called on the item, which is the item's own work", []string{
+			"    const results: number[] = [];",
+			"    for (const task of tasks) { results.push(await task.run()); }",
+		}},
+		{"a callback called beside a second await that is the loop's own", []string{
+			"    for (const callback of callbacks) { await callback(); await fetchItem('audit'); }",
+		}},
+		{"a function called with the item, not the item called", []string{
+			"    for (const callback of callbacks) { await fetchWith(String(callback), options); }",
 		}},
 		{"a method named like a sink prefix but lower-case after it", []string{
 			"    const book = { label: 'x', address(name: string): string { return name; } };",
@@ -546,6 +560,23 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilent(test *testing.T) {
 		}},
 		{"a Promise.all over the indexed chunk", []string{
 			"    for (let index = 0; index < groups.length; index++) { await Promise.all(groups[index].map((item) => fetchItem(item))); }",
+		}},
+
+		// The loop calls each element, code it was handed rather than work it starts on an item.
+		{"awaiting the for-of item called", []string{
+			"    for (const callback of callbacks) { await callback(); }",
+		}},
+		{"awaiting the for-of item called with an argument", []string{
+			"    for (const callback of callbacks) { await callback(options); }",
+		}},
+		{"awaiting the for-of item called optionally", []string{
+			"    for (const callback of callbacks) { await callback?.(); }",
+		}},
+		{"awaiting a destructured element called", []string{
+			"    for (const [name, hook] of namedHooks) { await hook(name); }",
+		}},
+		{"awaiting the indexed element called", []string{
+			"    for (let index = 0; index < callbacks.length; index++) { await callbacks[index](); }",
 		}},
 
 		// The ordered effect lives one call down.
