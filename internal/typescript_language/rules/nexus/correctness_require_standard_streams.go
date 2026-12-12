@@ -91,6 +91,13 @@ var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standar
 // `Log` already means something else at the call, where a comment sits inside the callee, in a script, and in the
 // log's own module. Each is counted under a note that says why.
 //
+// Nor does it offer one on a call whose line a disable directive covers for another rule that judges the console,
+// `no-console` or `base/consistency-no-console` (StandardStreamsConsoleRules): a next-line directive on the line above
+// the call, or a line directive on its own, in any spelling. Such a directive states that the call is meant to reach
+// the console, as a logger's own capture path does, where the log would wrap what it is handed in its own envelope
+// again. It speaks to that other rule, not this one, so the finding stays, under its note, and a directive naming
+// this rule is what silences it.
+//
 // # Which programs
 //
 // Only one whose nexus has the log: its `paths` map `@nexus/source/log/Log` to a file in the program that exports
