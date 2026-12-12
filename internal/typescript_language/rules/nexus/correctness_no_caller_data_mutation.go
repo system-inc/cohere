@@ -126,6 +126,12 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //   - A write through a method's parameter that the method, or a method it overrides or implements,
 //     declares an out-parameter, or through a function's parameter that the function declares one
 //     (below).
+//   - A write through an accumulator a recursion owns: a visited set or a counter a function on a cycle
+//     of calls passes on, unchanged, to every call on the cycle, made fresh where the cycle is entered
+//     (correctnessNoCallerDataMutationAccumulatorOf). `function walk(node, seen = new Set()) {
+//     seen.add(node); for (const child of node.children) walk(child, seen); }` is the walk's own
+//     bookkeeping. A cycle through a callback the checker can't resolve, a call on the cycle that passes
+//     another value, and a caller outside the cycle that passes a value it shares each keep it reported.
 //
 // # Process state: `@processState <why>`
 //
@@ -310,6 +316,13 @@ func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target
 		ruleContext.Note(tagged)
 		return
 	}
+	if accumulator, isAccumulator := correctnessNoCallerDataMutationAccumulatorOf(
+		ruleContext,
+		parameter,
+	); isAccumulator {
+		ruleContext.Note(accumulator)
+		return
+	}
 	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
 		ruleContext,
 		parameter,
@@ -345,6 +358,13 @@ func correctnessNoCallerDataMutationCheckCall(ruleContext rule.Context, call *as
 	}
 	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(ruleContext, parameter); isProcessState {
 		ruleContext.Note(tagged)
+		return
+	}
+	if accumulator, isAccumulator := correctnessNoCallerDataMutationAccumulatorOf(
+		ruleContext,
+		parameter,
+	); isAccumulator {
+		ruleContext.Note(accumulator)
 		return
 	}
 	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
