@@ -49,6 +49,12 @@ func TestInjectTypeMatchesParameterStaysSilent(test *testing.T) {
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function PlainInject(): ParameterDecorator;\ndeclare const Namespace: { inject<T>(): TypedParameterDecorator<T> };\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nclass SubService extends Service { extra = true; }\nexport class C { constructor(@TypedInject<Service>() private u) {} }\n",
 		// A union parameter that includes the resolved type.
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function PlainInject(): ParameterDecorator;\ndeclare const Namespace: { inject<T>(): TypedParameterDecorator<T> };\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nclass SubService extends Service { extra = true; }\nexport class C { constructor(@TypedInject<Service>() private u: Service | Other) {} }\n",
+		// A union contract. `boolean` is `true | false`, so with the artifact `undefined` the brand
+		// has three members and two survive the strip; keeping the unstripped union reported every
+		// correct site, since `boolean | undefined` is not assignable to `boolean`. Found by phi_api
+		// on api-phi-health (#n2nb03e), where Base's own ESLint rule stayed silent.
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<boolean>() private flag: boolean) {} }\n",
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<Service | Other>() private either: Service | Other) {} }\n",
 		// A branded decorator on something that is not a parameter. The contract only means anything
 		// on a parameter, and no other case here places one elsewhere, so a mutant dropping the
 		// parameter-kind test survived the whole suite. All three placements measured clean against
@@ -107,6 +113,15 @@ func TestInjectTypeMatchesParameterFires(test *testing.T) {
 			sourceText:  "type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function PlainInject(): ParameterDecorator;\ndeclare const Namespace: { inject<T>(): TypedParameterDecorator<T> };\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nclass SubService extends Service { extra = true; }\nexport class C { method(@TypedInject<Service>() plain: Other) {} }\n",
 			wantSpan:    "plain: Other",
 			wantMessage: "@TypedInject resolves to 'Service' but parameter is typed as 'Other'",
+		},
+		// A union contract wider than its parameter still reports, and the message names the union
+		// without the brand's artifact `undefined`. Without this row, recombining the union could be
+		// dropped for "always silent on a union" and every fixture would pass. The members print in
+		// the checker's order for a union it builds, not the source's.
+		{
+			sourceText:  "type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<Service | Other>() private narrow: Service) {} }\n",
+			wantSpan:    "narrow: Service",
+			wantMessage: "@TypedInject resolves to 'Other | Service' but parameter is typed as 'Service'",
 		},
 		// A namespaced decorator, which prints the property name rather than the namespace. The
 		// message says `@inject` and not `@Namespace`, which no other row can distinguish.

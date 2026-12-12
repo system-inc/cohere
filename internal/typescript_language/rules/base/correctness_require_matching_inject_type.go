@@ -171,11 +171,12 @@ func readInjectResolvedTypeBrand(ruleContext rule.Context, decoratorType *checke
 	case 1:
 		return kept[0]
 	}
-	// More than one member survived, so the contract is a genuine union and the original recombines
-	// it. The original reaches for a checker method not on the public type and falls back to the
-	// unstripped union when it is unavailable; that fallback is the behaviour reproduced here, since
-	// a union that still carries `undefined` is what its own fallback path produces too.
-	return brandType
+	// More than one member survived, so the contract is a genuine union, `@Inject<boolean>()` among
+	// them, since `boolean` is `true | false`. Recombined without the artifact `undefined`: the
+	// unstripped union would report every correct site, because `boolean | undefined` is not
+	// assignable to a parameter typed `boolean`, the same inversion the strip prevents for a single
+	// member.
+	return ruleContext.TypeChecker.GetUnionType(kept)
 }
 
 // injectDecoratorName derives the name printed in the message.
