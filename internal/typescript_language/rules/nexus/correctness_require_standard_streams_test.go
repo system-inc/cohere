@@ -545,6 +545,8 @@ func standardStreamsDirectiveCases() []standardStreamsDirectiveCase {
 		standardStreamsDirectiveCase{"a next-line directive two lines above",
 			"// cohere-disable-next-line no-console -- the line between\n    void envelope;\n" +
 				"    console.error(envelope);", false},
+		standardStreamsDirectiveCase{"a blanket next-line directive",
+			"// cohere-disable-next-line -- everything\n    console.error(envelope);", false},
 		standardStreamsDirectiveCase{"a next-line directive below the call",
 			"console.error(envelope);\n    // cohere-disable-next-line no-console -- the line after\n" +
 				"    void envelope;", false},
