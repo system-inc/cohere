@@ -1124,3 +1124,146 @@ func TestCorrectnessNoCallerDataMutationArrayRemoval(test *testing.T) {
 		})
 	}
 }
+
+// correctnessNoCallerDataMutationColumnsFile declares an ORM's decorators in a module of their own, as Base's
+// live beside its entities: a column decorator tagged as installing an accessor, an overloaded one tagged on its
+// first declaration, a relation decorator and a label decorator that install nothing, and a bare tag.
+const correctnessNoCallerDataMutationColumnsFile = "/repository/source/Columns.ts"
+
+var correctnessNoCallerDataMutationColumns = strings.Join([]string{
+	"/** Registers a column. @installsAccessor every column gets a setter that records it as changed */",
+	"export function Column(kind: string): PropertyDecorator {",
+	"    return () => kind;",
+	"}",
+	"/** Registers the key. @installsAccessor the key column gets a setter as every column does */",
+	"export function PrimaryColumn(strategy: 'uuid'): PropertyDecorator;",
+	"export function PrimaryColumn(strategy: 'serial', size: number): PropertyDecorator;",
+	"export function PrimaryColumn(strategy: string): PropertyDecorator {",
+	"    return () => strategy;",
+	"}",
+	"/** Registers a column with a setter. @installsAccessor */",
+	"export function BareColumn(): PropertyDecorator {",
+	"    return () => undefined;",
+	"}",
+	"export function Relation(target: string): PropertyDecorator {",
+	"    return () => target;",
+	"}",
+	"export function Label(text: string): PropertyDecorator {",
+	"    return () => text;",
+	"}",
+	"export const Tracked: PropertyDecorator = () => undefined;",
+	"",
+}, "\n")
+
+// correctnessNoCallerDataMutationEntity is an entity whose fields are decorated each way, imported from the
+// decorators' module, one of them under an alias.
+var correctnessNoCallerDataMutationEntity = strings.Join([]string{
+	"import { BareColumn, Column, Column as Field, Label, PrimaryColumn, Relation, Tracked } from './Columns';",
+	"export interface CustomerInterface { name: string }",
+	"export class Order {",
+	"    @PrimaryColumn('uuid') id!: string;",
+	"    @Column('text') status!: string;",
+	"    @Column('integer') attempts!: number;",
+	"    @Field('text') note!: string;",
+	"    @Label('shown') @Column('text') title!: string;",
+	"    @Column('json') meta!: { reason: string };",
+	"    @Column('json') tags!: string[];",
+	"    @Relation('customer') customer!: CustomerInterface;",
+	"    @Label('shown') label!: string;",
+	"    @BareColumn() archived!: boolean;",
+	"    @Tracked tracked!: string;",
+	"    plain!: string;",
+	"}",
+	"",
+}, "\n")
+
+func correctnessNoCallerDataMutationRunEntity(test *testing.T, lines ...string) rule_testing.Result {
+	test.Helper()
+	source := "import { Order } from './Order';\n" + strings.Join(lines, "\n") + "\n"
+	return rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+		correctnessNoCallerDataMutationFile:        source,
+		correctnessNoCallerDataMutationColumnsFile: correctnessNoCallerDataMutationColumns,
+		"/repository/source/Order.ts":              correctnessNoCallerDataMutationEntity,
+	}, correctnessNoCallerDataMutationFile)
+}
+
+// The positive baseline: a property whose decorators install nothing is the caller's data, so a write to it
+// reports: one decorated by a label, a relation with no accessor, one decorated by a decorator bound to a
+// variable, which is not read, and one with no decorator at all.
+func TestCorrectnessNoCallerDataMutationReportsAPropertyNoDecoratorInstallsAnAccessorOn(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order) {",
+		"    order.label = 'settled';",
+		"    order.customer = { name: 'Ada' };",
+		"    order.tracked = 'yes';",
+		"    order.plain = 'yes';",
+		"}",
+	)
+	correctnessNoCallerDataMutationExpect(test, result, "order.label", "order.customer", "order.tracked", "order.plain")
+}
+
+// An assignment (any operator) or an update of a property a tagged decorator decorates is declined, as a
+// write through a declared setter is: a call of the decorator or a reference to it, through an import alias,
+// among other decorators, on an overloaded function tagged once, and by a literal key. Each is counted under
+// a note naming the decorator.
+func TestCorrectnessNoCallerDataMutationDeclinesAPropertyWrittenThroughAnInstalledAccessor(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order) {",
+		"    order.id = 'order-1';",
+		"    order.status = 'settled';",
+		"    order.attempts += 1;",
+		"    order.attempts++;",
+		"    order.note = 'paid';",
+		"    order.title = 'Order';",
+		"    order['status'] = 'closed';",
+		"}",
+	)
+	rule_testing.ExpectClean(test, result)
+	notes := 0
+	for note, count := range result.Notes {
+		if strings.HasPrefix(note, "Column in ") || strings.HasPrefix(note, "PrimaryColumn in ") {
+			notes += count
+		}
+	}
+	if notes != 7 {
+		test.Errorf("want 7 writes counted under their decorator, got notes %v", result.Notes)
+	}
+}
+
+// Only the decorated property itself is written through the accessor. A write into its value, a collection
+// call on it and a `delete` of it reach no setter, so each still reports.
+func TestCorrectnessNoCallerDataMutationInstalledAccessorReachesOnlyTheProperty(test *testing.T) {
+	test.Parallel()
+
+	result := correctnessNoCallerDataMutationRunEntity(test,
+		"export function settle(order: Order) {",
+		"    order.meta.reason = 'paid';",
+		"    order.tags.push('paid');",
+		"    delete (order as { status?: string }).status;",
+		"    delete order.meta;",
+		"}",
+	)
+	correctnessNoCallerDataMutationExpect(test, result, "order.meta.reason", "order.tags.push", "order.meta")
+}
+
+// A bare `@installsAccessor` is reported where it is written, and it declines nothing: the write to the
+// property its decorator decorates still reports.
+func TestCorrectnessNoCallerDataMutationReportsABareInstallsAccessorTag(test *testing.T) {
+	test.Parallel()
+
+	written := correctnessNoCallerDataMutationRunEntity(test,
+		"export function archive(order: Order) {",
+		"    order.archived = true;",
+		"}",
+	)
+	correctnessNoCallerDataMutationExpect(test, written, "order.archived")
+
+	declared := rule_testing.RunTypedFiles(test, CorrectnessNoCallerDataMutation, map[string]string{
+		correctnessNoCallerDataMutationColumnsFile: correctnessNoCallerDataMutationColumns,
+	}, correctnessNoCallerDataMutationColumnsFile)
+	rule_testing.ExpectFindings(test, declared, "installsAccessorWithoutReason")
+}

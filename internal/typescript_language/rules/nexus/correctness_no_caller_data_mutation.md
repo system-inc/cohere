@@ -133,6 +133,31 @@ still reports, and so does every other function in the file. It is the same cont
 expression or an arrow bound to a variable is not read: its doc belongs to the variable's statement,
 not to the function.
 
+## A property written through an accessor: `@installsAccessor <why>`
+
+Some decorators install a getter and a setter on the property they decorate when the object is built, and
+the checker can't see them. Base's ORM is the case: `@OrmColumn(...) declare status` becomes an accessor
+whose setter records the field as changed, so the repository writes back only the fields that changed.
+Assigning such a property calls that setter, as assigning a declared `set value()` does. The decorator's
+own declaration says so once:
+
+```ts
+/** @installsAccessor every column gets a setter that records it as changed */
+export function OrmColumn(type: OrmColumnType, options?: OrmColumnOptions): PropertyDecorator { ... }
+```
+
+An assignment (any operator), `++` or `--` of a property one of whose declarations carries a decorator
+that resolves to a tagged function is then declined, and counted in `--coverage` under the decorator.
+
+- **The decorator is resolved by symbol**, written as a call (`@OrmColumn(...)`) or a reference
+  (`@Tracked`), through any import alias, never by its name. An overloaded function may carry the tag on
+  any of its declarations. A decorator bound to a variable is not read, as `@mutates` on one is not.
+- **Only the decorated property itself.** A write into its value (`entity.meta.reason = 'x'`), a
+  collection call on it (`entity.tags.push(tag)`) and a `delete` of it reach no setter, so each still
+  reports. So does a property whose decorators are all untagged: a relation, a label.
+- **The reason is required.** A bare `@installsAccessor` is reported where it is written
+  (`installsAccessorWithoutReason`), and it declines nothing.
+
 ## What it declines
 
 Each is a missed finding, never a false one.
@@ -141,7 +166,8 @@ Each is a missed finding, never a false one.
   invoked on the spot. A reduce accumulator is the reduce's own value, and an element `forEach` hands
   over belongs to the code iterating it, on the same page. The cost: `Object.entries(byGroup).map(function([group, items]) { return items.sort(...); })`
   reorders the caller's arrays and is not reported.
-- **A setter** on a project class: assigning it calls code written to be called that way.
+- **A setter** on a project class: assigning it calls code written to be called that way. So does
+  assigning a property a tagged decorator installs an accessor on (above).
 - **A parameter the function reassigns** anywhere, its defaults included: a write may land in the copy.
 - **A chain through `this`, an unknown call's result, or a cast**, and a target typed `any`.
   The array contracts above are the supported call results.

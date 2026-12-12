@@ -11,6 +11,10 @@
             "text": "This `@processState` tag gives no reason. The tag exempts every write through a parameter of this type from nexus/correctness-no-caller-data-mutation, so it has to say why the type is state the process shares rather than data a caller hands over: `@processState <why>`. Until it does, it exempts nothing.",
             "languages": ["TypeScript"]
         },
+        "installsAccessorWithoutReason": {
+            "text": "This `@installsAccessor` tag gives no reason. The tag declines nexus/correctness-no-caller-data-mutation on every assignment of a property this decorator decorates, read as a call of the setter the decorator installs, so it has to say what the accessor does: `@installsAccessor <why>`. Until it does, it exempts nothing.",
+            "languages": ["TypeScript"]
+        },
         "mutatesWithoutReason": {
             "text": "This [[tag]] names its parameter but gives no reason. [[exempts]] from [[rule]], so it has to say why the parameter is an out-parameter by contract: [[form]]. Until it does, it exempts nothing.",
             "terms": {
