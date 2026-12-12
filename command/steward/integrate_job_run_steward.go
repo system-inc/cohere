@@ -186,9 +186,9 @@ func checkDescription(name string) string {
 		"documentation": "the documentation check, its examples recaptured from the lint tests, run beside the " +
 			"tests from the moment they start and collected after them, replayed when a pass keyed its inputs, and " +
 			"skipped on a fill or a proof",
-		"swift-tests": "the Swift package's tests, run beside the Go tests from the moment they start and collected " +
-			"after them, replayed when a pass keyed their inputs, then the pool token given back when one was taken, " +
-			"and skipped on a fill or a proof",
+		"swift-tests": "the Swift package's tests, run in their own step after the Go tests, never beside them, " +
+			"since the Go tests go red under the contention beside them, replayed when a pass keyed their inputs, " +
+			"then the pool token given back when one was taken, and skipped on a fill or a proof",
 	}[name]
 }
 
@@ -321,10 +321,9 @@ func (job *integrateJobRun) takeBox() error {
 // check, and its seconds the report's checks step's, added (stepReportedAs). The checks that read nothing the tests
 // leave run before them, so a refusal there ends the job in seconds rather than after the tests' minutes (#1j7qd09),
 // with nothing yet started beside the tests: J-424p486 spent 778 s in its tests, then refused in its checks in 17 s on
-// one long line the self-check found. A check after the tests that refuses leaves the one still beside unread,
-// interrupting the Swift tests (stopBeside), and gives the box back, and the last gives it back whatever it did, so
-// the measurement runs with it free. A check the run leaves out (checkSkipped) is skipped, its report's step Skipped
-// saying why.
+// one long line the self-check found. A check after the tests that refuses leaves any still beside unread
+// (stopBeside) and gives the box back, and the last gives it back whatever it did, so the measurement runs with it
+// free. A check the run leaves out (checkSkipped) is skipped, its report's step Skipped saying why.
 func (job *integrateJobRun) checkStep(name string) error {
 	last := name == integrateJobCheckNames[len(integrateJobCheckNames)-1]
 	if name == integrateJobCheckNames[0] {
@@ -386,9 +385,10 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	return errors.Join(verifyOutcome("tests", code), countsError)
 }
 
-// releaseToken waits for the checks still beside the steps, interrupting the Swift tests (awaitBeside), gives back the
-// pool token the checks and the tests ran through, when one is held, and waits for the tests' leftovers, removed
-// beside the checks, so nothing of the job's runs after its steps. Once released, it does nothing again.
+// releaseToken waits for the checks still beside the steps, interrupting the Swift tests were they beside
+// (awaitBeside), gives back the pool token the checks and the tests ran through, when one is held, and waits for the
+// tests' leftovers, removed beside the checks, so nothing of the job's runs after its steps. Once released, it does
+// nothing again.
 func (job *integrateJobRun) releaseToken() {
 	job.awaitBeside()
 	if job.token != nil {

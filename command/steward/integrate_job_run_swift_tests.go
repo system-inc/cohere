@@ -19,10 +19,10 @@ import (
 
 // The integrate job's Swift tests (#9csbtmc): swift_language's own tests, one package and one test target, about 1,240
 // tests in 110 suites, ran in no gate, so a Swift change could land with them red. Swift's sandbox fix (#gcnmps2) made
-// them runnable inside Shackler's job sandbox, and the integrate job runs them among its checks, beside the Go tests
-// from the moment they start (startBeside): `swift test` of the merge's swift_language, built offline from the
-// installed set nameSwiftResolved named, on a SwiftPM scratch kept between jobs so it builds what changed, and
-// replayed when nothing its key reads changed.
+// them runnable inside Shackler's job sandbox, and the integrate job runs them among its checks, in their own step
+// after the Go tests (collectBeside): `swift test` of the merge's swift_language, built offline from the installed set
+// nameSwiftResolved named, on a SwiftPM scratch kept between jobs so it builds what changed, and replayed when nothing
+// its key reads changed.
 
 // swiftTestsPackage is the Swift package whose tests the check runs, relative to the tree's root, and
 // swiftTestsManifest the file that says the tree has one.
@@ -117,9 +117,9 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds offline from the
 // installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own environment
 // with swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a run of no
-// tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It runs beside
-// the job's steps (startBeside), so it says its lines on errorStream and its account's through say, never on a stream
-// of the package's, and it is stopped when stopping ends, saying so rather than refusing.
+// tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It runs on a
+// goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say, never on a
+// stream of the package's, and it is stopped when stopping ends, saying so rather than refusing.
 func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
 	say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
