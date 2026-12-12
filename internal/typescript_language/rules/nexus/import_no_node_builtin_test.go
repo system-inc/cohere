@@ -76,7 +76,11 @@ type nodeBuiltinCase struct {
 func nodeBuiltinReportedCases() []nodeBuiltinCase {
 	return []nodeBuiltinCase{
 		{"static import", nodeBuiltinStaticImport, "fileSystemImport", "node:fs"},
-		{"import type", "import type { Stats } from 'node:fs';\nexport type FileStats = Stats;\n",
+		{"an import whose every name is an inline type",
+			"import { type Stats } from 'node:fs';\nexport type FileStats = Stats;\n", "fileSystemImport", "node:fs"},
+		{"a default import beside an inline type", "import NodeFileSystem, { type Stats } from 'node:fs';\n" +
+			"export type FileStats = Stats;\nvoid NodeFileSystem;\n", "fileSystemImport", "node:fs"},
+		{"an export whose every name is an inline type", "export { type Stats } from 'node:fs';\n",
 			"fileSystemImport", "node:fs"},
 		{"export from", "export { existsSync } from 'node:fs';\n", "fileSystemImport", "node:fs"},
 		{"export star from", "export * from 'node:fs';\n", "fileSystemImport", "node:fs"},
@@ -86,9 +90,6 @@ func nodeBuiltinReportedCases() []nodeBuiltinCase {
 		{"require", "const fileSystem = require('node:fs');\nvoid fileSystem;\n", "fileSystemImport", "node:fs"},
 		{"getBuiltinModule", "const fileSystem = process.getBuiltinModule('node:fs');\nvoid fileSystem;\n",
 			"fileSystemImport", "node:fs"},
-		{"typeof import type", "export type FileSystem = typeof import('node:fs');\n", "fileSystemImport", "node:fs"},
-		{"import type member", "export type FileStats = import('node:fs').Stats;\n", "fileSystemImport",
-			"node:fs"},
 		{"bare path", "import * as NodePath from 'path';\nvoid NodePath;\n", "pathImport", "path"},
 		{"bare path through require", "const NodePath = require('path');\nvoid NodePath;\n", "pathImport", "path"},
 		{"node:fs/promises", "import * as NodeFileSystemPromises from 'node:fs/promises';\n" +
@@ -310,6 +311,58 @@ func TestImportNoNodeBuiltinStaysSilent(test *testing.T) {
 			))
 		})
 	}
+}
+
+// A type-only form emits nothing, so it carries no Node dependency and is never reported: a third-party API typed by
+// Node's own types (ws takes Node's request and socket) can only be typed that way. Each sits beside its value form,
+// which reports, so the silence is the `type`'s.
+func TestImportNoNodeBuiltinLeavesTypeOnlyForms(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		name     string
+		typeOnly string
+		value    string
+	}{
+		{"a namespace import type, as ws's handler is typed",
+			"import type * as NodeHttp from 'node:http';\nimport type * as NodeStream from 'node:stream';\n" +
+				"export type UpgradeHandlerType = " +
+				"(request: NodeHttp.IncomingMessage, socket: NodeStream.Duplex) => void;\n",
+			"import * as NodeHttp from 'node:http';\nexport type RequestType = NodeHttp.IncomingMessage;\n"},
+		{"a named import type", "import type { Stats } from 'node:fs';\nexport type FileStats = Stats;\n",
+			"import { Stats } from 'node:fs';\nexport type FileStats = Stats;\n"},
+		{"a default import type", "import type NodeFileSystem from 'node:fs';\n" +
+			"export type FileSystem = typeof NodeFileSystem;\n",
+			"import NodeFileSystem from 'node:fs';\nexport type FileSystem = typeof NodeFileSystem;\n"},
+		{"an export type from", "export type { Stats } from 'node:fs';\n", "export { Stats } from 'node:fs';\n"},
+		{"an export type star from", "export type * from 'node:fs';\n", "export * from 'node:fs';\n"},
+		{"an import type require", "import type NodeFileSystem = require('node:fs');\n" +
+			"export type FileSystem = typeof NodeFileSystem;\n",
+			"import NodeFileSystem = require('node:fs');\nvoid NodeFileSystem;\n"},
+		{"a typeof import type", "export type FileSystem = typeof import('node:fs');\n",
+			"export const fileSystem = import('node:fs');\n"},
+		{"an import type's member", "export type FileStats = import('node:fs').Stats;\n",
+			"export const fileSystem = import('node:fs');\n"},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(
+				test, ImportNoNodeBuiltin, nodeBuiltinFiles(testCase.value, true), nodeBuiltinSubject,
+			), importNoNodeBuiltinIdOf(testCase.value))
+			rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(
+				test, ImportNoNodeBuiltin, nodeBuiltinFiles(testCase.typeOnly, true), nodeBuiltinSubject,
+			))
+		})
+	}
+}
+
+// importNoNodeBuiltinIdOf is the message a value form in TestImportNoNodeBuiltinLeavesTypeOnlyForms reports with: the
+// file system's, or the general one for any other built-in.
+func importNoNodeBuiltinIdOf(sourceText string) string {
+	if strings.Contains(sourceText, "'node:fs'") {
+		return "fileSystemImport"
+	}
+	return "nodeBuiltinImport"
 }
 
 // nodeBuiltinFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that runs the rule's
