@@ -149,3 +149,29 @@ Each is a missed finding, never a false one.
   array is silent.
 - **A default-library typed array** (`buffer[offset] = 0` on a `Uint8Array`): declared by the default
   library, and a buffer handed in to be filled is that API's shape.
+- **An accumulator a recursion owns**: a visited set, a memo or a counter that one walk threads through
+  itself. A write through the parameter is declined when all three hold, read from the file:
+    1. The function is on a cycle of calls resolved by symbol: it calls itself, or a partner that calls it
+       back, a method called on another instance of its class included. A call written inside an arrow
+       (`children.map((child) => walk(child, seen))`) belongs to the function around it. A call through a
+       function value the checker can't tie to a declaration is no edge, so a recursion through one is no
+       cycle.
+    2. Every call from one function of the cycle to another passes the parameter on as the binding itself,
+       not a copy or another value, and no function of the cycle reassigns it.
+    3. The value is fresh where the cycle is entered: every call into it from outside passes a `new`
+       expression, an object or array literal, or a `const` the calling function declares with one, and a
+       call that leaves it out takes a default that is one. Where callers can't all be seen (an exported
+       function, one handed on as a value, a method that isn't private), the parameter's fresh default is
+       what makes it fresh.
+
+    ```ts
+    function walk(node: NodeType, seen = new Set<NodeType>()): void {
+        if (seen.has(node)) return;
+        seen.add(node);
+        for (const child of node.children) walk(child, seen);
+    }
+    ```
+
+    Each declined write is counted in `--coverage` under the function and its parameter. A caller outside
+    the cycle passing a set it keeps, a module-level `const`, or its own parameter keeps the write reported,
+    since the set it hands in is then its data.
