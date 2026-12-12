@@ -267,6 +267,9 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// a file with no directives costs one pass and then answers every query with an empty slice.
 	directives := suppression.Build(sourceFile.Text())
 	reportUnknownRuleReferences(sourceFile, directives, dispatcher.catalog, report, dispatcher.unrunRuleReferences)
+	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
+		reportLineCommentRanges(sourceFile, directives, report)
+	}
 	// The replayed rules' withheld findings, which this walk does not produce. FindingsReuse.lookup proved each
 	// names a directive that can silence its rule.
 	ranRules := rules
@@ -402,7 +405,8 @@ func (dispatcher *fileDispatcher) dispatchFile(
 		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, report)
 	}
 	silenced = tally(sourceFile.FileName().AsString(), directives, ranRule, resolution)
-	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0
+	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0 ||
+		len(directives.LineCommentRanges()) > 0
 	silenced.withheld = dispatcher.withheld
 	return visitedNodes, silenced, dispatcher.notes, ruleCrashes, readiness
 }

@@ -4,9 +4,10 @@ import "github.com/system-inc/cohere/internal/typescript_language/ecmascript/dir
 
 // Index is every directive in one file, ready to answer whether a finding is suppressed.
 type Index struct {
-	directives     []*Directive
-	ruleReferences []RuleReference
-	lineOf         func(offset int) int
+	directives        []*Directive
+	ruleReferences    []RuleReference
+	lineCommentRanges []LineCommentRange
+	lineOf            func(offset int) int
 }
 
 // RuleReferences returns every rule name a disable or enable comment named, in source order.
@@ -15,6 +16,15 @@ func (suppressionIndex *Index) RuleReferences() []RuleReference {
 		return nil
 	}
 	return suppressionIndex.ruleReferences
+}
+
+// LineCommentRanges returns every range directive written as a line comment, in source order. None of them
+// is a directive, so none is in Directives, and each does nothing.
+func (suppressionIndex *Index) LineCommentRanges() []LineCommentRange {
+	if suppressionIndex == nil {
+		return nil
+	}
+	return suppressionIndex.lineCommentRanges
 }
 
 // Suppresses is whether a finding for ruleName at a byte offset is silenced, and records that the

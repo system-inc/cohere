@@ -67,11 +67,20 @@ type RuleReference struct {
 	End      int
 }
 
+// LineCommentRange is a range directive written as a line comment, which does nothing, with the comment's
+// byte range, so it can be reported where it sits (directives.ParseLineCommentRange).
+type LineCommentRange struct {
+	directives.LineCommentRange
+	Position int
+	End      int
+}
+
 // Build scans source text once and resolves every directive in it.
 func Build(sourceText string) *Index {
 	lineOf := buildLineIndex(sourceText)
 	found := []*Directive{}
 	references := []RuleReference{}
+	lineCommentRanges := []LineCommentRange{}
 
 	for _, comment := range scanComments(sourceText) {
 		commentText := sourceText[comment.position:comment.end]
@@ -84,6 +93,11 @@ func Build(sourceText string) *Index {
 						RuleReference{Name: name, Position: comment.position, End: comment.end},
 					)
 				}
+			} else if lineRange, isLineRange := directives.ParseLineCommentRange(commentText); isLineRange {
+				lineCommentRanges = append(
+					lineCommentRanges,
+					LineCommentRange{LineCommentRange: lineRange, Position: comment.position, End: comment.end},
+				)
 			}
 			continue
 		}
@@ -115,7 +129,12 @@ func Build(sourceText string) *Index {
 
 	resolveFileScopeEnds(found, sourceText, lineOf)
 
-	return &Index{directives: found, ruleReferences: references, lineOf: lineOf}
+	return &Index{
+		directives:        found,
+		ruleReferences:    references,
+		lineCommentRanges: lineCommentRanges,
+		lineOf:            lineOf,
+	}
 }
 
 // resolveFileScopeEnds closes each file-scope directive at the enable comment that matches it.
