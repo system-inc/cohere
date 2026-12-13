@@ -7,8 +7,10 @@
     // source/IntegrateCommands.ts holds their grammar), so how cohere integrates changes by a cohere pull request and
     // no row of Loom's changes with it (#intcmds). judge integrates a merge group, fill records main's verdicts, and
     // proof proves a pull request ahead of its integration; each builds steward from the tree and runs its verify.
+    // judge's verify reads what it judges from the STEWARD_ variables the runner hands every integration alone
+    // (#zw1p37e); fill and proof still name theirs, until the runner is shown handing all of theirs too.
     "commands": {
-        "judge": "PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere go build -o \"$TMPDIR/steward\" ./command/steward && PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere \"$TMPDIR/steward\" verify --merge {merge} --task {task}",
+        "judge": "PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere go build -o \"$TMPDIR/steward\" ./command/steward && PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere \"$TMPDIR/steward\" verify",
         "fill": "PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere go build -o \"$TMPDIR/steward\" ./command/steward && PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere \"$TMPDIR/steward\" verify --fill --task {task}",
         "proof": "PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere go build -o \"$TMPDIR/steward\" ./command/steward && PATH=/opt/loom-tools/go1.27.5/bin:$PATH GOTOOLCHAIN=local GOMODCACHE=/opt/loom-tools/gomod-cohere \"$TMPDIR/steward\" verify --proof {proof} --task {task}",
     },
