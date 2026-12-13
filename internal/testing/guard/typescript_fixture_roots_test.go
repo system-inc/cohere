@@ -12,11 +12,11 @@ import (
 // typeScriptExtensions are the kinds of file TestEveryTypeScriptFixtureIsUnderANamedRoot holds under a named root.
 var typeScriptExtensions = []string{".ts", ".tsx", ".mts", ".cts"}
 
-// The format proofs that the fix pass's guard's tree is the tree the formatter would parse read every TypeScript
-// fixture by the directories typescript_fixtures names, so Go's test cache keys estree and native on those files
-// alone, never the whole module (#0zdyk51). That list is only as good as its coverage, so this walks the whole
-// module, as the other checks here do, and every TypeScript file must be under a named root. A fixture added
-// anywhere else fails here by name instead of quietly leaving the proofs' corpus.
+// typescript_fixtures.Roots is a map of every place the repository holds TypeScript: the public settings reader's
+// test compares each Cohere.ts it names by file, and the format proofs need no map, since they walk from cohere's
+// root (estree's and native's tree tests, #01vve6z). This holds the map whole: it walks the whole module, as the
+// other checks here do, and every TypeScript file must be under a named root, so a TypeScript file added anywhere
+// else fails here by name.
 func TestEveryTypeScriptFixtureIsUnderANamedRoot(test *testing.T) {
 	test.Parallel()
 	root, rootError := repository.Root()
@@ -46,8 +46,9 @@ func TestEveryTypeScriptFixtureIsUnderANamedRoot(test *testing.T) {
 				relative = file
 			}
 			test.Errorf(
-				"%s is a TypeScript file under no root typescript_fixtures.Roots names, so the format proofs "+
-					"never read it: add the testdata directory that holds it to Roots",
+				"%s is a TypeScript file under no root typescript_fixtures.Roots names: add the testdata "+
+					"directory that holds it to Roots, or the file alone if it is a Cohere.ts, which the public "+
+					"settings reader's test compares only when Roots names it by file",
 				filepath.ToSlash(relative),
 			)
 		}
