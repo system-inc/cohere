@@ -46,39 +46,63 @@ func messageImportsNotOrganized() rule.Message {
 // A `'use client'` or `'use server'` directive, when it is the first statement, is re-emitted with a
 // fixed trailing comment and a blank line under it, above every group header.
 //
+// # A side-effect import is a barrier
+//
+// A side-effect import (`import './RegisterRuntime'`, one with no import clause) never moves. The
+// imports split, in source order, into those barriers and the runs of other imports between them.
+// Each run is laid out as the paragraphs above lay out a whole section, and each barrier stays where
+// it was written, as a block of its own under its own group's header. Every block, a run's groups
+// and each barrier alike, is separated from the next by one blank line, so a group can head more
+// than one block in a section:
+//
+//	valid:   // Dependencies - Local Components
+//	         import './RegisterRuntime';
+//
+//	         // Dependencies - Nexus
+//	         import { Alpha } from '@nexus/source/Alpha';
+//	         import { Thing } from '@nexus/source/Thing';
+//
+//	         // Dependencies - Local Components
+//	         import { Command } from './Command';
+//
+// Imports evaluate in the order they are written, and a side-effect import exists to run: a runtime
+// registration that makes the imports below it resolvable, a preload that installs error handlers
+// before the modules below it load. A canonical form that moved one, or moved another import across
+// one, would change what the program does, and its fix would break the file. This is what
+// simple-import-sort and the TypeScript language service's organizeImports do too. A section with
+// no side-effect import is a single run.
+//
+// What the barrier does not guard: a plain import whose module registers something when it is
+// evaluated (a provider that adds itself to a registry) depends on evaluation order just the same,
+// but nothing in its syntax says so, so it sorts like any other import. Keeping that order is the
+// importer's job, by making the registration explicit rather than leaning on import order. The
+// barrier is not a promise that evaluation order holds everywhere.
+//
 // # This is a house rule, so there is no oxc corpus
 //
-// The authority is `libraries/structure/code-quality/lint/rules/ConsistencyRequireOrganizedImportsRule.ts`
+// The authority is `modules/cohere/eslint/structure/rules/ConsistencyRequireOrganizedImportsRule.ts`
 // in the ahra tree, and every classification and mechanic below was pinned by running that rule
 // through ESLint's Linter API on constructed inputs rather than by reading it. Where this comment
-// states a behavior, a probe established it.
+// states a behavior, a probe established it. The barrier was built in both engines together.
 //
-// A second copy of the rule exists at `projects/www-ahra-ai/.../ConsistencyRequireOrganizedImportsRule.ts`
-// and it is behind: it has no file-description handling at all. The copy under `libraries/structure`
-// is the live one and is what this ports.
+// # What the fix writes, and what it declines
 //
-// # Why this reports and does not repair
+// The fix writes the canonical rendering over the section, the same text the comparison used. The
+// original's fixer carries three defects, each measured on the real rule:
 //
-// The original ships a fixer that rewrites the whole import section, and three of its rewrites are
-// wrong in ways that are invisible until they have already been applied. All three were measured on
-// the real rule:
-//
-//	a disable comment above the first import is DELETED. `importSectionStart` is set to
+//	a disable comment above the first import is deleted. `importSectionStart` is set to
 //	  `firstImport.range[0]`, which is past the comment, so the preservation filter skips it as
 //	  preamble while the replaced range still covers it, because an ESTree range starts at trivia.
-//	  Input `// eslint-disable-next-line no-restricted-imports` above `import a from 'alpha'`
-//	  came back as a bare space. That silently un-suppresses whatever the author was silencing.
-//	a trailing comment migrates to a DIFFERENT import. `import z from 'zebra'; // note about zebra`
+//	a trailing comment migrates to a different import. `import z from 'zebra'; // note about zebra`
 //	  followed by `import a from 'alpha'` came back with `// note about zebra` sitting above the
 //	  alpha import, because a trailing comment reads as a leading comment of the next node.
-//	a statement written between two imports is MOVED BELOW BOTH. Input
-//	  `import a from 'alpha'; console.log('...'); import b from 'beta';` came back with the call
-//	  after both imports, which changes evaluation order.
+//	a statement written between two imports is moved below both, which changes evaluation order.
 //
-// The brief's standing rule is that a port is not obliged to carry a defect it can see, and that
-// reporting without a fix is the subset that can be shown correct. A rewrite of an entire import
-// block is applied unattended across three thousand files, so a wrong one is the most expensive
-// shape of defect available here. The finding says the section is wrong; a human reorders it.
+// Here a trailing comment travels with the import it trails, and a comment above the first import is
+// outside the replaced span. The other two shapes are reported without a fix, because no rewrite of
+// them keeps what the file means: a statement between two imports has no correct home once the
+// imports around it are reordered, and a suppression above the section would end up silencing a
+// group header. A reader reorders those by hand.
 //
 // # The finding points at the first import declaration
 //
@@ -97,15 +121,63 @@ var ConsistencyRequireOrganizedImports = rule.Rule[rule.NoOptions]{
 	},
 }
 
+// organizedImportSection is one file's import section and the canonical rendering it is compared
+// against.
+type organizedImportSection struct {
+	importDeclarations []*ast.Node
+	sectionStart       int
+	sectionEnd         int
+	// rendering is the canonical text of the span from sectionStart to sectionEnd, which is also what
+	// the fix writes there.
+	rendering   string
+	interleaved []string
+}
+
 // checkImportOrganization compares a file's import section against its canonical rendering.
 //
 // A KindSourceFile listener rather than a per-import one, because the judgment is about the section
 // as a whole: no single import is wrong on its own, and reporting per-import would produce one
 // finding per file times however many imports it holds.
 func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
+	section, hasSection := renderImportSection(ruleContext, sourceFile)
+	if !hasSection {
+		return
+	}
+	sourceText := ruleContext.SourceFile.Text()
+	if sourceText[section.sectionStart:section.sectionEnd] == section.rendering {
+		return
+	}
+
+	/*
+	 * The fix is the rendering the comparison just used, written back over the span it was compared
+	 * against. Nothing is recomputed: a fix derived from a second rendering could disagree with the
+	 * verdict that produced it, and a rule that reports one thing and writes another is worse than
+	 * one that only reports.
+	 *
+	 * `canRenderSafely` is what makes this shippable. Two of the original fixer's three defects are
+	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
+	 * comment above the section is outside the replaced span to begin with), and the third cannot
+	 * be: a statement written between two imports has no correct home in a section whose imports are
+	 * being reordered. Those files are reported without a fix, and so is the one other shape whose fix
+	 * would change what the file means, a suppression above the section. A side-effect import needs no
+	 * check here, because the rendering never moves one (canonicalBlocks).
+	 */
+	if !canRenderSafely(section.interleaved) ||
+		suppressionPrecedesSection(sourceText, comments.ForFile(ruleContext), section.sectionStart) {
+		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
+		return
+	}
+
+	ruleContext.ReportNodeWithFixes(section.importDeclarations[0], messageImportsNotOrganized(),
+		rule.ReplaceRange(core.NewTextRange(section.sectionStart, section.sectionEnd), section.rendering))
+}
+
+// renderImportSection finds a file's import section and renders its canonical form, and is false for a
+// file with no section to compare.
+func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organizedImportSection, bool) {
 	statements := sourceFile.AsSourceFile().Statements
 	if statements == nil {
-		return
+		return organizedImportSection{}, false
 	}
 
 	importDeclarations := []*ast.Node{}
@@ -118,7 +190,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	// load-bearing rather than an optimization: without it every file in the tree that imports
 	// nothing would render an empty section and compare unequal to itself.
 	if len(importDeclarations) == 0 {
-		return
+		return organizedImportSection{}, false
 	}
 
 	sourceFileNode := ruleContext.SourceFile
@@ -148,38 +220,16 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 		importDeclarations,
 		sectionStart,
 	)
-
-	order := canonicalOrder(classified)
-
-	expected := renderSection(directive, descriptionBlock, classified, order, interleaved)
-
 	if sectionEnd > len(sourceText) {
-		return
-	}
-	if sourceText[sectionStart:sectionEnd] == expected {
-		return
+		return organizedImportSection{}, false
 	}
 
-	/*
-	 * The fix is the rendering the comparison just used, written back over the span it was compared
-	 * against. Nothing is recomputed: a fix derived from a second rendering could disagree with the
-	 * verdict that produced it, and a rule that reports one thing and writes another is worse than
-	 * one that only reports.
-	 *
-	 * `canRenderSafely` is what makes this shippable. Two of the original fixer's three defects are
-	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
-	 * comment above the section is outside the replaced span to begin with), and the third cannot
-	 * be: a statement written between two imports has no correct home in a section whose imports are
-	 * being reordered. Those files are reported without a fix, and so are the two others whose fix
-	 * would change what the file means: a suppression above the section, and a rendering that moves
-	 * an import across a side-effect import, which would change the order modules evaluate in.
-	 */
-	if !canRenderSafely(interleaved) || suppressionPrecedesSection(sourceText, fileComments, sectionStart) ||
-		movesAcrossSideEffectImport(importDeclarations, order) {
-		ruleContext.ReportNode(importDeclarations[0], messageImportsNotOrganized())
-		return
-	}
-
-	ruleContext.ReportNodeWithFixes(importDeclarations[0], messageImportsNotOrganized(),
-		rule.ReplaceRange(core.NewTextRange(sectionStart, sectionEnd), expected))
+	rendering := renderSection(directive, descriptionBlock, classified, canonicalBlocks(classified), interleaved)
+	return organizedImportSection{
+		importDeclarations: importDeclarations,
+		sectionStart:       sectionStart,
+		sectionEnd:         sectionEnd,
+		rendering:          rendering,
+		interleaved:        interleaved,
+	}, true
 }
