@@ -3,6 +3,7 @@ package nexus
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // jsonDecodeCapabilityJudgment is one file's state: which of nexus's JSON modules the program has, read of the program
@@ -27,7 +28,7 @@ type jsonDecodeCapabilityJudgment struct {
 func newJsonDecodeCapabilityJudgment(ruleContext rule.Context, program rule.Program) *jsonDecodeCapabilityJudgment {
 	modulePaths := make([][]string, len(jsonDecodeModules))
 	for index, module := range jsonDecodeModules {
-		modulePaths[index] = mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module.name)
+		modulePaths[index] = mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module.name)
 	}
 	return &jsonDecodeCapabilityJudgment{
 		ruleContext:   ruleContext,
@@ -42,7 +43,7 @@ func newJsonDecodeCapabilityJudgment(ruleContext rule.Context, program rule.Prog
 // enters through `JSON.parse`. The program is read only for a file one of the modules' names maps to.
 func (judgment *jsonDecodeCapabilityJudgment) isProgramsModuleFile(fileName string) bool {
 	for index := range jsonDecodeModules {
-		if isMappedModuleFile(judgment.modulePaths[index], judgment.caseSensitive, fileName) {
+		if mapped_module.IsFile(judgment.modulePaths[index], judgment.caseSensitive, fileName) {
 			return judgment.programsModule() == &jsonDecodeModules[index]
 		}
 	}
@@ -60,7 +61,7 @@ func (judgment *jsonDecodeCapabilityJudgment) programsModule() *jsonDecodeModule
 	typeChecker := judgment.ruleContext.TypeChecker
 	for index := range jsonDecodeModules {
 		module := &jsonDecodeModules[index]
-		moduleFiles := mappedModuleFiles(judgment.program, judgment.modulePaths[index])
+		moduleFiles := mapped_module.Files(judgment.program, judgment.modulePaths[index])
 		if moduleFilesExport(typeChecker, moduleFiles, module.decode, nil) &&
 			moduleFilesExport(typeChecker, moduleFiles, module.decodeOrThrow, nil) {
 			judgment.module = module

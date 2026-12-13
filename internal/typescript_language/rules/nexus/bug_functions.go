@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // bugFunctions knows nexus's bug functions, the check, the report and the record of a bug, by the declaration a call
@@ -58,5 +59,5 @@ func (functions bugFunctions) declares(symbol *ast.Symbol, name string) bool {
 // isModuleFile says whether a file is one the modules' names map to: a mapped path with a source extension, or the
 // index file of a mapped directory.
 func (functions bugFunctions) isModuleFile(fileName string) bool {
-	return isMappedModuleFile(functions.modulePaths, functions.caseSensitive, fileName)
+	return mapped_module.IsFile(functions.modulePaths, functions.caseSensitive, fileName)
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -266,7 +267,7 @@ func environmentVariableCapabilityFingerprint(
 	program rule.Program,
 	_ rule.Given[CorrectnessRequireEnvironmentVariableOptions],
 ) [sha256.Size]byte {
-	fingerprint := mappedModuleFilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
+	fingerprint := mapped_module.FilesContentFingerprint(program, []string{environmentVariableCapabilityModule})
 	if environmentVariableProgramIsNext(program) {
 		fingerprint = sha256.Sum256(append(fingerprint[:], "next"...))
 	}

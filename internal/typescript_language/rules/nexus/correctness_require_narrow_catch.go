@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -208,7 +209,7 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			ruleContext:  ruleContext,
 			bugFunctions: newBugFunctions(ruleContext.TypeChecker, ruleContext.Program),
 		}
-		if !judgment.exportsBugCheck(mappedModuleFiles(ruleContext.Program, judgment.bugFunctions.modulePaths)) {
+		if !judgment.exportsBugCheck(mapped_module.Files(ruleContext.Program, judgment.bugFunctions.modulePaths)) {
 			// A program with no nexus, or one whose nexus predates the bug check, has no call a boundary could
 			// open with.
 			return nil
@@ -222,7 +223,7 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 // narrowCatchFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
 // to, the files whose exports decide whether any file is judged.
 func narrowCatchFingerprint(program rule.Program, _ rule.Given[ProjectRootOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, narrowCatchModules)
+	return mapped_module.FilesContentFingerprint(program, narrowCatchModules)
 }
 
 // narrowCatchModulePaths is where the program's `paths` map each of the bug functions' modules, each without an
@@ -232,7 +233,7 @@ func narrowCatchModulePaths(program rule.Program) []string {
 	for _, module := range narrowCatchModules {
 		modulePaths = append(
 			modulePaths,
-			mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module)...,
+			mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)...,
 		)
 	}
 	return modulePaths

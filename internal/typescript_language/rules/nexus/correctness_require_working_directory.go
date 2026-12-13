@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -162,6 +163,6 @@ var CorrectnessRequireWorkingDirectory = rule.Rule[rule.NoOptions]{
 func workingDirectoryCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return nextConfigurationClosureFingerprint(
 		program,
-		mappedModuleFilesContentFingerprint(program, []string{workingDirectoryCapabilityModule}),
+		mapped_module.FilesContentFingerprint(program, []string{workingDirectoryCapabilityModule}),
 	)
 }

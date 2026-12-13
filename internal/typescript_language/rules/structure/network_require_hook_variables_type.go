@@ -4,10 +4,19 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
+
+// graphQlDocumentModule is the module nexus declares a typed document's variables type in, as every file imports it.
+const graphQlDocumentModule = "@nexus/source/protocols/graphql/GraphQlDocument"
+
+// graphQlDocumentVariablesTypeName is the type that module declares as a document's own variables,
+// `GraphQlDocumentVariablesType<typeof PostsDocument>`.
+const graphQlDocumentVariablesTypeName = "GraphQlDocumentVariablesType"
 
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/network-require-hook-variables-type.json`.
@@ -42,6 +51,9 @@ func messageUnnecessaryVariablesDestructuring() rule.Message {
 // NetworkRequireHookVariablesType flags a hook whose variables parameter is typed inline, or whose
 // call rebuilds that parameter property by property.
 //
+//	valid:   function usePostsRequest(variables: GraphQlDocumentVariablesType<typeof PostsDocument>) {
+//	             return networkService.useGraphQlQuery(PostsDocument, variables)
+//	         }
 //	valid:   function useUserRequest(variables: UserQueryVariablesType) {
 //	             return networkService.useGraphQlQuery(Document, variables)
 //	         }
@@ -59,12 +71,25 @@ func messageUnnecessaryVariablesDestructuring() rule.Message {
 // (input, id, identifier, slug, pagination). Without that second arm a rule keyed on the name alone
 // would miss the case people actually write, which is a parameter named for the thing it fetches.
 //
+// A variables parameter passes when its type is the document's own variables. nexus's typed documents
+// give that as `GraphQlDocumentVariablesType<typeof Document>`, known by the symbol its name resolves
+// to, through an import alias, which must be the type declared in the file the program's `paths` map
+// `@nexus/source/protocols/graphql/GraphQlDocument` to, whatever its type argument. A type of that name
+// declared anywhere else is a look-alike and fires. Codegen's names, a type ending in
+// `QueryVariablesType` or `MutationVariablesType`, pass too, for a project still generating them.
+//
 // The rebuild check is deliberately narrow: only a query, only the second argument, and only when
 // every property is a same-named read off the variables parameter. `{ identifier: variables.slug }`
 // is a rename rather than a rebuild and is left alone, because collapsing it to the parameter would
 // change what the call sends.
 var NetworkRequireHookVariablesType = rule.Rule[rule.NoOptions]{
-	Name:       "structure/network-require-hook-variables-type",
+	Name: "structure/network-require-hook-variables-type",
+
+	// nexus's variables type is known by the symbol a name resolves to, and by the file its declaration
+	// sits in, which the program's `paths`, a compiler option, decide.
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions,
+
 	NoListener: rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		analysis := NetworkFileAnalysisFor(ruleContext)
@@ -112,7 +137,7 @@ func checkHookVariablesPattern(ruleContext rule.Context, hook NetworkHookDeclara
 		}
 
 		if strings.Contains(name, "variable") || name == "input" {
-			if !hasGeneratedVariablesType(parameter) {
+			if !hasDocumentVariablesType(ruleContext, parameter) {
 				ruleContext.ReportNode(parameter, messageInlineVariablesType())
 			}
 			continue
@@ -131,11 +156,12 @@ func checkHookVariablesPattern(ruleContext rule.Context, hook NetworkHookDeclara
 	}
 }
 
-// hasGeneratedVariablesType reports whether a parameter carries a generated variables type.
+// hasDocumentVariablesType reports whether a parameter carries its document's own variables type:
+// nexus's GraphQlDocumentVariablesType, or a generated one.
 //
 // An unannotated parameter passes. The rule is about a hand-written type competing with the
-// generated one, and no annotation at all is a different complaint that belongs to the type checker.
-func hasGeneratedVariablesType(parameter *ast.Node) bool {
+// document's own, and no annotation at all is a different complaint that belongs to the type checker.
+func hasDocumentVariablesType(ruleContext rule.Context, parameter *ast.Node) bool {
 	typeNode := parameterTypeNode(parameter)
 	if typeNode == nil {
 		return true
@@ -153,7 +179,36 @@ func hasGeneratedVariablesType(parameter *ast.Node) bool {
 		// has decided about.
 		return true
 	}
-	return strings.HasSuffix(name, "QueryVariablesType") || strings.HasSuffix(name, "MutationVariablesType")
+	if strings.HasSuffix(name, "QueryVariablesType") || strings.HasSuffix(name, "MutationVariablesType") {
+		return true
+	}
+	return isGraphQlDocumentVariablesType(ruleContext, typeNode)
+}
+
+// isGraphQlDocumentVariablesType reports whether a plain type reference resolves, through any import
+// alias, to nexus's GraphQlDocumentVariablesType: the symbol of that name whose every declaration sits
+// in the file the program's `paths` map its module to. A program that doesn't map the module has no
+// such type, and a type of that name declared in any other file is a look-alike.
+func isGraphQlDocumentVariablesType(ruleContext rule.Context, typeNode *ast.Node) bool {
+	if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+		return false
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(typeNode.AsTypeReferenceNode().TypeName)
+	if !rule.IsResolvedSymbol(ruleContext.TypeChecker, symbol) {
+		return false
+	}
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
+	}
+	if symbol.Name() != graphQlDocumentVariablesTypeName {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		if !mapped_module.IsDeclaredIn(ruleContext.Program, graphQlDocumentModule, declaration) {
+			return false
+		}
+	}
+	return true
 }
 
 // inlineTypeLooksLikeVariables reports an inline object type carrying a telltale GraphQL property.

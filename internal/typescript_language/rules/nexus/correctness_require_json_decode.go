@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -115,5 +116,5 @@ func jsonDecodeFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [
 	for _, module := range jsonDecodeModules {
 		moduleNames = append(moduleNames, module.name)
 	}
-	return mappedModuleFilesContentFingerprint(program, moduleNames)
+	return mapped_module.FilesContentFingerprint(program, moduleNames)
 }

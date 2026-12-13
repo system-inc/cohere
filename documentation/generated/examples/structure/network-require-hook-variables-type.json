@@ -10,7 +10,7 @@
                 "endLine": 7,
                 "endColumn": 56,
                 "messageId": "inlineVariablesType",
-                "message": "This hook types its variables parameter inline rather than with the generated QueryVariablesType or MutationVariablesType from GraphQlOperations. An inline type is a second, hand-maintained statement of what the document already declares, so when the document gains a required argument the hand-written type still compiles and the caller still omits it. The generated type changes with the document; a copy of it does not."
+                "message": "This hook types its variables parameter by hand rather than with its document's own variables: GraphQlDocumentVariablesType<typeof Document> from nexus's GraphQlDocument, or a generated QueryVariablesType or MutationVariablesType. A hand-written type is a second statement of what the document already declares, so when the document gains a required argument the hand-written type still compiles and the caller still omits it. The document's own type changes with the document; a copy of it does not."
             }
         ]
     },

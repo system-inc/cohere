@@ -639,7 +639,7 @@
         "typeScriptRule": "structure/network-require-hook-variables-type",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "This is TypeScript GraphQL codegen."
+        "reason": "This is a React hook convention for a typed GraphQL document's variables."
     },
     {
         "typeScriptRule": "structure/next-no-near-miss-route-export",

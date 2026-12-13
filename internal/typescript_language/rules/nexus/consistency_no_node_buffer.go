@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -161,7 +162,7 @@ var ConsistencyNoNodeBuffer = rule.Rule[rule.NoOptions]{
 		if !strings.Contains(ruleContext.SourceFile.Text(), nodeBufferName) {
 			return nil
 		}
-		if !programHasModule(ruleContext.Program, byteEncodingModule) {
+		if !mapped_module.ProgramHas(ruleContext.Program, byteEncodingModule) {
 			return nil
 		}
 		names := consistencyNoNodeBufferLocalNames(ruleContext.SourceFile)
@@ -179,7 +180,7 @@ var ConsistencyNoNodeBuffer = rule.Rule[rule.NoOptions]{
 // consistencyNoNodeBufferFingerprint is the rule's program fingerprint: the path of each file the byte encodings'
 // name maps to.
 func consistencyNoNodeBufferFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesFingerprint(program, []string{byteEncodingModule})
+	return mapped_module.FilesFingerprint(program, []string{byteEncodingModule})
 }
 
 // consistencyNoNodeBufferLocalNames are the names a reference to `Buffer` can be written by in a file: `Buffer`,

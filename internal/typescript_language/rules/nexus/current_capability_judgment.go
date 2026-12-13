@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // currentCapability is what the rule read of one of nexus's `current<Capability>` functions.
@@ -136,8 +137,8 @@ func (judgment *currentCapabilityJudgment) readCurrentCapability(symbol *ast.Sym
 	if !inNexus {
 		return nil
 	}
-	modulePaths := mappedModulePaths(judgment.options, judgment.currentDirectory, module)
-	if !isMappedModuleFile(modulePaths, judgment.caseSensitive, declaringFile.FileName().AsString()) {
+	modulePaths := mapped_module.Paths(judgment.options, judgment.currentDirectory, module)
+	if !mapped_module.IsFile(modulePaths, judgment.caseSensitive, declaringFile.FileName().AsString()) {
 		// A copy of nexus the program doesn't reach by its alias is no module of the program's nexus.
 		return nil
 	}
@@ -200,7 +201,7 @@ func nexusModuleOf(sourceFile *ast.SourceFile) (string, bool) {
 		return "", false
 	}
 	module := fileName[index+len(nexusFolder):]
-	for _, extension := range mappedModuleExtensions {
+	for _, extension := range mapped_module.Extensions {
 		if trimmed, cut := strings.CutSuffix(module, extension); cut {
 			return nexusModulePrefix + trimmed, true
 		}
