@@ -67,34 +67,108 @@ export function gql(text: string | TemplateStringsArray, ...values: unknown[]): 
 // literalGraphQlRelay is a module of the product that re-exports nexus's gql.
 const literalGraphQlRelay = "export { gql } from '@nexus/source/protocols/graphql/GraphQlClient';\n"
 
-// literalGraphQlImport is the import every case that calls nexus's gql opens with.
+// literalGraphQlDocumentFile is where the fixture's `paths` map `@nexus/source/protocols/graphql/GraphQlDocument`.
+const literalGraphQlDocumentFile = "libraries/nexus/source/protocols/graphql/GraphQlDocument.ts"
+
+// literalGraphQlDocumentFixture stands in for nexus's GraphQlDocument module, mirroring its declarations: the call
+// and the fragment member as generic function types over the text, the interface a project's gql is typed as, which
+// extends the call, and graphQlFor, which binds one to a schema. The parser that checks the text is left out, since
+// the rule reads only the callee's type.
+const literalGraphQlDocumentFixture = `
+export interface GraphQlSchemaLookupInterface {
+    readonly types: Readonly<Record<string, unknown>>;
+}
+export interface GraphQlDocumentInterface<Result, Variables> {
+    readonly source: string;
+    readonly __apiType?: (variables: Variables) => Result;
+}
+export interface GraphQlFragmentInterface<Data = unknown, Definitions = unknown> {
+    readonly name: string;
+    readonly source: string;
+    readonly fragments: readonly GraphQlFragmentInterface[];
+    readonly fragmentTypes?: { readonly data: Data; readonly definitions: Definitions };
+}
+export type GraphQlDocumentFunctionType<Schema extends GraphQlSchemaLookupInterface> = <
+    Source extends string,
+    Fragments extends readonly GraphQlFragmentInterface[] = [],
+>(
+    source: Source,
+    fragments?: Fragments,
+) => GraphQlDocumentInterface<Schema, Source>;
+export type GraphQlFragmentFunctionType<Schema extends GraphQlSchemaLookupInterface> = <
+    Source extends string,
+    Fragments extends readonly GraphQlFragmentInterface[] = [],
+>(
+    source: Source,
+    fragments?: Fragments,
+) => GraphQlFragmentInterface<Schema, Source>;
+export interface GraphQlTagInterface<
+    Schema extends GraphQlSchemaLookupInterface,
+> extends GraphQlDocumentFunctionType<Schema> {
+    readonly fragment: GraphQlFragmentFunctionType<Schema>;
+    readonly schema: Schema;
+}
+export function graphQlFor<Schema extends GraphQlSchemaLookupInterface>(schema: Schema): GraphQlTagInterface<Schema> {
+    const gql: GraphQlDocumentFunctionType<Schema> = function(source) {
+        return { source };
+    };
+    const fragment: GraphQlFragmentFunctionType<Schema> = function(source, fragments) {
+        return { name: source, source, fragments: fragments ?? [] };
+    };
+    return Object.assign(gql, { fragment, schema });
+}
+`
+
+// literalGraphQlProjectFile is the project's own gql, bound to its schema through nexus's alias, and
+// literalGraphQlRelativeProjectFile one bound through a relative path, which reaches nexus in any program.
+const (
+	literalGraphQlProjectFile         = "source/graphql/ProjectGraphQl.ts"
+	literalGraphQlRelativeProjectFile = "source/graphql/RelativeGraphQl.ts"
+	literalGraphQlProject             = "import { graphQlFor } from " +
+		"'@nexus/source/protocols/graphql/GraphQlDocument';\n" +
+		"export const gql = graphQlFor({ types: {} });\n"
+	literalGraphQlRelativeProject = "import { graphQlFor } from " +
+		"'../../libraries/nexus/source/protocols/graphql/GraphQlDocument';\n" +
+		"export const gql = graphQlFor({ types: {} });\n"
+)
+
+// literalGraphQlTypedImport is the import every case that calls the project's typed gql opens with.
+const literalGraphQlTypedImport = "import { gql } from '../graphql/ProjectGraphQl';\n"
+
+// literalGraphQlImport is the import every case that calls nexus's older tag opens with.
 const literalGraphQlImport = "import { gql } from '@nexus/source/protocols/graphql/GraphQlClient';\n"
 
 // literalGraphQlFiles is the fixture's program with source as the subject at subject.
 func literalGraphQlFiles(subject string, source string) map[string]string {
 	return map[string]string{
-		"tsconfig.json":          literalGraphQlTsconfig,
-		literalGraphQlModuleFile: literalGraphQlModuleFixture,
-		"source/world/World.ts":  literalGraphQlWorld,
-		"source/world/Relay.ts":  literalGraphQlRelay,
-		subject:                  source,
+		"tsconfig.json":                   literalGraphQlTsconfig,
+		literalGraphQlModuleFile:          literalGraphQlModuleFixture,
+		"source/world/World.ts":           literalGraphQlWorld,
+		"source/world/Relay.ts":           literalGraphQlRelay,
+		literalGraphQlDocumentFile:        literalGraphQlDocumentFixture,
+		literalGraphQlProjectFile:         literalGraphQlProject,
+		literalGraphQlRelativeProjectFile: literalGraphQlRelativeProject,
+		subject:                           source,
 	}
 }
 
-// literalGraphQlMessage is the rule's whole message, as a reader sees it.
-const literalGraphQlMessage = "`gql` from '@nexus/source/protocols/graphql/GraphQlClient' types its query from the " +
-	"text, parsing it in TypeScript's types against the schema, so the text is written whole: a string, a " +
-	"template with no `${}` in it, or a value whose type is one string literal, as a `const` bound to a string. " +
-	"Text built by interpolation or concatenation, or held as a `string`, a union of strings or a template type, " +
-	"is not one text to the checker, and the query typed from it is typed from nothing. A fragment goes in as a " +
-	"typed value instead. There is no fix, since what the text would be is known only when the code runs."
+// literalGraphQlMessage is the rule's whole message, as a reader sees it, for the gql of module.
+func literalGraphQlMessage(module string) string {
+	return "`gql` from '" + module + "' types its query from the " +
+		"text, parsing it in TypeScript's types against the schema, so the text is written whole: a string, a " +
+		"template with no `${}` in it, or a value whose type is one string literal, as a `const` bound to a string. " +
+		"Text built by interpolation or concatenation, or held as a `string`, a union of strings or a template " +
+		"type, is not one text to the checker, and the query typed from it is typed from nothing. A fragment goes " +
+		"in as a typed value instead. There is no fix, since what the text would be is known only when the code runs."
+}
 
 // literalGraphQlPair is one form the rule judges, as a pair: firing, a source the rule reports, with the text of each
 // span it reports, in order, and silent, the same program with the one change that makes it quiet. subject is the
 // judged file, literalGraphQlSubject when empty, and files the fixture's program's files each source runs in with
-// other text, by name.
+// other text, by name. module is the module whose gql the firing source calls, the older tag's when empty.
 type literalGraphQlPair struct {
 	name     string
+	module   string
 	subject  string
 	files    map[string]string
 	firing   string
@@ -112,7 +186,82 @@ func literalGraphQlPairs() []literalGraphQlPair {
 	oneLiteralParameter := literalGraphQlImport +
 		"export function query(document: 'query Post { post { id } }'): string {\n    return gql(document);\n}\n"
 	built := literalGraphQlImport + field + "export const query = gql(`query Post { post { ${field} } }`);\n"
+	typedLiteral := literalGraphQlTypedImport + "export const query = gql('query Post { post { id } }');\n"
+	typedBuilt := literalGraphQlTypedImport + field +
+		"export const query = gql(`query Post { post { ${field} } }`);\n"
+	typedReported := []string{"`query Post { post { ${field} } }`"}
 	return []literalGraphQlPair{
+		{name: "the typed gql, a template splicing a string, against literal text",
+			module:   literalGraphQlDocumentModule,
+			firing:   typedBuilt,
+			reported: typedReported,
+			silent:   typedLiteral},
+		{name: "the typed gql, a string variable, against a const typed as its one literal",
+			module: literalGraphQlDocumentModule,
+			firing: literalGraphQlTypedImport + "let document = 'query Post { post { id } }';\n" +
+				"document = 'query Post { post { title } }';\nexport const query = gql(document);\n",
+			reported: []string{"document"},
+			silent: literalGraphQlTypedImport + "const document = 'query Post { post { id } }';\n" +
+				"export const query = gql(document);\n"},
+		{name: "the typed gql with a fragment beside its text, which is never read",
+			module: literalGraphQlDocumentModule,
+			firing: literalGraphQlTypedImport + field +
+				"const postFields = gql.fragment('fragment PostFields on Post { id }');\n" +
+				"export const query = gql(`query Post { post { ${field} } }`, [postFields]);\n",
+			reported: typedReported,
+			silent: literalGraphQlTypedImport +
+				"const postFields = gql.fragment('fragment PostFields on Post { id }');\n" +
+				"export const query = gql('query Post { post { ...PostFields } }', [postFields]);\n"},
+		{name: "the typed gql's fragment member",
+			module: literalGraphQlDocumentModule,
+			firing: literalGraphQlTypedImport + field +
+				"export const postFields = gql.fragment(`fragment PostFields on Post { ${field} }`);\n",
+			reported: []string{"`fragment PostFields on Post { ${field} }`"},
+			silent: literalGraphQlTypedImport +
+				"export const postFields = gql.fragment('fragment PostFields on Post { id }');\n"},
+		{name: "the typed gql handed on to a const of another name",
+			module: literalGraphQlDocumentModule,
+			firing: literalGraphQlTypedImport + field + "const document = gql;\n" +
+				"export const query = document(`query Post { post { ${field} } }`);\n" +
+				"export const postFields = (document).fragment(`fragment PostFields on Post { ${field} }`);\n",
+			reported: []string{"`query Post { post { ${field} } }`", "`fragment PostFields on Post { ${field} }`"},
+			silent: literalGraphQlTypedImport + "const document = gql;\n" +
+				"export const query = document('query Post { post { id } }');\n" +
+				"export const postFields = (document).fragment('fragment PostFields on Post { id }');\n"},
+		{name: "the typed gql imported under another name",
+			module: literalGraphQlDocumentModule,
+			firing: "import { gql as graphQl } from '../graphql/ProjectGraphQl';\n" + field +
+				"export const query = graphQl(`query Post { post { ${field} } }`);\n",
+			reported: typedReported,
+			silent: "import { gql as graphQl } from '../graphql/ProjectGraphQl';\n" +
+				"export const query = graphQl('query Post { post { id } }');\n"},
+		{name: "the project's own typed gql, bound in the same file",
+			module: literalGraphQlDocumentModule,
+			firing: "import { graphQlFor } from '@nexus/source/protocols/graphql/GraphQlDocument';\n" + field +
+				"const gql = graphQlFor({ types: {} });\n" +
+				"export const query = gql(`query Post { post { ${field} } }`);\n",
+			reported: typedReported,
+			silent: "import { graphQlFor } from '@nexus/source/protocols/graphql/GraphQlDocument';\n" +
+				"const gql = graphQlFor({ types: {} });\nexport const query = gql('query Post { post { id } }');\n"},
+		{name: "the typed gql, against another callable taking a string",
+			module:   literalGraphQlDocumentModule,
+			firing:   typedBuilt,
+			reported: typedReported,
+			silent: field + "function run(text: string): string {\n    return text;\n}\n" +
+				"export const query = run(`query Post { post { ${field} } }`);\n"},
+		{name: "the typed gql, against a local gql of another type",
+			module:   literalGraphQlDocumentModule,
+			firing:   typedBuilt,
+			reported: typedReported,
+			silent: field + "const gql = (text: string): string => text;\n" +
+				"export const query = gql(`query Post { post { ${field} } }`);\n"},
+		{name: "the typed gql, against an interface of its name declared outside nexus",
+			module:   literalGraphQlDocumentModule,
+			firing:   typedBuilt,
+			reported: typedReported,
+			silent: field + "interface GraphQlTagInterface {\n    (text: string): string;\n}\n" +
+				"declare const gql: GraphQlTagInterface;\n" +
+				"export const query = gql(`query Post { post { ${field} } }`);\n"},
 		{name: "a call with a template with a substitution, against a string literal",
 			firing:   built,
 			reported: []string{"`query Post { post { ${field} } }`"},
@@ -285,9 +434,12 @@ func TestCorrectnessRequireLiteralGraphqlJudgesEachForm(test *testing.T) {
 				if reported != pair.reported[index] {
 					test.Fatalf("finding %d spans %q, want %q", index, reported, pair.reported[index])
 				}
-				if diagnostic.Message.Description != literalGraphQlMessage {
-					test.Fatalf("the message reads:\n%s\nwant:\n%s",
-						diagnostic.Message.Description, literalGraphQlMessage)
+				wantMessage := literalGraphQlMessage(literalGraphQlClientModule)
+				if pair.module != "" {
+					wantMessage = literalGraphQlMessage(pair.module)
+				}
+				if diagnostic.Message.Description != wantMessage {
+					test.Fatalf("the message reads:\n%s\nwant:\n%s", diagnostic.Message.Description, wantMessage)
 				}
 				if len(diagnostic.Fixes) != 0 || len(diagnostic.Suggestions) != 0 {
 					test.Fatalf("finding %d carries a fix or a suggestion", index)
@@ -301,13 +453,21 @@ func TestCorrectnessRequireLiteralGraphqlJudgesEachForm(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireLiteralGraphqlJudgesOnlyTheMappedModule: a program whose `paths` don't map the module, or map
-// it somewhere other than the copy of nexus a file reaches by a relative path, has no gql of its nexus to judge, so a
-// file calling that copy's gql with built text is silent where the same file in the mapped program fires.
+// TestCorrectnessRequireLiteralGraphqlJudgesOnlyTheMappedModule: a program whose `paths` don't map the modules, or map
+// them somewhere other than the copy of nexus a file reaches by a relative path, has no gql of its nexus to judge, so
+// a file calling that copy's older tag, or a gql bound through that copy's graphQlFor, with built text is silent
+// where the same file in the mapped program fires.
 func TestCorrectnessRequireLiteralGraphqlJudgesOnlyTheMappedModule(test *testing.T) {
 	test.Parallel()
-	source := "import { gql } from '../../libraries/nexus/source/protocols/graphql/GraphQlClient';\n" +
-		"declare const field: string;\nexport const query = gql(`query Post { post { ${field} } }`);\n"
+	built := "declare const field: string;\nexport const query = gql(`query Post { post { ${field} } }`);\n"
+	sources := []struct {
+		name   string
+		source string
+	}{
+		{"the older tag",
+			"import { gql } from '../../libraries/nexus/source/protocols/graphql/GraphQlClient';\n" + built},
+		{"the typed gql", "import { gql } from '../graphql/RelativeGraphQl';\n" + built},
+	}
 	elsewhereTsconfig := `{
 	"compilerOptions": {
 		"strict": true,
@@ -319,26 +479,34 @@ func TestCorrectnessRequireLiteralGraphqlJudgesOnlyTheMappedModule(test *testing
 	},
 	"include": ["**/*.ts"]
 }`
-	baseline := literalGraphQlFiles(literalGraphQlSubject, source)
-	result := rule_testing.RunTypedFiles(test, CorrectnessRequireLiteralGraphql, baseline, literalGraphQlSubject)
-	rule_testing.ExpectFindings(test, result, "nonLiteralText")
-
-	cases := []struct {
+	programs := []struct {
 		name     string
 		tsconfig string
 	}{
 		{"no paths at all", literalGraphQlUnmappedTsconfig},
 		{"paths that map nexus elsewhere", elsewhereTsconfig},
 	}
-	for _, programCase := range cases {
-		test.Run(programCase.name, func(test *testing.T) {
+	for _, sourceCase := range sources {
+		test.Run(sourceCase.name, func(test *testing.T) {
 			test.Parallel()
-			files := literalGraphQlFiles(literalGraphQlSubject, source)
-			files["tsconfig.json"] = programCase.tsconfig
-			// The relay reaches nexus by its alias, which these programs don't resolve.
-			delete(files, "source/world/Relay.ts")
-			result := rule_testing.RunTypedFiles(test, CorrectnessRequireLiteralGraphql, files, literalGraphQlSubject)
-			rule_testing.ExpectClean(test, result)
+			baseline := literalGraphQlFiles(literalGraphQlSubject, sourceCase.source)
+			result := rule_testing.RunTypedFiles(
+				test, CorrectnessRequireLiteralGraphql, baseline, literalGraphQlSubject)
+			rule_testing.ExpectFindings(test, result, "nonLiteralText")
+			for _, programCase := range programs {
+				files := literalGraphQlFiles(literalGraphQlSubject, sourceCase.source)
+				files["tsconfig.json"] = programCase.tsconfig
+				// The relay and the project's aliased gql reach nexus by its alias, which these programs don't
+				// resolve.
+				delete(files, "source/world/Relay.ts")
+				delete(files, literalGraphQlProjectFile)
+				result := rule_testing.RunTypedFiles(
+					test, CorrectnessRequireLiteralGraphql, files, literalGraphQlSubject)
+				if len(result.Diagnostics) != 0 {
+					test.Fatalf("%s: expected no findings, got %v", programCase.name, result.MessageIds())
+				}
+				rule_testing.ExpectClean(test, result)
+			}
 		})
 	}
 }
