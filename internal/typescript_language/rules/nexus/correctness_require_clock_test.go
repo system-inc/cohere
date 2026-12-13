@@ -491,10 +491,35 @@ func TestCorrectnessRequireClockStaysSilent(test *testing.T) {
 	}
 }
 
-// clockAdapterInterface is nexus's adapter interface for the clock, declared in the Clock module as nexus declares it.
+// clockCapability stands in for nexus's capabilities/Capability.ts: the definition type `defineCapability` answers,
+// whose argument says which interface is a capability's adapter interface.
+const clockCapability = `
+export interface CapabilityDefinitionInterface<AdapterInterface> {
+    readonly currentAdapter: () => AdapterInterface;
+}
+export function defineCapability<AdapterInterface>(
+    name: string,
+    select: () => AdapterInterface,
+): CapabilityDefinitionInterface<AdapterInterface> {
+    void name;
+    return { currentAdapter: select };
+}
+`
+
+// clockAdapterInterface is nexus's adapter interface for the clock, declared in the Clock module and defined there as
+// the Clock capability's, as nexus does, beside ClockDriftAdapterInterface, named like one and defined by no
+// capability.
 const clockAdapterInterface = `
+import { defineCapability } from '../capabilities/Capability';
 export interface ClockAdapterInterface {
     readonly nowInMilliseconds: () => number;
+}
+export interface ClockDriftAdapterInterface {
+    readonly driftInMilliseconds: () => number;
+}
+const clocks = defineCapability<ClockAdapterInterface>('Clock', () => ({ nowInMilliseconds: () => 0 }));
+export function currentClockAdapter(): ClockAdapterInterface {
+    return clocks.currentAdapter();
 }
 `
 
@@ -527,7 +552,8 @@ const clockNativeAdapterFile = "libraries/nexus/source/time/clock/ClockNativeAda
 // its name. nexus's real ClockNativeAdapter shape, a value typed as ClockAdapterInterface, is left alone, and so are
 // a class implementing it in a file its name doesn't announce and a value that satisfies it. A nexus file named
 // `FooAdapter.ts` that exports nothing filling an adapter interface is judged, and so is one filling an interface
-// named like an adapter interface but declared outside nexus.
+// named like an adapter interface but declared outside nexus, and so is one filling a nexus interface named like an
+// adapter interface that no capability defines with `defineCapability`.
 //
 // An adapter's own test, named for it and importing it, is left alone too, since it holds the adapter against the
 // primitive it wraps. A test importing an adapter as a stand-in while it tests something else is judged, and so are a
@@ -578,6 +604,11 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 				"libraries/nexus/source/time/FooAdapter.ts": "export const FooAdapter = { now: () => 0 };\n",
 			},
 			true},
+		{"an interface named like an adapter interface that no capability defines",
+			"libraries/nexus/source/time/clock/ClockDriftAdapter.ts",
+			"import type { ClockDriftAdapterInterface } from '@nexus/source/time/Clock';\n" +
+				"export const ClockDriftAdapter: ClockDriftAdapterInterface = {\n" +
+				"    driftInMilliseconds: () => Date.now(),\n};\n", nil, true},
 		{"a factory", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
 			nexusImport + "export function clockWallAdapter(): ClockAdapterInterface {\n" +
 				"    return { nowInMilliseconds: () => Date.now() };\n}\n", nil, false},
@@ -597,7 +628,10 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 	for _, adapterCase := range cases {
 		test.Run(adapterCase.name, func(test *testing.T) {
 			test.Parallel()
-			others := map[string]string{"source/elsewhere/Elsewhere.ts": clockElsewhere}
+			others := map[string]string{
+				"source/elsewhere/Elsewhere.ts":                     clockElsewhere,
+				"libraries/nexus/source/capabilities/Capability.ts": clockCapability,
+			}
 			for name, contents := range adapterCase.others {
 				others[name] = contents
 			}

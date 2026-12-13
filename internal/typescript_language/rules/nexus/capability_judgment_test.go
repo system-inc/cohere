@@ -18,10 +18,15 @@ import (
 // show it type-checks.
 
 // asNexusAdapter is source made one of nexus's adapters for capability, as a nexus file it is: below it, the
-// capability's adapter interface, declared in the file and so in nexus, and an exported value typed as it. A file is
-// an adapter by what it exports, never by its name.
+// capability's adapter interface, declared in the file and so in nexus, a definition of the capability with it, typed
+// as nexus's CapabilityDefinitionInterface, which the file declares too, and an exported value typed as the interface.
+// A file is an adapter by what it exports, never by its name.
 func asNexusAdapter(capability string, source string) string {
-	return source + "export interface " + capability + "AdapterInterface {\n    readonly probe: () => void;\n}\n" +
+	return source + "interface CapabilityDefinitionInterface<AdapterInterface> {\n" +
+		"    readonly currentAdapter: () => AdapterInterface;\n}\n" +
+		"export interface " + capability + "AdapterInterface {\n    readonly probe: () => void;\n}\n" +
+		"export declare const " + capability + "Definition: CapabilityDefinitionInterface<" + capability +
+		"AdapterInterface>;\n" +
 		"export const " + capability + "NativeAdapter: " + capability + "AdapterInterface = " +
 		"{ probe: () => undefined };\n"
 }

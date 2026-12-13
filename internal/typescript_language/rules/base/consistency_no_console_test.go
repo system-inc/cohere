@@ -420,18 +420,50 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 	}
 }
 
-// consoleNexusLog stands in for nexus's Log module, where LogAdapterInterface is declared.
+// consoleCapability stands in for nexus's capabilities/Capability.ts: the definition type `defineCapability`
+// answers, whose argument says which interface is a capability's adapter interface.
+const consoleCapability = `
+export interface CapabilityDefinitionInterface<AdapterInterface> {
+    readonly currentAdapter: () => AdapterInterface;
+}
+export function defineCapability<AdapterInterface>(
+    name: string,
+    select: () => AdapterInterface,
+): CapabilityDefinitionInterface<AdapterInterface> {
+    void name;
+    return { currentAdapter: select };
+}
+`
+
+// consoleNexusLog stands in for nexus's Log module, where LogAdapterInterface is declared and defined as the Log
+// capability's adapter interface.
 const consoleNexusLog = `
+import { defineCapability } from '../capabilities/Capability';
 export type LogLevelType = 'Error' | 'Warning' | 'Information' | 'Debug';
 export interface LogAdapterInterface {
     readonly say: (level: LogLevelType, values: readonly unknown[]) => void;
 }
+declare const logInEnvironment: LogAdapterInterface;
+const logs = defineCapability<LogAdapterInterface>('Log', () => logInEnvironment);
+export function currentLogAdapter(): LogAdapterInterface {
+    return logs.currentAdapter();
+}
 `
 
-// consoleNexusClock stands in for nexus's Clock module, where ClockAdapterInterface is declared.
+// consoleNexusClock stands in for nexus's Clock module, where ClockAdapterInterface is declared and defined as the
+// Clock capability's adapter interface, beside ClockDriftAdapterInterface, named like one and defined by no capability.
 const consoleNexusClock = `
+import { defineCapability } from '../capabilities/Capability';
 export interface ClockAdapterInterface {
     readonly nowInMilliseconds: () => number;
+}
+export interface ClockDriftAdapterInterface {
+    readonly driftInMilliseconds: () => number;
+}
+declare const clockInEnvironment: ClockAdapterInterface;
+const clocks = defineCapability<ClockAdapterInterface>('Clock', () => clockInEnvironment);
+export function currentClockAdapter(): ClockAdapterInterface {
+    return clocks.currentAdapter();
 }
 `
 
@@ -458,10 +490,11 @@ export const LogConsoleAdapter: LogAdapterInterface = {
 // adapter interface outside nexus, and the subject.
 func consoleAdapterFiles(subject string, source string) map[string]string {
 	return map[string]string{
-		"libraries/nexus/source/log/Log.ts":    consoleNexusLog,
-		"libraries/nexus/source/time/Clock.ts": consoleNexusClock,
-		"source/elsewhere/Elsewhere.ts":        consoleElsewhere,
-		subject:                                source,
+		"libraries/nexus/source/capabilities/Capability.ts": consoleCapability,
+		"libraries/nexus/source/log/Log.ts":                 consoleNexusLog,
+		"libraries/nexus/source/time/Clock.ts":              consoleNexusClock,
+		"source/elsewhere/Elsewhere.ts":                     consoleElsewhere,
+		subject:                                             source,
 	}
 }
 
@@ -529,7 +562,8 @@ func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 // TestNoConsoleJudgesAFileThatIsNoNexusAdapter is the other direction: a file whose name says adapter and whose exports
 // fill no adapter interface of nexus's reports, wherever it is and whatever it is named. A nexus file named
 // `FooAdapter.ts` that implements nothing, a nexus file implementing an interface named like an adapter interface but
-// declared outside nexus, LogConsoleAdapter's shape outside nexus, one that doesn't export its adapter, one that
+// declared outside nexus, a nexus interface named like an adapter interface that no capability defines,
+// LogConsoleAdapter's shape outside nexus, one that doesn't export its adapter, one that
 // re-exports another file's, an exported function returning some other type, and a capability module's accessor,
 // which returns the adapter interface declared beside it and so is no factory, and a factory returning an interface
 // its own file declares, which by the program makes that file the interface's own module.
@@ -556,6 +590,12 @@ func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 			map[string]string{"libraries/nexus/source/log/LogConsoleAdapter.ts": "import type { " +
 				"LogAdapterInterface } from './Log';\n" +
 				"export const LogConsoleAdapter: LogAdapterInterface = { say: () => undefined };\n"}},
+		{"an interface named like an adapter interface that no capability defines",
+			"libraries/nexus/source/time/ClockDriftAdapter.ts",
+			"import type { ClockDriftAdapterInterface } from './Clock';\n" +
+				"export const ClockDriftAdapter: ClockDriftAdapterInterface = {\n" +
+				"    driftInMilliseconds: () => {\n        console.log('drift');\n        return 0;\n    },\n};\n",
+			nil},
 		{"an exported function returning another type", "libraries/nexus/source/log/LogLoudAdapter.ts",
 			"import type { LogLevelType } from './Log';\n" +
 				"export function loudestLevel(): LogLevelType {\n    console.log('x');\n    return 'Error';\n}\n",

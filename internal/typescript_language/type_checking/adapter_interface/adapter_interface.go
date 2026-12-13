@@ -7,10 +7,13 @@
 // makes. Each is read through the checker, never by a local name, so an import under another name, a namespace
 // import's member and a generic instance all count.
 //
-// nexus/consistency-require-adapter-name judges an adapter's name by the interfaces read here, and the rules that
-// leave an adapter's platform calls alone, base/consistency-no-console and nexus's capability rules, tell an adapter
-// file by IsNexusAdapterFile. It sits on type_checking's shelf because rule packages in two namespaces ask it, and a
-// rule package imports only leaf packages (TestRulePackagesStayLeaves).
+// An interface is a capability's adapter interface when nexus defines a capability with it, read from the type of a
+// value its own module declares (isCapabilityAdapterInterface), never from its name alone.
+//
+// nexus/consistency-require-adapter-name judges an adapter's name by the interfaces read here, named so, and the
+// rules that leave an adapter's platform calls alone, base/consistency-no-console and nexus's capability rules, tell
+// an adapter file by IsNexusAdapterFile, which asks for a capability's. It sits on type_checking's shelf because rule
+// packages in two namespaces ask it, and a rule package imports only leaf packages (TestRulePackagesStayLeaves).
 package adapter_interface
 
 import (
@@ -38,6 +41,9 @@ type Filled struct {
 	// (source_name.IsNexusFile). An interface of the same shape of name declared anywhere else is some other
 	// family's adapter interface, MindRuntimeAdapterInterface or FinanceAdapterInterface, and no capability of nexus.
 	IsNexus bool
+
+	// symbol is the interface's own symbol, which isCapabilityAdapterInterface asks about.
+	symbol *ast.Symbol
 }
 
 // OfClass are the adapter interfaces a class declaration's `implements` clauses name, and those of each class its
@@ -140,6 +146,7 @@ func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Fille
 		InterfaceName:  symbol.Name(),
 		CapabilityName: capabilityName,
 		IsNexus:        isDeclaredInNexus(symbol),
+		symbol:         symbol,
 	}, true
 }
 
@@ -187,12 +194,14 @@ const nexusAdapterFileKey = "adapter_interface.IsNexusAdapterFile"
 
 // IsNexusAdapterFile says whether the rule's file is one of nexus's adapters, the one place a platform primitive is
 // called on purpose, since wrapping it is the adapter's whole job: a file of nexus's source that exports a class
-// filling one of nexus's own adapter interfaces, itself or through a class it extends, a value typed as one or
+// filling one of nexus's capability adapter interfaces (isCapabilityAdapterInterface), itself or through a class it
+// extends, a value typed as one or
 // that satisfies one, or a factory, a function whose declared return type is one declared in another file (OfFactory).
 //
 // The decision is the program's, never the file's name. A nexus file named `FooAdapter.ts` that fills no adapter
 // interface is no adapter, `ClockNative.ts` exporting `class ClockNativeAdapter implements ClockAdapterInterface` is
-// one, and an interface named like an adapter interface but declared outside nexus fills no capability of nexus's.
+// one, and an interface named like an adapter interface but declared outside nexus, or declared in nexus and defined
+// as no capability's, fills no capability of nexus's.
 //
 // What a file exports is read through the checker, by the declarations each export has in the file itself, so
 // `export { clockNativeAdapter }` counts and a re-export of another file's adapter does not. A function is read by
@@ -273,7 +282,8 @@ func importsNexusAdapterSubject(typeChecker *checker.Checker, specifier *ast.Nod
 }
 
 // exportsNexusAdapter says whether one of a module's exports, through any alias, is declared in the module's own file
-// as a class or a variable filling one of nexus's adapter interfaces, or a function declared as making one (OfFactory).
+// as a class or a variable filling one of nexus's capability adapter interfaces (isCapabilityAdapterInterface), or a
+// function declared as making one (OfFactory).
 func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file *ast.SourceFile) bool {
 	if module == nil {
 		// A script exports nothing.
@@ -295,11 +305,68 @@ func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file 
 				filled = OfFactory(typeChecker, declaration)
 			}
 			for _, adapterInterface := range filled {
-				if adapterInterface.IsNexus {
+				if adapterInterface.IsNexus && isCapabilityAdapterInterface(typeChecker, adapterInterface.symbol) {
 					return true
 				}
 			}
 		}
 	}
 	return false
+}
+
+// capabilityDefinitionName is the name nexus declares a capability's definition type under, in
+// capabilities/Capability.ts: `CapabilityDefinitionInterface<AdapterInterface>`, what `defineCapability` answers.
+const capabilityDefinitionName = "CapabilityDefinitionInterface"
+
+// isCapabilityAdapterInterface says whether an interface is a capability's adapter interface, by what nexus says
+// rather than by its name: the interface's own module declares a value whose type, declared or inferred, is nexus's
+// CapabilityDefinitionInterface with this interface as its argument, which is what
+// `const clocks = defineCapability<ClockAdapterInterface>('Clock', ...)` declares beside ClockAdapterInterface in
+// Clock.ts. An interface whose name ends in `AdapterInterface` that no capability defines,
+// FileSystemFaultyAdapterInterface or DatabaseSqliteConnectionAdapterInterface, is no capability's, and what fills it
+// is no adapter of nexus's. nexus/consistency-require-adapter-name keeps its own reading, every interface named so,
+// since it judges the names of other families' adapters too, which no nexus capability defines.
+//
+// The definition type is told by the symbol the value's type resolves to, declared in nexus under nexus's name for it,
+// and the argument by the symbol its type resolves to, the interface's own, so neither is read from text. Only the
+// types of the module's top-level declarations are read, which the module's shape carries, never an initializer's
+// syntax. The suffix and the nexus folder stay as a cheap first filter, so only an interface that passes both is
+// asked about, but neither decides.
+func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface *ast.Symbol) bool {
+	if adapterInterface == nil {
+		return false
+	}
+	for _, declaration := range adapterInterface.Declarations() {
+		module := ast.GetSourceFileOfNode(declaration)
+		if module == nil {
+			continue
+		}
+		// A file that declares nothing at its top level has no table, which reads as empty.
+		locals := module.AsNode().Locals()
+		for index := range locals.Len() {
+			declared := typeChecker.GetExportSymbolOfSymbol(locals.SymbolAt(index))
+			if declared == nil || declared.Flags()&ast.SymbolFlagsVariable == 0 {
+				continue
+			}
+			if definesCapability(typeChecker, typeChecker.GetTypeOfSymbol(declared), adapterInterface) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// definesCapability says whether a value's type is nexus's CapabilityDefinitionInterface instantiated with an adapter
+// interface: a reference to the generic interface nexus declares under that name, whose one type argument is the
+// adapter interface itself.
+func definesCapability(typeChecker *checker.Checker, valueType *checker.Type, adapterInterface *ast.Symbol) bool {
+	if valueType == nil || valueType.ObjectFlags()&checker.ObjectFlagsReference == 0 {
+		return false
+	}
+	definition := valueType.Symbol()
+	if definition == nil || definition.Name() != capabilityDefinitionName || !isDeclaredInNexus(definition) {
+		return false
+	}
+	arguments := typeChecker.GetTypeArguments(valueType)
+	return len(arguments) == 1 && arguments[0] != nil && arguments[0].Symbol() == adapterInterface
 }
