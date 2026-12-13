@@ -31,7 +31,8 @@ func (job *integrateJobRun) testsRead() *testsRun {
 // the verdict cache's counts; the test logs of the work directories; why each package reran, or under the runner's
 // go-test verb that its logs are unread; the steps and the stops; the whole tree readers' proof; the verdict's lines
 // (verdictLine); and the landing refused when the tests moved the tree. The script's output, on its road alone, adds
-// the variables it dropped and its plain run's timeline. It returns what was tested and where, or a refusal's code.
+// the variables it dropped, its plain run's timeline and each part's CPU. It returns what was tested and where, or a
+// refusal's code.
 func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, unavailable string,
 	after testsAfter) (string, int) {
 	phases, gated, dueReaders := after.phases, after.gated, after.dueReaders
@@ -94,6 +95,11 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 		for _, step := range verdict.race.steps {
 			job.sayMarker("step box -race %s", step)
 		}
+	}
+	// Each part's own CPU and the parts' summed against the box (#ca09g8n), on the script's road, whose output says
+	// them; its cores are the ones the job handed the script (macBoxCoresSetting).
+	for _, line := range partsCpuLines(tests.output, macBoxCores()) {
+		job.say("tests %s", line)
 	}
 	// Each job the stage stopped at its first red, which ran in part or not at all (#1j7qd09, lever 3).
 	for _, stopped := range verdict.stopped {
