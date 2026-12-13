@@ -90,19 +90,20 @@ func messageImportsNotOrganized() rule.Message {
 // The fix writes the canonical rendering over the section, the same text the comparison used. The
 // original's fixer carries three defects, each measured on the real rule:
 //
-//	a disable comment above the first import is deleted. `importSectionStart` is set to
-//	  `firstImport.range[0]`, which is past the comment, so the preservation filter skips it as
-//	  preamble while the replaced range still covers it, because an ESTree range starts at trivia.
+//	a suppression above the first import is left above the first group header. `importSectionStart`
+//	  is set to `firstImport.range[0]`, which is past the comment, so the replaced range starts below
+//	  it, and the rewrite writes a header between the suppression and the import it silenced.
 //	a trailing comment migrates to a different import. `import z from 'zebra'; // note about zebra`
 //	  followed by `import a from 'alpha'` came back with `// note about zebra` sitting above the
 //	  alpha import, because a trailing comment reads as a leading comment of the next node.
 //	a statement written between two imports is moved below both, which changes evaluation order.
 //
-// Here a trailing comment travels with the import it trails, and a comment above the first import is
+// Here a trailing comment travels with the import it trails, a next-line suppression written directly
+// above the first import travels with that import, and any other comment above the first import is
 // outside the replaced span. The other two shapes are reported without a fix, because no rewrite of
 // them keeps what the file means: a statement between two imports has no correct home once the
-// imports around it are reordered, and a suppression above the section would end up silencing a
-// group header. A reader reorders those by hand.
+// imports around it are reordered, and any other suppression above the section would end up
+// silencing a group header. A reader reorders those by hand.
 //
 // # The finding points at the first import declaration
 //
@@ -156,11 +157,12 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 *
 	 * `canRenderSafely` is what makes this shippable. Two of the original fixer's three defects are
 	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
-	 * comment above the section is outside the replaced span to begin with), and the third cannot
-	 * be: a statement written between two imports has no correct home in a section whose imports are
-	 * being reordered. Those files are reported without a fix, and so is the one other shape whose fix
-	 * would change what the file means, a suppression above the section. A side-effect import needs no
-	 * check here, because the rendering never moves one (canonicalBlocks).
+	 * comment above the section is either the first import's own next-line suppression, which travels
+	 * with it, or outside the replaced span), and the third cannot be: a statement written between two
+	 * imports has no correct home in a section whose imports are being reordered. Those files are
+	 * reported without a fix, and so is the one other shape whose fix would change what the file
+	 * means, a suppression above the section. A side-effect import needs no check here, because the
+	 * rendering never moves one (canonicalBlocks).
 	 */
 	if !canRenderSafely(section.interleaved) ||
 		suppressionPrecedesSection(sourceText, comments.ForFile(ruleContext), section.sectionStart) {
@@ -199,7 +201,14 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	directive, directiveNode := leadingDirective(statements)
 
-	sectionStart := importSectionStart(sourceFileNode, sourceText, fileComments, importDeclarations[0], directiveNode)
+	sectionStart := importSectionStart(
+		sourceFileNode,
+		sourceText,
+		fileComments,
+		importDeclarations[0],
+		comments.LeadingRunFor(ruleContext, importDeclarations[0]),
+		directiveNode,
+	)
 
 	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
 

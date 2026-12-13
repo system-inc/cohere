@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -55,18 +56,21 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 //
 // Three answers, in the original's order. With a directive the section starts at the directive. With
 // no directive it starts at the earliest `// Dependencies` line comment above the first import, if
-// there is one. Otherwise it starts at the first import's own text.
+// there is one. Otherwise it starts at the first import's own text, counting the next-line
+// suppressions it owns as part of that text (ownedSuppressionsStart).
 //
-// **That last case is where the original's fixer loses a disable comment**, because the replaced
-// range in ESTree begins at trivia while this offset does not, so a comment above the first import
-// is inside the range and outside the preservation filter. We only compare here, so the same offset
-// is harmless: a file whose first import carries a comment simply has that comment outside the
-// compared section, which is what the original's own comparison does too.
+// **That last case is where the original's fixer displaces a suppression**: it starts at the import
+// itself, so a suppression above the first import stays above the first group header the rewrite
+// writes, and silences the header. Here every comment inside the section is preserved, and any other
+// comment above the first import is outside the section and stays where it is. The verdict is the
+// same either way: with no header above the first import, the section's text never opens with one,
+// so it differs from the rendering however far up it starts.
 func importSectionStart(
 	sourceFile *ast.SourceFile,
 	sourceText string,
 	fileComments []comments.Comment,
 	firstImport *ast.Node,
+	firstImportRun []comments.Comment,
 	directiveNode *ast.Node,
 ) int {
 	if directiveNode != nil {
@@ -95,7 +99,41 @@ func importSectionStart(
 	if earliest >= 0 {
 		return earliest
 	}
-	return firstImportStart
+	return ownedSuppressionsStart(sourceText, firstImportRun, firstImportStart)
+}
+
+// ownedSuppressionsStart is where the first import's text begins once the next-line suppressions it
+// owns are counted in it: the topmost of the `-next-line` disable directives written directly above
+// it, one per line with no blank line between, or the import's own start when there are none.
+// `firstImportRun` is the import's leading run of comments (comments.LeadingRunFor).
+//
+// A next-line suppression silences the line beneath it, so one written directly above an import is
+// that import's, the way a comment the section already holds travels with the import it leads. Taking
+// it into the section is what lets the fix carry it: preservedCommentsFor collects it as the import's
+// own comment, and the rendering writes it directly above its import, under that import's group
+// header, wherever the import sorts. Left outside the section, the fix would put a header between
+// the suppression and its import, and the suppression would silence the header. A run of them moves
+// whole and in order, so each silences the same line it did.
+//
+// Every other comment above the first import stays outside, where suppressionPrecedesSection declines
+// the fix when one of them is a suppression: one with a blank line or a plain comment under it
+// silences that line and not the import, a file-scope disable covers the file from wherever it sits,
+// and one on the same line as code above belongs to that code, which preservedCommentsFor would drop
+// from the rendering.
+func ownedSuppressionsStart(sourceText string, firstImportRun []comments.Comment, firstImportStart int) int {
+	start := firstImportStart
+	for index := len(firstImportRun) - 1; index >= 0; index-- {
+		comment := firstImportRun[index]
+		disable, isDisable := directives.ParseDisable(comment.Text)
+		if !isDisable || disable.Scope != directives.ScopeNextLine {
+			break
+		}
+		if trailsPrecedingLine(sourceText, comment.Range.Pos()) {
+			break
+		}
+		start = comment.Range.Pos()
+	}
+	return start
 }
 
 // fileDescriptionBlock is the block comment that describes the whole file rather than one import.
@@ -485,20 +523,23 @@ func renderSection(
 
 // suppressionPrecedesSection reports whether a lint suppression sits above the section boundary.
 //
-// A suppression comment silences the line directly beneath it, so its meaning is positional. A
-// comment above the first import is outside the compared section by design (only a `Dependencies`
-// header moves the boundary earlier), which means the fix rewrites everything below it and leaves
-// the comment where it was. For an ordinary comment that is correct and is what keeps a license
-// header in place. For a suppression it is not: the line it was silencing has moved, and the
-// comment now silences a group header instead.
+// A suppression comment's meaning is positional. A comment above the first import is outside the
+// compared section by design (only a `Dependencies` header, or a next-line suppression the import
+// owns, moves the boundary earlier), which means the fix rewrites everything below it and leaves the
+// comment where it was. For an ordinary comment that is correct and is what keeps a license header
+// in place. For a suppression it is not: the lines below it have moved, and what it silenced is a
+// group header now, or a different stretch of the section.
 //
-// Upstream deletes that comment outright, which is worse, and is the first of the three defects
-// that kept this rule from shipping a fixer. Preserving it displaced is safer than deleting it and
-// still not right, so these files are reported without a fix and a reader moves the comment onto
-// the import it belongs to.
+// A next-line suppression written directly above the first import is not this shape, because the
+// section takes it in and the import carries it (ownedSuppressionsStart). What reaches here is every
+// suppression the import does not own: one with a blank line or another comment under it, a
+// file-scope disable, one trailing code above the section.
 //
-// Measured on Kirk's tree: no file carries the shape, so this costs nothing today. It exists
-// because a suppression that stops suppressing is the one failure here that hides.
+// Upstream's fixer leaves the comment displaced, which is the first of the three defects that kept
+// this rule from shipping a fixer. These files are reported without a fix instead, and a reader moves
+// the comment onto the line it belongs to.
+//
+// It exists because a suppression that stops suppressing is the one failure here that hides.
 func suppressionPrecedesSection(sourceText string, fileComments []comments.Comment, sectionStart int) bool {
 	for _, comment := range fileComments {
 		if comment.Range.End() > sectionStart {
