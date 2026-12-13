@@ -30,6 +30,9 @@ type ToolchainReads struct {
 	// listing named root (listsUnder): a path spelled under another root never reaches these reads, so the test
 	// process says so rather than read it once a run unseen.
 	otherRoot atomic.Pointer[string]
+
+	// digests are the sha256 of each file of the installation a key hashed, once for the process (FileDigest).
+	digests toolchainDigests
 }
 
 // ToolchainRead is one read of the disk the reads of the Go installation made: what was read, of which path.

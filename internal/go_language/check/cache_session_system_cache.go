@@ -28,7 +28,7 @@ func (session *CacheSession) keyStandardLibrary(
 	shared := standardLibrary.Context
 	shared.Facts = factAnalyzerSet(session.known)
 	shared.Loader = loader
-	keys, keysError := cache.StandardLibraryKeys(reachable, shared, hashed)
+	keys, keysError := cache.StandardLibraryKeys(reachable, shared, hashed, session.caching.ToolchainReads)
 	if keysError != nil {
 		session.problem(fmt.Sprintf("computing the standard library's keys: %v", keysError))
 		return

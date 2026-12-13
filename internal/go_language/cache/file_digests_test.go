@@ -21,7 +21,7 @@ func TestAFileIsHashedThroughItsWorkersBuffer(test *testing.T) {
 		test.Fatal(writeError)
 	}
 	buffer := make([]byte, digestBufferSize)
-	digest, digestError := digestOf(file, nil, buffer)
+	digest, digestError := digestOf(file, nil, nil, buffer)
 	if digestError != nil || digest != sha256.Sum256(contents) {
 		test.Fatalf("hashing a file larger than the buffer gave %x with %v, want the sha256 of its bytes", digest,
 			digestError)
@@ -32,7 +32,7 @@ func TestAFileIsHashedThroughItsWorkersBuffer(test *testing.T) {
 	var after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	for range hashes {
-		if _, digestError := digestOf(file, nil, buffer); digestError != nil {
+		if _, digestError := digestOf(file, nil, nil, buffer); digestError != nil {
 			test.Fatal(digestError)
 		}
 	}

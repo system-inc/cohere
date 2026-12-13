@@ -43,6 +43,10 @@ type Caching struct {
 	// keys what it checked rather than the file the editor has not saved.
 	Held func(file string) ([]byte, bool)
 
+	// ToolchainReads, nil in every real run, are a test process's reads of the Go installation (load.ToolchainReads),
+	// which every key of the session hashes each file there through, once for the process rather than once a run.
+	ToolchainReads *load.ToolchainReads
+
 	// Pool is the run's one set of slots, which every load and check of the run shares (#ckm0hsp): the session's own
 	// work on every core, reading its hits, saving its misses, deciding a restore from the host, runs under its slots
 	// (fanOut, typesHoldFunction). Nil, that work takes a goroutine per core of its own.
@@ -487,7 +491,7 @@ func (session *CacheSession) Restore(
 		keysStarted := time.Now()
 		var keysError error
 		keyed, keysError = cache.Keys(reachable, session.keyContextOf(loader), session.keyInputs(),
-			session.caching.Files, session.caching.Held)
+			session.caching.Files, session.caching.Held, session.caching.ToolchainReads)
 		// Keys a run with a store computes anyway; without one, they are the keep's alone.
 		if session.caching.Store == nil {
 			session.keeping += time.Since(keysStarted)

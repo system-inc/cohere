@@ -1430,7 +1430,7 @@ func (session *CacheSession) recordedDemandOf(saved *packages.Package, files cac
 // reading the digests of the files the host's run hashed rather than hash them again.
 func (session *CacheSession) portableKeys(loader string, reachable []*packages.Package) (*cache.Keyed, error) {
 	return cache.Keys(reachable, session.keyContextOf(loader), session.keyInputs(), session.host.host.files,
-		session.caching.Held)
+		session.caching.Held, session.caching.ToolchainReads)
 }
 
 // hostPortableKeys are portableKeys, nil when they cannot be computed, which restoreFromHost computes again and says
