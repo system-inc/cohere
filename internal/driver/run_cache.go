@@ -732,6 +732,12 @@ func replayedSummary(recorded runSummary, elapsed time.Duration) runSummary {
 	// Cached is what the recorded run accounted for, checked or cached: a file it never examined, the cache cannot
 	// answer for either, and the recorded gap still names it (#1hva1ya).
 	replayed.FilesChecked, replayed.FilesCached = 0, recorded.FilesChecked+recorded.FilesCached
+	// So was every placed package the recorded run answered for, which the replay judged none of (#qabzp0w).
+	if recorded.PlacedPackages != nil {
+		replayed.PlacedPackages = &placedPackagesUse{
+			Cached: recorded.PlacedPackages.Checked + recorded.PlacedPackages.Cached,
+		}
+	}
 	replayed.Changed = nil
 	replayed.Nodes = 0
 	return replayed

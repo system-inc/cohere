@@ -104,6 +104,7 @@ func combinedFooter(runs []projectRun, facts overallFacts, total time.Duration, 
 		combined.FilesChecked += summary.FilesChecked
 		combined.FilesCached += summary.FilesCached
 		combined.FilesTypesOnly += summary.FilesTypesOnly
+		combined.PlacedPackages = combined.PlacedPackages.joined(summary.PlacedPackages)
 		// What each Go project withheld in generated and copied files, summed by rule, as its own footer would say it
 		// (#gqy2c8a).
 		combined.Withheld = combined.Withheld.joined(summary.Withheld)

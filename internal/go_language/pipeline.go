@@ -361,6 +361,8 @@ type pipeline struct {
 	// the disk, which the inputs record names beside the builds' loads. lintPlaced runs on the lint phase's goroutine
 	// alone, before the record is taken.
 	placedLoads []load.Inputs
+	// placedChecked is how many placed packages lintPlaced loaded and judged, on the same goroutine, for the summary.
+	placedChecked int
 
 	// overlaps is whether a run whose findings cache has no store may start the lint phase's rules beside the load,
 	// which only a test turns off, to hold a run that does to one that does not; speculation is that pass once started
@@ -668,6 +670,7 @@ func (pipeline *pipeline) finish(loaded *load.Loaded) int {
 		UnguardedWorkspaceSums: pipeline.unguardedWorkspaceSums(),
 		GoVersionsDiffer:       pipeline.goVersionsDifferRecord(),
 		PlacedPackages:         pipeline.placedLabels(),
+		PlacedPackagesChecked:  pipeline.placedChecked,
 	})
 	if pipeline.writeError != nil {
 		return broken(pipeline.standardError, pipeline.writeError)

@@ -57,6 +57,21 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 		test.Errorf("a Go project whose versions differ reads %q, want %q", noted, wantNoted)
 	}
 
+	// Two Go projects' placed packages sum, the checked and the cached each, as their file counts do (#qabzp0w).
+	firstPlaced := &projectSummary{Summary: runSummary{Rules: 57, FilesInScope: 4, FilesCached: 4,
+		PlacedPackages: &placedPackagesUse{Checked: 1, Cached: 2}}}
+	secondPlaced := &projectSummary{Summary: runSummary{Rules: 57, FilesInScope: 4, FilesCached: 4,
+		PlacedPackages: &placedPackagesUse{Checked: 3, Cached: 4}}}
+	placed := combinedFooter([]projectRun{
+		{label: ".", summary: typeScript},
+		{label: "first", summary: firstPlaced},
+		{label: "second", summary: secondPlaced},
+	}, overallFacts{}, total, textStyle{})
+	const wantPlaced = "✓ 💎 0.1s (542 rules • 4,908 cached • 4 placed packages checked • 6 placed packages cached)"
+	if placed != wantPlaced {
+		test.Errorf("two projects with placed packages read %q, want %q", placed, wantPlaced)
+	}
+
 	// A finding in one project fails the line, with the counts summed.
 	finding := &projectSummary{Summary: runSummary{Rules: 57, Findings: 2, FilesInScope: 4, FilesChecked: 4}}
 	failed := combinedFooter([]projectRun{

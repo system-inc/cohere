@@ -333,9 +333,9 @@ func goNormalized(output string) string {
 }
 
 // goSummaryVerdict is a `--json` run's summary line without what is the invocation's: its time, its phases and
-// their times, what the cache did, what it checked fresh against what the cache answered for, and its builds, whose
-// counts and times, and the width they ran at with the heap it was decided from, a replay carries from the run it
-// replays.
+// their times, what the cache did, what it checked fresh against what the cache answered for, files and placed
+// packages, and its builds, whose counts and times, and the width they ran at with the heap it was decided from, a
+// replay carries from the run it replays.
 func goSummaryVerdict(test *testing.T, output string) map[string]json.RawMessage {
 	test.Helper()
 	var summary map[string]json.RawMessage
@@ -343,8 +343,8 @@ func goSummaryVerdict(test *testing.T, output string) map[string]json.RawMessage
 		test.Fatalf("the summary line does not decode: %v\n%s", decodeError, output)
 	}
 	for _, invocation := range []string{
-		"seconds", "graphSeconds", "formattingSeconds", "phases", "cache", "packageCache", "checked", "cached", "nodes",
-		"builds", "buildsAtOnce", "buildsWidthLiveBytes", "buildsWidthFromHostLive",
+		"seconds", "graphSeconds", "formattingSeconds", "phases", "cache", "packageCache", "checked", "cached",
+		"placedPackages", "nodes", "builds", "buildsAtOnce", "buildsWidthLiveBytes", "buildsWidthFromHostLive",
 	} {
 		delete(summary, invocation)
 	}

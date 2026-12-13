@@ -108,6 +108,9 @@ type runSummary struct {
 	FilesInScope int
 	FilesChecked int
 	FilesCached  int
+	// PlacedPackages is how many of a Go run's placed packages it judged fresh and how many a replay took from the run
+	// cache, which no file count above holds (#qabzp0w). Nil for a run with no placed package and every other run.
+	PlacedPackages *placedPackagesUse
 	// FilesTypesOnly is the files an ignore naming `"check": "Types"` matched, beside FilesInScope and not in it:
 	// type-checked, and never linted or formatted, so a reader sees how much of the program only the type check
 	// reads (#cxeq6jw). A file a plain ignore matched is in neither, since it is never checked at all.

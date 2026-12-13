@@ -1485,6 +1485,25 @@ under `--verbose` in its account, and in `--json`'s summary as `goVersionsDiffer
 }
 ```
 
+cohere-go's summary also carries `placedPackages`, additive within contract 3 (#hkd0np1), only when the settings
+place a package in another module: each placed package as `<module>/<package>`, sorted. Beside it,
+`placedPackagesChecked` (#qabzp0w) counts the ones the run's lint phase loaded and judged, every one fresh, since no
+cache answers for a placed package, and is left out when it judged none, as under `--types`. The driver refuses a
+count above the packages named. The lint record's `filesWalked` and `filesReplayed` are the host's files alone, so
+the driver says these apart: the footer as `1 placed package checked`, a replay of the whole run as
+`1 placed package cached`, and `--json`'s summary as `placedPackages` with `checked` and `cached`.
+
+```json
+{
+    "kind": "summary",
+    "findings": 3,
+    "complete": true,
+    "exitCode": 1,
+    "placedPackages": ["tool/placed_oracle"],
+    "placedPackagesChecked": 1
+}
+```
+
 ## Exit codes
 
 | Child exit       | Meaning                                                                                                              | Driver                                                                                              |

@@ -5,9 +5,12 @@
 package driver
 
 import (
+	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -197,5 +200,87 @@ func TestAPlacedPackagesDirectoryCreatedIsNeverReplayedOver(test *testing.T) {
 			test.Errorf("%s exited %d without refusing the package's directory on the disk:\n%s%s", attempt,
 				run.exitCode, run.stdout, run.stderr)
 		}
+	}
+}
+
+// placedFooterCounts is one count of placed packages in a footer, "1 placed package checked", its number and its word.
+var placedFooterCounts = regexp.MustCompile(`(\d+) placed packages? (checked|cached)`)
+
+// placedCountsOfFooter is the placed packages a default run's footer counts, as "checked 1, cached 0", read from the
+// last line the run printed, which is its footer, a count it leaves out read as 0.
+func placedCountsOfFooter(output string) string {
+	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
+	counts := map[string]string{"checked": "0", "cached": "0"}
+	for _, match := range placedFooterCounts.FindAllStringSubmatch(lines[len(lines)-1], -1) {
+		counts[match[2]] = match[1]
+	}
+	return "checked " + counts["checked"] + ", cached " + counts["cached"]
+}
+
+// placedCountsOfJson is the placed packages a `--json` run's Go summary counts, as "checked 1, cached 0", or what
+// the summary held instead when it held no such count.
+func placedCountsOfJson(test *testing.T, output string) string {
+	test.Helper()
+	for line := range strings.Lines(output) {
+		if !strings.HasPrefix(line, `{"kind":"summary"`) || !strings.Contains(line, `"language":"Go"`) {
+			continue
+		}
+		var summary struct {
+			PlacedPackages *placedPackagesUse `json:"placedPackages"`
+		}
+		if decodeError := json.Unmarshal([]byte(line), &summary); decodeError != nil {
+			test.Fatalf("the Go summary does not decode: %v\n%s", decodeError, line)
+		}
+		if summary.PlacedPackages == nil {
+			return "no placedPackages in " + line
+		}
+		return fmt.Sprintf("checked %d, cached %d", summary.PlacedPackages.Checked, summary.PlacedPackages.Cached)
+	}
+	test.Fatalf("no Go summary in:\n%s", output)
+	return ""
+}
+
+// TestAPlacedGoRunSaysHowItsPlacedPackagesWereAnswered: the run's file counts are the host's files alone, so a run
+// says apart how many placed packages it judged fresh and how many a replay took from the cache (#qabzp0w), in the
+// footer and in `--json`. The first run checks the placed package; the second, nothing changed, replays it, cached; and
+// after an edit to a placed file the run checks it again, since nothing caches a placed package below a replay of the
+// whole run. The fixture places one package, so the edit leaves none cached beside it.
+func TestAPlacedGoRunSaysHowItsPlacedPackagesWereAnswered(test *testing.T) {
+	test.Parallel()
+	views := []struct {
+		name      string
+		arguments []string
+		counts    func(test *testing.T, run goReplayRun) string
+	}{
+		{"the footer", []string{"--no-fix"}, func(_ *testing.T, run goReplayRun) string {
+			return placedCountsOfFooter(run.stdout)
+		}},
+		{"--json", []string{"--no-fix", "--json"}, func(test *testing.T, run goReplayRun) string {
+			return placedCountsOfJson(test, run.stdout)
+		}},
+	}
+	for _, view := range views {
+		test.Run(view.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newPlacedReplayFixture(test)
+			says := func(step string, want string) {
+				test.Helper()
+				run := fixture.run(true, view.arguments...)
+				if got := view.counts(test, run); got != want {
+					test.Errorf("%s says its placed packages %s, want %s:\n%s%s", step, got, want, run.stdout,
+						run.stderr)
+				}
+			}
+			says("the first run", "checked 1, cached 0")
+			says("the second run", "checked 0, cached 1")
+			relative := filepath.Join("oracles", "rules", "alpha", "oracle.go")
+			contents, readError := os.ReadFile(filepath.Join(fixture.root, relative))
+			if readError != nil {
+				test.Fatal(readError)
+			}
+			time.Sleep(10 * time.Millisecond)
+			fixture.write(relative, strings.ReplaceAll(string(contents), "alphaURL", "alphaUrl"))
+			says("the run after a placed file's edit", "checked 1, cached 0")
+		})
 	}
 }

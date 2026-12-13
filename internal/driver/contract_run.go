@@ -279,6 +279,9 @@ type contractSummaryRecord struct {
 	// PlacedPackages is cohere-go's, additive within contract 3 (#hkd0np1): each placed package the run checked in its
 	// module, carried for information. The inputs record names what each read there, so the run replays as any other.
 	PlacedPackages []string `json:"placedPackages"`
+	// PlacedPackagesChecked is cohere-go's, additive within contract 3 (#qabzp0w): how many of PlacedPackages the run
+	// judged fresh, absent when it judged none.
+	PlacedPackagesChecked int `json:"placedPackagesChecked"`
 }
 
 // contractOutcomes maps the contract's camelCase outcomes onto the ones pipeline_report.go prints.
@@ -1643,6 +1646,16 @@ func (run *contractRun) acceptSummary(record *contractSummaryRecord) error {
 	if record.GoVersionsDiffer != nil {
 		printInvocation(run.invocation, accountOutput(run.invocation, run.out), "  listing: %s\n",
 			strings.TrimPrefix(record.GoVersionsDiffer.segment(), "⚠ "))
+	}
+
+	// How many placed packages the child judged, said beside the files it checked and cached, which are the host's
+	// alone, and never more than it names (#qabzp0w).
+	if record.PlacedPackagesChecked < 0 || record.PlacedPackagesChecked > len(record.PlacedPackages) {
+		return fmt.Errorf("the summary counts %d placed packages checked of the %d it names",
+			record.PlacedPackagesChecked, len(record.PlacedPackages))
+	}
+	if len(record.PlacedPackages) > 0 {
+		run.invocation.summary.PlacedPackages = &placedPackagesUse{Checked: record.PlacedPackagesChecked}
 	}
 
 	expectedExit := 0
