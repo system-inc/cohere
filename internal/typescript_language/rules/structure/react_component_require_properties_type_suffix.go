@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -71,7 +72,21 @@ func messageUseTypeAliasSuffix() rule.Message {
 //
 // The rename is derived rather than appended blindly. `ButtonProps` becomes `ButtonProperties` and
 // `ButtonInterface` becomes `ButtonProperties`, because appending would produce `ButtonPropsProperties`,
-// which nobody wants and which the author would have to fix by hand anyway.
+// which nobody wants and which the author would have to fix by hand anyway. See propertiesTypeNameFor.
+//
+// The fix is a rename, and a rename that misses one reference writes a program that does not compile.
+// That parses, so the fix pass has nothing to refuse, and a fix that writes broken code is worse than
+// none (#m0b6r0g: renaming only the parameter and the declaration left one project's `--fix` with 190
+// type errors). So the fix is offered only where the rename is provably whole inside this file: the type is
+// an interface or type alias declared here and only here, nothing outside the file can see it, and its
+// new name appears nowhere in the file. Then every reference to it, found by asking the checker which
+// symbol each same-named identifier is, is renamed with its declaration as one merged fix. Anywhere
+// else the finding stands with no fix, and the author renames through an editor, which sees every
+// file. See wholeRenameFix.
+//
+// Several findings can name one type, at each component's parameter and at its declaration, and each
+// would carry the same rename. Only the first finding for a type carries it: two copies of one fix
+// overlap, so the fix pass would refuse one of them every run and report the refusal.
 //
 // A type a dependency declares keeps its own name (#kk5kk04). Next's `PageProps<'/x'>` and
 // `LayoutProps<'/x'>` are globals from a generated declaration file, and React's `ComponentProps` comes
@@ -90,6 +105,32 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 		// Type names seen at a component's first parameter that lack the suffix. Filled by the
 		// component visitors and read by the declaration ones.
 		componentPropertyTypes := map[string]bool{}
+
+		// The symbols behind those names, so a declaration is given the rename only when it is the
+		// type a component takes rather than another of the same name.
+		componentPropertySymbols := map[*ast.Symbol]bool{}
+
+		// Each type's rename, decided once, and whether a finding already carries it.
+		renames := map[*ast.Symbol]wholeRename{}
+		renameCarried := map[*ast.Symbol]bool{}
+
+		// renameFixes is the whole rename of symbol to target for the first finding that asks, and
+		// nothing for the findings after it or for a rename that cannot be proven whole.
+		renameFixes := func(symbol *ast.Symbol, target string) []rule.Fix {
+			if symbol == nil || renameCarried[symbol] {
+				return nil
+			}
+			rename, decided := renames[symbol]
+			if !decided {
+				rename.fix, rename.isWhole = wholeRenameFix(ruleContext, symbol, target)
+				renames[symbol] = rename
+			}
+			if !rename.isWhole {
+				return nil
+			}
+			renameCarried[symbol] = true
+			return []rule.Fix{rename.fix}
+		}
 
 		// Type names the file already declares. A rename onto one of these produces a duplicate
 		// identifier, and where the taken name is the alias's own right-hand side it also produces a
@@ -138,7 +179,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 			}
 			ruleContext.ReportNodeWithFixes(typeNode.AsTypeReferenceNode().TypeName,
 				messageUseComponentPropertyTypeSuffix(),
-				ruleContext.ReplaceNode(typeNode.AsTypeReferenceNode().TypeName, propertiesTypeNameFor(typeName)))
+				renameFixes(propertyTypeSymbol(ruleContext, typeNode), propertiesTypeNameFor(typeName))...)
 		}
 
 		reportDeclaration := func(name *ast.Node, message rule.Message) {
@@ -152,11 +193,14 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 				ruleContext.ReportNode(name, message)
 				return
 			}
-			ruleContext.ReportNodeWithFixes(
-				name,
-				message,
-				ruleContext.ReplaceNode(name, propertiesTypeNameFor(name.Text())),
-			)
+			// The finding is by name, as the original's is, but the rename is by symbol: a declaration
+			// that only shares a component's type name, in a scope of its own, is reported and not renamed.
+			declared := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+			if !componentPropertySymbols[declared] {
+				ruleContext.ReportNode(name, message)
+				return
+			}
+			ruleContext.ReportNodeWithFixes(name, message, renameFixes(declared, propertiesTypeNameFor(name.Text()))...)
 		}
 
 		return rule.Listeners{
@@ -182,7 +226,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 				for name := range module.AllDeclaredTypeNames(ruleContext.SourceFile) {
 					declaredTypeNames[name] = true
 				}
-				collectComponentPropertyTypeNames(ruleContext, node, componentPropertyTypes)
+				collectComponentPropertyTypeNames(ruleContext, node, componentPropertyTypes, componentPropertySymbols)
 			},
 
 			ast.KindFunctionDeclaration: func(node *ast.Node) {
@@ -238,8 +282,14 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 // A dependency's type is left out, so a declaration of ours that happens to share its name is not
 // renamed on its account.
 //
-// Mutates: into the walk adds each property type name it finds, so the listener's one set holds the whole file
-func collectComponentPropertyTypeNames(ruleContext rule.Context, sourceFile *ast.Node, into map[string]bool) {
+// Mutates: into gains each property type name the walk finds, so the listener's one set holds the whole file
+// Mutates: symbolsInto gains each property type's symbol, so a declaration is renamed only as a component's type
+func collectComponentPropertyTypeNames(
+	ruleContext rule.Context,
+	sourceFile *ast.Node,
+	into map[string]bool,
+	symbolsInto map[*ast.Symbol]bool,
+) {
 	var visit func(*ast.Node)
 	visit = func(node *ast.Node) {
 		if node == nil {
@@ -279,6 +329,7 @@ func collectComponentPropertyTypeNames(ruleContext rule.Context, sourceFile *ast
 				!strings.HasSuffix(typeName, "Properties") &&
 				!isUnownedPropertyType(ruleContext, parameterTypeNode(parameters[0])) {
 				into[typeName] = true
+				symbolsInto[propertyTypeSymbol(ruleContext, parameterTypeNode(parameters[0]))] = true
 			}
 		}
 
@@ -306,16 +357,151 @@ func isUnownedPropertyType(ruleContext rule.Context, typeNode *ast.Node) bool {
 	return rule.IsDeclaredByADependency(symbol)
 }
 
+// propertyTypeSymbol is the type a parameter's type reference names, followed through an import to
+// what it imports, or nil when the checker cannot place it.
+func propertyTypeSymbol(ruleContext rule.Context, typeNode *ast.Node) *ast.Symbol {
+	if ruleContext.TypeChecker == nil || typeNode == nil || typeNode.Kind != ast.KindTypeReference {
+		return nil
+	}
+	return resolvedSymbolAt(ruleContext, typeNode.AsTypeReferenceNode().TypeName)
+}
+
+// resolvedSymbolAt is the symbol an identifier names, followed through an import alias, so an
+// imported name and the declaration it imports compare equal.
+func resolvedSymbolAt(ruleContext rule.Context, identifier *ast.Node) *ast.Symbol {
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
+	}
+	return symbol
+}
+
+// wholeRename is one type's rename, decided once per file: the merged fix, and whether it is whole.
+type wholeRename struct {
+	fix     rule.Fix
+	isWhole bool
+}
+
+// wholeRenameFix renames symbol to target at its declaration and at every reference in this file, as
+// one fix, or declines when that cannot be proven to be every reference there is.
+//
+// A rename that misses one reference writes a program that does not compile, and the fix pass cannot
+// see that: the output parses. So each condition below is a way a reference could sit where this file's
+// walk cannot reach it, or where the new name would mean something else, and any one of them withholds
+// the fix while the finding stays:
+//
+//   - The type is an interface or a type alias with no value of the same name merged into it. A class
+//     or an enum is a value too, and renaming one renames what the program runs.
+//   - Every declaration is in this file. An imported type is declared in another file, which keeps the
+//     old name, and so does every other file importing it.
+//   - Nothing outside the file can see it: no declaration is exported or global, and no export clause
+//     or `export default` names it. Another file may already import it by its old name.
+//   - The new name appears nowhere in the file. A rename onto a name already in use there, an import,
+//     a type in an inner scope, collides with it or is captured by it.
+//
+// When all hold, the references are the identifiers of the same name that the checker says are this
+// symbol, compared after following imports, so the declaration, the parameter, an `Omit<>` argument, an
+// `extends` clause and a local's annotation are all found. The edits are joined with MergeFixes, so the
+// fix pass lands the rename whole or not at all: flattened, it would judge each edit apart and could
+// land some of them.
+func wholeRenameFix(ruleContext rule.Context, symbol *ast.Symbol, target string) (rule.Fix, bool) {
+	if ruleContext.TypeChecker == nil || symbol == nil {
+		return rule.Fix{}, false
+	}
+	if symbol.Flags()&(ast.SymbolFlagsInterface|ast.SymbolFlagsTypeAlias) == 0 ||
+		symbol.Flags()&(ast.SymbolFlagsValue|ast.SymbolFlagsAlias) != 0 {
+		return rule.Fix{}, false
+	}
+	if !isDeclaredOnlyInThisFile(ruleContext, symbol) {
+		return rule.Fix{}, false
+	}
+	if isVisibleToOtherFiles(ruleContext, symbol) {
+		return rule.Fix{}, false
+	}
+	if len(reference.IdentifiersNamed(ruleContext, target)) != 0 {
+		return rule.Fix{}, false
+	}
+
+	edits := []rule.Fix{}
+	for _, identifier := range reference.IdentifiersNamed(ruleContext, symbol.Name()) {
+		named := resolvedSymbolAt(ruleContext, identifier)
+		if named == nil {
+			// An identifier of this name the checker cannot place might be a reference to the type,
+			// and renaming around it would leave it behind.
+			return rule.Fix{}, false
+		}
+		if named == symbol {
+			edits = append(edits, ruleContext.ReplaceNode(identifier, target))
+		}
+	}
+	return ruleContext.MergeFixes(edits)
+}
+
+// isDeclaredOnlyInThisFile reports whether every declaration of symbol is in the file being linted.
+func isDeclaredOnlyInThisFile(ruleContext rule.Context, symbol *ast.Symbol) bool {
+	if len(symbol.Declarations()) == 0 {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		if ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile {
+			return false
+		}
+	}
+	return true
+}
+
+// isVisibleToOtherFiles reports whether another file could name symbol: a declaration that is exported,
+// or global, or a top-level `export { Name }`, `export default Name` or `export = Name`.
+//
+// The export clauses are matched by name rather than by symbol. A clause naming the type by its old
+// name is enough to make renaming it unsafe, whatever it resolves to, and erring toward no fix costs
+// only a fix.
+func isVisibleToOtherFiles(ruleContext rule.Context, symbol *ast.Symbol) bool {
+	for _, declaration := range symbol.Declarations() {
+		if ast.HasSyntacticModifier(declaration, ast.ModifierFlagsExport|ast.ModifierFlagsDefault) {
+			return true
+		}
+		if isGlobalDeclaration(ruleContext, declaration) {
+			return true
+		}
+	}
+	for _, identifier := range reference.IdentifiersNamed(ruleContext, symbol.Name()) {
+		if identifier.Parent != nil &&
+			(ast.IsExportSpecifier(identifier.Parent) || ast.IsExportAssignment(identifier.Parent)) {
+			return true
+		}
+	}
+	return false
+}
+
+// isGlobalDeclaration reports a declaration every file in the program sees: one at the top of a file
+// that is a script rather than a module, or one inside `declare global` or `declare module "name"`.
+func isGlobalDeclaration(ruleContext rule.Context, declaration *ast.Node) bool {
+	for ancestor := declaration.Parent; ancestor != nil; ancestor = ancestor.Parent {
+		if ast.IsAmbientModule(ancestor) {
+			return true
+		}
+		if ancestor.Kind == ast.KindSourceFile {
+			return declaration.Parent == ancestor && !ast.IsExternalModule(ruleContext.SourceFile)
+		}
+	}
+	return false
+}
+
 // propertiesTypeNameFor derives the corrected name rather than appending to the wrong one.
 //
 // `ButtonProps` and `ButtonInterface` both become `ButtonProperties`. Appending would produce
 // `ButtonPropsProperties`, which nobody wants and which the author would have to fix by hand,
 // making the fix worse than no fix.
+//
+// The two suffixes are stripped in turn, `Interface` and then `Props`, each at most once, because they
+// stack: `SummaryRowPropsInterface` is `SummaryRow` twice suffixed, and it becomes `SummaryRowProperties`
+// rather than `SummaryRowPropsProperties` (#m0b6r0g). A name that is nothing but suffixes, `Props`,
+// `Interface` or `PropsInterface`, has no stem left and becomes `Properties`, the file-local name a
+// component's properties take when the type carries no component name to begin with. Keeping a suffix to
+// avoid that would write `PropsProperties`, the doubled name this exists to prevent.
 func propertiesTypeNameFor(name string) string {
-	for _, suffix := range []string{"Interface", "Props"} {
-		if strings.HasSuffix(name, suffix) {
-			return strings.TrimSuffix(name, suffix) + "Properties"
-		}
-	}
-	return name + "Properties"
+	stem := strings.TrimSuffix(name, "Interface")
+	stem = strings.TrimSuffix(stem, "Props")
+	return stem + "Properties"
 }

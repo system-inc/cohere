@@ -19,8 +19,7 @@
                 "endLine": 1,
                 "endColumn": 81,
                 "messageId": "useComponentPropertyTypeSuffix",
-                "message": "This component's property type does not end in Properties. A component's property type is the one type a reader looks up by guessing its name from the component's, so the suffix is what makes that guess work. Mixed suffixes mean every search for one spelling misses the other.",
-                "fix": true
+                "message": "This component's property type does not end in Properties. A component's property type is the one type a reader looks up by guessing its name from the component's, so the suffix is what makes that guess work. Mixed suffixes mean every search for one spelling misses the other."
             }
         ],
         "fixedSource": "interface PageProperties { label: string } export function Page(properties: PageProperties) { return null; }\n"
