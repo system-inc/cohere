@@ -230,6 +230,31 @@ done
 // print (#1j7qd09): the job's name, then the package whose red stopped it. Its packages read as not run.
 const boxStoppedMarker = "steward-gate: stopped "
 
+// boxCpuMarker opens the line the tests' stage prints of a test part's own CPU, just before its step line (#ca09g8n):
+// the part's name as its step names it, its wall in whole seconds, then the user and the system seconds of every
+// process it waited for, each to the tenth, `sharded:<package> 181 2010.3 140.2`. The step line stays as Loom reads
+// it, and the integrate job's account sets the parts' CPU summed against the box's cores times the slowest wall
+// (partsCpuLines), which says whether the parts would gain by running beside each other. A part stopped before it
+// started, or whose end said no CPU, prints none.
+const boxCpuMarker = "steward-gate: cpu "
+
+// boxCpuSeconds is the stage's function that reads one of the times builtin's figures, minutes and seconds to the
+// thousandth, `2m3.500s`, as seconds to the tenth, rounded, `123.5`, and fails, saying nothing, on any other shape.
+// Bash prints its locale's decimal point there, so a comma reads as a point; each number is read in base 10, since a
+// figure like `08` would otherwise read as a bad octal number. It runs on bash 3.2, a gate Mac's, with no tool.
+const boxCpuSeconds = `cpuSeconds() {
+  case "$1" in *m*[.,][0-9][0-9][0-9]s) ;; *) return 1 ;; esac
+  local figure="${1%s}" minutes seconds thousandths tenths number
+  minutes="${figure%%m*}"; seconds="${figure#*m}"
+  thousandths="${seconds#*[.,]}"; seconds="${seconds%%[.,]*}"
+  for number in "$minutes" "$seconds" "$thousandths"; do
+    case "$number" in "" | *[!0-9]*) return 1 ;; esac
+  done
+  tenths=$(( ((10#$minutes * 60 + 10#$seconds) * 1000 + 10#$thousandths + 50) / 100 ))
+  echo "$((tenths / 10)).$((tenths % 10))"
+}
+`
+
 // boxScriptEndedMarker opens the line the tests' run prints last, from its exit trap, once everything else it does
 // has ended: `date +%s`, the moment it ended in whole seconds of this machine's wall clock. The integrate job cuts it
 // from the output before any reader sees it (cutScriptEnd) and says how long after it the script's run returned, which
@@ -632,8 +657,21 @@ besideJob() {
     [ -z "${integrateJob:-}" ] || ! redSeen || touch "$beside/stop"
   fi
 }
-# ended writes a job's end: whether it failed, and its own seconds from when it started.
-ended() { echo "$1 $(($(date +%s) - $2))" > "$beside/$3.end"; }
+# ended writes a job's end: whether it failed, its own seconds from when it started, and its own CPU, the user and the
+# system seconds of every process the job waited for, each to the tenth (cpuSeconds, #ca09g8n). They are the second
+# line of the times builtin, run in the job's own subshell, whose counts a fork starts at zero, so they are the job's
+# go tests, their test binaries and their filters alone. times writes to a file and is read back by redirection, never
+# through a command substitution, whose own subshell would count none of the job's children. An end whose CPU didn't
+# read says none, and the job is printed as before.
+` + boxCpuSeconds + `ended() {
+  local said cpuShell cpuUser cpuSystem
+  said="$1 $(($(date +%s) - $2))"
+  if times > "$beside/$3.times" && { read -r cpuShell && read -r cpuUser cpuSystem; } < "$beside/$3.times" &&
+    cpuUser=$(cpuSeconds "$cpuUser") && cpuSystem=$(cpuSeconds "$cpuSystem"); then
+    said="$said $cpuUser $cpuSystem"
+  fi
+  echo "$said" > "$beside/$3.end"
+}
 # An integrate job's stage stops at the first red package (#1j7qd09, lever 3). besideFiltered passes a job's go test
 # -json on, its start, run, pause and cont events left out, and writes the first package-level fail it passes, a fail
 # naming no test, which a package that doesn't build says too, to the job's red file. redSeen says whether any job has
@@ -815,7 +853,8 @@ if [ -n "${testWork:-}" ]; then
   done
 fi
 # printJob prints a job's output and its step, named by its second argument when it has one, its own seconds marked
-# beside, which the stage's wall counts once. A job whose end isn't a regular file holding a 0 or a 1 and its whole
+# beside, which the stage's wall counts once, and just before the step the job's own CPU when its end says it
+# (boxCpuMarker). A job whose end isn't a regular file holding a 0 or a 1 and its whole
 # seconds ended before saying how it ended: it fails, and is named in unspoken, which the script refuses on once the
 # jobs before the next marker are printed, so the refusal is the last line the reader of that part sees.
 unspoken=""
@@ -834,14 +873,23 @@ printJob() {
     return ;;
   esac
   cat "$beside/$1"
-  jobFailed=""; jobSeconds=""
+  jobFailed=""; jobSeconds=""; jobUser=""; jobSystem=""
   if [ -f "$beside/$1.end" ]; then
-    read -r jobFailed jobSeconds < "$beside/$1.end" || true
+    read -r jobFailed jobSeconds jobUser jobSystem < "$beside/$1.end" || true
   fi
   case "$jobFailed:$jobSeconds" in
   stopped:*)
     echo "` + boxStoppedMarker + `${2:-$1} at the first red, before it started"; jobFailed=0; jobSeconds=0 ;;
-  [01]:[0-9]*) case "$jobSeconds" in *[!0-9]*) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;; esac ;;
+  [01]:[0-9]*)
+    case "$jobSeconds" in
+    *[!0-9]*) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;;
+    # The job's own CPU, said only when its end held both figures as cpuSeconds writes them (boxCpuMarker).
+    *)
+      case "$jobUser:$jobSystem" in
+      *[!0-9.:]* | *.*.*:* | *:*.*.*) ;;
+      [0-9]*.[0-9]:[0-9]*.[0-9]) echo "` + boxCpuMarker + `${2:-$1} $jobSeconds $jobUser $jobSystem" ;;
+      esac ;;
+    esac ;;
   *) jobFailed=1; jobSeconds=0; unspoken="${2:-$1}" ;;
   esac
   # Marked beside only when the jobs ran at once: run one after another, each job's seconds are the stage's, summed.
