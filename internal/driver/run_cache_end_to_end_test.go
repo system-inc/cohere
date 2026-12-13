@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
@@ -69,6 +70,11 @@ func TestMain(suite *testing.M) {
 	home, temporaryDirectoryError := os.MkdirTemp("", "cohere-test-home-")
 	if temporaryDirectoryError != nil {
 		panic(temporaryDirectoryError)
+	}
+	// Go's telemetry off in it, since every go cohere-go runs under it would otherwise start telemetry's child, which
+	// writes into the home after go exits.
+	if turnOffError := go_telemetry.TurnOff(home); turnOffError != nil {
+		panic(turnOffError)
 	}
 	// Ignored: Setenv fails only for a name holding "=" or a NUL, and neither name here does.
 	_ = os.Setenv("HOME", home)

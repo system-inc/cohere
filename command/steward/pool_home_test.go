@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
 
@@ -213,23 +214,10 @@ func TestATrimRefusesACacheItsPoolDoesNotGuard(test *testing.T) {
 	}
 }
 
-// scratchHome is a home of nothing, for `HOME` in a run that must not follow it. Go's telemetry is off in it:
-// a go command run beneath it counts into its home, and the background writer raced the test's cleanup
-// ("directory not empty", one run in three).
+// scratchHome is a home of nothing, for `HOME` in a run that must not follow it. Go's telemetry is off in it
+// (go_telemetry): a go command run beneath it counts into its home, and the background writer raced the test's
+// cleanup ("directory not empty", one run in three).
 func scratchHome(test *testing.T) string {
 	test.Helper()
-	home := test.TempDir()
-	for _, configuration := range []string{
-		filepath.Join(home, "Library", "Application Support"),
-		filepath.Join(home, ".config"),
-	} {
-		telemetry := filepath.Join(configuration, "go", "telemetry")
-		if createDirectoryError := os.MkdirAll(telemetry, 0o755); createDirectoryError != nil {
-			test.Fatal(createDirectoryError)
-		}
-		if writeError := os.WriteFile(filepath.Join(telemetry, "mode"), []byte("off"), 0o644); writeError != nil {
-			test.Fatal(writeError)
-		}
-	}
-	return home
+	return go_telemetry.OffHome(test)
 }

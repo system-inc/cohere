@@ -106,7 +106,7 @@ func TestTheIntegrateJobsBuildAndTestsRunThePinnedGoBesideAnotherInGitsDirectory
 	if buildError != nil || testsError != nil {
 		test.Fatal(buildError, testsError)
 	}
-	home, temporary, modules, shared := test.TempDir(), test.TempDir(), test.TempDir(), test.TempDir()
+	home, temporary, modules, shared := scratchHome(test), test.TempDir(), test.TempDir(), test.TempDir()
 	run := func(script string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, "", "", "TypeScript", "example.com/fixture/alpha")

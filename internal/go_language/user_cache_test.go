@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 )
 
 // A staticcheck.conf applies to a project kept under the user's cache directory, where Loom's keeper puts the shared
@@ -25,7 +27,9 @@ func TestAStaticcheckConfAppliesToAProjectUnderTheUserCacheDirectory(test *testi
 		test.Skipf("on %s the user's cache directory is not read from `HOME` or `XDG_CACHE_HOME`", runtime.GOOS)
 	}
 	pinGoSettings(test)
-	standIn, resolveError := filepath.EvalSymlinks(test.TempDir())
+	// Go's telemetry off in it, since on darwin it is the `HOME` of every go command cohere-go runs, and a go in a
+	// home without that starts a child that writes into it as the test's cleanup removes it.
+	standIn, resolveError := filepath.EvalSymlinks(go_telemetry.OffHome(test))
 	if resolveError != nil {
 		test.Fatalf("resolving the temporary directory: %v", resolveError)
 	}
