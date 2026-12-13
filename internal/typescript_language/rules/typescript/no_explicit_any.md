@@ -47,6 +47,43 @@ Still reported, as upstream reports them:
 
 The fixture is `TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone` (#4xmtpak).
 
+## Deliberate divergence: a mixin constraint's rest arguments
+
+Upstream reports every `any`. Cohere leaves alone the one TypeScript requires of a mixin's base
+constructor:
+
+```ts
+type Constructor<T = object> = new (...args: any[]) => T;
+
+function Timestamped<Base extends Constructor>(base: Base) {
+    return class extends base {};
+}
+```
+
+A class extending a value whose type is a type parameter needs that parameter's constraint to be a
+mixin constructor: one construct signature, with no type parameters and a single rest parameter typed
+`any` or an array of `any`. Write `unknown[]` or `never[]` there and tsc refuses the class with TS2545,
+"A mixin class must have a constructor with a single rest parameter of type 'any[]'". So the rule
+reports no `any` that is the element type of that rest parameter, spelled `any[]`, `readonly any[]`,
+`Array<any>` or `ReadonlyArray<any>` (tsc accepts each as a mixin base), in a constructor type or a type
+literal's lone construct signature, `{ new (...args: any[]): object }`, when that type is:
+
+- a type parameter's constraint, directly or in parentheses, or
+- the whole type of a type alias that a type parameter's constraint in the same file names.
+
+Still reported, as upstream reports them:
+
+- a construct type with a second parameter, `new (name: string, ...args: any[]) => object`, or a
+  non-rest one, `new (args: any[]) => object`, which tsc refuses as a mixin base whatever the element
+  type is;
+- a function type as a constraint, `<Callback extends (...args: any[]) => object>`, which TS2545 does
+  not bind;
+- an alias of the mixin shape that no constraint in its own file names. An alias exported and used as
+  a constraint only in another file reports too: the rule's findings are cached against the file and
+  what it imports, never against the files importing it, so reading those would replay a stale verdict.
+
+The fixture is `TestNoExplicitAnyLeavesAMixinConstraintsRestArgumentsAlone` (#ff77ee3).
+
 ## Deliberate divergence: a member restating a library's
 
 A property or index signature under a name a default library or an installed package also declares,
