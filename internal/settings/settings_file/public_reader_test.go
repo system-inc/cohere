@@ -12,7 +12,8 @@ import (
 
 // The public reader another program checks a project's settings with gives the loader's own answer on every Cohere.ts
 // in the repository (#9hmtr5n), so a program pinning cohere reads its settings as cohere does. The settings files are
-// the ones typescript_fixtures.Roots names by file.
+// the ones typescript_fixtures.Roots names by file, every Cohere.ts the repository holds, which guard's
+// TestEveryCohereTypeScriptIsNamedInRoots holds.
 func TestThePublicReaderReadsEveryCohereTypeScriptAsTheLoaderDoes(test *testing.T) {
 	test.Parallel()
 	var compared int

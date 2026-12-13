@@ -11,9 +11,9 @@
 // readers steward keys by the TypeScript files alone (command/steward's whole_tree_readers.Readers), and their
 // packages' other tests read none of the tree.
 //
-// Roots are the directories and files that hold every TypeScript fixture, which guard's
-// TestEveryTypeScriptFixtureIsUnderANamedRoot holds whole, so a fixture placed anywhere else fails there by name, and
-// whose settings files the public settings reader's test reads.
+// Roots are the settings files, each Cohere.ts the repository holds, which the public settings reader's test compares
+// with the loader, and which guard's TestEveryCohereTypeScriptIsNamedInRoots holds whole, so one placed anywhere
+// unnamed fails there by name.
 //
 // Copy is a fixture copied into a test's own folder, for a test that builds a program from it, so the build reads none
 // of the repository's directories (#zexes7a).
@@ -29,26 +29,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
-// fixture in the repository, adamic/, the port's TypeScript, and schema/, the generated declaration, and the settings
-// files written as TypeScript, each named alone as a root of one file, since the directory holding one holds Go and
-// goldens that are no fixture.
+// Roots are the settings files written as TypeScript, Cohere.ts (#znqn563), each relative to the repository's root
+// and slash-separated, named alone as a file: every one the repository holds, and nothing else, since the public
+// settings reader's test compares each with the loader and reads Roots for nothing more.
 var Roots = []string{
-	"adamic",
-	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
-	"internal/typescript_language/ecmascript/high_level_intermediate_representation/testdata",
-	"internal/typescript_language/registry/testdata/typescript-eslint-corpus",
-	"internal/typescript_language/rules/adamic/testdata",
-	"internal/typescript_language/rules/nexus/testdata",
-	"internal/typescript_language/rules/react/conformance/testdata",
-	"internal/typescript_language/rules/tailwind/collapse/testdata",
-	"internal/typescript_language/rename/testdata",
-	"internal/text_rules/conformance/testdata",
-	"internal/typescript_language/unused_exports/testdata",
-	// The declaration a project's Cohere.ts satisfies, generated from the settings loader's types
-	// (internal/settings/schema), which the format check reads as any TypeScript file at cohere's root.
-	"schema",
-	// Settings files, Cohere.ts, which cohere formats as any TypeScript file (#znqn563).
 	"Cohere.ts",
 	"internal/go_language/testdata/configured/Cohere.ts",
 	"internal/go_language/testdata/generated-rules-withheld/Cohere.ts",

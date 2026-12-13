@@ -12,14 +12,13 @@ import (
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/concurrency_tests"
 	"github.com/system-inc/cohere/internal/testing/repository"
-	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 	"github.com/system-inc/cohere/modules/go_listing"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
 // unjudgedNamesModule is a module the guards' walks each find something in, every file a name steward's whole tree
 // key holds for guard (whole_tree_readers' NamesJudged, #83fbr26): a shelved module, a rule package with a concurrency
-// test, the rule interface's ForDisplay and a reference to it, and a TypeScript fixture. Its go.mod requires the
+// test, the rule interface's ForDisplay and a reference to it, and a settings file, Cohere.ts. Its go.mod requires the
 // shelved module, replaced by its directory, so go can list it without a vendor directory and refuses it with one out
 // of step.
 var unjudgedNamesModule = map[string]string{
@@ -33,18 +32,24 @@ var unjudgedNamesModule = map[string]string{
 	"internal/typescript_language/rule/given.go": "// Package rule holds Given.\npackage rule\n\n" +
 		"type Given struct{}\n\nfunc (given Given) ForDisplay() int { return 0 }\n\n" +
 		"func shown(given Given) int { return given.ForDisplay() }\n",
-	"internal/fixture/testdata/sample.ts": "export const sample = 1;\n",
+	"internal/fixture/testdata/Cohere.ts": "export default {};\n",
 }
 
 // unjudgedFolder is a folder of names guard's NamesJudged matches none of, its case folded: a document, notes, data, a
-// picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was.
+// picture's name and a document named in capitals, one level down and two, as PR #816's new root folder was, and a
+// TypeScript file of each kind but a settings file, which the settings files' walk passes by.
 var unjudgedFolder = map[string]string{
-	"README.md":        "# notes\n",
-	"plan.txt":         "plan\n",
-	"data.json":        "{}\n",
-	"deeper/table.csv": "a,b\n",
-	"deeper/image.png": "png\n",
-	"deeper/NOTES.MD":  "# NOTES\n",
+	"README.md":          "# notes\n",
+	"plan.txt":           "plan\n",
+	"data.json":          "{}\n",
+	"deeper/table.csv":   "a,b\n",
+	"deeper/image.png":   "png\n",
+	"deeper/NOTES.MD":    "# NOTES\n",
+	"source.ts":          "export const source = 1;\n",
+	"deeper/view.tsx":    "export const view = 1;\n",
+	"deeper/module.mts":  "export const module = 1;\n",
+	"deeper/common.cts":  "export const common = 1;\n",
+	"deeper/Settings.ts": "export default {};\n",
 }
 
 // unjudgedFolderPlaces are where the folder is planted: at the module's root, and inside the rule package, a
@@ -57,9 +62,10 @@ var unjudgedFolderPlaces = []string{"notes", "internal/typescript_language/rules
 // go.mod, which makes its folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the
 // module and the workspace it lists through; a vendor directory, out of step with the go.mod's requirement, and a
 // modules.txt in it, each of which has go refuse the listing; a folder on the modules shelf, which the shelf guard
-// finds without a go.mod; the TypeScript shims, which the shelf guard stats by name; and a file of each TypeScript
-// kind, which the fixture guard finds. Steward parses this list and holds each control to a pattern of the declaration
-// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
+// finds without a go.mod; the TypeScript shims, which the shelf guard stats by name; and a settings file, Cohere.ts,
+// which the settings files' walk finds (settingsFilesUnder). Steward parses this list and holds each control to a
+// pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red
+// there.
 //
 // One pattern has no control: build_inputs opens a go.work.sum only beside the go.work it lists through, so a
 // go.work.sum planted alone is passed by, and the go.work's control is the one that shows the workspace read.
@@ -91,10 +97,7 @@ var judgedControls = []string{
 	"vendor/modules.txt",
 	"modules/control",
 	"libraries/typescript_shim",
-	"notes/control.ts",
-	"notes/control.tsx",
-	"notes/control.mts",
-	"notes/control.cts",
+	"notes/Cohere.ts",
 }
 
 // controlContents are the bytes a control is planted with, where an empty file would not show its name acted on; a
@@ -123,7 +126,7 @@ type listedPackage struct {
 // guardWalksAnswer is what the guards' walks that take a root make of a module written there, each path from that root.
 type guardWalksAnswer struct {
 	shelf            moduleShelfReading
-	typeScript       []string
+	settingsFiles    []string
 	sealed           []string
 	unsealed         []string
 	concurrency      map[string]string
@@ -164,7 +167,7 @@ func guardWalksAt(test *testing.T, root string) (guardWalksAnswer, error) {
 		optionsProblems: optionsDisplayProblems(test, root),
 	}
 	var walkError error
-	answer.typeScript, walkError = fromRoot(typescript_fixtures.Under(root, typeScriptExtensions...))
+	answer.settingsFiles, walkError = fromRoot(settingsFilesUnder(root))
 	if walkError != nil {
 		return guardWalksAnswer{}, walkError
 	}
@@ -285,7 +288,7 @@ func unjudgedFolders() map[string]string {
 
 // Guard's walks pass every name its whole tree key leaves out by unread (whole_tree_readers' NamesJudged, #83fbr26): a
 // folder of names NamesJudged matches none of, planted at a module's root and inside one of its packages, leaves what
-// each walk that takes a root makes of the module as it was: the shelf's reading, the TypeScript fixtures found, the
+// each walk that takes a root makes of the module as it was: the shelf's reading, the settings files found, the
 // test directories and their TestMains, the concurrency tests, the test files, the Go files read for their imports,
 // for ForDisplay and by depth, and go list's packages. Each answer is read in a module of its own, since build_inputs
 // records a listing once per directory. So the key, which a folder like it moves no part of, replays an answer the
@@ -315,8 +318,8 @@ func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	if want := []string{"modules/kept"}; !slices.Equal(withoutAnswer.shelf.modules, want) {
 		test.Errorf("the shelf read %v, want %v", withoutAnswer.shelf.modules, want)
 	}
-	if want := []string{"internal/fixture/testdata/sample.ts"}; !slices.Equal(withoutAnswer.typeScript, want) {
-		test.Errorf("found the TypeScript files %v, want %v", withoutAnswer.typeScript, want)
+	if want := []string{"internal/fixture/testdata/Cohere.ts"}; !slices.Equal(withoutAnswer.settingsFiles, want) {
+		test.Errorf("found the settings files %v, want %v", withoutAnswer.settingsFiles, want)
 	}
 	if len(withoutAnswer.concurrency) != 1 || len(withoutAnswer.testFiles) != 1 || len(withoutAnswer.unsealed) != 1 {
 		test.Errorf("found the concurrency tests %v, the test files %v and the unsealed test mains %v, want the "+
