@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
 	rules_reach_tree_tests "github.com/system-inc/cohere/internal/go_language/rules_reach_repository/tree_tests"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/guard/environment_variables/source_extensions"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/steward-go/source/gotest"
@@ -588,16 +589,16 @@ var Readers = []Reader{
 			typescript_submodule.Path},
 		StatedByName: []string{typescript_submodule.Path},
 		NamesJudged: slices.Concat([]string{"**/*.go", "**/go.mod", "**/go.sum", "**/go.work", "**/go.work.sum",
-			"**/vendor", "**/vendor/modules.txt", "modules/*", "libraries/typescript_shim", "**/*.ts", "**/*.tsx",
-			"**/*.mts", "**/*.cts"}, everyFileEndingIn(BuildSourceSuffixes)),
-		NamesJudgedReason: "its walks, its own of the module's Go files, the shelf's, the TypeScript fixtures' and " +
+			"**/vendor", "**/vendor/modules.txt", "modules/*", "libraries/typescript_shim",
+			"**/" + settings_file.FileName}, everyFileEndingIn(BuildSourceSuffixes)),
+		NamesJudgedReason: "its walks, its own of the module's Go files, the shelf's, the settings files' and " +
 			"go list's of the module's packages, through build_inputs and go_types, act on a name only as one of " +
 			"these: a Go file, a module file, a kind go/build lists by name, a .syso among them " +
 			"(buildSourceSuffixes), a `vendor` directory and its modules.txt, each entry of the modules shelf, " +
 			"which the shelf guard lists to hold that each holds a go.mod, the TypeScript shims it stats by name, " +
-			"and a TypeScript file, whose path TestEveryTypeScriptFixtureIsUnderANamedRoot holds under a named " +
-			"root, by the extensions it passes typescript_fixtures.Under, which folds their case; every other name " +
-			"each lists and passes by. A directory's name, testdata, node_modules, dist, a leading dot or " +
+			"and a settings file, Cohere.ts, which TestEveryCohereTypeScriptIsNamedInRoots holds named in " +
+			"typescript_fixtures.Roots; every other name each lists and passes by, any other TypeScript file among " +
+			"them. A directory's name, testdata, node_modules, dist, a leading dot or " +
 			"underscore, decides only whether the judged files below it are read, which their names key. A file " +
 			"of any name below a package that embeds is keyed by content and so by its path through its go " +
 			"child's reads (goChildReads), and the submodule through its gitlink, which the names part keeps",
