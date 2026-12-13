@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/integrate_copy_paths"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
@@ -26,7 +27,7 @@ func TestStewardsBuildLinksNoRulePackage(test *testing.T) {
 	}
 	// go list reads what the build reads in its own process, which Go's test cache never sees; build_inputs records
 	// it, so an import added to steward's build reruns this test.
-	listed := build_inputs.Listing(test, root, []string{"ImportPath"}, copyPathsBuilt)
+	listed := build_inputs.Listing(test, root, []string{"ImportPath"}, integrate_copy_paths.Built)
 	// The control: the listing holds the package steward reads its settings through, so an empty or truncated listing
 	// fails here rather than passing with nothing compared.
 	readsSettings := false

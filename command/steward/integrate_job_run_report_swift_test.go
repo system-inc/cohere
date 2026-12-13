@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 )
 
 // A red Swift tests check names its failing tests (readSwiftCheckFailures, #20xf3gz): J-jnqnqh5's checks refused on
@@ -34,16 +36,16 @@ func TestASwiftTranscriptsIssuesAreItsFailures(test *testing.T) {
 	test.Parallel()
 	read := readSwiftCheckFailures(swiftTestsRedOutput(test), test.TempDir())
 	const failing = "aScriptsVerdictIsKeptAndMissesAfterAnEdit()"
-	if want := []string{swiftTestsPackage + " " + failing}; !slices.Equal(read.failedTests, want) {
+	if want := []string{swift_tests_read_paths.Package + " " + failing}; !slices.Equal(read.failedTests, want) {
 		test.Errorf("failing tests read %q, want %q", read.failedTests, want)
 	}
-	if want := []string{swiftTestsPackage}; !slices.Equal(read.unnamedPackages, want) {
+	if want := []string{swift_tests_read_paths.Package}; !slices.Equal(read.unnamedPackages, want) {
 		test.Errorf("failed packages read %q, want %q", read.unnamedPackages, want)
 	}
 	if read.first == nil {
 		test.Fatal("no first failure was read")
 	}
-	if read.first.Package != swiftTestsPackage || read.first.Test != failing ||
+	if read.first.Package != swift_tests_read_paths.Package || read.first.Test != failing ||
 		read.first.File != "LintVerdictCacheTests.swift" || read.first.Line != 466 ||
 		!strings.HasPrefix(read.first.Message, "Expectation failed: !edited.typesBuild.contains(") ||
 		!strings.Contains(read.first.Message, "TypesPhase.reusedWords → \"no input changed") {
@@ -65,7 +67,8 @@ func TestXcTestsAndPlainSwiftFailuresAreRead(test *testing.T) {
 		file+":12: error: -[CohereTests.SomeTests testIt] : XCTAssertEqual failed\n"+
 		file+":14: error: -[CohereTests.SomeTests testIt] : again\n"+
 		"✘ Test run with 3 tests in 1 suite failed after 0.2 seconds with 1 issue.\n"), tree)
-	want := []string{swiftTestsPackage + " a_named_case", swiftTestsPackage + " CohereTests.SomeTests.testIt"}
+	want := []string{swift_tests_read_paths.Package + " a_named_case",
+		swift_tests_read_paths.Package + " CohereTests.SomeTests.testIt"}
 	if !slices.Equal(read.failedTests, want) {
 		test.Errorf("failing tests read %q, want %q", read.failedTests, want)
 	}
@@ -119,7 +122,7 @@ func TestJjnqnqh5sRedNamesItsSwiftFailure(test *testing.T) {
 			report.FailuresMore)
 	}
 	failure := report.FirstFailure.Failure
-	if failure == nil || failure.Package != swiftTestsPackage ||
+	if failure == nil || failure.Package != swift_tests_read_paths.Package ||
 		failure.Test != "aScriptsVerdictIsKeptAndMissesAfterAnEdit()" || failure.Line != 466 {
 		test.Errorf("the first failure reads %+v, want the Swift test at its line 466", failure)
 	}

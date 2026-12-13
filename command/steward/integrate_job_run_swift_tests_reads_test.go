@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 )
 
 // swiftTestsRulePattern is HouseRuleVerdictsTests' pattern in Go's syntax, its `\s` Swift's: every character of
@@ -163,7 +165,8 @@ func TestTheSwiftTestsKeyMovesWithWhatTheyReadOfTheRulesAndPolicy(test *testing.
 // the listing holds no entry below it to read, and the Swift tests run.
 func TestTheSwiftTestsKeyRefusesALinkAtOrAboveWhatTheyRead(test *testing.T) {
 	test.Parallel()
-	for _, directory := range []string{swiftTestsRuleSources, "internal", swiftTestsMessages, swiftTestsPolicy} {
+	for _, directory := range []string{swift_tests_read_paths.RuleSources, "internal", swift_tests_read_paths.Messages,
+		swift_tests_read_paths.Policy} {
 		for _, kind := range []string{"link", "submodule"} {
 			test.Run(kind+" at "+directory, func(test *testing.T) {
 				test.Parallel()
@@ -199,7 +202,7 @@ func TestTheSwiftTestsKeyMovesWithANameTheyRead(test *testing.T) {
 	tree := maps.Clone(swiftTestsReadsTree)
 	tree[swiftTestsManifest] = "// swift-tools-version:6.0\n"
 	// Each path the tests read whole is there, since a path the tree lacks is keyed by the directory above it.
-	for _, read := range swiftTestsFiles {
+	for _, read := range swift_tests_read_paths.Files {
 		tree[read+"/sample.txt"] = "sample\n"
 	}
 	// key is the key of tree with toolchain, its inputs beside it for a failure to show.
