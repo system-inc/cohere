@@ -31,6 +31,11 @@ type Children struct {
 	// read of the toolchain's ports read in place of starting a child when one was kept under the same key
 	// (GoAnswers), nil in every run but a test's. Set before the run's first go command, and only read after.
 	Answers *GoAnswers
+
+	// ListerGoCache is the Go cache the in-process lister's go commands share across runs, a folder beside the run's
+	// system cache, empty when the run keeps none, so each command makes a temporary one of its own (goOutput). Set
+	// before the run's first go command, and only read after.
+	ListerGoCache string
 }
 
 // LoadBegins marks the run's first load as begun, so every go command started after it is late. A later call changes
@@ -109,6 +114,14 @@ func (children *Children) GoAnswers() *GoAnswers {
 		return nil
 	}
 	return children.Answers
+}
+
+// listerGoCache is the run's kept Go cache for the lister's go commands (ListerGoCache), empty for a nil Children.
+func (children *Children) listerGoCache() string {
+	if children == nil {
+		return ""
+	}
+	return children.ListerGoCache
 }
 
 // childName is a go command named short: go and its first childNameArguments arguments, each up to any `=`, so
