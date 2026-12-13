@@ -63,6 +63,8 @@ func (pipeline *pipeline) lintPlaced(ran []string) placedOutcome {
 		if len(ours) == 0 {
 			continue
 		}
+		// Counted whether or not its build succeeds: a failed build is judged too, in words, never a replay.
+		pipeline.placedChecked++
 		run := pipeline.lintOnePlaced(placed, ours)
 		outcome.compiler = append(outcome.compiler, run.compiler...)
 		if run.result != nil {

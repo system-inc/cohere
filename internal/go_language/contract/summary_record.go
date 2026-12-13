@@ -27,6 +27,11 @@ type SummaryRecord struct {
 	// information alone: the inputs record names what each package's load read in its module, so the driver
 	// records and replays such a run as any other.
 	PlacedPackages []string `json:"placedPackages,omitempty"`
+	// PlacedPackagesChecked is additive within contract 3, cohere-go's alone: how many of PlacedPackages this run's
+	// lint phase loaded and judged, every one it judged fresh, since no cache answers for a placed package, so the
+	// driver tells a run that judged them from one it replayed whole (#qabzp0w). Left out when it judged none, as
+	// under `--types`, which lints nothing.
+	PlacedPackagesChecked int `json:"placedPackagesChecked,omitempty"`
 }
 
 // GoVersionsDiffer is the go command's `GOVERSION` beside the Go release cohere-go was built with.

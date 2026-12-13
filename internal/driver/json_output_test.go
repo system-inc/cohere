@@ -125,16 +125,17 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 		object schemaObject
 		value  any
 	}{
-		"finding":              {schema.Defs["finding"], findingJson{}},
-		"changedFile":          {schema.Defs["changedFile"], changedFileJson{}},
-		"programBuild":         {schema.Defs["programBuild"], programBuildJson{}},
-		"summary":              {summary, summaryJson{}},
-		"summary.phase":        {*summary.Properties["phases"].Items, phaseJson{}},
-		"summary.cache":        {summary.Properties["cache"], cacheUse{}},
-		"summary.packageCache": {summary.Properties["packageCache"], packageCacheUse{}},
-		"summary.builds":       {*summary.Properties["builds"].Items, checkedBuild{}},
-		"buildPacks":           {schema.Defs["buildPacks"], buildPacksUse{}},
-		"summary.gaps":         {summary.Properties["gaps"], runGaps{}},
+		"finding":                {schema.Defs["finding"], findingJson{}},
+		"changedFile":            {schema.Defs["changedFile"], changedFileJson{}},
+		"programBuild":           {schema.Defs["programBuild"], programBuildJson{}},
+		"summary":                {summary, summaryJson{}},
+		"summary.phase":          {*summary.Properties["phases"].Items, phaseJson{}},
+		"summary.cache":          {summary.Properties["cache"], cacheUse{}},
+		"summary.packageCache":   {summary.Properties["packageCache"], packageCacheUse{}},
+		"summary.placedPackages": {summary.Properties["placedPackages"], placedPackagesUse{}},
+		"summary.builds":         {*summary.Properties["builds"].Items, checkedBuild{}},
+		"buildPacks":             {schema.Defs["buildPacks"], buildPacksUse{}},
+		"summary.gaps":           {summary.Properties["gaps"], runGaps{}},
 		"summary.gaps.unchecked": {
 			*summary.Properties["gaps"].Properties["unchecked"].Items,
 			uncheckedContractFile{},

@@ -152,6 +152,10 @@ type summaryJson struct {
 	FilesInScope int `json:"filesInScope"`
 	Checked      int `json:"checked"`
 	Cached       int `json:"cached"`
+	// PlacedPackages is how many of a Go run's placed packages it judged fresh (`checked`) and how many a replay of the
+	// whole run took from the cache (`cached`), which checked and cached, the host's files alone, never hold. Absent
+	// for a run with no placed package and every other run (#qabzp0w).
+	PlacedPackages *placedPackagesUse `json:"placedPackages,omitempty"`
 	// TypesOnly is the files an ignore naming the type check matched, beside FilesInScope: type-checked, never
 	// linted or formatted. Absent when there were none.
 	TypesOnly int `json:"typesOnly,omitempty"`
@@ -255,6 +259,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		FilesInScope:                summary.FilesInScope,
 		Checked:                     summary.FilesChecked,
 		Cached:                      summary.FilesCached,
+		PlacedPackages:              summary.PlacedPackages,
 		TypesOnly:                   summary.FilesTypesOnly,
 		FormatJoinedFromTestdata:    summary.FormatJoinedFromTestdata,
 		LintedByRulesFrom:           summary.LintedByRulesFrom,

@@ -43,8 +43,9 @@ func treeBytes(test *testing.T, directory string) map[string]string {
 }
 
 // A placed package's files are checked at their own paths, each counted as built by its placed package's build, so a
-// summary reads them as covered rather than as a gap; and the run writes nothing below the module it places them in,
-// whose tree is byte for byte what it was, with no directory at the place the package was placed (#hkd0np1).
+// summary reads them as covered rather than as a gap, and counts the package as checked (#qabzp0w); and the run writes
+// nothing below the module it places them in, whose tree is byte for byte what it was, with no directory at the place
+// the package was placed (#hkd0np1).
 func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
@@ -82,6 +83,10 @@ func TestAPlacedPackageIsCheckedAtItsOwnPathsAndItsModuleIsNeverWritten(test *te
 	if strings.Contains(ran.stream, "/placed_oracle/") {
 		test.Errorf("the inputs record names a path below the package's directory, which no disk holds:\n%s",
 			ran.stream)
+	}
+	// The summary counts the placed package as judged by this run, which judges every placed package it loads fresh.
+	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"],"placedPackagesChecked":1}`) {
+		test.Errorf("the summary does not count the placed package as checked:\n%s", ran.stream)
 	}
 	if after := treeBytes(test, module); !maps.Equal(before, after) {
 		test.Errorf("the module's tree moved under the run:\nbefore %v\nafter  %v", before, after)
@@ -145,7 +150,8 @@ func TestAPlacedPackageWhoseModuleIsMissingIsANamedGap(test *testing.T) {
 }
 
 // A run that lints nothing never loads a placed package, so it never calls a placed file checked: under --types the
-// placed files are a gap that says why, and the summary still names the placed package (#hkd0np1).
+// placed files are a gap that says why, and the summary still names the placed package and counts none as checked
+// (#hkd0np1, #qabzp0w).
 func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, placedFixture)
@@ -168,6 +174,9 @@ func TestARunThatLintsNothingCallsNoPlacedFileChecked(test *testing.T) {
 	}
 	if !strings.Contains(ran.stream, `"placedPackages":["tool/placed_oracle"]`) {
 		test.Errorf("the summary names no placed package:\n%s", ran.stream)
+	}
+	if strings.Contains(ran.stream, "placedPackagesChecked") {
+		test.Errorf("a run that linted nothing counts a placed package as checked:\n%s", ran.stream)
 	}
 }
 
