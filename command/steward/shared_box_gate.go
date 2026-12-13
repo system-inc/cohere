@@ -44,6 +44,10 @@ const (
 	runnerSharedCacheRemovedVariable     = "LOOM_CACHE_GO_REMOVED"
 )
 
+// testsGoCacheOwn is the folder an integrate job's tests make their own Go cache in, inside their temporary directory,
+// when the runner keeps none for them (sharedBoxCacheBlock, readTestsGoCache).
+const testsGoCacheOwn = "cohere-gate-gocache"
+
 // sharedBoxCacheBlock is sharedBoxGate's choice of Go cache, read from the runner's variables in an integrate job alone
 // (integrateJobLine), so a box's environment never keeps a cache there. In an integrate job whose runner declared a Go
 // cache (runnerCacheProgram, #e94a6r4), the cache is the runner's: its writable layer as `GOCACHE` and its program,
@@ -67,6 +71,8 @@ const (
 // flags go test does (own_go_cache.TestsGoFlags), so a package go test compiled is found there: a second copy of the
 // tests' own filled an F16's 31.4 GiB disk (#m47c5vb). Where a program serves it, which no test may inherit, the tests
 // keep the folder macBoxTemporaryBlock names.
+//
+// The job's own cache is named testsGoCacheOwn, which the library's test run reads too (readTestsGoCache).
 const sharedBoxCacheBlock = `# The Go cache: the runner's declared one, the runner's shared one, or this job's own.
 countFlag=-count=1
 keepCache=""
@@ -83,7 +89,7 @@ elif [ -n "${integrateJob:-}" ]; then
   # job's own temporary directory, never a shared one, and is never a link: a fixed name anywhere another account can
   # write is a cache someone else could fill, and a cache that answers is a pass it hands back.
   [ -n "${TMPDIR:-}" ] || refuse "an integrate job's Go cache lies in its own temporary directory, and none is set"
-  gocache="$TMPDIR/cohere-gate-gocache"
+  gocache="$TMPDIR/` + testsGoCacheOwn + `"
   [ ! -L "$gocache" ] || refuse "an integrate job's Go cache $gocache is a link, not a folder of the job's own"
   mkdir -p "$gocache"
 else
@@ -93,6 +99,11 @@ fi
 # builds find, and else the folder the temporary block kept beside it, or none.
 [ -n "${GOCACHEPROG:-}" ] || export ` + own_go_cache.TestsGoCacheVariable + `="$gocache"
 `
+
+// sharedBoxUnsetGoVariables are the account's Go settings sharedBoxGate takes out of the environment before it sets
+// the tests' own, so none is ever read, and which the library's test run takes out too (testsPlanEnvironment).
+const sharedBoxUnsetGoVariables = "GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB " +
+	"GONOSUMCHECK GOPRIVATE GOINSECURE GOSUMDB"
 
 // sharedBoxRefusedMarker opens the line a shared box's gate prints when it refuses to run the tests at all, for a
 // toolchain that isn't the pinned one or a module cache that doesn't match go.sum. The integrate job reads it as a
@@ -239,6 +250,11 @@ const boxBesideVariable = "COHERE_DEV_GATE_BESIDE"
 
 // boxCoreBudgetVariable carries a box's core budget to her script, unset for a box with none.
 const boxCoreBudgetVariable = "COHERE_DEV_GATE_CORES"
+
+// boxCoreBudgetThreads is how many threads each test binary runs on under a core budget, its `GOMAXPROCS`, and so what
+// the budget is divided by for how many binaries run at once, go test's -p: the script's budget block reads it, and so
+// does the library's test plan (testsCoreBudget).
+const boxCoreBudgetThreads = "2"
 
 // boxBudgetMarker opens the line a gate box's run prints when it kept to a core budget, the budget after it.
 const boxBudgetMarker = "steward-gate: budget "
@@ -415,7 +431,7 @@ elif [ -n "${integrateJob:-}" ] && [ -z "${GOCACHEPROG:-}" ] && [ -n "${GOCACHE:
   [ "${` + runnerSharedCacheVariable + `:-}" = "$GOCACHE" ]; then
   runnerSharedCache="$GOCACHE"
 fi
-unset GOFLAGS GOCACHEPROG GOCACHE GOMODCACHE GOPATH GOWORK GOPROXY GONOSUMDB GONOSUMCHECK GOPRIVATE GOINSECURE GOSUMDB
+unset ` + sharedBoxUnsetGoVariables + `
 ` + sharedBoxPathLine + `
 ` + sharedBoxPinnedGo + `
 export GOROOT="$goroot" GOTOOLCHAIN=local GOENV=off GOFLAGS="` + own_go_cache.TestsGoFlags + `"
@@ -432,11 +448,12 @@ fi
 # binary, and half the budget's binaries at once, so the gate's Go work holds that many threads. macOS caps no job's
 # cores, so it is a budget, kept by Go's own settings, and the run says it held one.
 if [ -n "${` + boxCoreBudgetVariable + `:-}" ]; then
-  budgetPackages=$(( ` + boxCoreBudgetVariable + ` / 2 ))
+  budgetPackages=$(( ` + boxCoreBudgetVariable + ` / ` + boxCoreBudgetThreads + ` ))
   [ "$budgetPackages" -ge 1 ] || refuse "a core budget of ${` + boxCoreBudgetVariable + `} holds no test binary"
   # -p=N as one word: go splits GOFLAGS on spaces, so "-p 5" reached it as -p and a stray 5, and refused every run.
-  export GOMAXPROCS=2 GOFLAGS="$GOFLAGS -p=$budgetPackages"
-  echo "` + boxBudgetMarker + `${` + boxCoreBudgetVariable + `} cores, go test -p $budgetPackages on 2 threads each"
+  export GOMAXPROCS=` + boxCoreBudgetThreads + ` GOFLAGS="$GOFLAGS -p=$budgetPackages"
+  echo "` + boxBudgetMarker + `${` + boxCoreBudgetVariable + `} cores, go test -p $budgetPackages on ` +
+	boxCoreBudgetThreads + ` threads each"
 fi
 ` + sharedBoxCacheBlock + `# The shards' outputs and the run's own temporary directory, when the script before this
 # made one, go with the cache, and a kept cache stays. An integrate job's temporary directory stays for the job, which

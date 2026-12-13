@@ -151,7 +151,7 @@ func TestARaceRunWithNoRaceSaysNoRace(test *testing.T) {
 	}
 	beside := bytes.Replace(raceStream(raceReportLines(1)), []byte(`testing.go:1490: `+raceDetected+
 		` during execution of test`), []byte(`racy_test.go:9: want 3, got 4`), 1)
-	run := readReportRun(beside)
+	run := readReportRunOf(testParts(beside))
 	if run.first == nil || run.first.Message != "racy_test.go:9: want 3, got 4" {
 		test.Errorf("a test that failed beside a race reads %#v, want its own message alone", run.first)
 	}

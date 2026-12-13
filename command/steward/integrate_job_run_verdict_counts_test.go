@@ -116,7 +116,7 @@ func TestTheVerdictsLineSaysWhereTheTestsResultsCameFrom(test *testing.T) {
 }
 
 // The verdicts line counts as ran here every package go test ran rather than replayed, in the plain run and the -race
-// run both, as sayPackages counts them, and says it on the account with the integrate job's marker.
+// run both, as sayPackagesOf counts them, and says it on the account with the integrate job's marker.
 func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	test.Parallel()
 	output := []byte(strings.Join([]string{
@@ -128,14 +128,14 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	}, "\n") + "\n")
 	var account bytes.Buffer
 	job := &integrateJobRun{account: bufio.NewWriter(&account), errorStream: discarded()}
-	ran, read := job.sayPackages(output)
+	ran, read := job.sayPackagesOf(scriptTestsRun(output))
 	job.sayVerdicts(verdictCountsBeforeProgram(""), ran, read)
 	if flushError := job.account.Flush(); flushError != nil {
 		test.Fatal(flushError)
 	}
 	want := integrateJobAccount + "verdicts: no snapshot program, 2 test packages ran here\n"
 	if ran != 2 || !read || !strings.Contains(account.String(), want) {
-		test.Errorf("sayPackages counts %d ran, read %t, and the account doesn't say %q:\n%s", ran, read, want,
+		test.Errorf("sayPackagesOf counts %d ran, read %t, and the account doesn't say %q:\n%s", ran, read, want,
 			account.String())
 	}
 }

@@ -35,12 +35,11 @@ type gatedRuns struct {
 	results map[string]map[string]string
 }
 
-// readGatedRuns is gatedRuns of output, the tests' script's, with reads, gotest.TestReads of the tests' work folder, by
-// each part's work directory. A keyed run go replayed from its cache says its tests' ends in its replayed events as a
-// run does, so it is read the same way. Output read only in part is no account of every part, so it returns none and
-// why.
-func readGatedRuns(output []byte, reads map[string]map[string][]string) (gatedRuns, error) {
-	parts, partsError := testParts(output)
+// gatedRunsOf is gatedRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts), with
+// reads, gotest.TestReads of the tests' work folder, by each part's work directory. A keyed run go replayed from its
+// cache says its tests' ends in its replayed events as a run does, so it is read the same way. Parts read only in
+// part, partsError saying why, are no account of every part, so it returns none and why.
+func gatedRunsOf(parts []testPart, partsError error, reads map[string]map[string][]string) (gatedRuns, error) {
 	if partsError != nil {
 		return gatedRuns{}, fmt.Errorf("the tests' output was read only in part: %w", partsError)
 	}
@@ -93,12 +92,14 @@ func gatedResults(stream []byte) map[string]map[string]string {
 	return results
 }
 
-// readWholeTreeGatedRuns keeps what output, the tests' script's, says of each package's Tests run and keyed run apart
-// (readGatedRuns), from reads, gotest.TestReads of the tests' work folder. Output read only in part was refused before
-// this when a reader was due; with none due only the walkers read it, and an account unread holds no gated reader's
-// Tests log to them, which is said.
-func (job *integrateJobRun) readWholeTreeGatedRuns(output []byte, reads map[string]map[string][]string) {
-	runs, runsError := readGatedRuns(output, reads)
+// readWholeTreeGatedRuns keeps what parts, the tests' go tests in order on either road (testParts, libraryTestParts),
+// read only in part when partsError says why, say of each package's Tests run and keyed run apart (gatedRunsOf), from
+// reads, gotest.TestReads of the tests' work folder. Output read only in part was refused before this when a reader
+// was due; with none due only the walkers read it, and an account unread holds no gated reader's Tests log to them,
+// which is said.
+func (job *integrateJobRun) readWholeTreeGatedRuns(parts []testPart, partsError error,
+	reads map[string]map[string][]string) {
+	runs, runsError := gatedRunsOf(parts, partsError, reads)
 	if runsError != nil {
 		job.say("whole tree gated runs unread: %v", runsError)
 	}

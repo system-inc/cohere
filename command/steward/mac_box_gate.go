@@ -69,10 +69,15 @@ const macBoxBesideLine = `besideAsked=""`
 // threads.
 const macBoxCoresLine = `boxCores=""`
 
-// macBoxCoresSetting is the line the integrate job replaces macBoxCoresLine with: the cores Go counts on the machine
-// it runs on, runtime.NumCPU.
+// macBoxCoresSetting is the line the integrate job replaces macBoxCoresLine with: the box's cores (macBoxCores).
 func macBoxCoresSetting() string {
-	return fmt.Sprintf("boxCores=%d", runtime.NumCPU())
+	return fmt.Sprintf("boxCores=%d", macBoxCores())
+}
+
+// macBoxCores is the cores Go counts on the machine the integrate job runs on, runtime.NumCPU, which the script's
+// shards share (macBoxCoresSetting) and the library's test plan shares as its Cores (testsPlan).
+func macBoxCores() int {
+	return runtime.NumCPU()
 }
 
 // macBoxBuildOnlyLine is macBoxScript's line saying the script runs the tests, and macBoxBuildOnlySetting the one the

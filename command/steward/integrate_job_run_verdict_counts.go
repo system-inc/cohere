@@ -57,7 +57,7 @@ func verdictCountsBeforeProgram(program string) verdictCountsStart {
 // verdictsSaid is the integrate job's line of where its tests' results came from, without integrateJobAccount: the
 // test-result cache gets Loom's snapshot answered, each one the shared folder missed since it is asked only then,
 // those the shared folder answered and those neither did (gotest.ReadVerdictCounts), beside ran, the test packages
-// the tests' go test ran here rather than replayed, plain and -race (sayPackages), or, when read is false, that those
+// the tests' go test ran here rather than replayed, plain and -race (sayPackagesOf), or, when read is false, that those
 // are unread. With no snapshot program, or one handed no snapshot, it says which, never a 0 in place of either, and a
 // counts file it couldn't read whole it says as unread, never a sum of the lines it could. counts are the gets it
 // says, nil when it says none.

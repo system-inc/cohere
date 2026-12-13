@@ -102,12 +102,10 @@ func testPartWord(part testPart) string {
 	return "plain"
 }
 
-// readPartFailures reads every package run of output, the tests' script's, that failed, part by part (testParts), in
-// the stream's order, each with the tests that failed in it, subtests among them, as their fail events came.
-func readPartFailures(output []byte) []failingRun {
-	// Ignored: the report reads failures only from output its counts read whole, through this same reader, so it never
-	// fails here.
-	parts, _ := testParts(output)
+// partsFailures reads every package run of parts, the tests' go tests in order on either road (testParts,
+// libraryTestParts), that failed, in the streams' order, each with the tests that failed in it, subtests among them,
+// as their fail events came, and its part named by testPartWord, so both roads say the same words to Loom.
+func partsFailures(parts []testPart) []failingRun {
 	failing := []failingRun{}
 	for _, part := range parts {
 		tests := map[string][]string{}

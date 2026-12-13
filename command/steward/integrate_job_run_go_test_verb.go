@@ -74,6 +74,10 @@ var goTestVerbUncarried = []struct {
 		"tracked files with git, which the verb's copy lacks, and fails red without it"},
 }
 
+// goTestVerbUnrecordedOpening opens the account's line of the tests run unrecorded beside the verb
+// (goTestVerbUnrecordedSaid, testsUnrecordedSaid).
+const goTestVerbUnrecordedOpening = "tests unrecorded, run on the account's own go beside the verb: "
+
 // goTestVerbUncarriedPackages is the whole packages of goTestVerbUncarried, each once.
 func goTestVerbUncarriedPackages() []string {
 	packages := []string{}
@@ -378,7 +382,7 @@ func goTestVerbUnrecordedSaid(packages []string) string {
 	if len(said) == 0 {
 		return ""
 	}
-	return "tests unrecorded, run on the account's own go beside the verb: " + strings.Join(said, "; ")
+	return goTestVerbUnrecordedOpening + strings.Join(said, "; ")
 }
 
 // goTestVerbLogsUnread are the account's lines, under the verb, of what the tests' logs would have shown: the verb

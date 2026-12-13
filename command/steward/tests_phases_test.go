@@ -345,8 +345,8 @@ func TestTheGatesScriptSaysTheStepsAroundItsPartsAndItsEnd(test *testing.T) {
 			if was, now := partsRead(test, without), partsRead(test, cut); !slices.Equal(was, now) {
 				test.Errorf("the parts read\n%s\nwant\n%s", strings.Join(now, "\n"), strings.Join(was, "\n"))
 			}
-			was, wasError := json.Marshal(readTestParts(without, 30, true))
-			now, nowError := json.Marshal(readTestParts(cut, 30, true))
+			was, wasError := json.Marshal(testPartsOfSteps(scriptTestsRun(without).steps, 30, true))
+			now, nowError := json.Marshal(testPartsOfSteps(scriptTestsRun(cut).steps, 30, true))
 			if wasError != nil || nowError != nil || string(was) != string(now) {
 				test.Errorf("the report's parts read %s, want %s (%v, %v)", now, was, nowError, wasError)
 			}

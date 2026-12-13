@@ -417,8 +417,7 @@ func (job *integrateJobRun) wholeTree(
 		return nil, nil, "", fmt.Errorf("every package the gate lists is a whole tree reader, which leaves its own " +
 			"go test nothing to test")
 	}
-	wrapper := filepath.Join(job.scratch, wholeTreeWrapperName)
-	raceWrapper := filepath.Join(job.scratch, wholeTreeRaceWrapperName)
+	wrapper, raceWrapper := job.wholeTreeWrapperPath(false), job.wholeTreeWrapperPath(true)
 	for place, text := range map[string]string{wrapper: wholeTreeWrapper, raceWrapper: wholeTreeRaceWrapper} {
 		if writeError := os.WriteFile(place, []byte(strings.ReplaceAll(text, "BINARIES", job.wholeTreeBinaries())),
 			0o755); writeError != nil {
@@ -445,6 +444,16 @@ func (job *integrateJobRun) wholeTree(
 	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(wrapper) + `; wholeTreeBuild=""; wholeTreeRaceDue=` + shellQuoted(strings.Join(
 		dueRaceTokens(due), ",")) + "; wholeTreeRaceExec=" + shellQuoted(raceWrapper) + `; wholeTreeRaceBuild=""`, nil
+}
+
+// wholeTreeWrapperPath is where the job writes the wrapper a due reader's test runs through, in its scratch: the -race
+// one (wholeTreeRaceWrapperName) when race, the plain one (wholeTreeWrapperName) otherwise. The script's `-exec` names
+// it (wholeTreeTestLine), and so does the library's test plan (testsPlanJobs).
+func (job *integrateJobRun) wholeTreeWrapperPath(race bool) string {
+	if race {
+		return filepath.Join(job.scratch, wholeTreeRaceWrapperName)
+	}
+	return filepath.Join(job.scratch, wholeTreeWrapperName)
 }
 
 // racesLeft is races, the gate's -race tokens, without each of taken, the tokens whose reader's -race run wholeTree
@@ -921,8 +930,9 @@ func (job *integrateJobRun) proveWholeTree(
 }
 
 // proveWholeTreeRaces is proveWholeTree for the readers due for their -race run: each one's log, from the -race parts
-// of the tests' output (raceLogs), is held to its -race key by the same reads, and its pass kept only if its -race test
-// passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones (wholeTreeWalkersUnlisted).
+// of the tests' go tests (logsOfRunParts), is held to its -race key by the same reads, and its pass kept only if its
+// -race test passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones
+// (wholeTreeWalkersUnlisted).
 func (job *integrateJobRun) proveWholeTreeRaces(
 	due []dueWholeTreeReader,
 	reads map[string][]string,

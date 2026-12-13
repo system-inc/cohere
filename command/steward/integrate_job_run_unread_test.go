@@ -48,7 +48,7 @@ func TestAStreamPastTheReadersBufferIsNeverReadAsAPass(test *testing.T) {
 			report.Packages, report.Tests, report.FirstFailure, report.testsUnread)
 	}
 	job.sayReport(1)
-	job.sayPackages(output)
+	job.sayPackagesOf(scriptTestsRun(output))
 	if flushError := job.account.Flush(); flushError != nil {
 		test.Fatal(flushError)
 	}
@@ -78,7 +78,8 @@ func TestEveryReaderSaysALinePastItsBuffer(test *testing.T) {
 		test.Errorf("cohere's output read in part has the problems %q", problems)
 	}
 	output := unreadStream(strings.Repeat("0", 40))
-	if logs, logsError := plainLogs(output, nil); logsError == nil {
+	tests := scriptTestsRun(output)
+	if logs, logsError := logsOfRunParts(tests.parts, tests.unread, nil, false); logsError == nil {
 		test.Errorf("the whole tree readers' logs of output read in part are %v, with no error", logs)
 	}
 	var account bytes.Buffer

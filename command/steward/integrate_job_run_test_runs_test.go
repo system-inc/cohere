@@ -82,7 +82,7 @@ func TestTheTestPartsAreReadFromTheBoxsSteps(test *testing.T) {
 		},
 		{name: "no test job's step", output: testPartsSteps("toolchain 1", "modules 0"), stepRan: true, none: true},
 	} {
-		parts := readTestParts(row.output, row.testsSeconds, row.stepRan)
+		parts := testPartsOfSteps(scriptTestsRun(row.output).steps, row.testsSeconds, row.stepRan)
 		if row.none {
 			if parts != nil {
 				test.Errorf("%s: the parts are %+v, want none", row.name, *parts)
@@ -155,7 +155,8 @@ const testRunsWant = `[{"package":"b","seconds":9,"race":true,"why":"its test bi
 func TestTheTestRunsAreEveryRunThatRan(test *testing.T) {
 	test.Parallel()
 	leftOut := []string{}
-	runs := readTestRuns([]byte(testRunsOutput), "example.com/m", testRunsCauses, reportTestRunsMost(7),
+	runs := testRunsOf(scriptTestsRun([]byte(testRunsOutput)).parts, "example.com/m", testRunsCauses,
+		reportTestRunsMost(7),
 		func(line string) { leftOut = append(leftOut, line) })
 	said, marshalError := json.Marshal(runs)
 	if marshalError != nil {
@@ -236,7 +237,7 @@ func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 			index+1))
 	}
 	leftOut := []string{}
-	runs := readTestRuns([]byte(strings.Join(lines, "\n")+"\n"), "example.com/m", nil, most,
+	runs := testRunsOf(scriptTestsRun([]byte(strings.Join(lines, "\n")+"\n")).parts, "example.com/m", nil, most,
 		func(line string) { leftOut = append(leftOut, line) })
 	if len(runs) != most || runs[0].Package != fmt.Sprintf("p%d", most+1) || runs[len(runs)-1].Package != "p2" {
 		test.Errorf("%d runs kept, from %v to %v, want the slowest %d", len(runs), runs[0], runs[len(runs)-1], most)
@@ -250,7 +251,8 @@ func TestTheTestRunsLeaveOutWhatLoomRefuses(test *testing.T) {
 			test.Errorf("left out %d is said as %q, want it to name %s", index, leftOut[index], importPath)
 		}
 	}
-	short := readTestRuns([]byte(lines[len(refused)]+"\n"+lines[len(refused)+1]+"\n"), "example.com/m", nil, most,
+	short := testRunsOf(scriptTestsRun([]byte(lines[len(refused)]+"\n"+lines[len(refused)+1]+"\n")).parts,
+		"example.com/m", nil, most,
 		func(string) {
 			// What was left out is said in the test above: this one reads the row alone.
 		})
