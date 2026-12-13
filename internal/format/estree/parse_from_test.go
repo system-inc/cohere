@@ -9,19 +9,18 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/json_value"
-	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 )
 
-// The formatter takes the fix pass's guard's tree rather than parsing every TypeScript file a second time
-// (#dk2502g). This proves the two are one tree, on every TypeScript file of the fixtures, read by the
-// directories that hold them (typescript_fixtures), and on nothing outside this repository (#bahm7k3): the
-// guard's tree, captured from the transform the formatter really calls, converts to an ESTree equal, property
-// for property and comment for comment, to the one a fresh parse converts to, and it is the tree
-// ParseTypeScriptFrom takes rather than one it refuses and parses again. The mutant is a tree of other bytes:
-// converted, it must differ, so the comparison could have failed, and ParseTypeScriptFrom must refuse it.
+// The formatter takes the fix pass's guard's tree rather than parsing every TypeScript file a second time (#dk2502g).
+// This proves the two are one tree, on every TypeScript file of the repository, found by a walk from its root that
+// steward keys by those files alone (coheresRoot, #01vve6z), and on nothing outside this repository (#bahm7k3): the
+// guard's tree, captured from the transform the formatter really calls, converts to an ESTree equal, property for
+// property and comment for comment, to the one a fresh parse converts to, and it is the tree ParseTypeScriptFrom takes
+// rather than one it refuses and parses again. The mutant is a tree of other bytes: converted, it must differ, so the
+// comparison could have failed, and ParseTypeScriptFrom must refuse it.
 func TestTheGuardsTreeIsTheTreeTheFormatterWouldParse(test *testing.T) {
 	test.Parallel()
-	files := typescript_fixtures.Files(test, ".ts", ".tsx", ".mts", ".cts")
+	files := typeScriptCorpus(coheresRoot(test))
 	if len(files) < 50 {
 		test.Fatalf("the corpus holds %d files, too few for agreement to mean anything", len(files))
 	}

@@ -11,7 +11,9 @@ import (
 	"slices"
 	"strings"
 
+	estree_tree_tests "github.com/system-inc/cohere/internal/format/estree/tree_tests"
 	value_gate_tree_tests "github.com/system-inc/cohere/internal/format/estree/value_gate/tree_tests"
+	native_tree_tests "github.com/system-inc/cohere/internal/format/native/tree_tests"
 	check_tree_tests "github.com/system-inc/cohere/internal/go_language/check/tree_tests"
 	"github.com/system-inc/cohere/internal/go_language/load/build"
 	"github.com/system-inc/cohere/internal/go_language/load/tree_tests"
@@ -502,6 +504,60 @@ var Readers = []Reader{
 			"of; and the TypeScript submodule the workspace uses, by its gitlink's commit. It reads no ignore file, " +
 			"no settings file and no repository, and starts no git or cc. The embedded files the load stats by name " +
 			"are each below a package that embeds, so its go child's reads key them (goChildReads)",
+	},
+	{
+		Directory:        "internal/format/estree",
+		Keyed:            true,
+		JudgesExtensions: estree_tree_tests.Extensions,
+		NamesJudged:      everyFileEndingIn(estree_tree_tests.Extensions),
+		NamesJudgedReason: "its walk, typescript_fixtures.Under from cohere's root, reads every file whose " +
+			"extension is exactly one estree_tree_tests.Extensions lists, as written, the list its key judges by " +
+			"content; every other name it lists and passes by, one whose extension differs only in case, such as " +
+			"Upper.TS, among them, whose name its names part keeps with the case folded. A directory it skips by " +
+			"name, `.git`, node_modules, dist or the compiler submodule, decides only which TypeScript files below " +
+			"it are read, which their names key; the submodule's files are none of its walk's",
+		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
+		// test of its that makes a temporary directory
+		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
+		Environment: []string{estree_tree_tests.Gate, "GOTMPDIR", "PWD", "TMPDIR"},
+		// Its one tree test reaches cohere's root through coheresRoot, which skips it unless the gate is 1, and its
+		// guard holds that set to the list (#01vve6z): its other tests read their own testdata and run in Tests under
+		// go's own key, which then holds no file of adamic/ or the root, and replay as any package's do.
+		Gate:       estree_tree_tests.Gate,
+		GatedTests: estree_tree_tests.Names,
+		Reason: "its tree test (estree's tree_tests.Names) proves the fix pass's guard's tree is the tree the " +
+			"formatter would parse on every TypeScript file of the repository, adamic/'s port among them, so it " +
+			"walks from cohere's root and reads each file of estree_tree_tests.Extensions whole. Go's own key would " +
+			"hold every directory that walk lists, so a Markdown file beside a fixture reran it (#01vve6z). It reads " +
+			"no other file of the tree, no settings file and no repository, and starts no go, git or cc",
+	},
+	{
+		Directory:        "internal/format/native",
+		Keyed:            true,
+		JudgesExtensions: native_tree_tests.Extensions,
+		NamesJudged:      everyFileEndingIn(native_tree_tests.Extensions),
+		NamesJudgedReason: "its walk, typescript_fixtures.Under from cohere's root, reads every file whose " +
+			"extension is exactly one native_tree_tests.Extensions lists, as written, the list its key judges by " +
+			"content; every other name it lists and passes by, one whose extension differs only in case, such as " +
+			"Upper.TS, among them, whose name its names part keeps with the case folded. A directory it skips by " +
+			"name, `.git`, node_modules, dist or the compiler submodule, decides only which TypeScript files below " +
+			"it are read, which their names key; the submodule's files are none of its walk's",
+		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
+		// test of its that makes a temporary directory
+		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
+		Environment: []string{native_tree_tests.Gate, "GOTMPDIR", "PWD", "TMPDIR"},
+		// Its one tree test reaches cohere's root through coheresRoot, which skips it unless the gate is 1, and its
+		// guard holds that set to the list (#01vve6z): its other tests read their own testdata, the Markdown and
+		// CSS packages' and temporary folders, and run in Tests under go's own key, which then holds no file of
+		// adamic/ or the root, and replay as any package's do.
+		Gate:       native_tree_tests.Gate,
+		GatedTests: native_tree_tests.Names,
+		Reason: "its tree test (native's tree_tests.Names) proves formatting from the fix pass's guard's tree " +
+			"prints what parsing again prints on every TypeScript file of the repository whose kind has a printer " +
+			"that takes a tree, adamic/'s port among them, so it walks from cohere's root and reads each file of " +
+			"native_tree_tests.Extensions whole. Go's own key would hold every directory that walk lists, so a " +
+			"Markdown file beside a fixture reran it (#01vve6z). It reads no other file of the tree, no settings " +
+			"file and no repository, and starts no go, git or cc",
 	},
 	{
 		Directory:            "internal/go_language/rules_reach_repository",

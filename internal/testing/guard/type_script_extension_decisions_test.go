@@ -27,6 +27,8 @@ var tsDecisionsAllowed = map[string]string{
 	"internal/typescript_language/rules/tailwind/collapse/readings_population.go: .ts":  "the readings oracle's corpus walk of a test tree, which readings.mjs repeats in Node and refuses unless the two agree, so it reads what that walk reads",
 	"internal/typescript_language/rules/tailwind/tools/class_lists/class_lists.go: .ts": "the class list harvest's walk of a Tailwind consumer, which has no program",
 	"internal/typescript_language/rules/tailwind/tsconfig_paths.go: .ts":                "tsconfig-paths-webpack-plugin's default extensions, which better-tailwindcss keeps; it resolves a stylesheet import and has never heard of .a",
+	"internal/format/estree/tree_tests/tree_tests.go: .ts":                              "the kinds estree's gated format proof walks the tree for, which steward keys it by: its corpus is the TypeScript fixtures, and taking Adamic's .a sources into it is a change to what the proof judges, weighed on its own",
+	"internal/format/native/tree_tests/tree_tests.go: .ts":                              "the kinds native's gated format proof walks the tree for, which steward keys it by: its corpus is the TypeScript fixtures, and taking Adamic's .a sources into it is a change to what the proof judges, weighed on its own",
 
 	// Module resolution's extensions for an import written with none, which never reach an Adamic file: an import of
 	// one names its `.a`.

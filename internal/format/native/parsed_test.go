@@ -8,22 +8,21 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/format/estree"
 	"github.com/system-inc/cohere/internal/format/format_options"
-	"github.com/system-inc/cohere/internal/testing/typescript_fixtures"
 )
 
-// The formatter prints a TypeScript file from the fix pass's guard's tree rather than parsing it again
-// (#dk2502g). estree's TestTheGuardsTreeIsTheTreeTheFormatterWouldParse proves the two trees convert to one
-// ESTree; this proves what a run relies on, the printed bytes, so anything the printer reads off the tree
-// besides the ESTree (node flags, the script kind it was parsed with) is covered too. Asked for by
-// @system_cohere_lint_fix in review. Every .ts and .tsx file of this repository's fixtures, the extensions with a
-// printer that takes a tree, read by the directories that hold them (typescript_fixtures), is formatted twice, with
-// the tree the formatter hands its transform and with none, and the outputs, or the errors, must be equal. A tree
-// of other bytes is offered too, and must be refused, printing what no tree prints.
+// The formatter prints a TypeScript file from the fix pass's guard's tree rather than parsing it again (#dk2502g).
+// estree's TestTheGuardsTreeIsTheTreeTheFormatterWouldParse proves the two trees convert to one ESTree; this proves
+// what a run relies on, the printed bytes, so anything the printer reads off the tree besides the ESTree (node flags,
+// the script kind it was parsed with) is covered too. Asked for by @system_cohere_lint_fix in review. Every .ts and
+// .tsx file of this repository, the extensions with a printer that takes a tree, found by a walk from its root that
+// steward keys by those files alone (coheresRoot, #01vve6z), is formatted twice, with the tree the formatter hands its
+// transform and with none, and the outputs, or the errors, must be equal. A tree of other bytes is offered too, and
+// must be refused, printing what no tree prints.
 func TestFormattingFromTheGuardsTreePrintsWhatParsingAgainPrints(test *testing.T) {
 	test.Parallel()
 	formatter := Formatter{Options: format_options.Default()}
 	compared := 0
-	for _, fileName := range typescript_fixtures.Files(test, ".ts", ".tsx") {
+	for _, fileName := range typeScriptCorpus(coheresRoot(test)) {
 		contents, readError := os.ReadFile(fileName)
 		if readError != nil {
 			test.Fatal(readError)

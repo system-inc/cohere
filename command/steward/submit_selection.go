@@ -27,13 +27,17 @@ import (
 // imports and every file it reads, reruns only what the change moved. A reach of our own by imports would miss a test
 // that reads another package's file by path, a golden file or the changelog, and is ours to get wrong.
 
-// submitLightReaders are the whole-tree readers submit runs, each seconds on a warm cache and each the guard a change
-// most often trips: the source guards, the size guard and the environment variables' guard. Every other whole-tree
-// reader is left to the job (submitLeftToTheJob).
+// submitLightReaders are the whole-tree readers submit runs, each seconds on a warm cache: the guards a change most
+// often trips, the source guards, the size guard and the environment variables' guard, and the formatter's estree and
+// native, gated readers whose gates submit opens (submitTestsEnvironment), so their tree tests, the formatter's proofs
+// over every TypeScript fixture, run too and a change to the formatter is checked before it queues. Every other
+// whole-tree reader is left to the job (submitLeftToTheJob).
 var submitLightReaders = []string{
 	"internal/testing/guard",
 	"internal/testing/guard/file_size",
 	"internal/testing/guard/environment_variables",
+	"internal/format/estree",
+	"internal/format/native",
 }
 
 // submitChangedFiles are the files head changes against where it leaves origin's main, which submit fetched, as
@@ -63,6 +67,24 @@ func submitLeftToTheJob() []string {
 		}
 	}
 	return left
+}
+
+// submitTestsEnvironment is the environment submit's tests run in: base, the fast tier's variable, and the gate of
+// each of submitLightReaders that is gated (whole_tree_readers.Reader.Gate) at 1, in the list's order, so those
+// readers' tree tests run in submit as the comment on submitLightReaders says. Go's own key then holds every
+// directory their walks list in submit's tree, so they rerun there on most changes, seconds each. A gate is read only
+// by its own package's tests (tree_gate.SkipUnlessOpen), so opening it moves no other package's key, and every other
+// reader's gate stays shut, since submit leaves that reader to the job.
+func submitTestsEnvironment(base []string) []string {
+	environment := append(slices.Clone(base), fastTierVariable+"=1")
+	for _, directory := range submitLightReaders {
+		for _, reader := range whole_tree_readers.Readers {
+			if reader.Directory == directory && reader.Gate != "" {
+				environment = append(environment, reader.Gate+"=1")
+			}
+		}
+	}
+	return environment
 }
 
 // submitTested splits the module's packages into what submit tests and what it leaves to the job, each in order.

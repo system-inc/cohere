@@ -7,6 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
+	estree_tree_tests "github.com/system-inc/cohere/internal/format/estree/tree_tests"
+	native_tree_tests "github.com/system-inc/cohere/internal/format/native/tree_tests"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -27,6 +30,33 @@ func TestSubmitTestsEveryPackageButTheJobsOwn(test *testing.T) {
 	}
 	if want := []string{"./internal/driver", "./internal/go_language/load"}; !slices.Equal(left, want) {
 		test.Errorf("submit left %q to the job, want %q", left, want)
+	}
+}
+
+// submit's tests run with the fast tier's variable and the gates of estree and native open, the two gated readers of
+// submitLightReaders, so their proofs over every TypeScript fixture run before a change queues, and with every other
+// reader's gate shut, since submit leaves those readers to the job. What the caller's environment holds stands before
+// them.
+func TestSubmitsTestsOpenTheGatesOfItsLightReadersAlone(test *testing.T) {
+	test.Parallel()
+	environment := submitTestsEnvironment([]string{"HOME=/home", "PWD=/tree"})
+	want := []string{"HOME=/home", "PWD=/tree", fastTierVariable + "=1", estree_tree_tests.Gate + "=1",
+		native_tree_tests.Gate + "=1"}
+	if !slices.Equal(environment, want) {
+		test.Errorf("submit's tests run in %q, want %q", environment, want)
+	}
+	shut := 0
+	for _, reader := range whole_tree_readers.Readers {
+		if reader.Gate == "" || slices.Contains(submitLightReaders, reader.Directory) {
+			continue
+		}
+		shut++
+		if slices.Contains(environment, reader.Gate+"=1") {
+			test.Errorf("submit opens %s, the gate of %s, which it leaves to the job", reader.Gate, reader.Directory)
+		}
+	}
+	if shut == 0 {
+		test.Error("no reader left to the job has a gate, so nothing shows submit keeps one shut")
 	}
 }
 

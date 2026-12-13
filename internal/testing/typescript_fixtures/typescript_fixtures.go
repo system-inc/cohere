@@ -1,15 +1,19 @@
-// Package typescript_fixtures is every TypeScript fixture this repository holds, read by the directories that
-// hold them, for a test whose corpus is our TypeScript: the format proofs that the fix pass's guard's tree is
-// the tree the formatter would parse (#dk2502g). Those proofs only read a file, parse it and compare two
-// results, never writing it, so the corpus takes adamic/ whole too: cohere's port into Adamic, whose sources
-// and gaps/ inputs add hundreds of TypeScript files written in another hand. Cohere.ts keeps the formatter
-// from rewriting the gaps/ inputs, whose bytes are what they record; reading them changes nothing.
+// Package typescript_fixtures is how a test finds the TypeScript this repository holds. Under is the walk that finds
+// every TypeScript file below a root, outside dependency, build and cache directories and the compiler's checkout: the
+// format proofs that the fix pass's guard's tree is the tree the formatter would parse (#dk2502g), estree's and
+// native's gated tree tests, walk it from cohere's root, so their corpus is every TypeScript file of ours, adamic/'s
+// port among them, whose sources and gaps/ inputs are hundreds of files written in another hand. Those proofs only
+// read a file, parse it and compare two results, never writing it, and Cohere.ts keeps the formatter from rewriting
+// the gaps/ inputs, whose bytes are what they record.
 //
-// Those proofs once walked the whole module for .ts files, so Go's test cache keyed them on every directory in
-// it, and their packages reran on every landing for a change to any file (#0zdyk51). Reading the fixture
-// directories by name keys them on exactly the files they judge. guard's
-// TestEveryTypeScriptFixtureIsUnderANamedRoot walks the module, as a whole-tree check does, so a fixture placed
-// anywhere else fails there by name rather than leaving the corpus without it.
+// Go's test cache keys a walk on every directory it lists, each entry's size and time among it, so a Markdown file
+// beside a fixture reran those proofs (#0zdyk51, #01vve6z). They run apart, with their gates open, as whole tree
+// readers steward keys by the TypeScript files alone (command/steward's whole_tree_readers.Readers), and their
+// packages' other tests read none of the tree.
+//
+// Roots are the directories and files that hold every TypeScript fixture, which guard's
+// TestEveryTypeScriptFixtureIsUnderANamedRoot holds whole, so a fixture placed anywhere else fails there by name, and
+// whose settings files the public settings reader's test reads.
 //
 // Copy is a fixture copied into a test's own folder, for a test that builds a program from it, so the build reads none
 // of the repository's directories (#zexes7a).
@@ -22,14 +26,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/testing/repository"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
 // Roots are the directories, relative to the repository's root and slash-separated, that hold every TypeScript
 // fixture in the repository, adamic/, the port's TypeScript, and schema/, the generated declaration, and the settings
-// files written as TypeScript, each named alone as a root of one file: the directory holding one holds Go and goldens
-// too, and naming it would key the proofs on every file there.
+// files written as TypeScript, each named alone as a root of one file, since the directory holding one holds Go and
+// goldens that are no fixture.
 var Roots = []string{
 	"adamic",
 	"internal/typescript_language/ecmascript/canonical_function_hash/testdata",
@@ -57,17 +60,6 @@ var Roots = []string{
 	"internal/settings/testdata/project/Cohere.ts",
 }
 
-// Files is every file under Roots whose extension, lowercased, is one of extensions. A root that is missing
-// fails the test, since a corpus that lost a root would still compare and pass on the rest.
-func Files(test testing.TB, extensions ...string) []string {
-	test.Helper()
-	var files []string
-	for _, root := range Roots {
-		files = append(files, Under(repository.Path(test, root), extensions...)...)
-	}
-	return files
-}
-
 // Under is every file under root, or root itself where it is a file, whose extension, lowercased, is one of
 // extensions, outside dependency, build and cache directories and the compiler's checkout at typescript_submodule.Path
 // below root, never following a symbolic link. It reads whatever root holds, so a test that calls it on the
@@ -87,7 +79,7 @@ func Under(root string, extensions ...string) []string {
 	compiler := filepath.Join(root, filepath.FromSlash(typescript_submodule.Path))
 	var files []string
 	// Ignored: the walk skips every path it cannot read and returns only nil or SkipDir, so WalkDir has no error
-	// left to report. A root that is missing holds no files, which Files catches before it gets here.
+	// left to report. A root that is missing holds no files, which a caller's count of what it found catches.
 	filepath.WalkDir(root, func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil {
 			return nil
