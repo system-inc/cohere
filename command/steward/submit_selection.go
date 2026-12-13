@@ -27,13 +27,16 @@ import (
 // imports and every file it reads, reruns only what the change moved. A reach of our own by imports would miss a test
 // that reads another package's file by path, a golden file or the changelog, and is ours to get wrong.
 
-// submitLightReaders are the whole-tree readers submit runs, each seconds on a warm cache and each the guard a change
-// most often trips: the source guards, the size guard and the environment variables' guard. Every other whole-tree
-// reader is left to the job (submitLeftToTheJob).
+// submitLightReaders are the whole-tree readers submit runs, each seconds on a warm cache: the guards a change most
+// often trips, the source guards, the size guard and the environment variables' guard, and the formatter's estree and
+// native, gated readers whose tests submit runs with their gates unset, so they read none of the tree and a change to
+// the formatter is checked before it queues. Every other whole-tree reader is left to the job (submitLeftToTheJob).
 var submitLightReaders = []string{
 	"internal/testing/guard",
 	"internal/testing/guard/file_size",
 	"internal/testing/guard/environment_variables",
+	"internal/format/estree",
+	"internal/format/native",
 }
 
 // submitChangedFiles are the files head changes against where it leaves origin's main, which submit fetched, as
