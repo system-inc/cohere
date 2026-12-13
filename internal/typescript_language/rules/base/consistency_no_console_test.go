@@ -476,7 +476,8 @@ type consoleAdapterCase struct {
 // TestNoConsoleExemptsANexusAdapter pins that a nexus adapter, `adapter_interface.IsNexusAdapterFile`, writes to the
 // console clean, told by what the file exports rather than by its name: nexus's real LogConsoleAdapter's shape, a
 // class implementing a capability's adapter interface in a file its name doesn't announce, a value that satisfies
-// one, a class that inherits one, and an adapter exported under another name.
+// one, a class that inherits one, an adapter exported under another name, and a factory, an exported function declared
+// as returning an adapter interface declared in another file, its body read for nothing.
 func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 	test.Parallel()
 
@@ -506,6 +507,11 @@ func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 				"    say: function(level) {\n        console.debug(level);\n    },\n};\n" +
 				"export { logQuietAdapter as LogQuietAdapter };\n",
 			nil},
+		{"a factory", "libraries/nexus/source/log/LogLoudAdapter.ts",
+			"import type { LogAdapterInterface } from './Log';\n" +
+				"export function logLoudAdapter(): LogAdapterInterface {\n" +
+				"    return { say: (level) => console.log(level) };\n}\n",
+			nil},
 	}
 	for _, silentCase := range silent {
 		test.Run(silentCase.name, func(test *testing.T) {
@@ -524,7 +530,9 @@ func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 // fill no adapter interface of nexus's reports, wherever it is and whatever it is named. A nexus file named
 // `FooAdapter.ts` that implements nothing, a nexus file implementing an interface named like an adapter interface but
 // declared outside nexus, LogConsoleAdapter's shape outside nexus, one that doesn't export its adapter, one that
-// re-exports another file's, and a factory, whose return type says what it hands back rather than that it makes one.
+// re-exports another file's, an exported function returning some other type, and a capability module's accessor,
+// which returns the adapter interface declared beside it and so is no factory, and a factory returning an interface
+// its own file declares, which by the program makes that file the interface's own module.
 func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 	test.Parallel()
 
@@ -548,10 +556,20 @@ func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 			map[string]string{"libraries/nexus/source/log/LogConsoleAdapter.ts": "import type { " +
 				"LogAdapterInterface } from './Log';\n" +
 				"export const LogConsoleAdapter: LogAdapterInterface = { say: () => undefined };\n"}},
-		{"a factory", "libraries/nexus/source/log/LogLoudAdapter.ts",
+		{"an exported function returning another type", "libraries/nexus/source/log/LogLoudAdapter.ts",
+			"import type { LogLevelType } from './Log';\n" +
+				"export function loudestLevel(): LogLevelType {\n    console.log('x');\n    return 'Error';\n}\n",
+			nil},
+		{"a capability module's accessor", "libraries/nexus/source/log/Log.ts",
+			consoleNexusLog + "declare const logInEffect: LogAdapterInterface;\n" +
+				"export function currentLog(): LogAdapterInterface {\n    console.log('x');\n    return logInEffect;\n}\n",
+			nil},
+		{"a factory returning an interface its own file declares", "libraries/nexus/source/log/LogFaultyAdapter.ts",
 			"import type { LogAdapterInterface } from './Log';\n" +
-				"export function logLoudAdapter(): LogAdapterInterface {\n" +
-				"    return { say: (level) => console.log(level) };\n}\n",
+				"export interface LogFaultyAdapterInterface extends LogAdapterInterface {\n" +
+				"    readonly fail: () => void;\n}\n" +
+				"export function logFaultyAdapter(): LogFaultyAdapterInterface {\n" +
+				"    return { say: (level) => console.log(level), fail: () => undefined };\n}\n",
 			nil},
 	}
 	for _, reportingCase := range reporting {

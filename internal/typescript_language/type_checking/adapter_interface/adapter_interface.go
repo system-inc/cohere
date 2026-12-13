@@ -3,8 +3,9 @@
 //
 // nexus gives every capability an adapter interface, `<Capability>AdapterInterface`, born where nexus defines the
 // capability (`defineCapability<ClockAdapterInterface>('Clock', ...)`), and an adapter is what fills one: a class
-// that implements it, or an object typed as it or that satisfies it. Each is read through the checker, never by a
-// local name, so an import under another name, a namespace import's member and a generic instance all count.
+// that implements it, or an object typed as it or that satisfies it, or what a factory declared as returning one
+// makes. Each is read through the checker, never by a local name, so an import under another name, a namespace
+// import's member and a generic instance all count.
 //
 // nexus/consistency-require-adapter-name judges an adapter's name by the interfaces read here, and the rules that
 // leave an adapter's platform calls alone, base/consistency-no-console and nexus's capability rules, tell an adapter
@@ -102,8 +103,17 @@ func OfVariable(typeChecker *checker.Checker, declarationNode *ast.Node) []Fille
 // one interface, so it is not one, and the checker is never asked about it, and neither is `typeof` a value, which
 // names the value rather than the interface it fills.
 func appendNamed(filled []Filled, typeChecker *checker.Checker, typeNode *ast.Node) []Filled {
+	if _, adapterInterface, isAdapterInterface := named(typeChecker, typeNode); isAdapterInterface {
+		return append(filled, adapterInterface)
+	}
+	return filled
+}
+
+// named is the adapter interface a type node names, read as appendNamed reads it, with the interface's symbol, and
+// false when the node names none or is nil.
+func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Filled, bool) {
 	if typeNode == nil {
-		return filled
+		return nil, Filled{}, false
 	}
 	reference := ast.SkipTypeParentheses(typeNode)
 	var written *ast.Node
@@ -113,24 +123,47 @@ func appendNamed(filled []Filled, typeChecker *checker.Checker, typeNode *ast.No
 	case ast.KindExpressionWithTypeArguments:
 		written = reference.AsExpressionWithTypeArguments().Expression
 	default:
-		return filled
+		return nil, Filled{}, false
 	}
 	symbol := typeChecker.GetSymbolAtLocation(written)
 	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.SkipAlias(symbol, typeChecker)
 	}
 	if symbol == nil {
-		return filled
+		return nil, Filled{}, false
 	}
 	capabilityName, isAdapterInterface := strings.CutSuffix(symbol.Name(), suffix)
 	if !isAdapterInterface || capabilityName == "" {
-		return filled
+		return nil, Filled{}, false
 	}
-	return append(filled, Filled{
+	return symbol, Filled{
 		InterfaceName:  symbol.Name(),
 		CapabilityName: capabilityName,
 		IsNexus:        isDeclaredInNexus(symbol),
-	})
+	}, true
+}
+
+// OfFactory are the adapter interfaces a function declaration is declared as making: the one its declared return type
+// names, read as an annotation is, when that interface is declared in another file than the function. Only what the
+// function declares is read, never its body.
+//
+// The other file is what tells a factory from an accessor, which no name and no return type can, and it is a fact
+// the program states: the module that declares a capability's adapter interface is that capability's own module,
+// never one of its adapters. Clock.ts declares ClockAdapterInterface beside `currentClock(): ClockAdapterInterface`,
+// the accessor that hands back the adapter in effect, while a factory makes an adapter apart from the interface it
+// fills, `fileSystemMemoryAdapter(): FileSystemAdapterInterface` in FileSystemMemoryAdapter.ts. So a capability
+// module is never read as an adapter by its accessor.
+//
+// The same fact decides a factory returning an interface it declares itself: it is not counted, since by the program
+// its file is that interface's own module. nexus's `fileSystemFaultyAdapter(): FileSystemFaultyAdapterInterface`,
+// whose file declares FileSystemFaultyAdapterInterface, is read as no adapter that way, so it would be reported if it
+// ever called a primitive.
+func OfFactory(typeChecker *checker.Checker, function *ast.Node) []Filled {
+	symbol, adapterInterface, isAdapterInterface := named(typeChecker, function.AsFunctionDeclaration().Type)
+	if !isAdapterInterface || rule.IsDeclaredInFile(ast.GetSourceFileOfNode(function), symbol) {
+		return nil
+	}
+	return []Filled{adapterInterface}
 }
 
 // isDeclaredInNexus says whether a symbol has declarations and every one sits in nexus's source. It reads only the
@@ -154,17 +187,17 @@ const nexusAdapterFileKey = "adapter_interface.IsNexusAdapterFile"
 
 // IsNexusAdapterFile says whether the rule's file is one of nexus's adapters, the one place a platform primitive is
 // called on purpose, since wrapping it is the adapter's whole job: a file of nexus's source that exports a class
-// filling one of nexus's own adapter interfaces, itself or through a class it extends, or a value typed as one or
-// that satisfies one.
+// filling one of nexus's own adapter interfaces, itself or through a class it extends, a value typed as one or
+// that satisfies one, or a factory, a function whose declared return type is one declared in another file (OfFactory).
 //
 // The decision is the program's, never the file's name. A nexus file named `FooAdapter.ts` that fills no adapter
 // interface is no adapter, `ClockNative.ts` exporting `class ClockNativeAdapter implements ClockAdapterInterface` is
 // one, and an interface named like an adapter interface but declared outside nexus fills no capability of nexus's.
 //
 // What a file exports is read through the checker, by the declarations each export has in the file itself, so
-// `export { clockNativeAdapter }` counts and a re-export of another file's adapter does not. A function is not
-// read, though a factory makes an adapter: its return type says what it hands back, not that it makes one, and
-// every capability module's accessor, `currentClock(): ClockAdapterInterface`, hands back the adapter in effect.
+// `export { clockNativeAdapter }` counts and a re-export of another file's adapter does not. A function is read by
+// what it declares it returns, never by its body, and a capability module's accessor, `currentClock():
+// ClockAdapterInterface` beside the interface it returns, is no factory, so the capability module is no adapter.
 //
 // The folder is the cheap first filter: a file outside nexus is never one of nexus's adapters, so its exports are
 // never read. A nexus file's answer is read once and shared by every rule that asks about the file. Each caller
@@ -240,7 +273,7 @@ func importsNexusAdapterSubject(typeChecker *checker.Checker, specifier *ast.Nod
 }
 
 // exportsNexusAdapter says whether one of a module's exports, through any alias, is declared in the module's own file
-// as a class or a variable filling one of nexus's adapter interfaces.
+// as a class or a variable filling one of nexus's adapter interfaces, or a function declared as making one (OfFactory).
 func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file *ast.SourceFile) bool {
 	if module == nil {
 		// A script exports nothing.
@@ -258,6 +291,8 @@ func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file 
 				filled = OfClass(typeChecker, declaration)
 			case ast.KindVariableDeclaration:
 				filled = OfVariable(typeChecker, declaration)
+			case ast.KindFunctionDeclaration:
+				filled = OfFactory(typeChecker, declaration)
 			}
 			for _, adapterInterface := range filled {
 				if adapterInterface.IsNexus {

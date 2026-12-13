@@ -532,6 +532,11 @@ const clockNativeAdapterFile = "libraries/nexus/source/time/clock/ClockNativeAda
 // An adapter's own test, named for it and importing it, is left alone too, since it holds the adapter against the
 // primitive it wraps. A test importing an adapter as a stand-in while it tests something else is judged, and so are a
 // test named for an adapter that doesn't import it and the test of a `FooAdapter.ts` that fills no interface.
+//
+// A factory, an exported function declared as returning an adapter interface declared in another file, is an adapter,
+// read by what it declares and never by its body. An exported function returning another type is judged, and so is a
+// capability module's accessor, which returns the interface declared beside it, and a factory returning an interface
+// its own file declares, which by the program makes that file the interface's own module.
 func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 	test.Parallel()
 	nexusImport := "import type { ClockAdapterInterface } from '@nexus/source/time/Clock';\n"
@@ -573,6 +578,21 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 				"libraries/nexus/source/time/FooAdapter.ts": "export const FooAdapter = { now: () => 0 };\n",
 			},
 			true},
+		{"a factory", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
+			nexusImport + "export function clockWallAdapter(): ClockAdapterInterface {\n" +
+				"    return { nowInMilliseconds: () => Date.now() };\n}\n", nil, false},
+		{"an exported function returning another type", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
+			"export function wallTime(): number {\n    return Date.now();\n}\n", nil, true},
+		{"a capability module's accessor", "libraries/nexus/source/time/Stopwatch.ts",
+			"export interface StopwatchAdapterInterface {\n    readonly lap: () => number;\n}\n" +
+				"export function currentStopwatch(): StopwatchAdapterInterface {\n" +
+				"    return { lap: () => Date.now() };\n}\n", nil, true},
+		{"a factory returning an interface its own file declares",
+			"libraries/nexus/source/time/clock/ClockFaultyAdapter.ts",
+			nexusImport + "export interface ClockFaultyAdapterInterface extends ClockAdapterInterface {\n" +
+				"    readonly fail: () => void;\n}\n" +
+				"export function clockFaultyAdapter(): ClockFaultyAdapterInterface {\n" +
+				"    return { nowInMilliseconds: () => Date.now(), fail: () => undefined };\n}\n", nil, true},
 	}
 	for _, adapterCase := range cases {
 		test.Run(adapterCase.name, func(test *testing.T) {
