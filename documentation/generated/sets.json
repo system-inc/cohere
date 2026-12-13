@@ -5491,6 +5491,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-require-literal-graphql",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/correctness-require-narrow-catch",
                 "severity": "error"
             },
@@ -7306,6 +7310,10 @@
             {
                 "name": "nexus/correctness-require-json-decode",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-require-literal-graphql",
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
