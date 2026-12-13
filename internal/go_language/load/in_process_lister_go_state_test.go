@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
 // chattySaying is the line chattyCacheProgram says on its standard error each time go starts it.
@@ -48,7 +50,9 @@ func chattyCacheEnvironment(test *testing.T, environment []string) []string {
 func rawListerCommand(test *testing.T, goEnvironment *GoEnvironment, index int) ([]byte, []byte) {
 	test.Helper()
 	command := exec.Command("go", listerCommands[index]...)
-	command.Dir = goEnvironment.workspace
+	// The workspace is the test's own, outside this module, so Go's test cache has nothing of ours the command reads
+	// to miss.
+	command.Dir = build_inputs.OutsideModule(test, goEnvironment.workspace)
 	command.Env = append(slices.Clone(goEnvironment.fullEnvironment), "PWD="+goEnvironment.workspace)
 	output, standardError, runError := goEnvironment.guard.output(command)
 	if runError != nil {
