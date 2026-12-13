@@ -94,7 +94,15 @@ var recordings sync.Map
 // covered by the go.sum that pins it.
 func Record(test testing.TB, directory string, arguments ...string) int {
 	test.Helper()
-	return recorded(test, directory, nil, arguments).opened
+	return recorded(test, directory, nil, nil, arguments).opened
+}
+
+// RecordFor is Record of the build for platform: a test that judges what another platform's build reads, as a go
+// command told that platform does, records what that build reads, the files only that platform's build constraints
+// compile and the packages only they import, which the host's build never names.
+func RecordFor(test testing.TB, platform Platform, directory string, arguments ...string) int {
+	test.Helper()
+	return recorded(test, directory, platform.Environment(), nil, arguments).opened
 }
 
 // Listing is Record for a test that reads go list's answer itself: it records what a go build of arguments run from
@@ -105,14 +113,16 @@ func Record(test testing.TB, directory string, arguments ...string) int {
 // process that asks for the same directory, fields and arguments, so a test reads it and never writes it.
 func Listing(test testing.TB, directory string, fields []string, arguments ...string) []go_listing.Package {
 	test.Helper()
-	return recorded(test, directory, fields, arguments).packages
+	return recorded(test, directory, nil, fields, arguments).packages
 }
 
-// recorded is the recording of a build of arguments from directory, listed with fields beside Record's own, made the
-// first time any test in the process asks for it.
-func recorded(test testing.TB, directory string, fields []string, arguments []string) *recording {
+// recorded is the recording of a build of arguments from directory, under settings (Platform.Environment) or the
+// host's when they are nil, listed with fields beside Record's own, made the first time any test in the process asks
+// for it.
+func recorded(test testing.TB, directory string, settings []string, fields []string, arguments []string) *recording {
 	test.Helper()
-	key := directory + "\x00" + strings.Join(fields, ",") + "\x00" + strings.Join(arguments, "\x00")
+	key := directory + "\x00" + strings.Join(settings, ",") + "\x00" + strings.Join(fields, ",") + "\x00" +
+		strings.Join(arguments, "\x00")
 	value, _ := recordings.LoadOrStore(key, &recording{})
 	entry, isRecording := value.(*recording)
 	if !isRecording {
@@ -120,12 +130,12 @@ func recorded(test testing.TB, directory string, fields []string, arguments []st
 		test.Fatalf("recordings holds a %T", value)
 	}
 	entry.once.Do(func() {
-		entry.opened, entry.packages, entry.failure = record(directory, fields, arguments)
+		entry.opened, entry.packages, entry.failure = record(directory, settings, fields, arguments)
 	})
 	if entry.failure != nil {
 		test.Fatalf(
 			"recording what go build %s reads in %s: %v",
-			strings.Join(arguments, " "),
+			strings.Join(append(slices.Clone(settings), arguments...), " "),
 			directory,
 			entry.failure,
 		)
@@ -133,11 +143,12 @@ func recorded(test testing.TB, directory string, fields []string, arguments []st
 	return entry
 }
 
-func record(directory string, fields []string, arguments []string) (int, []go_listing.Package, error) {
+func record(directory string, settings []string, fields []string,
+	arguments []string) (int, []go_listing.Package, error) {
 	for _, name := range buildVariables {
 		os.Getenv(name)
 	}
-	packages, listError := list(directory, fields, arguments)
+	packages, listError := list(directory, settings, fields, arguments)
 	if listError != nil {
 		return 0, nil, listError
 	}
@@ -159,7 +170,7 @@ func record(directory string, fields []string, arguments []string) (int, []go_li
 			paths = append(paths, moduleFiles(listed.Module.GoMod)...)
 		}
 	}
-	workspace, workspaceError := goEnvironment(directory, "GOWORK")
+	workspace, workspaceError := goEnvironment(directory, settings, "GOWORK")
 	if workspaceError != nil {
 		return 0, nil, workspaceError
 	}
@@ -279,14 +290,15 @@ func isSumFile(path string) bool {
 	return strings.HasSuffix(path, "go.sum") || strings.HasSuffix(path, "go.work.sum")
 }
 
-// list is `go list -deps` of the build's packages, with its flags, from directory, printing listedFields and fields.
-// The build's arguments go after the listing's own flags as they are, flags and packages alike, which is how go list
-// takes a build's.
+// list is `go list -deps` of the build's packages, with its flags, from directory under settings, printing
+// listedFields and fields. The build's arguments go after the listing's own flags as they are, flags and packages
+// alike, which is how go list takes a build's.
 //
 // go is told directory with -C rather than started in it, because starting a process in a directory stats that
 // directory in the test's own process, and Go's test cache keys that stat on the directory's size and time: a
 // directory that is the module's root would rerun the test for any new entry there.
-func list(directory string, fields []string, arguments []string) ([]go_listing.Package, error) {
+func list(directory string, settings []string, fields []string,
+	arguments []string) ([]go_listing.Package, error) {
 	printed := slices.Clone(listedFields)
 	for _, field := range fields {
 		if !slices.Contains(printed, field) {
@@ -303,7 +315,7 @@ func list(directory string, fields []string, arguments []string) ([]go_listing.P
 	}
 	// -C must be go's first argument, before the subcommand.
 	command := exec.Command("go", append([]string{"-C", directory}, listArguments...)...)
-	environment, environmentError := workingEnvironment(directory)
+	environment, environmentError := workingEnvironment(directory, settings)
 	if environmentError != nil {
 		return nil, environmentError
 	}
@@ -311,11 +323,11 @@ func list(directory string, fields []string, arguments []string) ([]go_listing.P
 	return go_listing.Run(command)
 }
 
-// goEnvironment is one of go env's values, as a build from directory sees it. It names directory with -C, as list
-// does, so the test's process stats no directory to start it.
-func goEnvironment(directory string, name string) (string, error) {
+// goEnvironment is one of go env's values, as a build from directory under settings sees it. It names directory with
+// -C, as list does, so the test's process stats no directory to start it.
+func goEnvironment(directory string, settings []string, name string) (string, error) {
 	command := exec.Command("go", "-C", directory, "env", name)
-	environment, environmentError := workingEnvironment(directory)
+	environment, environmentError := workingEnvironment(directory, settings)
 	if environmentError != nil {
 		return "", environmentError
 	}
@@ -327,15 +339,15 @@ func goEnvironment(directory string, name string) (string, error) {
 	return strings.TrimSpace(string(output)), nil
 }
 
-// workingEnvironment is the test's environment with `PWD` naming directory, made absolute, for a go command told
-// directory with -C. os/exec sets `PWD` so for a command started in a directory, and go names its working directory
-// by a `PWD` that names the directory it is in. Left to the test's own `PWD`, which names another folder, go would
-// name directory and every path under it with symbolic links resolved, so a caller comparing go list's Dir with the
-// path it gave, such as a checkout reached through a link, would stop matching.
-func workingEnvironment(directory string) ([]string, error) {
+// workingEnvironment is the test's environment with settings after it and `PWD` naming directory, made absolute, for a
+// go command told directory with -C. os/exec sets `PWD` so for a command started in a directory, and go names its
+// working directory by a `PWD` that names the directory it is in. Left to the test's own `PWD`, which names another
+// folder, go would name directory and every path under it with symbolic links resolved, so a caller comparing go
+// list's Dir with the path it gave, such as a checkout reached through a link, would stop matching.
+func workingEnvironment(directory string, settings []string) ([]string, error) {
 	absolute, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
 		return nil, absoluteError
 	}
-	return append(os.Environ(), "PWD="+absolute), nil
+	return append(append(os.Environ(), settings...), "PWD="+absolute), nil
 }

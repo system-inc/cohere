@@ -164,6 +164,71 @@ func TestRecordStatsAPackagesDirectoryAndOpensItsFiles(test *testing.T) {
 	}
 }
 
+// recordForChildVariable, set, makes TestRecordForOpensWhatOnlyThatPlatformsBuildImports a child that records, for
+// the platform the variable names first, `linux/amd64`, the module it names after a space, and ends.
+const recordForChildVariable = "COHERE_BUILD_INPUTS_RECORD_FOR_CHILD"
+
+// RecordFor records the build of the platform it is given (#2dg96q1): a package only a `_linux.go` file imports is
+// opened for linux/amd64 and not for darwin/arm64, and one only a `_darwin.go` file imports the other way round, read
+// from the test log Go would key a child of this binary on. Each platform is named rather than read from the host, so
+// the test reads the same on a Mac and on a Linux box.
+func TestRecordForOpensWhatOnlyThatPlatformsBuildImports(test *testing.T) {
+	test.Parallel()
+	if named := os.Getenv(recordForChildVariable); named != "" {
+		platform, module, _ := strings.Cut(named, " ")
+		operatingSystem, architecture, _ := strings.Cut(platform, "/")
+		RecordFor(test, Platform{OperatingSystem: operatingSystem, Architecture: architecture}, module, ".")
+		return
+	}
+	module, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	for name, content := range map[string]string{
+		"go.mod":                   "module example.com/fixture\n\ngo 1.21\n",
+		"lib.go":                   "package fixture\n",
+		"lib_linux.go":             "package fixture\n\nimport _ \"example.com/fixture/linuxonly\"\n",
+		"lib_darwin.go":            "package fixture\n\nimport _ \"example.com/fixture/darwinonly\"\n",
+		"linuxonly/linuxonly.go":   "package linuxonly\n",
+		"darwinonly/darwinonly.go": "package darwinonly\n",
+	} {
+		path := filepath.Join(module, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(content), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	linuxOnly := "open " + filepath.Join(module, "linuxonly", "linuxonly.go")
+	darwinOnly := "open " + filepath.Join(module, "darwinonly", "darwinonly.go")
+	for platform, opens := range map[string][2]string{
+		"linux/amd64":  {linuxOnly, darwinOnly},
+		"darwin/arm64": {darwinOnly, linuxOnly},
+	} {
+		logPath := filepath.Join(test.TempDir(), "testlog")
+		child := exec.Command(os.Args[0], "-test.run=^TestRecordForOpensWhatOnlyThatPlatformsBuildImports$",
+			"-test.testlogfile="+logPath)
+		child.Env = append(os.Environ(), recordForChildVariable+"="+platform+" "+OutsideModule(test, module),
+			"GOWORK=off", "GOFLAGS=", "GOPROXY=off")
+		if output, childError := child.CombinedOutput(); childError != nil {
+			test.Fatalf("the recording child for %s: %v\n%s", platform, childError, output)
+		}
+		log, logError := os.ReadFile(logPath)
+		if logError != nil {
+			test.Fatal(logError)
+		}
+		lines := strings.Split(string(log), "\n")
+		if !slices.Contains(lines, opens[0]) {
+			test.Errorf("recording for %s, the child's test log lacks %q:\n%s", platform, opens[0], log)
+		}
+		if slices.Contains(lines, opens[1]) {
+			test.Errorf("recording for %s, the child's test log holds %q, another platform's:\n%s", platform,
+				opens[1], log)
+		}
+	}
+}
+
 // OutsideModule passes a directory of the test's own and refuses this package's, and one that only reaches this
 // package through a symbolic link, since what go reads there is the module's code (#h1e0b8b).
 func TestOutsideModuleRefusesADirectoryInsideTheModule(test *testing.T) {

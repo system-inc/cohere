@@ -50,7 +50,8 @@ type copyPathsPlatform struct {
 // copyPathsPlatforms are the platforms an integrate job's runner builds steward on: darwin/arm64 (Shackler and the
 // Macs) and linux/amd64 (the Linux boxes). go names a package's imports for one platform, so a package steward imports
 // only from a file of another platform's build would be missing from a list generated on this one. The list is their
-// union, each listed with cgo off and on, since whether a runner's build uses cgo is the runner's own.
+// union, each listed with cgo off and on, since whether a runner's build uses cgo is the runner's own. The guard that
+// no parallel test reaches the package-wide streams types steward's tests under each of them too (packageCallGraph).
 var copyPathsPlatforms = []copyPathsPlatform{{"darwin", "arm64"}, {"linux", "amd64"}}
 
 // copyPathsCgo are the two settings of `CGO_ENABLED` each platform is listed under.
