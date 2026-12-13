@@ -178,7 +178,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 312,
+        "rulesOn": 314,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -985,11 +985,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -1770,7 +1770,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 377,
+        "rulesOn": 379,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2489,11 +2489,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -3617,7 +3617,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 148,
+        "rulesOn": 150,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4044,11 +4044,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -4408,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 313,
+        "rulesOn": 336,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4949,11 +4949,11 @@
             },
             {
                 "name": "adamic/invariant-mutable",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-ambient-declarations",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-cross-enum-narrowing",
@@ -4961,7 +4961,7 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-indexed-access-write",
@@ -4969,15 +4969,15 @@
             },
             {
                 "name": "adamic/no-optional-widening",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-type-predicate",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-unchecked-cast",
-                "severity": "off",
+                "severity": "error",
                 "options": [
                     {
                         "runtimeChecksEmitted": false
@@ -4990,11 +4990,11 @@
             },
             {
                 "name": "adamic/nominal-class",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/single-spread",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/union-write",
@@ -5046,7 +5046,7 @@
             },
             {
                 "name": "base/correctness-require-optional-relation",
-                "severity": "warn"
+                "severity": "error"
             },
             {
                 "name": "base/correctness-require-orm-column-declare",
@@ -5364,7 +5364,7 @@
             },
             {
                 "name": "nexus/consistency-require-adapter-name",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-assert-reason",
@@ -5380,7 +5380,7 @@
             },
             {
                 "name": "nexus/consistency-require-kebab-case-folder-name",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-matching-return-type",
@@ -5388,7 +5388,7 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-file-name",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -5400,11 +5400,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -5451,6 +5451,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/correctness-no-load-time-import-meta-path",
+                "severity": "error"
+            },
+            {
                 "name": "nexus/correctness-no-mock-on-module-namespace",
                 "severity": "error"
             },
@@ -5468,6 +5472,10 @@
             },
             {
                 "name": "nexus/correctness-no-uncleared-race-timeout",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/correctness-no-write-only-collection",
                 "severity": "error"
             },
             {
@@ -5500,7 +5508,7 @@
             },
             {
                 "name": "nexus/correctness-require-process-end",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/correctness-require-random",
@@ -6189,6 +6197,14 @@
                 "severity": "off"
             },
             {
+                "name": "structure/consistency-require-organized-imports",
+                "severity": "error"
+            },
+            {
+                "name": "structure/import-require-react-namespace",
+                "severity": "error"
+            },
+            {
                 "name": "structure/network-no-direct-fetch",
                 "severity": "off"
             },
@@ -6237,12 +6253,32 @@
                 "severity": "off"
             },
             {
+                "name": "structure/react-component-no-const-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "structure/react-component-no-destructuring",
+                "severity": "error"
+            },
+            {
+                "name": "structure/react-component-no-forward-ref",
+                "severity": "error"
+            },
+            {
+                "name": "structure/react-component-require-properties-type-suffix",
+                "severity": "error"
+            },
+            {
                 "name": "structure/react-element-no-anchor",
                 "severity": "off"
             },
             {
                 "name": "structure/react-element-no-horizontal-rule",
                 "severity": "off"
+            },
+            {
+                "name": "structure/react-hook-require-result-naming",
+                "severity": "error"
             },
             {
                 "name": "structure/storage-no-direct-local-storage",
@@ -6330,7 +6366,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 325,
+        "rulesOn": 337,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6773,11 +6809,11 @@
             },
             {
                 "name": "adamic/invariant-mutable",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-ambient-declarations",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-cross-enum-narrowing",
@@ -6785,7 +6821,7 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-indexed-access-write",
@@ -6793,15 +6829,15 @@
             },
             {
                 "name": "adamic/no-optional-widening",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-type-predicate",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/no-unchecked-cast",
-                "severity": "off",
+                "severity": "error",
                 "options": [
                     {
                         "runtimeChecksEmitted": false
@@ -6814,11 +6850,11 @@
             },
             {
                 "name": "adamic/nominal-class",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/single-spread",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "adamic/union-write",
@@ -7188,7 +7224,7 @@
             },
             {
                 "name": "nexus/consistency-require-kebab-case-folder-name",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-matching-return-type",
@@ -7196,7 +7232,7 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-file-name",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -7208,11 +7244,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -8276,7 +8312,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 301,
+        "rulesOn": 303,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9043,11 +9079,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
@@ -9812,7 +9848,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 289,
+        "rulesOn": 291,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10531,11 +10567,11 @@
             },
             {
                 "name": "nexus/consistency-require-test-beside-subject",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-test-material-in-tests-folder",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-type-suffix",
