@@ -56,8 +56,10 @@ var bundledLibraryInterfaceMembers = sync.OnceValue(func() map[string]map[string
 // defaultLibraryGlobals remembers DefaultLibraryGlobalsCarrying's answers for each checker of one program.
 //
 // Merged symbols belong to one checker and a program has several, so the memo is kept per checker and
-// cleared when another program asks. A checker is held by one worker at a time (the graph's
-// CheckerForFile), so its entry is filled outside the lock.
+// cleared when another program asks. The memo holds the old program and its checkers' pointers, so a
+// later program cannot reuse either address while the entry exists, and a stale entry is never served.
+// It pins the last program until another one asks. A checker is held by one worker at a time (the
+// graph's CheckerForFile), so its entry is filled outside the lock.
 var defaultLibraryGlobals struct {
 	sync.Mutex
 	program   ProgramIdentity

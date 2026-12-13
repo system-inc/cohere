@@ -1167,6 +1167,7 @@ func TestMethodSignatureStyleAsksWhatAParameterIsPassed(test *testing.T) {
 	const replaceProperty = "[Symbol.replace]: (string: string, replacer: " + replacerType + ") => string"
 	const runMethod = "function run(target: { m(x: string): void }): void {\n    target.m('a');\n}\n"
 	const runProperty = "function run(target: { m: (x: string) => void }): void {\n    target.m('a');\n}\n"
+	const narrowRunnerGlobal = "declare global {\n    interface NarrowRunner {\n        m(x: 'a'): void;\n    }\n}\n\n"
 
 	cases := []struct {
 		reason       string
@@ -1211,6 +1212,17 @@ func TestMethodSignatureStyleAsksWhatAParameterIsPassed(test *testing.T) {
 			wantIds:      []string{"errorMethod"},
 			propertyForm: runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
 			wantFixed:    runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+		},
+		{
+			// NarrowRunner fits `{ m(x: string): void }` and fails `{ m: (x: string) => void }` (TS2322,
+			// replayed through tsc), as lib's RegExp does its literal. It is the program's own, which its
+			// author can change, so it is no library witness, and nothing passes it to run. Its own `m`
+			// reports too, without a repair, as upstream leaves a member inside a module declaration.
+			reason:       "the program's own global interface that fits only the method form is no witness",
+			sourceText:   narrowRunnerGlobal + runMethod + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantIds:      []string{"errorMethod", "errorMethod"},
+			propertyForm: narrowRunnerGlobal + runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantFixed:    narrowRunnerGlobal + runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
 		},
 		{
 			reason:         "an exported function with no witness is reported without a repair",
