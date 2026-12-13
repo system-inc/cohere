@@ -5,8 +5,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,13 +41,18 @@ func TestTheLibrarysEnvironmentLinesAreTheScripts(test *testing.T) {
 	}
 }
 
-// The Go Square's sixth condition on #na5ttma: a red test, a red race, a red shard and a timeout, each planted the
-// same in both roads' runs, the script's output with its markers and the library's go tests with its units, make the
-// same schema-7 failure lines, the same counts and the same first failure, and the lines Loom's reader takes. A
-// whole tree reader's -race job, named for its step as the library's test job is, makes Loom's whole-tree-race too.
-// Each row's lines are also held to what Loom should read, so the roads can't agree on a wrong word.
-func TestBothRoadsSayTheSameFailuresToLoom(test *testing.T) {
-	test.Parallel()
+// plantedFailure is one red planted the same in both roads' runs: name, what it is; script, the script's output with
+// its markers; ran, the library's go tests with its units; and want, the failure Loom should read of it.
+type plantedFailure struct {
+	name   string
+	script []string
+	ran    gotest.TestsRan
+	want   reportPackageFailure
+}
+
+// plantedFailures are the Go Square's reds on #na5ttma: a red test, a red race, a red shard, a timeout, and a whole
+// tree reader's red -race job, named for its step as the library's test job is.
+func plantedFailures() []plantedFailure {
 	passing := []string{
 		`{"Action":"pass","Package":"example.com/m/a","Test":"TestFine","Elapsed":1}`,
 		`{"Action":"pass","Package":"example.com/m/a","Elapsed":1}`,
@@ -79,12 +86,7 @@ func TestBothRoadsSayTheSameFailuresToLoom(test *testing.T) {
 	unit := func(name string, importPath string, outcome report.StepOutcome, run int) gotest.TestUnit {
 		return gotest.TestUnit{Unit: report.UnitEnded{Name: name, Outcome: outcome}, Run: run, Package: importPath}
 	}
-	for _, row := range []struct {
-		name   string
-		script []string
-		ran    gotest.TestsRan
-		want   reportPackageFailure
-	}{
+	return []plantedFailure{
 		{name: "a red test",
 			script: slices.Concat(passing, broken("example.com/m/b"), []string{boxStepMarker + "tests 2"}),
 			ran: libraryRunOf([][]string{slices.Concat(passing, broken("example.com/m/b"))}, []bool{false},
@@ -120,7 +122,15 @@ func TestBothRoadsSayTheSameFailuresToLoom(test *testing.T) {
 				[]gotest.TestUnit{unit("example.com/m/a", "example.com/m/a", report.StepPassed, 0),
 					unit("example.com/m/w "+wholeTreeRaceJobStep+" w", "example.com/m/w", report.StepFailed, 1)}),
 			want: reportPackageFailure{Package: "w", Part: "whole-tree-race", Tests: []string{"TestBroken"}}},
-	} {
+	}
+}
+
+// The Go Square's sixth condition on #na5ttma: each planted red (plantedFailures), the same in both roads' runs,
+// makes the same schema-7 failure lines, the same counts and the same first failure, and the lines Loom's reader
+// takes. Each row's lines are also held to what Loom should read, so the roads can't agree on a wrong word.
+func TestBothRoadsSayTheSameFailuresToLoom(test *testing.T) {
+	test.Parallel()
+	for _, row := range plantedFailures() {
 		tree := failuresModule(test, "example.com/m")
 		var scriptAccount bytes.Buffer
 		var libraryAccount bytes.Buffer
@@ -152,5 +162,111 @@ func TestBothRoadsSayTheSameFailuresToLoom(test *testing.T) {
 			test.Fatal(lineError)
 		}
 		readSchemaSevenLine(test, line)
+	}
+}
+
+// On the library's road each planted red (plantedFailures), handed back with the error the library answers a red with,
+// is a verdict that fails, red in the half that held it, its failure report naming the failing package and its
+// failing tests, so the step ends red saying what failed (verdictLine).
+func TestTheLibrarysRoadEndsRedOnEachPlantedFailure(test *testing.T) {
+	test.Parallel()
+	for _, row := range plantedFailures() {
+		tests := libraryTestsRun(row.ran, false, time.Second, map[string]string{})
+		verdict, unavailable := libraryVerdict(row.ran, tests, errors.New("the go tests went red"), "the box",
+			"commit", tests.raced)
+		if unavailable != "" {
+			test.Errorf("%s: the library's road gives no verdict: %s", row.name, unavailable)
+			continue
+		}
+		said := ""
+		switch {
+		case verdict.failed():
+			said = verdict.failureReport()
+		case verdict.race != nil && verdict.race.failed():
+			said = verdict.race.failureReport()
+		default:
+			test.Errorf("%s: the library's road reads green", row.name)
+			continue
+		}
+		for _, want := range append([]string{"example.com/m/" + row.want.Package}, row.want.Tests...) {
+			if !strings.Contains(said, want) {
+				test.Errorf("%s: the library's road's red doesn't name %q:\n%s", row.name, want, said)
+			}
+		}
+	}
+}
+
+// The library's road gives no verdict, never a green, for every run the script's road gives none for: a stream read
+// only in part, in either half, so a failure past a line too long to read is never missed; a red the library stopped
+// at with no failure printed; a run that passed no package; races asked with no -race half; and a -race half that
+// passed no package.
+func TestTheLibrarysRoadGivesNoVerdictForARunItCantVouchFor(test *testing.T) {
+	test.Parallel()
+	passing := []string{
+		`{"Action":"pass","Package":"example.com/m/a","Test":"TestFine","Elapsed":1}`,
+		`{"Action":"pass","Package":"example.com/m/a","Elapsed":1}`,
+	}
+	// A failing test past a line too long to read, every unit passed, so only the stream says it failed.
+	unread := []string{pastTheBuffer(), `{"Action":"fail","Package":"example.com/m/b","Test":"TestPast"}`,
+		`{"Action":"fail","Package":"example.com/m/b","Elapsed":0.2}`}
+	unit := func(name string, importPath string, outcome report.StepOutcome, run int) gotest.TestUnit {
+		return gotest.TestUnit{Unit: report.UnitEnded{Name: name, Outcome: outcome}, Run: run, Package: importPath}
+	}
+	passed := unit("example.com/m/a", "example.com/m/a", report.StepPassed, 0)
+	stopped := libraryRunOf([][]string{passing}, []bool{false}, []gotest.TestUnit{passed})
+	stopped.Red = "example.com/m/c failed"
+	for _, row := range []struct {
+		name       string
+		ran        gotest.TestsRan
+		runError   error
+		racesAsked bool
+		refusal    string
+	}{
+		{name: "the plain half read in part", ran: libraryRunOf([][]string{slices.Concat(passing, unread)},
+			[]bool{false}, []gotest.TestUnit{passed, unit("example.com/m/b", "example.com/m/b", report.StepPassed, 0)}),
+			refusal: "couldn't be read whole"},
+		{name: "the -race half read in part", ran: libraryRunOf([][]string{passing, slices.Concat(passing, unread)},
+			[]bool{false, true}, []gotest.TestUnit{passed, unit("example.com/m/a -race", "example.com/m/a",
+				report.StepPassed, 1)}), racesAsked: true, refusal: "couldn't be read whole"},
+		{name: "a red stopped at with no failure printed", ran: stopped, runError: errors.New("a red"),
+			refusal: "ended with no test failing"},
+		{name: "no package passed", ran: libraryRunOf([][]string{{}}, []bool{false}, nil),
+			refusal: "passed no package"},
+		{name: "races asked with no -race half", ran: libraryRunOf([][]string{passing}, []bool{false},
+			[]gotest.TestUnit{passed}), racesAsked: true, refusal: "said nothing of its -race run"},
+		{name: "a -race half that passed no package", ran: libraryRunOf([][]string{passing, {}}, []bool{false, true},
+			[]gotest.TestUnit{passed}), racesAsked: true, refusal: "-race run passed no package"},
+	} {
+		tests := libraryTestsRun(row.ran, false, time.Second, map[string]string{})
+		verdict, unavailable := libraryVerdict(row.ran, tests, row.runError, "the box", "commit", row.racesAsked)
+		if !strings.Contains(unavailable, row.refusal) {
+			test.Errorf("%s: the library's road reads %q, verdict %+v, want no verdict saying %q", row.name,
+				unavailable, verdict, row.refusal)
+		}
+	}
+}
+
+// The core budget the library's plan reads is the budget block's: none for an empty budget, two threads a test binary
+// and the cores over them as go test's -p, a budget padded as the variable may hold it, and a refusal for a budget
+// that is no count or holds no test binary, as the block refuses it.
+func TestTheCoreBudgetIsTheBudgetBlocks(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		value   string
+		want    coreBudget
+		refused bool
+	}{
+		{value: "", want: coreBudget{}},
+		{value: "9", want: coreBudget{cores: 9, threads: 2, packages: 4}},
+		{value: " 8\n", want: coreBudget{cores: 8, threads: 2, packages: 4}},
+		{value: "2", want: coreBudget{cores: 2, threads: 2, packages: 1}},
+		{value: "1", refused: true},
+		{value: "eight", refused: true},
+	} {
+		budget, budgetError := testsCoreBudget(row.value)
+		if (budgetError != nil) != row.refused || budget != row.want {
+			test.Errorf("a budget of %q reads %+v (%v), want %+v, refused %v", row.value, budget, budgetError, row.want,
+				row.refused)
+		}
 	}
 }

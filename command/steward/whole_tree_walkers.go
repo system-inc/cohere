@@ -35,7 +35,7 @@ const rootReadCure = "a test reads the repository root by accident, so any new t
 // which would then key it on the root's entries again. Its keyed run's log is held to read the root where it is proven
 // (proveWholeTree).
 //
-// reads and raceReads are the plain and -race parts' logs by import path (plainLogs, raceLogs), readers the list, and
+// reads and raceReads are the plain and -race parts' logs by import path (logsOfRunParts), readers the list, and
 // directoryOf the directory of an import path of our own modules, slash separated from root, which a log's relative
 // paths are read from.
 func wholeTreeWalkersUnlisted(

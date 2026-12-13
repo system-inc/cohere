@@ -114,12 +114,6 @@ func testRunKey(importPath string, part int) string {
 	return importPath + "\x00" + strconv.Itoa(part)
 }
 
-// readTestParts reads the tests step's parts from output, the tests' script's, by the steps its box said it ended
-// (readBoxSteps, testPartsOfSteps).
-func readTestParts(output []byte, testsSeconds float64, stepRan bool) *reportTestParts {
-	return testPartsOfSteps(readBoxSteps(output), testsSeconds, stepRan)
-}
-
 // testPartsOfSteps is the tests step's parts from steps, the run's in order, on either road: `tests` the plain job,
 // `sharded:<package>` each sharded package's, `beside` the stage's wall when the jobs ran at once, and in the -race
 // half the -race jobs. testsSeconds is the step's own seconds, which box is read against, and stepRan whether the step
@@ -179,21 +173,13 @@ func testPartsOfSteps(steps []boxStep, testsSeconds float64, stepRan bool) *repo
 	return &parts
 }
 
-// readTestRuns reads every package run of output, the tests' script's, that ran rather than replayed, part by part
-// (testParts): its seconds from its package's pass or fail, its slowest top-level test, and why it ran from causes,
-// sayWhy's by testRunKey. Each package is named by its path below module, `.` for the module's own, and one outside
-// it keeps its import path. The slowest most are kept (reportTestRunsMost), slowest first, a tie in the stream's order;
-// a row whose package Loom doesn't take is left out, and each left out is said through leftOut, a line apiece.
-func readTestRuns(output []byte, module string, causes map[string]string, most int,
-	leftOut func(string),
-) []reportTestRun {
-	// Ignored: the report reads runs only from output its counts read whole, through this same reader, so it never
-	// fails here.
-	parts, _ := testParts(output)
-	return testRunsOf(parts, module, causes, most, leftOut)
-}
-
-// testRunsOf is readTestRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts).
+// testRunsOf reads every package run of parts, the tests' go tests in order on either road (testParts,
+// libraryTestParts), that ran rather than replayed, part by part: its seconds from its package's pass or fail, its
+// slowest top-level test, and why it ran from causes, sayWhy's by testRunKey. Each package is named by its path below
+// module, `.` for the module's own, and one outside it keeps its import path. The slowest most are kept
+// (reportTestRunsMost), slowest first, a tie in the stream's order; a row whose package Loom doesn't take is left out,
+// and each left out is said through leftOut, a line apiece. The report reads runs only from parts its counts read
+// whole, so parts are never read only in part here.
 func testRunsOf(parts []testPart, module string, causes map[string]string, most int,
 	leftOut func(string),
 ) []reportTestRun {

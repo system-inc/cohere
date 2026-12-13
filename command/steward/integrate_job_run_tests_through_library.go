@@ -16,9 +16,11 @@ import (
 // The Tests step has a second road, the library's test run (#na5ttma, head 2, the judge's half and inert): with
 // testsThroughLibraryVariable set to 1 its go tests run through steward-go's gotest.RunTests, as one plan
 // (testsPlan), in place of the gate's script. Unset, the step runs the script as it always has, and nothing sets it,
-// so every job runs the script. Before its run the road reads and refuses what the script's road does, and after it
-// the account is the script road's own (testsAccount), read from what the library ran in place of the script's
-// output.
+// so every job runs the script. The script's refusals of the toolchain, node and module cache the road leaves to the
+// Build step, which runs the same script in its build mode first (buildScript): every job runs Build, which steward
+// never replays, and cohere's verify takes no --step, so Tests never runs after a Build that refused or didn't run.
+// After its run the account is the script road's own (testsAccount), read from what the library ran in place of the
+// script's output.
 
 // testsThroughLibraryVariable, set to 1, runs the Tests step's go tests through the library (testsOnLibrary). steward
 // reads it as a job starts and takes it out of its own environment (takeTestsThroughLibrary), so no test the job

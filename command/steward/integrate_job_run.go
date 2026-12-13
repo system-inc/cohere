@@ -441,7 +441,7 @@ type integrateJobRun struct {
 	// only once the job has passed (keepWholeTreePasses).
 	wholeTreePasses []dueWholeTreeReader
 	// wholeTreeReplays is each due whole tree reader whose go test said `(cached)`, read from the tests' output before
-	// their logs are proven (wholeTreeGoReplays).
+	// their logs are proven (wholeTreeGoReplaysOf).
 	wholeTreeReplays wholeTreeReplays
 	// wholeTreeUnproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass
 	// proves (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).

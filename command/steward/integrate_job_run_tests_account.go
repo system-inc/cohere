@@ -51,7 +51,9 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	}
 	ran, ranRead := job.sayPackagesOf(tests)
 	job.sayVerdicts(after.verdictsBefore, ran, ranRead)
-	if tests.output != nil {
+	// On the script's road alone, whatever the script printed: no output at all, as a script that never started leaves,
+	// still says it gave no package result to time.
+	if job.libraryRun == nil {
 		job.sayPlainTimeline(tests.output, after.started)
 	}
 	readsStarted := phases.enter("test logs")

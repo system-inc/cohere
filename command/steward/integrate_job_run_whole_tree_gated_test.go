@@ -162,12 +162,13 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 			"go-build-tests": {fixture.corpus: {gotest.LogHeaderLine, "open ../../top.go"}},
 			"go-build-keyed": {fixture.corpus: fixture.walked()[fixture.corpus]},
 		}
-		runs, runsError := readGatedRuns(output, reads)
+		tests := scriptTestsRun(output)
+		runs, runsError := gatedRunsOf(tests.parts, tests.unread, reads)
 		if runsError != nil {
 			test.Fatal(runsError)
 		}
 		job.wholeTreeGating.runs = runs
-		logs, logsError := plainLogs(output, reads)
+		logs, logsError := logsOfRunParts(tests.parts, tests.unread, reads, false)
 		if logsError != nil {
 			test.Fatal(logsError)
 		}
@@ -244,9 +245,9 @@ func TestAGatedReadersTestsRunMustReadNoRoot(test *testing.T) {
 			reads["go-build-keyed"] = map[string][]string{fixture.corpus: keyed}
 			keyedEvents = testEnd(fixture.corpus, "pass", "TestAWalk") + testEnd(fixture.corpus, "pass", "TestBWalk")
 		}
-		output := gatedOutput("", keyedEvents)
-		runs, runsError := readGatedRuns(output, reads)
-		logs, logsError := plainLogs(output, reads)
+		tests := scriptTestsRun(gatedOutput("", keyedEvents))
+		runs, runsError := gatedRunsOf(tests.parts, tests.unread, reads)
+		logs, logsError := logsOfRunParts(tests.parts, tests.unread, reads, false)
 		if runsError != nil || logsError != nil {
 			test.Fatal(runsError, logsError)
 		}
@@ -507,8 +508,9 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 		ends["TestAWalker"] != "pass" || ends["TestCFast"] != "pass" {
 		test.Errorf("the Tests run ended %v, want the gated tests skipped and the rest passed:\n%s", ends, testsOutput)
 	}
-	runs, runsError := readGatedRuns([]byte(testsOutput+boxStepMarker+"tests 1\n"+keyedOutput+boxStepMarker+
-		wholeTreeJobStep+" 1\n"), nil)
+	tests := scriptTestsRun([]byte(testsOutput + boxStepMarker + "tests 1\n" + keyedOutput + boxStepMarker +
+		wholeTreeJobStep + " 1\n"))
+	runs, runsError := gatedRunsOf(tests.parts, tests.unread, nil)
 	if runsError != nil {
 		test.Fatal(runsError)
 	}
@@ -683,7 +685,8 @@ func TestAGatedShardedReadersKeyedRunIsNoShardsRun(test *testing.T) {
 	if skipped := verdict.skipped[sharded]; !slices.Equal(skipped, []string{"TestAWalk", "TestBWalk"}) {
 		test.Errorf("the shards said %q skipped, want the gated tests", skipped)
 	}
-	runs, runsError := readGatedRuns([]byte(output), nil)
+	tests := scriptTestsRun([]byte(output))
+	runs, runsError := gatedRunsOf(tests.parts, tests.unread, nil)
 	if runsError != nil {
 		test.Fatal(runsError)
 	}

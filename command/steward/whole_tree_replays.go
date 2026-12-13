@@ -28,17 +28,10 @@ func (replays wholeTreeReplays) of(each dueWholeTreeReader) bool {
 	return replays.plain[each.importPath]
 }
 
-// wholeTreeGoReplays is wholeTreeReplays of output, the tests' script's: each package whose package-level output line,
-// in a part the whole-tree or whole-tree-race step printed (testParts), says `(cached)` (replayedLine).
-func wholeTreeGoReplays(output []byte) wholeTreeReplays {
-	// Ignored: output read only in part is refused where the logs are read (logsOfParts), so the parts before it
-	// suffice here.
-	parts, _ := testParts(output)
-	return wholeTreeGoReplaysOf(parts)
-}
-
-// wholeTreeGoReplaysOf is wholeTreeGoReplays of parts, the tests' go tests in order on either road (testParts,
-// libraryTestParts).
+// wholeTreeGoReplaysOf is wholeTreeReplays of parts, the tests' go tests in order on either road (testParts,
+// libraryTestParts): each package whose package-level output line, in a part the whole-tree or whole-tree-race step
+// ran, says `(cached)` (replayedLine). Parts read only in part are refused where the logs are read (logsOfRunParts),
+// so the parts read suffice here.
 func wholeTreeGoReplaysOf(parts []testPart) wholeTreeReplays {
 	replays := wholeTreeReplays{plain: map[string]bool{}, race: map[string]bool{}}
 	for _, part := range parts {

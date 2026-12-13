@@ -35,17 +35,10 @@ type gatedRuns struct {
 	results map[string]map[string]string
 }
 
-// readGatedRuns is gatedRuns of output, the tests' script's, with reads, gotest.TestReads of the tests' work folder, by
-// each part's work directory. A keyed run go replayed from its cache says its tests' ends in its replayed events as a
-// run does, so it is read the same way. Output read only in part is no account of every part, so it returns none and
-// why.
-func readGatedRuns(output []byte, reads map[string]map[string][]string) (gatedRuns, error) {
-	parts, partsError := testParts(output)
-	return gatedRunsOf(parts, partsError, reads)
-}
-
-// gatedRunsOf is readGatedRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts),
-// read only in part when partsError says why.
+// gatedRunsOf is gatedRuns of parts, the tests' go tests in order on either road (testParts, libraryTestParts), with
+// reads, gotest.TestReads of the tests' work folder, by each part's work directory. A keyed run go replayed from its
+// cache says its tests' ends in its replayed events as a run does, so it is read the same way. Parts read only in
+// part, partsError saying why, are no account of every part, so it returns none and why.
 func gatedRunsOf(parts []testPart, partsError error, reads map[string]map[string][]string) (gatedRuns, error) {
 	if partsError != nil {
 		return gatedRuns{}, fmt.Errorf("the tests' output was read only in part: %w", partsError)

@@ -143,17 +143,10 @@ const reportSaidNothing = "it failed, and said nothing of why"
 // prints it, indented under the test, or `<file>.go:<line>:<column>: `, as the compiler and go vet print one.
 var reportFailureLocation = regexp.MustCompile(`^\s*([A-Za-z0-9_./-]+\.go):([0-9]+):(?:[0-9]+:)? `)
 
-// readReportRun reads stream, the tests' script's `go test -json` for one run, for the report, its packages counted
-// part by part (packagesCounted) and its tests, first failure and race reports in the stream's order. A stream that
-// couldn't be read whole, a line past the reader's buffer, is said in unread, so nothing of it reads as clean.
-func readReportRun(stream []byte) reportRun {
-	parts, partsError := testParts(stream)
-	return readReportRunOf(parts, partsError)
-}
-
-// readReportRunOf is readReportRun of parts, one run's go tests in order on either road (testParts,
-// libraryTestParts), read only in part when unread says why: its events read part after part, in the order the
-// run's own stream holds them.
+// readReportRunOf reads parts, one run's go tests in order on either road (testParts, libraryTestParts), for the
+// report, its packages counted part by part (packagesCounted) and its tests, first failure and race reports read
+// part after part, in the order the run's own stream holds them. Parts read only in part, unread saying why, a line
+// past the reader's buffer, are said in the run's unread, so nothing of them reads as clean.
 func readReportRunOf(parts []testPart, unread error) reportRun {
 	run := reportRun{tests: map[string]bool{}}
 	counts := packagesCounted(parts, unread)

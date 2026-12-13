@@ -76,7 +76,7 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 		`\t(cached)\n"}` + "\n" + `{"Action":"pass","Package":"` + fixture.corpus + `"}` + "\n"
 	output := []byte(cached + boxStepMarker + "tests 1\n" + boxRaceMarker + "\n" + cached + boxStepMarker +
 		"whole-tree-race 0\n")
-	replays := wholeTreeGoReplays(output)
+	replays := wholeTreeGoReplaysOf(scriptTestsRun(output).parts)
 	if !replays.race[fixture.corpus] || replays.plain[fixture.corpus] {
 		test.Fatalf("the replays read %v, want the corpus's -race run alone, since the tests step's isn't a reader's",
 			replays)

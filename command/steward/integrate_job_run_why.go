@@ -174,30 +174,12 @@ func racePackages(races []string) []string {
 	return packages
 }
 
-// plainLogs is every package's test log from the plain run's parts of output, the run before boxRaceMarker, each
-// package's lines from all of its parts joined in the order they ran, read from reads by each part's work directory
-// (gotest.JoinedLogs): the shape proveWholeTree holds a whole tree reader's reads to (#39hqrxk). The -race parts are
-// left out, since a reader's plain run is proven by the plain key; raceLogs reads them. Output read only in part is no
-// log of every part, so it returns none and why.
-func plainLogs(output []byte, reads map[string]map[string][]string) (map[string][]string, error) {
-	return logsOfParts(output, reads, false)
-}
-
-// raceLogs is plainLogs for the -race parts, the run after boxRaceMarker: a keyed reader's -race run is proven by
-// these (proveWholeTreeRaces).
-func raceLogs(output []byte, reads map[string]map[string][]string) (map[string][]string, error) {
-	return logsOfParts(output, reads, true)
-}
-
-// logsOfParts is every package's test log from the parts of output that are -race parts when race is set and plain
-// ones otherwise.
-func logsOfParts(output []byte, reads map[string]map[string][]string, race bool) (map[string][]string, error) {
-	parts, partsError := testParts(output)
-	return logsOfRunParts(parts, partsError, reads, race)
-}
-
-// logsOfRunParts is logsOfParts of parts, the tests' go tests in order on either road (testParts, libraryTestParts),
-// read only in part when partsError says why.
+// logsOfRunParts is every package's test log from parts, the tests' go tests in order on either road (testParts,
+// libraryTestParts), its -race parts when race is set and its plain ones otherwise, each package's lines from all of
+// its parts joined in the order they ran, read from reads by each part's work directory (gotest.JoinedLogs): the shape
+// proveWholeTree holds a whole tree reader's reads to (#39hqrxk). A reader's plain run is proven by the plain parts'
+// logs and its keyed -race run by the -race parts' (proveWholeTreeRaces). Parts read only in part, partsError saying
+// why, are no log of every part, so it returns none and why.
 func logsOfRunParts(parts []testPart, partsError error, reads map[string]map[string][]string,
 	race bool) (map[string][]string, error) {
 	if partsError != nil {

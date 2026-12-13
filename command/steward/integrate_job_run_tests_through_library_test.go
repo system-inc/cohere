@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -21,24 +24,33 @@ import (
 
 // testsGoStandIn writes a go for the library's test run to find (integrateJobTestsGoVariable): it writes where it ran
 // and its arguments, a call a line, to calls, answers `version` as the pinned toolchain would, and answers a go test
-// with a passing test and a passing package for every package it is handed. It returns its path.
-func testsGoStandIn(test *testing.T, calls string) string {
+// with a passing test and a passing package for every package it is handed but fails, the one whose test, and so the
+// package, it fails, saying why, and then exits 1, as go test does. It returns its path.
+func testsGoStandIn(test *testing.T, calls string, fails string) string {
 	test.Helper()
 	goPath := filepath.Join(test.TempDir(), "go")
 	standIn := "#!/bin/sh\necho \"$(pwd -P) $*\" >> " + shellQuoted(calls) + "\n" +
 		"if [ \"$1\" = version ]; then echo 'go version go1.27.5 stand-in'; exit 0; fi\n" +
-		"skip=''\n" +
+		"skip=''; failed=0\n" +
 		"for argument in \"$@\"; do\n" +
 		"  if [ -n \"$skip\" ]; then skip=''; continue; fi\n" +
 		"  case \"$argument\" in\n" +
 		"  test) ;;\n" +
 		"  -timeout|-run|-exec) skip=1 ;;\n" +
 		"  -*) ;;\n" +
+		"  " + shellQuoted(fails) + ")\n" +
+		"     echo '{\"Action\":\"run\",\"Package\":\"'\"$argument\"'\",\"Test\":\"TestStandIn\"}'\n" +
+		// printf, never echo, which a POSIX sh reads the output's `\n` in as a line break.
+		"     printf '%s\\n' '{\"Action\":\"output\",\"Package\":\"'\"$argument\"'\",\"Test\":\"TestStandIn\"," +
+		"\"Output\":\"    stand_in_test.go:3: planted: it fails\\n\"}'\n" +
+		"     echo '{\"Action\":\"fail\",\"Package\":\"'\"$argument\"'\",\"Test\":\"TestStandIn\",\"Elapsed\":0}'\n" +
+		"     echo '{\"Action\":\"fail\",\"Package\":\"'\"$argument\"'\",\"Elapsed\":0}'; failed=1 ;;\n" +
 		"  *) echo '{\"Action\":\"run\",\"Package\":\"'\"$argument\"'\",\"Test\":\"TestStandIn\"}'\n" +
 		"     echo '{\"Action\":\"pass\",\"Package\":\"'\"$argument\"'\",\"Test\":\"TestStandIn\",\"Elapsed\":0}'\n" +
 		"     echo '{\"Action\":\"pass\",\"Package\":\"'\"$argument\"'\",\"Elapsed\":0}' ;;\n" +
 		"  esac\n" +
-		"done\n"
+		"done\n" +
+		"exit \"$failed\"\n"
 	if writeError := executable_testing.WriteFile(goPath, []byte(standIn), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -105,7 +117,7 @@ func TestWithTheSwitchUnsetTheTestsRunTheScript(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	calls := filepath.Join(test.TempDir(), "calls")
-	ran := fixture.integrateJob(fixture.merged(), integrateJobTestsGoVariable+"="+testsGoStandIn(test, calls))
+	ran := fixture.integrateJob(fixture.merged(), integrateJobTestsGoVariable+"="+testsGoStandIn(test, calls, ""))
 	if ran.exit != 0 {
 		test.Fatalf("the integrate job exited %d, want 0:\n%s", ran.exit, ran.errors)
 	}
@@ -129,7 +141,7 @@ func TestWithTheSwitchSetTheTestsRunThroughTheLibraryInTheJobsTree(test *testing
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	calls := filepath.Join(test.TempDir(), "calls")
-	standIn := testsGoStandIn(test, calls)
+	standIn := testsGoStandIn(test, calls, "")
 	ran := fixture.integrateJob(fixture.merged(), integrateJobTestsGoVariable+"="+standIn,
 		testsThroughLibraryVariable+"=1")
 	if ran.exit != 0 {
@@ -183,6 +195,85 @@ func TestWithTheSwitchSetTheTestsRunThroughTheLibraryInTheJobsTree(test *testing
 	} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the job's log doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
+}
+
+// With the switch set, a red test ends the Tests step red: the go the library finds fails the module's one test, and
+// the job refuses, naming the box's red, the failing test by its package and its own words, and integrates nothing.
+func TestWithTheSwitchSetARedTestEndsTheTestsStepRedNamingIt(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	calls := filepath.Join(test.TempDir(), "calls")
+	ran := fixture.integrateJob(fixture.merged(), integrateJobTestsGoVariable+"="+testsGoStandIn(test, calls,
+		"example.com/fixture/alpha"), testsThroughLibraryVariable+"=1")
+	if ran.exit == 0 || ran.integrated != "" || !fixture.stepFailed(ran, "Tests") {
+		test.Fatalf("the integrate job exited %d, its last line %q, want the Tests step red:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
+	}
+	for _, want := range []string{
+		integrateJobBox + "'s tests on " + runtime.GOOS + "/" + runtime.GOARCH + " failed",
+		"example.com/fixture/alpha TestStandIn",
+		"planted: it fails",
+	} {
+		if !strings.Contains(ran.errors, want) {
+			test.Errorf("the job's log doesn't say %q:\n%s", want, ran.errors)
+		}
+	}
+}
+
+// The library's road runs none of the script's refusals of the toolchain, node and module cache itself: the Build
+// step runs the same script in its build mode first, which refuses them, and the Tests step never runs after a Build
+// that refused. With the switch set, a build that refuses for a toolchain that isn't the pinned one leaves the Tests
+// step skipped and the go the library would find unrun.
+func TestWithTheSwitchSetARefusedBuildLeavesTheTestsUnrun(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	fixture.reply("build.run", sharedBoxRefusedMarker+"the Go toolchain at /stand-in/go digests to abc, not the "+
+		"pinned def\n")
+	fixture.reply("build.exit", "1")
+	calls := filepath.Join(test.TempDir(), "calls")
+	ran := fixture.integrateJob(fixture.merged(), integrateJobTestsGoVariable+"="+testsGoStandIn(test, calls, ""),
+		testsThroughLibraryVariable+"=1")
+	if ran.exit == 0 || ran.integrated != "" || !fixture.stepFailed(ran, "Build") ||
+		!fixture.stepSkipped(ran, "Tests") {
+		test.Fatalf("the integrate job exited %d, its last line %q, want Build red and Tests skipped:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
+	}
+	if !strings.Contains(ran.errors, "so no test ran: the Go toolchain at /stand-in/go digests to abc") {
+		test.Errorf("the job's log doesn't name the build's refusal:\n%s", ran.errors)
+	}
+	if said := testsGoCalls(test, calls); len(said) > 0 {
+		test.Errorf("the library's go ran after a refused build: %q", said)
+	}
+}
+
+// On the script's road the account says the plain run's timeline whatever the script printed, no output at all among
+// it, as a script that never started leaves, before it refuses the run as no verdict; on the library's road, whose go
+// tests have no plain run's stream, it says none.
+func TestTheScriptsRoadSaysItsTimelineWhateverItPrinted(test *testing.T) {
+	// Not parallel: the account's refusal goes through verdictLine, which writes to the package-wide streams.
+	for _, library := range []bool{false, true} {
+		var account bytes.Buffer
+		job := &integrateJobRun{scratch: test.TempDir(), account: bufio.NewWriter(&account), errorStream: discarded()}
+		tests := scriptTestsRun(nil)
+		if library {
+			ran := libraryTestsRun(gotest.TestsRan{}, false, 0, map[string]string{})
+			job.libraryRun, tests = &ran, ran
+		}
+		after := testsAfter{share: func(string) []string { return nil }, started: time.Now(),
+			testWork: test.TempDir(), phases: newTestsPhases()}
+		_, code := job.testsAccount(tests, boxVerdict{}, "planted: the run gave no verdict", after)
+		job.awaitLeftovers()
+		if flushError := job.account.Flush(); flushError != nil {
+			test.Fatal(flushError)
+		}
+		said := strings.Contains(account.String(), "timeline tests no package result to time")
+		if code != 1 || said == library {
+			test.Errorf("through the library %v the account refused with %d and said the timeline %v, want 1 and %v:"+
+				"\n%s", library, code, said, !library, account.String())
 		}
 	}
 }

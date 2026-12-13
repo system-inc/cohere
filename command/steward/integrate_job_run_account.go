@@ -172,17 +172,11 @@ func (job *integrateJobRun) sayCache(before cacheReading, after cacheReading) {
 		"gained none compiled nothing new, never an exact count of compiles", after.entries-before.entries)
 }
 
-// sayPackages says how many test packages ran and how many replayed `(cached)`, for the run's plain tests and its
-// -race run each, from output, the box script's `go test -json` stream with boxRaceMarker between the two, each run
-// read part by part (packagesCounted), so a sharded package counts as ran when any of its shards ran. It returns the
-// packages that ran here over both runs, which the verdicts line says beside Loom's snapshot (sayVerdicts), and read,
-// false when either run's stream was read only in part.
-func (job *integrateJobRun) sayPackages(output []byte) (ran int, read bool) {
-	return job.sayPackagesOf(scriptTestsRun(output))
-}
-
-// sayPackagesOf is sayPackages of tests, a run read on either road (scriptTestsRun, libraryTestsRun), its plain half
-// and its -race half each read part by part.
+// sayPackagesOf says how many test packages ran and how many replayed `(cached)`, for the run's plain tests and its
+// -race run each, from tests, a run read on either road (scriptTestsRun, libraryTestsRun), each half read part by part
+// (packagesCounted), so a sharded package counts as ran when any of its shards ran. It returns the packages that ran
+// here over both runs, which the verdicts line says beside Loom's snapshot (sayVerdicts), and read, false when either
+// half was read only in part.
 func (job *integrateJobRun) sayPackagesOf(tests testsRun) (ran int, read bool) {
 	read = true
 	for _, run := range []struct {

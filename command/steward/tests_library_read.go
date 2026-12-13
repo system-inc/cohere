@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -178,9 +179,10 @@ func testsEnvironmentSaid(environment map[string]string) []string {
 // tests, their failures and output, skips, opt-in tests, race reports and timeouts are read from its go tests'
 // streams (readTestJson), and its packages from ran's units, a sharded package's shards folded into one result, passed
 // only when every shard passed, as the script folds them. The steps are the run's (libraryBoxSteps), and a red the
-// library stopped at names what it stopped. It is no verdict, with why, as the script's run is none: read in part,
-// ended by runError with nothing failing (a shard's gap or a refusal among it), no package passed, or races asked with
-// no -race half after a plain half that passed.
+// library stopped at names what it stopped. It is no verdict, with why, as the script's run is none: either half's
+// streams read only in part, as readBoxRun refuses the script's, so a failure past a line too long to read is never
+// missed; ended by runError with nothing failing (a shard's gap or a refusal among it); no package passed; or races
+// asked with no -race half after a plain half that passed.
 func libraryVerdict(ran gotest.TestsRan, tests testsRun, runError error, box string, commit string,
 	racesAsked bool) (boxVerdict, string) {
 	verdict := libraryHalfVerdict(ran, tests.plain, tests.steps, false)
@@ -189,15 +191,17 @@ func libraryVerdict(ran gotest.TestsRan, tests testsRun, runError error, box str
 	if ran.Red != "" {
 		verdict.stopped = []string{"the go tests after the first red, " + ran.Red}
 	}
+	unread := verdict.unread
 	if tests.raced {
 		race := libraryHalfVerdict(ran, tests.race, tests.steps, true)
 		race.box = box
 		verdict.race = &race
+		unread = errors.Join(unread, race.unread)
 	}
 	raceFailed := verdict.race != nil && verdict.race.failed()
 	switch {
-	case tests.unread != nil:
-		return boxVerdict{}, fmt.Sprintf("%s's run through the library couldn't be read whole: %v", box, tests.unread)
+	case unread != nil:
+		return boxVerdict{}, fmt.Sprintf("%s's run through the library couldn't be read whole: %v", box, unread)
 	case runError != nil && !verdict.failed() && !raceFailed:
 		return boxVerdict{}, fmt.Sprintf("%s's run through the library ended with no test failing: %v", box,
 			runError)

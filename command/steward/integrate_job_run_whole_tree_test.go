@@ -410,8 +410,9 @@ func TestTheRaceLogsAreThoseOfTheRacePartsAlone(test *testing.T) {
 		"go-build1": {"example.com/a": {"plain"}},
 		"go-build2": {"example.com/a": {"race"}},
 	}
-	plain, plainError := plainLogs(output, reads)
-	raced, racedError := raceLogs(output, reads)
+	tests := scriptTestsRun(output)
+	plain, plainError := logsOfRunParts(tests.parts, tests.unread, reads, false)
+	raced, racedError := logsOfRunParts(tests.parts, tests.unread, reads, true)
 	if plainError != nil || racedError != nil || !slices.Equal(plain["example.com/a"], []string{"plain"}) ||
 		!slices.Equal(raced["example.com/a"], []string{"race"}) {
 		test.Errorf("the plain logs read %v (%v) and the -race logs %v (%v), want one part's each", plain, plainError,

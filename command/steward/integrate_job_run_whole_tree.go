@@ -930,8 +930,9 @@ func (job *integrateJobRun) proveWholeTree(
 }
 
 // proveWholeTreeRaces is proveWholeTree for the readers due for their -race run: each one's log, from the -race parts
-// of the tests' output (raceLogs), is held to its -race key by the same reads, and its pass kept only if its -race test
-// passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones (wholeTreeWalkersUnlisted).
+// of the tests' go tests (logsOfRunParts), is held to its -race key by the same reads, and its pass kept only if its
+// -race test passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones
+// (wholeTreeWalkersUnlisted).
 func (job *integrateJobRun) proveWholeTreeRaces(
 	due []dueWholeTreeReader,
 	reads map[string][]string,
