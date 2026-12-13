@@ -17254,7 +17254,7 @@
             "namespace": "structure",
             "origin": "house",
             "category": "network",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["inlineVariablesType", "unnecessaryVariablesDestructuring"],
             "sets": [
                 {
