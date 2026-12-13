@@ -1,8 +1,14 @@
 package structure
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -167,32 +173,39 @@ func TestReactComponentRequirePropertiesTypeSuffixStaysSilent(test *testing.T) {
 // the finding was not the thing at stake.
 //
 // The fix derives the corrected name rather than appending to the wrong one.
+//
+// Each type is declared in the file and not exported, since only there is the rename whole and so only
+// there is a fix to read the name from.
 func TestReactComponentRequirePropertiesTypeSuffixFixDerivesTheName(test *testing.T) {
 	test.Parallel()
 
-	rule_testing.ExpectFixedSource(test,
-		runTypeSuffix(test, typeSuffixFile,
-			"import type { ButtonProps } from './Types';\n"+
-				"export function Button(properties: ButtonProps) {\n    return <button />;\n}\n"),
-		"import type { ButtonProps } from './Types';\n"+
-			"export function Button(properties: ButtonProperties) {\n    return <button />;\n}\n")
-
-	// An Interface suffix is replaced rather than appended to, which is the case that separates a
-	// derived rename from a blind one: appending gives ButtonInterfaceProperties.
-	rule_testing.ExpectFixedSource(test,
-		runTypeSuffix(test, typeSuffixFile,
-			"import type { ButtonInterface } from './Types';\n"+
-				"export function Button(properties: ButtonInterface) {\n    return <button />;\n}\n"),
-		"import type { ButtonInterface } from './Types';\n"+
-			"export function Button(properties: ButtonProperties) {\n    return <button />;\n}\n")
-
-	// A name with no known suffix gets one appended.
-	rule_testing.ExpectFixedSource(test,
-		runTypeSuffix(test, typeSuffixFile,
-			"import type { ButtonBag } from './Types';\n"+
-				"export function Button(properties: ButtonBag) {\n    return <button />;\n}\n"),
-		"import type { ButtonBag } from './Types';\n"+
-			"export function Button(properties: ButtonBagProperties) {\n    return <button />;\n}\n")
+	cases := []struct {
+		name, from, to string
+	}{
+		{"a Props suffix is replaced", "ButtonProps", "ButtonProperties"},
+		// The case that separates a derived rename from a blind one: appending gives
+		// ButtonInterfaceProperties.
+		{"an Interface suffix is replaced", "ButtonInterface", "ButtonProperties"},
+		{"a name with no known suffix gets one appended", "ButtonBag", "ButtonBagProperties"},
+		// The two suffixes stack, and both go: stripping one wrote SummaryRowPropsProperties (#m0b6r0g).
+		{"Props then Interface are both stripped", "SummaryRowPropsInterface", "SummaryRowProperties"},
+		// Nothing but suffixes leaves no stem, and the name is Properties, as Props alone becomes.
+		// Keeping one suffix to have a stem would write the doubled PropsProperties.
+		{"a name that is only suffixes", "PropsInterface", "Properties"},
+		{"Props alone", "Props", "Properties"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := "interface " + testCase.from + " { label: string }\n" +
+				"export function Button(properties: " + testCase.from + ") {\n    return properties.label;\n}\n"
+			result := runTypeSuffix(test, typeSuffixFile, source)
+			rule_testing.ExpectFindings(test, result, "useInterfaceSuffix", "useComponentPropertyTypeSuffix")
+			rule_testing.ExpectFixedSource(test, result,
+				"interface "+testCase.to+" { label: string }\n"+
+					"export function Button(properties: "+testCase.to+") {\n    return properties.label;\n}\n")
+		})
+	}
 }
 
 // Both orderings, asserted separately, because either alone passes a broken rule.
@@ -216,16 +229,21 @@ func TestReactComponentRequirePropertiesTypeSuffixIsOrderIndependent(test *testi
 	cases := []struct {
 		name       string
 		sourceText string
+		fixed      string
 	}{
 		{
 			name: "the declaration comes first",
 			sourceText: "interface CardProps { a: string }\n" +
 				"export function Card(properties: CardProps) { return null; }\n",
+			fixed: "interface CardProperties { a: string }\n" +
+				"export function Card(properties: CardProperties) { return null; }\n",
 		},
 		{
 			name: "the component comes first",
 			sourceText: "export function Card(properties: CardProps) { return null; }\n" +
 				"interface CardProps { a: string }\n",
+			fixed: "export function Card(properties: CardProperties) { return null; }\n" +
+				"interface CardProperties { a: string }\n",
 		},
 	}
 
@@ -242,13 +260,13 @@ func TestReactComponentRequirePropertiesTypeSuffixIsOrderIndependent(test *testi
 					len(result.Diagnostics))
 			}
 
-			// And both have to carry a fix. A finding with no fix leaves the same broken half
-			// behind while looking like the rule saw it.
-			for index, diagnostic := range result.Diagnostics {
-				if len(diagnostic.Fixes) != 1 {
-					test.Fatalf("finding %d carries %d fixes, wanted one", index, len(diagnostic.Fixes))
-				}
+			// And the fix has to rename both halves. The first finding carries the whole rename and
+			// the second carries none, since a second copy of the same fix would only overlap it.
+			if len(result.Diagnostics[0].Fixes) != 1 || len(result.Diagnostics[1].Fixes) != 0 {
+				test.Fatalf("wanted the rename on the first finding only, got %d and %d fixes",
+					len(result.Diagnostics[0].Fixes), len(result.Diagnostics[1].Fixes))
 			}
+			rule_testing.ExpectFixedSource(test, result, testCase.fixed)
 		})
 	}
 }
@@ -299,18 +317,17 @@ func TestReactComponentRequirePropertiesTypeSuffixRefusesATakenName(test *testin
 func TestReactComponentRequirePropertiesTypeSuffixStillFixesWhenTheNameIsFree(test *testing.T) {
 	test.Parallel()
 
-	source := "export interface MenuItemInterface { a: string }\n" +
+	// Not exported, since an exported type's rename reaches files this one cannot see and is not
+	// offered at all.
+	source := "interface MenuItemInterface { a: string }\n" +
 		"export function MenuItem(properties: MenuItemInterface) { return null; }\n"
 
 	result := runTypeSuffix(test, typeSuffixFile, source)
 	if len(result.Diagnostics) != 2 {
 		test.Fatalf("wanted two findings, got %d", len(result.Diagnostics))
 	}
-	for index, diagnostic := range result.Diagnostics {
-		if len(diagnostic.Fixes) != 1 {
-			test.Fatalf("finding %d carries %d fixes, wanted one", index, len(diagnostic.Fixes))
-		}
-	}
+	rule_testing.ExpectFixedSource(test, result, "interface MenuItemProperties { a: string }\n"+
+		"export function MenuItem(properties: MenuItemProperties) { return null; }\n")
 }
 
 // nextRouteTypes stands in for the declaration file Next generates and next-env.d.ts pulls in:
@@ -429,17 +446,18 @@ func TestReactComponentRequirePropertiesTypeSuffixDoesNotCollectADependencysName
 			"    const sample: KitProps = { label: 'a' };\n    return sample.label;\n}\n"))
 }
 
-// Our own interface without the suffix still fails, at the use and at the declaration, each with its fix,
-// in a program that also holds the dependencies: the predicate keeps what our source declares.
+// Our own interface without the suffix still fails, at the use and at the declaration, and is renamed, in a
+// program that also holds the dependencies: the predicate keeps what our source declares. The interface is
+// file-local, since only there is the rename whole.
 func TestReactComponentRequirePropertiesTypeSuffixStillFixesOurOwnTypeBesideDependencies(test *testing.T) {
 	test.Parallel()
 
 	rule_testing.ExpectFixedSource(test,
 		runWithDependencies(test, typeSuffixFile,
 			"export function Button(properties: ButtonProps) {\n    return <button>{properties.label}</button>;\n}\n"+
-				"export interface ButtonProps { label: string }\n"),
+				"interface ButtonProps { label: string }\n"),
 		"export function Button(properties: ButtonProperties) {\n    return <button>{properties.label}</button>;\n}\n"+
-			"export interface ButtonProperties { label: string }\n")
+			"interface ButtonProperties { label: string }\n")
 }
 
 // Without a checker no declaration can be established, so no rename is offered.
@@ -515,4 +533,239 @@ func runTypeSuffix(test *testing.T, fileName, source string) rule_testing.Result
 		fileName:                     source,
 		"source/components/Types.ts": "export interface ButtonProps { label: string } export interface ButtonInterface { label: string } export interface ButtonPropertiesBag { label: string } export interface ButtonBag { label: string }",
 	}, fileName)
+}
+
+// wholeRenameSource is a file-local interface named in every place a type can be: a component's
+// parameter, a second component's parameter, an `Omit<>`, an `extends` clause and a local's annotation.
+// It holds no JSX, since the fixture program has no `jsx` option and the fixed file is type-checked.
+const wholeRenameSource = "interface ButtonInterface { label: string; tone: string }\n" +
+	"interface IconButtonShape extends ButtonInterface { icon: string }\n" +
+	"type ButtonLabelShape = Omit<ButtonInterface, 'tone'>;\n" +
+	"export function Button(properties: ButtonInterface) {\n" +
+	"    const copy: ButtonInterface = { ...properties };\n" +
+	"    return copy.label;\n}\n" +
+	"export function OutlinedButton(properties: ButtonInterface) {\n    return properties.tone;\n}\n" +
+	"export function describe(label: ButtonLabelShape, icon: IconButtonShape) {\n" +
+	"    return label.label + icon.icon;\n}\n"
+
+// The rename reaches every reference in the file, as one fix, and the program it writes type-checks.
+//
+// Renaming only the parameter and the declaration wrote a program that parses and does not compile, and
+// on one project that was 190 type errors from one `--fix` (#m0b6r0g). So the fixture runs the fix pass
+// itself to its fixpoint, as a run does, asserts the text byte for byte, and then asks the checker about
+// the program it wrote. The rename lands in one pass with nothing refused: three findings name the type
+// and only the first carries the rename, so there is no second copy for the fix pass to turn away.
+func TestReactComponentRequirePropertiesTypeSuffixRenamesEveryReference(test *testing.T) {
+	test.Parallel()
+
+	result := runTypeSuffix(test, typeSuffixFile, wholeRenameSource)
+	rule_testing.ExpectFindings(test, result,
+		"useInterfaceSuffix", "useComponentPropertyTypeSuffix", "useComponentPropertyTypeSuffix")
+
+	fixed := fixedTypeSuffixThroughTheFixPass(test,
+		map[string]string{typeSuffixFile: wholeRenameSource}, typeSuffixFile)
+	want := strings.ReplaceAll(rule_testing.FixtureText(wholeRenameSource), "ButtonInterface", "ButtonProperties")
+	if fixed.Text != want {
+		test.Fatalf("the fix pass wrote:\n%s\nwant:\n%s", fixed.Text, want)
+	}
+	if len(fixed.Applied) != 1 || len(fixed.Rejected) != 0 {
+		test.Fatalf("wanted one fix landed and none refused, got %d landed and %d refused: %v",
+			len(fixed.Applied), len(fixed.Rejected), fixed.Rejected)
+	}
+
+	if typeErrors := typeSuffixTypeErrors(test, fixed.Text); len(typeErrors) != 0 {
+		test.Fatalf("the fixed program does not type-check: %v", typeErrors)
+	}
+
+	// The probe has to be able to see the defect it is guarding against, or its silence above proves
+	// nothing. The half rename the rule used to write, the parameter and the declaration only, is what
+	// it must catch.
+	halfRenamed := strings.Replace(rule_testing.FixtureText(wholeRenameSource),
+		"interface ButtonInterface", "interface ButtonProperties", 1)
+	halfRenamed = strings.Replace(halfRenamed,
+		"Button(properties: ButtonInterface)", "Button(properties: ButtonProperties)", 1)
+	if len(typeSuffixTypeErrors(test, halfRenamed)) == 0 {
+		test.Fatal("the probe found no type error in a half-renamed program, so it cannot tell a whole rename")
+	}
+}
+
+// Where the rename cannot be proven whole inside the file, the findings stay and carry no fix.
+//
+// Each row is a way a reference to the type can sit where this file's walk cannot reach it, or where the
+// new name already means something: another file declares the type and keeps its name, another file may
+// import it by its old name, or the new name collides. Renaming in this file alone writes a program that
+// does not compile, which is worse than no fix.
+func TestReactComponentRequirePropertiesTypeSuffixOffersNoFixWhenTheRenameCannotBeWhole(test *testing.T) {
+	test.Parallel()
+
+	component := "export function Button(properties: ButtonInterface) {\n    return properties.label;\n}\n"
+	cases := []struct {
+		name    string
+		files   map[string]string
+		wantIds []string
+	}{
+		{
+			name: "exported by its declaration",
+			files: map[string]string{
+				typeSuffixFile: "export interface ButtonInterface { label: string }\n" + component,
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
+		{
+			name: "exported by an export clause",
+			files: map[string]string{
+				typeSuffixFile: "interface ButtonInterface { label: string }\n" + component +
+					"export type { ButtonInterface };\n",
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
+		{
+			name: "exported as the default",
+			files: map[string]string{
+				typeSuffixFile: "interface ButtonInterface { label: string }\n" + component +
+					"export default ButtonInterface;\n",
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
+		// The declaring file exports it by a clause rather than a modifier, so only the in-file check
+		// refuses this one: the clause is in the other file, where this file's export check does not look.
+		{
+			name: "imported from the file that declares it",
+			files: map[string]string{
+				typeSuffixFile:                "import type { ButtonInterface } from './Shapes';\n" + component,
+				"source/components/Shapes.ts": "interface ButtonInterface { label: string }\nexport type { ButtonInterface };\n",
+			},
+			wantIds: []string{"useComponentPropertyTypeSuffix"},
+		},
+		// The new name is not a type the file declares, which the declared-name check catches, but an
+		// import, and an interface renamed onto it conflicts with it (TS2440).
+		{
+			name: "the new name is already imported",
+			files: map[string]string{
+				typeSuffixFile: "import type { ButtonProperties } from './Shapes';\n" +
+					"interface ButtonInterface { label: string }\n" + component +
+					"export const sample: ButtonProperties = { tone: 'a' };\n",
+				"source/components/Shapes.ts": "export interface ButtonProperties { tone: string }\n",
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
+		// The type's name where a value is looked for. The checker places it nowhere, so the walk cannot
+		// tell it from a reference, and the rename would leave it spelled the old way.
+		{
+			name: "the type named where a value is looked for",
+			files: map[string]string{
+				typeSuffixFile: "interface ButtonInterface { label: string }\n" + component +
+					"// @ts-expect-error\nexport type ButtonCopy = typeof ButtonInterface;\n",
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(test, ReactComponentRequirePropertiesTypeSuffix,
+				testCase.files, typeSuffixFile)
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			expectNoTypeSuffixFix(test, result)
+		})
+	}
+}
+
+// A label and a member name that only share the type's spelling are no reference to it, so they keep the
+// rename its fix and are left as they are. The checker places neither, which is why they are told apart
+// from the type's name in a value's place above.
+func TestReactComponentRequirePropertiesTypeSuffixRenamesPastALabelAndAMemberName(test *testing.T) {
+	test.Parallel()
+
+	result := runTypeSuffix(test, typeSuffixFile, "interface ButtonInterface { label: string }\n"+
+		"export function Button(properties: ButtonInterface) {\n"+
+		"    ButtonInterface: for (;;) { break ButtonInterface; }\n"+
+		"    return (properties as unknown as Record<string, string>).ButtonInterface;\n}\n")
+	rule_testing.ExpectFindings(test, result, "useInterfaceSuffix", "useComponentPropertyTypeSuffix")
+	rule_testing.ExpectFixedSource(test, result, "interface ButtonProperties { label: string }\n"+
+		"export function Button(properties: ButtonProperties) {\n"+
+		"    ButtonInterface: for (;;) { break ButtonInterface; }\n"+
+		"    return (properties as unknown as Record<string, string>).ButtonInterface;\n}\n")
+}
+
+// A file that is a script declares its top-level types for the whole program, so another file may name
+// one by its old name, and the rename is not offered.
+func TestReactComponentRequirePropertiesTypeSuffixOffersNoFixForAScriptsGlobalType(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.RunTypedScript(test, ReactComponentRequirePropertiesTypeSuffix, typeSuffixFile,
+		"interface ButtonInterface { label: string }\n"+
+			"function Button(properties: ButtonInterface) {\n    return properties.label;\n}\n")
+	rule_testing.ExpectFindings(test, result, "useInterfaceSuffix", "useComponentPropertyTypeSuffix")
+	expectNoTypeSuffixFix(test, result)
+}
+
+// expectNoTypeSuffixFix fails the test when any finding carries a fix.
+func expectNoTypeSuffixFix(test *testing.T, result rule_testing.Result) {
+	test.Helper()
+	for index, diagnostic := range result.Diagnostics {
+		if len(diagnostic.Fixes) != 0 {
+			test.Fatalf("finding %d (%s) carries %d fixes, wanted none", index, diagnostic.Message.Id,
+				len(diagnostic.Fixes))
+		}
+	}
+}
+
+// fixedTypeSuffixThroughTheFixPass runs the rule over subject, beside the other files, and drives its fixes
+// through the fix pass to its fixpoint, asking the rule again after each pass, as a run does.
+func fixedTypeSuffixThroughTheFixPass(test *testing.T, files map[string]string, subject string) edit.FileResult {
+	test.Helper()
+	result, fixTextError := edit.FixText(subject, rule_testing.FixtureText(files[subject]),
+		func(_ string, text string) ([]edit.Proposal, error) {
+			pass := map[string]string{}
+			for name, contents := range files {
+				pass[name] = contents
+			}
+			pass[subject] = text
+			ran := rule_testing.RunTypedFiles(test, ReactComponentRequirePropertiesTypeSuffix, pass, subject)
+			if ran.SourceFile.Text() != text {
+				// The fix pass applies offsets to the text it handed over, so they must be measured on it.
+				test.Fatalf("the harness linted text other than the fix pass's")
+			}
+			return edit.ProposalsFrom(ran.Diagnostics), nil
+		}, edit.DefaultMaxPasses)
+	if fixTextError != nil {
+		test.Fatalf("the fix pass failed: %v", fixTextError)
+	}
+	if !result.Converged {
+		test.Fatalf("the fix pass did not converge in %d passes", result.Passes)
+	}
+	return result
+}
+
+// typeSuffixTypeErrors is every diagnostic the checker reports on source, written at typeSuffixFile, as
+// `TS<code> <message>`.
+func typeSuffixTypeErrors(test *testing.T, source string) []string {
+	test.Helper()
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "test/type-check",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					// The checker this rule already holds, never Program.GetSemanticDiagnostics, which waits
+					// on the lock the harness holds while a rule runs.
+					for _, diagnostic := range ruleContext.TypeChecker.GetDiagnostics(
+						context.Background(),
+						ruleContext.SourceFile,
+					) {
+						ruleContext.ReportNode(node, rule.Message{
+							Id:          "typeError",
+							Description: fmt.Sprintf("TS%d %s", diagnostic.Code(), diagnostic.MessageText()),
+						})
+					}
+				},
+			}
+		},
+	}
+	typeErrors := []string{}
+	for _, diagnostic := range rule_testing.RunTyped(test, probe, typeSuffixFile, source).Diagnostics {
+		typeErrors = append(typeErrors, diagnostic.Message.Description)
+	}
+	return typeErrors
 }
