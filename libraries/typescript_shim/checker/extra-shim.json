@@ -48,14 +48,16 @@
             "getNonMissingTypeOfSymbol",
             "instantiateType",
             "getCanonicalSignature",
-            "instantiateSignatureInContextOf"
+            "instantiateSignatureInContextOf",
+            "isSignatureAssignableTo",
+            "newSignature"
         ]
     },
     "ExtraFields": {
         "Type": ["alias", "flags", "symbol", "objectFlags"],
         "TupleType": ["combinedFlags"],
         "Signature": ["parameters", "declaration"],
-        "Checker": ["numberType", "stringType", "booleanType", "globalRegExpType", "undefinedType"],
+        "Checker": ["numberType", "stringType", "booleanType", "globalRegExpType", "undefinedType", "globals"],
         "InterfaceType": ["thisType"]
     },
     "TypeSubstitutions": {

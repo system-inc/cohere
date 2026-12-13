@@ -24,8 +24,8 @@ const layoutDriftAdvice = "\n" +
 // TestShimFieldAccessorsReadTheFieldsTheyName guards every shim accessor that is reached through an
 // unsafe pointer cast rather than through a method.
 //
-// `shim/checker/shim.go` mirrors five upstream structs and reads thirteen of their fields by casting
-// the real struct to that mirror. Those thirteen are the whole unsafe surface: every other accessor in
+// `shim/checker/shim.go` mirrors five upstream structs and reads fourteen of their fields by casting
+// the real struct to that mirror. Those fourteen are the whole unsafe surface: every other accessor in
 // the file is a `//go:linkname` to an upstream method and reads nothing by offset. The cast is only
 // correct while the mirror reproduces upstream's field offsets exactly, and nothing about it fails
 // loudly when it does not: the read returns whatever value happens to sit at the wrong offset, which
@@ -89,6 +89,35 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 			test.Fatalf("%s returned the %q type rather than %q.%s", testCase.accessor, got,
 				testCase.want, layoutDriftAdvice)
 		}
+	}
+
+	// --- Checker: globals --------------------------------------------------------------------------
+	//
+	// The global symbol table is asserted through the entry it must hold under a known name: lib's
+	// RegExp, an interface whose declared type is the very type the checker keeps in globalRegExpType.
+	// A shifted read lands on some other table or map, which either has no `RegExp` entry or holds one
+	// whose declared type is not that same type. The fixture is a module, so its own `Box` must be absent.
+	globals := checker.GlobalsOfChecker(fileChecker)
+	if globals == nil || globals.Len() == 0 {
+		test.Fatalf("GlobalsOfChecker returned an empty table.%s", layoutDriftAdvice)
+	}
+	regExpGlobal := globals.Get("RegExp")
+	if regExpGlobal == nil {
+		test.Fatalf("GlobalsOfChecker returned a table of %d entries with no `RegExp`.%s", globals.Len(),
+			layoutDriftAdvice)
+	}
+	if regExpGlobal.Flags()&ast.SymbolFlagsInterface == 0 {
+		test.Fatalf("GlobalsOfChecker's `RegExp` has flags %v, which do not include SymbolFlagsInterface.%s",
+			regExpGlobal.Flags(), layoutDriftAdvice)
+	}
+	if checker.CheckerGetDeclaredTypeOfSymbol(fileChecker, regExpGlobal) !=
+		checker.GlobalRegExpTypeOfChecker(fileChecker) {
+		test.Fatalf("GlobalsOfChecker's `RegExp` declares a type other than the checker's globalRegExpType.%s",
+			layoutDriftAdvice)
+	}
+	if boxGlobal := globals.Get("Box"); boxGlobal != nil {
+		test.Fatalf("GlobalsOfChecker holds the module's own `Box`, so the table read is not the globals.%s",
+			layoutDriftAdvice)
 	}
 
 	// --- Type: flags, objectFlags, symbol, alias -------------------------------------------------
@@ -296,7 +325,7 @@ func declarationName(node *ast.Node) string {
 	return "<unnamed>"
 }
 
-// layoutSubjectSource is written so that every one of the thirteen unsafe reads has a subject whose
+// layoutSubjectSource is written so that every one of the fourteen unsafe reads has a subject whose
 // correct value is something the checker will state independently.
 const layoutSubjectSource = `
 export type Pair = [string, number];
