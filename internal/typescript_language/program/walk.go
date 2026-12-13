@@ -74,8 +74,8 @@ func rulesOffered(offeredCounts map[string]int) int {
 }
 
 // newRuleNameCatalog returns nil when no registry was supplied, which turns the check off: without
-// one, every name would read as unknown.
-func newRuleNameCatalog(registered []string, configurationKeys []string) *ruleNameCatalog {
+// one, every name would read as unknown. aliases are the spellings rules declare, alias to rule.
+func newRuleNameCatalog(registered []string, configurationKeys []string, aliases map[string]string) *ruleNameCatalog {
 	if len(registered) == 0 {
 		return nil
 	}
@@ -90,12 +90,15 @@ func newRuleNameCatalog(registered []string, configurationKeys []string) *ruleNa
 	for _, key := range configurationKeys {
 		catalog.names[key] = true
 	}
+	for alias := range aliases {
+		catalog.names[alias] = true
+	}
 	return catalog
 }
 
 // housePlugins are the plugins that are ours, whose every rule cohere runs, so a name under one that
 // cohere doesn't know is a typo or a stale prefix rather than a rule it hasn't ported.
-var housePlugins = map[string]bool{"adamic": true, "base": true, "nexus": true, "structure": true}
+var housePlugins = map[string]bool{"adamic": true, "base": true, "cohere-go": true, "nexus": true, "structure": true}
 
 // reportUnknownRuleReferences reports every rule name a disable or enable comment wrote that can only
 // be a mistake, the way ESLint does: rule id the unknown name, anchored on the whole comment, message
@@ -105,11 +108,13 @@ var housePlugins = map[string]bool{"adamic": true, "base": true, "nexus": true, 
 // Ruled by @system_cohere (#v1ah2qq): a repository written for ESLint names plugin rules cohere has not
 // ported, 43 in trpc, 6 in excalidraw and 160 in TanStack/query, and reporting each as an error made the
 // first run on someone else's code a wall of findings about cohere rather than about the code. So:
-//   - a name cohere knows (a registered rule, a config key, or the twin spelling of one) is fine;
+//   - a name cohere knows (a registered rule, a config key, or an alias a rule declares) is fine;
 //   - an unprefixed name ESLint ships is a core rule cohere doesn't run: unrun;
 //   - an unprefixed name ESLint does not ship is a typo, since ESLint's core is fully known: reported;
 //   - a name under one of our own plugins is a typo or a stale prefix, since cohere is their reference
-//     linter and runs every rule they have: reported, with the registered name when there is one;
+//     linter and runs every rule they have: reported, with the registered name when there is one. That
+//     includes our prefix on a core rule's name, `structure/require-await`, which silences nothing since
+//     only a declared alias or a config key spells a rule another way (#gkw218q, RuleSpelling);
 //   - a name under any other plugin is a rule cohere doesn't run: unrun. It is not told cohere's rule of
 //     the same bare name, which belongs to another plugin and may not be the same rule.
 //

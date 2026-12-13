@@ -286,6 +286,11 @@ that is off can never report. Set its severity like any rule:
 { "rules": { "unused-disable": "warn" } }
 ```
 
+A directive names a rule by its registered name, by an alias the rule declares (the Nexus twin
+`nexus/require-await` names core `require-await`), or by a key your config turns the rule on under, such as
+`@typescript-eslint/require-await`. Any other plugin prefix names no rule and silences nothing: under one of
+our own plugins it is reported as unknown, with the registered name.
+
 ## A Passing Run Means Something
 
 A green run over a probe that never fired looks exactly like a green run over a clean tree. cohere is

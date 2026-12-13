@@ -169,7 +169,9 @@ func noImplicitCoercionAllows(settings NoImplicitCoercionOptions, operator strin
 // the key is static, and `~foo[indexOf](x)`, `~foo.someOther(x)`, `~foo` and `~foo.indexOf` are all
 // clean.
 var NoImplicitCoercion = rule.Rule[NoImplicitCoercionOptions]{
-	Name:             "no-implicit-coercion",
+	Name: "no-implicit-coercion",
+	// Nexus runs this rule under ESLint as its twin (#004vj72).
+	Aliases:          []string{"nexus/no-implicit-coercion"},
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[NoImplicitCoercionOptions]) rule.Listeners {

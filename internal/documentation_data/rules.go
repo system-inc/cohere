@@ -31,6 +31,9 @@ type RuleRow struct {
 	// UpstreamName is the rule's name in the plugin it was ported from, for a port. A rule registers
 	// under its real upstream spelling, so for a port it is the registered name.
 	UpstreamName string `json:"upstreamName,omitempty"`
+	// Aliases are the other names a disable directive may call a TypeScript rule by, the twin a house plugin runs
+	// in its place under ESLint, as its registration declares them.
+	Aliases []string `json:"aliases,omitempty"`
 	// Category is a house rule's category from the naming scheme (policy/RuleNaming.json). A port has
 	// none: its name is its upstream's, and the scheme does not judge it.
 	Category  string       `json:"category,omitempty"`
@@ -81,6 +84,8 @@ var ruleSourceNotes = map[string]string{
 	"upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; " +
 		"for Swift, the id a ported rule declares (swift_language/Rules.json); " +
 		"for Go, the analyzer or check a ported rule names (internal/go_language/rules)",
+	"aliases": "for TypeScript, the Aliases the rule's registration declares: the other names a disable " +
+		"directive may call it by",
 	"category": "a house rule's name, split by the naming scheme's closed lists (policy/RuleNaming.json)",
 	"typeAware": "the rule's NeedsTypeChecker declaration, or for Swift the typeAware " +
 		"swift_language/Rules.json declares, or for Go the TypeAware its registration declares",
@@ -148,6 +153,7 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 		row := RuleRow{
 			Name:      name,
 			Language:  "TypeScript",
+			Aliases:   registration.Aliases,
 			TypeAware: registration.NeedsTypeChecker,
 			Sets:      enabledBy[name],
 		}

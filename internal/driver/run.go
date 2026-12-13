@@ -1808,6 +1808,7 @@ func rebuildGraph(
 	rebuilt.LintConfiguration = lintConfiguration
 	rebuilt.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
 	rebuilt.RegisteredRuleNames = directiveRuleNames()
+	rebuilt.RuleAliases = registry.Aliases()
 	rebuilt.Readiness = requestedReadiness(invocation)
 	return rebuilt, time.Since(start), nil
 }
@@ -1886,6 +1887,7 @@ func configureLint(
 	}
 	graph.LintConfiguration = lintConfiguration
 	graph.RegisteredRuleNames = directiveRuleNames()
+	graph.RuleAliases = registry.Aliases()
 	graph.Readiness = requestedReadiness(invocation)
 	return lintConfiguration, nil
 }

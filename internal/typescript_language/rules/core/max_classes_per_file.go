@@ -166,6 +166,8 @@ func DecodeMaxClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOptions, e
 // what the new file is called. The audit measured 18 sites in this tree for exactly that reason.
 var MaximumClassesPerFile = rule.Rule[MaximumClassesPerFileOptions]{
 	Name: "max-classes-per-file",
+	// Nexus runs this rule under ESLint as its twin (#004vj72).
+	Aliases: []string{"nexus/max-classes-per-file"},
 	Run: func(ruleContext rule.Context, options rule.Given[MaximumClassesPerFileOptions]) rule.Listeners {
 		// A rule configured as a bare severity is handed nil, which the assertion turns into a zero
 		// struct whose pointers are nil. Falling back matters more here than usual: a nil Maximum

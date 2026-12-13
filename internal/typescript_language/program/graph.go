@@ -86,6 +86,11 @@ type Graph struct {
 	// expects: without a registry every name would read as unknown.
 	RegisteredRuleNames []string
 
+	// RuleAliases maps each alias a registered rule declares to that rule's name: the other spellings a
+	// directive may name it by, such as `nexus/require-await` for `require-await`. Nil declares none, so a
+	// directive names a rule only by its registered name or a key the configuration resolves onto it.
+	RuleAliases map[string]string
+
 	// CollectTimings turns on per-rule cost measurement for the next Walk.
 	//
 	// Off by default and guarded at every timing site, so an ordinary run reads no clocks and
@@ -582,7 +587,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	workers := min(graph.Workers(), len(files))
 
 	// Built once per walk, read by every worker. Nil when no registry was supplied.
-	catalog := newRuleNameCatalog(graph.RegisteredRuleNames, graph.LintConfiguration.RuleKeys())
+	catalog := newRuleNameCatalog(graph.RegisteredRuleNames, graph.LintConfiguration.RuleKeys(), graph.RuleAliases)
 
 	var mutex sync.Mutex
 	diagnostics := []rule.Diagnostic{}
@@ -792,6 +797,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 						sourceFile.FileName().AsString(),
 						keys,
 						sourceFile.Text(),
+						RuleSpelling(graph.RuleAliases, resolution),
 					); found.pure {
 						replayed = &entry
 						hits = found

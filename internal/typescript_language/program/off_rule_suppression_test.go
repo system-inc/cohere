@@ -198,7 +198,7 @@ func TestADeadDirectiveIsNamedWhereItIs(test *testing.T) {
 // so the directive can never silence anything, and before this only `--coverage` counted it while the gate
 // read 0. Each quiet shape follows a reported one that differs from it in one respect, so the pair says
 // what keeps it quiet: an override turning the rule on, a rule the config turns on or never mentions, a
-// twin spelling keyed off while the rule it names runs on the file.
+// twin spelling the rule declares (rule.Rule.Aliases), keyed off while the rule it names runs on the file.
 func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
 	test.Parallel()
 	listening := func(name string, reports bool) rule.Rule[rule.NoOptions] {
@@ -258,6 +258,8 @@ func TestADirectiveNamingAnOffRuleIsReportedUnused(test *testing.T) {
 		if loadError != nil {
 			test.Fatalf("loading the config: %v", loadError)
 		}
+		// As the driver sets it from the registry: the crashing rule's twin spelling, declared.
+		graph.RuleAliases = map[string]string{"plugin/test-crash": "test-crash"}
 		result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules)
 		if walkError != nil {
 			test.Fatalf("walking: %v", walkError)

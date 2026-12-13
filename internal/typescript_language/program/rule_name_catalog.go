@@ -1,14 +1,12 @@
 package program
 
-import "strings"
-
 // ruleNameCatalog answers whether a rule name a suppression comment wrote exists anywhere cohere can
-// see: a registered rule, or a key in the config at any severity (a decision recorded about a rule
-// cohere has not ported yet still proves the rule exists).
+// see: a registered rule, an alias a registered rule declares, or a key in the config at any severity (a
+// decision recorded about a rule cohere has not ported yet still proves the rule exists).
 //
-// "Exists" is deliberately the same test `suppression.Directive.Covers` applies: the name equals a
-// known one, or qualifies it with a plugin prefix on a `/` boundary. A looser test would stay silent
-// on a directive that silences nothing, which is the case this exists to report.
+// "Exists" is by the whole name, as RuleSpelling matches one: a plugin prefix on a known name is not a
+// spelling of it unless a rule declares it or the config keys it (#gkw218q). A looser test would stay
+// silent on a directive that silences nothing, which is the case this exists to report.
 type ruleNameCatalog struct {
 	names map[string]bool
 
@@ -19,13 +17,5 @@ type ruleNameCatalog struct {
 }
 
 func (catalog *ruleNameCatalog) exists(name string) bool {
-	if catalog.names[name] {
-		return true
-	}
-	for known := range catalog.names {
-		if strings.HasSuffix(name, "/"+known) {
-			return true
-		}
-	}
-	return false
+	return catalog.names[name]
 }

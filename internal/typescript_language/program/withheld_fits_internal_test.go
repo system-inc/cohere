@@ -20,7 +20,7 @@ func TestAnEntryWhoseWithheldFindingsDoNotFitIsAMiss(test *testing.T) {
 	lookup := func(subject LintCacheEntry) bool {
 		test.Helper()
 		reuse, keys := adamicFixtureReuse(test, subject)
-		_, hits := reuse.lookup(subject.Path, keys, text)
+		_, hits := reuse.lookup(subject.Path, keys, text, nil)
 		return hits.pure
 	}
 	if !lookup(

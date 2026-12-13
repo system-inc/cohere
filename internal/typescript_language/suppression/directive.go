@@ -28,6 +28,9 @@ type Directive struct {
 
 	// appliedRules records the registry names whose findings this comment withheld.
 	appliedRules map[string]bool
+
+	// spelling is what this directive's names may name a rule by besides its registered name (SetSpelling).
+	spelling Spelling
 }
 
 // HasReason is whether the author said why.
@@ -37,11 +40,9 @@ func (directive *Directive) HasReason() bool {
 
 // Covers is whether this directive applies to ruleName on a zero-based line.
 //
-// A directive naming no rules covers every rule; one naming rules covers only those, matched by
-// plugin-qualified suffix so `nexus/consistency-no-enum` in a comment resolves against the bare
-// `consistency-no-enum` a rule registers under. The corpus writes the plugin prefix and cohere's
-// registry does not, and reconciling that here is cheaper than making every rule carry a prefix it
-// has no other use for.
+// A directive naming no rules covers every rule; one naming rules covers only those, each named by its
+// registered name or a spelling of it the index was given (SetSpelling): a declared alias such as Nexus's
+// `nexus/require-await` for core `require-await`, or a key the configuration resolves onto the rule.
 func (directive *Directive) Covers(ruleName string, line int) bool {
 	if line < directive.StartLine || line > directive.EndLine {
 		return false
@@ -50,7 +51,7 @@ func (directive *Directive) Covers(ruleName string, line int) bool {
 		return true
 	}
 	for _, named := range directive.Rules {
-		if matchesRuleName(named, ruleName) {
+		if NamesRule(directive.spelling, named, ruleName) {
 			return true
 		}
 	}
@@ -63,18 +64,23 @@ func (directive *Directive) Names(ruleName string) bool {
 		return true
 	}
 	for _, named := range directive.Rules {
-		if matchesRuleName(named, ruleName) {
+		if NamesRule(directive.spelling, named, ruleName) {
 			return true
 		}
 	}
 	return false
 }
 
+// Spells reports whether a name, read with this directive's spelling, names ruleName.
+func (directive *Directive) Spells(named string, ruleName string) bool {
+	return NamesRule(directive.spelling, named, ruleName)
+}
+
 // AppliedTo reports whether this directive withheld a finding for the named rule, resolving
 // its spelling just as Covers does. A live name must survive removal of a dead sibling name.
 func (directive *Directive) AppliedTo(named string) bool {
 	for registered := range directive.appliedRules {
-		if matchesRuleName(named, registered) {
+		if NamesRule(directive.spelling, named, registered) {
 			return true
 		}
 	}
