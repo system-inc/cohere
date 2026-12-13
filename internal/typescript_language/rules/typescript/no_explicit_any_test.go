@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -727,6 +728,108 @@ func TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone(test *testing.T) {
 					test.Errorf("finding %d started at %d, wanted %d", index, diagnostic.Range.Pos(),
 						testCase.wantStarts[index])
 				}
+			}
+		})
+	}
+}
+
+// TestNoExplicitAnyLeavesAMixinConstraintsRestArgumentsAlone pins cohere's difference from upstream for
+// the rest parameter TypeScript requires of a mixin's base constructor, with default options and in both
+// directions, and type-checks every row twice.
+//
+// Silent: a constructor type as a type parameter's constraint, in each of the four array spellings, in
+// parentheses and `abstract`; an alias of that shape a constraint in the file names, bare and exported
+// with a type argument; and a type literal's lone construct signature. Each source compiles, and the same
+// source with `unknown` for `any` is TS2545, which is the reason it is silent. Reported, at the column of
+// the `any`: a construct type with a second parameter or a non-rest one, a type literal with a second
+// construct signature, a function type as a constraint, an alias no constraint names, and an alias whose
+// name a constraint shadows with a type parameter of its own. Each compiles with `unknown` in place of
+// `any`, so the `any` is a choice. Upstream reports every row.
+func TestNoExplicitAnyLeavesAMixinConstraintsRestArgumentsAlone(test *testing.T) {
+	test.Parallel()
+
+	testCases := []struct {
+		name       string
+		sourceText string
+		wantStarts []int
+		// wantUnknownErrors is the source's type errors with `unknown` written for every `any`.
+		wantUnknownErrors []string
+	}{
+		{"a constructor type as a constraint",
+			"export function Timestamped<Base extends new (...args: any[]) => object>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"a readonly array constructor type as a constraint",
+			"export function Timestamped<Base extends new (...args: readonly any[]) => object>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"an Array constructor type as a constraint",
+			"export function Timestamped<Base extends new (...args: Array<any>) => object>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"a ReadonlyArray constructor type as a constraint",
+			"export function Timestamped<Base extends new (...args: ReadonlyArray<any>) => object>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"a constructor type in parentheses as a constraint",
+			"export function Timestamped<Base extends (new (...args: any[]) => object)>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"an abstract constructor type as a constraint",
+			"export function Disposable<Base extends abstract new (...args: any[]) => object>(base: Base) {\n" +
+				"    abstract class Disposed extends base {}\n    return Disposed;\n}\n", nil, []string{"TS2545"}},
+		{"an alias a constraint names",
+			"type Constructor<T = object> = new (...args: any[]) => T;\n\n" +
+				"export function Timestamped<Base extends Constructor>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"an exported alias a constraint names with a type argument",
+			"export type Constructor<T = object> = new (...args: any[]) => T;\n\n" +
+				"export function Tagged<Base extends Constructor<{ tag: string }>>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"a type literal's construct signature as a constraint",
+			"export function Timestamped<Base extends { new (...args: any[]): object }>(base: Base) {\n" +
+				"    return class extends base {};\n}\n", nil, []string{"TS2545"}},
+		{"a construct type with a second parameter as a constraint",
+			"export function Named<Base extends new (name: string, ...args: any[]) => object>(base: Base) {\n" +
+				"    return base;\n}\n", []int{63}, nil},
+		{"a construct type with a non-rest parameter as a constraint",
+			"export function Listed<Base extends new (args: any[]) => object>(base: Base) {\n" +
+				"    return base;\n}\n", []int{47}, nil},
+		{"a type literal with a second construct signature as a constraint",
+			"export function Overloaded<Base extends { new (...args: any[]): object; new (name: string): object }>(" +
+				"base: Base) {\n    return base;\n}\n", []int{56}, nil},
+		{"a function type as a constraint",
+			"export function Call<Callback extends (...args: any[]) => object>(callback: Callback) {\n" +
+				"    return callback;\n}\n", []int{48}, nil},
+		{"an alias no constraint names",
+			"export type Constructor<T = object> = new (...args: any[]) => T;\n\nexport let made: Constructor;\n",
+			[]int{52}, nil},
+		{"an alias whose name a type parameter shadows in the constraint",
+			"type Constructor = new (...args: any[]) => object;\n\n" +
+				"export function Kept<Constructor, Base extends Constructor>(base: Base) {\n" +
+				"    return base;\n}\n", []int{33}, nil},
+	}
+
+	anyKeyword := regexp.MustCompile(`\bany\b`)
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			program := libraryMergeCase{reason: testCase.name}
+			result := runLibraryMergeSource(test, rule.Bind(NoExplicitAny, rule.Given[NoExplicitAnyOptions]{}),
+				program, testCase.sourceText)
+			if len(result.Diagnostics) != len(testCase.wantStarts) {
+				test.Fatalf("wanted %d findings, got %d", len(testCase.wantStarts), len(result.Diagnostics))
+			}
+			for index, diagnostic := range result.Diagnostics {
+				if diagnostic.Range.Pos() != testCase.wantStarts[index] {
+					test.Errorf("finding %d started at %d, wanted %d", index, diagnostic.Range.Pos(),
+						testCase.wantStarts[index])
+				}
+			}
+
+			if sourceErrors := libraryMergeTypeErrors(test, program, testCase.sourceText); len(sourceErrors) != 0 {
+				test.Errorf("the source carries %v, want a program that compiles", sourceErrors)
+			}
+			unknownSource := anyKeyword.ReplaceAllString(testCase.sourceText, "unknown")
+			unknownErrors := libraryMergeTypeErrors(test, program, unknownSource)
+			if strings.Join(unknownErrors, " ") != strings.Join(testCase.wantUnknownErrors, " ") {
+				test.Errorf("with unknown for any the source carries %v, wanted %v", unknownErrors,
+					testCase.wantUnknownErrors)
 			}
 		})
 	}

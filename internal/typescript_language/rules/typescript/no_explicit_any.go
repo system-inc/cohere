@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -159,11 +160,31 @@ type NoExplicitAnyOptions struct {
 // in the callback. A callback inside a callback's parameter flips the variance back, so
 // `register: (callback: (...args: unknown[]) => void) => void` accepts a caller's annotated `register`
 // and reports; only an odd count of enclosing parameter positions is exempt. Upstream reports every one.
+//
+// # A mixin constraint's rest arguments typed `any[]` are left alone, where upstream reports them
+//
+// `function Timestamped<Base extends new (...args: any[]) => object>(base: Base) { return class extends
+// base {}; }` is how a mixin is written, and TypeScript allows no other element type there. A class
+// extending a value of a type parameter's type needs that parameter's constraint to be a mixin
+// constructor: exactly one construct signature, with no type parameters and a single rest parameter
+// whose type is `any` or an array of `any` (the checker's isMixinConstructorType). `unknown[]` or
+// `never[]` there is TS2545, "A mixin class must have a constructor with a single rest parameter of type
+// 'any[]'", so the finding could not be acted on. This rule reports no `any` that is the element type of
+// that rest parameter (`any[]`, `readonly any[]`, `Array<any>`, `ReadonlyArray<any>`, each accepted by
+// tsc as a mixin base) in a constructor type or a type literal's lone construct signature that is a type
+// parameter's constraint, or that is the whole type of an alias, `type Constructor<T = object> = new
+// (...args: any[]) => T`, which a type parameter's constraint in the same file names
+// (mixinConstraintHolderOf). Still reported: a construct type with a second parameter or a non-rest
+// one, which TypeScript refuses as a mixin base whatever the rest says; a function type as a constraint,
+// which TS2545 does not bind; and an alias of the mixin shape no constraint in its file names, including
+// one exported and used as a constraint only by another file, since a verdict keyed on this file cannot
+// see the files importing it. Upstream reports every one.
 var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 	Name: "@typescript-eslint/no-explicit-any",
-	// The checker and the library reads answer two questions, whether the member an `any` sits in
-	// restates a library's (rule.InsideMemberRestatingLibrary), and whether the declaration it sits in
-	// is exported from a module the program does not implement.
+	// The checker and the library reads answer three questions, whether the member an `any` sits in
+	// restates a library's (rule.InsideMemberRestatingLibrary), whether the declaration it sits in is
+	// exported from a module the program does not implement, and which alias a constraint in this file
+	// names, resolved once the walk reaches the file's last token.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	// The checker reads which files declare a member and the signatures of a library's declarations,
@@ -184,7 +205,32 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 
 		parsed, _ := options.Read()
 
+		report := func(node *ast.Node) {
+			if parsed.FixToUnknown {
+				ruleContext.ReportNodeWithFixes(node, messageNoExplicitAny,
+					rule.ReplaceRange(rule.TokenRange(ruleContext.SourceFile, node), "unknown"))
+				return
+			}
+			ruleContext.ReportNode(node, messageNoExplicitAny)
+		}
+
+		// An alias of a mixin constructor's shape is judged by the constraints this file names, and one
+		// may come after the alias, so its `any` waits for the file's last token, by which the walk has
+		// heard every type parameter. The names are resolved only then, and only when an alias waits.
+		var constraintNames []*ast.Node
+		var waitingAliases []mixinAliasElement
+
 		return rule.Listeners{
+			ast.KindTypeParameter: func(node *ast.Node) {
+				constraint := node.AsTypeParameterDeclaration().Constraint
+				if constraint == nil {
+					return
+				}
+				constraint = ast.SkipTypeParentheses(constraint)
+				if constraint.Kind == ast.KindTypeReference {
+					constraintNames = append(constraintNames, constraint.AsTypeReferenceNode().TypeName)
+				}
+			},
 			ast.KindAnyKeyword: func(node *ast.Node) {
 				if parsed.IgnoreRestArguments && isInsideRestParameter(node) {
 					return
@@ -206,16 +252,47 @@ var NoExplicitAny = rule.Rule[NoExplicitAnyOptions]{
 					return
 				}
 
-				if parsed.FixToUnknown {
-					ruleContext.ReportNodeWithFixes(node, messageNoExplicitAny,
-						rule.ReplaceRange(rule.TokenRange(ruleContext.SourceFile, node), "unknown"))
-					return
+				// TypeScript itself requires a mixin constraint's `any[]` (TS2545); see the rule's doc
+				// comment. Without a checker no constraint's name can be resolved, so an alias reports.
+				if holder := mixinConstraintHolderOf(node); holder != nil {
+					if holder.Kind == ast.KindTypeParameter {
+						return
+					}
+					if ruleContext.TypeChecker != nil {
+						waitingAliases = append(waitingAliases, mixinAliasElement{element: node, alias: holder})
+						return
+					}
 				}
 
-				ruleContext.ReportNode(node, messageNoExplicitAny)
+				report(node)
+			},
+			ast.KindEndOfFile: func(node *ast.Node) {
+				if len(waitingAliases) == 0 {
+					return
+				}
+				var constraintSymbols []*ast.Symbol
+				for _, name := range constraintNames {
+					if symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name); symbol != nil {
+						constraintSymbols = append(constraintSymbols, symbol)
+					}
+				}
+				for _, waiting := range waitingAliases {
+					if !slices.ContainsFunc(constraintSymbols, func(symbol *ast.Symbol) bool {
+						return rule.HasDeclaration(symbol, waiting.alias)
+					}) {
+						report(waiting.element)
+					}
+				}
 			},
 		}
 	},
+}
+
+// mixinAliasElement is an `any` in a mixin constructor's rest parameter whose construct type is the whole of
+// alias, waiting to learn whether a constraint in the file names that alias.
+type mixinAliasElement struct {
+	element *ast.Node
+	alias   *ast.Node
 }
 
 // isTypeScriptSourceFile is oxc's `source_type().is_typescript()`, by file name, with an Adamic `.a`
@@ -287,38 +364,8 @@ func isInsideRestParameter(node *ast.Node) bool {
 // a return type and a variable's type are not. A callback whose own signature is a callback's shape in
 // a parameter position counts again, and only an odd count of such positions is exempt.
 func isCallbackRestElement(node *ast.Node) bool {
-	restType := node.Parent
-	if restType == nil {
-		return false
-	}
-	switch restType.Kind {
-	case ast.KindArrayType:
-		if restType.AsArrayTypeNode().ElementType != node {
-			return false
-		}
-		// `readonly any[]` wraps the array in a type operator, which is the rest parameter's type.
-		if restType.Parent != nil && restType.Parent.Kind == ast.KindTypeOperator &&
-			restType.Parent.AsTypeOperatorNode().Operator == ast.KindReadonlyKeyword {
-			restType = restType.Parent
-		}
-	case ast.KindTypeReference:
-		typeName := restType.AsTypeReferenceNode().TypeName
-		if typeName == nil || typeName.Kind != ast.KindIdentifier ||
-			(typeName.Text() != "Array" && typeName.Text() != "ReadonlyArray") {
-			return false
-		}
-		typeArguments := restType.AsTypeReferenceNode().TypeArguments
-		if typeArguments == nil || len(typeArguments.Nodes) != 1 || typeArguments.Nodes[0] != node {
-			return false
-		}
-	default:
-		return false
-	}
-
-	restParameter := restType.Parent
-	if restParameter == nil || restParameter.Kind != ast.KindParameter ||
-		restParameter.AsParameterDeclaration().DotDotDotToken == nil ||
-		restParameter.AsParameterDeclaration().Type != restType {
+	restParameter := restParameterOfElement(node)
+	if restParameter == nil {
 		return false
 	}
 
@@ -343,6 +390,46 @@ func isCallbackRestElement(node *ast.Node) bool {
 	return parameterPositions%2 == 1
 }
 
+// restParameterOfElement returns the rest parameter whose whole type is an array of this `any`: `any[]`,
+// `readonly any[]`, `Array<any>` or `ReadonlyArray<any>`, and nothing deeper. Any other `any` returns nil.
+func restParameterOfElement(node *ast.Node) *ast.Node {
+	restType := node.Parent
+	if restType == nil {
+		return nil
+	}
+	switch restType.Kind {
+	case ast.KindArrayType:
+		if restType.AsArrayTypeNode().ElementType != node {
+			return nil
+		}
+		// `readonly any[]` wraps the array in a type operator, which is the rest parameter's type.
+		if restType.Parent != nil && restType.Parent.Kind == ast.KindTypeOperator &&
+			restType.Parent.AsTypeOperatorNode().Operator == ast.KindReadonlyKeyword {
+			restType = restType.Parent
+		}
+	case ast.KindTypeReference:
+		typeName := restType.AsTypeReferenceNode().TypeName
+		if typeName == nil || typeName.Kind != ast.KindIdentifier ||
+			(typeName.Text() != "Array" && typeName.Text() != "ReadonlyArray") {
+			return nil
+		}
+		typeArguments := restType.AsTypeReferenceNode().TypeArguments
+		if typeArguments == nil || len(typeArguments.Nodes) != 1 || typeArguments.Nodes[0] != node {
+			return nil
+		}
+	default:
+		return nil
+	}
+
+	restParameter := restType.Parent
+	if restParameter == nil || restParameter.Kind != ast.KindParameter ||
+		restParameter.AsParameterDeclaration().DotDotDotToken == nil ||
+		restParameter.AsParameterDeclaration().Type != restType {
+		return nil
+	}
+	return restParameter
+}
+
 // callbackTypeOf returns the type node a signature is when that signature is a callback's shape: a
 // function type or a constructor type itself, or the type literal a call signature belongs to. Any
 // other signature, a function declaration's or a method's, returns nil.
@@ -361,4 +448,84 @@ func callbackTypeOf(signature *ast.Node) *ast.Node {
 		}
 	}
 	return nil
+}
+
+// mixinConstraintHolderOf answers where this `any` sits when it is the element type of the rest parameter
+// TypeScript requires of a mixin's base constructor, read the way the checker's isMixinConstructorType
+// reads a constraint: a type with exactly one construct signature, which declares no type parameters and
+// one parameter, a rest parameter whose type is an array of `any`.
+//
+// The holder is the type parameter whose own constraint that construct type is, directly or through
+// parentheses, or the type alias whose whole type it is, which counts only once a constraint in the file
+// is known to name it. Any other `any` returns nil. A construct type only a parameter takes is
+// isCallbackRestElement's to judge, by its depth.
+//
+// The file is the whole reach of the alias arm, and that is what keeps a cached verdict sound. A finding
+// here is keyed on this file and its imports, never on the files importing it, so an alias exported here
+// and used as a constraint only in another file still reports: answering from that file would replay a
+// stale silence once its use went away.
+func mixinConstraintHolderOf(node *ast.Node) *ast.Node {
+	restParameter := restParameterOfElement(node)
+	if restParameter == nil {
+		return nil
+	}
+	constructType := mixinConstructTypeOf(restParameter.Parent)
+	if constructType == nil {
+		return nil
+	}
+	for constructType.Parent != nil && constructType.Parent.Kind == ast.KindParenthesizedType {
+		constructType = constructType.Parent
+	}
+
+	holder := constructType.Parent
+	if holder == nil {
+		return nil
+	}
+	switch holder.Kind {
+	case ast.KindTypeParameter:
+		if holder.AsTypeParameterDeclaration().Constraint == constructType {
+			return holder
+		}
+	case ast.KindTypeAliasDeclaration:
+		if holder.AsTypeAliasDeclaration().Type == constructType {
+			return holder
+		}
+	}
+	return nil
+}
+
+// mixinConstructTypeOf returns the type node a signature makes a mixin constructor of: a constructor
+// type, `abstract` or not, or the type literal holding a construct signature as its only one, when the
+// signature declares no type parameters and exactly one parameter. Any other signature returns nil,
+// since a second parameter or a second construct signature fails TypeScript's test however the rest is
+// typed, so TS2545 asks nothing of its `any`.
+func mixinConstructTypeOf(signature *ast.Node) *ast.Node {
+	if signature == nil {
+		return nil
+	}
+	var constructType *ast.Node
+	switch signature.Kind {
+	case ast.KindConstructorType:
+		constructType = signature
+	case ast.KindConstructSignature:
+		if signature.Parent == nil || signature.Parent.Kind != ast.KindTypeLiteral {
+			return nil
+		}
+		constructSignatures := 0
+		for _, member := range signature.Parent.Members() {
+			if member.Kind == ast.KindConstructSignature {
+				constructSignatures++
+			}
+		}
+		if constructSignatures != 1 {
+			return nil
+		}
+		constructType = signature.Parent
+	default:
+		return nil
+	}
+	if len(signature.Parameters()) != 1 || len(signature.TypeParameters()) != 0 {
+		return nil
+	}
+	return constructType
 }
