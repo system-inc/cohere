@@ -97,13 +97,30 @@ func readGoState(goEnvironment *GoEnvironment, collector *timing.Collector) (goS
 	return state, ""
 }
 
-// goOutput runs go with arguments in workspace, as list runs go list, beside guard's copy of the go.work, and returns
-// what it printed.
+// goOutput runs go with arguments in workspace, as list runs go list, beside guard's copy of the go.work, with a Go
+// cache of its own and no cache program, and returns what it printed.
+//
+// The cache is the command's alone, made for it under the temporary directory and removed once it ends, so a cache
+// program the environment names never runs: go hands a program its standard error, and anything it says there, as
+// Loom's runner's verdict cache says a line on every go command, would read as go list's own doubt and turn the lister
+// off for the whole run (#any8xxx). Neither command reads a build go makes: the build list reads no cache, and the
+// build context's go list reads only go's index of the unsafe package's directory, made from the files alone, so
+// either answers the same under any cache (TestTheListerStateIsTheSameUnderAnyGoCache). A cache program a go env file
+// names still runs, since go reads an empty variable as unset and falls back to the file, which the lister leaves to
+// go as it leaves every other setting there.
 func goOutput(guard *workspaceSumGuard, workspace string, environment []string, arguments []string) ([]byte, error) {
+	cache, makeError := os.MkdirTemp(os.TempDir(), "cohere-lister-go-cache-")
+	if makeError != nil {
+		return nil, fmt.Errorf("making the go cache go %s runs with: %w", strings.Join(arguments, " "), makeError)
+	}
+	// Ignored: a cache left behind holds only go's index of a standard package, and the temporary directory is the
+	// system's to clear.
+	defer func() { _ = os.RemoveAll(cache) }()
 	command := exec.Command("go", arguments...)
 	command.Dir = workspace
-	// PWD as in runList, so the directories go prints are spelled as the load spells the workspace.
-	command.Env = append(slices.Clone(environment), "PWD="+workspace)
+	// PWD as in runList, so the directories go prints are spelled as the load spells the workspace. exec keeps the
+	// last of a name, so these are the cache go reads.
+	command.Env = append(slices.Clone(environment), "GOCACHE="+cache, "GOCACHEPROG=", "PWD="+workspace)
 	output, standardError, runError := guard.output(command)
 	if runError != nil {
 		return nil, fmt.Errorf("%w: %s", runError, strings.TrimSpace(string(standardError)))
