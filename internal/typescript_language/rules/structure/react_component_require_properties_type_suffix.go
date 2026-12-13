@@ -398,6 +398,9 @@ type wholeRename struct {
 //     or `export default` names it. Another file may already import it by its old name.
 //   - The new name appears nowhere in the file. A rename onto a name already in use there, an import,
 //     a type in an inner scope, collides with it or is captured by it.
+//   - The checker places every identifier of the old name, labels and member names aside. One it cannot
+//     place is the type's name where a value is looked for, `typeof ButtonInterface`, which the rename
+//     would leave behind. A JSDoc mention is not in the walk at all, and is left as it was.
 //
 // When all hold, the references are the identifiers of the same name that the checker says are this
 // symbol, compared after following imports, so the declaration, the parameter, an `Omit<>` argument, an
@@ -424,10 +427,14 @@ func wholeRenameFix(ruleContext rule.Context, symbol *ast.Symbol, target string)
 
 	edits := []rule.Fix{}
 	for _, identifier := range reference.IdentifiersNamed(ruleContext, symbol.Name()) {
+		if isLabelOrMemberName(identifier) {
+			continue
+		}
 		named := resolvedSymbolAt(ruleContext, identifier)
 		if named == nil {
-			// An identifier of this name the checker cannot place might be a reference to the type,
-			// and renaming around it would leave it behind.
+			// The type's name written where the checker looks for a value, `typeof ButtonInterface` or
+			// `{ key: ButtonInterface }`, places nowhere. It is already an error, but it is the type's
+			// name, and renaming around it would leave it spelled the old way.
 			return rule.Fix{}, false
 		}
 		if named == symbol {
@@ -435,6 +442,28 @@ func wholeRenameFix(ruleContext rule.Context, symbol *ast.Symbol, target string)
 		}
 	}
 	return ruleContext.MergeFixes(edits)
+}
+
+// isLabelOrMemberName reports an identifier no scope lookup reaches, so it cannot be a reference to a
+// type: a statement label, the label a `break` or `continue` names, or the member name after a dot. The
+// checker places none of them, and without this a label or `value.ButtonInterface` that only shares the
+// type's spelling would cost the rename its fix.
+func isLabelOrMemberName(identifier *ast.Node) bool {
+	parent := identifier.Parent
+	if parent == nil {
+		return false
+	}
+	switch parent.Kind {
+	case ast.KindLabeledStatement:
+		return parent.AsLabeledStatement().Label == identifier
+	case ast.KindBreakStatement:
+		return parent.AsBreakStatement().Label == identifier
+	case ast.KindContinueStatement:
+		return parent.AsContinueStatement().Label == identifier
+	case ast.KindPropertyAccessExpression:
+		return parent.AsPropertyAccessExpression().Name() == identifier
+	}
+	return false
 }
 
 // isDeclaredOnlyInThisFile reports whether every declaration of symbol is in the file being linted.

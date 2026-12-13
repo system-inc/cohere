@@ -649,6 +649,16 @@ func TestReactComponentRequirePropertiesTypeSuffixOffersNoFixWhenTheRenameCannot
 			},
 			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
 		},
+		// The type's name where a value is looked for. The checker places it nowhere, so the walk cannot
+		// tell it from a reference, and the rename would leave it spelled the old way.
+		{
+			name: "the type named where a value is looked for",
+			files: map[string]string{
+				typeSuffixFile: "interface ButtonInterface { label: string }\n" + component +
+					"// @ts-expect-error\nexport type ButtonCopy = typeof ButtonInterface;\n",
+			},
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"},
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -659,6 +669,23 @@ func TestReactComponentRequirePropertiesTypeSuffixOffersNoFixWhenTheRenameCannot
 			expectNoTypeSuffixFix(test, result)
 		})
 	}
+}
+
+// A label and a member name that only share the type's spelling are no reference to it, so they keep the
+// rename its fix and are left as they are. The checker places neither, which is why they are told apart
+// from the type's name in a value's place above.
+func TestReactComponentRequirePropertiesTypeSuffixRenamesPastALabelAndAMemberName(test *testing.T) {
+	test.Parallel()
+
+	result := runTypeSuffix(test, typeSuffixFile, "interface ButtonInterface { label: string }\n"+
+		"export function Button(properties: ButtonInterface) {\n"+
+		"    ButtonInterface: for (;;) { break ButtonInterface; }\n"+
+		"    return (properties as unknown as Record<string, string>).ButtonInterface;\n}\n")
+	rule_testing.ExpectFindings(test, result, "useInterfaceSuffix", "useComponentPropertyTypeSuffix")
+	rule_testing.ExpectFixedSource(test, result, "interface ButtonProperties { label: string }\n"+
+		"export function Button(properties: ButtonProperties) {\n"+
+		"    ButtonInterface: for (;;) { break ButtonInterface; }\n"+
+		"    return (properties as unknown as Record<string, string>).ButtonInterface;\n}\n")
 }
 
 // A file that is a script declares its top-level types for the whole program, so another file may name
