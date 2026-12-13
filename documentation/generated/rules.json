@@ -4163,6 +4163,14 @@
                     "severity": "error"
                 },
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:tailwind",
                     "severity": "error"
                 },
@@ -4191,6 +4199,14 @@
                 },
                 {
                     "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
                     "severity": "error"
                 },
                 {
@@ -4264,6 +4280,14 @@
                     "severity": "error"
                 },
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:tailwind",
                     "severity": "error"
                 },
@@ -4334,6 +4358,14 @@
                     "severity": "error"
                 },
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:tailwind",
                     "severity": "error"
                 },
@@ -4362,6 +4394,14 @@
                 },
                 {
                     "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
                     "severity": "error"
                 },
                 {
@@ -4396,6 +4436,14 @@
                 },
                 {
                     "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
                     "severity": "error"
                 },
                 {
@@ -4469,6 +4517,14 @@
                     "severity": "error"
                 },
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:tailwind",
                     "severity": "error"
                 },
@@ -4497,6 +4553,14 @@
                 },
                 {
                     "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
                     "severity": "error"
                 },
                 {
@@ -4813,7 +4877,7 @@
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
-                    "severity": "warn"
+                    "severity": "error"
                 }
             ],
             "swift": {
@@ -9333,6 +9397,10 @@
             "messageIds": ["adapterNotNamedForCapability"],
             "sets": [
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
                 }
@@ -9461,6 +9529,16 @@
                 "anchorsPaths": true
             },
             "messageIds": ["folderNotKebabCase", "parameterNotCamelCase"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -9520,6 +9598,16 @@
                 "anchorsPaths": true
             },
             "messageIds": ["fileNotPascalCase", "fileNotPascalCaseUnspelled"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -9626,6 +9714,36 @@
                 "anchorsPaths": true
             },
             "messageIds": ["testApartFromSubject"],
+            "sets": [
+                {
+                    "set": "cohere:next",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:style",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:tailwind",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -9642,6 +9760,36 @@
                 "anchorsPaths": true
             },
             "messageIds": ["testMaterialOutsideTestsFolder", "testSupportOutsideTestsFolder"],
+            "sets": [
+                {
+                    "set": "cohere:next",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:style",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:tailwind",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ],
             "swift": {
                 "verdict": "NotApplicable"
             }
@@ -10077,6 +10225,10 @@
                 {
                     "set": "cohere:next",
                     "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
                 }
             ],
             "swift": {
@@ -10258,6 +10410,10 @@
             "typeAware": true,
             "messageIds": ["writeOnlyCollection"],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -10490,6 +10646,10 @@
             "typeAware": true,
             "messageIds": ["exit"],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -17089,6 +17249,10 @@
             "fixKind": "fix",
             "sets": [
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
                 }
@@ -17111,6 +17275,10 @@
                 "noTypeReferenceWithoutPrefix"
             ],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -17355,6 +17523,10 @@
             "messageIds": ["noConstAssignment"],
             "sets": [
                 {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
                 }
@@ -17378,6 +17550,10 @@
                 "spreadMustBeUsed"
             ],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -17414,6 +17590,10 @@
             "typeAware": false,
             "messageIds": ["noForwardRefCall", "noForwardRefImport"],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -17489,6 +17669,10 @@
             "messageIds": ["useComponentPropertyTypeSuffix", "useInterfaceSuffix", "useTypeAliasSuffix"],
             "fixKind": "fix",
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
@@ -17614,6 +17798,10 @@
             "typeAware": false,
             "messageIds": ["hookResultNamingBadSuffix", "hookResultNamingGeneric", "hookResultNamingMismatch"],
             "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
                 {
                     "set": "cohere:system-inc/structure",
                     "severity": "error"
