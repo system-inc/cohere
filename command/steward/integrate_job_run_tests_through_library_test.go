@@ -253,8 +253,8 @@ func TestWithTheSwitchSetARefusedBuildLeavesTheTestsUnrun(test *testing.T) {
 // On the script's road the account says the plain run's timeline whatever the script printed, no output at all among
 // it, as a script that never started leaves, before it refuses the run as no verdict; on the library's road, whose go
 // tests have no plain run's stream, it says none.
+// Not parallel: the account's refusal goes through verdictLine, which writes to the package-wide streams.
 func TestTheScriptsRoadSaysItsTimelineWhateverItPrinted(test *testing.T) {
-	// Not parallel: the account's refusal goes through verdictLine, which writes to the package-wide streams.
 	for _, library := range []bool{false, true} {
 		var account bytes.Buffer
 		job := &integrateJobRun{scratch: test.TempDir(), account: bufio.NewWriter(&account), errorStream: discarded()}
