@@ -1,22 +1,22 @@
 {
     "rule": "structure/network-require-hook-variables-type",
     "firing": {
-        "file": "/repository/source/api/UserRequest.ts",
-        "source": "import { networkService } from './NetworkService.ts';\ndeclare const Document: unknown;\ntype UserQueryVariablesType = { identifier: string; slug: string };\ntype SaveMutationVariablesType = { input: string };\ntype InferUseGraphQlQueryOptions<T> = { enabled?: boolean; document?: T };\ntype UserProfileType = { displayName: string };\nexport function useSaveRequest(input: { input: string }) {\n    return networkService.useGraphQlMutation(Document, input);\n}\n",
+        "file": "source/api/PostsRequest.ts",
+        "source": "import { networkService } from './NetworkService';\nimport type { GraphQlDocumentInterface } from '@nexus/source/protocols/graphql/GraphQlDocument';\ndeclare const PostsDocument: GraphQlDocumentInterface<{ posts: string[] }, { path: string }>;\ndeclare const SavePostDocument: GraphQlDocumentInterface<{ saved: boolean }, { input: string }>;\ntype PostsQueryVariablesType = { path: string };\nexport function usePostsRequest(variables: PostsQueryVariablesType) {\n    return networkService.useGraphQlQuery(PostsDocument, variables);\n}\n",
         "findings": [
             {
-                "line": 7,
-                "column": 32,
-                "endLine": 7,
-                "endColumn": 56,
+                "line": 6,
+                "column": 33,
+                "endLine": 6,
+                "endColumn": 67,
                 "messageId": "inlineVariablesType",
-                "message": "This hook types its variables parameter by hand rather than with its document's own variables: GraphQlDocumentVariablesType<typeof Document> from nexus's GraphQlDocument, or a generated QueryVariablesType or MutationVariablesType. A hand-written type is a second statement of what the document already declares, so when the document gains a required argument the hand-written type still compiles and the caller still omits it. The document's own type changes with the document; a copy of it does not."
+                "message": "This hook types its variables parameter with something other than its document's own variables, GraphQlDocumentVariablesType<typeof Document> from nexus's GraphQlDocument. Any other type is a second statement of what the document already declares, and it can drift from it: when the document gains a required argument, the copy still compiles and the caller still omits it. The document's own type changes with the document; a copy of it does not."
             }
         ]
     },
     "clean": {
-        "file": "/repository/source/api/UserRequest.ts",
-        "source": "import { networkService } from './NetworkService.ts';\ndeclare const Document: unknown;\ntype UserQueryVariablesType = { identifier: string; slug: string };\ntype SaveMutationVariablesType = { input: string };\ntype InferUseGraphQlQueryOptions<T> = { enabled?: boolean; document?: T };\ntype UserProfileType = { displayName: string };\nexport const value = 1;\n"
+        "file": "source/api/PostsRequest.ts",
+        "source": "import { networkService } from './NetworkService';\nimport type { GraphQlDocumentInterface } from '@nexus/source/protocols/graphql/GraphQlDocument';\ndeclare const PostsDocument: GraphQlDocumentInterface<{ posts: string[] }, { path: string }>;\ndeclare const SavePostDocument: GraphQlDocumentInterface<{ saved: boolean }, { input: string }>;\nimport type { GraphQlDocumentVariablesType } from './GraphQl';\nexport function usePostsRequest(variables: GraphQlDocumentVariablesType<typeof PostsDocument>) {\n    return networkService.useGraphQlQuery(PostsDocument, variables);\n}\n"
     },
     "assertedMessageIds": ["inlineVariablesType", "unnecessaryVariablesDestructuring"]
 }

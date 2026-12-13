@@ -621,7 +621,7 @@
         "typeScriptRule": "structure/network-no-string-literal-query",
         "verdict": "NotApplicable",
         "swiftRule": null,
-        "reason": "This is TypeScript GraphQL codegen."
+        "reason": "This is how a TypeScript GraphQL document is written so gql can type it."
     },
     {
         "typeScriptRule": "structure/network-require-hook-options-parameter",
