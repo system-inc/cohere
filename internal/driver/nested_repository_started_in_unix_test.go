@@ -114,7 +114,8 @@ func TestARunInsideASubmoduleFormatsTheSubmoduleAtARootOfSeveralProjects(test *t
 		"libraries/middle/libraries/leaf"
 	const replayedMarker = "phases: replayed the run at"
 
-	// At the top, the leaf is a nested repository, read and never written, twice, and the second replays the first.
+	// At the top, the leaf is a nested repository, checked and written nowhere on --no-fix, twice, and the second
+	// replays the first.
 	for attempt, wantReplayed := range []bool{false, true} {
 		output, _ := run(top, "--no-fix")
 		section := typeScriptSection(test, output)
@@ -164,7 +165,7 @@ func TestARunInsideASubmoduleFormatsTheSubmoduleAtARootOfSeveralProjects(test *t
 		test.Errorf("the leaf's plain run wrote the top's file:\n%s", got)
 	}
 
-	// A plain run at the top formats the top as it always did, and still writes nothing in the leaf.
+	// A plain run at the top formats the top as it always did, and the leaf below it too (#s1jv8bs).
 	later := filepath.Join(leaf, "source", "Later.ts")
 	writeTree(test, leaf, map[string]string{"source/Later.ts": "export   const   later  =  3\n"})
 	output, exitCode = run(top)
@@ -174,7 +175,7 @@ func TestARunInsideASubmoduleFormatsTheSubmoduleAtARootOfSeveralProjects(test *t
 	if got := readForTest(test, topUgly); got != "export const topUgly = 2;\n" {
 		test.Errorf("the top's plain run did not format the top:\n%s\noutput:\n%s", got, output)
 	}
-	if got := readForTest(test, later); got != "export   const   later  =  3\n" {
-		test.Errorf("the top's plain run wrote the leaf:\n%s", got)
+	if got := readForTest(test, later); got != "export const later = 3;\n" {
+		test.Errorf("the top's plain run did not format the leaf below it:\n%s\noutput:\n%s", got, output)
 	}
 }

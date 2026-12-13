@@ -215,7 +215,7 @@ func runWarningShapesTogether(test *testing.T, invocationFor func() *cohereInvoc
 		defer group.Done()
 		for _, root := range roots {
 			// Ignored: the check's answer is not what runs here, only that two of them say a warning at once.
-			_, _ = checkNestedRepositories(invocationFor(), formatter, root, false)
+			_, _ = checkNestedRepositories(invocationFor(), formatter, root, false, nil)
 		}
 	}()
 	group.Wait()
