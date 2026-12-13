@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,22 +19,13 @@ import (
 // (exitedWith).
 const exitCodeVariable = "COHERE_DEV_TEST_EXIT_CODE"
 
-// gitWithoutMaintenance is the `GIT_CONFIG_PARAMETERS` TestMain sets, in git's own quoting: automatic maintenance and
-// automatic garbage collection off. git 2.54's commit, and its fetch and merge, start a detached `git maintenance run
-// --auto` that keeps writing into `.git` after the git that started it has returned, so a test's TempDir cleanup could
-// find `.git/objects/info` filling while it removed it and fail the test (#hss44t2, #hszthcw). Every git a test starts
-// with os.Environ() inherits it, and so does every git the steward it starts runs; a test that builds an environment
-// from nothing and starts a git that writes adds `GIT_CONFIG_PARAMETERS=` followed by it.
-const gitWithoutMaintenance = "'maintenance.auto'='false' 'gc.auto'='0'"
-
 // TestMain seals git's configuration before any test runs: the test binary links cohere-go, whose `git ls-files` at a
 // go.work's root sets no environment of its own, so without this it reads the machine's global and system git
-// configuration (sealed_git). It turns git's automatic maintenance off for every git the tests start, once, here, so
-// no test can forget it (gitWithoutMaintenance), replacing any `GIT_CONFIG_PARAMETERS` the run inherited, which a test
-// never reads. A child exitedWith starts exits at once, after the seal, with the code it is handed,
-// running no test, and a child started as a stand-in verdict-cache program serves as one and runs no test either
-// (serveStandInVerdictCache). Then it hangs the process's pool from a home of its own (sealedPoolHome). Once every
-// test has run, it removes that home and the wrapper the tests share (sharedWrapper).
+// configuration (sealed_git), and the seal runs every git the tests start without automatic maintenance. A child
+// exitedWith starts exits at once, after the seal, with the code it is handed, running no test, and a child started
+// as a stand-in verdict-cache program serves as one and runs no test either (serveStandInVerdictCache). Then it hangs
+// the process's pool from a home of its own (sealedPoolHome). Once every test has run, it removes that home and the
+// wrapper the tests share (sharedWrapper).
 //
 // It seals the Swift toolchain too: swiftPathVariable names an empty directory of its own, so every budget this
 // process and the steward it builds hand a test, and every integrate job they run, asks swift, xcode-select and
@@ -49,9 +39,6 @@ const gitWithoutMaintenance = "'maintenance.auto'='false' 'gc.auto'='0'"
 func TestMain(suite *testing.M) {
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
-	}
-	if setError := os.Setenv("GIT_CONFIG_PARAMETERS", gitWithoutMaintenance); setError != nil {
-		panic(setError)
 	}
 	if code, set := os.LookupEnv(exitCodeVariable); set {
 		// Ignored: the parent writes the code with strconv.Itoa, so it is a number, and a 0 from a bad one fails the
@@ -141,29 +128,4 @@ func exitedWith(test *testing.T, code int) error {
 		test.Fatalf("the test binary asked to exit %d ended %v", code, runError)
 	}
 	return runError
-}
-
-// Every git a test starts runs with automatic maintenance and garbage collection off (gitWithoutMaintenance): in a
-// fresh repository, read through os.Environ() as the tests start their git, sealed from the machine's configuration
-// as they are, `maintenance.auto` is false and `gc.auto` is 0, set by TestMain and by nothing the repository holds.
-func TestEveryTestGitRunsWithoutAutomaticMaintenance(test *testing.T) {
-	test.Parallel()
-	repository := test.TempDir()
-	environment := append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
-	git := func(arguments ...string) string {
-		test.Helper()
-		command := exec.Command("git", arguments...)
-		command.Dir, command.Env = repository, environment
-		output, gitError := command.CombinedOutput()
-		if gitError != nil {
-			test.Fatalf("git %s: %v\n%s", strings.Join(arguments, " "), gitError, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	git("init", "-q", "-b", "main")
-	for name, want := range map[string]string{"maintenance.auto": "false", "gc.auto": "0"} {
-		if got := git("config", "--get", name); got != want {
-			test.Errorf("a test's git reads %s as %q, want %q", name, got, want)
-		}
-	}
 }

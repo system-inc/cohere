@@ -259,7 +259,7 @@ func verbGateRun(test *testing.T, gate string, races string, packages []string, 
 	digest := toolchainDigest(test, goroot)
 	tree := test.TempDir()
 	writeFixtureFile(test, filepath.Join(tree, "go.mod"), "module example.com/module\n\ngo 1.27\n")
-	// os.Environ carries TestMain's GIT_CONFIG_PARAMETERS, so this git runs without automatic maintenance.
+	// os.Environ carries TestMain's seal, so this git runs without automatic maintenance (sealed_git).
 	gitEnvironment := append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com", "GIT_COMMITTER_NAME=test",
 		"GIT_COMMITTER_EMAIL=test@example.com")
