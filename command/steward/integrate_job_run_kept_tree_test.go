@@ -56,21 +56,29 @@ func (fixture *keptTreeFixture) keptTree() string {
 	return filepath.Join(fixture.kept, keptTreeName)
 }
 
-// keptJob runs an integrate job on merge keeping its tree, with during, when it isn't nil, run while the job's tests
-// run, handed the tree they test, failing the test unless the job integrates; and then wipes the job's scratch as
-// Shackler's runner wipes every name of the job's home but its caches at each job's end (#w3hhsw3), so only the tree
-// the job kept outlives it. It returns once every file the job kept is keptRecentChange old (keptTreeSettled), so the
-// next job's copy can prove what this one stamped, as a real job's can, the jobs minutes apart.
+// keptJob runs an integrate job on merge keeping its tree, as keptJobEnded does, failing the test unless the job
+// integrates.
 func (fixture *keptTreeFixture) keptJob(merge string, during func(tree string)) integrateJobRan {
+	fixture.test.Helper()
+	ran := fixture.keptJobEnded(merge, during)
+	if ran.exit != 0 {
+		fixture.test.Fatalf("the integrate job of %s exited %d:\n%s", shortCommit(merge), ran.exit, ran.errors)
+	}
+	return ran
+}
+
+// keptJobEnded runs an integrate job on merge keeping its tree, however it ends, with during, when it isn't nil, run
+// while the job's tests run, handed the tree they test; and then wipes the job's scratch as Shackler's runner wipes
+// every name of the job's home but its caches at each job's end (#w3hhsw3), so only the tree the job kept outlives it.
+// It returns once every file the job kept is keptRecentChange old (keptTreeSettled), so the next job's copy can prove
+// what this one stamped, as a real job's can, the jobs minutes apart.
+func (fixture *keptTreeFixture) keptJobEnded(merge string, during func(tree string)) integrateJobRan {
 	fixture.test.Helper()
 	ran := integrateJobRan{}
 	if during == nil {
 		ran = fixture.integrateJob(merge, fixture.keptSettings...)
 	} else {
 		ran = fixture.integrateJobDuringTests(merge, during)
-	}
-	if ran.exit != 0 {
-		fixture.test.Fatalf("the integrate job of %s exited %d:\n%s", shortCommit(merge), ran.exit, ran.errors)
 	}
 	if removeError := os.RemoveAll(filepath.Join(fixture.home, "scratch")); removeError != nil {
 		fixture.test.Fatal(removeError)
@@ -177,6 +185,19 @@ func (fixture *keptTreeFixture) nextMerge() string {
 	fixture.git(worktree, "rm", "-q", filepath.Join("alpha", "removed.txt"))
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the next merge's change"))
+	merge := fixture.mergedOntoMain()
+	fixture.historyHolds(merge)
+	return merge
+}
+
+// laterMerge commits the candidate's change after nextMerge's, later.txt added, makes its merge onto main, puts it in
+// the history, and returns it.
+func (fixture *keptTreeFixture) laterMerge() string {
+	fixture.test.Helper()
+	worktree := fixture.worktree("a")
+	writeFixtureFile(fixture.test, filepath.Join(worktree, "alpha", "later.txt"), "later\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("the change after the next merge's"))
 	merge := fixture.mergedOntoMain()
 	fixture.historyHolds(merge)
 	return merge
@@ -749,6 +770,82 @@ func giveEveryDirectoryBack(test *testing.T, roots ...string) {
 		if walkError != nil && !errors.Is(walkError, fs.ErrNotExist) {
 			test.Error(walkError)
 		}
+	}
+}
+
+// A shape the last job's tests left in the tree they tested, which neither git's checkout nor its clean takes away and
+// the walk before the tests would refuse, is gone two jobs on (#1jdfv90): the job that found it is refused and keeps
+// its tree all the same, the next job's move removes the shape or doubts the kept files and copies the tree afresh, so
+// that job integrates, and the job after it moves what that one kept with nothing to remove or doubt. Planted as a test
+// could, giving alpha its owner's write back under the hold (holdTreeStill): a `.git` in a tracked directory, which
+// git's own walk passes over, and a tracked file renamed by case alone, which a disk that folds case finds at the
+// merge's name, so the checkout writes nothing and the name on disk stays the test's.
+func TestAKeptTreesRefusedShapeIsGoneTwoJobsOn(test *testing.T) {
+	test.Parallel()
+	probe := filepath.Join(test.TempDir(), "folded")
+	writeFixtureFile(test, probe, "")
+	_, foldedError := os.Lstat(filepath.Join(filepath.Dir(probe), "FOLDED"))
+	renamedSaid := "updated from the last job's copy"
+	if foldedError == nil {
+		renamedSaid = integrateJobAccount + "copy afresh: 1 path(s) of it are untracked or unchecked after its " +
+			"move: untracked alpha/Unchanged.txt, the merge's alpha/unchanged.txt by case alone"
+	}
+	for _, row := range []struct {
+		name  string
+		plant func(alpha string) error
+		off   string
+		moved string
+	}{
+		{"a .git in a tracked directory", func(alpha string) error {
+			dotGit := filepath.Join(alpha, ".git")
+			return errors.Join(os.MkdirAll(filepath.Join(dotGit, "hooks"), 0o755),
+				os.WriteFile(filepath.Join(dotGit, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644),
+				os.WriteFile(filepath.Join(dotGit, "config"), []byte("[core]\n\trepositoryformatversion = 0\n"),
+					0o644))
+		}, "untracked alpha/.git/", "updated from the last job's copy, 1 planted .git removed: alpha/.git"},
+		{"a tracked file renamed by case alone", func(alpha string) error {
+			return os.Rename(filepath.Join(alpha, "unchanged.txt"), filepath.Join(alpha, "Unchanged.txt"))
+		}, "untracked alpha/Unchanged.txt", renamedSaid},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			fixture := newKeptTreeFixture(test)
+			// So whatever the job left read-only never leaves the test's own directories unremovable.
+			test.Cleanup(func() { giveEveryDirectoryBack(test, fixture.home, fixture.kept) })
+			first := fixture.merged()
+			// Errors, not fatal, since a test ended here would leave the job waiting on its tests.
+			ran := fixture.keptJobEnded(first, func(copied string) {
+				alpha := filepath.Join(copied, "alpha")
+				information, statError := os.Lstat(alpha)
+				if statError != nil {
+					test.Error(statError)
+					return
+				}
+				if plantError := errors.Join(os.Chmod(alpha, 0o755), row.plant(alpha), os.Chmod(alpha,
+					information.Mode().Perm())); plantError != nil {
+					test.Errorf("planting %s under the hold: %v", row.name, plantError)
+				}
+			})
+			if want := integrateJobAccount + "copy after the tests " + row.off; ran.exit == 0 ||
+				!strings.Contains(ran.errors, want) {
+				test.Fatalf("the first job exited %d, not refused saying %q:\n%s", ran.exit, want, ran.errors)
+			}
+			next := fixture.nextMerge()
+			ran = fixture.keptJobEnded(next, nil)
+			if ran.exit != 0 || !strings.Contains(ran.errors, row.moved) {
+				test.Errorf("the second job exited %d, not integrating with %q said:\n%s", ran.exit, row.moved,
+					ran.errors)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, next)
+			later := fixture.laterMerge()
+			ran = fixture.keptJobEnded(later, nil)
+			if want := "updated from the last job's copy"; ran.exit != 0 || !strings.Contains(ran.errors, want) ||
+				strings.Contains(ran.errors, "planted .git removed") || strings.Contains(ran.errors, "copy afresh") {
+				test.Errorf("the third job exited %d, not moving the kept files with %q said and nothing removed "+
+					"or doubted:\n%s", ran.exit, want, ran.errors)
+			}
+			checkTreeIsCommit(test, fixture.environment, fixture.keptTree(), fixture.repository, later)
+		})
 	}
 }
 
