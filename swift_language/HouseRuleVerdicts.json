@@ -462,6 +462,12 @@
         "reason": "JSON.parse answers TypeScript's any, which reads unchecked. Swift has no such value: JSONDecoder decodes into a Decodable type it checks, and JSONSerialization answers Any, which every read must cast, so no parse lets an unchecked value flow on."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-literal-graphql",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's gql is a TypeScript function whose query is typed by a parser written in TypeScript's types, and Swift code has no nexus gql, so no Swift query is typed from its text."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-narrow-catch",
         "verdict": "NotApplicable",
         "swiftRule": null,

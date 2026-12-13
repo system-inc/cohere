@@ -67,6 +67,7 @@
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
         "nexus/correctness-require-json-decode": "error",
+        "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "off",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
