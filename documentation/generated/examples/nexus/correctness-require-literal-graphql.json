@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/correctness-require-literal-graphql",
+    "firing": {
+        "file": "source/posts/PostQueries.ts",
+        "source": "import { gql } from '../world/Relay';\nconst field = 'id';\nexport const query = gql(`query Post { post { ${field} } }`);\n",
+        "findings": [
+            {
+                "line": 3,
+                "column": 26,
+                "endLine": 3,
+                "endColumn": 60,
+                "messageId": "nonLiteralText",
+                "message": "`gql` from '@nexus/source/protocols/graphql/GraphQlClient' types its query from the text, parsing it in TypeScript's types against the schema, so the text is written whole: a string, or a template with no `${}` in it. Text built by interpolation, concatenation or a variable is a plain `string` to the checker, and the query typed from it is typed from nothing. A fragment goes in as a typed value instead. There is no fix, since what the text would be is known only when the code runs."
+            }
+        ]
+    },
+    "clean": {
+        "file": "libraries/nexus/source/protocols/graphql/GraphQlQueries.ts",
+        "source": "import { gql } from './GraphQlClient';\nexport const query = gql('query Post { post { id } }');\n"
+    },
+    "assertedMessageIds": ["nonLiteralText"]
+}
