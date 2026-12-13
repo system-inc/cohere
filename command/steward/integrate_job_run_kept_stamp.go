@@ -17,8 +17,8 @@ import (
 // diff against `HEAD`, its listing again, and an lstat of every tracked file. But the hash before the checkout already
 // stamped every file it proved (verifyKeptFile), and the forced checkout writes only the entries it couldn't prove,
 // since a proven entry holds its file's stat. So the stamp after the checkout reads only those (stampSettledFiles):
-// each is hashed again against the merge's own blob and stamped only on a match, and any miss is a doubt the tree is
-// copied afresh for. The set is the hash's own, never what git says the checkout changed: no record of the commit the
+// each is stamped and then hashed again against the merge's own blob, and any miss is a doubt the tree is copied afresh
+// for. The set is the hash's own, never what git says the checkout changed: no record of the commit the
 // files were last on is kept, since a test could rewrite it.
 
 // jobStartedVariable names when the job started, which Loom's runner sets in jobStartedLayout: the stamp's second pass
@@ -46,10 +46,12 @@ type keptSettled struct {
 	removed  []string
 }
 
-// keptStampSeams are the clock and the sleep the stamp's pass reads, time.Now and time.Sleep in a run, and between,
-// verifyKeptFile's, nil in a run, so a test can count the files it hashes.
+// keptStampSeams are the clock and the sleep the stamp's pass reads, time.Now and time.Sleep in a run, and between
+// and hashed, confirmKeptFile's, nil in a run, so a test can count the files it hashes or write one once its hash is
+// done.
 type keptStampSeams struct {
 	between func(path string)
+	hashed  func(path string)
 	now     func() time.Time
 	sleep   func(time.Duration)
 }
@@ -62,10 +64,10 @@ type keptStampWaiver struct {
 
 // keptStampWaiverFor is the waiver for a job started at started, jobStartedVariable's value, reading the account
 // through quietSince, accountQuietSince in a run. The recency refusal (keptRecentChange) holds against a writer landing
-// in the hash's own tick of a coarse clock. The job is serial and owns its copied tree, and between its checkout and
-// its stamp only steward's copy runs, so no writer can land between the hash and the stamp; Loom vouches for this only
-// when no process of the job's account started before the job did. Without that, the refusal stands, and the pass waits
-// the second out instead.
+// in a stat's own tick of a coarse clock, and the stamp's pass reads it off each file as the checkout left it. The job
+// is serial and owns its copied tree, and between its checkout and its stamp only steward's copy runs, so no writer
+// can land on what the checkout wrote; Loom vouches for this only when no process of the job's account started before
+// the job did. Without that, the refusal stands, and the pass waits the second out instead.
 func keptStampWaiverFor(started string, quietSince func(start time.Time) (bool, string)) keptStampWaiver {
 	if started == "" {
 		return keptStampWaiver{said: "waited the second: " + jobStartedVariable + " is unset, so the job's start is " +
@@ -146,20 +148,21 @@ type keptUnproven struct {
 	name  string
 }
 
-// stampSettledFiles hashes every entry of settled whose index holds no stat (keptIndexHoldsStat), which its checkout
-// wrote, against the merge's own blob, across every core, and stamps it only on a match, and returns the paths of
-// those that miss, none of them stamped, or the doubt the tree is copied afresh for before any is hashed. A file goes
-// through confirmKeptFile, through its directory's root, opened from an os.Root of its checkout's place a directory at
-// a time (keptRoots), one handle and two stats, its hash first and its stamp only after, and a file whose directory
-// can't be opened so misses; a link goes through verifyKeptLink and is never stamped, as treestamp.Stamp never stamps
-// a link; a gitlink is passed over, a tree of its own. A proven entry's file was stamped by the hash before the
-// checkout, and the checkout left it.
+// stampSettledFiles stamps and then hashes every entry of settled whose index holds no stat (keptIndexHoldsStat),
+// which its checkout wrote, against the merge's own blob, across every core, and returns the paths of those that miss,
+// some perhaps stamped, since each is a doubt the tree is copied afresh for, or that doubt before any is hashed. A file
+// goes through confirmKeptFile, through its directory's root, opened from an os.Root of its checkout's place a
+// directory at a time (keptRoots), one handle, its stamp first and its hash between two stats after, and a file whose
+// directory can't be opened so misses; a link goes through verifyKeptLink and is never stamped, as treestamp.Stamp
+// never stamps a link; a gitlink is passed over, a tree of its own. A proven entry's file was stamped by the hash
+// before the checkout, and the checkout left it.
 //
 // The recency refusal is passed over when waived says so (keptStampWaiverFor). When not, the pass first waits, through
 // seams.sleep, until the newest change time among the set's files, as the checkout left them, is keptRecentChange
-// old, and then hashes them with the refusal on. A newest change time ahead of the clock is a doubt instead: the
-// refusal compares change times with that clock, which then disagrees with the one that stamped them, and the wait
-// would last as long as the gap. So the wait never exceeds keptRecentChange and keptRecentWaitMargin.
+// old, and then proves them with the refusal on, which reads each file as the checkout left it. A newest change time
+// ahead of the clock is a doubt instead: the refusal compares change times with that clock, which then disagrees with
+// the one that stamped them, and the wait would last as long as the gap. So the wait never exceeds keptRecentChange
+// and keptRecentWaitMargin.
 func stampSettledFiles(settled []keptSettled, waived bool, seams keptStampSeams) (paths []string, stampError error) {
 	set := []keptUnproven{}
 	opened := []*keptRoots{}
@@ -209,7 +212,8 @@ func stampSettledFiles(settled []keptSettled, waived bool, seams keptStampSeams)
 		if entry.blob.mode == 0o120000 {
 			_, proven = verifyKeptLink(entry.path, entry.blob)
 		} else if directory, base, rootError := entry.roots.fileRoot(entry.name); rootError == nil {
-			proven = confirmKeptFile(directory, base, entry.blob, buffer, seams.between, seams.now, waived)
+			proven = confirmKeptFile(directory, base, entry.blob, buffer, seams.between, seams.hashed, seams.now,
+				waived)
 		}
 		missed[index] = !proven
 	})

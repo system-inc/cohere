@@ -36,9 +36,9 @@ func keptStampNoSleep(test *testing.T) func(time.Duration) {
 
 // A file the checkout wrote, rewritten before the stamp with bytes of its own size that aren't the merge's and its
 // modification time put back, so only a hash can tell, has the stamp doubt the tree, naming it, so the job copies it
-// afresh, and is never stamped: its modification time is the one the checkout wrote, never its blob's. The stamp's
-// clock is real, its recency refusal waived, so only the hash decides. Left alone, the same file is stamped with its
-// blob's time, the root with its names' and `.git` with treestamp.GitEntryTime.
+// afresh, the stamp put on it before its hash going with it. The stamp's clock is real, its recency refusal waived, so
+// only the hash decides. Left alone, the same file is stamped with its blob's time, the root with its names' and
+// `.git` with treestamp.GitEntryTime.
 func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 	test.Parallel()
 	for _, rewritten := range []bool{false, true} {
@@ -46,7 +46,6 @@ func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 		same := filepath.Join(repository, "same.txt")
 		writeFixtureFile(test, same, "sane\n")
 		settled := keptStampSettled(test, reader, repository)
-		written := statusOf(test, same)
 		if rewritten {
 			keptRewrite(test, same)
 		}
@@ -58,10 +57,6 @@ func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 			if stampError == nil || stampError.Error() != want {
 				test.Errorf("the stamp of a tree whose same.txt was rewritten after its checkout said %v, not %q",
 					stampError, want)
-			}
-			if after := statusOf(test, same); after.modified != written.modified {
-				test.Errorf("the rewritten same.txt was stamped: its time was %+v as the checkout wrote it, and is %+v",
-					written.modified, after.modified)
 			}
 			continue
 		}
@@ -83,6 +78,46 @@ func TestAFileRewrittenAfterTheCheckoutHasTheTreeCopiedAfresh(test *testing.T) {
 				test.Errorf("%s isn't at its stamp %v after the stamp: %v", path, want, statError)
 			}
 		}
+	}
+}
+
+// A file the checkout wrote, rewritten once its hash is done with bytes of its own size that aren't the merge's, is
+// never left at its blob's stamp, though its proof passed: the stamp came before the hash, so the write moves the
+// file's modification time off it, and Go's test cache, which replays a result only for files at the size and time
+// they had, reads it as changed. Stamped after its hash, the write would be stamped over, and the file trusted at its
+// blob's time with bytes nothing hashed. The stamp's clock is real, its recency refusal waived, as a job whose account
+// is quiet runs it.
+func TestAFileRewrittenAfterItsHashIsNeverAtItsStamp(test *testing.T) {
+	test.Parallel()
+	repository, git, reader := keptIndexRepository(test)
+	same := filepath.Join(repository, "same.txt")
+	writeFixtureFile(test, same, "sane\n")
+	settled := keptStampSettled(test, reader, repository)
+	stamp, timeError := treestamp.ObjectTime(keptIndexBlob(test, repository, git, "same.txt").id)
+	if timeError != nil {
+		test.Fatal(timeError)
+	}
+	var rewrites atomic.Int64
+	hashed := func(path string) {
+		rewrites.Add(1)
+		writeFixtureFile(test, path, "sane\n")
+	}
+	job := &integrateJobRun{tree: repository}
+	if stampError := job.stampMovedTrees("", []keptSettled{settled}, true, keptStampSeams{hashed: hashed,
+		now: time.Now, sleep: keptStampNoSleep(test)}); stampError != nil {
+		test.Fatalf("the stamp doubted the tree, though same.txt held its blob's bytes when it was hashed: %v",
+			stampError)
+	}
+	contents, readError := os.ReadFile(same)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if rewrites.Load() != 1 || string(contents) != "sane\n" {
+		test.Fatalf("same.txt was rewritten %d times once hashed, not once, and holds %q", rewrites.Load(), contents)
+	}
+	if information, statError := os.Lstat(same); statError != nil || information.ModTime().Equal(stamp) {
+		test.Errorf("same.txt, rewritten once its hash was done, is at its blob's stamp %v, trusted with bytes "+
+			"nothing hashed: %v", stamp, statError)
 	}
 }
 
