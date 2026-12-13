@@ -1,6 +1,7 @@
 package option_schema
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,10 +12,17 @@ import (
 )
 
 // samplesFile is testdata/samples.json, written by internal/typescript_language/tools/option_schemas/extract.mjs:
-// option lists drawn from each upstream schema in both directions, by rule, as ESLint 10 configures ajv.
+// option lists drawn from each distinct upstream schema in both directions, as ESLint 10 configures ajv. The samples
+// come from the schema alone, so rules that share a schema share one set, named by the first of them.
 type samplesFile struct {
-	GeneratedFrom map[string]string      `json:"generatedFrom"`
-	Rules         map[string][]sampleRow `json:"rules"`
+	GeneratedFrom map[string]string    `json:"generatedFrom"`
+	Sets          map[string]sampleSet `json:"sets"`
+}
+
+// sampleSet is one distinct schema's rows and every rule whose schema it is, each held to ajv on all of them.
+type sampleSet struct {
+	Rules   []string    `json:"rules"`
+	Samples []sampleRow `json:"samples"`
 }
 
 // sampleRow is one option list and ajv's verdict on it, which the row's shape carries rather than a field:
@@ -80,10 +88,43 @@ func TestValidatorAgreesWithAjv(test *testing.T) {
 		)
 	}
 
+	// setNames resolves each rule to its set. A set shared by rules whose schemas differ would hold one of them to
+	// rows drawn from another's schema, so the rules in a set must have one schema between them.
+	schemas, loadError := load()
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	setNames := map[string]string{}
+	for setName, set := range samples.Sets {
+		if len(set.Rules) == 0 || set.Rules[0] != setName {
+			test.Fatalf("the set %s is not named by its first rule, %v", setName, set.Rules)
+		}
+		for _, ruleName := range set.Rules {
+			if otherSetName, taken := setNames[ruleName]; taken {
+				test.Fatalf("%s is in both the set %s and the set %s", ruleName, otherSetName, setName)
+			}
+			setNames[ruleName] = setName
+			if !bytes.Equal(compactSchema(test, schemas.Rules[ruleName]), compactSchema(test, schemas.Rules[setName])) {
+				test.Errorf("%s is in the set %s and its schema is not %s's", ruleName, setName, setName)
+			}
+		}
+	}
+	// A ported rule without a set would be held to nothing here, which reads the same as agreement
+	for _, ruleName := range RuleNames() {
+		_, found, optionSchemaForError := For(ruleName)
+		if optionSchemaForError != nil {
+			test.Fatalf("%s: %v", ruleName, optionSchemaForError)
+		}
+		if _, hasSet := setNames[ruleName]; found && !hasSet {
+			test.Errorf("%s has a schema and no sample set; regenerate with extract.mjs", ruleName)
+		}
+	}
+
 	var falseRefusals []string
 	var falseAccepts []string
 	accepted, refused := 0, 0
-	for ruleName, rows := range samples.Rules {
+	for ruleName, setName := range setNames {
+		rows := samples.Sets[setName].Samples
 		schema, found, optionSchemaForError := For(ruleName)
 		if optionSchemaForError != nil {
 			test.Fatalf("%s: %v", ruleName, optionSchemaForError)
@@ -156,7 +197,14 @@ func TestValidatorAgreesWithAjv(test *testing.T) {
 		}
 	}
 
-	test.Logf("samples: ajv accepts %d and refuses %d; corpus option rows: %d", accepted, refused, corpusRows)
+	test.Logf(
+		"samples: %d sets for %d rules, ajv accepts %d and refuses %d; corpus option rows: %d",
+		len(samples.Sets),
+		len(setNames),
+		accepted,
+		refused,
+		corpusRows,
+	)
 	report := func(label string, failures []string) {
 		if len(failures) == 0 {
 			return
@@ -194,6 +242,20 @@ func TestEveryEmbeddedSchemaCompiles(test *testing.T) {
 	if count := len(RuleNames()); count != 384 {
 		test.Errorf("the embedded schemas cover %d rules, want 384", count)
 	}
+}
+
+// compactSchema is a rule's embedded schema without the whitespace its layout gives it, so two rules' schemas compare
+// by their JSON alone. A rule with no embedded schema compacts to nothing.
+func compactSchema(test *testing.T, raw json.RawMessage) []byte {
+	test.Helper()
+	if len(raw) == 0 {
+		return nil
+	}
+	var compacted bytes.Buffer
+	if compactError := json.Compact(&compacted, raw); compactError != nil {
+		test.Fatal(compactError)
+	}
+	return compacted.Bytes()
 }
 
 func equalVersions(left map[string]string, right map[string]string) bool {

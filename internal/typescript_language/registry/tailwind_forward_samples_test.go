@@ -45,7 +45,8 @@ var tailwindAcceptedBefore = map[string][]string{
 // real decoders. A list whose every key is ported (or was accepted before) must load; a list setting
 // any option not yet ported must still be refused. The second half is the point as much as the first: it
 // is what stops an option from being accepted before it does anything. The lists are option_schema's
-// samples, which hold ajv's accepted lists for every rule at the plugin version its generatedFrom names.
+// samples, which hold ajv's accepted lists for every rule at the plugin version its generatedFrom names, one set per
+// distinct schema with the rules that share it.
 func TestTailwindForwardSamplesLoadOncePorted(test *testing.T) {
 	test.Parallel()
 
@@ -55,15 +56,24 @@ func TestTailwindForwardSamplesLoadOncePorted(test *testing.T) {
 	}
 	// A row is `[elements]` for a list ajv accepts and `[elements, keyword, path]` for one it refuses
 	var file struct {
-		Rules map[string][][]json.RawMessage `json:"rules"`
+		Sets map[string]struct {
+			Rules   []string            `json:"rules"`
+			Samples [][]json.RawMessage `json:"samples"`
+		} `json:"sets"`
 	}
 	if decodeError := json.Unmarshal(data, &file); decodeError != nil {
 		test.Fatal(decodeError)
 	}
+	rowsByRule := map[string][][]json.RawMessage{}
+	for _, set := range file.Sets {
+		for _, ruleName := range set.Rules {
+			rowsByRule[ruleName] = set.Samples
+		}
+	}
 
 	options := OptionsAt(rule.OptionsBase{ConfigurationDirectory: test.TempDir(), ProjectRoot: test.TempDir()})
 	loaded, refused := 0, 0
-	for ruleName, rows := range file.Rules {
+	for ruleName, rows := range rowsByRule {
 		if !strings.HasPrefix(ruleName, "better-tailwindcss/") {
 			continue
 		}

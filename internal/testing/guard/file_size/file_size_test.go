@@ -137,9 +137,9 @@ var (
 		},
 		{
 			path: "internal/typescript_language/option_schema/testdata/samples.json",
-			reason: "Ajv's verdict on option lists drawn from every ported schema in both directions, accepted and " +
-				"refused at a keyword and path; Go cannot compute them, and TestValidatorAgreesWithAjv reads every " +
-				"one.",
+			reason: "Ajv's verdict on option lists drawn once from each distinct ported schema in both directions, " +
+				"accepted and refused at a keyword and path; Go cannot compute them, and TestValidatorAgreesWithAjv " +
+				"holds every rule sharing a schema to every one.",
 		},
 		{
 			path: "internal/typescript_language/registry/testdata/eslint-corpus/eslint-10.8.1/no-empty-function.json",
