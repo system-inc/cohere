@@ -1472,9 +1472,10 @@ jobs:
             group: release-publish
             cancel-in-progress: false
         runs-on: ubuntu-latest
-        # The wait for npm to serve the platform packages is bounded at 30 minutes (wait_for_npm), and the rest of the
-        # job takes a few, so the ceiling sits above both rather than cutting the wait short.
-        timeout-minutes: 45
+        # The wait for npm to serve the platform packages is bounded at 30 minutes (wait_for_npm), the dispatcher's
+        # at 10 minutes a round for three rounds, and the rest of the job takes a few, so the ceiling sits above all
+        # of them rather than cutting a wait short.
+        timeout-minutes: 75
         # id-token for trusted publishing and npm's provenance, which sign with this run's identity. The tag, the
         # GitHub release and the installs are release-page's.
         permissions:
@@ -1635,7 +1636,22 @@ jobs:
                       echo "so @system-inc/cohere $VERSION was not published"
                       exit 1
                   fi
-                  publish_unless_held ./dist/cohere
+                  # The dispatcher is published until npm serves it, so this job's green means users can install it.
+                  # npm has answered a dispatcher's publish with success and then never stored it (0.2.1053: no
+                  # version in either document and a 404 tarball 40 minutes on, while its six platform packages
+                  # served), which only the release page found, half an hour later. So each round publishes it
+                  # unless npm holds it, then waits up to 10 minutes for both of npm's documents to serve it, and a
+                  # third round that still isn't served fails here, naming it.
+                  dispatcher=$(package_name ./dist/cohere)
+                  for round in 1 2 3; do
+                      publish_unless_held ./dist/cohere
+                      if "$wait_for_npm" --version "$VERSION" --bound 10m "$dispatcher"; then
+                          exit 0
+                      fi
+                      echo "npm took $dispatcher $VERSION in round $round and does not serve it 10 minutes on"
+                  done
+                  echo "npm does not serve $dispatcher $VERSION after three rounds, so the release is not out"
+                  exit 1
 
     # The tag, the GitHub release carrying SHA256SUMS, and the installs from npm, in a job of their own after publish
     # (#2hh3684). On 0.2.644 the page step, then inside publish, got HTTP 403 after npm had every package, and the
