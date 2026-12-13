@@ -1,9 +1,11 @@
 package typescript
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	shimchecker "github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -47,6 +49,24 @@ const (
 
 	// MethodSignatureStyleMethod is `"method"`: a property holding a function type reports.
 	MethodSignatureStyleMethod MethodSignatureStyleSetting = "method"
+)
+
+// methodSignatureParameterVerdict is what a parameter's type literal says about one of its method
+// signatures: whether its repair is offered, withheld, or its finding dropped. See the rule's doc comment.
+type methodSignatureParameterVerdict int
+
+const (
+	// methodSignatureParameterFixable is today's verdict, for a member outside a parameter's type literal
+	// as well as for one whose every caller is in this file and passes nothing that fits only the method.
+	methodSignatureParameterFixable methodSignatureParameterVerdict = iota
+
+	// methodSignatureParameterReportedWithoutFix is a member no witness holds to its method form, whose
+	// callers may live in another file.
+	methodSignatureParameterReportedWithoutFix
+
+	// methodSignatureParameterSilent is a member a library type or this file's argument holds to its
+	// method form: it fits the method and fails the property.
+	methodSignatureParameterSilent
 )
 
 // MethodSignatureStyle requires one spelling for a signature, a shorthand method or a property.
@@ -124,6 +144,40 @@ const (
 // is left alone in both directions. One inside a member the program adds under a name the library does
 // not declare, or inside a module's own interface, still reports.
 //
+// # A parameter's type literal is asked what the program passes it
+//
+// Outside a library merge the same spelling question comes back wherever a type literal is a
+// parameter's declared type: `function run(target: { m(x: string): void })`. TypeScript compares a
+// method member bivariantly and a function property strictly, so the property form refuses a value
+// whose member only fits bivariantly, and the repair can turn a program that compiles into one that
+// does not. lib's own RegExp is one: passed to `{ [Symbol.replace](string: string, replacer: (substring:
+// string, ...args: any[]) => unknown): string }`, it fits the method form, and its `[Symbol.replace]`,
+// whose replacer must return a string, fails the property form (TS2345). A repair that writes code that
+// does not compile costs more than the finding is worth, so for a method signature in a type literal
+// that is a parameter's declared type, and only there, the checker is asked what may be passed:
+//
+//   - Library witnesses. A global interface or class a default library declares, whose declared type is
+//     assignable to the literal as written and whose member of that name fails the property form. lib
+//     cannot be changed, so the method form is carrying meaning, not style.
+//   - This file's arguments. Each argument at a call in this file that resolves to the declaring
+//     signature, at that parameter's position, tested the same way. `run({ m(x: 'a') {} })` fits the
+//     method form and is TS2322 under the property form.
+//
+// The property form is each of the member's signatures copied with no declaration, so the checker
+// reads its kind as unknown and compares it strictly. A witness's member has some copy that none of
+// its signatures is assignable to, which is how TypeScript relates an overloaded value to a function
+// type, so the value fails the property form. Any witness silences the finding. With none, the repair
+// is offered only when every caller is provably in this file: the declaring function is not exported
+// nor global, and every reference to it in the file is the callee of a call. Otherwise, an exported
+// function or one read as a value, a method of an interface or class, a call or construct signature,
+// the finding reports without a repair: the style is still worth naming, and what another file passes
+// cannot be proved to fit the property form without reading that file.
+//
+// The library's carriers of a member name are found once per checker and remembered for the program
+// (rule.DefaultLibraryGlobalsCarrying). The verdict reads lib, which the type fingerprint's global
+// component already hashes with every script and `declare global` that could merge into a lib
+// interface, and this file and its imports, so a cached verdict moves whenever what decided it does.
+//
 // # Overloads merge into an intersection
 //
 // Two method signatures sharing a key cannot become two properties, so the repair writes one
@@ -132,9 +186,11 @@ const (
 // work.
 var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 	Name: "@typescript-eslint/method-signature-style",
-	// The checker and the library reads answer one question, whether the member's interface merges
+	// The checker and the library reads answer two questions: whether the member's interface merges
 	// with a library's (rule.MergesWithLibrary), or the member it sits in, for a member of a type
-	// literal (rule.InsideMemberMergingWithLibrary).
+	// literal (rule.InsideMemberMergingWithLibrary), and, for a member of a parameter's type literal,
+	// whether a library type or this file's argument fits only the method form
+	// (methodSignatureParameterVerdictOf).
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[MethodSignatureStyleOptions]) rule.Listeners {
@@ -153,9 +209,20 @@ var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 		}
 
 		if parsed.Style == MethodSignatureStyleProperty {
+			// The file's calls are gathered on the first parameter's type literal that asks, which most
+			// files never have.
+			var calls []*ast.Node
+			gathered := false
+			fileCalls := func() []*ast.Node {
+				if !gathered {
+					calls = methodSignatureCallsIn(ruleContext.SourceFile)
+					gathered = true
+				}
+				return calls
+			}
 			return rule.Listeners{
 				ast.KindMethodSignature: func(node *ast.Node) {
-					reportMethodSignatureShouldBeProperty(ruleContext, node)
+					reportMethodSignatureShouldBeProperty(ruleContext, node, fileCalls)
 				},
 			}
 		}
@@ -169,7 +236,7 @@ var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 }
 
 // reportMethodSignatureShouldBeProperty is upstream's `TSMethodSignature` visitor under `property`.
-func reportMethodSignatureShouldBeProperty(ruleContext rule.Context, node *ast.Node) {
+func reportMethodSignatureShouldBeProperty(ruleContext rule.Context, node *ast.Node, fileCalls func() []*ast.Node) {
 	signature := node.AsMethodSignatureDeclaration()
 
 	// A getter or setter signature is `kind !== 'method'` upstream and is not this rule's business.
@@ -179,6 +246,17 @@ func reportMethodSignatureShouldBeProperty(ruleContext rule.Context, node *ast.N
 	key, keyed := methodSignatureKeyText(ruleContext, node, signature.Name())
 	if !keyed || methodSignatureMergesWithLibrary(ruleContext, node) {
 		return
+	}
+
+	// A member of a parameter's type literal: silent when something passed there fits only the method
+	// form, and reported without a repair when a caller elsewhere might pass such a thing.
+	switch methodSignatureParameterVerdictOf(ruleContext, node, fileCalls) {
+	case methodSignatureParameterSilent:
+		return
+	case methodSignatureParameterReportedWithoutFix:
+		ruleContext.ReportNode(node, messageMethodSignatureStyleErrorMethod())
+		return
+	case methodSignatureParameterFixable:
 	}
 
 	// Upstream's `skipFix`: a `this` return type has no meaning in a function type, so the finding
@@ -575,6 +653,251 @@ func methodSignatureMergesWithLibrary(ruleContext rule.Context, member *ast.Node
 		return rule.InsideMemberMergingWithLibrary(ruleContext, member.Parent)
 	}
 	return false
+}
+
+// methodSignatureParameterVerdictOf judges a method signature that is a member of a type literal, where
+// that literal is a parameter's declared type. Every other method signature is fixable without a checker
+// ask, which is what keeps the asks rare.
+func methodSignatureParameterVerdictOf(
+	ruleContext rule.Context,
+	member *ast.Node,
+	fileCalls func() []*ast.Node,
+) methodSignatureParameterVerdict {
+	typeLiteral := member.Parent
+	if typeLiteral == nil || typeLiteral.Kind != ast.KindTypeLiteral || typeLiteral.Parent == nil ||
+		typeLiteral.Parent.Kind != ast.KindParameter ||
+		typeLiteral.Parent.AsParameterDeclaration().Type != typeLiteral {
+		return methodSignatureParameterFixable
+	}
+	parameter := typeLiteral.Parent
+	if ruleContext.TypeChecker == nil || parameter.Parent == nil || !ast.IsFunctionLike(parameter.Parent) {
+		return methodSignatureParameterFixable
+	}
+	typeChecker := ruleContext.TypeChecker
+
+	// A computed key binds as `__computed` and the checker late-binds it to the well-known symbol's
+	// name, so the member is found by its declaration rather than by the name it was bound under.
+	literalType := shimchecker.CheckerGetTypeFromTypeNode(typeChecker, typeLiteral)
+	var memberSymbol *ast.Symbol
+	for _, property := range shimchecker.CheckerGetPropertiesOfType(typeChecker, literalType) {
+		if slices.Contains(property.Declarations(), member) {
+			memberSymbol = property
+			break
+		}
+	}
+	if memberSymbol == nil {
+		// The checker could not say which member this is, so nothing can be proved about the repair.
+		return methodSignatureParameterReportedWithoutFix
+	}
+
+	// The property form: each of the member's signatures, the overloads in the literal included, copied
+	// with no declaration, which compareSignaturesRelated reads as kind unknown and compares strictly.
+	var strictTargets []*shimchecker.Signature
+	for _, declaration := range memberSymbol.Declarations() {
+		if declaration.Kind != ast.KindMethodSignature {
+			continue
+		}
+		target := typeChecker.GetSignatureFromDeclaration(declaration)
+		if target == nil {
+			continue
+		}
+		strictTargets = append(strictTargets, shimchecker.CheckerNewSignature(typeChecker,
+			target.Flags()&shimchecker.SignatureFlagsPropagatingFlags,
+			nil,
+			target.TypeParameters(),
+			target.ThisParameter(),
+			target.Parameters(),
+			shimchecker.CheckerGetReturnTypeOfSignature(typeChecker, target),
+			typeChecker.GetTypePredicateOfSignature(target),
+			target.MinArgumentCount()))
+	}
+	if len(strictTargets) == 0 {
+		return methodSignatureParameterReportedWithoutFix
+	}
+
+	for _, carrier := range rule.DefaultLibraryGlobalsCarrying(ruleContext, memberSymbol.Name()) {
+		witnessType := shimchecker.CheckerGetDeclaredTypeOfSymbol(typeChecker, carrier)
+		if methodSignatureFitsOnlyTheMethod(typeChecker, witnessType, literalType, memberSymbol.Name(),
+			strictTargets) {
+			return methodSignatureParameterSilent
+		}
+	}
+
+	declarant := parameter.Parent
+	position := slices.Index(declarant.Parameters(), parameter)
+	if position < 0 {
+		return methodSignatureParameterReportedWithoutFix
+	}
+	calleeName := methodSignatureDeclarantName(declarant)
+	for _, call := range fileCalls() {
+		if calleeName != "" {
+			if name := methodSignatureCalleeName(call); name != "" && name != calleeName {
+				continue
+			}
+		}
+		arguments := call.Arguments()
+		if position >= len(arguments) {
+			continue
+		}
+		// A spread at or before the position moves which argument lands there, so the call is not read.
+		if slices.ContainsFunc(arguments[:position+1], func(argument *ast.Node) bool {
+			return argument.Kind == ast.KindSpreadElement
+		}) {
+			continue
+		}
+		resolved := typeChecker.GetResolvedSignature(call)
+		if resolved == nil || resolved.Declaration() != declarant {
+			continue
+		}
+		argumentType := typeChecker.GetTypeAtLocation(arguments[position])
+		if methodSignatureFitsOnlyTheMethod(typeChecker, argumentType, literalType, memberSymbol.Name(),
+			strictTargets) {
+			return methodSignatureParameterSilent
+		}
+	}
+
+	if methodSignatureCallersAreInThisFile(ruleContext, declarant) {
+		return methodSignatureParameterFixable
+	}
+	return methodSignatureParameterReportedWithoutFix
+}
+
+// methodSignatureFitsOnlyTheMethod answers whether a candidate is a witness: assignable to the literal as
+// written, with its member of that name failing the property form, so that some target has no source
+// signature assignable to it. A member with no call signature, an `any` among them, decides nothing.
+func methodSignatureFitsOnlyTheMethod(
+	typeChecker *shimchecker.Checker,
+	candidate *shimchecker.Type,
+	literalType *shimchecker.Type,
+	memberName string,
+	strictTargets []*shimchecker.Signature,
+) bool {
+	if candidate == nil {
+		return false
+	}
+	candidateMember := shimchecker.CheckerGetPropertyOfType(typeChecker, candidate, memberName)
+	if candidateMember == nil || !shimchecker.CheckerIsTypeAssignableTo(typeChecker, candidate, literalType) {
+		return false
+	}
+	sources := shimchecker.CheckerGetSignaturesOfType(typeChecker,
+		typeChecker.GetNonNullableType(shimchecker.CheckerGetTypeOfSymbol(typeChecker, candidateMember)),
+		shimchecker.SignatureKindCall)
+	if len(sources) == 0 {
+		return false
+	}
+	for _, target := range strictTargets {
+		if !slices.ContainsFunc(sources, func(source *shimchecker.Signature) bool {
+			return shimchecker.CheckerIsSignatureAssignableTo(typeChecker, source, target, false)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// methodSignatureCallsIn gathers every call and `new` expression in a file, in source order.
+func methodSignatureCallsIn(sourceFile *ast.SourceFile) []*ast.Node {
+	var calls []*ast.Node
+	var walk func(node *ast.Node) bool
+	walk = func(node *ast.Node) bool {
+		if ast.IsCallOrNewExpression(node) {
+			calls = append(calls, node)
+		}
+		node.ForEachChild(walk)
+		return false
+	}
+	sourceFile.AsNode().ForEachChild(walk)
+	return calls
+}
+
+// methodSignatureDeclarantName is the name a call to a parameter's declaring signature is likely written
+// with: a function's or method's own name, or the variable a function expression initializes. An empty
+// name, a call or construct signature's or a function type's, reads every call.
+func methodSignatureDeclarantName(declarant *ast.Node) string {
+	switch declarant.Kind {
+	case ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindMethodSignature:
+		if name := declarant.Name(); name != nil && name.Kind == ast.KindIdentifier {
+			return name.Text()
+		}
+	case ast.KindArrowFunction, ast.KindFunctionExpression:
+		if variable := declarant.Parent; variable != nil && variable.Kind == ast.KindVariableDeclaration {
+			if name := variable.Name(); name != nil && name.Kind == ast.KindIdentifier {
+				return name.Text()
+			}
+		}
+	}
+	return ""
+}
+
+// methodSignatureCalleeName is the last name in a call's callee, `f` in `f()` and `m` in `target.m()`, or
+// empty for any other callee, which the caller reads rather than skips.
+func methodSignatureCalleeName(call *ast.Node) string {
+	callee := call.Expression()
+	switch callee.Kind {
+	case ast.KindIdentifier:
+		return callee.Text()
+	case ast.KindPropertyAccessExpression:
+		if name := callee.Name(); name != nil && name.Kind == ast.KindIdentifier {
+			return name.Text()
+		}
+	}
+	return ""
+}
+
+// methodSignatureCallersAreInThisFile answers whether every call to a declaring signature is provably in
+// this file: a function declaration, or a function expression a variable holds, that is neither exported
+// nor global, whose every reference in the file other than its own declarations is the callee of a call.
+// A method, a call or construct signature and a function type answer false, since a value of their type
+// can be called from any file it reaches.
+func methodSignatureCallersAreInThisFile(ruleContext rule.Context, declarant *ast.Node) bool {
+	var name *ast.Node
+	var statement *ast.Node
+	switch declarant.Kind {
+	case ast.KindFunctionDeclaration:
+		name = declarant.Name()
+		statement = declarant
+	case ast.KindArrowFunction, ast.KindFunctionExpression:
+		variable := declarant.Parent
+		if variable == nil || variable.Kind != ast.KindVariableDeclaration ||
+			variable.AsVariableDeclaration().Initializer != declarant ||
+			variable.Parent == nil || variable.Parent.Parent == nil ||
+			variable.Parent.Parent.Kind != ast.KindVariableStatement {
+			return false
+		}
+		name = variable.Name()
+		statement = variable.Parent.Parent
+	default:
+		return false
+	}
+	if name == nil || name.Kind != ast.KindIdentifier || ast.HasSyntacticModifier(statement, ast.ModifierFlagsExport) {
+		return false
+	}
+	// At a script's top level a declaration is global, and any file may call it.
+	if statement.Parent != nil && statement.Parent.Kind == ast.KindSourceFile &&
+		!ast.IsExternalOrCommonJSModule(ruleContext.SourceFile) {
+		return false
+	}
+
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(name)
+	if symbol == nil {
+		return false
+	}
+	for _, reference := range ruleContext.TypeChecker.GetReferencesToSymbolInFile(ruleContext.SourceFile, symbol) {
+		parent := reference.Parent
+		if parent == nil {
+			return false
+		}
+		// The function's own name, at each of its overloads or at its variable.
+		if (parent.Kind == ast.KindFunctionDeclaration || parent.Kind == ast.KindVariableDeclaration) &&
+			parent.Name() == reference {
+			continue
+		}
+		if parent.Kind == ast.KindCallExpression && parent.Expression() == reference {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // methodSignatureSiblingsOf returns the members of the interface or type literal holding a member.

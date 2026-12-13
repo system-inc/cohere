@@ -53,6 +53,27 @@ var bundledLibraryInterfaceMembers = sync.OnceValue(func() map[string]map[string
 	return interfaces
 })
 
+// defaultLibraryGlobals remembers DefaultLibraryGlobalsCarrying's answers for each checker of one program.
+//
+// Merged symbols belong to one checker and a program has several, so the memo is kept per checker and
+// cleared when another program asks. The memo holds the old program and its checkers' pointers, so a
+// later program cannot reuse either address while the entry exists, and a stale entry is never served.
+// It pins the last program until another one asks. A checker is held by one worker at a time (the
+// graph's CheckerForFile), so its entry is filled outside the lock.
+var defaultLibraryGlobals struct {
+	sync.Mutex
+	program   ProgramIdentity
+	byChecker map[*checker.Checker]*defaultLibraryCheckerGlobals
+}
+
+// defaultLibraryCheckerGlobals is one checker's entry in defaultLibraryGlobals: the default library's
+// global interfaces and classes once scanned, and which of them carry each member name asked.
+type defaultLibraryCheckerGlobals struct {
+	scanned          bool
+	libraryGlobals   []*ast.Symbol
+	carriersByMember map[string][]*ast.Symbol
+}
+
 // IsSourceFileDefaultLibrary checks declaration-file kind and the program's exact default-library
 // identity, including configured-library path fallback. It reads no source text or declaration syntax.
 func IsSourceFileDefaultLibrary(program Program, file *ast.SourceFile) bool {
@@ -527,6 +548,60 @@ func InsideExportOfModuleImplementedElsewhere(ruleContext Context, node *ast.Nod
 // path test (see MergesWithLibrary).
 func isLibraryFile(program Program, file *ast.SourceFile) bool {
 	return IsSourceFileDefaultLibrary(program, file) || program.IsSourceFileFromExternalLibrary(file)
+}
+
+// DefaultLibraryGlobalsCarrying returns the global interfaces and classes a default library declares
+// whose declared type has a member of the given name, as the checker names it: a well-known symbol's
+// member late-binds to a checker-made name, so `[Symbol.replace]` is asked by its symbol's Name() rather
+// than by its text. The member is asked of the declared type, since a symbol's own member table holds a
+// computed key as `__computed` and cannot prefilter. A lib interface merged with the program's own
+// declarations is asked as merged.
+//
+// The scan over the checker's globals is done once per checker, and each name once more, remembered
+// until another program asks (defaultLibraryGlobals). It reads lib and whatever merges into lib's
+// globals, all of which the type fingerprint's global component hashes.
+//
+// The rule declares NeedsTypeChecker and ReadsCompilerOptions | ReadsDefaultLibrary. With no checker or
+// program it answers nil.
+func DefaultLibraryGlobalsCarrying(ruleContext Context, memberName string) []*ast.Symbol {
+	typeChecker := ruleContext.TypeChecker
+	if typeChecker == nil || ruleContext.Program == nil {
+		return nil
+	}
+
+	defaultLibraryGlobals.Lock()
+	if defaultLibraryGlobals.byChecker == nil || defaultLibraryGlobals.program != ruleContext.Program.Identity() {
+		defaultLibraryGlobals.program = ruleContext.Program.Identity()
+		defaultLibraryGlobals.byChecker = map[*checker.Checker]*defaultLibraryCheckerGlobals{}
+	}
+	entry := defaultLibraryGlobals.byChecker[typeChecker]
+	if entry == nil {
+		entry = &defaultLibraryCheckerGlobals{carriersByMember: map[string][]*ast.Symbol{}}
+		defaultLibraryGlobals.byChecker[typeChecker] = entry
+	}
+	defaultLibraryGlobals.Unlock()
+
+	if carriers, found := entry.carriersByMember[memberName]; found {
+		return carriers
+	}
+	if !entry.scanned {
+		for global := range checker.GlobalsOfChecker(typeChecker).Values() {
+			if global.Flags()&(ast.SymbolFlagsInterface|ast.SymbolFlagsClass) != 0 &&
+				IsSymbolFromDefaultLibrary(ruleContext.Program, global) {
+				entry.libraryGlobals = append(entry.libraryGlobals, global)
+			}
+		}
+		entry.scanned = true
+	}
+	var carriers []*ast.Symbol
+	for _, global := range entry.libraryGlobals {
+		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, global)
+		if checker.CheckerGetPropertyOfType(typeChecker, declaredType, memberName) != nil {
+			carriers = append(carriers, global)
+		}
+	}
+	entry.carriersByMember[memberName] = carriers
+	return carriers
 }
 
 // IsDeclaredOnlyInDefaultLibraries reports whether every declaration with a source file is in a

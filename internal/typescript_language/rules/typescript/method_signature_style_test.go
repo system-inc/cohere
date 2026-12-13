@@ -841,8 +841,9 @@ func TestMethodSignatureStyleSurvivesMalformedSignatures(test *testing.T) {
 // A type literal inside a member merging by name with lib's, the pattern parameter of a String.replace
 // overload, is silent too, in both directions. Its rewrite compiles, but it changes which calls the
 // overload accepts, so the property direction's rows carry a call that compiles against the method and
-// fails against the property (TS2769). The same literal inside a module's own interface, or inside a
-// member under a name lib does not declare, still reports and repairs.
+// fails against the property (TS2769). A type literal inside a module's own interface, or inside a
+// member under a name lib does not declare, still reports. Those literals are parameters' types, whose
+// callers may be in any file, so their repair is withheld (TestMethodSignatureStyleAsksWhatAParameterIsPassed).
 func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *testing.T) {
 	test.Parallel()
 
@@ -986,25 +987,30 @@ func TestMethodSignatureStyleLeavesAnInterfaceMergingWithTheLibraryAlone(test *t
 			configuration: "",
 			libraryMergeCase: libraryMergeCase{
 				// The outer method returns `this`, so its own finding carries no repair (upstream's
-				// skipFix) and the one repair applied is the type literal's.
-				reason: "the same type literal inside a module's own interface method merges with nothing",
-				sourceText: "export interface Text {\n    replace(\n        searchValue: { [Symbol.replace](" +
-					replaceParameters + "): string },\n        replacer: " + replacerType + ",\n    ): this;\n}\n",
+				// skipFix). The type literal's is withheld too: it is a parameter's type, and a method of
+				// an exported interface can be called from any file. The `[Symbol.replace]` shape outside
+				// a merge is TestMethodSignatureStyleAsksWhatAParameterIsPassed's, since lib's RegExp holds
+				// it to its method form.
+				reason: "a type literal inside a module's own interface method merges with nothing",
+				sourceText: "export interface Text {\n    replace(\n" +
+					"        searchValue: { m(x: string): string },\n" +
+					"        replacer: " + replacerType + ",\n    ): this;\n}\n",
 				wantIds: []string{"errorMethod", "errorMethod"},
-				repaired: "export interface Text {\n    replace(\n        searchValue: { [Symbol.replace]: (" +
-					replaceParameters + ") => string },\n        replacer: " + replacerType + ",\n    ): this;\n}\n",
-				ruleRepairs: true,
+				repaired: "export interface Text {\n    replace(\n" +
+					"        searchValue: { m: (x: string) => string },\n" +
+					"        replacer: " + replacerType + ",\n    ): this;\n}\n",
 			},
 		},
 		{
 			configuration: "",
 			libraryMergeCase: libraryMergeCase{
-				reason:      "a type literal inside a member the program adds to String under a name lib does not declare",
-				script:      true,
-				sourceText:  "interface String {\n    replaceLater(searchValue: { m(x: string): string }): string;\n}\n",
-				wantIds:     []string{"errorMethod"},
-				repaired:    "interface String {\n    replaceLater(searchValue: { m: (x: string) => string }): string;\n}\n",
-				ruleRepairs: true,
+				// Reported without a repair: the literal is a parameter's type, and a method of a global
+				// interface can be called from any file.
+				reason:     "a type literal inside a member the program adds to String under a name lib does not declare",
+				script:     true,
+				sourceText: "interface String {\n    replaceLater(searchValue: { m(x: string): string }): string;\n}\n",
+				wantIds:    []string{"errorMethod"},
+				repaired:   "interface String {\n    replaceLater(searchValue: { m: (x: string) => string }): string;\n}\n",
 			},
 		},
 	}
@@ -1142,4 +1148,136 @@ func libraryMergeTypeErrors(test *testing.T, testCase libraryMergeCase, sourceTe
 	}
 	probed := runLibraryMergeSource(test, rule.Bind(probe, rule.Given[rule.NoOptions]{}), testCase, sourceText)
 	return probed.MessageIds()
+}
+
+// TestMethodSignatureStyleAsksWhatAParameterIsPassed pins the check on a method signature in a type
+// literal that is a parameter's declared type, in all three verdicts and at its scope.
+//
+// Each row is type-checked twice, with the member as the rule found it and as a property, both
+// followed by the row's caller, a call another file could make. The method form must compile, and the
+// property form carries exactly the row's propertyErrors: a silent row shows the repair would break a
+// program, a repairing row shows its repair compiles, and a row reported without a repair shows what a
+// caller elsewhere could pass that the rule cannot see from here. Every row was also replayed through
+// tsc 6.0.3 under `--strict`, with the same errors.
+func TestMethodSignatureStyleAsksWhatAParameterIsPassed(test *testing.T) {
+	test.Parallel()
+
+	const replacerType = "(substring: string, ...args: any[]) => unknown"
+	const replaceMethod = "[Symbol.replace](string: string, replacer: " + replacerType + "): string"
+	const replaceProperty = "[Symbol.replace]: (string: string, replacer: " + replacerType + ") => string"
+	const runMethod = "function run(target: { m(x: string): void }): void {\n    target.m('a');\n}\n"
+	const runProperty = "function run(target: { m: (x: string) => void }): void {\n    target.m('a');\n}\n"
+	const narrowRunnerGlobal = "declare global {\n    interface NarrowRunner {\n        m(x: 'a'): void;\n    }\n}\n\n"
+
+	cases := []struct {
+		reason       string
+		sourceText   string
+		wantIds      []string
+		propertyForm string
+
+		// wantFixed is the rule's exact repair, or empty when the finding must carry none.
+		wantFixed      string
+		caller         string
+		propertyErrors []string
+	}{
+		{
+			reason: "lib's RegExp fits the method form and fails the property form",
+			sourceText: "export function replaceWith(text: string, pattern: { " + replaceMethod + " }): string {\n" +
+				"    return pattern[Symbol.replace](text, () => 1);\n}\n",
+			propertyForm: "export function replaceWith(text: string, pattern: { " + replaceProperty +
+				" }): string {\n    return pattern[Symbol.replace](text, () => 1);\n}\n",
+			caller:         "export const replaced = replaceWith('x', /x/g);\n",
+			propertyErrors: []string{"TS2345"},
+		},
+		{
+			// The outer method returns `this`, so it reports without a repair, as upstream does.
+			reason: "adamic's String.replace shape in a module's own interface, outside any lib merge",
+			sourceText: "export interface Text {\n    replace(\n        searchValue: { " + replaceMethod + " },\n" +
+				"        replacer: " + replacerType + ",\n    ): this;\n}\n",
+			wantIds: []string{"errorMethod"},
+			propertyForm: "export interface Text {\n    replace(\n        searchValue: { " + replaceProperty + " },\n" +
+				"        replacer: " + replacerType + ",\n    ): this;\n}\n",
+			caller:         "declare const text: Text;\nexport const replaced = text.replace(/x/g, () => 1);\n",
+			propertyErrors: []string{"TS2345"},
+		},
+		{
+			reason:         "a file-local function passed a literal whose member narrows the parameter",
+			sourceText:     runMethod + "\nrun({ m(x: 'a') {} });\n\nexport {};\n",
+			propertyForm:   runProperty + "\nrun({ m(x: 'a') {} });\n\nexport {};\n",
+			propertyErrors: []string{"TS2322"},
+		},
+		{
+			reason:       "a file-local function with no witness is repaired",
+			sourceText:   runMethod + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantIds:      []string{"errorMethod"},
+			propertyForm: runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantFixed:    runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+		},
+		{
+			// NarrowRunner fits `{ m(x: string): void }` and fails `{ m: (x: string) => void }` (TS2322,
+			// replayed through tsc), as lib's RegExp does its literal. It is the program's own, which its
+			// author can change, so it is no library witness, and nothing passes it to run. Its own `m`
+			// reports too, without a repair, as upstream leaves a member inside a module declaration.
+			reason:       "the program's own global interface that fits only the method form is no witness",
+			sourceText:   narrowRunnerGlobal + runMethod + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantIds:      []string{"errorMethod", "errorMethod"},
+			propertyForm: narrowRunnerGlobal + runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+			wantFixed:    narrowRunnerGlobal + runProperty + "\nrun({ m(x: string) {} });\n\nexport {};\n",
+		},
+		{
+			reason:         "an exported function with no witness is reported without a repair",
+			sourceText:     "export " + runMethod,
+			wantIds:        []string{"errorMethod"},
+			propertyForm:   "export " + runProperty,
+			caller:         "run({ m(x: 'a') {} });\n",
+			propertyErrors: []string{"TS2322"},
+		},
+		{
+			reason: "a file-local function also read once as a value is reported without a repair",
+			sourceText: runMethod + "\nfunction register(handler: unknown): unknown {\n    return handler;\n}\n\n" +
+				"run({ m(x: string) {} });\nregister(run);\n\nexport {};\n",
+			wantIds: []string{"errorMethod"},
+			propertyForm: runProperty + "\nfunction register(handler: unknown): unknown {\n    return handler;\n}\n\n" +
+				"run({ m(x: string) {} });\nregister(run);\n\nexport {};\n",
+		},
+		{
+			// lib's RegExp would be a witness here too, so asking the checker outside a parameter's type
+			// would silence this row.
+			reason:       "an ordinary method signature not in a parameter position is repaired as before",
+			sourceText:   "export type Pattern = { " + replaceMethod + " };\n",
+			wantIds:      []string{"errorMethod"},
+			propertyForm: "export type Pattern = { " + replaceProperty + " };\n",
+			wantFixed:    "export type Pattern = { " + replaceProperty + " };\n",
+		},
+	}
+	for index, testCase := range cases {
+		test.Run(methodSignatureStyleCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			bound := rule.Bind(MethodSignatureStyle, decodeMethodSignatureStyleOptions(test, ""))
+			result := rule_testing.RunTypedVerbatimBound(test, bound, libraryMergeFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			if testCase.wantFixed != "" {
+				rule_testing.ExpectFixedSource(test, result, testCase.wantFixed)
+			} else {
+				for findingIndex, diagnostic := range result.Diagnostics {
+					if len(diagnostic.Fixes) != 0 {
+						test.Errorf("finding %d carries %d fixes, want none (%s)",
+							findingIndex, len(diagnostic.Fixes), testCase.reason)
+					}
+				}
+			}
+
+			typeChecked := libraryMergeCase{reason: testCase.reason}
+			if methodErrors := libraryMergeTypeErrors(test, typeChecked,
+				testCase.sourceText+testCase.caller); len(methodErrors) != 0 {
+				test.Errorf("the method form carries %v, want a program that compiles (%s)",
+					methodErrors, testCase.reason)
+			}
+			propertyErrors := libraryMergeTypeErrors(test, typeChecked, testCase.propertyForm+testCase.caller)
+			if !slices.Equal(propertyErrors, testCase.propertyErrors) {
+				test.Errorf("the property form carries %v, want %v (%s)",
+					propertyErrors, testCase.propertyErrors, testCase.reason)
+			}
+		})
+	}
 }
