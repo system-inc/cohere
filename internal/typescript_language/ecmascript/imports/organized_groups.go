@@ -45,8 +45,16 @@ func OrganizedGroupHeader(group string) string {
 	return organizedGroupHeaderPrefix + group
 }
 
-// IsNexusImportSource is the first test the organized rendering classifies an import by: a nexus alias, or a path
-// through a nexus directory, puts an import in the Nexus group ahead of every other test.
+// IsNexusImportSource is the first test the organized rendering classifies an import by: a nexus alias, the
+// product's nexus alias, or a path through a nexus directory, puts an import in the Nexus group ahead of every other
+// test.
+//
+// `@nexus-project/` is the product's own nexus, which extends nexus with the product's modules and workers, so it is
+// the house's own layer rather than a package from outside. Base's schema command writes both aliases under one Nexus
+// header. The alias is matched with its slash so a package that merely shares the prefix, like `@nexus-projects/x`,
+// stays Third-party.
 func IsNexusImportSource(source string) bool {
-	return strings.HasPrefix(source, "@nexus/") || strings.Contains(source, "/nexus/")
+	return strings.HasPrefix(source, "@nexus/") ||
+		strings.HasPrefix(source, "@nexus-project/") ||
+		strings.Contains(source, "/nexus/")
 }
