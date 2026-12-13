@@ -4,7 +4,7 @@
     },
     "messages": {
         "noStringLiteralGraphQlQuery": {
-            "text": "This GraphQL document is a string rather than a gql tagged template. The gql tag is what lets the code generator see the document and produce the operation's types, so a plain string compiles and runs while every variable and every field of the result goes untyped. Import gql from NetworkService and write gql(`query { ... }`)."
+            "text": "This GraphQL document is a string rather than a call of gql. gql types the operation from its own text, its variables and every field of its result, so a plain string compiles and runs while all of that goes untyped. Write it with your project's gql, gql(`query { ... }`)."
         }
     }
 }

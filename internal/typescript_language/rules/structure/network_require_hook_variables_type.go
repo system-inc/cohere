@@ -54,12 +54,10 @@ func messageUnnecessaryVariablesDestructuring() rule.Message {
 //	valid:   function usePostsRequest(variables: GraphQlDocumentVariablesType<typeof PostsDocument>) {
 //	             return networkService.useGraphQlQuery(PostsDocument, variables)
 //	         }
-//	valid:   function useUserRequest(variables: UserQueryVariablesType) {
-//	             return networkService.useGraphQlQuery(Document, variables)
-//	         }
 //	invalid: function useUserRequest(variables: { identifier: string }) { ... }
-//	invalid: function useUserRequest(variables: UserQueryVariablesType) {
-//	             return networkService.useGraphQlQuery(Document, { identifier: variables.identifier })
+//	invalid: function useUserRequest(variables: UserQueryVariablesType) { ... }
+//	invalid: function useUserRequest(variables: GraphQlDocumentVariablesType<typeof UserDocument>) {
+//	             return networkService.useGraphQlQuery(UserDocument, { identifier: variables.identifier })
 //	         }
 //
 // Two message ids because they are two defects that happen to co-occur. The type is about what the
@@ -75,8 +73,8 @@ func messageUnnecessaryVariablesDestructuring() rule.Message {
 // give that as `GraphQlDocumentVariablesType<typeof Document>`, known by the symbol its name resolves
 // to, through an import alias, which must be the type declared in the file the program's `paths` map
 // `@nexus/source/protocols/graphql/GraphQlDocument` to, whatever its type argument. A type of that name
-// declared anywhere else is a look-alike and fires. Codegen's names, a type ending in
-// `QueryVariablesType` or `MutationVariablesType`, pass too, for a project still generating them.
+// declared anywhere else is a look-alike and fires, and so does any other named type, codegen's
+// `UserQueryVariablesType` among them: each is a second statement of what the document declares.
 //
 // The rebuild check is deliberately narrow: only a query, only the second argument, and only when
 // every property is a same-named read off the variables parameter. `{ identifier: variables.slug }`
@@ -157,7 +155,7 @@ func checkHookVariablesPattern(ruleContext rule.Context, hook NetworkHookDeclara
 }
 
 // hasDocumentVariablesType reports whether a parameter carries its document's own variables type:
-// nexus's GraphQlDocumentVariablesType, or a generated one.
+// nexus's GraphQlDocumentVariablesType.
 //
 // An unannotated parameter passes. The rule is about a hand-written type competing with the
 // document's own, and no annotation at all is a different complaint that belongs to the type checker.
@@ -177,9 +175,6 @@ func hasDocumentVariablesType(ruleContext rule.Context, parameter *ast.Node) boo
 		// Anything that is not a plain named reference (a union, a mapped type, a qualified name)
 		// is left alone. The original does the same, and widening here would report shapes nobody
 		// has decided about.
-		return true
-	}
-	if strings.HasSuffix(name, "QueryVariablesType") || strings.HasSuffix(name, "MutationVariablesType") {
 		return true
 	}
 	return isGraphQlDocumentVariablesType(ruleContext, typeNode)
