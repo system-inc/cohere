@@ -83,7 +83,7 @@
             { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
         ],
         "nexus/correctness-require-json-decode": "error",
-        "nexus/correctness-require-literal-graphql": "error",
+        "nexus/correctness-require-literal-graphql": "off",
         "nexus/correctness-require-process-end": "error",
         "nexus/correctness-require-random": "error",
         "nexus/correctness-require-standard-streams": "error",
@@ -245,6 +245,7 @@
     "reasons": {
         "nexus/consistency-require-kebab-case-folder-name": "Lands off for its census: the house's trees hold folders it would report, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
         "nexus/consistency-require-pascal-case-file-name": "Lands off for its census: the house's trees hold files it would report, camelCase hooks and timestamped migrations among them, counted on 2026-12-06, and it turns on with Kirk once those are renamed or ruled on (#c3rekvk).",
+        "nexus/correctness-require-literal-graphql": "Lands off for its census: on at error, api-phi-health reads 61 findings, test helpers splicing values into today's tag gql before any project has moved to nexus's typed gql, counted on 2026-12-12. It turns on when the projects move to nexus's typed gql (#kj1kjr7).",
         "base/security-require-context-access": "A Structure project has no Base request contexts, so there are no context keys to require access for (#e4cn6wq Block 4).",
         "base/correctness-require-graphql-nullable-parity": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-matching-operation-context": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",

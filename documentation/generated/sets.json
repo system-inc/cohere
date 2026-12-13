@@ -4408,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 313,
+        "rulesOn": 312,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5492,7 +5492,7 @@
             },
             {
                 "name": "nexus/correctness-require-literal-graphql",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
@@ -6330,7 +6330,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 325,
+        "rulesOn": 324,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7313,7 +7313,7 @@
             },
             {
                 "name": "nexus/correctness-require-literal-graphql",
-                "severity": "error"
+                "severity": "off"
             },
             {
                 "name": "nexus/correctness-require-narrow-catch",
