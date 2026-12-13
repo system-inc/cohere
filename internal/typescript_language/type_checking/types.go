@@ -184,7 +184,10 @@ func IsCallback(
 	if len(parameters) == 0 {
 		return false
 	}
-	subjectType := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameters[0], node))
+	subjectType := checker.CheckerGetApparentType(
+		typeChecker,
+		typeChecker.GetTypeOfSymbolAtLocation(parameters[0], node),
+	)
 
 	// A rest parameter is the last, so the first is the rest one only when it is the only one.
 	if len(parameters) == 1 && signature.HasRestParameter() {

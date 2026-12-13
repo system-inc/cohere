@@ -304,7 +304,9 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 	// A rule that reports a name only where it is used, when the type is declared in a file of its own, has that
 	// file beside the consumer, and no edit touches it.
 	companions := map[string]map[string]string{
-		structure.ReactComponentRequirePropertiesTypeSuffix.Name: {"Types.ts": "export interface ButtonProps { label: string }\n"},
+		structure.ReactComponentRequirePropertiesTypeSuffix.Name: {
+			"Types.ts": "export interface ButtonProps { label: string }\n",
+		},
 	}
 	for _, tc := range []struct {
 		subject    rule.Entry
