@@ -4741,7 +4741,7 @@
             "namespace": "base",
             "origin": "house",
             "category": "consistency",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": ["consistencyNoConsole"],
             "sets": [
                 {
