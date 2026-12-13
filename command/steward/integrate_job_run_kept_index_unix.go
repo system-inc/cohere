@@ -71,18 +71,25 @@ func verifyKeptFile(
 }
 
 // confirmKeptFile proves the file named name in root, its directory's root, one the checkout wrote, holds blob's bytes,
-// and stamps it only then: the stamp after the checkout (stampSettledFiles) records no stat in an index, so it needs
-// no stamp before its hash, and a file that differs is never stamped. Its handle is opened as verifyKeptFile opens one
-// (openKeptFile) and hashed as it hashes one (hashKeptHandle), the open's stat the first of the hash's two and the
-// clock read before the lstat, the recency refusal passed over when recentWaived says so, and a proven file off its
-// stamp is stamped through the handle (stampKeptHandle), which must then read the stamp, at the size and inode it was
-// hashed at.
+// stamping it before its hash, as verifyKeptFile does, so a write landing after the hash is never stamped over: its
+// modification time moves off the stamp, which no write lands at, so Go's test cache reads the file as changed. A
+// write landing between the stamp and the read moves it too, and the hash's stats, the first of them the one after the
+// stamp, must agree with each other and so with the stamp, or the file misses. Its handle is opened as verifyKeptFile
+// opens one (openKeptFile), the clock read before the lstat, and a file off its stamp is stamped through the handle
+// (stampKeptHandle), which must then read the stamp. A file that turns out to differ has been stamped, and every miss
+// is a doubt the tree is copied afresh for, so the stamp goes with it.
+//
+// The recency refusal reads the open's stat, the file as the checkout left it, since the stamp moves its change time
+// to now, and is passed over when recentWaived says so. The hash's own refusal is passed over: the stamp holds what it
+// would, a write in the read's tick moving the modification time off the stamp. hashed, nil in a run, is called with
+// the file's path once its hash is done, so a test can write it there.
 func confirmKeptFile(
 	root *os.Root,
 	name string,
 	blob keptBlob,
 	buffer []byte,
 	between func(path string),
+	hashed func(path string),
 	now func() time.Time,
 	recentWaived bool,
 ) bool {
@@ -93,20 +100,26 @@ func confirmKeptFile(
 	}
 	// Ignored: the file is only read and stamped.
 	defer file.Close()
-	hashed, proven := hashKeptHandle(file, opened, looked, blob, buffer, between, recentWaived)
 	stamp, timeError := treestamp.ObjectTime(blob.id)
-	if !proven || timeError != nil {
+	if timeError != nil || !recentWaived && !keptChangedBefore(opened, looked) {
 		return false
 	}
-	if keptModifiedAt(hashed, stamp) {
-		return true
+	before := opened
+	if !keptModifiedAt(opened, stamp) {
+		if stampError := stampKeptHandle(file, stamp); stampError != nil {
+			return false
+		}
+		stamped, statError := keptFileStat(file)
+		if statError != nil || !keptModifiedAt(stamped, stamp) {
+			return false
+		}
+		before = stamped
 	}
-	if stampError := stampKeptHandle(file, stamp); stampError != nil {
-		return false
+	_, proven := hashKeptHandle(file, before, looked, blob, buffer, between, true)
+	if hashed != nil {
+		hashed(file.Name())
 	}
-	stamped, statError := keptFileStat(file)
-	return statError == nil && keptModifiedAt(stamped, stamp) && stamped.size == hashed.size &&
-		stamped.inode == hashed.inode
+	return proven
 }
 
 // openKeptFile opens the regular file named name in root, its directory's root, to be proven, never through a link,
@@ -147,10 +160,10 @@ func openKeptFile(root *os.Root, name string) (*os.File, keptStat, bool) {
 //     file is proven only when they agree in size, both times and inode, the bytes read are the size the first said,
 //     and the hash is blob's id. A stat taken once, after the read, could match bytes that changed before it (the Go
 //     Square's condition on #qwm3wc2).
-//   - Its change time must be at least keptRecentChange before looked: a write in the read's own tick of a coarse clock
-//     leaves both stats alike, and one landing after looked was read moves the change time past it. recentWaived
-//     passes over this alone, true only in the stamp after the checkout when no writer could have landed
-//     (keptStampWaiverFor).
+//   - Its change time must be at least keptRecentChange before looked (keptChangedBefore): a write in the read's own
+//     tick of a coarse clock leaves both stats alike, and one landing after looked was read moves the change time past
+//     it. recentWaived passes over this alone, true only in the stamp after the checkout (confirmKeptFile), whose stamp
+//     before the hash holds what it would.
 //   - Its owner's executable bit must be the one blob's mode says, as git's core.filemode reads it.
 //
 // between, nil in a run, is called with the file's path after the read and before the stat after it.
@@ -177,14 +190,19 @@ func hashKeptHandle(
 		after.inode != before.inode || [sha1.Size]byte(hash.Sum(nil)) != blob.object {
 		return keptStat{}, false
 	}
-	if !recentWaived && !time.Unix(after.changedSeconds, after.changedNanoseconds).Before(
-		looked.Add(-keptRecentChange)) {
+	if !recentWaived && !keptChangedBefore(after, looked) {
 		return keptStat{}, false
 	}
 	if executable := after.mode&0o100 != 0; executable != (blob.mode == 0o100755) {
 		return keptStat{}, false
 	}
 	return after, true
+}
+
+// keptChangedBefore says whether stat's change time is at least keptRecentChange before looked, the recency refusal's
+// test.
+func keptChangedBefore(stat keptStat, looked time.Time) bool {
+	return time.Unix(stat.changedSeconds, stat.changedNanoseconds).Before(looked.Add(-keptRecentChange))
 }
 
 // stampKeptHandle gives the file file's handle holds its stamp as its modification and access times, to the nanosecond,
