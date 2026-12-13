@@ -197,13 +197,24 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 // into root, and notes the ignore files it read in the walker's enumeration: the walker's rules for root, ready to
 // walk it. The walker is returned with its enumeration even when reading fails, which then holds what was read.
 func newWalker(root string, handles func(fileName string) bool, listing gitignore.Listing) (*walker, error) {
+	return newWalkerGovernedBy(root, root, handles, listing)
+}
+
+// newWalkerGovernedBy is newWalker with its ignore layers, the house list and ignorePatterns, read from the settings
+// governing governing, a directory at or above root, rather than root's own: git's rules are still root's repository's.
+func newWalkerGovernedBy(
+	root string,
+	governing string,
+	handles func(fileName string) bool,
+	listing gitignore.Listing,
+) (*walker, error) {
 	enumeration := &Enumeration{
 		Root:               root,
 		IgnoredByLayer:     map[string]int{},
 		DeclinedExtensions: map[string]int{},
 	}
 	failed := &walker{enumeration: enumeration}
-	resolution, resolveError := format_options.Resolve(root)
+	resolution, resolveError := format_options.Resolve(governing)
 	if resolveError != nil {
 		return failed, resolveError
 	}
@@ -284,7 +295,7 @@ func newWalker(root string, handles func(fileName string) bool, listing gitignor
 		}
 		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
 	}
-	if resolution.Source != "" && !repositoryBoundaryBetween(root, filepath.Dir(resolution.Source)) {
+	if resolution.Source != "" && !repositoryBoundaryBetween(governing, filepath.Dir(resolution.Source)) {
 		entries := make([]settings_file.IgnoreEntry, 0, len(resolution.IgnorePatterns))
 		for _, pattern := range resolution.IgnorePatterns {
 			entries = append(entries, settings_file.IgnoreEntry{Pattern: pattern})

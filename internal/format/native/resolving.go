@@ -41,6 +41,12 @@ func (resolving *Resolving) Enumerate(root string) (format_files.Enumeration, er
 	return format_files.Enumerate(root, resolving.Handles)
 }
 
+// EnumerateGovernedBy walks root under the ignore layers of the settings governing governing. See
+// format_files.EnumerateGovernedBy.
+func (resolving *Resolving) EnumerateGovernedBy(root string, governing string) (format_files.Enumeration, error) {
+	return format_files.EnumerateGovernedBy(root, governing, resolving.Handles)
+}
+
 // EnumerateListed is Enumerate reading directories from listing where it holds them. See
 // format_files.EnumerateListed.
 func (resolving *Resolving) EnumerateListed(root string, listing gitignore.Listing) (format_files.Enumeration, error) {

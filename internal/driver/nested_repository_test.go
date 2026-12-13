@@ -590,14 +590,14 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 	}
 }
 
-// TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply is #zmt3tv5, through the binary. A parent run reads a
-// declared submodule from the submodule's own root, under the submodule's own settings, so a misformatted file its
-// ignorePatterns name is never reported here, while one they don't name is reported as its drift, the control. A
+// TestANestedRepositorysFailureIsAGapAndTheRootsIgnoresApply is #zmt3tv5, through the binary. A parent run reads a
+// declared submodule as it reads a plain folder, under the root's ignorePatterns (#s1jv8bs), so a misformatted file
+// the root's entries name is never reported here, while one they don't name is reported as its drift, the control. A
 // file there the formatter cannot print, a transform failure rather than a file that does not parse, is named in the
 // account and counted on the footer as a gap: it never ends the check and never decides the parent's exit, in the
 // commit gate or in `--no-fix`. Adamic's root stopped on one in its cohere submodule. A run that writes never reads
 // the submodule at all, and leaves it as it was.
-func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
+func TestANestedRepositorysFailureIsAGapAndTheRootsIgnoresApply(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	// Written as the formatter prints them, so the format check counts only the files the test means to drift.
@@ -605,13 +605,13 @@ func TestANestedRepositorysFailureIsAGapAndItsOwnIgnoresApply(test *testing.T) {
 
 export default {
   extends: "./NexusCohere.jsonc",
+  ignorePatterns: ["library/vendored/**"],
 } satisfies CohereConfigurationInterface;
 `
 	librarySettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
 
 export default {
   extends: "./NexusCohere.jsonc",
-  ignorePatterns: ["vendored/**"],
 } satisfies CohereConfigurationInterface;
 `
 	writeTree(test, root, map[string]string{
@@ -637,7 +637,7 @@ export default {
 		test.Fatalf("the nested repository's drift was not reported, so the check proves nothing:\n%s", output)
 	}
 	if strings.Contains(output, theirs) {
-		test.Errorf("a file the nested repository's own ignorePatterns name was read:\n%s", output)
+		test.Errorf("a file the root's ignorePatterns name in the nested repository was read:\n%s", output)
 	}
 	writeTree(test, root, map[string]string{"library/Drifted.ts": "export const drifted = 1;\n"})
 
@@ -659,7 +659,7 @@ export default {
 	}
 
 	// A run that writes formats the submodule (#s1jv8bs): it passes with the unprintable file a gap, formats the
-	// file planted misformatted, and leaves the one the submodule's own ignorePatterns name as it was.
+	// file planted misformatted, and leaves the one the root's ignorePatterns name as it was.
 	writeTree(test, root, map[string]string{"library/Drifted.ts": "export const drifted   =   1\n"})
 	theirsBefore := readForTest(test, theirs)
 	output, code := runCohereInProcess(test, root)
@@ -670,7 +670,7 @@ export default {
 		test.Errorf("the writing run left the submodule's misformatted file as %q:\n%s", got, output)
 	}
 	if got := readForTest(test, theirs); got != theirsBefore {
-		test.Errorf("the writing run wrote a file the submodule's ignorePatterns name: %q", got)
+		test.Errorf("the writing run wrote a file the root's ignorePatterns name: %q", got)
 	}
 	if !strings.Contains(output, "⚠ 1 nested file not checked") {
 		test.Errorf("the writing run did not count the unprintable file as a gap:\n%s", output)
