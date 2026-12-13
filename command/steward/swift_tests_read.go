@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 )
 
 // What the integrate job's Swift tests say ran (integrate_job_run_swift_tests.go), read from swift test's own output.
@@ -118,15 +120,14 @@ func swiftReportTestName(name string) string {
 }
 
 // readSwiftCheckFailures reads output, what the Swift tests check printed (its refusal, the issues swift test recorded
-// and its last lines, swiftTests), for the report (#20xf3gz): each failing test once, in the order its first line
-// names it, by swiftTestsPackage and its name, as the report's counts key a test; swiftTestsPackage as a package that
-// failed, which no part of failures names, since Loom's reader has no word for the Swift tests; and the first issue as
-// the first failure, its file, line and message, with its lines, the issue's own and those that carry it on, each one
-// holding a house path left out and counted. J-jnqnqh5's two issues in aScriptsVerdictIsKeptAndMissesAfterAnEdit()
-// were said as "0 tests failed", since the report read only the checks' go tests. A Swift check that printed no issue
-// gives nothing, and the red is said by its step's own lines (stepFailure).
-//
-// Every path is said relative to tree, the job's tree: XCTest names a failure's file by its absolute path, Swift
+// and its last lines, swiftTests), for the report (#20xf3gz): each failing test once, in the order its first line names
+// it, by swift_tests_read_paths.Package and its name, as the report's counts key a test; swift_tests_read_paths.Package
+// as a package that failed, which no part of failures names, since Loom's reader has no word for the Swift tests; and
+// the first issue as the first failure, its file, line and message, with its lines, the issue's own and those that
+// carry it on, each one holding a house path left out and counted. J-jnqnqh5's two issues in
+// aScriptsVerdictIsKeptAndMissesAfterAnEdit() were said as "0 tests failed", since the report read only the checks' go
+// tests. A Swift check that printed no issue gives nothing, and the red is said by its step's own lines (stepFailure).
+// // Every path is said relative to tree, the job's tree: XCTest names a failure's file by its absolute path, Swift
 // Testing by its base name, and a comment is public, so a path under tree loses tree's part, and a first failure's file
 // outside it, or holding a house path, is left out of its file and counted with the lines left out (the Go Square's
 // review of #720).
@@ -161,12 +162,12 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 		test := swiftReportTestName(name)
 		if !seen[test] {
 			seen[test] = true
-			read.failedTests = append(read.failedTests, swiftTestsPackage+" "+test)
+			read.failedTests = append(read.failedTests, swift_tests_read_paths.Package+" "+test)
 		}
 		if read.first != nil || message == "" {
 			continue
 		}
-		read.first = &reportFailure{Package: swiftTestsPackage, Test: test, File: file, Message: message}
+		read.first = &reportFailure{Package: swift_tests_read_paths.Package, Test: test, File: file, Message: message}
 		// Ignored: the pattern holds digits alone, and a line number past an int names no line.
 		if lineNumber, _ := strconv.Atoi(number); lineNumber >= 1 {
 			read.first.Line = lineNumber
@@ -180,7 +181,7 @@ func readSwiftCheckFailures(output []byte, tree string) checkRead {
 		carrying = true
 	}
 	if len(read.failedTests) > 0 {
-		read.unnamedPackages = []string{swiftTestsPackage}
+		read.unnamedPackages = []string{swift_tests_read_paths.Package}
 	}
 	return read
 }

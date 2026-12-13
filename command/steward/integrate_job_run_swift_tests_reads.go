@@ -14,6 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 	"github.com/system-inc/cohere/internal/git_tree"
 )
 
@@ -22,15 +23,6 @@ import (
 // only TypeScript renders, about 300 s each, and no Swift test reads either. Each selection below is broader than the
 // Swift test's own, so it can move the key when that test's reading didn't, and never hold it when the reading moved.
 
-// swiftTestsRuleSources is the directory HouseRuleVerdictsTests walks for the house rules cohere-go registers, and
-// swiftTestsPolicy the vocabularies and message catalog the Swift tests hold their compiled-in copies to, its messages
-// under swiftTestsMessages.
-const (
-	swiftTestsRuleSources = "internal/typescript_language/rules"
-	swiftTestsPolicy      = "policy"
-	swiftTestsMessages    = swiftTestsPolicy + "/messages"
-)
-
 // swiftTestsNameMarker opens every stretch HouseRuleVerdictsTests reads a rule's name from, by its pattern
 // `Name:\s+"((?:nexus|structure|base)/[a-z0-9-]+)"`.
 const swiftTestsNameMarker = "Name:"
@@ -38,23 +30,24 @@ const swiftTestsNameMarker = "Name:"
 // swiftTestsMessageDepth is the deepest a messages file may nest for its parse to be taken as Foundation's too.
 const swiftTestsMessageDepth = 32
 
-// swiftTestsReads is the input lines of what the Swift tests read of swiftTestsRuleSources and swiftTestsPolicy, at
-// listing's revision of root's repository:
+// swiftTestsReads is the input lines of what the Swift tests read of swift_tests_read_paths.RuleSources and
+// swift_tests_read_paths.Policy, at listing's revision of root's repository:
 //
 //   - one line for the rule names: every stretch a name could be read from (swiftTestsNameRegions) of every file under
-//     swiftTestsRuleSources, at any depth, whose name ends `.go`, by path; such a file that isn't UTF-8, or is a
-//     directory, by its object, since the Swift test throws reading it. The Swift test also leaves out names ending
-//     `_test.go`, but it asks that of characters, and a Unicode Prepend character just before `_test.go` joins the
-//     underscore, so Swift reads a file these bytes would skip: every `.go` file is held;
-//   - each file under swiftTestsPolicy, outside swiftTestsMessages, whose name doesn't end `.go`, by its object: the
-//     word lists and vocabularies the Swift tests compare byte for byte, and no Swift test reads Go there;
-//   - each entry directly in swiftTestsMessages whose name ends `.json`, as RuleMessagesTests lists them, by its
-//     object, but a file swiftTestsMessageReachesNoSwiftRule proves names no Swift rule.
+//     swift_tests_read_paths.RuleSources, at any depth, whose name ends `.go`, by path; such a file that isn't UTF-8,
+//     or is a directory, by its object, since the Swift test throws reading it. The Swift test also leaves out names
+//     ending `_test.go`, but it asks that of characters, and a Unicode Prepend character just before `_test.go` joins
+//     the underscore, so Swift reads a file these bytes would skip: every `.go` file is held;
+//   - each file under swift_tests_read_paths.Policy, outside swift_tests_read_paths.Messages, whose name doesn't end
+//     `.go`, by its object: the word lists and vocabularies the Swift tests compare byte for byte, and no Swift test
+//     reads Go there;
+//   - each entry directly in swift_tests_read_paths.Messages whose name ends `.json`, as RuleMessagesTests lists them,
+//     by its object, but a file swiftTestsMessageReachesNoSwiftRule proves names no Swift rule.
 //
 // A symbolic link or a submodule at either, under either or at any directory above either refuses a key, since its
 // object doesn't hold what a test reading through it reads, and the check runs.
 func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
-	for _, read := range []string{swiftTestsRuleSources, swiftTestsMessages} {
+	for _, read := range []string{swift_tests_read_paths.RuleSources, swift_tests_read_paths.Messages} {
 		for directory := read; directory != "."; directory = path.Dir(directory) {
 			if mode := listing.modes[directory]; mode == git_tree.ModeSymbolicLink || mode == git_tree.ModeGitlink {
 				return nil, fmt.Errorf("%s is recorded as mode %s, whose object doesn't hold what a Swift test "+
@@ -65,8 +58,8 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 	ruleSources, messages := map[string]string{}, map[string]string{}
 	inputs := []string{}
 	for entryPath, object := range listing.objects {
-		inRules := strings.HasPrefix(entryPath, swiftTestsRuleSources+"/")
-		inPolicy := strings.HasPrefix(entryPath, swiftTestsPolicy+"/")
+		inRules := strings.HasPrefix(entryPath, swift_tests_read_paths.RuleSources+"/")
+		inPolicy := strings.HasPrefix(entryPath, swift_tests_read_paths.Policy+"/")
 		if !inRules && !inPolicy {
 			continue
 		}
@@ -75,7 +68,7 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 			return nil, fmt.Errorf("%s is recorded as mode %s, whose object doesn't hold what a Swift test reading "+
 				"through it reads", entryPath, mode)
 		}
-		name, inMessages := strings.CutPrefix(entryPath, swiftTestsMessages+"/")
+		name, inMessages := strings.CutPrefix(entryPath, swift_tests_read_paths.Messages+"/")
 		switch {
 		case inRules:
 			if strings.HasSuffix(entryPath, ".go") {
@@ -112,7 +105,7 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 			fmt.Fprintf(names, "%s %q\n", entryPath, region)
 		}
 	}
-	inputs = append(inputs, swiftTestsRuleSources+" names "+hex.EncodeToString(names.Sum(nil)))
+	inputs = append(inputs, swift_tests_read_paths.RuleSources+" names "+hex.EncodeToString(names.Sum(nil)))
 	for entryPath, object := range messages {
 		if listing.modes[entryPath] != git_tree.ModeTree && swiftTestsMessageReachesNoSwiftRule(contents[object]) {
 			continue

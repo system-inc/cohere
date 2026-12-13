@@ -3,15 +3,13 @@
 package main
 
 import (
-	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
@@ -63,8 +61,8 @@ func (fixture *integrateJobFixture) withSwiftTests(manifest bool, reply string) 
 		worktree := fixture.worktree("a")
 		writeFixtureFile(fixture.test, filepath.Join(worktree, filepath.FromSlash(swiftTestsManifest)),
 			"// swift-tools-version:6.2\n")
-		writeFixtureFile(fixture.test, filepath.Join(worktree, swiftTestsPackage, "Sources", "Alpha", "Alpha.swift"),
-			"let alpha = 1\n")
+		writeFixtureFile(fixture.test, filepath.Join(worktree, swift_tests_read_paths.Package, "Sources", "Alpha",
+			"Alpha.swift"), "let alpha = 1\n")
 		fixture.withSwiftPackage(true)
 	}
 	return []string{swiftPathVariable + "=" + standInSwiftTools(fixture.test, true)}
@@ -88,8 +86,8 @@ func TestTheIntegrateJobRunsTheSwiftPackagesTests(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
 	scratch := filepath.Join(fixture.home, integrateJobScratch, "swift-tests")
-	want := []string{"test", "--package-path", swiftTestsPackage, "--scratch-path", scratch, "--disable-sandbox",
-		"--skip-update"}
+	want := []string{"test", "--package-path", swift_tests_read_paths.Package, "--scratch-path", scratch,
+		"--disable-sandbox", "--skip-update"}
 	called := strings.Split(strings.TrimSuffix(string(readMaybeMissing(test, filepath.Join(fixture.replies,
 		"swift.arguments"))), "\n"), "\n")
 	if !slices.Equal(called, want) {
@@ -179,7 +177,7 @@ func TestTheSwiftTestsReplayWhenNothingTheyReadChanged(test *testing.T) {
 		replayed bool
 	}{
 		{"a test outside what they read", filepath.Join("alpha", "alpha_test.go"), true},
-		{"a Swift source", filepath.Join(swiftTestsPackage, "Sources", "Alpha", "Alpha.swift"), false},
+		{"a Swift source", filepath.Join(swift_tests_read_paths.Package, "Sources", "Alpha", "Alpha.swift"), false},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -228,88 +226,5 @@ func TestTheSwiftTestsCheckNothingInATreeWithNoSwiftPackage(test *testing.T) {
 	}
 	if want := "no " + swiftTestsManifest + " here, so no Swift tests to run"; !strings.Contains(ran.errors, want) {
 		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
-	}
-}
-
-// swiftStringLiteral is a Swift string literal on one line, in double quotes, its escapes kept.
-var swiftStringLiteral = regexp.MustCompile(`"((?:[^"\\]|\\.)*)"`)
-
-// The Swift tests' key holds every path outside their package they read (swiftTestsFiles, swiftTestsReads), or a
-// change to that path alone replays a pass that never read it. Every Swift test file that finds its way by `#filePath`
-// is read from this module's own tree, and each string literal in it that names a path of the repository's top level,
-// other than swift_language, must be one of swiftTestsFiles or under one, the rules directory whose names the key
-// reads (from HouseRuleVerdictsTests alone), or a path of policy its key holds: no Go, and in its messages directory
-// the files listed there.
-func TestTheSwiftTestsKeyHoldsEveryRepositoryPathTheirTestsRead(test *testing.T) {
-	test.Parallel()
-	root, absolutePathError := filepath.Abs(filepath.Join("..", ".."))
-	if absolutePathError != nil {
-		test.Fatal(absolutePathError)
-	}
-	// Whether a literal's first element is a path of the repository's top level is asked of that path alone, never
-	// by listing the root: a test that opens the root reads the whole tree to Go's test cache, so any edit anywhere
-	// would rerun every test of this package (the integrate job's whole tree readers, J-mb9apkp).
-	// An empty first element, a literal opening with `/`, would name the root itself, and `.` or `..` no path of its
-	// top level.
-	topLevel := func(first string) bool {
-		if first == "" || first == "." || first == ".." {
-			return false
-		}
-		_, statError := os.Stat(filepath.Join(root, first))
-		return statError == nil
-	}
-	// The rules directory is keyed by the names in it alone, which only HouseRuleVerdictsTests reads: another Swift
-	// test reading it would read what the key leaves out.
-	covered := func(file, literal string) bool {
-		if literal == swiftTestsRuleSources {
-			return filepath.Base(file) == "HouseRuleVerdictsTests.swift"
-		}
-		if literal == swiftTestsMessages {
-			return true
-		}
-		if message, inMessages := strings.CutPrefix(literal, swiftTestsMessages+"/"); inMessages {
-			return !strings.Contains(message, "/") && strings.HasSuffix(message, ".json")
-		}
-		if strings.HasPrefix(literal, swiftTestsPolicy+"/") {
-			return !strings.HasSuffix(literal, ".go")
-		}
-		return slices.ContainsFunc(swiftTestsFiles, func(input string) bool {
-			return literal == input || strings.HasPrefix(literal, input+"/")
-		})
-	}
-	tests := filepath.Join(root, swiftTestsPackage, "Tests")
-	read := 0
-	walkError := filepath.WalkDir(tests, func(file string, entry fs.DirEntry, walkError error) error {
-		if walkError != nil || entry.IsDir() || filepath.Ext(file) != ".swift" {
-			return walkError
-		}
-		contents, readError := os.ReadFile(file)
-		if readError != nil {
-			return readError
-		}
-		if !strings.Contains(string(contents), "#filePath") {
-			return nil
-		}
-		read++
-		for number, line := range strings.Split(string(contents), "\n") {
-			for _, literal := range swiftStringLiteral.FindAllStringSubmatch(line, -1) {
-				named := path.Clean(literal[1])
-				first, _, nested := strings.Cut(named, "/")
-				if !nested || first == swiftTestsPackage || covered(file, named) || !topLevel(first) {
-					continue
-				}
-				test.Errorf("%s:%d reads %q, a repository path outside %s that swiftTestsFiles doesn't hold, so a "+
-					"change to it alone replays the Swift tests: add %q to swiftTestsFiles", file, number+1,
-					literal[1], swiftTestsPackage, named)
-			}
-		}
-		return nil
-	})
-	if walkError != nil {
-		test.Fatal(walkError)
-	}
-	// A tree whose Swift tests find nothing by #filePath checked nothing, and the guard would pass by reading none.
-	if read == 0 {
-		test.Fatalf("no Swift test under %s uses #filePath, so nothing was checked", tests)
 	}
 }

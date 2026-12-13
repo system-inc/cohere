@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/system-inc/cohere/command/steward/internal/swift_tests_read_paths"
 	release "github.com/system-inc/cohere/internal/release/packaging"
 )
 
@@ -24,19 +25,8 @@ import (
 // nameSwiftResolved named, on a SwiftPM scratch kept between jobs so it builds what changed, and replayed when nothing
 // its key reads changed.
 
-// swiftTestsPackage is the Swift package whose tests the check runs, relative to the tree's root, and
-// swiftTestsManifest the file that says the tree has one.
-const (
-	swiftTestsPackage  = "swift_language"
-	swiftTestsManifest = swiftTestsPackage + "/Package.swift"
-)
-
-// swiftTestsFiles are the paths outside swiftTestsPackage its tests read by `#filePath`, each compared whole: the
-// contract's fixtures, the git index samples and the text rules' conformance corpus. What they read of the Go rules and
-// of policy is keyed by what it is (swiftTestsReads). A Swift test that reads another path outside its package adds it
-// here, or a change to that path alone replays a pass that never read it.
-var swiftTestsFiles = []string{"documentation/contract/fixtures", "internal/gitignore/testdata/index",
-	"internal/text_rules/conformance"}
+// swiftTestsManifest is the file that says the tree has the Swift package whose tests the check runs.
+const swiftTestsManifest = swift_tests_read_paths.Package + "/Package.swift"
 
 // swiftTestsXcodegen is the directory Machines installs xcodegen in on Shackler, put first on the Swift tests' path:
 // the Xcode tests generate their projects with it, and without it 33 of them fail with exit 127.
@@ -62,11 +52,12 @@ func (job *integrateJobRun) testsSwiftPath() string {
 }
 
 // swiftTestsKey keys the Swift tests for the replay store by what they read, from the tree's `HEAD` in git alone: the
-// whole of swiftTestsPackage, its Package.resolved and so the installed set among it, each of swiftTestsFiles, the
-// rule names and policy files they read (swiftTestsReads), the toolchain the job's tests are handed, the one the tools
-// on toolchainPath name (testsSwiftPath), so an Xcode update runs them again (#z31hzmy), and the xcodegen they find. A
-// tree with no swiftTestsPackage gives no key, and the check runs, finding nothing to test; a toolchain that doesn't
-// answer gives none either, since a pass couldn't be told from another toolchain's.
+// whole of swift_tests_read_paths.Package, its Package.resolved and so the installed set among it, each of
+// swift_tests_read_paths.Files, the rule names and policy files they read (swiftTestsReads), the toolchain the job's
+// tests are handed, the one the tools on toolchainPath name (testsSwiftPath), so an Xcode update runs them again
+// (#z31hzmy), and the xcodegen they find. A tree with no swift_tests_read_paths.Package gives no key, and the check
+// runs, finding nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from
+// another toolchain's.
 func swiftTestsKey(toolchainPath string) func(root string) (string, []string, error) {
 	return func(root string) (string, []string, error) {
 		return swiftTestsKeyWith(root, func() string { return swiftToolchainOn(toolchainPath) })
@@ -74,13 +65,13 @@ func swiftTestsKey(toolchainPath string) func(root string) (string, []string, er
 }
 
 // swiftTestsKeyWith is swiftTestsKey with the toolchain asked of toolchainOf, only once the tree holds
-// swiftTestsPackage.
+// swift_tests_read_paths.Package.
 func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string, error) {
 	listing, listError := readTreeListing(root, "HEAD")
 	if listError != nil {
 		return "", nil, listError
 	}
-	if listing.object(swiftTestsPackage) == "" {
+	if listing.object(swift_tests_read_paths.Package) == "" {
 		return "", nil, nil
 	}
 	toolchain := toolchainOf()
@@ -90,7 +81,7 @@ func swiftTestsKeyWith(root string, toolchainOf func() string) (string, []string
 	}
 	inputs := []string{"toolchain " + toolchain, "xcodegen " + swiftTestsXcodegen}
 	// A path the tree doesn't hold is an input as it is, with no object: one that appears later moves the key.
-	for _, input := range slices.Concat([]string{swiftTestsPackage}, swiftTestsFiles) {
+	for _, input := range slices.Concat([]string{swift_tests_read_paths.Package}, swift_tests_read_paths.Files) {
 		inputs = append(inputs, input+" "+listing.object(input))
 	}
 	reads, readsError := swiftTestsReads(root, listing)
@@ -113,13 +104,13 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 	return filepath.Join(job.scratch, "swift-tests")
 }
 
-// swiftTests runs `swift test` of tree's swiftTestsPackage on scratch, SwiftPM's (swiftTestsScratch), and returns its
-// exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds offline from the
-// installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own environment
-// with swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a run of no
-// tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It runs on a
-// goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say, never on a
-// stream of the package's, and it is stopped when stopping ends, saying so rather than refusing.
+// swiftTests runs `swift test` of tree's swift_tests_read_paths.Package on scratch, SwiftPM's (swiftTestsScratch), and
+// returns its exit code, what the landing says of it, empty when it checked nothing, and whether it ran. It builds
+// offline from the installed set release.SwiftResolvedVariable names (release.SwiftResolvedArguments), in the job's own
+// environment with swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a
+// run of no tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It
+// runs on a goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say,
+// never on a stream of the package's, and it is stopped when stopping ends, saying so rather than refusing.
 func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
 	say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
@@ -143,8 +134,8 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		say(fmt.Sprintf("swift-tests no xcodegen at %s, so its path is the job's own and the Xcode tests that "+
 			"generate a project fail with exit 127", swiftTestsXcodegen))
 	}
-	arguments := slices.Concat([]string{"test", "--package-path", swiftTestsPackage, "--scratch-path", scratch},
-		flags)
+	arguments := slices.Concat([]string{"test", "--package-path", swift_tests_read_paths.Package, "--scratch-path",
+		scratch}, flags)
 	bounded, cancel := context.WithTimeout(stopping, swiftTestsBound)
 	defer cancel()
 	started := time.Now()
@@ -188,5 +179,5 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 		return 1, "", true
 	}
 	say(fmt.Sprintf("swift-tests ran %s in %s", read.said(), spent))
-	return 0, "swift test of " + swiftTestsPackage + ", " + read.said(), true
+	return 0, "swift test of " + swift_tests_read_paths.Package + ", " + read.said(), true
 }

@@ -25,7 +25,7 @@ func Read(text string) ([]byte, error) {
 	diagnostics := sourceFile.Diagnostics()
 	if len(diagnostics) > 0 {
 		// The parser's own English words, through String rather than Localize: Localize takes a locale, and the
-		// locale package would be one more thing steward's build reads on a runner (copy_paths_test.go), for no
+		// locale package would be one more thing steward's build reads on a runner (integrate_copy_paths), for no
 		// words but these. A refusal test holds the words, so a change to them upstream is seen.
 		return nil, literalReader.refuseAt(diagnostics[0].Pos(), diagnostics[0].String())
 	}
