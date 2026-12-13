@@ -32,11 +32,12 @@ const fixtureStreamsPath = "github.com/system-inc/cohere/command/steward/testdat
 // streams, read, and Finish, called or handed on, which flushes them.
 var packageWideStreams = []string{"Output", "Errors", "Finish"}
 
-// packageCallGraph is a package's functions and methods as the gate's -race build compiles them (raceGateContext): its
-// platform, cgo on and the race tag, of its test files and the rest alike. A function calls each function or method of
-// the package its body names, a function literal's body counting as its enclosing function's and a function named as a
-// value counting as called, since it may be called later. Calls through an interface, and code of other packages, are
-// not followed.
+// packageCallGraph is a package's functions and methods as the gate's -race build compiles them on every platform the
+// gate runs (copyPathsPlatforms), with raceGateContext's cgo on and race tag, of its test files and the rest alike: a
+// file only one platform compiles, a `_linux_test.go` or one under `//go:build linux`, is read beside the rest. A
+// function calls each function or method of the package its body names, under any platform's build, a function
+// literal's body counting as its enclosing function's and a function named as a value counting as called, since it may
+// be called later. Calls through an interface, and code of other packages, are not followed.
 type packageCallGraph struct {
 	// calls is each function's callees of the package, in the order its body names them.
 	calls map[*types.Func][]*types.Func
@@ -97,11 +98,26 @@ func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *
 // parallelTest is a test that runs in parallel: a top-level test whose own body calls Parallel, or a subtest, a
 // function literal handed to Run, whose own body does. Its name is the test's, `TestName/subtest` for a subtest, whose
 // name is read from its literal when it has one. Its reach starts at its body, a subtest's its literal's: the stream
-// that body names first, when it names one, and the functions of the package it names.
+// that body names first, when it names one, and the functions of the package it names. at is where that body starts,
+// which is the same test however many platforms' builds read it.
 type parallelTest struct {
 	name    string
 	stream  string
 	callees []*types.Func
+	at      sourceAt
+}
+
+// sourceAt is a place in a package's source, its file's path and its offset there: one function or test body read under
+// two platforms' builds is two objects, one per build, at one place.
+type sourceAt struct {
+	file   string
+	offset int
+}
+
+// sourceAtOf is where position lies in fileSet.
+func sourceAtOf(fileSet *token.FileSet, position token.Pos) sourceAt {
+	whole := fileSet.Position(position)
+	return sourceAt{file: whole.Filename, offset: whole.Offset}
 }
 
 // bodyReach is what body names: the first package-wide stream, by streamNames, and every function or method of the
@@ -155,8 +171,8 @@ func callsParallel(body ast.Node, information *types.Info) bool {
 
 // parallelSubtests is every subtest under body, a function literal handed to testing's Run, that runs in parallel,
 // each named under name, and the parallel subtests under each subtest in turn.
-func parallelSubtests(body ast.Node, name string, information *types.Info, ownTypes map[*types.Package]bool,
-	streamNames map[types.Object]string) []parallelTest {
+func parallelSubtests(body ast.Node, name string, fileSet *token.FileSet, information *types.Info,
+	ownTypes map[*types.Package]bool, streamNames map[types.Object]string) []parallelTest {
 	found := []parallelTest{}
 	ast.Inspect(body, func(node ast.Node) bool {
 		call, isCall := node.(*ast.CallExpr)
@@ -175,16 +191,17 @@ func parallelSubtests(body ast.Node, name string, information *types.Info, ownTy
 		}
 		if callsParallel(literal.Body, information) {
 			stream, callees := bodyReach(literal.Body, information, ownTypes, streamNames)
-			found = append(found, parallelTest{name: subtest, stream: stream, callees: callees})
+			found = append(found, parallelTest{name: subtest, stream: stream, callees: callees,
+				at: sourceAtOf(fileSet, literal.Body.Pos())})
 		}
-		found = append(found, parallelSubtests(literal.Body, subtest, information, ownTypes, streamNames)...)
+		found = append(found, parallelSubtests(literal.Body, subtest, fileSet, information, ownTypes, streamNames)...)
 		// Its body was read above, under its own name.
 		return false
 	})
 	return found
 }
 
-// parallelStreamReachers is every test of the package at directory, as the gate's -race build compiles it, that runs
+// parallelStreamReachers is every test of the package at directory, as the gate's -race builds compile it, that runs
 // in parallel (parallelTest) and reaches the package-wide streams of the package at streamsPath through the package's
 // own calls, each with one shortest way it does: the test, each function of the package it passes through, and the
 // stream, as `streams.Output`. Its count is how many tests run in parallel, reaching or not.
@@ -210,7 +227,10 @@ func parallelStreamReachers(test *testing.T, directory string, streamsPath strin
 }
 
 // readPackageCallGraph is the packageCallGraph of the package at directory, its streams those of the package at
-// streamsPath, read by typing the package under the gate's -race build.
+// streamsPath, read by typing the package under the gate's -race build on each of copyPathsPlatforms in turn. A file
+// more than one platform compiles is read once: each of its functions and parallel tests is the first build's object
+// for it, by where it lies, and each later build adds the calls it resolves the file's names to, so a name each
+// platform declares a function of its own for calls both.
 func readPackageCallGraph(directory string, streamsPath string) (*packageCallGraph, error) {
 	absolute, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
@@ -220,6 +240,110 @@ func readPackageCallGraph(directory string, streamsPath string) (*packageCallGra
 	if statError != nil {
 		return nil, statError
 	}
+	graph := &packageCallGraph{calls: map[*types.Func][]*types.Func{}, streams: map[*types.Func]string{},
+		tests: map[string]*types.Func{}, declared: map[string]*types.Func{}}
+	// Each function of the package's, and each parallel test's place in graph.parallel, by where it lies.
+	functions := map[sourceAt]*types.Func{}
+	parallelIndexes := map[sourceAt]int{}
+	for _, platform := range copyPathsPlatforms {
+		typed, typingError := typeOwnPackages(absolute, packageDirectory, streamsPath, platform)
+		if typingError != nil {
+			return nil, fmt.Errorf("under %s/%s: %w", platform.system, platform.architecture, typingError)
+		}
+		for _, listed := range typed.own {
+			// first is the graph's object for function, the first build's to read where it lies.
+			first := func(function *types.Func) *types.Func {
+				at := sourceAtOf(listed.Fset, function.Pos())
+				if known, isKnown := functions[at]; isKnown {
+					return known
+				}
+				functions[at] = function
+				return function
+			}
+			// joined is calls with each of callees it doesn't already hold after it, each as the graph's object.
+			joined := func(calls []*types.Func, callees []*types.Func) []*types.Func {
+				all := slices.Clone(calls)
+				for _, callee := range callees {
+					if known := first(callee); !slices.Contains(all, known) {
+						all = append(all, known)
+					}
+				}
+				return all
+			}
+			// addParallel adds parallel to graph.parallel, or, when an earlier build read it, joins its reach to that
+			// one's.
+			addParallel := func(parallel parallelTest) {
+				index, isKnown := parallelIndexes[parallel.at]
+				if !isKnown {
+					parallelIndexes[parallel.at] = len(graph.parallel)
+					parallel.callees = joined([]*types.Func{}, parallel.callees)
+					graph.parallel = append(graph.parallel, parallel)
+					return
+				}
+				if graph.parallel[index].stream == "" {
+					graph.parallel[index].stream = parallel.stream
+				}
+				graph.parallel[index].callees = joined(graph.parallel[index].callees, parallel.callees)
+			}
+			for _, file := range listed.Syntax {
+				fileName := filepath.Base(listed.Fset.Position(file.Package).Filename)
+				isTestFile := strings.HasSuffix(fileName, "_test.go")
+				for _, declaration := range file.Decls {
+					function, isFunction := declaration.(*ast.FuncDecl)
+					if !isFunction || function.Body == nil {
+						continue
+					}
+					typedFunction, isDeclaredFunction := listed.TypesInfo.Defs[function.Name].(*types.Func)
+					if !isDeclaredFunction {
+						continue
+					}
+					declared := first(typedFunction)
+					stream, callees := bodyReach(function.Body, listed.TypesInfo, typed.ownTypes, typed.streamNames)
+					if _, isKnown := graph.streams[declared]; !isKnown && stream != "" {
+						graph.streams[declared] = stream
+					}
+					graph.calls[declared] = joined(graph.calls[declared], callees)
+					name := function.Name.Name
+					if !isTestFile {
+						graph.declared[fileName+":"+declarationName(function)] = declared
+						if listed.Name == "main" && function.Recv == nil && name == "main" {
+							graph.main = declared
+						}
+						continue
+					}
+					if function.Recv != nil || !strings.HasPrefix(name, "Test") || name == "TestMain" {
+						continue
+					}
+					graph.tests[name] = declared
+					if callsParallel(function.Body, listed.TypesInfo) {
+						addParallel(parallelTest{name: name, stream: stream, callees: callees,
+							at: sourceAtOf(listed.Fset, function.Body.Pos())})
+					}
+					for _, subtest := range parallelSubtests(function.Body, name, listed.Fset, listed.TypesInfo,
+						typed.ownTypes, typed.streamNames) {
+						addParallel(subtest)
+					}
+				}
+			}
+		}
+	}
+	return graph, nil
+}
+
+// ownPackagesTyping is one platform's typing of a package (typeOwnPackages).
+type ownPackagesTyping struct {
+	// own is the package's own packages, typed with their bodies.
+	own []*packages.Package
+	// ownTypes is each of own's types.
+	ownTypes map[*types.Package]bool
+	// streamNames is the streams' objects, each named as a path names it, `streams.Output`.
+	streamNames map[types.Object]string
+}
+
+// typeOwnPackages types the package at absolute, whose directory is packageDirectory, as the gate's -race build
+// compiles it on platform, its streams those of the package at streamsPath.
+func typeOwnPackages(absolute string, packageDirectory os.FileInfo, streamsPath string,
+	platform copyPathsPlatform) (*ownPackagesTyping, error) {
 	// The files parsed with their bodies, and whether each directory go list names a file in is the package's, its
 	// links followed, so a package read through a linked path still keeps its own bodies. A directory named as
 	// absolute is the package's as text; any other is when it is the same directory as absolute's, its links followed
@@ -248,7 +372,7 @@ func readPackageCallGraph(directory string, streamsPath string) (*packageCallGra
 	loaded, loadError := packages.Load(&packages.Config{
 		Mode: packages.LoadAllSyntax,
 		Dir:  absolute,
-		Env: append(os.Environ(), "GOOS="+raceGateContext.GOOS, "GOARCH="+raceGateContext.GOARCH,
+		Env: append(os.Environ(), "GOOS="+platform.system, "GOARCH="+platform.architecture,
 			"CGO_ENABLED="+cgo),
 		BuildFlags: []string{"-tags=" + strings.Join(raceGateContext.BuildTags, ",")},
 		Tests:      true,
@@ -318,47 +442,7 @@ func readPackageCallGraph(directory string, streamsPath string) (*packageCallGra
 			}
 		}
 	}
-	graph := &packageCallGraph{calls: map[*types.Func][]*types.Func{}, streams: map[*types.Func]string{},
-		tests: map[string]*types.Func{}, declared: map[string]*types.Func{}}
-	for _, listed := range own {
-		for _, file := range listed.Syntax {
-			fileName := filepath.Base(listed.Fset.Position(file.Package).Filename)
-			isTestFile := strings.HasSuffix(fileName, "_test.go")
-			for _, declaration := range file.Decls {
-				function, isFunction := declaration.(*ast.FuncDecl)
-				if !isFunction || function.Body == nil {
-					continue
-				}
-				declared, isDeclaredFunction := listed.TypesInfo.Defs[function.Name].(*types.Func)
-				if !isDeclaredFunction {
-					continue
-				}
-				stream, callees := bodyReach(function.Body, listed.TypesInfo, ownTypes, streamNames)
-				if stream != "" {
-					graph.streams[declared] = stream
-				}
-				graph.calls[declared] = callees
-				name := function.Name.Name
-				if !isTestFile {
-					graph.declared[fileName+":"+declarationName(function)] = declared
-					if listed.Name == "main" && function.Recv == nil && name == "main" {
-						graph.main = declared
-					}
-					continue
-				}
-				if function.Recv != nil || !strings.HasPrefix(name, "Test") || name == "TestMain" {
-					continue
-				}
-				graph.tests[name] = declared
-				if callsParallel(function.Body, listed.TypesInfo) {
-					graph.parallel = append(graph.parallel, parallelTest{name: name, stream: stream, callees: callees})
-				}
-				graph.parallel = append(graph.parallel, parallelSubtests(function.Body, name, listed.TypesInfo,
-					ownTypes, streamNames)...)
-			}
-		}
-	}
-	return graph, nil
+	return &ownPackagesTyping{own: own, ownTypes: ownTypes, streamNames: streamNames}, nil
 }
 
 // shortestPath is one shortest way from one of starts to a function ends is true of through calls, each function in
@@ -440,9 +524,10 @@ func TestNoParallelTestReachesThePackageWideStreams(test *testing.T) {
 // The guard reads which parallel tests reach the package-wide streams from the typed code: a test reaches them by
 // reading Output or Errors or calling Finish, in its own body or through the package's functions and methods, of its
 // test files or not, called, handed on as a value, or called from a closure. A test runs in parallel when its own body
-// calls Parallel, and a subtest when its literal's body does, its reach its literal's alone. A serial test or subtest,
-// one that reaches nothing, and one that writes only a variable of the package's own that shares the streams' name
-// are not read.
+// calls Parallel, and a subtest when its literal's body does, its reach its literal's alone. The code is every
+// platform's the gate runs: a test in a file only linux/amd64 compiles is read, and so is a call only linux/amd64's
+// build resolves to a function that reaches them. A serial test or subtest, one that reaches nothing, and one that
+// writes only a variable of the package's own that shares the streams' name are not read.
 func TestParallelStreamReachersAreReadFromTheTypedCode(test *testing.T) {
 	test.Parallel()
 	reachers, _ := parallelStreamReachers(test, filepath.Join("testdata", "race_streams"), fixtureStreamsPath)
@@ -453,6 +538,9 @@ func TestParallelStreamReachersAreReadFromTheTypedCode(test *testing.T) {
 		"TestThroughAFunctionValue": {"TestThroughAFunctionValue", "say", "streams.Output"},
 		"TestThroughAMethodValue":   {"TestThroughAMethodValue", "reporter.report", "streams.Errors"},
 		"TestThroughAClosure":       {"TestThroughAClosure", "finish", "streams.Finish"},
+		"TestThroughAPlatformsOwnFunction": {"TestThroughAPlatformsOwnFunction", "sayOnThisPlatform",
+			"streams.Errors"},
+		"TestOnLinux": {"TestOnLinux", "say", "streams.Output"},
 		"TestSerialWithAParallelSubtest/writes": {"TestSerialWithAParallelSubtest/writes", "say",
 			"streams.Output"},
 	}
