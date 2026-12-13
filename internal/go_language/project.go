@@ -95,6 +95,8 @@ func describeProject(request invocation) (described *describedProject, describeE
 	// and handed to the pipeline, so the run has one system cache, one store and one set of shard stamps (newPipeline).
 	shardStamps := cache.NewShardStamps(nil)
 	system := openSystemCache(request, shardStamps)
+	// Before the early start runs any go command, so every lister command of the run reads the same kept cache.
+	children.ListerGoCache = system.listerGoCache()
 	// A run that writes nothing before its first load has each answer whose lister state failed, as a vendored
 	// workspace's does, listed by go list beside the reads too (#6tj6hxk), since what go list reads on disk is what
 	// each of its loads would find. No session, and so no project store, is open yet here: each build's opens its own

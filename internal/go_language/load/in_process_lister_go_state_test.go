@@ -125,3 +125,28 @@ func TestGoListsOwnWarningStaysADoubt(test *testing.T) {
 		test.Errorf("the doubt is %q, want go list's warning that the pattern matched no packages alone", said)
 	}
 }
+
+// A run that keeps a Go cache for its lister (Children.ListerGoCache) runs the lister's go commands in it, under a
+// chatty cache program too: the folder is made when missing, holds go's cache once the state is fetched, and stays
+// for the next run, which reads the same folder. The tests above read no kept folder, so each runs with a temporary
+// cache of its own.
+func TestTheListersKeptGoCacheIsMadeAndKept(test *testing.T) {
+	test.Parallel()
+	workspace, environment := writeSharedBuildList(test, sharedBuildListFiles)
+	kept := filepath.Join(test.TempDir(), "system", "go", "lister-go-cache")
+	chatty := chattyCacheEnvironment(test, environment)
+	for run := range 2 {
+		goEnvironment, environmentError := ReadGoEnvironment(workspace, chatty, nil, &Children{ListerGoCache: kept})
+		if environmentError != nil {
+			test.Fatal(environmentError)
+		}
+		_, failures := goEnvironment.listerState.fetch(goEnvironment, nil)
+		if doubt := listerStateDoubt(failures); doubt != "" {
+			test.Fatalf("run %d's lister state failed: %s", run+1, doubt)
+		}
+		// go writes a README into every cache it opens, the one file it makes there whatever it caches.
+		if _, statError := os.Stat(filepath.Join(kept, "README")); statError != nil {
+			test.Fatalf("after run %d the kept folder holds no Go cache: %v", run+1, statError)
+		}
+	}
+}

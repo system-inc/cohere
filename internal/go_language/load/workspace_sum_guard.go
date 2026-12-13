@@ -122,6 +122,15 @@ func (guard *workspaceSumGuard) unguardedSum() string {
 	return guard.unguarded
 }
 
+// listerGoCache is the kept Go cache of the run whose go commands the guard records (Children.ListerGoCache), empty
+// for a nil guard.
+func (guard *workspaceSumGuard) listerGoCache() string {
+	if guard == nil {
+		return ""
+	}
+	return guard.children.listerGoCache()
+}
+
 // goWorkingDirectory is the directory go's os.Getwd names when go runs in directory under environment: its `PWD` as
 // given, when that is absolute and names the directory, and otherwise the directory's own path, every link resolved,
 // as the system spells the directory a process is in. Every path go shortens in what it prints is relative to it.

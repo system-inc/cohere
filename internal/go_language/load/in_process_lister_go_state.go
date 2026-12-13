@@ -98,24 +98,28 @@ func readGoState(goEnvironment *GoEnvironment, collector *timing.Collector) (goS
 }
 
 // goOutput runs go with arguments in workspace, as list runs go list, beside guard's copy of the go.work, with a Go
-// cache of its own and no cache program, and returns what it printed.
+// cache of the lister's own and no cache program, and returns what it printed.
 //
-// The cache is the command's alone, made for it under the temporary directory and removed once it ends, so a cache
-// program the environment names never runs: go hands a program its standard error, and anything it says there, as
-// Loom's runner's verdict cache says a line on every go command, would read as go list's own doubt and turn the lister
-// off for the whole run (#any8xxx). Neither command reads a build go makes: the build list reads no cache, and the
-// build context's go list reads only go's index of the unsafe package's directory, made from the files alone, so
-// either answers the same under any cache (TestTheListerStateIsTheSameUnderAnyGoCache). A cache program a go env file
-// names still runs, since go reads an empty variable as unset and falls back to the file, which the lister leaves to
-// go as it leaves every other setting there.
+// The cache is the run's kept one when the children guard records name it (Children.ListerGoCache), a folder beside
+// the system cache, made when missing and never removed, so go's index of what the build context reads is made once
+// across runs and the commands pay nothing to make or remove a cache. It holds that index alone, one entry for each
+// toolchain, so it stays small. go's cache is safe for many go commands at once, so every run's lister on the
+// machine shares it. A run that keeps no system cache, under `--no-system-cache` or with no root, or whose folder
+// cannot be made, runs each command with a temporary cache made for it alone and removed once it ends.
+//
+// Either way a cache program the environment names never runs: go hands a program its standard error, and anything it
+// says there, as Loom's runner's verdict cache says a line on every go command, would read as go list's own doubt and
+// turn the lister off for the whole run (#any8xxx). Neither command reads a build go makes: the build list reads no
+// cache, and the build context's go list reads only go's index of the unsafe package's directory, made from the files
+// alone, so either answers the same under any cache (TestTheListerStateIsTheSameUnderAnyGoCache). A cache program a
+// go env file names still runs, since go reads an empty variable as unset and falls back to the file, which the lister
+// leaves to go as it leaves every other setting there.
 func goOutput(guard *workspaceSumGuard, workspace string, environment []string, arguments []string) ([]byte, error) {
-	cache, makeError := os.MkdirTemp(os.TempDir(), "cohere-lister-go-cache-")
-	if makeError != nil {
-		return nil, fmt.Errorf("making the go cache go %s runs with: %w", strings.Join(arguments, " "), makeError)
+	cache, done, cacheError := listerGoCache(guard.listerGoCache())
+	if cacheError != nil {
+		return nil, fmt.Errorf("making the go cache go %s runs with: %w", strings.Join(arguments, " "), cacheError)
 	}
-	// Ignored: a cache left behind holds only go's index of a standard package, and the temporary directory is the
-	// system's to clear.
-	defer func() { _ = os.RemoveAll(cache) }()
+	defer done()
 	command := exec.Command("go", arguments...)
 	command.Dir = workspace
 	// PWD as in runList, so the directories go prints are spelled as the load spells the workspace. exec keeps the
@@ -130,6 +134,22 @@ func goOutput(guard *workspaceSumGuard, workspace string, environment []string, 
 		return nil, errors.New(said)
 	}
 	return output, nil
+}
+
+// listerGoCache is the Go cache a lister's go command runs with, and what to call once it ends: kept, a run's kept
+// folder (Children.ListerGoCache), made when missing and left in place; or, when it is empty or cannot be made, a
+// temporary one made for the command alone and removed then.
+func listerGoCache(kept string) (string, func(), error) {
+	if kept != "" && os.MkdirAll(kept, 0o755) == nil {
+		return kept, func() { /* The kept cache stays for the next run. */ }, nil
+	}
+	temporary, makeError := os.MkdirTemp(os.TempDir(), "cohere-lister-go-cache-")
+	if makeError != nil {
+		return "", nil, makeError
+	}
+	// Ignored: a cache left behind holds only go's index of a standard package, and the temporary directory is the
+	// system's to clear.
+	return temporary, func() { _ = os.RemoveAll(temporary) }, nil
 }
 
 // listerFlagsOnly is a doubt when `GOFLAGS` holds a flag beyond listerFlags, or a `-mod` other than readonly.

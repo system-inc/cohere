@@ -58,6 +58,22 @@ func systemStoreDirectory(root string) string {
 	return filepath.Join(root, "go", "store")
 }
 
+// listerGoCacheDirectory is where the system cache at root keeps the Go cache the in-process lister's go commands share
+// across runs (load.Children.ListerGoCache), beside the store and outside its trim, which walks the store alone: go
+// makes and keeps what is in it.
+func listerGoCacheDirectory(root string) string {
+	return filepath.Join(root, "go", "lister-go-cache")
+}
+
+// listerGoCache is the Go cache the run's lister commands share across runs, empty when the run keeps no system cache,
+// under `--no-system-cache` or with no root, so each command makes a temporary one of its own.
+func (system *systemCache) listerGoCache() string {
+	if system.root == "" {
+		return ""
+	}
+	return listerGoCacheDirectory(system.root)
+}
+
 // errorNoSystemStore is why a run with no system cache's store keeps nothing in it.
 var errorNoSystemStore = errors.New("the run keeps no system cache")
 
