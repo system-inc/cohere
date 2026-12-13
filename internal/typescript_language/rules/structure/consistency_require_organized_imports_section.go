@@ -17,12 +17,14 @@ var directiveComments = map[string]string{
 	"use server": "// Uses server-only features",
 }
 
-// classifiedImport is one import declaration with the group it belongs in and the text it renders
-// as, which is its own source text with any comments it owns stacked above it.
+// classifiedImport is one import declaration with the group it belongs in, the text it renders as
+// (its own source text with any comments it owns stacked above it), and whether it is a side-effect
+// import, which the rendering never moves (canonicalBlocks).
 type classifiedImport struct {
-	source string
-	group  string
-	text   string
+	source       string
+	group        string
+	text         string
+	isSideEffect bool
 }
 
 // leadingDirective returns the `'use client'` or `'use server'` directive when it is the file's
@@ -165,9 +167,10 @@ func classifyDeclarations(
 		}
 
 		classified = append(classified, classifiedImport{
-			source: source,
-			group:  classifyImport(source, isTypeOnly, localNames),
-			text:   fullText,
+			source:       source,
+			group:        classifyImport(source, isTypeOnly, localNames),
+			text:         fullText,
+			isSideEffect: isSideEffectImport(declaration),
 		})
 	}
 	return classified
@@ -372,24 +375,62 @@ func skipTrailingComment(sourceText string, offset int) int {
 	return cursor
 }
 
-// canonicalOrder lists the imports, by their index in `classified`, in the order the canonical
-// rendering emits them: group by group in `imports.OrganizedGroupOrder`, each group sorted.
+// sectionBlock is one header's worth of the canonical rendering: a group, and the imports written
+// under its header, as indices into `classified`, in the order they are written.
+type sectionBlock struct {
+	group   string
+	indices []int
+}
+
+// canonicalBlocks lays out the canonical rendering as the blocks it emits, in order.
 //
-// Computed once and handed to both `renderSection` and `movesAcrossSideEffectImport`, so the fixer's
-// safety check reads the very order the fix would write rather than a second derivation of it that
-// could drift. Every import is placed, because every group `classifyImport` answers is in the order.
-func canonicalOrder(classified []classifiedImport) []int {
-	grouped := map[string][]int{}
+// # A side-effect import is a barrier
+//
+// A side-effect import (`import './RegisterRuntime'`, one with no import clause) exists to run when
+// it is evaluated, and the imports below it may depend on it having run: a runtime registration that
+// makes the next imports resolvable, a preload that installs error handlers before the modules below
+// it load. Imports evaluate in the order they are written, so a form that moved one, or moved another
+// import across one, would change what the program does.
+//
+// So the imports split, in source order, into barriers (the side-effect imports) and runs (the
+// imports between them). Each run is laid out as a whole section with no barrier is: group by group
+// in `imports.OrganizedGroupOrder`, each group sorted. Each barrier stays where it was written, as a
+// block of its own under its own group's header. A group may then head more than one block in a
+// section, which is the cost of never reordering across a barrier. A section with no side-effect
+// import is one run.
+func canonicalBlocks(classified []classifiedImport) []sectionBlock {
+	blocks := []sectionBlock{}
+	run := []int{}
 	for index := range classified {
+		if !classified[index].isSideEffect {
+			run = append(run, index)
+			continue
+		}
+		blocks = append(blocks, runBlocks(classified, run)...)
+		blocks = append(blocks, sectionBlock{group: classified[index].group, indices: []int{index}})
+		run = []int{}
+	}
+	return append(blocks, runBlocks(classified, run)...)
+}
+
+// runBlocks lays out one run between barriers: a block per group that holds any of its imports, in
+// `imports.OrganizedGroupOrder`, each sorted. Every import is placed, because every group
+// `classifyImport` answers is in the order.
+func runBlocks(classified []classifiedImport, run []int) []sectionBlock {
+	grouped := map[string][]int{}
+	for _, index := range run {
 		grouped[classified[index].group] = append(grouped[classified[index].group], index)
 	}
 
-	order := make([]int, 0, len(classified))
+	blocks := []sectionBlock{}
 	for _, groupName := range imports.OrganizedGroupOrder {
+		if len(grouped[groupName]) == 0 {
+			continue
+		}
 		sortGroup(groupName, classified, grouped[groupName])
-		order = append(order, grouped[groupName]...)
+		blocks = append(blocks, sectionBlock{group: groupName, indices: grouped[groupName]})
 	}
-	return order
+	return blocks
 }
 
 // renderSection builds the canonical text the real section is compared against.
@@ -397,7 +438,7 @@ func renderSection(
 	directive string,
 	descriptionBlock *comments.Comment,
 	classified []classifiedImport,
-	order []int,
+	blocks []sectionBlock,
 	interleaved []string,
 ) string {
 	lines := []string{}
@@ -409,18 +450,15 @@ func renderSection(
 		lines = append(lines, descriptionBlock.Text, "")
 	}
 
-	// A group's imports are contiguous in the order, so a header opens wherever the group changes,
-	// and every header but the first has a blank line above it. No group is named the empty string.
-	previousGroup := ""
-	for _, index := range order {
-		if classified[index].group != previousGroup {
-			if previousGroup != "" {
-				lines = append(lines, "")
-			}
-			lines = append(lines, imports.OrganizedGroupHeader(classified[index].group))
-			previousGroup = classified[index].group
+	// Every block opens with its header, and every header but the first has a blank line above it.
+	for blockIndex, block := range blocks {
+		if blockIndex > 0 {
+			lines = append(lines, "")
 		}
-		lines = append(lines, classified[index].text)
+		lines = append(lines, imports.OrganizedGroupHeader(block.group))
+		for _, index := range block.indices {
+			lines = append(lines, classified[index].text)
+		}
 	}
 
 	rendered := strings.Join(lines, "\n") + "\n"
@@ -499,52 +537,6 @@ func canRenderSafely(interleaved []string) bool {
 	return len(interleaved) == 0
 }
 
-// movesAcrossSideEffectImport reports whether writing the rendering back would move any import across
-// a side-effect import.
-//
-// # Why a side-effect import is a barrier to the fixer
-//
-// A side-effect import (`import './RegisterRuntime'`, one with no import clause) exists to run when
-// it is evaluated, and the imports around it may depend on it having run first: a runtime
-// registration that makes the next imports resolvable, a preload that installs error handlers before
-// the modules below it load. Imports evaluate in the order they are written, so moving another import
-// across one changes what the program does. Every organizer we know of (simple-import-sort, the
-// TypeScript language service's organizeImports) treats a side-effect import as a barrier and never
-// moves anything across it. The canonical form here still sorts it by its specifier like any other
-// import, and the verdict has to match the ESLint twin, so the finding stands and only the fix is
-// declined.
-//
-// "Across" is read pairwise from the order the rendering emits. For a side-effect import S and any
-// other import X, X crosses S when it is above S in the source and below S in the rendering, or the
-// other way round. Two side-effect imports trading places count too, since each crosses the other. A
-// section whose side-effect imports keep their place relative to every other import still gets its
-// fix, such as one that is already first and stays first while the imports below it are reordered.
-//
-// What this leaves unguarded: a plain import whose module registers something when it is evaluated
-// (a provider that adds itself to a registry) depends on evaluation order just the same, but nothing
-// in its syntax says so, so this check cannot tell it from any other import and the fixer may move it.
-func movesAcrossSideEffectImport(importDeclarations []*ast.Node, order []int) bool {
-	renderedPosition := make([]int, len(importDeclarations))
-	for position, index := range order {
-		renderedPosition[index] = position
-	}
-
-	for sideEffect, declaration := range importDeclarations {
-		if declaration.AsImportDeclaration().ImportClause != nil {
-			continue
-		}
-		for other := range importDeclarations {
-			if other == sideEffect {
-				continue
-			}
-			if (other < sideEffect) != (renderedPosition[other] < renderedPosition[sideEffect]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // sortGroup orders one group's imports, given as indices into `classified`, by module specifier,
 // with react first inside Frameworks.
 //
@@ -573,6 +565,13 @@ func moduleSpecifierText(declaration *ast.Node) string {
 		return ""
 	}
 	return importDeclaration.ModuleSpecifier.Text()
+}
+
+// isSideEffectImport reports `import './RegisterRuntime'`, an import with no import clause, which is
+// written only to run the module. `import {} from 'm'` has a clause, empty, and is not one.
+func isSideEffectImport(declaration *ast.Node) bool {
+	importDeclaration := declaration.AsImportDeclaration()
+	return importDeclaration != nil && importDeclaration.ImportClause == nil
 }
 
 // isTypeOnlyImport reports `import type { T } from 'm'`, the statement-level form.
