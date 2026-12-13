@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
@@ -1205,13 +1204,15 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			drawScope()
 		}
 
-		// The submodules this repository declares are read, never written: each file a run inside one
-		// would rewrite is a finding here, so a library's drift fails the project's check until that
-		// library's own run formats it. Only on a whole-tree check with a formatter, since a run that named
-		// paths has said which files it is about. It starts here, beside the fix phase, and is joined below.
+		// The submodules this repository declares are formatted as its own files are (#s1jv8bs): on a run that
+		// writes nothing each file formatting would rewrite is a finding here, so a library's drift fails the
+		// project's check. Only on a whole-tree run with a formatter, since a run that named paths has said which
+		// files it is about. A run that writes nothing starts it here, beside the fix phase, and joins it below;
+		// one that writes runs it once the fix phase has written (see startNestedCheck).
+		nestedPass := formatter != nil && writeScope.Everything
 		var nestedCheck <-chan nestedCheckResult
-		if !mutate && formatter != nil && writeScope.Everything {
-			nestedCheck = startNestedCheck(invocation, formatter, repositoryRoot, *formatAll)
+		if !mutate && nestedPass {
+			nestedCheck = startNestedCheck(invocation, formatter, repositoryRoot, *formatAll, nil)
 		}
 
 		// `--format-only` asks no rule for a fix: no program files to walk, no rules to walk them with, so the
@@ -1228,6 +1229,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			invocation.summary.Gaps.Held = &heldGap{Files: len(projectFiles), By: heldBy(missingInputs, location.Root)}
 		}
 
+		writeRoot := fixWriteRoot(invocation, location.Root, mutate)
 		fixStart := time.Now()
 		formatting := newFormatClock()
 		if early != nil {
@@ -1245,7 +1247,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			backgroundContext, graph, fixFiles, fixRules,
 			formatPlan,
 			writeScope,
-			repositoryRoot, fixWriteRoot(invocation, location.Root, mutate),
+			repositoryRoot, writeRoot,
 			*maximumFixPasses,
 			mutate,
 			early,
@@ -1274,6 +1276,22 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The fix phase's line is out before the format record's write.
 		streams.Show(invocation.streams.output)
 
+		// The files a run that writes changed: the fix phase's, and the nested repositories' it formats once the fix
+		// phase is done, inside the run's root as the fix phase writes.
+		filesChanged := fixSummary.FilesChanged
+		if mutate && nestedPass {
+			nestedStart := time.Now()
+			_, nestedWritten := takeNestedCheck(
+				invocation,
+				<-startNestedCheck(invocation, formatter, repositoryRoot, *formatAll, &writeRoot),
+				location.Root,
+				nil,
+			)
+			fixDuration += time.Since(nestedStart)
+			filesChanged += nestedWritten
+			streams.Show(invocation.streams.output)
+		}
+
 		// Not writing the record costs the next run a format of files already formatted, never a skip,
 		// so it is a note rather than a failure.
 		if saveError := record.save(recordUniverse); saveError != nil {
@@ -1288,7 +1306,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// A run that rewrote files must not be replayed. The run cache stats inputs when it records, which
 		// is after the rewrite, so the manifest would match the fixed tree and the next run would replay
 		// "files rewritten" over a tree it never touched.
-		if mutate && fixSummary.FilesChanged > 0 {
+		if mutate && filesChanged > 0 {
 			declineRunCache(invocation, "the fix phase rewrote files")
 		}
 
@@ -1327,45 +1345,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				waitStart := time.Now()
 				answer := <-nestedCheck
 				fixDuration += time.Since(waitStart)
-				// A nested repository's drift is reported, never this project's to check, so a failure reading one is a
-				// gap the footer names, never a stop: at adamic's root one stopped the run before lint (#71njcj8).
-				if answer.checkError != nil {
-					invocation.summary.Gaps.NestedUnread = sentence.FromError(answer.checkError)
-				} else {
-					nested := answer.check
-					for _, walk := range nested.Walks {
-						declareFormatWalk(invocation, walk)
-						noteFormatWalkGaps(invocation, walk)
-					}
-					for _, note := range nested.Notes {
-						fmt.Fprintln(accountOutput(invocation, invocation.streams.errors), note)
-					}
-					showWarning(invocation)
-					printNestedDrift(invocation, invocation.streams.output, nested)
-					findings += len(nested.Drift)
-					// In WouldChange, since each is a finding line, and apart in NestedWouldChange, so the footer
-					// sets it against the nested files read rather than this project's (#hb90yfp).
-					invocation.summary.WouldChange += len(nested.Drift)
-					invocation.summary.NestedWouldChange += len(nested.Drift)
-					invocation.summary.NestedWouldChangeConsidered += nested.Checked
-					// A nested file the formatter could not check is named in every mode and counted as a gap, never as
-					// a finding: the nested repository is read-only here, and its own run fails on it (#zmt3tv5).
-					for _, file := range nestedUnchecked(nested) {
-						fmt.Fprintf(
-							accountOutput(invocation, invocation.streams.errors),
-							"note: %s not checked: %s\n",
-							file.FileName,
-							file.Reason,
-						)
-					}
-					invocation.summary.Gaps.NestedUnchecked = len(nested.Unchecked)
-					printProvenance(
-						invocation,
-						accountOutput(invocation, invocation.streams.output),
-						"%s\n",
-						nestedSummary(nested),
-					)
+				reported := make(map[string]bool, len(fixSummary.ChangedFiles))
+				for _, file := range fixSummary.ChangedFiles {
+					reported[filepath.Clean(file.FileName)] = true
 				}
+				nestedFindings, _ := takeNestedCheck(invocation, answer, location.Root, reported)
+				findings += nestedFindings
 			}
 			report.recordChecked(phaseFix, fixDuration, len(fixSummary.ChangedFiles))
 		}
@@ -1384,7 +1369,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// Every phase after this must read the new text or it reports findings against source that no
 		// longer exists, which is the same stale-read corruption the fix pass refuses internally,
 		// one level up.
-		if mutate && fixSummary.FilesChanged > 0 && (runTypes || runLint) {
+		if mutate && filesChanged > 0 && (runTypes || runLint) {
 			rebuiltGraph, rebuildDuration, rebuildGraphError := rebuildGraph(
 				invocation,
 				location.ConfigurationFileName,
@@ -1434,7 +1419,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			projectFiles = rescoped
 			fmt.Fprintf(accountOutput(invocation, invocation.streams.output),
 				"graph rebuilt in %s: %d files changed, so every later phase reads the new text\n",
-				round(rebuildDuration), fixSummary.FilesChanged,
+				round(rebuildDuration), filesChanged,
 			)
 			// The rebuild's line is out before the types phase's wait.
 			streams.Show(invocation.streams.output)
@@ -1456,7 +1441,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// when fixes were held, since the walk then had no file and no rule.
 		//
 		// A checked run wrote nothing whatever its count, so its walk is always the graph's own.
-		if (!mutate || fixSummary.FilesChanged == 0) && len(projectFiles) > 0 && !fixesHeld {
+		if (!mutate || filesChanged == 0) && len(projectFiles) > 0 && !fixesHeld {
 			reusableWalk = &fixWalk
 		}
 	}

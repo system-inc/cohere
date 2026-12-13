@@ -2,7 +2,6 @@ package driver
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +10,9 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
+	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/edit/write_root"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
@@ -20,23 +21,25 @@ import (
  * Nested repositories: a library checked out inside a project, such as libraries/structure in ahra
  * and libraries/structure/libraries/nexus inside it.
  *
- * The rule (@system_cohere, 2026-10-03): writes stay inside one repository, reads reach everywhere.
+ * The rule (Kirk, 2026-12-12, #s1jv8bs): a run checks and writes every repository under the one it
+ * started in. A run at the project's root fixes and formats its submodules as it does its own files,
+ * since our code lives across submodules and is held to one standard. A nested repository that
+ * shouldn't be written, somebody else's code a repository pins, is named in the root's ignorePatterns
+ * with a reason, and then it is neither read nor written.
  *
  * A library has no tsconfig of its own, so a run started inside it finds the project above it and
- * checks that project's program, which holds the library's code. Writing is a different question. A
- * run inside a library formats that library, rooted at its own `.git`, and writes nothing outside it,
- * so the commit it leaves belongs to the library. A run in the project never writes into a library,
- * but its check reads every library's files and reports the ones the library's own run would rewrite,
- * so drift there fails the project's check rather than staying invisible to every gate.
+ * checks that project's program, which holds the library's code. It writes that library and what is
+ * below it, rooted at its own `.git`, and nothing outside it, so the commit it leaves belongs to the
+ * library (#wzmrf71). `--no-fix` writes nothing anywhere, and reports each nested file a writing run
+ * would rewrite.
  *
- * Before this, no gate formatted Structure or Nexus. A run in the project skipped them as somebody
- * else's tree, and a run inside them formatted the project above, 3,086 of ahra's files and none of
- * their own: 8 of Structure's 1,683 files and 8 of Nexus's 323 had drifted with nothing saying so.
+ * Before this, from Oct 3, a run at the root never wrote into a library and only reported its drift, so
+ * every library needed a run of its own; phi_api met that over libraries/base on Dec 12.
  */
 
 // writeRepositoryRoot is the repository a run started at start may write: the nearest directory at or
 // above start that is a repository of its own, when that is below the project root, and the project
-// root otherwise.
+// root otherwise. Every repository below it is the run's to write too.
 //
 // Only a boundary strictly inside the project counts. The project's own `.git` is its root, and a
 // project that is not a repository at all (a test fixture, a tarball) writes where it always did.
@@ -72,32 +75,36 @@ func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocati
 }
 
 // unwritableRepository says why a run writing repositoryRoot may not write fileName, as the phrase a
-// note prints: "nested repository X" for a repository below the root that holds it, or "the project
-// outside X" when the file lies outside the root altogether, as the project's files do for a run inside
-// a library. Empty means the file is this run's to write.
+// note prints: "the project outside X" when the file lies outside the root, as the project's files do for
+// a run inside a library. Empty means the file is this run's to write, a nested repository's included.
 func unwritableRepository(repositoryRoot string, fileName string) string {
 	relative, relativePathError := filepath.Rel(filepath.Clean(repositoryRoot), filepath.Clean(fileName))
 	if relativePathError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 		return "the project outside " + repositoryRoot
 	}
-	if nested := format_files.NestedRepositoryContaining(repositoryRoot, fileName); nested != "" {
-		return "nested repository " + nested
-	}
 	return ""
 }
 
-// nestedDrift is one file in a nested repository that the repository's own run would rewrite, or, in
-// Unchecked, one it could not read, with Reason saying why.
+// nestedDrift is one file in a nested repository that formatting rewrites, or, in Unchecked, one the
+// formatter could not read, with Reason saying why.
 type nestedDrift struct {
 	// Repository is the nested repository's root, relative to the project.
 	Repository string
 	FileName   string
 	Reason     string
+
+	// NotWritten is the file's real path when a run that writes left it as it was because that path, every
+	// link resolved, is outside the run's root (#td3zta2). Empty for every other file.
+	NotWritten string
 }
 
-// nestedDriftCheck is what reading the nested repositories found.
+// nestedDriftCheck is what reading the nested repositories found, and on a run that writes, what it wrote.
 type nestedDriftCheck struct {
+	// Drift is each file formatting rewrites: written, on a run that writes (Wrote), and otherwise reported.
 	Drift []nestedDrift
+
+	// Wrote is whether the run wrote Drift's files, each but those with NotWritten set.
+	Wrote bool
 
 	// Repositories and Files are what was read, so a check that found nothing still says it looked.
 	Repositories int
@@ -174,47 +181,54 @@ func prepareNestedCacheDirectories(root string) {
 	}
 }
 
-// checkNestedRepositories reads every submodule root declares, and every submodule those declare, and
-// reports each file the submodule's own run would rewrite. It writes no source. The one thing it keeps is
-// each submodule's format record, in that submodule's own cache table (never the parent's), only where a
-// run inside the submodule already made one (see nestedFormatRecord), and only when the record learned
+// checkNestedRepositories formats every submodule root declares, and every submodule those declare: on a run
+// that writes (writeRoot not nil) it writes each file formatting rewrites, inside writeRoot alone, and otherwise
+// it reports each one. It also keeps each submodule's format record, in that submodule's own cache table (never
+// the parent's), only where its cache exists (see nestedFormatRecord), and only when the record learned
 // something, so an edit in the project does not reformat every library file each run.
 //
 // Only declared submodules, read from each repository's own `.gitmodules`: a walk also finds
 // repositories cloned into ignored directories (ahra holds six under `projects/`), and those belong to
 // nobody running here. Each submodule is walked as a run rooted there would walk it, with its own ignore
-// layers. Only the formatter is asked: a fix in a library's code is a finding the project's lint already
-// reports, at its position, so repeating it here would count one problem twice.
+// layers. Only the formatter is asked: a fix in a library's code is a finding the project's lint reports, at
+// its position, and the fix phase writes it, so asking again here would count one problem twice.
 func checkNestedRepositories(
 	invocation *cohereInvocation,
 	formatter fileFormatter,
 	root string,
 	formatAll bool,
+	writeRoot *write_root.WriteRoot,
 ) (nestedDriftCheck, error) {
-	var check nestedDriftCheck
+	check := nestedDriftCheck{Wrote: writeRoot != nil}
+
+	// A submodule the root's ignorePatterns name, at any depth, is somebody else's code the repository pins,
+	// such as cohere's TypeScript, typescript-go at a commit, and not its to format: it is neither read nor
+	// written, nor is anything it declares, and the run says so. That entry is the one way to keep a run's hands
+	// off a nested repository (#s1jv8bs).
+	patterns, rootIgnorePatternsError := rootIgnorePatterns(root)
+	if rootIgnorePatternsError != nil {
+		return check, rootIgnorePatternsError
+	}
+	notIgnored := func(declared []string) []string {
+		kept := declared[:0:0]
+		for _, relative := range declared {
+			if settings_file.MatchAny(patterns, filepath.ToSlash(relative)) {
+				check.Notes = append(check.Notes, fmt.Sprintf(
+					"note: nested repository %s not read or written: the root's ignorePatterns match it",
+					filepath.ToSlash(relative),
+				))
+				continue
+			}
+			kept = append(kept, relative)
+		}
+		return kept
+	}
 
 	pending, declaredBelowError := declaredBelow(root, "")
 	if declaredBelowError != nil {
 		return check, declaredBelowError
 	}
-	// A submodule the root's ignorePatterns name is somebody else's code the repository pins, such as cohere's
-	// TypeScript, typescript-go at a commit, and not its to format: it is not read, and the run says so.
-	patterns, rootIgnorePatternsError := rootIgnorePatterns(root)
-	if rootIgnorePatternsError != nil {
-		return check, rootIgnorePatternsError
-	}
-	kept := pending[:0:0]
-	for _, relative := range pending {
-		if settings_file.MatchAny(patterns, filepath.ToSlash(relative)) {
-			check.Notes = append(check.Notes, fmt.Sprintf(
-				"note: nested repository %s not read: the root's ignorePatterns match it",
-				filepath.ToSlash(relative),
-			))
-			continue
-		}
-		kept = append(kept, relative)
-	}
-	pending = kept
+	pending = notIgnored(pending)
 	for len(pending) > 0 {
 		relative := pending[0]
 		pending = pending[1:]
@@ -229,7 +243,7 @@ func checkNestedRepositories(
 		if declaredBelowError != nil {
 			return check, declaredBelowError
 		}
-		pending = append(pending, inner...)
+		pending = append(pending, notIgnored(inner)...)
 
 		enumeration, enumerateError := formatter.Enumerate(repositoryRoot)
 		if enumerateError != nil {
@@ -250,7 +264,7 @@ func checkNestedRepositories(
 			unformatted = record.unformatted(enumeration.Files, formatter.OptionsFingerprint)
 		}
 		check.Checked += len(unformatted)
-		for index, outcome := range formatNestedFiles(transform, unformatted) {
+		for index, outcome := range formatNestedFiles(transform, unformatted, writeRoot) {
 			if outcome.fileError != nil {
 				return check, fmt.Errorf(
 					"formatting %s in nested repository %s: %w",
@@ -260,7 +274,11 @@ func checkNestedRepositories(
 				)
 			}
 			if outcome.drifted {
-				check.Drift = append(check.Drift, nestedDrift{Repository: relative, FileName: unformatted[index]})
+				check.Drift = append(check.Drift, nestedDrift{
+					Repository: relative,
+					FileName:   unformatted[index],
+					NotWritten: outcome.notWritten,
+				})
 			}
 			if outcome.unchecked != "" {
 				check.Unchecked = append(
@@ -289,45 +307,138 @@ func checkNestedRepositories(
 	return check, nil
 }
 
+// takeNestedCheck reports the nested pass's answer and returns the findings it adds and the files it wrote, root
+// being the project's, which a changed file's path is relative to. On a run that writes nothing each file
+// formatting would rewrite is a finding, but for those in reported: the fix phase's would-change files, since a
+// nested file a lint fix reaches is the fix phase's too, fixed and formatted there, and one finding is enough. On a
+// run that writes, each file it wrote is listed with the fix phase's.
+func takeNestedCheck(
+	invocation *cohereInvocation,
+	answer nestedCheckResult,
+	root string,
+	reported map[string]bool,
+) (int, int) {
+	// A failure reading a nested repository is a gap the footer names, never a stop: at adamic's root one stopped
+	// the run before lint (#71njcj8).
+	if answer.checkError != nil {
+		invocation.summary.Gaps.NestedUnread = sentence.FromError(answer.checkError)
+		return 0, 0
+	}
+	nested := answer.check
+	for _, walk := range nested.Walks {
+		declareFormatWalk(invocation, walk)
+		noteFormatWalkGaps(invocation, walk)
+	}
+	for _, note := range nested.Notes {
+		fmt.Fprintln(accountOutput(invocation, invocation.streams.errors), note)
+	}
+	showWarning(invocation)
+
+	findings := 0
+	if nested.Wrote {
+		var changed []changedFile
+		for _, drift := range nested.Drift {
+			if drift.NotWritten != "" {
+				invocation.summary.Gaps.NotWritten = append(invocation.summary.Gaps.NotWritten,
+					notWrittenFile{File: drift.FileName, RealPath: drift.NotWritten})
+				continue
+			}
+			path := drift.FileName
+			if relative, relativePathError := filepath.Rel(root, drift.FileName); relativePathError == nil &&
+				!strings.HasPrefix(relative, "..") {
+				path = relative
+			}
+			changed = append(changed, changedFile{Path: path, Formatted: true})
+		}
+		invocation.summary.Changed = append(invocation.summary.Changed, changed...)
+		printChangedFiles(invocation, invocation.streams.output, changed)
+	} else {
+		// A file the fix phase already reports is its finding alone; the summary line below still counts it.
+		unreported := nested
+		unreported.Drift = nil
+		for _, drift := range nested.Drift {
+			if !reported[filepath.Clean(drift.FileName)] {
+				unreported.Drift = append(unreported.Drift, drift)
+			}
+		}
+		printNestedDrift(invocation, invocation.streams.output, unreported)
+		findings = len(unreported.Drift)
+		// In WouldChange, since each is a finding line, and apart in NestedWouldChange, so the footer sets it
+		// against the nested files read rather than this project's (#hb90yfp).
+		invocation.summary.WouldChange += len(unreported.Drift)
+		invocation.summary.NestedWouldChange += len(unreported.Drift)
+		invocation.summary.NestedWouldChangeConsidered += nested.Checked
+	}
+	// A nested file the formatter could not check is named in every mode and counted as a gap, as a file of the
+	// project's own is outside --format-only (#zmt3tv5).
+	for _, file := range nestedUnchecked(nested) {
+		fmt.Fprintf(accountOutput(invocation, invocation.streams.errors), "note: %s not checked: %s\n",
+			file.FileName, file.Reason)
+	}
+	invocation.summary.Gaps.NestedUnchecked = len(nested.Unchecked)
+	printProvenance(invocation, accountOutput(invocation, invocation.streams.output), "%s\n", nestedSummary(nested))
+	return findings, nestedWritten(nested)
+}
+
 // nestedCheckResult is checkNestedRepositories' answer, carried from the goroutine it ran on.
 type nestedCheckResult struct {
 	check      nestedDriftCheck
 	checkError error
 }
 
-// startNestedCheck runs checkNestedRepositories beside the project's fix phase and hands back where its
-// answer will arrive. The check reads only the nested repositories and writes only their records, and a
-// run that checks writes nothing at all, so the two share no state; run one after the other, the check
-// was a second walk and format the whole run waited for.
+// startNestedCheck runs checkNestedRepositories on a goroutine of its own and hands back where its answer will
+// arrive. A run that writes nothing starts it beside the project's fix phase, since the check then writes only
+// the nested repositories' records and the two share no state. A run that writes starts it once the fix phase
+// has written, since the fix phase writes nested files too, and a file it fixed and formatted is then a fixed
+// point here rather than a second writer racing the first.
 func startNestedCheck(
 	invocation *cohereInvocation,
 	formatter fileFormatter,
 	root string,
 	formatAll bool,
+	writeRoot *write_root.WriteRoot,
 ) <-chan nestedCheckResult {
 	answer := make(chan nestedCheckResult, 1)
 	go func() {
-		check, checkNestedRepositoriesError := checkNestedRepositories(invocation, formatter, root, formatAll)
+		check, checkNestedRepositoriesError := checkNestedRepositories(
+			invocation,
+			formatter,
+			root,
+			formatAll,
+			writeRoot,
+		)
 		answer <- nestedCheckResult{check: check, checkError: checkNestedRepositoriesError}
 	}()
 	return answer
 }
 
-// nestedOutcome is one nested file's answer from the formatter: whether its own run would rewrite it, or
-// why it could not be read or formatted.
+// nestedOutcome is one nested file's answer from the formatter: whether formatting rewrites it, or why it
+// could not be read or formatted.
 type nestedOutcome struct {
 	drifted   bool
 	fileError error
 
 	// unchecked is why the formatter declined the file, which for a file the walk offered it means the file
-	// could not be read as its language (see unparseableSkipReason).
+	// could not be read as its language (see unparseableSkipReason), or why its formatted text was refused.
 	unchecked string
+
+	// notWritten is the file's real path when a run that writes left it because a link leads it outside the
+	// run's root.
+	notWritten string
 }
 
-// formatNestedFiles asks the formatter about each file at once, through as many workers as the fix
-// phase's parallel pass uses, and answers in the files' order, so the report and the first error are the
-// same as one file at a time. Formatting is a parse and a print, pure per file, and no rule runs here.
-func formatNestedFiles(transform edit.Transform, fileNames []string) []nestedOutcome {
+// noNestedProposals is the fix phase's question with nothing to ask: the nested pass formats, and the fix
+// phase has already written every fix the project's lint found in a nested file.
+func noNestedProposals(string, string) ([]edit.Proposal, error) {
+	return nil, nil
+}
+
+// formatNestedFiles formats each file at once, through as many workers as the fix phase's parallel pass uses,
+// and answers in the files' order, so the report and the first error are the same as one file at a time. Each
+// file goes through edit's own path, CheckFile, or FixAndTransformFile inside writeRoot on a run that writes, so
+// the parse guard and the write are the fix phase's, and what `--no-fix` reports is what a writing run writes.
+// Formatting is a parse and a print, pure per file, and no rule runs here.
+func formatNestedFiles(transform edit.Transform, fileNames []string, writeRoot *write_root.WriteRoot) []nestedOutcome {
 	outcomes := make([]nestedOutcome, len(fileNames))
 	next := make(chan int, len(fileNames))
 	for index := range fileNames {
@@ -341,32 +452,43 @@ func formatNestedFiles(transform edit.Transform, fileNames []string) []nestedOut
 		go func() {
 			defer workers.Done()
 			for index := range next {
-				contents, readError := os.ReadFile(fileNames[index])
-				if readError != nil {
-					outcomes[index] = nestedOutcome{fileError: readError}
-					continue
+				var result edit.FileResult
+				var fileError error
+				if writeRoot != nil {
+					result, fileError = edit.FixAndTransformFile(
+						*writeRoot,
+						fileNames[index],
+						noNestedProposals,
+						transform,
+						1,
+					)
+				} else {
+					result, fileError = edit.CheckFile(fileNames[index], noNestedProposals, transform, 1)
 				}
-				formatted, transformError := transform(fileNames[index], string(contents), nil)
-				switch {
-				case errors.Is(transformError, edit.ErrorSkipped):
-					outcomes[index] = nestedOutcome{
-						unchecked: strings.TrimPrefix(transformError.Error(), edit.ErrorSkipped.Error()+": "),
-					}
-				case transformError != nil:
-					// A file the formatter could not print is a gap in what the check read, named as the top level
-					// names it, never an error that ends the check: the nested repository is read-only here, and its
-					// own run is the one that fails on it (#zmt3tv5).
-					outcomes[index] = nestedOutcome{
-						unchecked: fmt.Sprintf("%s (%s)", edit.ReasonTransformFailed, transformError),
-					}
-				default:
-					outcomes[index] = nestedOutcome{drifted: formatted != string(contents)}
-				}
+				outcomes[index] = nestedOutcomeOf(result, fileError)
 			}
 		}()
 	}
 	workers.Wait()
 	return outcomes
+}
+
+// nestedOutcomeOf is a nested file's outcome from edit's answer. A file the formatter declined, or whose
+// formatted text was refused, is a gap in what the run read, named as the top level names it, never an error
+// that ends the check (#zmt3tv5).
+func nestedOutcomeOf(result edit.FileResult, fileError error) nestedOutcome {
+	switch {
+	case fileError != nil:
+		return nestedOutcome{fileError: fileError}
+	case result.TransformSkipped:
+		return nestedOutcome{unchecked: result.TransformSkipReason}
+	case len(result.Rejected) > 0:
+		return nestedOutcome{unchecked: result.Rejected[0].Reason}
+	case result.NotWritten != "":
+		return nestedOutcome{drifted: true, notWritten: result.NotWritten}
+	default:
+		return nestedOutcome{drifted: result.Changed}
+	}
 }
 
 // declaredBelow is the submodules the repository at root/relative declares, each relative to root,
@@ -391,6 +513,16 @@ func declaredBelow(root string, relative string) ([]string, error) {
 func nestedSummary(check nestedDriftCheck) string {
 	line := fmt.Sprintf("nested repositories: %d read, %d files: ", check.Repositories, check.Files)
 	onRecord := check.Files - check.Checked
+	if check.Wrote {
+		line += fmt.Sprintf("%d checked by the formatter, %d formatted", check.Checked, nestedWritten(check))
+		if onRecord > 0 {
+			line += fmt.Sprintf("; %d taken on their record's word as formatted at their current bytes", onRecord)
+		}
+		if len(check.Unchecked) > 0 {
+			line += fmt.Sprintf("; %d the formatter could not read", len(check.Unchecked))
+		}
+		return line
+	}
 	switch {
 	case check.Checked == 0 && onRecord > 0:
 		line += fmt.Sprintf(
@@ -417,12 +549,26 @@ func nestedSummary(check nestedDriftCheck) string {
 	return line
 }
 
-// printNestedDrift reports each drifted file as a finding, in the shape every other finding prints,
-// naming the repository whose own run fixes it.
+// nestedWritten is how many of the check's Drift files a run that writes wrote.
+func nestedWritten(check nestedDriftCheck) int {
+	if !check.Wrote {
+		return 0
+	}
+	count := 0
+	for _, drift := range check.Drift {
+		if drift.NotWritten == "" {
+			count++
+		}
+	}
+	return count
+}
+
+// printNestedDrift reports each file formatting would rewrite on a run that writes nothing, as a finding, in
+// the shape every other finding prints, naming its repository.
 func printNestedDrift(invocation *cohereInvocation, out *bufio.Writer, check nestedDriftCheck) {
 	for _, drift := range check.Drift {
 		message := fmt.Sprintf(
-			"the formatter would rewrite this file in nested repository %s, which a run here never writes: run cohere there",
+			"the formatter would rewrite this file in nested repository %s, which a run without --no-fix formats",
 			drift.Repository,
 		)
 		printFinding(invocation, out,

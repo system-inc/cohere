@@ -88,33 +88,32 @@ func TestARunInsideALibraryWritesTheLibrary(test *testing.T) {
 	}
 }
 
-// TestARunWritesOnlyItsOwnRepository: from inside a library, a file in the project above and a file in
-// a repository nested in the library are both somebody else's, named; the library's own file is not.
-func TestARunWritesOnlyItsOwnRepository(test *testing.T) {
+// TestARunWritesItsRepositoryAndEveryOneBelowIt: from inside a library, the library's own file and a file in a
+// repository nested in it are the run's to write, and a file in the project above is somebody else's, named; from
+// the project, the library's file is the project's to write (#s1jv8bs).
+func TestARunWritesItsRepositoryAndEveryOneBelowIt(test *testing.T) {
 	test.Parallel()
 	root := nestedTree(test)
 	library := filepath.Join(root, "library")
 
-	if why := unwritableRepository(library, filepath.Join(library, "source", "Thing.ts")); why != "" {
-		test.Errorf("the library's own file was refused: %s", why)
+	for _, testCase := range []struct {
+		repository string
+		file       string
+	}{
+		{library, filepath.Join(library, "source", "Thing.ts")},
+		{library, filepath.Join(library, "inner", "Deep.ts")},
+		{root, filepath.Join(library, "source", "Thing.ts")},
+		{root, filepath.Join(library, "inner", "Deep.ts")},
+	} {
+		if why := unwritableRepository(testCase.repository, testCase.file); why != "" {
+			test.Errorf("a run writing %s was refused %s: %s", testCase.repository, testCase.file, why)
+		}
 	}
 	if why := unwritableRepository(
 		library,
 		filepath.Join(root, "modules", "Host.ts"),
 	); why != "the project outside "+library {
 		test.Errorf("the project's file was not refused as outside the library: %q", why)
-	}
-	if why := unwritableRepository(
-		library,
-		filepath.Join(library, "inner", "Deep.ts"),
-	); why != "nested repository inner" {
-		test.Errorf("a file in a repository nested in the library was not refused under it: %q", why)
-	}
-	if why := unwritableRepository(
-		root,
-		filepath.Join(library, "source", "Thing.ts"),
-	); why != "nested repository library" {
-		test.Errorf("from the project, the library's file was not refused under the library: %q", why)
 	}
 }
 
@@ -131,7 +130,7 @@ func TestTheProjectReadsItsLibrariesDrift(test *testing.T) {
 	}
 	before := treeSnapshot(test, root)
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -170,7 +169,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	}
 	check := func(label string, wantChecked int, wantDrift ...string) {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -287,7 +286,7 @@ func TestTheNestedCheckKeepsEachRepositorysOwnRecord(test *testing.T) {
 	// `--format-all` reads every nested file: an entry vouching for Thing.ts's misformatted bytes, under
 	// this formatter's key and options, says nothing to it.
 	vouch(key, options)
-	all, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, true)
+	all, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, true, nil)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -323,7 +322,7 @@ func TestASignedEntryStillReadsAnEditedFile(test *testing.T) {
 	}
 	drifted := func() []string {
 		test.Helper()
-		check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
+		check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -363,6 +362,11 @@ func TestTheNestedLineSaysWhatItRead(test *testing.T) {
 			"nested repositories: 2 read, 2073 files: 23 checked by the formatter, 1 would change under their own run; 2050 taken on their record's word as formatted at their current bytes"},
 		{nestedDriftCheck{},
 			"nested repositories: 0 read, 0 files: 0 checked by the formatter, 0 would change under their own run"},
+		// A run that writes says what it formatted, never what would change, and leaves a file a link leads
+		// outside its root out of the count.
+		{nestedDriftCheck{Repositories: 2, Files: 2073, Checked: 23, Wrote: true,
+			Drift: []nestedDrift{{FileName: "a"}, {FileName: "b"}, {FileName: "c", NotWritten: "/elsewhere/c"}}},
+			"nested repositories: 2 read, 2073 files: 23 checked by the formatter, 2 formatted; 2050 taken on their record's word as formatted at their current bytes"},
 	} {
 		if got := nestedSummary(testCase.check); got != testCase.want {
 			test.Errorf("got  %s\nwant %s", got, testCase.want)
@@ -370,11 +374,11 @@ func TestTheNestedLineSaysWhatItRead(test *testing.T) {
 	}
 }
 
-// TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject is the ruling end to end, through the
-// binary: the project's check reports the library's drift and writes nothing there; a run started
-// inside the library formats and fixes the library and writes nothing in the project above it; and the
-// project's check is then clean of it.
-func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T) {
+// TestALibraryIsFormattedFromItsOwnRootAndCheckedFromItsProject is a run inside a library end to end, through the
+// binary: the project's check reports the library's drift and its fix and writes nothing; a run started inside the
+// library formats and fixes the library and writes nothing in the project above it (#wzmrf71); and the project's
+// check is then clean of it.
+func TestALibraryIsFormattedFromItsOwnRootAndCheckedFromItsProject(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
 	writeTree(test, root, map[string]string{
@@ -404,15 +408,15 @@ func TestALibraryIsFormattedFromItsOwnRootAndReadFromItsProject(test *testing.T)
 	library := filepath.Join(root, "library")
 
 	// The project's check reads the library and reports the file its formatter would rewrite, writing
-	// nothing anywhere. The library's fixable finding is lint's to report, at its position, and the run
-	// says its fix was not applied.
+	// nothing anywhere. The library's fixable finding is the fix phase's, as the project's own are (#s1jv8bs).
 	before := treeSnapshot(test, root)
 	output, code := runCohereInProcess(test, root, "--no-fix", "--format")
 	if code == 0 || !strings.Contains(
 		output,
 		"nested repositories: 1 read, 2 files: 2 checked by the formatter, 1 would change under their own run",
 	) ||
-		!strings.Contains(output, "1 fix not applied: in nested repository library") ||
+		strings.Contains(output, "not applied: in") ||
+		!strings.Contains(output, filepath.Join(library, "Debugged.ts")+":1:1 - --fix would rewrite this file") ||
 		!strings.Contains(output, filepath.Join(library, "Inner.ts")+
 			":1:1 - the formatter would rewrite this file in nested repository library") {
 		test.Fatalf("the project's check did not report the library's drift, exit %d:\n%s", code, output)
@@ -519,7 +523,7 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 
 	checked := func(label string) int {
 		test.Helper()
-		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
+		result, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
 		if checkNestedRepositoriesError != nil {
 			test.Fatal(checkNestedRepositoriesError)
 		}
@@ -572,7 +576,7 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
 	}
 
-	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false)
+	check, checkNestedRepositoriesError := checkNestedRepositories(ownInvocation, formatter, root, false, nil)
 	if checkNestedRepositoriesError != nil {
 		test.Fatal(checkNestedRepositoriesError)
 	}
@@ -580,7 +584,7 @@ func TestASubmoduleTheRootsIgnorePatternsNameIsNotRead(test *testing.T) {
 		test.Fatalf("read %d repositories, %d files and %d drifted, want none", check.Repositories, check.Files,
 			len(check.Drift))
 	}
-	want := []string{"note: nested repository library not read: the root's ignorePatterns match it"}
+	want := []string{"note: nested repository library not read or written: the root's ignorePatterns match it"}
 	if !slices.Equal(check.Notes, want) {
 		test.Errorf("notes %q, want %q", check.Notes, want)
 	}
@@ -654,13 +658,23 @@ export default {
 		}
 	}
 
-	// A run that writes never reads the submodule, which a run inside it formats: it passes, and the submodule's
-	// files are as they were.
-	before := treeSnapshot(test, filepath.Join(root, "library"))
-	if output, code := runCohereInProcess(test, root); code != 0 {
+	// A run that writes formats the submodule (#s1jv8bs): it passes with the unprintable file a gap, formats the
+	// file planted misformatted, and leaves the one the submodule's own ignorePatterns name as it was.
+	writeTree(test, root, map[string]string{"library/Drifted.ts": "export const drifted   =   1\n"})
+	theirsBefore := readForTest(test, theirs)
+	output, code := runCohereInProcess(test, root)
+	if code != 0 {
 		test.Errorf("the writing run exited %d:\n%s", code, output)
 	}
-	assertTreeUnchanged(test, filepath.Join(root, "library"), before, "the writing run")
+	if got := readForTest(test, drifted); got != "export const drifted = 1;\n" {
+		test.Errorf("the writing run left the submodule's misformatted file as %q:\n%s", got, output)
+	}
+	if got := readForTest(test, theirs); got != theirsBefore {
+		test.Errorf("the writing run wrote a file the submodule's ignorePatterns name: %q", got)
+	}
+	if !strings.Contains(output, "⚠ 1 nested file not checked") {
+		test.Errorf("the writing run did not count the unprintable file as a gap:\n%s", output)
+	}
 }
 
 // TestWouldChangeCountsEveryFindingLineAndSaysEachScope is #hb90yfp through the binary. `wouldChange` stays every

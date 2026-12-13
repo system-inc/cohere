@@ -168,15 +168,15 @@ func TestAFixRunWritesOnlyWhatWasNamed(test *testing.T) {
 	})
 }
 
-// A whole-tree fix run does not write into a repository of its own below the root, the boundary the
-// format walk already kept (#sqc145r). `cohere --fix --format --format-all` in api-phi-health applied
-// six return-await fixes inside Base, a nested repository nobody named, and they had to be reverted.
+// A whole-tree fix run writes into a repository of its own below the root, as it writes the project's own files
+// (Kirk's ruling, #s1jv8bs), unless the root's ignorePatterns name it. Before the ruling it wrote none, and every
+// library needed a run of its own (#sqc145r).
 //
-// Each case carries the project's own violations beside the nested one, so the project's files being
-// fixed is the control that proves the fixer ran, and the nested file staying byte-identical is the
-// boundary. Both shapes a nested repository takes are covered: a clone, whose `.git` is a directory,
-// and a submodule, whose `.git` is a gitlink file.
-func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
+// Each case carries the project's own violations beside the nested one, so the project's files being fixed is
+// the control that proves the fixer ran. Both shapes a nested repository takes are covered: a clone, whose `.git`
+// is a directory, and a submodule, whose `.git` is a gitlink file. The ignored case is the boundary: the same
+// nested file, its repository named in the root's ignorePatterns, stays byte-identical.
+func TestAFixRunWritesIntoANestedRepositoryTheRootDoesNotIgnore(test *testing.T) {
 	test.Parallel()
 	nestedViolation := "export function inside(): number {\n    debugger;\n    return 4;\n}\n"
 
@@ -190,32 +190,48 @@ func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
 		}},
 	}
 	for _, shape := range shapes {
-		test.Run(shape.name+": a whole-tree run leaves it alone and says so", func(test *testing.T) {
-			test.Parallel()
-			root := test.TempDir()
-			fixScopeProject(test, root, map[string]string{"nested/Inside.ts": nestedViolation})
-			shape.plant(test, filepath.Join(root, "nested"))
+		for _, ignored := range []bool{false, true} {
+			caseName := shape.name + ": a whole-tree run fixes it"
+			settings := `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"}}`
+			if ignored {
+				caseName = shape.name + ": ignored by the root, a whole-tree run leaves it alone"
+				settings = `{"extends":"./NexusCohere.jsonc","rules":{"no-debugger":"error"},` +
+					`"ignorePatterns":[{"pattern":"nested/**","reason":"Somebody else's code.","kind":"ThirdParty"}]}`
+			}
+			test.Run(caseName, func(test *testing.T) {
+				test.Parallel()
+				root := test.TempDir()
+				fixScopeProject(test, root, map[string]string{
+					"nested/Inside.ts": nestedViolation,
+					"Cohere.ts":        settings_fixture.CohereTypeScript(settings),
+				})
+				shape.plant(test, filepath.Join(root, "nested"))
 
-			output, code := runCohereInProcess(test, root, "--fix")
-			if code != 0 {
-				test.Fatalf("exit %d:\n%s", code, output)
-			}
-			for _, name := range []string{"Producer.ts", "Consumer.ts", "Sibling.ts"} {
-				if strings.Contains(readForTest(test, filepath.Join(root, name)), "debugger") {
-					test.Fatalf(
-						"the control failed: the project's own %s kept its violation, so the fixer never ran:\n%s",
-						name,
-						output,
-					)
+				output, code := runCohereInProcess(test, root, "--fix")
+				if code != 0 {
+					test.Fatalf("exit %d:\n%s", code, output)
 				}
-			}
-			if after := readForTest(test, filepath.Join(root, "nested", "Inside.ts")); after != nestedViolation {
-				test.Errorf("a file in a nested repository nobody named was rewritten:\n%s\noutput:\n%s", after, output)
-			}
-			if !strings.Contains(output, "1 fix not applied: in nested repository nested") {
-				test.Errorf("the withheld fix was not reported:\n%s", output)
-			}
-		})
+				for _, name := range []string{"Producer.ts", "Consumer.ts", "Sibling.ts"} {
+					if strings.Contains(readForTest(test, filepath.Join(root, name)), "debugger") {
+						test.Fatalf(
+							"the control failed: the project's own %s kept its violation, so the fixer never ran:\n%s",
+							name,
+							output,
+						)
+					}
+				}
+				after := readForTest(test, filepath.Join(root, "nested", "Inside.ts"))
+				if ignored && after != nestedViolation {
+					test.Errorf("a nested repository the root ignores was rewritten:\n%s\noutput:\n%s", after, output)
+				}
+				if !ignored && strings.Contains(after, "debugger") {
+					test.Errorf("a nested repository's fix was not written:\n%s\noutput:\n%s", after, output)
+				}
+				if strings.Contains(output, "not applied: in") {
+					test.Errorf("a fix was reported as withheld:\n%s", output)
+				}
+			})
+		}
 	}
 
 	test.Run("naming a path inside it writes it", func(test *testing.T) {
@@ -231,7 +247,7 @@ func TestAFixRunDoesNotWriteIntoANestedRepository(test *testing.T) {
 		if strings.Contains(readForTest(test, filepath.Join(root, "nested", "Inside.ts")), "debugger") {
 			test.Errorf("a named file inside a nested repository was not written:\n%s", output)
 		}
-		if strings.Contains(output, "not applied: in nested repository") {
+		if strings.Contains(output, "not applied: in") {
 			test.Errorf("a named file was reported as withheld:\n%s", output)
 		}
 	})

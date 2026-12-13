@@ -179,7 +179,7 @@ func applyProposedFixes(
 	// refuses them against any other text (#bxmcf34). Hashed once per file with proposals.
 	measuredOn := map[string]edit.Digest{}
 	withheld := map[string]struct{}{}
-	inNestedRepository := map[string]int{}
+	outsideRepository := map[string]int{}
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.SourceFile == nil || len(diagnostic.Fixes) == 0 {
 			continue
@@ -203,7 +203,7 @@ func applyProposedFixes(
 		}
 		if writable.Everything && repositoryRoot != "" {
 			if elsewhere := unwritableRepository(repositoryRoot, fileName); elsewhere != "" {
-				inNestedRepository[elsewhere] += len(diagnostic.Fixes)
+				outsideRepository[elsewhere] += len(diagnostic.Fixes)
 				continue
 			}
 		}
@@ -221,7 +221,7 @@ func applyProposedFixes(
 		}
 	}
 	reportWithheld(invocation, withheld, writable)
-	reportInNestedRepositories(accountOutput(invocation, invocation.streams.errors), inNestedRepository)
+	reportOutsideRepository(accountOutput(invocation, invocation.streams.errors), outsideRepository)
 	showWarning(invocation)
 
 	// The file set is the union of "something proposed a fix here" and "this file can be formatted",
@@ -297,11 +297,10 @@ func applyProposedFixes(
 		firstPass := byFileName[fileName]
 		used := false
 
-		// A format candidate inside a nested repository is formatted and never fixed on a whole-tree
-		// run. Its first-pass proposals were withheld above, and without this its later passes re-linted
-		// the formatted text and applied them anyway: formatting one file in nexus rewrote it under
-		// nexus/consistency-no-multiline-arrow-function on a run that reported the repository's fixes as
-		// not applied.
+		// A format candidate outside the repository the run writes, the project above a library the run started
+		// in, is never fixed on a whole-tree run. Its first-pass proposals were withheld above, and without this its
+		// later passes re-linted the formatted text and applied them anyway: formatting one file rewrote it under
+		// nexus/consistency-no-multiline-arrow-function on a run that reported those fixes as not applied.
 		//
 		// A format candidate the walk never linted is formatted and never fixed either, for the same reason:
 		// no rule ran over it, so no finding was reported for it, and a fix landing there is a repair nobody
@@ -674,13 +673,13 @@ func reportChangedDuringRun(out *bufio.Writer, changed []string) {
 	}
 }
 
-// reportInNestedRepositories says, per repository, how many fixes a whole-tree run did not apply
-// because they sit outside the repository the run writes: in a repository of its own below it, or in the
-// project outside a library the run started in.
+// reportOutsideRepository says how many fixes a whole-tree run did not apply because they sit outside the
+// repository the run writes: in the project outside a library the run started in. A repository of its own
+// below the run's is the run's to write (#s1jv8bs).
 //
 // Said every time there are any, because the alternative is the defect this replaces in reverse: a
 // run that quietly leaves fixable findings in place reads as a run that fixed everything it could.
-func reportInNestedRepositories(out *bufio.Writer, fixesByRepository map[string]int) {
+func reportOutsideRepository(out *bufio.Writer, fixesByRepository map[string]int) {
 	repositories := make([]string, 0, len(fixesByRepository))
 	for repository := range fixesByRepository {
 		repositories = append(repositories, repository)

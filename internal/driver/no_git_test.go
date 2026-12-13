@@ -93,8 +93,8 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 		"ignored/Kept.ts":   "export const kept   =   1\n",
 		".gitmodules":       "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 		"library/.git":      "gitdir: ../.git/modules/library\n",
-		// Unformatted, and carrying a fix no-debugger would apply: a whole-tree run formats it and must not
-		// fix it, because it sits in a repository of its own.
+		// Unformatted, and carrying a fix no-debugger would apply: a whole-tree run fixes and formats it, as it
+		// does the project's own files (#s1jv8bs).
 		"library/Inner.ts":         "export function inner(): number {\n    debugger;\n    return 1;\n}\n",
 		"projects/clone/.git/HEAD": "ref: refs/heads/main\n",
 		"projects/clone/Outer.ts":  "export const outer   =   1\n",
@@ -168,35 +168,30 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 	if !strings.Contains(output, "format scope: nothing: formatting left out (--no-format)") {
 		test.Fatalf("a run that does not format still scoped something:\n%s", output)
 	}
-	expectWouldChange("a check without formatting", output, "Producer.ts")
+	expectWouldChange("a check without formatting", output, "Producer.ts", "library/Inner.ts")
 
 	// With no record, every file the formatter handles is checked, the configs among them, never the
-	// ignored file or the clone nobody declared. The declared submodule is read and not written: its
-	// file is reported as its own run's drift (@system_cohere's ruling, writes stay inside one repository).
+	// ignored file or the clone nobody declared. The declared submodule's file is the fix phase's, which
+	// reports it once, and the nested pass counts it on its line (#s1jv8bs).
 	output = step("--no-fix", "--format")
 	if !strings.Contains(output, "because no earlier check is on record") {
 		test.Fatalf("the first run did not say why it checks every file:\n%s", output)
 	}
 	expectWouldChange("the first format check", output,
-		"Cohere.ts", "NexusCohere.jsonc", "Producer.ts", "Ugly.ts", "tsconfig.json")
+		"Cohere.ts", "NexusCohere.jsonc", "Producer.ts", "Ugly.ts", "library/Inner.ts", "tsconfig.json")
 
-	if !strings.Contains(
-		output,
-		"library/Inner.ts:1:1 - the formatter would rewrite this file in nested repository library, which a run here never writes: run cohere there [format/nested-drift]",
-	) ||
+	if strings.Contains(output, "[format/nested-drift]") ||
 		!strings.Contains(
 			output,
 			"nested repositories: 1 read, 1 files: 1 checked by the formatter, 1 would change under their own run",
 		) {
-		test.Fatalf("the submodule's drift was not reported as its own:\n%s", output)
+		test.Fatalf("the submodule's file was not reported once, by the fix phase:\n%s", output)
 	}
 
 	step("--fix", "--format")
-	if inner := readForTest(
-		test,
-		filepath.Join(root, "library/Inner.ts"),
-	); inner != "export function inner(): number {\n    debugger;\n    return 1;\n}\n" {
-		test.Fatalf("a run in the project wrote into the submodule:\n%s", inner)
+	if inner := readForTest(test, filepath.Join(root, "library/Inner.ts")); strings.Contains(inner, "debugger") ||
+		strings.Contains(inner, "    return") {
+		test.Fatalf("a run in the project did not fix and format the submodule:\n%s", inner)
 	}
 	for name, want := range map[string]string{
 		"ignored/Kept.ts":         "export const kept   =   1\n",
