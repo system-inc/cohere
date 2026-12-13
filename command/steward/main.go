@@ -21,6 +21,8 @@
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward copy-paths            what an integrate job's runner copies for steward (copy_paths.go)
+//	go run ./command/steward global-update install|uninstall
+//	                                               the agent keeping the npm global cohere new (global_update.go)
 //
 // Every one of them but explain, release, status, quiet, worktree, swift-toolchain and copy-paths takes a token from
 // the machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen
@@ -97,6 +99,8 @@ func runCommandLine() int {
 		return binariesChangedVerb(os.Args[2:])
 	case "go-bump":
 		return goBumpVerb(os.Args[2:])
+	case "global-update":
+		return globalUpdateVerb(os.Args[2:])
 	case "verify":
 		// verify --fast is the fast tier, run as a test run is (fast.go).
 		if len(os.Args) > 2 && os.Args[2] == fastFlag {
@@ -142,6 +146,8 @@ func usage() int {
 		"       steward measure [<commit>]   the landing's measurement on Shackler alone, landing nothing\n"+
 		"       steward binaries-changed   whether the released binaries changed since the last v0.2.N tag\n"+
 		"       steward go-bump   cohere's pins moved onto go.dev's newest stable Go, or that it builds with it\n"+
+		"       steward global-update install|uninstall   the launchd agent that keeps the npm global cohere on the "+
+		"newest release\n"+
 		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as copied, filling the cache, measuring "+
