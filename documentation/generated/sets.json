@@ -6359,6 +6359,25 @@
                         ]
                     }
                 ]
+            },
+            {
+                "definedIn": "cohere:system-inc/base",
+                "files": [
+                    "**/*.test.ts",
+                    "**/*.test.tsx",
+                    "**/*.test.js",
+                    "**/*.test.jsx",
+                    "**/*.test.mts",
+                    "**/*.test.cts",
+                    "**/*.test.a"
+                ],
+                "reason": "A test file is run by Node or the test runner directly and never bundled, so a module-scope import.meta path is correct there, as cohere:next has it (#ay7a8vx). A test file is a .test name before every script extension, the ones source_name.IsTestFile names (#4b337jk).",
+                "rules": [
+                    {
+                        "name": "nexus/correctness-no-load-time-import-meta-path",
+                        "severity": "off"
+                    }
+                ]
             }
         ]
     },

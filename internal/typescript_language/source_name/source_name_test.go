@@ -71,3 +71,31 @@ func TestATestFileIsADotTestScriptName(test *testing.T) {
 		}
 	}
 }
+
+// A nexus file is one under a folder named `libraries/nexus`, at a project's root or vendored inside another library,
+// and a nexus adapter is one of those whose stem, its name up to the first dot, ends in `Adapter` after a capability.
+// The near misses each way: an adapter name outside nexus, a folder that only resembles nexus's, a stem that holds
+// `Adapter` without ending in it, and `Adapter` alone.
+func TestANexusAdapterIsACapabilityAdapterUnderNexus(test *testing.T) {
+	test.Parallel()
+	for name, want := range map[string]struct{ nexus, adapter bool }{
+		"/repo/libraries/nexus/source/log/LogConsoleAdapter.ts":             {true, true},
+		"/repo/libraries/base/libraries/nexus/source/ClockNativeAdapter.ts": {true, true},
+		"/repo/libraries/nexus/source/ClockNativeAdapter.test.ts":           {true, true},
+		"/repo/libraries/nexus/source/log/LogConsoleAdapter.a":              {true, true},
+		"C:\\repo\\libraries\\nexus\\source\\ClockNativeAdapter.ts":         {true, true},
+		"/repo/libraries/nexus/source/log/Log.ts":                           {true, false},
+		"/repo/libraries/nexus/source/log/Adapter.ts":                       {true, false},
+		"/repo/libraries/nexus/source/log/LogAdapterSupport.ts":             {true, false},
+		"/repo/source/log/LogConsoleAdapter.ts":                             {false, false},
+		"/repo/libraries/nexus-project/source/LogConsoleAdapter.ts":         {false, false},
+		"/repo/nexus/source/LogConsoleAdapter.ts":                           {false, false},
+	} {
+		if got := source_name.IsNexusFile(name); got != want.nexus {
+			test.Errorf("IsNexusFile(%q) = %t, want %t", name, got, want.nexus)
+		}
+		if got := source_name.IsNexusAdapterFile(name); got != want.adapter {
+			test.Errorf("IsNexusAdapterFile(%q) = %t, want %t", name, got, want.adapter)
+		}
+	}
+}

@@ -1,7 +1,6 @@
 package nexus
 
 import (
-	"path"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -10,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -28,23 +28,11 @@ import (
 // random and the rest to every run, so it reaches the real world on purpose.
 const nexusEnvironmentFolder = "/libraries/nexus/source/environment/"
 
-// adapterSuffix closes the stem of a nexus file that makes platform calls on purpose, the way nexus names every adapter
-// `<Capability><Variant>Adapter`: ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts, StandardOutputConsoleAdapter.ts.
-const adapterSuffix = "Adapter"
-
-// isAdapterOrEnvironmentFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter,
-// a file whose stem, its name up to the first dot, ends in `Adapter` after a capability, or one in its environment
-// folder. A file named `Adapter` alone names no capability, so it is judged.
+// isAdapterOrEnvironmentFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter
+// (source_name.IsNexusAdapterFile), or one in its environment folder.
 func isAdapterOrEnvironmentFile(sourceFile *ast.SourceFile) bool {
-	if !isNexusSourceFile(sourceFile) {
-		return false
-	}
 	fileName := imports.NormalizedFileName(sourceFile)
-	if strings.Contains(fileName, nexusEnvironmentFolder) {
-		return true
-	}
-	stem, _, _ := strings.Cut(path.Base(fileName), ".")
-	return len(stem) > len(adapterSuffix) && strings.HasSuffix(stem, adapterSuffix)
+	return strings.Contains(fileName, nexusEnvironmentFolder) || source_name.IsNexusAdapterFile(fileName)
 }
 
 // capabilityJudgment is one file's state for one capability: what the rule read of the program for it, read on the

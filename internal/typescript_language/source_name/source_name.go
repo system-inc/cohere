@@ -13,7 +13,10 @@
 // asks the program first.
 package source_name
 
-import "strings"
+import (
+	"path"
+	"strings"
+)
 
 // AdamicExtension is Adamic's own source extension.
 const AdamicExtension = ".a"
@@ -47,6 +50,34 @@ func IsTestFile(fileName string) bool {
 		}
 	}
 	return false
+}
+
+// nexusFolder is the folder every project that carries nexus keeps it under, whether at its own root or vendored
+// inside another library, so its own source is told by this folder in the name.
+const nexusFolder = "/libraries/nexus/"
+
+// nexusAdapterSuffix closes the stem of a nexus adapter, the way nexus names every one `<Capability><Variant>Adapter`:
+// ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts, StandardOutputConsoleAdapter.ts.
+const nexusAdapterSuffix = "Adapter"
+
+// IsNexusFile reports whether a name is nexus's own source, under a folder named `libraries/nexus`. The rules that
+// hold nexus apart from the rest read a file this way: nexus/boundary-no-nexus-outside-import judges only nexus's
+// files, and nexus/import-no-node-builtin never judges them.
+func IsNexusFile(fileName string) bool {
+	return strings.Contains(strings.ReplaceAll(fileName, "\\", "/"), nexusFolder)
+}
+
+// IsNexusAdapterFile reports whether a name is one of nexus's adapters, a nexus file whose stem, its name up to the
+// first dot, ends in `Adapter` after a capability. An adapter is the one place a platform primitive is called on
+// purpose, since wrapping it is the adapter's whole job, so the rules that send a primitive to nexus leave it alone:
+// nexus's capability rules, and base/consistency-no-console for the Log and standard-stream adapters that write to
+// the console. A file named `Adapter` alone names no capability, so it is not one.
+func IsNexusAdapterFile(fileName string) bool {
+	if !IsNexusFile(fileName) {
+		return false
+	}
+	stem, _, _ := strings.Cut(path.Base(strings.ReplaceAll(fileName, "\\", "/")), ".")
+	return len(stem) > len(nexusAdapterSuffix) && strings.HasSuffix(stem, nexusAdapterSuffix)
 }
 
 // IsAdamic reports whether a name is an Adamic `.a` source name.

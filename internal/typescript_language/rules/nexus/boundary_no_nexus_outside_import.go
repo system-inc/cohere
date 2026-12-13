@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -38,7 +39,7 @@ var BoundaryNoNexusOutsideImport = rule.Rule[rule.NoOptions]{
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The whole rule is a question about where the file lives, so a file outside nexus declines
 		// before a single node is visited. This is the cheapest a rule gets.
-		if !isNexusSourceFile(ruleContext.SourceFile) {
+		if ruleContext.SourceFile == nil || !source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 
@@ -48,13 +49,6 @@ var BoundaryNoNexusOutsideImport = rule.Rule[rule.NoOptions]{
 			}
 		})
 	},
-}
-
-// isNexusSourceFile reports whether a file is nexus's own, under a folder named `libraries/nexus`, where every
-// project that carries nexus keeps it. The rules that hold nexus apart from the rest read a file this way:
-// boundary-no-nexus-outside-import judges only nexus's files, and import-no-node-builtin never judges them.
-func isNexusSourceFile(sourceFile *ast.SourceFile) bool {
-	return strings.Contains(imports.NormalizedFileName(sourceFile), "/libraries/nexus/")
 }
 
 // isOutsideNexusAlias reports whether a specifier reaches out of nexus.
