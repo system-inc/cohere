@@ -26,7 +26,8 @@ text. The doc comment on `CorrectnessRequireLiteralGraphql` holds every form it 
 | `gql(document)`, its type `string`                              | the argument           |
 | `gql(document)`, its type a union of literals                   | the argument           |
 | `gql(document)`, its type a template type                       | the argument           |
-| ``gql`${PostFields} query Post { ... }` ``                      | the first substitution |
+| ``gql`${PostFields} query Post { ... }` ``, the older tag       | the first substitution |
+| ``gql.fragment(`fragment PostFields on Post { ${field} }`)``    | the argument           |
 
 An argument is literal text when it is written as a string or a template with no substitution, or when its type, as
 the checker reads it, is one string literal type, the type the parser reads its text from: a `const` bound to a
@@ -35,13 +36,22 @@ argument of a call is read, since the arguments after it are where a fragment go
 
 ## Which gql
 
-The one the program's nexus declares in `@nexus/source/protocols/graphql/GraphQlClient`, known by the symbol the
-checker resolves the callee to, through an aliased import, a namespace import, or a re-export, the module's own or a
-module of the program's. A function of the program's own named `gql`, a parameter of that name, or Structure's
-generated `gql` resolves elsewhere and is never judged.
+Two, each judged in a program whose `paths` map its module.
 
-A program whose `paths` don't map the module's name is not judged, and neither is a copy of nexus the program reaches
-by a relative path while its `paths` map the module somewhere else.
+The typed gql. nexus exports no one gql: a project binds its own to its schema, `export const gql = graphQlFor(Schema)`,
+typed as `GraphQlTagInterface` from `@nexus/source/protocols/graphql/GraphQlDocument`. A call is judged when its
+callee's type, as the checker reads it, is that interface, declared in the file the program's `paths` map the module
+to, and so is a call of its `fragment` member. The callee's name is never read, so the project's own gql, an import of
+it under any name, and a `const` it is handed on to are all judged, while a function named `gql` of another type, or
+an interface of that name declared outside nexus, is not.
+
+The older tag, `gql` from `@nexus/source/protocols/graphql/GraphQlClient`, which takes a call or a tagged template. It
+is known by the symbol the checker resolves the callee to, through an aliased import, a namespace import, or a
+re-export, the module's own or a module of the program's. A function of the program's own named `gql`, a parameter of
+that name, or Structure's generated `gql` resolves elsewhere and is never judged.
+
+A program whose `paths` map neither module is not judged, and neither is a copy of nexus the program reaches by a
+relative path while its `paths` map the modules somewhere else.
 
 ## Why there is no fix
 
