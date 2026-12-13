@@ -58,3 +58,47 @@ func TestDefaultLibraryReadersPreserveAnyAndVacuousAll(test *testing.T) {
 		test.Error("non-library declaration file accepted")
 	}
 }
+
+// externalLibraryProgram is metadataLibraryProgram with one file the compiler found through node_modules.
+type externalLibraryProgram struct {
+	metadataLibraryProgram
+	external *ast.SourceFile
+}
+
+func (program externalLibraryProgram) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {
+	return file == program.external
+}
+
+// IsDeclaredByLibrary is an any query over both kinds of library file, the default library and an installed
+// package's, in either order beside the program's own declarations, and a declaration with no file counts for
+// nothing.
+func TestIsDeclaredByLibraryAnswersAnyLibraryDeclaration(test *testing.T) {
+	test.Parallel()
+	shared, first, second, global := declarationsProbe(test)
+	source := rule.DeclarationsIn(first, shared)[0]
+	external := rule.DeclarationsIn(second, shared)[0]
+	library := global.Declarations()[0]
+	program := externalLibraryProgram{
+		metadataLibraryProgram: metadataLibraryProgram{library: ast.GetSourceFileOfNode(library).PathKey()},
+		external:               second,
+	}
+	for _, tc := range []struct {
+		name   string
+		symbol *ast.Symbol
+		want   bool
+	}{
+		{"nil", nil, false},
+		{"empty", symbolDeclaring(), false},
+		{"missing file", symbolDeclaring(nil), false},
+		{"source", symbolDeclaring(source), false},
+		{"default library", global, true},
+		{"installed package", symbolDeclaring(external), true},
+		{"source then default library", symbolDeclaring(source, library), true},
+		{"default library then source", symbolDeclaring(library, source), true},
+		{"source then installed package", symbolDeclaring(source, external), true},
+	} {
+		if got := rule.IsDeclaredByLibrary(program, tc.symbol); got != tc.want {
+			test.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

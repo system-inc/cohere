@@ -88,6 +88,7 @@ var PreferFunctionType = rule.Rule[rule.NoOptions]{
 	// The checker and the library reads answer one question, whether an interface merges with a
 	// library's (rule.MergesWithLibrary).
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

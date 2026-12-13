@@ -76,6 +76,7 @@ var PreferObjectSpread = rule.Rule[rule.NoOptions]{
 	// Telling the global `Object` from a shadow is name resolution, which the tracker asks the
 	// checker for.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{

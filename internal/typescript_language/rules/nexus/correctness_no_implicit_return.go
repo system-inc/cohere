@@ -46,6 +46,7 @@ var CorrectnessNoImplicitReturn = rule.Rule[rule.NoOptions]{
 
 	// The reachability of a function's end and the type it returns are the checker's answers
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	// Whether noImplicitReturns is already on, and whether strictNullChecks is
 	ProgramReads: rule.ReadsCompilerOptions,
 

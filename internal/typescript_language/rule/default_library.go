@@ -165,7 +165,7 @@ func MergesWithLibrary(ruleContext Context, declaration *ast.Node) bool {
 	if ruleContext.TypeChecker == nil || ruleContext.Program == nil || declaration.Name() == nil {
 		return false
 	}
-	return isDeclaredByLibrary(ruleContext.Program,
+	return IsDeclaredByLibrary(ruleContext.Program,
 		ruleContext.TypeChecker.GetSymbolAtLocation(declaration.Name()))
 }
 
@@ -387,7 +387,7 @@ func memberMergingWithLibrary(ruleContext Context, node *ast.Node) (*ast.Node, *
 			continue
 		}
 		symbol := ruleContext.TypeChecker.GetSymbolOfDeclaration(current)
-		if !isDeclaredByLibrary(ruleContext.Program, symbol) {
+		if !IsDeclaredByLibrary(ruleContext.Program, symbol) {
 			return nil, nil
 		}
 		return current, symbol
@@ -449,9 +449,9 @@ func isSignatureIdenticalTo(typeChecker *checker.Checker, source *checker.Signat
 	return identical(typeChecker.GetReturnTypeOfSignature(source), typeChecker.GetReturnTypeOfSignature(target))
 }
 
-// isDeclaredByLibrary reports whether a merged symbol has a declaration in a library's file rather than
-// the program's.
-func isDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
+// IsDeclaredByLibrary reports whether a merged symbol has a declaration in a library's file rather than
+// the program's. It answers about files and hands back no node, which the type-reach guard trusts.
+func IsDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
@@ -488,6 +488,9 @@ func isDeclaredByLibrary(program Program, symbol *ast.Symbol) bool {
 // import of a name a global `declare module` declares to that declaration, ahead of resolution, and the
 // program never resolves the declaration's own name, so no answer here reaches the aliased file. That
 // errs toward silence. Only a direct member of the module's body is asked about.
+//
+// It hands back no node, which the type-reach guard trusts: it climbs from the declaration it is handed to
+// its module, and reads the module's declarations only for whether each is a file, and a library's.
 //
 // The rule declares NeedsTypeChecker and ReadsCompilerOptions | ReadsDefaultLibrary |
 // ReadsModuleResolution, as for MergesWithLibrary, and with no checker or program it answers false.

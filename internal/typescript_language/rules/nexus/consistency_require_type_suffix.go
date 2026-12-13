@@ -93,6 +93,7 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	// The checker and the library reads answer one question, whether a name is someone else's: an
 	// interface merging with a library's, or an export of a module the program does not implement.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{

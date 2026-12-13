@@ -67,6 +67,7 @@ var NoSetterReturn = rule.Rule[rule.NoOptions]{
 
 	// Whether the `Object` or `Reflect` of a descriptor call is the global
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		isGlobal := func(identifier *ast.Node) bool {

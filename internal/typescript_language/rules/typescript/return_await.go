@@ -175,6 +175,7 @@ var ReturnAwait = rule.Rule[ReturnAwaitOptions]{
 
 	// Whether the returned expression is thenable decides every finding.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[ReturnAwaitOptions]) rule.Listeners {
 		// NeedsTypeChecker governs registration; the harness builds a Context by hand and can hand
