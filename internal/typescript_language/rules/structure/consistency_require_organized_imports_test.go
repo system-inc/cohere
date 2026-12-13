@@ -297,3 +297,22 @@ func TestConsistencyOrganizeImportsDeclinesToFixWhatItCannotMove(test *testing.T
 		test.Error("a file whose suppression precedes the section must not be fixed")
 	}
 }
+
+// TestConsistencyOrganizeImportsGroupsTheProductNexusWithNexus pins `@nexus-project/`, the product's own nexus, in
+// the Nexus group, and a package that only shares its prefix outside it. The clean case is the shape Base's schema
+// command writes: one Nexus header holding both aliases, here in the canonical byte order, where `-` sorts before `/`.
+func TestConsistencyOrganizeImportsGroupsTheProductNexusWithNexus(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]string{
+		"@nexus-project/source/api/Thing": "Nexus",
+		"@nexus-projects/x":               "Third-party",
+	} {
+		if got := classifyImport(source, false, []string{"Thing"}); got != want {
+			test.Errorf("classifyImport(%q) = %q, want %q", source, got, want)
+		}
+	}
+
+	result := rule_testing.Run(test, ConsistencyRequireOrganizedImports, "ApiWorkerServedSchema.ts",
+		"/*\n * Written by `base graphql schema generate`.\n */\n\n// Dependencies - Nexus\nimport { ApiWorkerSchema } from '@nexus-project/source/workers/api/ApiWorkerSchema';\nimport { BaseFoundationSchema } from '@nexus/source/base/BaseFoundationSchema';\n\nexport const ApiWorkerServedSchema = { ...BaseFoundationSchema, ...ApiWorkerSchema };\n")
+	rule_testing.ExpectClean(test, result)
+}
