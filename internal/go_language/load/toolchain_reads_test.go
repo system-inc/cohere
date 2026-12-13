@@ -199,3 +199,56 @@ func TestAListingsPrefetchTakesTheProcesssWalkOfTheStandardLibrary(test *testing
 			elsewhere.DiskReads())
 	}
 }
+
+// A load under a test process's reads of the Go installation parses each Go file of the installation from bytes read
+// from the disk once for the process (#4qdm8tr): a second load parses the first's. A file outside the installation is
+// read from the disk at each load, so one edited between the two loads parses as edited.
+func TestALoadParsesTheInstallationsFilesFromOneReadAProcess(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	parsed := filepath.Join(directory, "parsed.go")
+	writeListingFiles(test, directory, map[string]string{
+		"go.mod": "module example.com/parsed\n\ngo 1.24\n",
+		"parsed.go": "package parsed\n\nimport \"unicode/utf8\"\n\n// Before is how long a rune is.\n" +
+			"func Before(character rune) int { return utf8.RuneLen(character) }\n",
+	})
+	toolchain := NewToolchainReads(goEnvironmentOf(test, directory, []string{"GOWORK=off"}).value("GOROOT"))
+	loadOnce := func() *Loaded {
+		test.Helper()
+		loaded, loadError := PackagesCached(directory, []string{"./..."}, []string{"GOWORK=off"}, nil,
+			Caching{ToolchainReads: toolchain})
+		if loadError != nil {
+			test.Fatal(loadError)
+		}
+		if len(loaded.Packages) != 1 || len(loaded.Diagnostics) > 0 {
+			test.Fatalf("loaded %d packages with %+v, want 1 with none", len(loaded.Packages), loaded.Diagnostics)
+		}
+		return loaded
+	}
+	loadOnce()
+	edited := "package parsed\n\nimport \"unicode/utf8\"\n\n// After is how long a rune is, edited.\n" +
+		"func After(character rune) int { return utf8.RuneLen(character) }\n"
+	if writeError := os.WriteFile(parsed, []byte(edited), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if scope := loadOnce().Packages[0].Types.Scope(); scope.Lookup("After") == nil || scope.Lookup("Before") != nil {
+		test.Errorf("the second load did not parse %s as edited between the two: it declares %v", parsed,
+			scope.Names())
+	}
+	files := 0
+	for read, count := range toolchain.DiskReads() {
+		if read.Kind != FileRead {
+			continue
+		}
+		files++
+		if !toolchain.covers(read.Path) {
+			test.Errorf("the toolchain's reads read %s, outside the installation", read.Path)
+		}
+		if count != 1 {
+			test.Errorf("two loads read %s from the disk %d times, want once", read.Path, count)
+		}
+	}
+	if files == 0 {
+		test.Error("the loads parsed no file of the installation through the process's reads")
+	}
+}
