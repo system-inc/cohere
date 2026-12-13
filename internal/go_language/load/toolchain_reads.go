@@ -10,10 +10,10 @@ import (
 )
 
 // ToolchainReads is a test process's reads of the real Go installation, which every run of the process reads the
-// installation's files through (NewSharedReadsOver): each directory's entries, each file's head, each Go file's header,
-// and each path's links and kind, read once for the process rather than once a run. A test binary makes hundreds of
-// runs, and every listing of every run reads about half of the standard library, so each path of the installation was
-// read about 535 times a test process, 64% of go_language's test log (#s3c3fwf).
+// installation's files through (NewSharedReadsOver): each directory's entries, each file's head and its rest past the
+// head, each Go file's header, and each path's links and kind, read once for the process rather than once a run. A
+// test binary makes hundreds of runs, and every listing of every run reads about half of the standard library, so each
+// path of the installation was read about 535 times a test process, 64% of go_language's test log (#s3c3fwf).
 //
 // Nothing a run does reaches these reads. Only a path in the installation is read here, never a file the run holds,
 // and what the disk says there does not change while the tests run: no test writes there, and a test that changes a
@@ -42,8 +42,8 @@ type ToolchainRead struct {
 type ToolchainReadKind string
 
 // The reads ToolchainReads makes of the disk: a directory's entries, a file's head, the rest of a file past its head,
-// which a reader that reads on past the head opens anew each time, a Go file's header, a path's links, and whether a
-// path is a directory.
+// which the first reader that reads on past the head reads and keeps for every reader after, a Go file's header, a
+// path's links, and whether a path is a directory.
 const (
 	DirectoryRead ToolchainReadKind = "Directory"
 	HeadRead      ToolchainReadKind = "Head"
@@ -110,8 +110,7 @@ func (toolchain *ToolchainReads) counted(kind ToolchainReadKind, path string) {
 }
 
 // DiskReads is how often the reads read each path of the installation from the disk, by what they read of it: once,
-// whichever runs asked, but for a read that failed, which is read again, two asking at once before either kept it,
-// and the rest of a file past its head, read by every reader that reads on.
+// whichever runs asked, but for a read that failed, which is read again, and two asking at once before either kept it.
 func (toolchain *ToolchainReads) DiskReads() map[ToolchainRead]int64 {
 	reads := map[ToolchainRead]int64{}
 	toolchain.diskReads.Range(func(key any, value any) bool {

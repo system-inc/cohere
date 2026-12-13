@@ -197,8 +197,8 @@ func (shared *SharedReads) openFile(held Held) func(path string) (io.ReadCloser,
 		if failure != nil {
 			return nil, failure
 		}
-		return &headReader{shared: shared, toolchain: reads.ofToolchain, path: path, head: bytes.NewReader(read.head),
-			offset: int64(len(read.head)), complete: read.complete, size: read.size, modified: read.modified}, nil
+		return &headReader{shared: shared, toolchain: reads.ofToolchain, file: read, path: path,
+			head: bytes.NewReader(read.head)}, nil
 	}
 }
 
