@@ -136,6 +136,7 @@ var MethodSignatureStyle = rule.Rule[MethodSignatureStyleOptions]{
 	// with a library's (rule.MergesWithLibrary), or the member it sits in, for a member of a type
 	// literal (rule.InsideMemberMergingWithLibrary).
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[MethodSignatureStyleOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {

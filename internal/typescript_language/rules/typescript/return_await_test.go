@@ -716,3 +716,29 @@ func TestReturnAwaitFires(test *testing.T) {
 		})
 	}
 }
+
+// TestReturnAwaitReadsARestThenParameterThroughItsElement holds how type_checking.IsCallback tells a rest parameter,
+// off the `then` signature rather than off the parameter's declaration. A `then` whose one parameter is a rest of
+// callbacks is a thenable, so returning one inside a try without awaiting it is reported. The same callbacks taken
+// as one array parameter, or a rest of plain values, make no thenable and stay silent.
+func TestReturnAwaitReadsARestThenParameterThroughItsElement(test *testing.T) {
+	test.Parallel()
+	for name, testCase := range map[string]struct {
+		then    string
+		wantIds []string
+	}{
+		"a rest of callbacks":   {"then(...callbacks: Array<(value: number) => void>): void;", []string{"requiredPromiseAwait"}},
+		"an array of callbacks": {"then(callbacks: Array<(value: number) => void>): void;", nil},
+		"a rest of values":      {"then(...values: number[]): void;", nil},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := "interface ThenableInterface {\n  " + testCase.then + "\n}\n" +
+				"declare function make(): ThenableInterface;\n" +
+				"async function run() {\n  try {\n    return make();\n  } catch {\n    return undefined;\n  }\n}\nvoid run;\n"
+			result := rule_testing.RunTypedWithOptions(test, ReturnAwait, returnAwaitFile, source,
+				returnAwaitOptionsFor(test, ""))
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}

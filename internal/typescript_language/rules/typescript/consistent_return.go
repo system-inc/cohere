@@ -180,6 +180,7 @@ var messageConsistentReturnUnexpectedReturnValue = rule.Message{
 var ConsistentReturn = rule.Rule[ConsistentReturnSettings]{
 	Name:             "@typescript-eslint/consistent-return",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentReturnSettings]) rule.Listeners {
 		settings, ok := options.Read()
 		if !ok {

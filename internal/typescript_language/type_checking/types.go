@@ -168,16 +168,26 @@ func IsSymbolFlagSet(symbol *ast.Symbol, flag ast.SymbolFlags) bool {
 	return symbol != nil && symbol.Flags()&flag != 0
 }
 
+// IsCallback reports whether a signature's first parameter takes a callback, as tsutils' isCallback does for it: a
+// rest parameter through the element type it collects.
+//
+// Whether that parameter is the rest one is read off the signature, never off the parameter's declaration. The
+// checker sets the signature's flag from the same `...` token, so the answer is the same, but the declaration can
+// sit inside a function body in another file (a `then` method of an object an imported function returns), and a
+// rule keyed on its imports' shapes may not read there (rule.TypeReachShapes).
 func IsCallback(
 	typeChecker *checker.Checker,
-	parameter *ast.Symbol,
+	signature *checker.Signature,
 	node *ast.Node,
 ) bool {
-	subjectType := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameter, node))
+	parameters := checker.ParametersOfSignature(signature)
+	if len(parameters) == 0 {
+		return false
+	}
+	subjectType := checker.CheckerGetApparentType(typeChecker, typeChecker.GetTypeOfSymbolAtLocation(parameters[0], node))
 
-	if parameter.ValueDeclaration() != nil &&
-		ast.IsParameterDeclaration(parameter.ValueDeclaration()) &&
-		parameter.ValueDeclaration().AsParameterDeclaration().DotDotDotToken != nil {
+	// A rest parameter is the last, so the first is the rest one only when it is the only one.
+	if len(parameters) == 1 && signature.HasRestParameter() {
 		subjectType = checker.CheckerGetIndexTypeOfType(
 			typeChecker,
 			subjectType,
@@ -223,8 +233,7 @@ func IsThenableType(
 				subTypePart,
 				checker.SignatureKindCall,
 			) {
-				if len(checker.ParametersOfSignature(signature)) != 0 &&
-					IsCallback(typeChecker, checker.ParametersOfSignature(signature)[0], node) {
+				if IsCallback(typeChecker, signature, node) {
 					return true
 				}
 			}

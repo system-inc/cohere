@@ -106,6 +106,7 @@ var GetterReturn = rule.Rule[GetterReturnOptions]{
 
 	// Whether the `Object` or `Reflect` of a descriptor call is the global
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[GetterReturnOptions]) rule.Listeners {
 		allowImplicit := false

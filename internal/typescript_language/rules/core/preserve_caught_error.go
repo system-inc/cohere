@@ -175,6 +175,7 @@ var PreserveCaughtError = rule.Rule[PreserveCaughtErrorOptions]{
 	// Whether a constructor is the global and whether a `cause` names the caught binding are both
 	// symbol questions.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[PreserveCaughtErrorOptions]) rule.Listeners {
 		// A rule configured as bare `"error"` is handed nil options, and the zero struct is the

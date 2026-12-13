@@ -12,9 +12,12 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/core"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/next"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/react"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/typescript"
 )
 
@@ -298,6 +301,11 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 	logical.Unconfigured = rule.Bind(core.LogicalAssignmentOperators, rule.Configured(logicalOptions))
 	// A rule gated on the directive prologue needs its directive ahead of the import every case starts with.
 	prologues := map[string]string{next.NoAsyncClientComponent.Name: "\"use client\";\n"}
+	// A rule that reports a name only where it is used, when the type is declared in a file of its own, has that
+	// file beside the consumer, and no edit touches it.
+	companions := map[string]map[string]string{
+		structure.ReactComponentRequirePropertiesTypeSuffix.Name: {"Types.ts": "export interface ButtonProps { label: string }\n"},
+	}
 	for _, tc := range []struct {
 		subject    rule.Entry
 		source     string
@@ -403,6 +411,55 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			`import {cloneElement} from "react"; [1].map((x, i) => cloneElement(x as never, { key: i }));`,
 			0,
 		},
+		{
+			rule_testing.EntryOf(test, adamic.NoUncheckedCast),
+			`declare function load(): unknown; interface User { readonly name: string } const user = load() as User; void user;`,
+			0,
+		},
+		{rule_testing.EntryOf(test, core.GetterReturn), `const box = { get size() { void 0; } }; void box;`, 0},
+		{
+			rule_testing.EntryOf(test, nexus.CorrectnessNoImplicitReturn),
+			`export function label(kind: string) { if (kind === "a") { return "A"; } }`,
+			0,
+		},
+		{rule_testing.EntryOf(test, core.NoConstantBinaryExpression), `declare const x: number; void (+x == null);`, 0},
+		{rule_testing.EntryOf(test, core.NoInvalidRegexp), `RegExp("[");`, 0},
+		{
+			rule_testing.EntryOf(test, core.NoSetterReturn),
+			`const box = { set size(value: number) { return value; } }; void box;`,
+			0,
+		},
+		{rule_testing.EntryOf(test, core.PreferObjectSpread), `Object.assign({}, { a: 1 });`, 1},
+		{
+			rule_testing.EntryOf(test, core.PreserveCaughtError),
+			`try { void 0; } catch (error) { throw new Error("failed"); }`,
+			1,
+		},
+		{
+			rule_testing.EntryOf(test, structure.ReactComponentRequirePropertiesTypeSuffix),
+			`import type { ButtonProps } from "./Types"; export function Button(properties: ButtonProps) { return <button>{properties.label}</button>; }`,
+			1,
+		},
+		{rule_testing.EntryOf(test, typescript.ConsistentTypeDefinitions), `type Shape = { size: number };`, 1},
+		{rule_testing.EntryOf(test, typescript.PreferFunctionType), `interface Callback { (): void }`, 1},
+		{rule_testing.EntryOf(test, typescript.MethodSignatureStyle), `interface Box { open(): void }`, 1},
+		{rule_testing.EntryOf(test, nexus.ConsistencyRequireTypeSuffix), `type Shape = { size: number };`, 1},
+		{
+			rule_testing.EntryOf(test, typescript.ConsistentReturn),
+			`function pick(a: boolean) { if (a) { return 1; } return; } void pick;`,
+			0,
+		},
+		{
+			rule_testing.EntryOf(test, typescript.NoUnsafeReturn),
+			`declare const raw: any; function read() { return raw; } void read;`,
+			0,
+		},
+		{
+			rule_testing.EntryOf(test, typescript.ReturnAwait),
+			`declare function load(): Promise<number>; async function read() { try { return load(); } catch { return 0; } } void read;`,
+			1,
+		},
+		{rule_testing.EntryOf(test, core.RequireAwait), `async function read() { return 1; } void read;`, 1},
 	} {
 		test.Run(tc.subject.Name, func(test *testing.T) {
 			test.Parallel()
@@ -410,12 +467,16 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 			if tc.suppressed != 0 {
 				source = "// cohere-disable-next-line " + tc.subject.Name + "\n" + source
 			}
-			root := writeProject(test, map[string]string{
+			files := map[string]string{
 				"tsconfig.json": strings.ReplaceAll(minimalConfiguration, "./*.ts", "./*.ts*"),
 				"lib.ts":        "export function value(): string { return \"before\"; }\n",
 				"consumer.tsx": prologues[tc.subject.Name] + "import { value } from \"./lib\";\nvoid value;\n" +
 					source + "\n",
-			})
+			}
+			for name, text := range companions[tc.subject.Name] {
+				files[name] = text
+			}
+			root := writeProject(test, files)
 			counter := &countingRule{ran: map[string]int{}}
 			rules := []rule.Entry{counter.wrap(tc.subject)}
 			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
