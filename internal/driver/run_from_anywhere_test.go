@@ -16,6 +16,7 @@ import (
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -333,7 +334,8 @@ var inProcessHomes = struct {
 	byTest map[*testing.T]string
 }{byTest: map[*testing.T]string{}}
 
-// inProcessHome is test's own home (inProcessHomes).
+// inProcessHome is test's own home (inProcessHomes), with go's telemetry off (go_telemetry), so a go cohere-go runs
+// under it starts no child that writes into the home as the test's cleanup removes it.
 func inProcessHome(test *testing.T) string {
 	test.Helper()
 	inProcessHomes.Lock()
@@ -341,7 +343,7 @@ func inProcessHome(test *testing.T) string {
 	if home, isMade := inProcessHomes.byTest[test]; isMade {
 		return home
 	}
-	home := test.TempDir()
+	home := go_telemetry.OffHome(test)
 	inProcessHomes.byTest[test] = home
 	test.Cleanup(func() {
 		inProcessHomes.Lock()

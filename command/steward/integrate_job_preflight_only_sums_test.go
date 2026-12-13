@@ -62,7 +62,7 @@ func servedDependency(test *testing.T, goPath string) preflightOnlyServed {
 	}
 	downloading := exec.Command(goPath, "mod", "download", "-json", preflightOnlyDependency.String())
 	downloading.Dir = test.TempDir()
-	downloading.Env = own_go_cache.Environment([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + test.TempDir(),
+	downloading.Env = own_go_cache.Environment([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + scratchHome(test),
 		"GOENV=off", "GOTOOLCHAIN=local", "GOWORK=off", "GOPROXY=file://" + filepath.ToSlash(served.proxy),
 		"GOSUMDB=off", "GOMODCACHE=" + served.cache, "GOFLAGS=-modcacherw"}, test.TempDir())
 	output, downloadError := downloading.Output()

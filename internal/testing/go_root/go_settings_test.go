@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 )
 
 // goEnvironmentAnswer is what `go env -json` answers for SettingNames in this process's environment, asked from an
@@ -87,7 +89,9 @@ func TestSettingsAnswerAsTheGoCommandDoes(test *testing.T) {
 	} {
 		// Not parallel: each case sets the environment Settings and go read, as the test does.
 		test.Run(testCase.name, func(test *testing.T) {
-			home := test.TempDir()
+			// Go's telemetry off in it, so the go env asked starts no child that writes into the home as the test's
+			// cleanup removes it.
+			home := go_telemetry.OffHome(test)
 			standInRoot := filepath.Join(home, "root")
 			if testCase.rootSettings != "" {
 				if makeError := os.MkdirAll(standInRoot, 0o755); makeError != nil {

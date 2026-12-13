@@ -184,7 +184,7 @@ func TestTheTestsCompileNothingTheBuildCompiled(test *testing.T) {
 	building = own(building)
 	// The tests say every go tool they run, as go test -x does, which names no input of a compile's key.
 	testsScript = swapped(own(testsScript), `countFlag="$countFlag -work"`, `countFlag="$countFlag -work -x"`)
-	home, temporary, modules, shared := test.TempDir(), test.TempDir(), test.TempDir(), test.TempDir()
+	home, temporary, modules, shared := scratchHome(test), test.TempDir(), test.TempDir(), test.TempDir()
 	run := func(script string) string {
 		test.Helper()
 		bash := exec.Command("bash", "-s", "--", commit, "", "./alpha", "TypeScript", "example.com/fixture/alpha",

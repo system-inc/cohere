@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 )
 
 // isolatedInvocation is a run's state as TestMain makes testInvocation, made afresh for one parallel test: streams of
@@ -84,7 +86,8 @@ func newSeamFixture(test *testing.T, files map[string]string) seamFixture {
 	if resolveError != nil {
 		test.Fatal(resolveError)
 	}
-	home := test.TempDir()
+	// Go's telemetry off in it, so no go a Go fixture's cohere-go child runs starts a child writing into it after.
+	home := go_telemetry.OffHome(test)
 	written := map[string]string{".gitignore": ".cache/\n"}
 	maps.Copy(written, files)
 	for name, contents := range written {
