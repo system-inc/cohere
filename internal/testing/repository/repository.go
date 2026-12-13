@@ -17,9 +17,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// module is the module path in this repository's go.mod, which is how Root knows the go.mod it found is this
-// repository's rather than a nested module's.
-const module = "github.com/system-inc/cohere"
+// Module is the module path in this repository's go.mod, which is how Root knows the go.mod it found is this
+// repository's rather than a nested module's, and how a reader of its source turns an import path into a directory.
+const Module = "github.com/system-inc/cohere"
 
 // Root is this repository's root: the nearest directory above the working directory whose go.mod declares
 // this module. A test runs in its package's directory, so it finds the root from any package.
@@ -42,14 +42,14 @@ func RootAbove(start string) (string, error) {
 				if declared, isModule := strings.CutPrefix(
 					strings.TrimSpace(line),
 					"module ",
-				); isModule && strings.TrimSpace(declared) == module {
+				); isModule && strings.TrimSpace(declared) == Module {
 					return directory, nil
 				}
 			}
 		}
 		parent := filepath.Dir(directory)
 		if parent == directory {
-			return "", fmt.Errorf("no go.mod declaring %s above %s", module, start)
+			return "", fmt.Errorf("no go.mod declaring %s above %s", Module, start)
 		}
 		directory = parent
 	}
