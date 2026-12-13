@@ -18,24 +18,29 @@ var literalGraphQlText = policy.MessageOf("nexus/correctness-require-literal-gra
 
 // CorrectnessRequireLiteralGraphql reports a query handed to nexus's gql as anything but literal text. nexus's gql
 // types its query by parsing the text in TypeScript's types, against the project's schema, so the type it answers is
-// only as good as the text it can read: a string built by interpolation or concatenation is a plain `string` to the
-// checker, and a query typed from it is typed from nothing. A fragment goes in as a typed value instead, never
-// spliced into the text.
+// only as good as the text it can read: a string built by interpolation or concatenation, or held as a `string`, is
+// a plain `string` to the checker, and a query typed from it is typed from nothing. A fragment goes in as a typed
+// value instead, never spliced into the text.
 //
 //	invalid: gql(`query Post { post(id: "${postId}") { id } }`);
 //	invalid: gql('query Post { post { ' + fields + ' } }');
-//	invalid: gql(document);
+//	invalid: gql(document);                                (document: string)
 //	invalid: gql`${PostFields} query Post { post { ...PostFields } }`;
 //	valid:   gql('query Post { post { id } }');
 //	valid:   gql(`query Post($id: ID!) { post(id: $id) { id } }`);
 //	valid:   gql`query Post { post { id } }`;
+//	valid:   gql(PostQuery);                               (const PostQuery = 'query Post { post { id } }')
 //
 // # What it reports
 //
-// A call of gql whose first argument, through parentheses, is anything but a string literal or a template literal with
-// no substitution: a template with a substitution, a concatenation, a name, a call, a spread. The argument is
-// reported. The arguments after it are never read, since that is where a fragment goes in as a value. A call with no
-// argument has no text to judge and is left to the compiler.
+// A call of gql whose first argument, through parentheses, is neither written as literal text, a string literal or a
+// template literal with no substitution, nor typed as it. An expression whose type, as the checker reads it, is one
+// string literal type is the text the parser reads, so it passes: a `const` bound to a string, a call declared to
+// answer one literal, or a template whose substitutions are all constants, which the checker folds into one string.
+// Anything else is reported at the argument: a template with a substitution typed `string`, a concatenation, a
+// spread, or a name or a call whose type is `string`, a union of string literals, or a template literal type, none of
+// which tells the parser one text. The arguments after it are never read, since that is where a fragment goes in as a
+// value. A call with no argument has no text to judge and is left to the compiler.
 //
 // A tagged template, gql`...`, the form the module's older tag takes, is reported at its first substitution, and one
 // with none is literal text and never reported.
@@ -65,7 +70,7 @@ var literalGraphQlText = policy.MessageOf("nexus/correctness-require-literal-gra
 var CorrectnessRequireLiteralGraphql = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-literal-graphql",
 
-	// gql is known by the symbol its callee resolves to.
+	// gql is known by the symbol its callee resolves to, and text that is not written literal by its type.
 	NeedsTypeChecker: true,
 
 	// Whether a declaration is the module's is where the program's `paths` map its name. The declaration itself is

@@ -5,6 +5,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // literalGraphQlJudgment is one file's state: where the program maps the module, and the local names the file's
@@ -56,17 +57,32 @@ func newLiteralGraphQlJudgment(ruleContext rule.Context, program rule.Program) *
 	return judgment
 }
 
-// checkCall reports a call of gql whose first argument is not literal text.
+// checkCall reports a call of gql whose first argument is not literal text, neither written as one nor typed as one.
 func (judgment *literalGraphQlJudgment) checkCall(node *ast.Node) {
 	call := node.AsCallExpression()
 	if call.Arguments == nil || len(call.Arguments.Nodes) == 0 {
 		return
 	}
 	argument := call.Arguments.Nodes[0]
-	if isLiteralGraphQlText(ast.SkipParentheses(argument)) || !judgment.isModuleFunction(call.Expression) {
+	written := ast.SkipParentheses(argument)
+	if isLiteralGraphQlText(written) || !judgment.isModuleFunction(call.Expression) ||
+		judgment.hasOneStringLiteralType(written) {
 		return
 	}
 	judgment.report(argument)
+}
+
+// hasOneStringLiteralType says whether an argument's type, as the checker reads it, is one string literal type, the
+// type the parser reads its text from: a `const` bound to a string, or a template whose substitutions are all
+// constants, which the checker folds into one string. A spread is never one, since its type is the array's. A
+// `string`, a union of literals and a template literal type each leave the text unknown to the parser.
+func (judgment *literalGraphQlJudgment) hasOneStringLiteralType(written *ast.Node) bool {
+	if written.Kind == ast.KindSpreadElement {
+		return false
+	}
+	// A union carries the flag of no member, so a union of literals is never one.
+	argumentType := judgment.ruleContext.TypeChecker.GetTypeAtLocation(written)
+	return type_checking.IsTypeFlagSet(argumentType, checker.TypeFlagsStringLiteral)
 }
 
 // checkTaggedTemplate reports a gql tagged template at its first substitution.
@@ -79,8 +95,8 @@ func (judgment *literalGraphQlJudgment) checkTaggedTemplate(node *ast.Node) {
 	judgment.report(spans[0].AsTemplateSpan().Expression)
 }
 
-// isLiteralGraphQlText says whether an argument is text the checker reads whole: a string literal or a template with
-// no substitution.
+// isLiteralGraphQlText says whether an argument is written as text the checker reads whole: a string literal or a
+// template with no substitution.
 func isLiteralGraphQlText(argument *ast.Node) bool {
 	return argument.Kind == ast.KindStringLiteral || argument.Kind == ast.KindNoSubstitutionTemplateLiteral
 }

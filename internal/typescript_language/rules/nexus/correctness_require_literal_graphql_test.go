@@ -83,10 +83,11 @@ func literalGraphQlFiles(subject string, source string) map[string]string {
 
 // literalGraphQlMessage is the rule's whole message, as a reader sees it.
 const literalGraphQlMessage = "`gql` from '@nexus/source/protocols/graphql/GraphQlClient' types its query from the " +
-	"text, parsing it in TypeScript's types against the schema, so the text is written whole: a string, or a " +
-	"template with no `${}` in it. Text built by interpolation, concatenation or a variable is a plain `string` to " +
-	"the checker, and the query typed from it is typed from nothing. A fragment goes in as a typed value instead. " +
-	"There is no fix, since what the text would be is known only when the code runs."
+	"text, parsing it in TypeScript's types against the schema, so the text is written whole: a string, a " +
+	"template with no `${}` in it, or a value whose type is one string literal, as a `const` bound to a string. " +
+	"Text built by interpolation or concatenation, or held as a `string`, a union of strings or a template type, " +
+	"is not one text to the checker, and the query typed from it is typed from nothing. A fragment goes in as a " +
+	"typed value instead. There is no fix, since what the text would be is known only when the code runs."
 
 // literalGraphQlPair is one form the rule judges, as a pair: firing, a source the rule reports, with the text of each
 // span it reports, in order, and silent, the same program with the one change that makes it quiet. subject is the
@@ -104,8 +105,12 @@ type literalGraphQlPair struct {
 // literalGraphQlPairs are each form of text handed to gql, each way a file reaches gql, and each program and file the
 // rule judges or declines, every one a firing source beside its silent twin.
 func literalGraphQlPairs() []literalGraphQlPair {
-	field := "const field = 'id';\n"
+	// field is text known only when the code runs: a template that substitutes a constant is folded to one string
+	// literal type by the checker, which the parser reads.
+	field := "declare const field: string;\n"
 	literal := literalGraphQlImport + "export const query = gql('query Post { post { id } }');\n"
+	oneLiteralParameter := literalGraphQlImport +
+		"export function query(document: 'query Post { post { id } }'): string {\n    return gql(document);\n}\n"
 	built := literalGraphQlImport + field + "export const query = gql(`query Post { post { ${field} } }`);\n"
 	return []literalGraphQlPair{
 		{name: "a call with a template with a substitution, against a string literal",
@@ -121,11 +126,48 @@ func literalGraphQlPairs() []literalGraphQlPair {
 				"export const query = gql('query Post { post { ' + field + ' } }');\n",
 			reported: []string{"'query Post { post { ' + field + ' } }'"},
 			silent:   literal},
-		{name: "a call with a variable",
-			firing: literalGraphQlImport + "const document = 'query Post { post { id } }';\n" +
-				"export const query = gql(document);\n",
+		{name: "a variable typed string, against a const typed as its one literal",
+			firing: literalGraphQlImport + "let document = 'query Post { post { id } }';\n" +
+				"document = 'query Post { post { title } }';\nexport const query = gql(document);\n",
 			reported: []string{"document"},
-			silent:   literal},
+			silent: literalGraphQlImport + "const document = 'query Post { post { id } }';\n" +
+				"export const query = gql(document);\n"},
+		{name: "a parameter typed string, against one typed one literal",
+			firing: literalGraphQlImport +
+				"export function query(document: string): string {\n    return gql(document);\n}\n",
+			reported: []string{"document"},
+			silent:   oneLiteralParameter},
+		{name: "a parameter typed a union of literals, against one typed one literal",
+			firing: literalGraphQlImport + "export function query(\n" +
+				"    document: 'query Post { post { id } }' | 'query Post { post { title } }',\n" +
+				"): string {\n    return gql(document);\n}\n",
+			reported: []string{"document"},
+			silent:   oneLiteralParameter},
+		{name: "a parameter typed a template literal type, against one typed one literal",
+			firing: literalGraphQlImport +
+				"export function query(document: `query Post { post { ${string} } }`): string {\n" +
+				"    return gql(document);\n}\n",
+			reported: []string{"document"},
+			silent:   oneLiteralParameter},
+		{name: "a template with a substitution typed string, against one substituting a constant",
+			firing:   built,
+			reported: []string{"`query Post { post { ${field} } }`"},
+			silent: literalGraphQlImport + "const field = 'id';\n" +
+				"export const query = gql(`query Post { post { ${field} } }`);\n"},
+		{name: "a template asserted as const, typed a template literal type, against one substituting a constant",
+			firing: literalGraphQlImport + field +
+				"export const query = gql(`query Post { post { ${field} } }` as const);\n",
+			reported: []string{"`query Post { post { ${field} } }` as const"},
+			silent: literalGraphQlImport + "const field = 'id';\n" +
+				"export const query = gql(`query Post { post { ${field} } }` as const);\n"},
+		{name: "a call's result typed string, against a call typed one literal",
+			firing: literalGraphQlImport +
+				"function document(): string {\n    return 'query Post { post { id } }';\n}\n" +
+				"export const query = gql(document());\n",
+			reported: []string{"document()"},
+			silent: literalGraphQlImport +
+				"function document(): 'query Post { post { id } }' {\n    return 'query Post { post { id } }';\n}\n" +
+				"export const query = gql(document());\n"},
 		{name: "a call with a spread",
 			firing:   literalGraphQlImport + "const parts = ['query { id }'];\nexport const query = gql(...parts);\n",
 			reported: []string{"...parts"},
@@ -265,7 +307,7 @@ func TestCorrectnessRequireLiteralGraphqlJudgesEachForm(test *testing.T) {
 func TestCorrectnessRequireLiteralGraphqlJudgesOnlyTheMappedModule(test *testing.T) {
 	test.Parallel()
 	source := "import { gql } from '../../libraries/nexus/source/protocols/graphql/GraphQlClient';\n" +
-		"const field = 'id';\nexport const query = gql(`query Post { post { ${field} } }`);\n"
+		"declare const field: string;\nexport const query = gql(`query Post { post { ${field} } }`);\n"
 	elsewhereTsconfig := `{
 	"compilerOptions": {
 		"strict": true,
