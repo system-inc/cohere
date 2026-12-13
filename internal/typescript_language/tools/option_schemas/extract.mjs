@@ -45,11 +45,14 @@
  * an enum value that is not one (unknown, and each listed string with its first letter's case flipped),
  * and a value of every other type. Kept where ajv refuses.
  *
- * ajv's verdict is the only thing the test reads as an answer, and a row's shape carries it: the rows are
- * grouped by rule, `[elements]` for a list ajv accepts and `[elements, keyword, path]` for one it refuses.
- * The tool asserts that ajv's verdict on every row matches its shape and stops on one that does not, so
- * the file never needs to store the verdict. ajv is configured as ESLint 10's lib/shared/ajv.js
- * configures it.
+ * ajv's verdict is the only thing the test reads as an answer, and a row's shape carries it: `[elements]`
+ * for a list ajv accepts and `[elements, keyword, path]` for one it refuses. The tool asserts that ajv's
+ * verdict on every row matches its shape and stops on one that does not, so the file never needs to store
+ * the verdict. ajv is configured as ESLint 10's lib/shared/ajv.js configures it.
+ *
+ * The samples are drawn from a schema alone, so rules that share one schema share one set of rows: the
+ * file holds each distinct schema's rows once, under the name of the first rule that uses it, with the list
+ * of every rule that does. The test holds each of those rules to ajv on the set's rows.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -405,7 +408,8 @@ function candidateLists(schema, generate) {
 const rows = JSON.parse(readFileSync(argumentValues.rules, 'utf8')).rules;
 const pluginRules = {};
 const schemas = {};
-const samples = {};
+// sampleSets holds one set per distinct schema, by the schema's JSON, in the order its first rule sorts
+const sampleSets = new Map();
 for(const row of rows.sort((left, right) => (left.name < right.name ? -1 : 1))) {
     const origin = origins[row.origin];
     if(!origin) continue;
@@ -423,6 +427,11 @@ for(const row of rows.sort((left, right) => (left.name < right.name ? -1 : 1))) 
     assertSerializable(row.name, schema);
     schemas[row.name] = schema;
     if(schema === false) continue;
+    const schemaKey = JSON.stringify(schema);
+    if(sampleSets.has(schemaKey)) {
+        sampleSets.get(schemaKey).rules.push(row.name);
+        continue;
+    }
 
     const validate = newValidator(schema);
     const verdict = (list) => (validate(structuredClone(list)) ? 'accepts' : 'refuses');
@@ -452,7 +461,7 @@ for(const row of rows.sort((left, right) => (left.name < right.name ? -1 : 1))) 
     )) {
         if(verdict(list) === 'refuses') add(list, keyword, path);
     }
-    if(ruleSamples.length) samples[row.name] = ruleSamples;
+    sampleSets.set(schemaKey, { rules: [row.name], samples: ruleSamples });
 }
 
 // One rule per line, so a regeneration's diff names the rules whose schemas moved
@@ -467,20 +476,20 @@ writeFileSync(
 execFileSync('go', ['run', './internal/format/native/tools/format_house', argumentValues.schemas], {
     stdio: 'inherit',
 });
-// The samples one rule per line too, for the same diff
-const sampleLines = Object.entries(samples).map(
-    ([name, ruleSamples]) => `        ${JSON.stringify(name)}: ${JSON.stringify(ruleSamples)}`,
-);
+// The samples one set per line, named by its first rule, so a regeneration's diff names the schemas that moved. A
+// schema that yields no rows gets no set, and the test refuses the file, since its rules would be held to nothing.
+const writtenSets = [...sampleSets.values()].filter((set) => set.samples.length);
+const sampleLines = writtenSets.map((set) => `        ${JSON.stringify(set.rules[0])}: ${JSON.stringify(set)}`);
 writeFileSync(
     argumentValues.samples,
-    `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "rules": {\n${sampleLines.join(',\n')}\n    }\n}\n`,
+    `{\n    "generatedFrom": ${JSON.stringify(sortedVersions)},\n    "sets": {\n${sampleLines.join(',\n')}\n    }\n}\n`,
 );
 
 const counts = { accepts: 0, refuses: 0 };
-for(const ruleSamples of Object.values(samples)) {
-    for(const sample of ruleSamples) counts[sample.length === 1 ? 'accepts' : 'refuses']++;
+for(const set of writtenSets) {
+    for(const sample of set.samples) counts[sample.length === 1 ? 'accepts' : 'refuses']++;
 }
 console.log(
-    `${Object.keys(schemas).length} rules, ${counts.accepts + counts.refuses} samples: ajv accepts ${counts.accepts}, refuses ${counts.refuses}`,
+    `${Object.keys(schemas).length} rules, ${writtenSets.length} distinct schemas, ${counts.accepts + counts.refuses} samples: ajv accepts ${counts.accepts}, refuses ${counts.refuses}`,
 );
 console.log(JSON.stringify(sortedVersions));
