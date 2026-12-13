@@ -186,6 +186,12 @@ func TestConsistencyOrganizeImportsStaysSilent(test *testing.T) {
 			source: "// Dependencies - Frameworks\nimport React from 'react';\nexport const X = 1;\n",
 		},
 		{
+			// A side-effect import already in canonical place, with a sorted run on each side of it,
+			// is clean and untouched: the fixer's barrier check never changes the verdict.
+			name:   "a side-effect import with a sorted run on each side",
+			source: "// Dependencies - Third-party\nimport alpha from 'alpha';\nimport 'mid-polyfill';\nimport zebra from 'zebra';\n\nexport const X = 1;\n",
+		},
+		{
 			name:   "every group in canonical order, which is the ordering itself under test",
 			source: "// Dependencies - Node\nimport NodePath from 'node:path';\n\n// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\nimport lodash from 'lodash';\n\n// Dependencies - Nexus\nimport n from '@nexus/source/Thing';\n\n// Dependencies - Theme\nimport t from '@structure/source/theme/Theme';\n\n// Dependencies - Types\nimport type { T } from '@structure/source/Thing';\n\n// Dependencies - APIs\nimport api from '@structure/source/api/Api';\n\n// Dependencies - Hooks\nimport h from '@structure/source/hooks/useThing';\n\n// Dependencies - Components\nimport c from '@structure/source/components/Button';\n\n// Dependencies - Local Components\nimport l from './Thing';\n\n// Dependencies - Animations\nimport m from 'motion/react';\n\n// Dependencies - Assets\nimport icon from '@phosphor-icons/react';\n\n// Dependencies - Utilities\nimport u from '@structure/source/utilities/Strings';\n\nexport const X = 1;\n",
 		},
@@ -261,9 +267,19 @@ func TestConsistencyOrganizeImportsFixesTheSection(test *testing.T) {
 		rule_testing.Run(test, ConsistencyRequireOrganizedImports, "Component.tsx",
 			"import React from 'react';\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n"),
 		"// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n")
+
+	/*
+	 * A side-effect import the rendering keeps in place relative to every other import still gets its
+	 * fix. Here it is last and stays last, and only the run above it is reordered, so nothing crosses
+	 * it and the order modules evaluate in is unchanged.
+	 */
+	rule_testing.ExpectFixedSource(test,
+		rule_testing.Run(test, ConsistencyRequireOrganizedImports, "Component.tsx",
+			"import zebra from 'zebra';\nimport alpha from 'alpha';\nimport './RegisterRuntime';\n"),
+		"// Dependencies - Third-party\nimport alpha from 'alpha';\nimport zebra from 'zebra';\n\n// Dependencies - Local Components\nimport './RegisterRuntime';\n")
 }
 
-// TestConsistencyOrganizeImportsDeclinesToFixWhatItCannotMove pins the two refusals.
+// TestConsistencyOrganizeImportsDeclinesToFixWhatItCannotMove pins the refusals.
 //
 // Both still report. The finding is unchanged and a reader reorders the section by hand, which is
 // what the rule did for every file before it could fix anything. What changed is only that the
@@ -295,5 +311,61 @@ func TestConsistencyOrganizeImportsDeclinesToFixWhatItCannotMove(test *testing.T
 	rule_testing.ExpectFindings(test, suppressed, "importsNotOrganized")
 	if len(suppressed.Diagnostics) > 0 && len(suppressed.Diagnostics[0].Fixes) > 0 {
 		test.Error("a file whose suppression precedes the section must not be fixed")
+	}
+}
+
+// TestConsistencyOrganizeImportsDeclinesToFixAcrossASideEffectImport pins the side-effect barrier.
+//
+// A side-effect import runs when it is evaluated, and the imports around it may depend on it having
+// run first. Each section below renders with some import on the other side of a side-effect import
+// than where it was written, so writing the rendering back would change the order modules evaluate
+// in. Each still reports, and none carries a fix.
+func TestConsistencyOrganizeImportsDeclinesToFixAcrossASideEffectImport(test *testing.T) {
+	test.Parallel()
+
+	testCases := []struct {
+		name   string
+		source string
+	}{
+		{
+			// Base's command line: the registration that makes `@nexus` resolvable is written first,
+			// and the rendering sorts the Nexus group above Local Components, moving the import up
+			// across it. Only the upward direction is crossed here.
+			name:   "an import the rendering moves up across a side-effect import",
+			source: "import './RegisterRuntime';\nimport { Thing } from '@nexus/source/Thing';\n",
+		},
+		{
+			// The downward direction alone: the local import is written above the polyfill and the
+			// rendering puts Third-party first, moving it down across the polyfill.
+			name:   "an import the rendering moves down across a side-effect import",
+			source: "import thing from './Thing';\nimport 'alpha-polyfill';\n",
+		},
+		{
+			// Moving the side-effect import itself is the only reordering: the two other imports are
+			// already in canonical order relative to each other, and the rendering lifts the polyfill
+			// between them, so zebra ends up on its other side.
+			name:   "a side-effect import that is the only import out of place",
+			source: "import alpha from 'alpha';\nimport zebra from 'zebra';\nimport 'mid-polyfill';\n",
+		},
+		{
+			// Moving the barrier itself is the only reordering: two side-effect imports trading places.
+			name:   "two side-effect imports the rendering would swap",
+			source: "import 'zeta-polyfill';\nimport 'alpha-polyfill';\n",
+		},
+		{
+			name:   "a side-effect import in the middle, crossed from both sides",
+			source: "import zebra from 'zebra';\nimport 'mid-polyfill';\nimport alpha from 'alpha';\n",
+		},
+	}
+
+	for _, testCase := range testCases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyRequireOrganizedImports, "Component.tsx", testCase.source)
+			rule_testing.ExpectFindings(test, result, "importsNotOrganized")
+			if len(result.Diagnostics) > 0 && len(result.Diagnostics[0].Fixes) > 0 {
+				test.Error("a section whose rendering moves an import across a side-effect import must not be fixed")
+			}
+		})
 	}
 }
