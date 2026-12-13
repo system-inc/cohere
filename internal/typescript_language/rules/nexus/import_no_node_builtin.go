@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -95,7 +96,7 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // use instead, and isn't judged. That read is of the program, so the files the module's name maps to are the rule's
 // program fingerprint: the run after a project gains the module judges every file again.
 //
-// Nexus's own source is never judged (isNexusSourceFile), since nexus is where Node is wrapped and so imports it.
+// Nexus's own source is never judged (source_name.IsNexusFile), since nexus is where Node is wrapped and so imports it.
 //
 // Nor is a file Next loads its configuration through, next.config at the project root and every file it loads by a
 // relative specifier, transitively (isInNextConfigurationClosure). Next loads it before the program's path aliases
@@ -119,7 +120,7 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil || isNexusSourceFile(ruleContext.SourceFile) {
+		if ruleContext.SourceFile == nil || source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		// Whether the program's nexus wraps Node, and whether next.config loads this file, each read once and only

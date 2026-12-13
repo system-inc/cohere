@@ -7,7 +7,7 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// ConsistencyNoConsole flags every `console.*` access in source outside a test file.
+// ConsistencyNoConsole flags every `console.*` access in source outside a test file or a nexus adapter.
 //
 //	valid:   myConsole.log('x');
 //	valid:   window.console.log('x');
@@ -79,6 +79,15 @@ import (
 // `_test.go` file and Swift's a SwiftPM test target, each its own language's notion. A test helper
 // that is not itself a test file still reports, as it does in Go.
 //
+// # A nexus adapter is exempt
+//
+// The one place a primitive is called on purpose is the adapter that wraps it, as nexus's capability rules already
+// decide: nexus's LogConsoleAdapter, LogCloudflareWorkerAdapter, StandardOutputConsoleAdapter and
+// StandardErrorConsoleAdapter exist to write to the console, so every other file can write through them instead. An
+// adapter is `source_name.IsNexusAdapterFile`, a file under `libraries/nexus` whose stem ends in `Adapter` after a
+// capability, the same notion those rules exempt by. A file of that name outside nexus, and a nexus file named
+// anything else, still reports.
+//
 // # No repair
 //
 // Upstream ships no fixer and says why: replacing a console call means naming what failed, which is
@@ -86,14 +95,16 @@ import (
 //
 // # Cost
 //
-// One suffix test per file, then two common anchors, both exiting on a single identifier comparison. No
+// Two name tests per file, then two common anchors, both exiting on a single identifier comparison. No
 // checker, no program.
 var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 	Name: "base/consistency-no-console",
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		// No listeners for a test file, so an exempt file costs its one suffix test and nothing more.
-		if ruleContext.SourceFile == nil || source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
+		// No listeners for a test file or a nexus adapter, so an exempt file costs its name tests and nothing more.
+		if ruleContext.SourceFile == nil ||
+			source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) ||
+			source_name.IsNexusAdapterFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 

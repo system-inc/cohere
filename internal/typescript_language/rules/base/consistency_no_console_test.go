@@ -419,6 +419,48 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 	}
 }
 
+// TestNoConsoleExemptsANexusAdapter pins that a nexus adapter, `source_name.IsNexusAdapterFile`, writes to the console
+// clean: the four adapters Base's vendored nexus writes the console through, at nexus's own root and vendored inside
+// Base. The reporting rows are the near misses: the same adapter names outside nexus, nexus files named anything else,
+// and a nexus file named `Adapter` alone, which names no capability.
+func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
+	test.Parallel()
+
+	const sourceText = "console.log('x');"
+	silent := []string{
+		"/repository/libraries/nexus/source/log/LogConsoleAdapter.ts",
+		"/repository/libraries/nexus/source/log/LogCloudflareWorkerAdapter.ts",
+		"/repository/libraries/base/libraries/nexus/source/system/standard-output/StandardOutputConsoleAdapter.ts",
+		"/repository/libraries/base/libraries/nexus/source/system/standard-error/StandardErrorConsoleAdapter.ts",
+		"/repository/libraries/nexus/source/log/LogConsoleAdapter.a",
+	}
+	for index, fileName := range silent {
+		test.Run("silent"+strconv.Itoa(index), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText))
+		})
+	}
+
+	reporting := []string{
+		"/repository/source/log/LogConsoleAdapter.ts",
+		"/repository/libraries/base/source/log/StandardOutputConsoleAdapter.ts",
+		"/repository/libraries/nexus/source/log/Log.ts",
+		"/repository/libraries/nexus/source/log/LogConsole.ts",
+		"/repository/libraries/nexus/source/log/Adapter.ts",
+		"/repository/libraries/nexus/source/log/LogAdapterSupport.ts",
+	}
+	for index, fileName := range reporting {
+		test.Run("reports"+strconv.Itoa(index), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(
+				test,
+				rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText),
+				"consistencyNoConsole",
+			)
+		})
+	}
+}
+
 // The whole-repository comparison, recorded once.
 //
 // This is the check a base rule gets instead of an imported corpus, and it is stronger than one: the
