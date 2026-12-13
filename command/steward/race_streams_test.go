@@ -72,9 +72,13 @@ var packageCallGraphReadings sync.Map
 // streamsPath.
 func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *packageCallGraph {
 	test.Helper()
-	// The load types every file the package's test binary is built from, which go list names in a process of its
-	// own: recorded, so a file added to a package the binary links reruns the guard (#tbhxvrw).
-	build_inputs.Record(test, directory, "-tags", strings.Join(raceGateContext.BuildTags, ","), "-test", ".")
+	// The load types every file the package's test binary is built from on each platform, which go list names in a
+	// process of its own: recorded for each, so a file added to a package any platform's binary links, one only a
+	// `_linux.go` file imports among them, reruns the guard (#tbhxvrw, #2dg96q1).
+	for _, platform := range copyPathsPlatforms {
+		build_inputs.RecordFor(test, raceGatePlatform(platform), directory, "-tags",
+			strings.Join(raceGateContext.BuildTags, ","), "-test", ".")
+	}
 	// Keyed by the directory's whole path, so a package named from two places is read once.
 	absolute, absoluteError := filepath.Abs(directory)
 	if absoluteError != nil {
@@ -93,6 +97,12 @@ func packageCallGraphOf(test *testing.T, directory string, streamsPath string) *
 		test.Fatalf("typing %s's calls: %v", directory, reading.failure)
 	}
 	return reading.graph
+}
+
+// raceGatePlatform is platform as the gate's -race build compiles for it, with raceGateContext's cgo.
+func raceGatePlatform(platform copyPathsPlatform) build_inputs.Platform {
+	return build_inputs.Platform{OperatingSystem: platform.system, Architecture: platform.architecture,
+		CgoEnabled: raceGateContext.CgoEnabled}
 }
 
 // parallelTest is a test that runs in parallel: a top-level test whose own body calls Parallel, or a subtest, a
@@ -365,15 +375,10 @@ func typeOwnPackages(absolute string, packageDirectory os.FileInfo, streamsPath 
 		}
 		return own
 	}
-	cgo := "0"
-	if raceGateContext.CgoEnabled {
-		cgo = "1"
-	}
 	loaded, loadError := packages.Load(&packages.Config{
-		Mode: packages.LoadAllSyntax,
-		Dir:  absolute,
-		Env: append(os.Environ(), "GOOS="+platform.system, "GOARCH="+platform.architecture,
-			"CGO_ENABLED="+cgo),
+		Mode:       packages.LoadAllSyntax,
+		Dir:        absolute,
+		Env:        append(os.Environ(), raceGatePlatform(platform).Environment()...),
 		BuildFlags: []string{"-tags=" + strings.Join(raceGateContext.BuildTags, ",")},
 		Tests:      true,
 		// A file of another package is typed by its declarations alone: the graph is the package's own bodies, and

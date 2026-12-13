@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,17 +20,11 @@ import (
 //
 // The fixture is a module of three packages: a tool that prints a word, the word, which only the tool imports,
 // and a check whose test builds the tool, runs it and wants the word. The check records the tool's build through
-// a copy of internal/testing/build_inputs, read from the real file, so a mutant of the real file is a mutant here. It
+// a copy of internal/testing/build_inputs, read from the real files, so a mutant of a real file is a mutant here. It
 // reads go list through the go_listing module, copied beside it from the real files and required by replace as
 // cohere's root module requires it.
 func TestAnEditOnlyABuiltBinaryReachesMissesTheTestCache(test *testing.T) {
 	test.Parallel()
-	recorder, readError := os.ReadFile(
-		filepath.Join("..", "..", "internal", "testing", "build_inputs", "build_inputs.go"),
-	)
-	if readError != nil {
-		test.Fatal(readError)
-	}
 	module := test.TempDir()
 	// The nonce makes this run's check a test binary no earlier run built, so its first run cannot be a replay
 	// of one: with -trimpath the fixture's binary is otherwise the same in every temporary directory.
@@ -38,28 +33,12 @@ func TestAnEditOnlyABuiltBinaryReachesMissesTheTestCache(test *testing.T) {
 		"go.mod": "module probe\n\ngo 1.27\n\n" +
 			"require github.com/system-inc/cohere/modules/go_listing v0.0.0\n\n" +
 			"replace github.com/system-inc/cohere/modules/go_listing => ./go_listing\n",
-		"inputs/build_inputs.go": string(recorder),
-		"tool/main.go":           "package main\n\nimport (\n\t\"fmt\"\n\n\t\"probe/word\"\n)\n\nfunc main() {\n\tfmt.Print(word.Word)\n}\n",
-		"word/word.go":           "package word\n\nconst Word = \"before\"\n",
-		"check/check_test.go":    checkTest(nonce),
+		"tool/main.go":        "package main\n\nimport (\n\t\"fmt\"\n\n\t\"probe/word\"\n)\n\nfunc main() {\n\tfmt.Print(word.Word)\n}\n",
+		"word/word.go":        "package word\n\nconst Word = \"before\"\n",
+		"check/check_test.go": checkTest(nonce),
 	}
-	listingFiles, listingError := os.ReadDir(filepath.Join("..", "..", "modules", "go_listing"))
-	if listingError != nil {
-		test.Fatal(listingError)
-	}
-	for _, entry := range listingFiles {
-		name := entry.Name()
-		// The module's go.mod and its source, not its tests or their testdata.
-		isSource := strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
-		if entry.IsDir() || name != "go.mod" && !isSource {
-			continue
-		}
-		content, readError := os.ReadFile(filepath.Join("..", "..", "modules", "go_listing", name))
-		if readError != nil {
-			test.Fatal(readError)
-		}
-		files["go_listing/"+name] = string(content)
-	}
+	maps.Copy(files, copiedSources(test, filepath.Join("..", "..", "internal", "testing", "build_inputs"), "inputs"))
+	maps.Copy(files, copiedSources(test, filepath.Join("..", "..", "modules", "go_listing"), "go_listing"))
 	hourAgo := time.Now().Add(-time.Hour)
 	for name, content := range files {
 		writeAged(test, filepath.Join(module, name), content, hourAgo)
@@ -133,6 +112,30 @@ func TestTheToolPrintsItsWord(test *testing.T) {
 	}
 }
 `
+}
+
+// copiedSources is each source file of the real directory from, by its path under the fixture's directory to: its Go
+// files and its go.mod when it has one, not its tests or their testdata.
+func copiedSources(test *testing.T, from string, to string) map[string]string {
+	test.Helper()
+	files := map[string]string{}
+	entries, readError := os.ReadDir(from)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		isSource := strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go")
+		if entry.IsDir() || name != "go.mod" && !isSource {
+			continue
+		}
+		content, contentError := os.ReadFile(filepath.Join(from, name))
+		if contentError != nil {
+			test.Fatal(contentError)
+		}
+		files[to+"/"+name] = string(content)
+	}
+	return files
 }
 
 // writeAged writes a file, making its directory, and sets its times to modified.
