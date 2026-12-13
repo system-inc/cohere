@@ -372,11 +372,32 @@ func skipTrailingComment(sourceText string, offset int) int {
 	return cursor
 }
 
+// canonicalOrder lists the imports, by their index in `classified`, in the order the canonical
+// rendering emits them: group by group in `imports.OrganizedGroupOrder`, each group sorted.
+//
+// Computed once and handed to both `renderSection` and `movesAcrossSideEffectImport`, so the fixer's
+// safety check reads the very order the fix would write rather than a second derivation of it that
+// could drift. Every import is placed, because every group `classifyImport` answers is in the order.
+func canonicalOrder(classified []classifiedImport) []int {
+	grouped := map[string][]int{}
+	for index := range classified {
+		grouped[classified[index].group] = append(grouped[classified[index].group], index)
+	}
+
+	order := make([]int, 0, len(classified))
+	for _, groupName := range imports.OrganizedGroupOrder {
+		sortGroup(groupName, classified, grouped[groupName])
+		order = append(order, grouped[groupName]...)
+	}
+	return order
+}
+
 // renderSection builds the canonical text the real section is compared against.
 func renderSection(
 	directive string,
 	descriptionBlock *comments.Comment,
 	classified []classifiedImport,
+	order []int,
 	interleaved []string,
 ) string {
 	lines := []string{}
@@ -388,28 +409,18 @@ func renderSection(
 		lines = append(lines, descriptionBlock.Text, "")
 	}
 
-	grouped := map[string][]classifiedImport{}
-	for _, item := range classified {
-		grouped[item.group] = append(grouped[item.group], item)
-	}
-
-	firstGroup := true
-	for _, groupName := range imports.OrganizedGroupOrder {
-		groupImports := grouped[groupName]
-		if len(groupImports) == 0 {
-			continue
+	// A group's imports are contiguous in the order, so a header opens wherever the group changes,
+	// and every header but the first has a blank line above it. No group is named the empty string.
+	previousGroup := ""
+	for _, index := range order {
+		if classified[index].group != previousGroup {
+			if previousGroup != "" {
+				lines = append(lines, "")
+			}
+			lines = append(lines, imports.OrganizedGroupHeader(classified[index].group))
+			previousGroup = classified[index].group
 		}
-		sortGroup(groupName, groupImports)
-
-		if !firstGroup {
-			lines = append(lines, "")
-		}
-		firstGroup = false
-
-		lines = append(lines, imports.OrganizedGroupHeader(groupName))
-		for _, item := range groupImports {
-			lines = append(lines, item.text)
-		}
+		lines = append(lines, classified[index].text)
 	}
 
 	rendered := strings.Join(lines, "\n") + "\n"
@@ -488,20 +499,67 @@ func canRenderSafely(interleaved []string) bool {
 	return len(interleaved) == 0
 }
 
-// sortGroup orders one group's imports by module specifier, with react first inside Frameworks.
+// movesAcrossSideEffectImport reports whether writing the rendering back would move any import across
+// a side-effect import.
+//
+// # Why a side-effect import is a barrier to the fixer
+//
+// A side-effect import (`import './RegisterRuntime'`, one with no import clause) exists to run when
+// it is evaluated, and the imports around it may depend on it having run first: a runtime
+// registration that makes the next imports resolvable, a preload that installs error handlers before
+// the modules below it load. Imports evaluate in the order they are written, so moving another import
+// across one changes what the program does. Every organizer we know of (simple-import-sort, the
+// TypeScript language service's organizeImports) treats a side-effect import as a barrier and never
+// moves anything across it. The canonical form here still sorts it by its specifier like any other
+// import, and the verdict has to match the ESLint twin, so the finding stands and only the fix is
+// declined.
+//
+// "Across" is read pairwise from the order the rendering emits. For a side-effect import S and any
+// other import X, X crosses S when it is above S in the source and below S in the rendering, or the
+// other way round. Two side-effect imports trading places count too, since each crosses the other. A
+// section whose side-effect imports keep their place relative to every other import still gets its
+// fix, such as one that is already first and stays first while the imports below it are reordered.
+//
+// What this leaves unguarded: a plain import whose module registers something when it is evaluated
+// (a provider that adds itself to a registry) depends on evaluation order just the same, but nothing
+// in its syntax says so, so this check cannot tell it from any other import and the fixer may move it.
+func movesAcrossSideEffectImport(importDeclarations []*ast.Node, order []int) bool {
+	renderedPosition := make([]int, len(importDeclarations))
+	for position, index := range order {
+		renderedPosition[index] = position
+	}
+
+	for sideEffect, declaration := range importDeclarations {
+		if declaration.AsImportDeclaration().ImportClause != nil {
+			continue
+		}
+		for other := range importDeclarations {
+			if other == sideEffect {
+				continue
+			}
+			if (other < sideEffect) != (renderedPosition[other] < renderedPosition[sideEffect]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sortGroup orders one group's imports, given as indices into `classified`, by module specifier,
+// with react first inside Frameworks.
 //
 // A stable sort, matching the original. Two imports of the same module keep their written order,
 // which is observable: `import a from 'alpha'` above `import b from 'alpha'` stays that way.
-func sortGroup(groupName string, groupImports []classifiedImport) {
-	sort.SliceStable(groupImports, func(first, second int) bool {
+func sortGroup(groupName string, classified []classifiedImport, groupIndices []int) {
+	sort.SliceStable(groupIndices, func(first, second int) bool {
 		if groupName == "Frameworks" {
-			firstIsReact := groupImports[first].source == "react"
-			secondIsReact := groupImports[second].source == "react"
+			firstIsReact := classified[groupIndices[first]].source == "react"
+			secondIsReact := classified[groupIndices[second]].source == "react"
 			if firstIsReact != secondIsReact {
 				return firstIsReact
 			}
 		}
-		return groupImports[first].source < groupImports[second].source
+		return classified[groupIndices[first]].source < classified[groupIndices[second]].source
 	})
 }
 

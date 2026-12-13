@@ -149,7 +149,9 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 		sectionStart,
 	)
 
-	expected := renderSection(directive, descriptionBlock, classified, interleaved)
+	order := canonicalOrder(classified)
+
+	expected := renderSection(directive, descriptionBlock, classified, order, interleaved)
 
 	if sectionEnd > len(sourceText) {
 		return
@@ -168,9 +170,12 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * repaired at the rendering (a trailing comment now travels with the import it trails, and a
 	 * comment above the section is outside the replaced span to begin with), and the third cannot
 	 * be: a statement written between two imports has no correct home in a section whose imports are
-	 * being reordered. Those files are reported without a fix.
+	 * being reordered. Those files are reported without a fix, and so are the two others whose fix
+	 * would change what the file means: a suppression above the section, and a rendering that moves
+	 * an import across a side-effect import, which would change the order modules evaluate in.
 	 */
-	if !canRenderSafely(interleaved) || suppressionPrecedesSection(sourceText, fileComments, sectionStart) {
+	if !canRenderSafely(interleaved) || suppressionPrecedesSection(sourceText, fileComments, sectionStart) ||
+		movesAcrossSideEffectImport(importDeclarations, order) {
 		ruleContext.ReportNode(importDeclarations[0], messageImportsNotOrganized())
 		return
 	}
