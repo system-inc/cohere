@@ -265,16 +265,17 @@ type organizedImportsFixCase struct {
 // # Why this rule ships a fixer now, having declined one
 //
 // The original's fixer carries three defects, each measured on the real rule and each invisible
-// until applied: a disable comment above the first import is deleted, a trailing comment migrates
-// to a different import, and a statement between two imports is moved below both. This port declined
-// to carry them, which left every reported file to be reordered by hand.
+// until applied: a suppression above the first import is left above a group header, a trailing
+// comment migrates to a different import, and a statement between two imports is moved below both.
+// This port declined to carry them, which left every reported file to be reordered by hand.
 //
 // All three are addressed rather than reproduced. Two are repaired: a trailing comment now travels
 // with the import it trails, and the section span was extended to cover it so the fix cannot leave a
 // duplicate behind. The third cannot be repaired, because a statement written mid-section has no
 // correct home once the imports around it are reordered, so those files are reported without a fix.
-// A suppression above the section boundary is declined for the same reason: preserving it displaced
-// is safer than deleting it and still not right.
+// A next-line suppression written directly above the first import is that import's, and travels with
+// it. Any other suppression above the section boundary is declined for the same reason as the
+// statement: preserving it displaced is safer than deleting it and still not right.
 //
 // Each case below was run against the original for comparison, and the divergences are the point.
 var organizedImportsFixCases = []organizedImportsFixCase{
@@ -297,6 +298,35 @@ var organizedImportsFixCases = []organizedImportsFixCase{
 		name:   "a comment above a later import travels with it",
 		source: "import React from 'react';\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
 		fixed:  "// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
+	},
+	{
+		// api-phi-health's shape: a next-line suppression directly above the first import is that
+		// import's. It renders directly above its import, under the import's own group header, where
+		// left outside the section it would sit above the header and silence it.
+		name:   "a next-line suppression on the first import stays directly above it",
+		source: "// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\nimport zebra from 'zebra';\nimport alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Node\n// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\n\n// Dependencies - Third-party\nimport alpha from 'alpha';\nimport zebra from 'zebra';\n",
+	},
+	{
+		// The first import sorts below React and below a third-party module, and its suppression
+		// moves with it.
+		name:   "a next-line suppression on the first import moves with it when it sorts later",
+		source: "// eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\nimport alpha from 'alpha';\n// eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\n",
+	},
+	{
+		// Both spellings stacked, as a file linted by both engines writes them. Each silences the line
+		// under it, so the run moves whole and in order.
+		name:   "a run of next-line suppressions on the first import moves whole",
+		source: "// eslint-disable-next-line no-explicit-any\n// cohere-disable-next-line no-explicit-any\nimport zebra from 'zebra';\nimport React from 'react';\n",
+		fixed:  "// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\n// cohere-disable-next-line no-explicit-any\nimport zebra from 'zebra';\n",
+	},
+	{
+		// The suppression is the import's and moves into the section. The preamble above it is the
+		// file's and stays above every header.
+		name:   "a preamble stays above the header while the first import's suppression moves",
+		source: "// Copyright 2026\n\n// eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\nimport React from 'react';\n",
+		fixed:  "// Copyright 2026\n\n// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\n",
 	},
 }
 
@@ -416,13 +446,38 @@ var organizedImportsUnfixableCases = []struct {
 		name:   "a file with an interleaved statement",
 		source: "import alpha from 'alpha';\nconsole.info('between');\nimport React from 'react';\n",
 	},
+	// The rest are suppressions above the first import that it does not own. Each sits outside the
+	// compared section, so a fix would rewrite everything beneath it and leave it silencing a group
+	// header or a different stretch of the section, which is what the original's fix does and the
+	// defect this refusal exists to avoid inheriting. Each differs from "a next-line suppression on
+	// the first import moves with it when it sorts later", which is fixed, in the one way that makes
+	// the suppression not the import's.
 	{
-		// A suppression above the first import sits outside the compared section, so a fix would
-		// rewrite everything beneath it and leave it silencing a group header instead of the import it
-		// was written for. The original deletes it outright, which is worse and is the defect this
-		// refusal exists to avoid inheriting.
-		name:   "a file whose suppression precedes the section",
-		source: "// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\nimport React from 'react';\n",
+		// The line it silences is the blank one.
+		name:   "a next-line suppression with a blank line under it",
+		source: "// eslint-disable-next-line no-explicit-any\n\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
+		// The line it silences is the comment.
+		name:   "a next-line suppression with a comment between it and the first import",
+		source: "// eslint-disable-next-line no-explicit-any\n// why zebra\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
+		// It trails the statement above, and the rendering drops a comment that trails a line it does
+		// not hold, so a fix would delete it.
+		name:   "a next-line suppression trailing code above the section",
+		source: "export const before = 1; // eslint-disable-next-line no-explicit-any\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
+		// A range disable covers everything from its line down, so it is not one import's even when
+		// it sits directly above one.
+		name:   "a range disable directly above the first import",
+		source: "/* cohere-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
+		// The file's own disable, at the top above everything.
+		name:   "a file-wide disable at the top of the file",
+		source: "/* eslint-disable */\n\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
 }
 
