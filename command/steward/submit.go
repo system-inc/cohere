@@ -476,7 +476,7 @@ func submitTests(worktree string, head string) (int, string) {
 		fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
 			"moved, and leaves %d to the job\n", len(tested), len(left))
 		streams.Show(streams.Errors)
-		return runAttached(nil, tree, append(slices.Clone(base), fastTierVariable+"=1"), "go",
+		return runAttached(nil, tree, submitTestsEnvironment(base), "go",
 			goShareArguments(base, fastTierArguments(nil, tested)))
 	})
 	return code, note
