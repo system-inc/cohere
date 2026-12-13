@@ -85,6 +85,10 @@ type inProcessLister struct {
 	prefetchDone chan struct{}
 	prefetching  sync.WaitGroup
 
+	// toolchain is a test process's reads of the Go installation the listing reads through, which keep the prefetch's
+	// walk of the standard library for every listing of the process (ToolchainReads.walked), nil in every real run.
+	toolchain *ToolchainReads
+
 	// visited is how far order's walk has got with each package, by import path.
 	visited map[string]visitState
 
@@ -257,9 +261,11 @@ func newInProcessLister(
 	}
 	var headers *copiedbuild.Headers
 	var packageReads *copiedbuild.PackageReads
+	var toolchain *ToolchainReads
 	if shared != nil {
 		headers = shared.headers
 		packageReads = shared.packageReads
+		toolchain = shared.toolchain
 	}
 	lister := &inProcessLister{
 		workspace:     goEnvironment.workspace,
@@ -275,6 +281,7 @@ func newInProcessLister(
 		slots:         make(chan struct{}, 2*runtime.GOMAXPROCS(0)),
 		prefetchSlots: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 		prefetchDone:  make(chan struct{}),
+		toolchain:     toolchain,
 		byPath:        map[string]*inProcessPackage{},
 		visited:       map[string]visitState{},
 		reads:         map[string]*directoryRead{},
@@ -459,17 +466,42 @@ func (lister *inProcessLister) packagesIn(
 // of packages, each importing the next down to runtime, would otherwise be read one link at a time; read all at
 // once, every link is ready when the walk reaches it. What no package imports costs CPU and no time, since the
 // prefetch holds at most half the read slots. It runs until the listing ends, when stopPrefetch stops it.
+//
+// Under a test process's reads of the Go installation (toolchain), the walk is read from the disk once for the process
+// and kept, and every listing after starts its reads from the kept walk, in its order, as a walk of the disk would
+// start them: the first walk goes on to its end once the listing ends, starting no read, so what it keeps is every
+// directory a walk starts a read of, and a walk that met an error keeps nothing.
 func (lister *inProcessLister) prefetchStandardLibrary() {
 	source := filepath.Join(lister.context.GOROOT, "src")
 	lister.prefetching.Go(func() {
 		// The walk waits for nothing, as each read it starts is on a goroutine of its own, so it is measured whole.
 		measureListing(lister.timing, func() {
+			if directories, walked := lister.toolchain.walked(source); walked {
+				for _, directory := range directories {
+					if lister.prefetchStopped() {
+						return
+					}
+					lister.prefetchDirectory(directory)
+				}
+				return
+			}
+			keeping := lister.toolchain != nil && lister.toolchain.covers(source)
+			var directories []string
+			whole := true
+			if keeping {
+				lister.toolchain.counted(TreeRead, source)
+			}
 			// Ignored: a directory the walk cannot read is read again, its error reported, once an import reaches it.
 			_ = filepath.WalkDir(source, func(directory string, entry fs.DirEntry, pathError error) error {
-				if lister.prefetchStopped() {
+				stopped := lister.prefetchStopped()
+				if stopped && !keeping {
 					return filepath.SkipAll
 				}
-				if pathError != nil || !entry.IsDir() {
+				if pathError != nil {
+					whole = false
+					return nil
+				}
+				if !entry.IsDir() {
 					return nil
 				}
 				name := entry.Name()
@@ -477,29 +509,44 @@ func (lister *inProcessLister) prefetchStandardLibrary() {
 					strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 					return filepath.SkipDir
 				}
-				// The walk is counted in prefetching until it returns, so this adds to a count above zero, which may
-				// happen while stopPrefetch waits.
-				lister.prefetching.Go(func() {
-					select {
-					case lister.prefetchSlots <- struct{}{}:
-					case <-lister.prefetchDone:
-						return
-					}
-					defer func() { <-lister.prefetchSlots }()
-					// A slot and the end can be ready together, and select takes either, so the end is asked again.
-					if lister.prefetchStopped() {
-						return
-					}
-					lister.readDirectory(directory)
-				})
+				if keeping {
+					directories = append(directories, directory)
+				}
+				if !stopped {
+					lister.prefetchDirectory(directory)
+				}
 				return nil
 			})
+			if keeping && whole {
+				lister.toolchain.keepWalk(source, directories)
+			}
 		})
 	})
 }
 
+// prefetchDirectory starts the prefetch's read of directory, on a goroutine of its own holding a prefetch slot, unless
+// the listing ends before it has one.
+func (lister *inProcessLister) prefetchDirectory(directory string) {
+	// The walk is counted in prefetching until it returns, so this adds to a count above zero, which may happen while
+	// stopPrefetch waits.
+	lister.prefetching.Go(func() {
+		select {
+		case lister.prefetchSlots <- struct{}{}:
+		case <-lister.prefetchDone:
+			return
+		}
+		defer func() { <-lister.prefetchSlots }()
+		// A slot and the end can be ready together, and select takes either, so the end is asked again.
+		if lister.prefetchStopped() {
+			return
+		}
+		lister.readDirectory(directory)
+	})
+}
+
 // stopPrefetch ends the prefetch: no read starts after it, and it returns once every read already started has ended,
-// so none reads through held after the listing returns. What it waits for is at most one read per prefetch slot.
+// so none reads through held after the listing returns. What it waits for is at most one read per prefetch slot, and
+// under a test process's reads of the Go installation, the rest of the process's first walk of the standard library.
 func (lister *inProcessLister) stopPrefetch() {
 	close(lister.prefetchDone)
 	lister.prefetching.Wait()

@@ -1,8 +1,10 @@
 package load
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -146,5 +148,54 @@ func TestTheToolchainsReadsKeepAFilesRestPastItsHead(test *testing.T) {
 	}
 	if reads[ToolchainRead{Kind: RestRead, Path: outside}] != 0 || first.toolchain.reads.files[outside] != nil {
 		test.Errorf("the toolchain's reads read %s, outside the installation", outside)
+	}
+}
+
+// A listing's prefetch of the standard library, under a test process's reads of the Go installation, walks the
+// installation's source from the disk once for the process (#4qdm8tr): the first listing's walk is kept, and every
+// listing after starts its reads from it, reading the very directories a listing reading for itself prefetches. Reads
+// of an installation at another root than the listing's keep no walk of it.
+func TestAListingsPrefetchTakesTheProcesssWalkOfTheStandardLibrary(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	writeListingFiles(test, directory, heldModule)
+	goEnvironment := goEnvironmentOf(test, directory, []string{"GOWORK=off"})
+	listerOver := func(shared *SharedReads) *inProcessLister {
+		test.Helper()
+		lister, doubt := newInProcessLister(goEnvironment, nil, shared, nil)
+		if doubt != "" {
+			test.Fatalf("the lister could not be built: %s", doubt)
+		}
+		return lister
+	}
+	// The directories a whole prefetch reads: the walk and every read it started are waited for before the prefetch
+	// is stopped, so none is cut short.
+	prefetched := func(lister *inProcessLister) []string {
+		test.Helper()
+		lister.prefetchStandardLibrary()
+		lister.prefetching.Wait()
+		lister.stopPrefetch()
+		return slices.Sorted(maps.Keys(lister.reads))
+	}
+	alone := listerOver(nil)
+	own := prefetched(alone)
+	source := filepath.Join(alone.context.GOROOT, "src")
+	toolchain := NewToolchainReads(alone.context.GOROOT)
+	for listing := range 2 {
+		if through := prefetched(listerOver(NewSharedReadsOver(toolchain))); !slices.Equal(through, own) {
+			test.Errorf("listing %d through the process's reads prefetched %d directories, want the %d a listing "+
+				"reading for itself prefetches", listing+1, len(through), len(own))
+		}
+	}
+	if walks := toolchain.DiskReads()[ToolchainRead{Kind: TreeRead, Path: source}]; walks != 1 {
+		test.Errorf("two listings walked %s from the disk %d times, want once", source, walks)
+	}
+	elsewhere := NewToolchainReads(test.TempDir())
+	listing := listerOver(NewSharedReadsOver(elsewhere))
+	listing.prefetchStandardLibrary()
+	listing.stopPrefetch()
+	if _, walked := elsewhere.walked(source); walked || len(elsewhere.DiskReads()) > 0 {
+		test.Errorf("reads of an installation at another root kept the walk of %s, or read %v", source,
+			elsewhere.DiskReads())
 	}
 }

@@ -26,6 +26,10 @@ type ToolchainReads struct {
 	reads     *SharedReads
 	diskReads sync.Map
 
+	// walks is the directories the standard library's prefetch starts a read of below each source it walks, in the
+	// walk's order, a []string by source, kept once a walk read every directory (walked).
+	walks sync.Map
+
 	// otherRoot is the first `GOROOT` a listing reading through these reads named that is not root, nil while every
 	// listing named root (listsUnder): a path spelled under another root never reaches these reads, so the test
 	// process says so rather than read it once a run unseen.
@@ -43,7 +47,8 @@ type ToolchainReadKind string
 
 // The reads ToolchainReads makes of the disk: a directory's entries, a file's head, the rest of a file past its head,
 // which the first reader that reads on past the head reads and keeps for every reader after, a Go file's header, a
-// path's links, and whether a path is a directory.
+// path's links, whether a path is a directory, and the tree of directories the standard library's prefetch walks
+// below a path.
 const (
 	DirectoryRead ToolchainReadKind = "Directory"
 	HeadRead      ToolchainReadKind = "Head"
@@ -51,6 +56,7 @@ const (
 	HeaderRead    ToolchainReadKind = "Header"
 	LinksRead     ToolchainReadKind = "Links"
 	KindRead      ToolchainReadKind = "Kind"
+	TreeRead      ToolchainReadKind = "Tree"
 )
 
 // NewToolchainReads is reads of the Go installation at root, which no run has read yet.
@@ -123,6 +129,28 @@ func (toolchain *ToolchainReads) DiskReads() map[ToolchainRead]int64 {
 		return true
 	})
 	return reads
+}
+
+// walked is the directories the standard library's prefetch starts a read of below source, in the order its walk
+// starts them, as a whole walk of the disk found them, and whether a walk was kept, never for nil reads (keepWalk).
+func (toolchain *ToolchainReads) walked(source string) ([]string, bool) {
+	if toolchain == nil {
+		return nil, false
+	}
+	stored, found := toolchain.walks.Load(source)
+	if !found {
+		return nil, false
+	}
+	// Only keepWalk stores here, and only a []string, so a value of another type is never met.
+	directories, isDirectories := stored.([]string)
+	return directories, isDirectories
+}
+
+// keepWalk keeps directories as the prefetch's walk below source, which every listing after takes rather than walk
+// the disk again (walked). The installation does not change while the tests run, so two walks kept at once found the
+// same directories, and the first kept stands.
+func (toolchain *ToolchainReads) keepWalk(source string, directories []string) {
+	toolchain.walks.LoadOrStore(source, directories)
 }
 
 // listsUnder notes the `GOROOT` a listing reading through these reads names, nil reads noting nothing, so a listing
