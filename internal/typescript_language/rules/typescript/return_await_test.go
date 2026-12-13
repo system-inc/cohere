@@ -720,7 +720,8 @@ func TestReturnAwaitFires(test *testing.T) {
 // TestReturnAwaitReadsARestThenParameterThroughItsElement holds how type_checking.IsCallback tells a rest parameter,
 // off the `then` signature rather than off the parameter's declaration. A `then` whose one parameter is a rest of
 // callbacks is a thenable, so returning one inside a try without awaiting it is reported. The same callbacks taken
-// as one array parameter, or a rest of plain values, make no thenable and stay silent.
+// as one array parameter, or a rest of plain values, make no thenable and stay silent. A rest after a plain first
+// parameter leaves that first one read as itself, a callback, so that `then` is a thenable too.
 func TestReturnAwaitReadsARestThenParameterThroughItsElement(test *testing.T) {
 	test.Parallel()
 	for name, testCase := range map[string]struct {
@@ -730,6 +731,10 @@ func TestReturnAwaitReadsARestThenParameterThroughItsElement(test *testing.T) {
 		"a rest of callbacks":   {"then(...callbacks: Array<(value: number) => void>): void;", []string{"requiredPromiseAwait"}},
 		"an array of callbacks": {"then(callbacks: Array<(value: number) => void>): void;", nil},
 		"a rest of values":      {"then(...values: number[]): void;", nil},
+		"a callback before a rest": {
+			"then(onFulfilled: (value: number) => void, ...more: unknown[]): void;",
+			[]string{"requiredPromiseAwait"},
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
