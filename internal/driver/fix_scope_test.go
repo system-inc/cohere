@@ -298,3 +298,38 @@ func TestAFileTheWalkNeverLintedIsFormattedAndNeverFixed(test *testing.T) {
 		test.Errorf("a file no rule was run over had a rule's fix applied to it:\n%s\noutput:\n%s", bundle, output)
 	}
 }
+
+// A dead suppression in a nested repository is reported and left in place by a whole-tree fix run (system_cohere's
+// ruling on #s1jv8bs): whether a suppression is dead depends on the rule set of the run that judges it, so the fix
+// waits on the repository's own run. The same suppression in the project's own file is removed, the control that
+// proves the fix was proposed and applied where the project's rules judge it.
+func TestADeadSuppressionInANestedRepositoryWaitsOnItsOwnRun(test *testing.T) {
+	test.Parallel()
+	stale := "// cohere-disable-next-line no-debugger -- stale\nexport const stale: number = 1;\n"
+	root := test.TempDir()
+	fixScopeProject(test, root, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends":"./NexusCohere.jsonc","rules":{` +
+			`"no-debugger":"error","unused-disable":"error","@typescript-eslint/no-inferrable-types":"off",` +
+			`"nexus/consistency-no-ambiguous-identifier":"off"}}`),
+		"Own.ts":          stale,
+		"nested/Stale.ts": stale,
+	})
+	plantClone(test, filepath.Join(root, "nested"))
+
+	output, _ := runCohereInProcess(test, root, "--no-format")
+	if got := readForTest(test, filepath.Join(root, "Own.ts")); strings.Contains(got, "cohere-disable") {
+		test.Fatalf("the control failed: the project's own dead suppression stayed, so no fix was applied:\n%s", output)
+	}
+	if got := readForTest(test, filepath.Join(root, "nested", "Stale.ts")); got != stale {
+		test.Errorf("a dead suppression in a nested repository was removed:\n%s\noutput:\n%s", got, output)
+	}
+	for _, want := range []string{
+		"note: 1 unused-disable fix not applied: a fix in nested repository nested waits on its own run, since " +
+			"whether it's dead depends on the rules that run",
+		filepath.Join(root, "nested", "Stale.ts") + ":1:",
+	} {
+		if !strings.Contains(output, want) {
+			test.Errorf("missing %q:\n%s", want, output)
+		}
+	}
+}
