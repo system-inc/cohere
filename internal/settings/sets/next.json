@@ -26,15 +26,6 @@
         "@next/next/no-unwanted-polyfillio": "error",
         "nexus/correctness-no-load-time-import-meta-path": "error"
     },
-    "overrides": [
-        {
-            "files": ["**/*.test.*", "**/eslint.config.*"],
-            "reason": "A test file or an ESLint config is run by Node or the test runner directly and never bundled, so a module-scope import.meta path is correct there (#ay7a8vx).",
-            "rules": {
-                "nexus/correctness-no-load-time-import-meta-path": "off"
-            }
-        }
-    ],
     "ignorePatterns": [
         {
             "pattern": "**/.next/**",

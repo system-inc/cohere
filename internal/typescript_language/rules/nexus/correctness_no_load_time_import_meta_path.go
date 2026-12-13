@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -47,6 +48,10 @@ func messageLoadTimeImportMetaPath(name string) rule.Message {
 // Next's config loader runs it in Node, never in a server bundle, so both names are defined there. A file of that
 // closure that another file loads too is judged, since that file can put it in a bundle.
 //
+// A test file is exempt, whole: a `.test` name before a script extension, source_name.IsTestFile's notion. Node or the
+// test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
+// module-scope path is correct.
+//
 // No fix. Moving a path into a function means choosing the function and updating every reader of the
 // constant, which is a judgment one expression cannot make.
 var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
@@ -58,6 +63,10 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 	ProgramFingerprint: correctnessNoLoadTimeImportMetaPathFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		// No listeners for a test file, which Node runs unbundled, so it costs its name test and nothing more.
+		if ruleContext.SourceFile == nil || source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
+			return nil
+		}
 		// Whether only next.config loads this file, read once and only for a file with a read to report, since most
 		// files have none.
 		loadedOnlyByConfiguration, configurationRead := false, false
