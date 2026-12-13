@@ -742,9 +742,9 @@ func TestNoExplicitAnyLeavesACallbacksRestArgumentsAlone(test *testing.T) {
 // with a type argument; and a type literal's lone construct signature. Each source compiles, and the same
 // source with `unknown` for `any` is TS2545, which is the reason it is silent. Reported, at the column of
 // the `any`: a construct type with a second parameter or a non-rest one, a type literal with a second
-// construct signature, a generic construct signature in either form, a function type as a constraint, an alias no constraint names, and an alias whose
-// name a constraint shadows with a type parameter of its own. Each compiles with `unknown` in place of
-// `any`, so the `any` is a choice. Upstream reports every row.
+// construct signature, a generic construct signature in either form, a function type as a constraint, an
+// alias no constraint names, and an alias whose name a constraint shadows with a type parameter of its own.
+// Each compiles with `unknown` in place of `any`, so the `any` is a choice. Upstream reports every row.
 func TestNoExplicitAnyLeavesAMixinConstraintsRestArgumentsAlone(test *testing.T) {
 	test.Parallel()
 
