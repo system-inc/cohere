@@ -59,16 +59,6 @@ func TestDefaultLibraryReadersPreserveAnyAndVacuousAll(test *testing.T) {
 	}
 }
 
-// externalLibraryProgram is metadataLibraryProgram with one file the compiler found through node_modules.
-type externalLibraryProgram struct {
-	metadataLibraryProgram
-	external *ast.SourceFile
-}
-
-func (program externalLibraryProgram) IsSourceFileFromExternalLibrary(file *ast.SourceFile) bool {
-	return file == program.external
-}
-
 // IsDeclaredByLibrary is an any query over both kinds of library file, the default library and an installed
 // package's, in either order beside the program's own declarations, and a declaration with no file counts for
 // nothing.

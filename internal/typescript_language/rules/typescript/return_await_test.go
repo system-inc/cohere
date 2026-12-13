@@ -728,7 +728,10 @@ func TestReturnAwaitReadsARestThenParameterThroughItsElement(test *testing.T) {
 		then    string
 		wantIds []string
 	}{
-		"a rest of callbacks":   {"then(...callbacks: Array<(value: number) => void>): void;", []string{"requiredPromiseAwait"}},
+		"a rest of callbacks": {
+			"then(...callbacks: Array<(value: number) => void>): void;",
+			[]string{"requiredPromiseAwait"},
+		},
 		"an array of callbacks": {"then(callbacks: Array<(value: number) => void>): void;", nil},
 		"a rest of values":      {"then(...values: number[]): void;", nil},
 		"a callback before a rest": {
