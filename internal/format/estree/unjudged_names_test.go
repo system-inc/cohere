@@ -1,6 +1,7 @@
 package estree
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,13 @@ var unjudgedFolder = map[string]string{
 	"deeper/image.png":  "png\n",
 	"deeper/NOTES.MD":   "# NOTES\n",
 	"deeper/scripts.js": "export const script = 1;\n",
+}
+
+// unjudgedBeside is a fixture whose extension is a TypeScript kind in upper case, planted beside the port's fixture:
+// the walk reads only the extensions it judges as written, since steward's key judges a file's content by its
+// extension exactly (#01vve6z).
+var unjudgedBeside = map[string]string{
+	"adamic/cohere/yaml/Upper.TS": "export const upper = 1;\n",
 }
 
 // unjudgedFolderPlaces are where the folder is planted: a new folder at the root, and beside a fixture, where PR
@@ -59,10 +67,10 @@ func layFiles(root string, files map[string]string) error {
 	return nil
 }
 
-// unjudgedFolders is unjudgedFolder at each of unjudgedFolderPlaces, each file by its slash path below the fixture's
-// root.
+// unjudgedFolders is unjudgedFolder at each of unjudgedFolderPlaces, and unjudgedBeside, each file by its slash path
+// below the fixture's root.
 func unjudgedFolders() map[string]string {
-	folders := map[string]string{}
+	folders := maps.Clone(unjudgedBeside)
 	for _, place := range unjudgedFolderPlaces {
 		for name, contents := range unjudgedFolder {
 			folders[place+"/"+name] = contents
@@ -89,9 +97,10 @@ func corpusFrom(root string) ([]string, error) {
 // Estree's walk passes every name its whole tree key leaves out by unread (whole_tree_readers' NamesJudged, #83fbr26,
 // #01vve6z): a folder of names NamesJudged matches none of, planted in a new folder at the root and beside a fixture,
 // leaves the files the walk finds, every one the tree tests read, as they were. So the key, which a folder like it
-// moves no part of, replays an answer the folder could not have changed. Each of judgedControls, planted beside the
-// folder alone, moves that answer (gotest.PlantUnjudgedNames), so a walk that comes to pass one of those names by is
-// red here, by its control's name.
+// moves no part of, replays an answer the folder could not have changed. So does Upper.TS beside the fixture
+// (unjudgedBeside), whose name the key keeps with its case folded and whose content it doesn't judge, so the walk
+// reads no file the key can't vouch for. Each of judgedControls, planted beside the folder alone, moves that answer
+// (gotest.PlantUnjudgedNames), so a walk that comes to pass one of those names by is red here, by its control's name.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
 	fixtures := test.TempDir()

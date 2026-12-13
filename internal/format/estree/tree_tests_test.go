@@ -2,6 +2,7 @@ package estree
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/estree/tree_tests"
@@ -25,10 +26,15 @@ func coheresRoot(test *testing.T) string {
 	return root
 }
 
-// typeScriptCorpus is every file below root of a kind tree_tests.Extensions lists, the walk the tree tests read
-// cohere's fixtures by and the one TestItsWalkPassesByUnjudgedNames holds to the names steward keys it by.
+// typeScriptCorpus is every file below root whose extension is exactly one tree_tests.Extensions lists, the walk the
+// tree tests read cohere's fixtures by and the one TestItsWalkPassesByUnjudgedNames holds to the names steward keys
+// it by. typescript_fixtures.Under folds an extension's case, and steward judges a file's content by its extension
+// as written (whole_tree_readers.Reader.JudgedBy), so a file such as Upper.TS is passed by here, never read: a read
+// the key doesn't judge would be one its replay could miss.
 func typeScriptCorpus(root string) []string {
-	return typescript_fixtures.Under(root, tree_tests.Extensions...)
+	return slices.DeleteFunc(typescript_fixtures.Under(root, tree_tests.Extensions...), func(path string) bool {
+		return !slices.Contains(tree_tests.Extensions, filepath.Ext(path))
+	})
 }
 
 // Every test of estree whose calls reach coheresRoot is in tree_tests.Names, and every name there is such a test

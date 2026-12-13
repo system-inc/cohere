@@ -511,10 +511,11 @@ var Readers = []Reader{
 		JudgesExtensions: estree_tree_tests.Extensions,
 		NamesJudged:      everyFileEndingIn(estree_tree_tests.Extensions),
 		NamesJudgedReason: "its walk, typescript_fixtures.Under from cohere's root, reads every file whose " +
-			"extension, its case folded, is one estree_tree_tests.Extensions lists, the list its key judges by " +
-			"content; every other name it lists and passes by. A directory it skips by name, `.git`, node_modules, " +
-			"dist or the compiler submodule, decides only which TypeScript files below it are read, which their " +
-			"names key; the submodule's files are none of its walk's",
+			"extension is exactly one estree_tree_tests.Extensions lists, as written, the list its key judges by " +
+			"content; every other name it lists and passes by, one whose extension differs only in case, such as " +
+			"Upper.TS, among them, whose name its names part keeps with the case folded. A directory it skips by " +
+			"name, `.git`, node_modules, dist or the compiler submodule, decides only which TypeScript files below " +
+			"it are read, which their names key; the submodule's files are none of its walk's",
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
@@ -536,10 +537,11 @@ var Readers = []Reader{
 		JudgesExtensions: native_tree_tests.Extensions,
 		NamesJudged:      everyFileEndingIn(native_tree_tests.Extensions),
 		NamesJudgedReason: "its walk, typescript_fixtures.Under from cohere's root, reads every file whose " +
-			"extension, its case folded, is one native_tree_tests.Extensions lists, the list its key judges by " +
-			"content; every other name it lists and passes by. A directory it skips by name, `.git`, node_modules, " +
-			"dist or the compiler submodule, decides only which TypeScript files below it are read, which their " +
-			"names key; the submodule's files are none of its walk's",
+			"extension is exactly one native_tree_tests.Extensions lists, as written, the list its key judges by " +
+			"content; every other name it lists and passes by, one whose extension differs only in case, such as " +
+			"Upper.TS, among them, whose name its names part keeps with the case folded. A directory it skips by " +
+			"name, `.git`, node_modules, dist or the compiler submodule, decides only which TypeScript files below " +
+			"it are read, which their names key; the submodule's files are none of its walk's",
 		// t.TempDir reads `GOTMPDIR`, and `TMPDIR` through os.TempDir when that is empty, so both are declared for any
 		// test of its that makes a temporary directory
 		// (TestAKeyedReaderWhoseTestsMakeATemporaryDirectoryDeclaresItsVariables).
