@@ -106,10 +106,10 @@ var randomTexts = func() map[string]policy.MessageHandle {
 // # Which files
 //
 // Every file, tests among them, since a test that draws from the machine is the test its seed can't replay. nexus's
-// own source is judged too, except where it reaches the real world on purpose: an adapter, a file whose stem ends in
-// `Adapter` after the capability it adapts, RandomNativeAdapter among them, and its `source/environment` folder, where
-// the environments that hand every run the real random are built. A `Native*` file is judged, since nexus names none
-// of its adapters that way, and so is a file named `Adapter` alone.
+// own source is judged too, except where it reaches the real world on purpose: an adapter, a file exporting what fills
+// one of nexus's adapter interfaces, RandomNativeAdapter among them, and its `source/environment` folder, where the
+// environments that hand every run the real random are built. An adapter is told by what the file exports, read
+// through the checker (adapter_interface.IsNexusAdapterFile), never by its name.
 var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-random",
 
@@ -121,14 +121,14 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: randomCapabilityFingerprint,
 
-	// nexus's adapters and environments are declined by their path.
+	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext) {
 			return nil
 		}
 		judgment := &randomCapabilityJudgment{

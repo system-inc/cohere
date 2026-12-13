@@ -6,14 +6,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/policy"
 )
-
-// adapterInterfaceSuffix closes the name of every interface an adapter fills, after the capability's name:
-// ClockAdapterInterface is what an adapter of nexus's Clock fills.
-const adapterInterfaceSuffix = "AdapterInterface"
 
 // consistencyRequireAdapterNameId is the rule's one message.
 const consistencyRequireAdapterNameId = "adapterNotNamedForCapability"
@@ -68,7 +64,8 @@ var consistencyRequireAdapterNameText = policy.MessageOf(
 // import or export alias, to an interface, or a type alias, whose own name ends in `AdapterInterface` after at least
 // one letter, and the capability is that name without the suffix. So an import under another local name, a namespace
 // import's member and a generic instance, `CacheAdapterInterface<Entry>`, all count, while an interface named
-// `AdapterInterface` alone names no capability and is never one.
+// `AdapterInterface` alone names no capability and is never one. The reading is adapter_interface's, which
+// base/consistency-no-console and nexus's capability rules tell a nexus adapter file by.
 //
 // A type alias of another name is not followed to what it names, since an alias is a name of its own: nexus writes
 // `type PosixInterface = PosixAdapterInterface` where a capability's callers get the very members its adapter fills,
@@ -110,13 +107,6 @@ var ConsistencyRequireAdapterName = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// filledCapability is one adapter interface a declaration is declared as filling: the interface's own name, and the
-// capability's, the name without its suffix.
-type filledCapability struct {
-	interfaceName  string
-	capabilityName string
-}
-
 // consistencyRequireAdapterNameCheckClass judges a named concrete class by every adapter interface it implements,
 // itself or through a class it extends.
 func consistencyRequireAdapterNameCheckClass(ruleContext rule.Context, node *ast.Node) {
@@ -129,48 +119,8 @@ func consistencyRequireAdapterNameCheckClass(ruleContext rule.Context, node *ast
 		// A template its subclasses fill, not an adapter.
 		return
 	}
-	filled := implementedAdapterInterfaces(ruleContext.TypeChecker, node)
+	filled := adapter_interface.OfClass(ruleContext.TypeChecker, node)
 	consistencyRequireAdapterNameJudge(ruleContext, name, filled)
-}
-
-// implementedAdapterInterfaces are the adapter interfaces a class declaration's `implements` clauses name, and those
-// of each class its `extends` clause resolves to, up the chain. An `extends` names a class to inherit, not a
-// contract, so its own name is never read as an interface; only the classes it resolves to are. Each declaration is
-// read once, so a chain the checker can't break, a class extending itself through an error, ends.
-func implementedAdapterInterfaces(typeChecker *checker.Checker, class *ast.Node) []filledCapability {
-	var filled []filledCapability
-	visited := map[*ast.Node]bool{}
-	var readClass func(declaration *ast.Node)
-	readClass = func(declaration *ast.Node) {
-		if visited[declaration] || declaration.Kind != ast.KindClassDeclaration {
-			return
-		}
-		visited[declaration] = true
-		heritageClauses := declaration.AsClassDeclaration().HeritageClauses
-		if heritageClauses == nil {
-			return
-		}
-		for _, clause := range heritageClauses.Nodes {
-			for _, typeNode := range clause.AsHeritageClause().Types.Nodes {
-				if clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
-					filled = appendAdapterInterface(filled, typeChecker, typeNode)
-					continue
-				}
-				base := typeChecker.GetSymbolAtLocation(typeNode.AsExpressionWithTypeArguments().Expression)
-				if base != nil && base.Flags()&ast.SymbolFlagsAlias != 0 {
-					base = checker.SkipAlias(base, typeChecker)
-				}
-				if base == nil {
-					continue
-				}
-				for _, baseDeclaration := range base.Declarations() {
-					readClass(baseDeclaration)
-				}
-			}
-		}
-	}
-	readClass(class)
-	return filled
 }
 
 // consistencyRequireAdapterNameCheckVariables judges each const or let a module's top-level statement declares by a
@@ -191,61 +141,14 @@ func consistencyRequireAdapterNameCheckVariables(ruleContext rule.Context, node 
 			// A destructured binding takes members of an adapter, and is none.
 			continue
 		}
-		filled := appendAdapterInterface(nil, ruleContext.TypeChecker, declaration.Type)
-		if declaration.Initializer != nil {
-			initializer := ast.SkipParentheses(declaration.Initializer)
-			if initializer.Kind == ast.KindSatisfiesExpression {
-				satisfied := initializer.AsSatisfiesExpression().Type
-				filled = appendAdapterInterface(filled, ruleContext.TypeChecker, satisfied)
-			}
-		}
+		filled := adapter_interface.OfVariable(ruleContext.TypeChecker, declarationNode)
 		consistencyRequireAdapterNameJudge(ruleContext, name, filled)
 	}
 }
 
-// appendAdapterInterface appends the capability a type node names the adapter interface of to filled, and gives
-// filled back as it was when the node names none or is nil. The node, inside any parentheses, must name a type, and
-// the checker resolves the name, through any import or export alias, to its declaration, an interface or a type
-// alias, whose own name ends in `AdapterInterface` after at least one letter. A type alias of another name is a name
-// of its own, so it is not followed: `type PosixInterface = PosixAdapterInterface` names what callers of the
-// capability get, and the capability object declared with it is no adapter. A union, an array, or any type the node
-// spells by its shape is no one interface, so it is not one, and the checker is never asked about it, and neither is
-// `typeof` a value, which names the value rather than the interface it fills.
-func appendAdapterInterface(
-	filled []filledCapability,
-	typeChecker *checker.Checker,
-	typeNode *ast.Node,
-) []filledCapability {
-	if typeNode == nil {
-		return filled
-	}
-	reference := ast.SkipTypeParentheses(typeNode)
-	var written *ast.Node
-	switch reference.Kind {
-	case ast.KindTypeReference:
-		written = reference.AsTypeReferenceNode().TypeName
-	case ast.KindExpressionWithTypeArguments:
-		written = reference.AsExpressionWithTypeArguments().Expression
-	default:
-		return filled
-	}
-	symbol := typeChecker.GetSymbolAtLocation(written)
-	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
-	}
-	if symbol == nil {
-		return filled
-	}
-	capabilityName, isAdapterInterface := strings.CutSuffix(symbol.Name(), adapterInterfaceSuffix)
-	if !isAdapterInterface || capabilityName == "" {
-		return filled
-	}
-	return append(filled, filledCapability{interfaceName: symbol.Name(), capabilityName: capabilityName})
-}
-
 // consistencyRequireAdapterNameJudge reports name unless it is named for one of the capabilities filled, saying the
 // shape each would take. A declaration filling none is no adapter and is passed over.
-func consistencyRequireAdapterNameJudge(ruleContext rule.Context, name *ast.Node, filled []filledCapability) {
+func consistencyRequireAdapterNameJudge(ruleContext rule.Context, name *ast.Node, filled []adapter_interface.Filled) {
 	if len(filled) == 0 {
 		return
 	}
@@ -255,15 +158,15 @@ func consistencyRequireAdapterNameJudge(ruleContext rule.Context, name *ast.Node
 	// A class and the class it extends can both implement one interface, which the message names once.
 	named := map[string]bool{}
 	for _, capability := range filled {
-		if isNamedForCapability(declared, capability.capabilityName) {
+		if isNamedForCapability(declared, capability.CapabilityName) {
 			return
 		}
-		if named[capability.interfaceName] {
+		if named[capability.InterfaceName] {
 			continue
 		}
-		named[capability.interfaceName] = true
-		interfaceNames = append(interfaceNames, "`"+capability.interfaceName+"`")
-		shapes = append(shapes, "`"+adapterNameShape(declared, capability.capabilityName)+"`")
+		named[capability.InterfaceName] = true
+		interfaceNames = append(interfaceNames, "`"+capability.InterfaceName+"`")
+		shapes = append(shapes, "`"+adapterNameShape(declared, capability.CapabilityName)+"`")
 	}
 	ruleContext.ReportNode(name, rule.Message{
 		Id: consistencyRequireAdapterNameId,

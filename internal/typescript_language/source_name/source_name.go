@@ -14,7 +14,6 @@
 package source_name
 
 import (
-	"path"
 	"strings"
 )
 
@@ -52,32 +51,74 @@ func IsTestFile(fileName string) bool {
 	return false
 }
 
+// testScriptExtensions are the extensions a test or its subject is written in, read without the dot: TypeScript's,
+// JavaScript's, and Adamic's `.a`, which is TypeScript source under its own name.
+var testScriptExtensions = map[string]bool{
+	"ts": true, "tsx": true, "mts": true, "cts": true,
+	"js": true, "jsx": true, "mjs": true, "cjs": true,
+	"a": true,
+}
+
+// IsTestScriptExtension reports whether an extension, read without its dot, is one a test or its subject is written
+// in (TestFileStems).
+func IsTestScriptExtension(extension string) bool {
+	return testScriptExtensions[extension]
+}
+
+// baseFileName is a name's last segment, after its last slash or backslash.
+func baseFileName(fileName string) string {
+	return fileName[strings.LastIndexAny(fileName, "/\\")+1:]
+}
+
+// TestFileStems are the stems a test file is named for, most specific first, and false when the file is not a test.
+// A test is named `<stem>.test.<extension>` or `<stem>.spec.<extension>`, with any words between the stem and the
+// marker: `Run.node.test.ts` is named for `Run.node`, then for `Run`, so it sits beside `Run.ts` and beside a
+// `Run.node.ts` alike. The marker is the last `test` or `spec` word before the extension, and a name that is only a
+// marker and an extension, `test.ts`, is a file named test, never a test of nothing. It is how a test is paired with
+// its subject: nexus/consistency-require-test-beside-subject and the test-material rules read it, and so does
+// adapter_interface for an adapter's own test. Which file a rule exempts as a test is IsTestFile's.
+func TestFileStems(fileName string) ([]string, bool) {
+	words := strings.Split(baseFileName(fileName), ".")
+	if len(words) < 3 || !testScriptExtensions[words[len(words)-1]] {
+		return nil, false
+	}
+	marker := -1
+	for index := len(words) - 2; index >= 1; index-- {
+		if words[index] == "test" || words[index] == "spec" {
+			marker = index
+			break
+		}
+	}
+	if marker < 1 || words[0] == "" {
+		return nil, false
+	}
+	stems := make([]string, 0, marker)
+	for end := marker; end >= 1; end-- {
+		stems = append(stems, strings.Join(words[:end], "."))
+	}
+	return stems, true
+}
+
+// SubjectFileStem is the stem a test names when it tests this file: the file's name without its last extension, so
+// `Run.ts` is `Run` and `Run.node.ts` is `Run.node`.
+func SubjectFileStem(fileName string) string {
+	base := baseFileName(fileName)
+	if dot := strings.LastIndexByte(base, '.'); dot > 0 {
+		return base[:dot]
+	}
+	return base
+}
+
 // nexusFolder is the folder every project that carries nexus keeps it under, whether at its own root or vendored
 // inside another library, so its own source is told by this folder in the name.
 const nexusFolder = "/libraries/nexus/"
 
-// nexusAdapterSuffix closes the stem of a nexus adapter, the way nexus names every one `<Capability><Variant>Adapter`:
-// ClockNativeAdapter.ts, FileSystemMemoryAdapter.ts, StandardOutputConsoleAdapter.ts.
-const nexusAdapterSuffix = "Adapter"
-
 // IsNexusFile reports whether a name is nexus's own source, under a folder named `libraries/nexus`. The rules that
 // hold nexus apart from the rest read a file this way: nexus/boundary-no-nexus-outside-import judges only nexus's
-// files, and nexus/import-no-node-builtin never judges them.
+// files, nexus/import-no-node-builtin never judges them, and adapter_interface looks for a nexus adapter, and for
+// nexus's own adapter interfaces, only among them.
 func IsNexusFile(fileName string) bool {
 	return strings.Contains(strings.ReplaceAll(fileName, "\\", "/"), nexusFolder)
-}
-
-// IsNexusAdapterFile reports whether a name is one of nexus's adapters, a nexus file whose stem, its name up to the
-// first dot, ends in `Adapter` after a capability. An adapter is the one place a platform primitive is called on
-// purpose, since wrapping it is the adapter's whole job, so the rules that send a primitive to nexus leave it alone:
-// nexus's capability rules, and base/consistency-no-console for the Log and standard-stream adapters that write to
-// the console. A file named `Adapter` alone names no capability, so it is not one.
-func IsNexusAdapterFile(fileName string) bool {
-	if !IsNexusFile(fileName) {
-		return false
-	}
-	stem, _, _ := strings.Cut(path.Base(strings.ReplaceAll(fileName, "\\", "/")), ".")
-	return len(stem) > len(nexusAdapterSuffix) && strings.HasSuffix(stem, nexusAdapterSuffix)
 }
 
 // IsAdamic reports whether a name is an Adamic `.a` source name.

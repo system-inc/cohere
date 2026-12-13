@@ -372,7 +372,7 @@ func standardStreamsSilentCases() []standardStreamsSilentCase {
 				"export function write(journal: Journal): string {\n    return journal.log('ready');\n}\n"},
 		{"console.error passed along, not called", subject,
 			"export function watch(work: Promise<void>): Promise<void> {\n    return work.catch(console.error);\n}\n"},
-		{"an adapter in nexus", "libraries/nexus/source/log/LogNodeAdapter.ts", log},
+		{"an adapter in nexus", "libraries/nexus/source/log/LogNodeAdapter.ts", asNexusAdapter("Log", log)},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", log},
 	}
 }

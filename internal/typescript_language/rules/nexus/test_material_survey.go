@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
 	"github.com/system-inc/cohere/internal/text"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // testMaterialSurvey is what the build reads of the program, gathered once.
@@ -56,7 +57,7 @@ func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []stri
 		besideStems = map[string]bool{}
 		for _, name := range survey.fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(directory)).Files {
 			if !strings.HasPrefix(name, ".") {
-				besideStems[subjectFileStem(name)] = true
+				besideStems[source_name.SubjectFileStem(name)] = true
 			}
 		}
 		survey.stemsByFolder[directory] = besideStems

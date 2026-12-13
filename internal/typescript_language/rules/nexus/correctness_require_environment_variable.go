@@ -166,11 +166,11 @@ var environmentVariableTexts = func() map[string]policy.MessageHandle {
 // # Which files
 //
 // Every file, tests among them, since a test that reads the machine's variables is the test its own variables can't
-// reach. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file whose
-// stem ends in `Adapter` after the capability it adapts, and its `source/environment` folder, where the environments
+// reach. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file
+// exporting what fills one of nexus's adapter interfaces, and its `source/environment` folder, where the environments
 // that hand every run the real world are built and where EnvironmentVariables and its adapters live,
-// EnvironmentVariablesNativeAdapter among them. A `Native*` file is judged, since nexus names none of its adapters
-// that way, and so is a file named `Adapter` alone.
+// EnvironmentVariablesNativeAdapter among them. An adapter is told by what the file exports, read through the checker
+// (adapter_interface.IsNexusAdapterFile), never by its name.
 //
 // Nor is a file Next loads its configuration through judged: next.config at the project root and every file it loads
 // by a relative specifier, transitively (isInNextConfigurationClosure). Next loads it in Node before the program's path
@@ -190,7 +190,7 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: environmentVariableCapabilityFingerprint,
 
-	// nexus's adapters and environments are declined by their path.
+	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(
@@ -200,7 +200,7 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext) {
 			return nil
 		}
 		// Unconfigured, the option is empty, so the zero value is the rule's default.

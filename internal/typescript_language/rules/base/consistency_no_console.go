@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -51,8 +52,8 @@ import (
 //
 // That receiver test is upstream's `node.object.type !== 'Identifier' || node.object.name !==
 // 'console'`, reproduced exactly. It means a shadowed local named `console` still reports, which is
-// upstream's behaviour: the rule reads a name rather than resolving a binding, so it needs no type
-// checker and cannot be defeated by a local that happens to be called console.
+// upstream's behaviour: the rule reads a name rather than resolving a binding, so the receiver needs no
+// type checker and cannot be defeated by a local that happens to be called console.
 //
 // # The method name, and the fallback that is easy to miss
 //
@@ -84,9 +85,12 @@ import (
 // The one place a primitive is called on purpose is the adapter that wraps it, as nexus's capability rules already
 // decide: nexus's LogConsoleAdapter, LogCloudflareWorkerAdapter, StandardOutputConsoleAdapter and
 // StandardErrorConsoleAdapter exist to write to the console, so every other file can write through them instead. An
-// adapter is `source_name.IsNexusAdapterFile`, a file under `libraries/nexus` whose stem ends in `Adapter` after a
-// capability, the same notion those rules exempt by. A file of that name outside nexus, and a nexus file named
-// anything else, still reports.
+// adapter is `adapter_interface.IsNexusAdapterFile`, the same notion those rules exempt by: a file of nexus's source
+// that exports a class implementing one of nexus's own adapter interfaces, or a value typed as one or that satisfies
+// one, read through the checker. The name decides nothing. A nexus file named `FooAdapter.ts` that fills no adapter
+// interface reports, `ClockNative.ts` exporting `class ClockNativeAdapter implements ClockAdapterInterface` is exempt,
+// a file outside nexus reports whatever it implements, and so does a nexus file implementing an interface named like
+// an adapter interface but declared outside nexus.
 //
 // # No repair
 //
@@ -95,16 +99,22 @@ import (
 //
 // # Cost
 //
-// Two name tests per file, then two common anchors, both exiting on a single identifier comparison. No
-// checker, no program.
+// A name test per file, then two common anchors, both exiting on a single identifier comparison. The checker is
+// asked only about a nexus file with a console access in it, once for the file, and the answer is shared with the
+// capability rules that ask the same question. The rule declares NeedsTypeChecker for that one question, and reads
+// imported files only for the names and files of the interfaces a declaration fills, which their shapes hold.
 var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 	Name: "base/consistency-no-console",
 
+	// Whether a nexus file is an adapter is what its exports fill, read through the checker.
+	NeedsTypeChecker: true,
+
+	// Reads other files only for the name and the file of the interface a declaration fills, which a shape holds.
+	TypeReach: rule.TypeReachShapes,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		// No listeners for a test file or a nexus adapter, so an exempt file costs its name tests and nothing more.
-		if ruleContext.SourceFile == nil ||
-			source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) ||
-			source_name.IsNexusAdapterFile(ruleContext.SourceFile.FileName().AsString()) {
+		// No listeners for a test file, so it costs its name test and nothing more.
+		if ruleContext.SourceFile == nil || source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 
@@ -130,9 +140,12 @@ var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 			}
 
 			// The receiver must be the bare identifier `console`. A name comparison rather than a
-			// resolved binding, matching upstream, which is what keeps this rule free of the
-			// checker.
+			// resolved binding, matching upstream, so the receiver never asks the checker.
 			if unwrapped == nil || unwrapped.Kind != ast.KindIdentifier || unwrapped.Text() != "console" {
+				return
+			}
+			// Asked only here, on a console access, so a file with none never asks the checker.
+			if adapter_interface.IsNexusAdapterFile(ruleContext) {
 				return
 			}
 			ruleContext.ReportNode(node, buildNoConsoleMessage(methodName))
