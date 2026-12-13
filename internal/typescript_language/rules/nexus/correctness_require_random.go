@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -148,5 +149,5 @@ var CorrectnessRequireRandom = rule.Rule[rule.NoOptions]{
 // randomCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
 // to.
 func randomCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{randomCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program, []string{randomCapabilityModule})
 }

@@ -6,6 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // literalGraphQlJudgment is one file's state: where the program maps each of nexus's gql modules, the local names the
@@ -36,8 +37,8 @@ func newLiteralGraphQlJudgment(ruleContext rule.Context, program rule.Program) *
 	currentDirectory := program.GetCurrentDirectory()
 	judgment := &literalGraphQlJudgment{
 		ruleContext:    ruleContext,
-		clientPaths:    mappedModulePaths(options, currentDirectory, literalGraphQlClientModule),
-		documentPaths:  mappedModulePaths(options, currentDirectory, literalGraphQlDocumentModule),
+		clientPaths:    mapped_module.Paths(options, currentDirectory, literalGraphQlClientModule),
+		documentPaths:  mapped_module.Paths(options, currentDirectory, literalGraphQlDocumentModule),
 		caseSensitive:  program.UseCaseSensitiveFileNames(),
 		functionNames:  map[string]bool{},
 		namespaceNames: map[string]bool{},
@@ -218,7 +219,7 @@ func (judgment *literalGraphQlJudgment) isDeclaredIn(modulePaths []string, symbo
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil ||
-			!isMappedModuleFile(modulePaths, judgment.caseSensitive, file.FileName().AsString()) {
+			!mapped_module.IsFile(modulePaths, judgment.caseSensitive, file.FileName().AsString()) {
 			return false
 		}
 	}

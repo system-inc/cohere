@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -105,7 +106,7 @@ var CorrectnessRequireProcessEnd = rule.Rule[rule.NoOptions]{
 			processEndCapabilityName,
 			processEndCapabilityMembers,
 		)
-		if isMappedModuleFile(
+		if mapped_module.IsFile(
 			capability.modulePaths,
 			capability.caseSensitive,
 			ruleContext.SourceFile.FileName().AsString(),
@@ -123,5 +124,5 @@ var CorrectnessRequireProcessEnd = rule.Rule[rule.NoOptions]{
 // processEndCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name
 // maps to.
 func processEndCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{processEndCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program, []string{processEndCapabilityModule})
 }

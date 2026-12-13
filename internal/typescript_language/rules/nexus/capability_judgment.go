@@ -10,6 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // How a rule sends a reach into the world through one of nexus's capabilities, the object code calls for the clock, the
@@ -80,14 +81,14 @@ func newCapabilityJudgment(
 	name string,
 	members []string,
 ) *capabilityJudgment {
-	modulePaths := mappedModulePaths(program.Options(), program.GetCurrentDirectory(), module)
+	modulePaths := mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), module)
 	return &capabilityJudgment{
 		ruleContext:   ruleContext,
 		module:        module,
 		name:          name,
 		members:       members,
 		modulePaths:   modulePaths,
-		moduleFiles:   mappedModuleFiles(program, modulePaths),
+		moduleFiles:   mapped_module.Files(program, modulePaths),
 		caseSensitive: program.UseCaseSensitiveFileNames(),
 		globals:       newGlobalSymbols(),
 	}
@@ -182,7 +183,7 @@ var commonJsExtensions = []string{tspath.ExtensionCjs, tspath.ExtensionCts}
 func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rule.Fix, bool) {
 	ruleContext := judgment.ruleContext
 	fileName := ruleContext.SourceFile.FileName().AsString()
-	if isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, fileName) {
+	if mapped_module.IsFile(judgment.modulePaths, judgment.caseSensitive, fileName) {
 		ruleContext.Note("no fix: the capability's own module")
 		return rule.Fix{}, false
 	}
@@ -237,7 +238,7 @@ func (judgment *capabilityJudgment) capabilityNameAt(at *ast.Node) (bool, bool) 
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil ||
-			!isMappedModuleFile(judgment.modulePaths, judgment.caseSensitive, file.FileName().AsString()) {
+			!mapped_module.IsFile(judgment.modulePaths, judgment.caseSensitive, file.FileName().AsString()) {
 			return false, false
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -90,8 +91,8 @@ var importNoNodeBuiltinTexts = func() map[string]policy.MessageHandle {
 // # Which programs
 //
 // Only a program whose nexus wraps Node: one whose `paths` map `@nexus/source/file-system/File` to a file in the
-// program, read through programHasModule. A project with no nexus, or whose nexus predates it, has nothing to use
-// instead, and isn't judged. That read is of the program, so the files the module's name maps to are the rule's
+// program, read through mapped_module.ProgramHas. A project with no nexus, or whose nexus predates it, has nothing to
+// use instead, and isn't judged. That read is of the program, so the files the module's name maps to are the rule's
 // program fingerprint: the run after a project gains the module judges every file again.
 //
 // Nexus's own source is never judged (isNexusSourceFile), since nexus is where Node is wrapped and so imports it.
@@ -130,7 +131,8 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 				return
 			}
 			if !programRead {
-				programWrapsNode, programRead = programHasModule(ruleContext.Program, nodeWrappingNexusModule), true
+				programWrapsNode = mapped_module.ProgramHas(ruleContext.Program, nodeWrappingNexusModule)
+				programRead = true
 			}
 			if !programWrapsNode {
 				return
@@ -213,6 +215,6 @@ func isGetBuiltinModuleCall(node *ast.Node) bool {
 func importNoNodeBuiltinFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return nextConfigurationClosureFingerprint(
 		program,
-		mappedModuleFilesFingerprint(program, []string{nodeWrappingNexusModule}),
+		mapped_module.FilesFingerprint(program, []string{nodeWrappingNexusModule}),
 	)
 }

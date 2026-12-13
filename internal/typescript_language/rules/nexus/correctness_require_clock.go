@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -178,5 +179,5 @@ var CorrectnessRequireClock = rule.Rule[rule.NoOptions]{
 // clockCapabilityFingerprint is the rule's program fingerprint: the path and text of each file the module's name maps
 // to.
 func clockCapabilityFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mappedModuleFilesContentFingerprint(program, []string{clockCapabilityModule})
+	return mapped_module.FilesContentFingerprint(program, []string{clockCapabilityModule})
 }
