@@ -79,7 +79,7 @@ func TestARunWithAnExtraBuildHashesEachStandardLibraryFileOnceWithoutAStore(test
 		for keyed := range session.standardLibraryKeys {
 			reachable = append(reachable, keyed)
 		}
-		fresh, keysError := cache.StandardLibraryKeys(reachable, shared, cache.FileDigests{})
+		fresh, keysError := cache.StandardLibraryKeys(reachable, shared, cache.FileDigests{}, nil)
 		if keysError != nil {
 			test.Fatalf("keying %s standard library with no digest given: %v", name, keysError)
 		}

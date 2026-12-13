@@ -41,7 +41,7 @@ func TestAReadOfATestVariantIsNamedByTheVariantsOwnKey(test *testing.T) {
 		GoFiles: []string{source, testSource}, CompiledGoFiles: []string{source, testSource},
 		Imports: map[string]*packages.Package{}, Types: types.NewPackage("errors", "errors")}
 	keys, keysError := cache.StandardLibraryKeys([]*packages.Package{plain, variant},
-		standardLibraryContext("check tests", goRoot), cache.FileDigests{})
+		standardLibraryContext("check tests", goRoot), cache.FileDigests{}, nil)
 	if keysError != nil {
 		test.Fatal(keysError)
 	}

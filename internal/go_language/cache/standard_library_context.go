@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
 // rootMarker stands for the Go installation's root in the path a standard-library file is keyed by, so the key names
@@ -54,7 +56,8 @@ type StandardLibraryContext struct {
 // hashes only the standard library's files. A package is the standard library's when it has no module, every file of
 // every list it holds is below the context's Goroot, and every package it imports is the standard library's too. Any
 // other package gets no key, which is no error: it is analyzed as it always is. unsafe and a package with no files
-// are keyed by their path alone, as Keys keys them.
+// are keyed by their path alone, as Keys keys them. toolchain, nil in every real run, is a test process's reads of the
+// Go installation, which hash each file there once for the process, as Keys' do.
 //
 // A key is a sha256 over two parts, each length-prefixed: the package's own digest, then the keys of the packages it
 // imports, sorted by import path, as Keys' are. The own digest is a sha256 over, in this order and each part
@@ -67,6 +70,7 @@ func StandardLibraryKeys(
 	reachable []*packages.Package,
 	shared StandardLibraryContext,
 	known FileDigests,
+	toolchain *load.ToolchainReads,
 ) (map[*packages.Package]Key, error) {
 	if shared.ExecutableIdentity == "" {
 		return nil, fmt.Errorf("keying the standard library: no executable identity was given")
@@ -101,7 +105,7 @@ func StandardLibraryKeys(
 		}
 	}
 	// No run holds a standard-library file, so each is read from disk.
-	digests, digestsError := fileDigests(standard, known, nil)
+	digests, digestsError := fileDigests(standard, known, nil, toolchain)
 	if digestsError != nil {
 		return nil, digestsError
 	}

@@ -5,6 +5,8 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/packages"
+
+	"github.com/system-inc/cohere/internal/go_language/load"
 )
 
 // Context is what every package's key shares in one run.
@@ -46,7 +48,9 @@ type Keyed struct {
 // extraInputs, when non-nil, returns more inputs for one package (a rule's reads outside the pass), each hashed in.
 // known are digests the run already holds, read rather than hashed again, and the caller vouches that nothing wrote
 // any of those files since: the zero value holds none. held is the bytes the load parsed in place of a file's on disk,
-// hashed in their place, so a key is of what the load read; nil hashes every file from disk.
+// hashed in their place, so a key is of what the load read; nil hashes every file from disk. toolchain, nil in every
+// real run, is a test process's reads of the Go installation, which hash each file there once for the process rather
+// than once a run (load.ToolchainReads.FileDigest).
 //
 // A key is a sha256 over two parts, each length-prefixed: the package's own digest, then the keys of the packages it
 // imports, sorted by import path. The own digest is a sha256 over, in this order and each part length-prefixed: the
@@ -62,12 +66,13 @@ func Keys(
 	extraInputs func(*packages.Package) ([]string, error),
 	known FileDigests,
 	held func(file string) ([]byte, bool),
+	toolchain *load.ToolchainReads,
 ) (*Keyed, error) {
 	reachable, reachableError := reachableFrom(given)
 	if reachableError != nil {
 		return nil, reachableError
 	}
-	digests, digestsError := fileDigests(reachable, known, held)
+	digests, digestsError := fileDigests(reachable, known, held, toolchain)
 	if digestsError != nil {
 		return nil, digestsError
 	}

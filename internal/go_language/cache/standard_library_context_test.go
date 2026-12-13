@@ -151,7 +151,7 @@ func keyStandard(test *testing.T, graph map[string]*packages.Package, shared Sta
 	for _, id := range slices.Sorted(maps.Keys(graph)) {
 		reachable = append(reachable, graph[id])
 	}
-	keys, keysError := StandardLibraryKeys(reachable, shared, FileDigests{})
+	keys, keysError := StandardLibraryKeys(reachable, shared, FileDigests{}, nil)
 	if keysError != nil {
 		test.Fatalf("keying the standard library: %v", keysError)
 	}
@@ -402,7 +402,7 @@ func TestStandardLibraryKeysRefuseWhatTheyCannotVouchFor(test *testing.T) {
 	relative.Goroot = filepath.Join("go", "root")
 	for name, refused := range map[string]StandardLibraryContext{"no executable identity": unidentified,
 		"a relative root": relative} {
-		keys, keysError := StandardLibraryKeys([]*packages.Package{graph[httpId]}, refused, FileDigests{})
+		keys, keysError := StandardLibraryKeys([]*packages.Package{graph[httpId]}, refused, FileDigests{}, nil)
 		if keysError == nil {
 			test.Errorf("%s: want an error, got %d keys", name, len(keys))
 		}
@@ -411,7 +411,7 @@ func TestStandardLibraryKeysRefuseWhatTheyCannotVouchFor(test *testing.T) {
 	missing := filepath.Join(goroot, "src", "fmt", "missing.go")
 	graph[fmtId].GoFiles = append(graph[fmtId].GoFiles, missing)
 	_, keysError := StandardLibraryKeys([]*packages.Package{graph[httpId]}, standardContextAt(goroot),
-		FileDigests{})
+		FileDigests{}, nil)
 	if keysError == nil || !strings.Contains(keysError.Error(), missing) {
 		test.Errorf("want an error naming %s, got %v", missing, keysError)
 	}
@@ -508,7 +508,7 @@ func TestStandardLibraryKeysHashNoFileKeysHashed(test *testing.T) {
 	goroot, graph := newStandardTree(test)
 	want := keyStandard(test, graph, standardContextAt(goroot))
 	keyed, keysError := Keys([]*packages.Package{graph[httpId]}, Context{FormatVersion: "cache tests"}, nil,
-		FileDigests{}, nil)
+		FileDigests{}, nil, nil)
 	if keysError != nil {
 		test.Fatalf("keying the tree: %v", keysError)
 	}
@@ -528,12 +528,13 @@ func TestStandardLibraryKeysHashNoFileKeysHashed(test *testing.T) {
 			}
 		}
 	}
-	keys, standardError := StandardLibraryKeys(reachable, standardContextAt(goroot), keyed.Files)
+	keys, standardError := StandardLibraryKeys(reachable, standardContextAt(goroot), keyed.Files, nil)
 	if standardError != nil {
 		test.Fatalf("want the tree keyed from Keys' digests, got %v", standardError)
 	}
 	expectChanged(test, "keying from Keys' digests", want, keysById(keys))
-	if _, unreadError := StandardLibraryKeys(reachable, standardContextAt(goroot), FileDigests{}); unreadError == nil {
+	_, unreadError := StandardLibraryKeys(reachable, standardContextAt(goroot), FileDigests{}, nil)
+	if unreadError == nil {
 		test.Error("want the removed files unreadable without Keys' digests")
 	}
 }

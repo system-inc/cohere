@@ -395,6 +395,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (load_order_test.go)",
 				},
 				{
+					test:   "TestTheInstallationsDigestsAreHashedOnceAndKeepOnlyWhatSucceeded",
+					reason: "it starts goroutines itself (toolchain_reads_digests_test.go)",
+				},
+				{
 					test: "TestTwoImportersCheckedAtOnceShareNoInstanceLeftToExpand",
 					reason: "its name says it runs code at once: two importers of one package are checked side " +
 						"by side, where go/types races on an instance left to expand (shared_instance_test.go, " +

@@ -536,6 +536,9 @@ func (pipeline *pipeline) cacheSession(
 	// taken: the rename runs its rules without the findings cache, and a run that renamed reads none. A file the run
 	// holds nothing for, outside the scope or a dependency's, is hashed from disk.
 	caching.Held = pipeline.held
+	// A test process's reads of the Go installation, which the keys hash each file there through once for the process,
+	// nil in every real run (check.Caching.ToolchainReads).
+	caching.ToolchainReads = pipeline.request.standardLibrary.toolchainReads
 	if pipeline.duplicatesRequested() {
 		return check.NewCacheSession(caching, enabled, canonical_function_hash.Analyzer)
 	}
