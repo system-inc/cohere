@@ -51,6 +51,12 @@ type fileFormatter interface {
 	// files are in scope; the child decides which files are formattable at all.
 	Enumerate(root string) (format_files.Enumeration, error)
 
+	// EnumerateGovernedBy walks root, a repository below governing, as a directory of governing's walk is walked:
+	// root's own git rules, and the ignore layers of the settings governing governing
+	// (format_files.EnumerateGovernedBy). The nested pass walks a submodule this way, so it gets what a plain folder
+	// gets (#s1jv8bs).
+	EnumerateGovernedBy(root string, governing string) (format_files.Enumeration, error)
+
 	// OptionsFingerprint names the options a file formats with, so the format record can tell bytes
 	// formatted under one config from the same bytes under another. A config edit changes the
 	// fingerprint of every file it reaches, and each of those files is formatted again.

@@ -94,3 +94,69 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 		}
 	})
 }
+
+// TestASubmoduleGetsWhatAPlainFolderGets is Kirk's one standard (#s1jv8bs), through the binary: the same tree, its
+// library once a plain folder and once a submodule, comes out of a root run the same. The root's ignorePatterns reach
+// inside either; the library's own Cohere.ts leaves nothing out of a run at the root, in either; and every other
+// misformatted file is formatted in both.
+func TestASubmoduleGetsWhatAPlainFolderGets(test *testing.T) {
+	test.Parallel()
+	const misformatted = "export const value   =   1\n"
+	rootSettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
+
+export default {
+  extends: "./NexusCohere.jsonc",
+  ignorePatterns: [{ pattern: "library/generated/**", reason: "Written by a tool.", kind: "Generated" }],
+} satisfies CohereConfigurationInterface;
+`
+	librarySettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
+
+export default {
+  extends: "./NexusCohere.jsonc",
+  ignorePatterns: [{ pattern: "own/**", reason: "Left out by the library alone.", kind: "Input" }],
+} satisfies CohereConfigurationInterface;
+`
+	files := []string{"library/Plain.ts", "library/own/Own.ts", "library/generated/Generated.ts"}
+	formattedAfterARootRun := func(submodule bool) []string {
+		test.Helper()
+		root := test.TempDir()
+		tree := map[string]string{
+			"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
+				"\"files\": [\"Root.ts\"] }\n",
+			"Cohere.ts":                 rootSettings,
+			"NexusCohere.jsonc":         "{ \"format\": { \"ignore\": [] } }\n",
+			".gitignore":                ".cache/\n",
+			"Root.ts":                   "export const root = 1;\n",
+			"library/Cohere.ts":         librarySettings,
+			"library/NexusCohere.jsonc": "{ \"format\": { \"ignore\": [] } }\n",
+		}
+		for _, file := range files {
+			tree[file] = misformatted
+		}
+		if submodule {
+			tree[".gitmodules"] = "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n"
+			tree["library/.git"] = "gitdir: ../.git/modules/library\n"
+		}
+		writeTree(test, root, tree)
+		output, code := runCohereInProcess(test, root, "--no-cache")
+		if code != 0 {
+			test.Fatalf("submodule %t: the root run exited %d:\n%s", submodule, code, output)
+		}
+		formatted := []string{}
+		for _, file := range files {
+			if readForTest(test, filepath.Join(root, file)) != misformatted {
+				formatted = append(formatted, file)
+			}
+		}
+		return formatted
+	}
+
+	want := []string{"library/Plain.ts", "library/own/Own.ts"}
+	asFolder, asSubmodule := formattedAfterARootRun(false), formattedAfterARootRun(true)
+	if !slices.Equal(asFolder, want) {
+		test.Errorf("as a plain folder the root run formatted %v, want %v", asFolder, want)
+	}
+	if !slices.Equal(asSubmodule, asFolder) {
+		test.Errorf("as a submodule the root run formatted %v, as a plain folder %v", asSubmodule, asFolder)
+	}
+}

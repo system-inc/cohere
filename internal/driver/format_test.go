@@ -27,6 +27,9 @@ type fakeFormatter struct {
 	askedFor       []string
 	enumeratedRoot string
 
+	// enumerateGovernedBy, when set, is EnumerateGovernedBy's walk; otherwise it is Enumerate's.
+	enumerateGovernedBy func(root string, governing string) (format_files.Enumeration, error)
+
 	// askedForMutex guards askedFor, since the nested drift check formats several files at once.
 	askedForMutex sync.Mutex
 }
@@ -51,6 +54,15 @@ func (formatter *fakeFormatter) Enumerate(root string) (format_files.Enumeration
 		return formatter.enumerate(root)
 	}
 	return format_files.Enumeration{Root: root}, nil
+}
+
+// EnumerateGovernedBy is Enumerate for the fake, which has one walk: a fixture that asks what governs a nested walk
+// sets enumerateGovernedBy.
+func (formatter *fakeFormatter) EnumerateGovernedBy(root string, governing string) (format_files.Enumeration, error) {
+	if formatter.enumerateGovernedBy != nil {
+		return formatter.enumerateGovernedBy(root, governing)
+	}
+	return formatter.Enumerate(root)
 }
 
 // OptionsFingerprint is one fixed configuration, unless the fixture says otherwise.

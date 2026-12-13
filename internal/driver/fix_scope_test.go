@@ -299,11 +299,10 @@ func TestAFileTheWalkNeverLintedIsFormattedAndNeverFixed(test *testing.T) {
 	}
 }
 
-// A dead suppression in a nested repository is reported and left in place by a whole-tree fix run (system_cohere's
-// ruling on #s1jv8bs): whether a suppression is dead depends on the rule set of the run that judges it, so the fix
-// waits on the repository's own run. The same suppression in the project's own file is removed, the control that
-// proves the fix was proposed and applied where the project's rules judge it.
-func TestADeadSuppressionInANestedRepositoryWaitsOnItsOwnRun(test *testing.T) {
+// A dead suppression in a nested repository is removed by a whole-tree fix run, as one in the project's own file is
+// (Kirk's ruling on #s1jv8bs: submodules get no special treatment). The project's own file is the control, so the two
+// files differ only in which repository holds them.
+func TestADeadSuppressionInANestedRepositoryIsRemovedLikeAnyOther(test *testing.T) {
 	test.Parallel()
 	stale := "// cohere-disable-next-line no-debugger -- stale\nexport const stale: number = 1;\n"
 	root := test.TempDir()
@@ -317,19 +316,12 @@ func TestADeadSuppressionInANestedRepositoryWaitsOnItsOwnRun(test *testing.T) {
 	plantClone(test, filepath.Join(root, "nested"))
 
 	output, _ := runCohereInProcess(test, root, "--no-format")
-	if got := readForTest(test, filepath.Join(root, "Own.ts")); strings.Contains(got, "cohere-disable") {
-		test.Fatalf("the control failed: the project's own dead suppression stayed, so no fix was applied:\n%s", output)
-	}
-	if got := readForTest(test, filepath.Join(root, "nested", "Stale.ts")); got != stale {
-		test.Errorf("a dead suppression in a nested repository was removed:\n%s\noutput:\n%s", got, output)
-	}
-	for _, want := range []string{
-		"note: 1 unused-disable fix not applied: a fix in nested repository nested waits on its own run, since " +
-			"whether it's dead depends on the rules that run",
-		filepath.Join(root, "nested", "Stale.ts") + ":1:",
-	} {
-		if !strings.Contains(output, want) {
-			test.Errorf("missing %q:\n%s", want, output)
+	for _, path := range []string{"Own.ts", filepath.Join("nested", "Stale.ts")} {
+		if got := readForTest(test, filepath.Join(root, path)); strings.Contains(got, "cohere-disable") {
+			test.Errorf("the dead suppression in %s stayed:\n%s\noutput:\n%s", path, got, output)
 		}
+	}
+	if strings.Contains(output, "not applied:") {
+		test.Errorf("a fix was reported as not applied:\n%s", output)
 	}
 }

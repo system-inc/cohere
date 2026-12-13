@@ -57,10 +57,11 @@ A run at a project's root now fixes and formats its submodules, every one they d
 project's own files; until now it only reported a submodule's drift, and a run inside each submodule had to write it.
 A submodule that holds somebody else's code is named in the root's `ignorePatterns` with a reason, which keeps a
 run from reading or writing it at any depth, and before taking this release, check that every such submodule is
-named there. One fix waits: a dead suppression in a submodule is reported and left in place, since whether it is dead
-depends on the rules of the run that judges it, and a library read by several projects would see them undo each other.
-`--no-fix` still writes nothing, and a run started inside a submodule still writes only that submodule and what is
-below it (#s1jv8bs).
+named there. A submodule gets exactly what a plain folder gets: the root's `ignorePatterns` reach inside it, a dead
+suppression there is removed like any other, and a Cohere.ts of the submodule's own sets its files' format options and
+governs a run started there, as a plain folder's does, never what a run at the root leaves out. `--no-fix` still
+writes nothing, and a run started inside a submodule still writes only that submodule and what is below it
+(#s1jv8bs).
 
 A project on Structure or nexus no longer names its sets. When its settings file leaves `extends` out, or it has none,
 cohere looks through the `paths` of the `tsconfig.json` beside the settings file for a module only one of our libraries
