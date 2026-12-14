@@ -4,10 +4,10 @@
     },
     "messages": {
         "mismatch": {
-            "text": "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<{{parameterGeneric}}> but the method returns '{{returnType}}'"
+            "text": "The operation context parameter is GraphQlOperationContext<{{parameterGeneric}}> but the method returns '{{returnType}}'"
         },
         "wrongBaseType": {
-            "text": "Parameter decorated with @InjectGraphQlOperationContext must be typed as GraphQlOperationContext<...>, got '{{parameterType}}'"
+            "text": "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got '{{parameterType}}'"
         }
     }
 }
