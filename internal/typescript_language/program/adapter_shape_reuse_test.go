@@ -40,6 +40,18 @@ export function defineCapability<AdapterInterface>(
 }
 `
 
+// adapterShapeInferredClock is the Clock module with its capability defined by inference alone,
+// `defineCapability('Clock', function() { ... })`, the type argument read from what the function's body returns.
+func adapterShapeInferredClock(returned string) string {
+	return strings.Replace(
+		adapterShapeClock("ClockAdapterInterface", "1"),
+		"const clocks = defineCapability<ClockAdapterInterface>('Clock', () => clockInEnvironment);\n",
+		"declare const clockDriftInEnvironment: ClockDriftAdapterInterface;\n"+
+			"const clocks = defineCapability('Clock', function() {\n    return "+returned+";\n});\n",
+		1,
+	)
+}
+
 // adapterShapeClock stands in for nexus's Clock module: the capability object the clock rule sends a read to, and
 // ClockAdapterInterface, defined as the Clock capability's by a non-exported const, as all of nexus's are, beside
 // ClockDriftAdapterInterface, named like one. definedWith is the interface the const defines the capability with, and
@@ -109,8 +121,8 @@ func registeredRule(test *testing.T, name string) rule.Entry {
 }
 
 // Whether a nexus file is an adapter rests on a non-exported const in the interface's module,
-// `const clocks = defineCapability<ClockAdapterInterface>(...)`, whose inferred type the checker reads
-// (adapter_interface.isCapabilityAdapterInterface). An edit that only retypes that const changes the adapter file's
+// `const clocks = defineCapability<ClockAdapterInterface>(...)`, whose written type argument decides
+// (adapter_interface.writesCapabilityDefinition). An edit that only retypes that const changes the adapter file's
 // verdict while the adapter's own bytes stay put, so neither the console rule, which claims TypeReach Shapes, nor the
 // clock rule may replay its cached verdict on the adapter: each must run again and report what an uncached walk does.
 func TestRetypingACapabilityDefinitionRerunsTheAdapterExemption(test *testing.T) {
@@ -194,5 +206,55 @@ func TestABodyEditInACapabilityModuleReplaysTheConsoleVerdict(test *testing.T) {
 	}
 	if ran["Clock.ts"] == 0 {
 		test.Error("the edited module itself was not walked again")
+	}
+}
+
+// A definition whose type is only inferred, `defineCapability('Clock', function() { ... })`, takes its type from a
+// function body, which a shape cuts out, so it defines no capability (adapter_interface.writesCapabilityDefinition):
+// the adapter reports before any edit. Then an edit inside that body, returning a ClockDriftAdapterInterface value,
+// must leave each rule's keyed walk agreeing with an uncached one. Were the inferred type read, the console rule's
+// shape-keyed verdict would replay an exemption the uncached walk no longer grants.
+func TestAnInferredCapabilityDefinitionCountsForNothing(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{"base/consistency-no-console", "nexus/correctness-require-clock"} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			root := adapterShapeProject(test)
+			if writeError := os.WriteFile(
+				filepath.Join(root, adapterShapeClockModule),
+				[]byte(adapterShapeInferredClock("clockInEnvironment")),
+				0o644,
+			); writeError != nil {
+				test.Fatal(writeError)
+			}
+			rules := []rule.Entry{registeredRule(test, name)}
+
+			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			if len(before.Diagnostics) == 0 {
+				// Not fatal, so the comparison below still says whether a keyed walk then replays a stale verdict.
+				test.Error("the adapter is exempt by a definition whose type is only inferred")
+			}
+
+			if writeError := os.WriteFile(
+				filepath.Join(root, adapterShapeClockModule),
+				[]byte(adapterShapeInferredClock("clockDriftInEnvironment")),
+				0o644,
+			); writeError != nil {
+				test.Fatal(writeError)
+			}
+			after, _, _ := shapeWalk(test, root, rules, recorded, shapes)
+			truth := plainWalk(test, root, rules)
+			if len(truth.Diagnostics) == 0 {
+				test.Fatal("an uncached walk reports nothing after the edit, so the comparison proves nothing")
+			}
+			if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+				test.Fatalf(
+					"a keyed walk disagrees with an uncached one over an inferred definition's body edit:\n"+
+						" cached %v\n truth  %v",
+					diagnosticKeys(after.Diagnostics),
+					diagnosticKeys(truth.Diagnostics),
+				)
+			}
+		})
 	}
 }

@@ -7,8 +7,8 @@
 // makes. Each is read through the checker, never by a local name, so an import under another name, a namespace
 // import's member and a generic instance all count.
 //
-// An interface is a capability's adapter interface when nexus defines a capability with it, read from the type of a
-// value its own module declares (isCapabilityAdapterInterface), never from its name alone.
+// An interface is a capability's adapter interface when nexus defines a capability with it, read from how a value its
+// own module declares is written (isCapabilityAdapterInterface), never from its name alone.
 //
 // nexus/consistency-require-adapter-name judges an adapter's name by the interfaces read here, named so, and the
 // rules that leave an adapter's platform calls alone, base/consistency-no-console and nexus's capability rules, tell
@@ -121,20 +121,7 @@ func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Fille
 	if typeNode == nil {
 		return nil, Filled{}, false
 	}
-	reference := ast.SkipTypeParentheses(typeNode)
-	var written *ast.Node
-	switch reference.Kind {
-	case ast.KindTypeReference:
-		written = reference.AsTypeReferenceNode().TypeName
-	case ast.KindExpressionWithTypeArguments:
-		written = reference.AsExpressionWithTypeArguments().Expression
-	default:
-		return nil, Filled{}, false
-	}
-	symbol := typeChecker.GetSymbolAtLocation(written)
-	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, typeChecker)
-	}
+	symbol := typeNameSymbol(typeChecker, typeNode)
 	if symbol == nil {
 		return nil, Filled{}, false
 	}
@@ -148,6 +135,34 @@ func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Fille
 		IsNexus:        isDeclaredInNexus(symbol),
 		symbol:         symbol,
 	}, true
+}
+
+// typeNameSymbol is the declaration a type node names, read through the checker through any import or export alias,
+// and nil when the node, inside any parentheses, is no reference to a named type or names nothing the checker knows.
+func typeNameSymbol(typeChecker *checker.Checker, typeNode *ast.Node) *ast.Symbol {
+	if typeNode == nil {
+		return nil
+	}
+	reference := ast.SkipTypeParentheses(typeNode)
+	var written *ast.Node
+	switch reference.Kind {
+	case ast.KindTypeReference:
+		written = reference.AsTypeReferenceNode().TypeName
+	case ast.KindExpressionWithTypeArguments:
+		written = reference.AsExpressionWithTypeArguments().Expression
+	default:
+		return nil
+	}
+	return resolvedSymbol(typeChecker, written)
+}
+
+// resolvedSymbol is the declaration a name resolves to through the checker, through any import or export alias.
+func resolvedSymbol(typeChecker *checker.Checker, name *ast.Node) *ast.Symbol {
+	symbol := typeChecker.GetSymbolAtLocation(name)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, typeChecker)
+	}
+	return symbol
 }
 
 // OfFactory are the adapter interfaces a function declaration is declared as making: the one its declared return type
@@ -230,13 +245,16 @@ const nexusAdapterTestFileKey = "adapter_interface.IsNexusAdapterTestFile"
 // against the very primitive it wraps, `Assert.near(ClockNativeAdapter.nowInMilliseconds(), Date.now(), 1000)`, so
 // a rule that sends that primitive to a capability has nothing to ask of it.
 //
-// It is a nexus test file, named for its subject (source_name.TestFileStems), one of whose imports resolves, through
-// the checker, to its own subject: a nexus module whose file has one of the test's stems
-// (source_name.SubjectFileStem), so `ClockNativeAdapter.test.ts` importing `ClockNativeAdapter`. And that module is an
-// adapter, judged as IsNexusAdapterFile judges a file, by what it exports. A test importing another adapter as a
-// stand-in while it tests something else, `ClockManualAdapter` in `Stopwatch.test.ts`, is judged, since a stand-in
-// reaching past itself to the machine is what the capability rules exist to find; so is a test named for an adapter
-// that never imports it, and the test of a file named like an adapter that fills no adapter interface.
+// It is a nexus test file by the house's notion (source_name.IsTestFile), its `.test` marker right before its
+// extension, so `ClockNativeAdapter.test.helpers.ts`, support for a test rather than a test, is never one. It is named
+// for its subject (source_name.TestFileStems), and one of its imports resolves, through the checker, to that subject:
+// a nexus module whose file has one of the test's stems (source_name.SubjectFileStem), so `ClockNativeAdapter.test.ts`
+// importing `ClockNativeAdapter`. And that module is an adapter, judged as IsNexusAdapterFile judges a file, by what it
+// exports. A test importing another adapter as a stand-in while it tests something else, `ClockManualAdapter` in
+// `Stopwatch.test.ts`, is judged, since a stand-in reaching past itself to the machine is what the capability rules
+// exist to find; so is a test named for an adapter that never imports it, and the test of a file named like an
+// adapter that fills no adapter interface. The test need not sit beside its subject here:
+// nexus/consistency-require-test-beside-subject reports a test kept apart.
 //
 // It reads nothing of another file but what the test's own imports bring into the type graph: the module an import
 // resolves to, its exports, and the declarations of those that fill an interface, each in the shape a declaration
@@ -248,7 +266,7 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 	}
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	stems, isTest := source_name.TestFileStems(fileName)
-	if !isTest || !source_name.IsNexusFile(fileName) {
+	if !isTest || !source_name.IsTestFile(fileName) || !source_name.IsNexusFile(fileName) {
 		return false
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterTestFileKey, func() bool {
@@ -318,20 +336,20 @@ func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file 
 // capabilities/Capability.ts: `CapabilityDefinitionInterface<AdapterInterface>`, what `defineCapability` answers.
 const capabilityDefinitionName = "CapabilityDefinitionInterface"
 
+// defineCapabilityName is the name nexus declares the function that defines a capability under, beside
+// capabilityDefinitionName.
+const defineCapabilityName = "defineCapability"
+
 // isCapabilityAdapterInterface says whether an interface is a capability's adapter interface, by what nexus says
-// rather than by its name: the interface's own module declares a value whose type, declared or inferred, is nexus's
-// CapabilityDefinitionInterface with this interface as its argument, which is what
-// `const clocks = defineCapability<ClockAdapterInterface>('Clock', ...)` declares beside ClockAdapterInterface in
-// Clock.ts. An interface whose name ends in `AdapterInterface` that no capability defines,
+// rather than by its name: the interface's own module declares, at its top level, a value written as defining a
+// capability with it, as `const clocks = defineCapability<ClockAdapterInterface>('Clock', ...)` does beside
+// ClockAdapterInterface in Clock.ts. An interface whose name ends in `AdapterInterface` that no capability defines,
 // FileSystemFaultyAdapterInterface or DatabaseSqliteConnectionAdapterInterface, is no capability's, and what fills it
 // is no adapter of nexus's. nexus/consistency-require-adapter-name keeps its own reading, every interface named so,
 // since it judges the names of other families' adapters too, which no nexus capability defines.
 //
-// The definition type is told by the symbol the value's type resolves to, declared in nexus under nexus's name for it,
-// and the argument by the symbol its type resolves to, the interface's own, so neither is read from text. Only the
-// types of the module's top-level declarations are read, which the module's shape carries, never an initializer's
-// syntax. The suffix and the nexus folder stay as a cheap first filter, so only an interface that passes both is
-// asked about, but neither decides.
+// The suffix and the nexus folder stay as a cheap first filter, so only an interface that passes both is asked
+// about, but neither decides.
 func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface *ast.Symbol) bool {
 	if adapterInterface == nil {
 		return false
@@ -348,25 +366,65 @@ func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface
 			if declared == nil || declared.Flags()&ast.SymbolFlagsVariable == 0 {
 				continue
 			}
-			if definesCapability(typeChecker, typeChecker.GetTypeOfSymbol(declared), adapterInterface) {
-				return true
+			for _, variable := range rule.DeclarationsIn(module, declared) {
+				if variable.Kind == ast.KindVariableDeclaration &&
+					writesCapabilityDefinition(typeChecker, variable, adapterInterface) {
+					return true
+				}
 			}
 		}
 	}
 	return false
 }
 
-// definesCapability says whether a value's type is nexus's CapabilityDefinitionInterface instantiated with an adapter
-// interface: a reference to the generic interface nexus declares under that name, whose one type argument is the
-// adapter interface itself.
-func definesCapability(typeChecker *checker.Checker, valueType *checker.Type, adapterInterface *ast.Symbol) bool {
-	if valueType == nil || valueType.ObjectFlags()&checker.ObjectFlagsReference == 0 {
+// writesCapabilityDefinition says whether a variable declaration is written as defining a capability with an adapter
+// interface, in one of the two forms whose types sit outside any body:
+//
+//	const clocks: CapabilityDefinitionInterface<ClockAdapterInterface> = ...
+//	const clocks = defineCapability<ClockAdapterInterface>('Clock', ...)
+//
+// An annotation decides alone when there is one: it names nexus's CapabilityDefinitionInterface with the interface as
+// its one argument. Without one, the initializer, inside any parentheses, is a call to nexus's defineCapability whose
+// first written type argument is the interface. Each name is resolved by symbol through the checker, never compared
+// as text: nexus's own declaration under its name, and the interface's own symbol.
+//
+// A definition whose type is only inferred counts for nothing, `defineCapability('Clock', function() { ... })`: its
+// type comes from a function body, which the shape a shape-keyed rule's findings are keyed on cuts out, so a body
+// edit could change the verdict while the key stayed put and a stale finding replayed. What implements an interface
+// defined only that way reports. Every capability nexus defines writes its type argument.
+func writesCapabilityDefinition(typeChecker *checker.Checker, variable *ast.Node, adapterInterface *ast.Symbol) bool {
+	declaration := variable.AsVariableDeclaration()
+	if declaration.Type != nil {
+		reference := ast.SkipTypeParentheses(declaration.Type)
+		if reference.Kind != ast.KindTypeReference ||
+			!isNexusDeclarationNamed(typeNameSymbol(typeChecker, reference), capabilityDefinitionName) {
+			return false
+		}
+		return isOnlyTypeArgument(typeChecker, reference.AsTypeReferenceNode().TypeArguments, adapterInterface)
+	}
+	if declaration.Initializer == nil {
 		return false
 	}
-	definition := valueType.Symbol()
-	if definition == nil || definition.Name() != capabilityDefinitionName || !isDeclaredInNexus(definition) {
+	initializer := ast.SkipParentheses(declaration.Initializer)
+	if initializer.Kind != ast.KindCallExpression {
 		return false
 	}
-	arguments := typeChecker.GetTypeArguments(valueType)
-	return len(arguments) == 1 && arguments[0] != nil && arguments[0].Symbol() == adapterInterface
+	call := initializer.AsCallExpression()
+	if !isNexusDeclarationNamed(resolvedSymbol(typeChecker, call.Expression), defineCapabilityName) ||
+		call.TypeArguments == nil || len(call.TypeArguments.Nodes) == 0 {
+		return false
+	}
+	return typeNameSymbol(typeChecker, call.TypeArguments.Nodes[0]) == adapterInterface
+}
+
+// isOnlyTypeArgument says whether a written list of type arguments holds one, naming the adapter interface.
+func isOnlyTypeArgument(typeChecker *checker.Checker, arguments *ast.NodeList, adapterInterface *ast.Symbol) bool {
+	return arguments != nil && len(arguments.Nodes) == 1 &&
+		typeNameSymbol(typeChecker, arguments.Nodes[0]) == adapterInterface
+}
+
+// isNexusDeclarationNamed says whether a symbol is nexus's own declaration under a name: declared in nexus, and
+// named so where it is declared, which an import under another local name doesn't change.
+func isNexusDeclarationNamed(symbol *ast.Symbol, name string) bool {
+	return symbol != nil && symbol.Name() == name && isDeclaredInNexus(symbol)
 }

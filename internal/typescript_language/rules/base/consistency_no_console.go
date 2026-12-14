@@ -86,11 +86,13 @@ import (
 // decide: nexus's LogConsoleAdapter, LogCloudflareWorkerAdapter, StandardOutputConsoleAdapter and
 // StandardErrorConsoleAdapter exist to write to the console, so every other file can write through them instead. An
 // adapter is `adapter_interface.IsNexusAdapterFile`, the same notion those rules exempt by: a file of nexus's source
-// that exports a class implementing one of nexus's own adapter interfaces, or a value typed as one or that satisfies
-// one, read through the checker. The name decides nothing. A nexus file named `FooAdapter.ts` that fills no adapter
+// that exports a class implementing a capability's adapter interface, one nexus defines a capability with, a value
+// typed as one or that satisfies one, or a factory, a function whose declared return type is one declared in another
+// file, read through the checker. The name decides nothing. A nexus file named `FooAdapter.ts` that fills no adapter
 // interface reports, `ClockNative.ts` exporting `class ClockNativeAdapter implements ClockAdapterInterface` is exempt,
 // a file outside nexus reports whatever it implements, and so does a nexus file implementing an interface named like
-// an adapter interface but declared outside nexus.
+// an adapter interface but declared outside nexus or defined as no capability's. A capability module's accessor,
+// `currentLog(): LogAdapterInterface` beside the interface it returns, is no factory, so the module reports.
 //
 // # No repair
 //
