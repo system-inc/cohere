@@ -3,9 +3,10 @@
 Each program in this directory, copied byte for byte to `<name>.a`, as adamic's stage 0 judged it: its
 go/tests/probe/run.sh, run on a build machine at a probe commit of adamic main. A `stops:` cell is a compile-time
 refusal, cut at 120 characters; `agrees` is stage 0 compiling the program and its output matching Node's.
-TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The rows come from two
-runs, each with its own header and table, the second adding the cell verifier's own programs. Both were made at the
-TypeScript commit their headers name, so when cohere's pin moves, every probe runs again at the new checker.
+TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The rows come from three
+runs, each with its own header and table, the second adding the cell verifier's own programs and the third the
+programs about who makes a claim. All were made at the TypeScript commit their headers name, so when cohere's pin
+moves, every probe runs again at the new checker.
 
 - adamic: 90001153d640aed72a71fbfd4d265a0e7648f4b6
 - probe commit: fa0641a4834abaf5691906653c2a37db00b9deeb
@@ -93,3 +94,76 @@ TypeScript commit their headers name, so when cohere's pin moves, every probe ru
 | condition-assertion-local.a | text (exit 0) | head | agrees | agrees |
 | helper-assertion.a | TEXT (exit 0) | head | agrees | agrees |
 | helper-chain.a | true false (exit 0) | head | agrees | agrees |
+
+## Claims in a type position and inferred claims, under Adamic.md#narrowing.claim-without-body
+
+Adamic ruled that a claim with no body, in a function type, an interface's or a type literal's member or an abstract
+method, is admitted when every producer of a value of that type is a judged body that proves it. Stage 0 doesn't hold
+the closed-world set of producers yet (#4jaf807), so it refuses such a claim where it is written, while the rule is
+silent there and judges each producer at its own declaration, inferred claims included. The sixth column says how the
+rule's verdict reads beside stage 0's: `stage 0 refuses at the claim, the gate refuses at the producer` where stage 0
+stops at the very place a claim in a type position starts and the rule reports only producers that don't prove,
+`the gate is narrower` where the fixture's row says why, and `agrees` otherwise. refused-bodyless-signature, in the
+first table, reads at the claim too.
+
+- adamic: c34bd30b4642d0e64c9934465ddd18935b1d79cc
+- probe commit: 5f59aef7d202fa238c872eb30432703b826cedaa
+- job: J-4t7j134
+- TypeScript: 4c947079567871c49398ee901979f411e59f1ab6
+- run: on v24.19.0 and clang version 20.1.8 (https://github.com/llvm/llvm-project 87f0227cb60147a26a1eeb4fb06e3b505e9c7261)
+
+| probe | Node | build | JavaScript | native | reading |
+|---|---|---|---|---|---|
+| claim-abstract-override.a | true false (exit 0) | head | stops: adamic: probe/claim-abstract-override.a:4:41: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stops: adamic: probe/claim-abstract-override.a:4:41: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-ambient-guard.a |  (exit 70) | head | stops: adamic: probe/claim-ambient-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no bo | stops: adamic: probe/claim-ambient-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no bo | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-cast-guard.a | true (exit 0) | head | stops: adamic: probe/claim-cast-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no body  | stops: adamic: probe/claim-cast-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no body  | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-declared-function.a | declared (exit 0) | head | stops: adamic: probe/claim-declared-function.a:2:1: Adamic 0.1 refuses an ambient function declaration; define the values in a  | stops: adamic: probe/claim-declared-function.a:2:1: Adamic 0.1 refuses an ambient function declaration; define the values in a  | the gate is narrower |
+| claim-guard-type-proven.a | A other (exit 0) | head | stops: adamic: probe/claim-guard-type-proven.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stops: adamic: probe/claim-guard-type-proven.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-inferred-arrow-unproven-helper.a | true false (exit 0) | head | stops: adamic: probe/claim-inferred-arrow-unproven-helper.a:3:45: Adamic 0.1 refuses a type predicate whose return is not prove | stops: adamic: probe/claim-inferred-arrow-unproven-helper.a:3:45: Adamic 0.1 refuses a type predicate whose return is not prove | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-interface-proven-implementation.a | true false (exit 0) | head | stops: adamic: probe/claim-interface-proven-implementation.a:3:28: Adamic 0.1 refuses a type predicate whose return is not prov | stops: adamic: probe/claim-interface-proven-implementation.a:3:28: Adamic 0.1 refuses a type predicate whose return is not prov | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-interface-unproven-implementation.a | true false (exit 0) | head | stops: adamic: probe/claim-interface-unproven-implementation.a:4:28: Adamic 0.1 refuses a type predicate whose return is not pr | stops: adamic: probe/claim-interface-unproven-implementation.a:4:28: Adamic 0.1 refuses a type predicate whose return is not pr | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-object-literal-method.a | true false (exit 0) | head | stops: adamic: probe/claim-object-literal-method.a:3:41: Adamic 0.1 refuses a type predicate whose return is not proven (there  | stops: adamic: probe/claim-object-literal-method.a:3:41: Adamic 0.1 refuses a type predicate whose return is not proven (there  | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-overload-signature.a | true false (exit 0) | head | agrees | agrees | the gate is narrower |
+| claim-returned-arrow.a | true false (exit 0) | head | stops: adamic: probe/claim-returned-arrow.a:5:49: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stops: adamic: probe/claim-returned-arrow.a:5:49: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-this-interface.a | declared (exit 0) | head | stops: adamic: probe/claim-this-interface.a:5:15: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stops: adamic: probe/claim-this-interface.a:5:15: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | agrees |
+| inferred-block-body.a | true false (exit 0) | head | agrees | agrees | agrees |
+| inferred-filter-proven.a | 1 2 (exit 0) | head | agrees | agrees | agrees |
+
+## Inferred claims, under Adamic.md#narrowing.inferred-predicate-forms and #narrowing.proven-predicates
+
+Adamic ruled that an inferred claim is held to stage 0's proof, widened by five forms that reduce to shapes the proof
+already takes (inferred-predicate-forms, owed to stage 0 as #xwkxcwh) and by a call to a predicate that is itself
+proven. Stage 0 judges an inferred claim only where it is passed for a predicate parameter, so each program passes its
+arrow to `filter`, and stage 0 refuses each form and each forwarder there today. Two more readings name where the gate
+goes ahead of it: `stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms` and
+`stage 0 refuses the inferred claim, the gate proves it through a proven callee`. A `(exit 70)` in the Node column is
+the failing program a real finding shows. forward-library's row comes from a second run, after its first program met an
+unrelated lowering gap.
+
+- adamic: 411274998a0ef51f692cb2be67bc40f6859f4438
+- probe commits: 07f7dc6fda43814654abd1de2f41c5113d015dd8 (J-ct08zjv), 0c41c3b26c071fbd92c147f0a5fe4f71b69b2332 (J-xe44s8b)
+- jobs: J-ct08zjv, J-xe44s8b
+- TypeScript: 4c947079567871c49398ee901979f411e59f1ab6
+- run: on v24.19.0 and clang version 20.1.8 (https://github.com/llvm/llvm-project 87f0227cb60147a26a1eeb4fb06e3b505e9c7261)
+
+| probe | Node | build | JavaScript | native | reading |
+|---|---|---|---|---|---|
+| claim-returned-arrow-union-in.a |  (exit 70) | head | stops: adamic: probe/claim-returned-arrow-union-in.a:4:37: Adamic 0.1 refuses a type predicate whose return is not proven (ther | stops: adamic: probe/claim-returned-arrow-union-in.a:4:37: Adamic 0.1 refuses a type predicate whose return is not proven (ther | stage 0 refuses at the claim, the gate refuses at the producer |
+| form-a-as-const-member.a | pools/table.json (exit 0) | head | stops: adamic: probe/form-a-as-const-member.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate ( | stops: adamic: probe/form-a-as-const-member.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate ( | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| form-a-const.a | pools/table.json (exit 0) | head | stops: adamic: probe/form-a-const.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument " | stops: adamic: probe/form-a-const.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument " | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| form-a-let.a | pools/table.json (exit 0) | head | stops: adamic: probe/form-a-let.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument "(k | stops: adamic: probe/form-a-let.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument "(k | agrees |
+| form-a-mutable-member.a | pools/table.json (exit 0) | head | stops: adamic: probe/form-a-mutable-member.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (a | stops: adamic: probe/form-a-mutable-member.a:4:27: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (a | agrees |
+| form-b-const-member.a | Tom (exit 0) | head | stops: adamic: probe/form-b-const-member.a:6:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (arg | stops: adamic: probe/form-b-const-member.a:6:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (arg | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| form-b-let.a | Tom (exit 0) | head | stops: adamic: probe/form-b-let.a:6:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument "(p | stops: adamic: probe/form-b-let.a:6:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument "(p | agrees |
+| form-c-optional-chain.a | a (exit 0) | head | stops: adamic: probe/form-c-optional-chain.a:9:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (a | stops: adamic: probe/form-c-optional-chain.a:9:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (a | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| form-c-undefined.a | b a (exit 0) | head | stops: adamic: probe/form-c-undefined.a:9:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | stops: adamic: probe/form-c-undefined.a:9:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | agrees |
+| form-d-not-boolean.a | a (exit 0) | head | stops: adamic: probe/form-d-not-boolean.a:5:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argu | stops: adamic: probe/form-d-not-boolean.a:5:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argu | agrees |
+| form-d-truthiness.a | a (exit 0) | head | stops: adamic: probe/form-d-truthiness.a:5:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argum | stops: adamic: probe/form-d-truthiness.a:5:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argum | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| form-e-object-in.a | 1 (exit 0) | head | stops: adamic: probe/form-e-object-in.a:3:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | stops: adamic: probe/form-e-object-in.a:3:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
+| forward-library.a | 1 (exit 0) | head | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | the gate is narrower |
+| forward-negated.a | a b (exit 0) | head | stops: adamic: probe/forward-negated.a:6:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argumen | stops: adamic: probe/forward-negated.a:6:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argumen | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
+| forward-proven-inferred.a | a b (exit 0) | head | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
+| forward-proven.a | a b (exit 0) | head | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
+| inferred-every.a |  (exit 70) | head | stops: adamic: probe/inferred-every.a:7:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stops: adamic: probe/inferred-every.a:7:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | agrees |
+| inferred-instanceof-builtin.a |  (exit 70) | head | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | agrees |
+| inferred-union-in.a |  (exit 70) | head | stops: adamic: probe/inferred-union-in.a:5:12: Adamic 0.1 refuses in that narrows a union of object types (any object with the  | stops: adamic: probe/inferred-union-in.a:5:12: Adamic 0.1 refuses in that narrows a union of object types (any object with the  | the gate is narrower |

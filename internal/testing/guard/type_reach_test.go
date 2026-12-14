@@ -129,6 +129,9 @@ type typeReachScan struct {
 //   - rule.IsExportOfModuleImplementedElsewhere climbs from the declaration it is handed to the ambient
 //     module around it, which no function body can hold, and reads that module's declarations only for
 //     whether each is a file and a library's. consistency-require-type-suffix's fixtures hold both answers.
+//   - rule.SignatureDeclarationOf answers a signature's declaration as scalars, its kind, whether it has a body or
+//     is abstract, and whether its file is the program's own source. TestSignatureDeclarationOfTellsATypePositionFrom
+//     ABody edits each declaration it reads and holds the answer moving with it.
 var ownFileDeclarationReaders = map[string]bool{
 	// Scalar identity comparisons; tests pin own/foreign declarations in both checker orders.
 	"rule.HasDeclaration":        true,
@@ -151,6 +154,7 @@ var ownFileDeclarationReaders = map[string]bool{
 	"rule.IsDeclaredByADependency":                true,
 	"rule.IsDependencyDeclaration":                true,
 	"rule.IsDeclaredInPackage":                    true,
+	"rule.SignatureDeclarationOf":                 true,
 }
 
 // shapeReaders read other files' declarations, and only what a shape covers, and hand back no syntax at
