@@ -11,20 +11,31 @@ import (
 
 // graphQlOperationDecorators scopes this rule to methods that really are GraphQL operations.
 //
-// A parameter decorated with `@InjectGraphQlOperationContext` on a method carrying none of these is
-// out of scope: the injection is doing something else and there is no operation return type to
-// compare against.
+// A parameter receiving the operation context on a method carrying none of these is out of scope: the
+// injection is doing something else and there is no operation return type to compare against.
 var graphQlOperationDecorators = map[string]struct{}{
 	"GraphQlQuery":         {},
 	"GraphQlMutation":      {},
 	"GraphQlFieldResolver": {},
 }
 
+// graphQlOperationContextInjections are the names Base's factory that hands a parameter the operation
+// context is called by, as a decorator or as a `parameters` entry.
+//
+// Two, because Base's move to standard decorators (#p9gh9jg) renames `InjectGraphQlOperationContext`
+// to `GraphQlOperationContextParameter`, and a consumer's code carries one name or the other until its
+// codemod lands. Reading only one would let the rename silence this rule with no error, since a call
+// it doesn't recognize is a call it never judges.
+var graphQlOperationContextInjections = map[string]struct{}{
+	"InjectGraphQlOperationContext":    {},
+	"GraphQlOperationContextParameter": {},
+}
+
 // GraphQlOperationContextMatchesReturn holds the generic on an injected operation context to the
 // return type of the operation it is injected into.
 //
 //	valid:   @GraphQlQuery(() => Thing)
-//	         async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<Thing>):
+//	         async find(@GraphQlOperationContextParameter() c: GraphQlOperationContext<Thing>):
 //	             Promise<Thing>
 //	invalid: the same with GraphQlOperationContext<Other>
 //	invalid: the same with the parameter typed as something that is not an operation context
@@ -77,7 +88,7 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 				if ruleContext.TypeChecker == nil {
 					return
 				}
-				if decorators.CallName(node) != "InjectGraphQlOperationContext" {
+				if _, injection := graphQlOperationContextInjections[decorators.CallName(node)]; !injection {
 					return
 				}
 
@@ -114,7 +125,8 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 					return
 				}
 				for _, decoration := range decorators.ParametersOption(node) {
-					if decorators.IdentifierCallName(decoration.Call) == "InjectGraphQlOperationContext" {
+					calleeName := decorators.IdentifierCallName(decoration.Call)
+					if _, injection := graphQlOperationContextInjections[calleeName]; injection {
 						checkOperationContext(ruleContext, decoration.Parameter)
 					}
 				}

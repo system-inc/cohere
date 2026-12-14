@@ -91,6 +91,20 @@ func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase
 			securityRequireContextAccessCatalogOptions(),
 			[]string{"LibrarianRequestContextKey", "BranchRequestContextKey"},
 		},
+		// Base's standard-decorators rename of the factory, `RequestContextValue`, is an injection
+		// in both forms, so the rename can't take a protected key past the check.
+		{
+			"renamed factory: option form reports",
+			"class A { @GraphQlQuery(() => X, { parameters: [RequestContextValue(PatronRequestContextKey)] }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
+		},
+		{
+			"renamed factory: parameter form reports",
+			"class A { m(@RequestContextValue(BranchRequestContextKey) b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"BranchRequestContextKey"},
+		},
 		{
 			"bare: unprotected reports",
 			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
@@ -231,6 +245,20 @@ func securityRequireContextAccessSilentCases() []securityRequireContextAccessCas
 		{
 			"option form: holes and undefined are readable",
 			"class A { @GraphQlQuery(() => X, { parameters: [, undefined, InjectRequestContext(PatronRequestContextKey)] }) m(a: string, b: string, c?: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		// The renamed factory takes the same exits, and the keyless `RequestContext()` that replaces
+		// `InjectRequestContext()` names no key, so it has nothing to protect.
+		{
+			"renamed factory: protected by an access decorator",
+			"class A { @RequireStaffBadge() @GraphQlMutation(() => X, { parameters: [RequestContextValue(LibrarianRequestContextKey)] }) m(l: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"renamed factory: the keyless context",
+			"class A { @GraphQlQuery(() => X, { parameters: [RequestContext()] }) m(context: object) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},

@@ -26,6 +26,7 @@ func graphQlOperationContextCaseName(index int) string {
 // the decorator's module rather than its own. The two live in different files there.
 const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K> { key: K; }\n" +
 	"declare function InjectGraphQlOperationContext(): ParameterDecorator;\n" +
+	"declare function GraphQlOperationContextParameter(): ParameterDecorator;\n" +
 	"declare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\n" +
@@ -129,12 +130,28 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		wantSpan    string
 	}{
 		// The plain mismatch, measured against the real ESLint rule on a seeded file in
-		// api-phi-health: same id, same rendered text, same single finding.
+		// api-phi-health: same id, same single finding. Its text names no factory, so it reads true
+		// under either of the factory's names.
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
+		},
+
+		// Base's standard-decorators rename of the factory, `GraphQlOperationContextParameter`, is
+		// judged in both forms, so the rename can't silence the rule.
+		{
+			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@GraphQlOperationContextParameter() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			wantId:      "mismatch",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantSpan:    "@GraphQlOperationContextParameter() c: GraphQlOperationContext<ThingTwo>",
+		},
+		{
+			sourceText:  "class R {\n  @GraphQlMutation(() => ThingOne, { parameters: [GraphQlOperationContextParameter()] })\n  async save(c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			wantId:      "wrongBaseType",
+			wantMessage: "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got 'ThingTwo'",
+			wantSpan:    "c: ThingTwo",
 		},
 
 		// The same mismatch as an entry of the operation's `parameters`, reported on the parameter
@@ -142,7 +159,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [undefined, InjectGraphQlOperationContext()] })\n  async find(first: string, c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void first;\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "c: GraphQlOperationContext<ThingTwo>",
 		},
 
@@ -152,7 +169,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<Derived>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<Derived> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<Derived> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<Derived>",
 		},
 
@@ -161,7 +178,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => Derived)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<Derived> {\n    void c;\n    return new Derived();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingOne> but the method returns 'Derived'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingOne> but the method returns 'Derived'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>",
 		},
 
@@ -171,7 +188,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "wrongBaseType",
-			wantMessage: "Parameter decorated with @InjectGraphQlOperationContext must be typed as GraphQlOperationContext<...>, got 'ThingTwo'",
+			wantMessage: "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got 'ThingTwo'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: ThingTwo",
 		},
 
@@ -180,13 +197,13 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlMutation(() => ThingOne)\n  async save(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
 		},
 		{
 			sourceText:  "class R {\n  @GraphQlFieldResolver(() => ThingOne)\n  async resolve(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
 		},
 
@@ -194,7 +211,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): ThingOne {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
 		},
 
@@ -205,7 +222,7 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 		{
 			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<ThingOne | ThingTwo> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
-			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingOne> but the method returns 'ThingOne | ThingTwo'",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingOne> but the method returns 'ThingOne | ThingTwo'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>",
 		},
 	}
