@@ -32,18 +32,24 @@ var swiftResolvedFlags = []string{"--disable-sandbox", "--skip-update"}
 //
 // The set's scratch is copied in when scratchDirectory's `checkouts` lacks any package the set's holds, since SwiftPM
 // writes into its scratch and the set is read-only. One that holds them all is left alone: its checkouts are an earlier
-// build's, which SwiftPM keeps. The folder alone vouches for nothing: a cache trimmed file by file, oldest first, kept
-// a scratch's `checkouts` without swift-format's checkout in it, and SwiftPM went for the network (J-kkjp3js). A
-// scratch the trim reached can't be trusted for any of its contents, either: it also half-emptied the `out`,
-// `manifest.pif`, `prebuilts` and `release` no set holds, and with those left beside a fresh copy of the set's entries
-// SwiftPM fetched every dependency again (J-mzqnb9e). So a scratch missing any package (swiftResolvedMissing), or
-// holding no `checkouts`, is emptied whole (swiftResolvedEmpty) and gets the set's scratch, as a first build would, at
-// the cost of one cold build. The copy is `cp -cR`, which clones on Apple's file system, so the set's 280 MB copies in
-// moments. A sandbox that refuses clonefile, as an integrate job's on Shackler does ("clonefile failed: Operation not
-// permitted", J-pjh3d4h), gets a plain `cp -R` into a scratch emptied of the clone's partial copy, the same files at
-// the cost of their bytes (swiftResolvedCopy). Either way the copy is made writable by its owner, since the set is
-// read-only and SwiftPM writes into its scratch. A copy that fails both ways is refused in its own words, never built
-// around, since SwiftPM would then reach for the network it doesn't have.
+// build's, which SwiftPM keeps. A folder alone vouches for nothing. A cache trimmed file by file, oldest first, kept a
+// scratch's `checkouts` without swift-format's checkout in it, and SwiftPM went for the network (J-kkjp3js). The same
+// trim left all five checkout folders in place with no file in any of them, each `.git` an empty folder tree
+// (Machines' read of Shackler's scratch, J-mzqnb9e), and SwiftPM fetched every package again. So a package counts as
+// checked out only by the files SwiftPM reads, its `Package.swift` and its `.git/HEAD` (swiftResolvedCheckedOut).
+//
+// A scratch missing any package (swiftResolvedMissing), or holding no `checkouts`, is emptied whole
+// (swiftResolvedEmpty) and gets the set's scratch, as a first build would, at the cost of one cold build. Emptying
+// whole is a safety, not the fix for J-mzqnb9e: J-0b55nd3 built a scratch whose `out` and `prebuilts` were half
+// trimmed offline both with only the set's own entries copied again and emptied whole. A scratch a trim reached is
+// trusted for none of its contents, since what else a trim can break there is not known.
+//
+// The copy is `cp -cR`, which clones on Apple's file system, so the set's 280 MB copies in moments. A sandbox that
+// refuses clonefile, as an integrate job's on Shackler does ("clonefile failed: Operation not permitted", J-pjh3d4h),
+// gets a plain `cp -R` into a scratch emptied of the clone's partial copy, the same files at the cost of their bytes
+// (swiftResolvedCopy). Either way the copy is made writable by its owner, since the set is read-only and SwiftPM
+// writes into its scratch. A copy that fails both ways is refused in its own words, never built around, since SwiftPM
+// would then reach for the network it doesn't have.
 func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 	set := strings.TrimSpace(os.Getenv(SwiftResolvedVariable))
 	if set == "" {
@@ -84,8 +90,9 @@ func SwiftResolvedArguments(scratchDirectory string) ([]string, error) {
 }
 
 // swiftResolvedMissing names the packages checked out in scratch, an installed set's SwiftPM scratch, that
-// scratchDirectory's `checkouts` doesn't hold, sorted: one listing and a stat each. A set whose scratch holds no
-// `checkouts` names none, and its copy then says what is wrong with it.
+// scratchDirectory's `checkouts` doesn't hold checked out (swiftResolvedCheckedOut), sorted: one listing, and two or
+// three stats a package. A set whose scratch holds no `checkouts` names none, and its copy then says what is wrong
+// with it.
 func swiftResolvedMissing(scratch string, scratchDirectory string) ([]string, error) {
 	installed, readError := os.ReadDir(filepath.Join(scratch, "checkouts"))
 	if errors.Is(readError, fs.ErrNotExist) {
@@ -99,17 +106,51 @@ func swiftResolvedMissing(scratch string, scratchDirectory string) ([]string, er
 		if strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		_, statError := os.Lstat(filepath.Join(scratchDirectory, "checkouts", entry.Name()))
-		if errors.Is(statError, fs.ErrNotExist) {
-			missing = append(missing, entry.Name())
-			continue
-		}
-		if statError != nil {
+		checkedOut, checkedOutError := swiftResolvedCheckedOut(filepath.Join(scratchDirectory, "checkouts",
+			entry.Name()))
+		if checkedOutError != nil {
 			return nil, fmt.Errorf("reading whether SwiftPM's scratch %s holds %s: %w", scratchDirectory,
-				entry.Name(), statError)
+				entry.Name(), checkedOutError)
+		}
+		if !checkedOut {
+			missing = append(missing, entry.Name())
 		}
 	}
 	return missing, nil
+}
+
+// swiftResolvedCheckedOut says whether checkout, one package's folder in a scratch's `checkouts`, holds the files
+// SwiftPM reads of it: `Package.swift` as a regular file, and git's `.git/HEAD` as one, or `.git` itself when it is a
+// file, as a worktree's is. A folder holding only folders, as a trim left them (J-mzqnb9e), is not checked out.
+func swiftResolvedCheckedOut(checkout string) (bool, error) {
+	regular := func(path string) (bool, error) {
+		information, statError := os.Lstat(path)
+		if errors.Is(statError, fs.ErrNotExist) {
+			return false, nil
+		}
+		if statError != nil {
+			return false, statError
+		}
+		return information.Mode().IsRegular(), nil
+	}
+	manifest, manifestError := regular(filepath.Join(checkout, "Package.swift"))
+	if manifestError != nil || !manifest {
+		return false, manifestError
+	}
+	git, gitError := os.Lstat(filepath.Join(checkout, ".git"))
+	if errors.Is(gitError, fs.ErrNotExist) {
+		return false, nil
+	}
+	if gitError != nil {
+		return false, gitError
+	}
+	if git.Mode().IsRegular() {
+		return true, nil
+	}
+	if !git.IsDir() {
+		return false, nil
+	}
+	return regular(filepath.Join(checkout, ".git", "HEAD"))
 }
 
 // swiftResolvedEmpty removes every entry scratchDirectory holds, leaving the directory itself, and does nothing when

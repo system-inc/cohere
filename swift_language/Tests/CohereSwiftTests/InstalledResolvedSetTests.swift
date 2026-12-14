@@ -33,9 +33,9 @@ struct InstalledResolvedSetTests {
     }
 
     /*
-     A set installed as Shackler installs one: its Package.resolved, and a scratch with two checkouts (one holding a
-     symbolic link, as some packages do), a repository and a state, every file and folder of the scratch without write
-     permission, since the set is read-only.
+     A set installed as Shackler installs one: its Package.resolved, and a scratch with two checkouts, each with its
+     manifest and git's `HEAD` as SwiftPM's are (one also holding a symbolic link, as some packages do), a repository and
+     a state, every file and folder of the scratch without write permission, since the set is read-only.
      */
     static func installedSet() throws -> URL {
         let set = try folder("set")
@@ -46,6 +46,10 @@ struct InstalledResolvedSetTests {
             withDestinationPath: "marker",
         )
         try write("installed\n", "scratch/checkouts/swift-other/marker", under: set)
+        for package in ["swift-example", "swift-other"] {
+            try write("// swift-tools-version: 6.2\n", "scratch/checkouts/\(package)/Package.swift", under: set)
+            try write("ref: refs/heads/main\n", "scratch/checkouts/\(package)/.git/HEAD", under: set)
+        }
         try write("ref: refs/heads/main\n", "scratch/repositories/swift-example-1a2b3c4d/HEAD", under: set)
         try write(#"{ "version" : 7, "installed" : true }"#, "scratch/workspace-state.json", under: set)
         let scratch = set.appendingPathComponent("scratch", isDirectory: true)
@@ -291,6 +295,30 @@ struct InstalledResolvedSetTests {
         #expect(seeded.removeValue(forKey: InstalledResolvedSet.lockName) != nil)
         #expect(seeded.removeValue(forKey: ScratchRelocation.lockName) != nil)
         #expect(seeded.removeValue(forKey: ScratchRelocation.stampName) == "file \(scratch.path)")
+        #expect(seeded == (try Self.tree(set.appendingPathComponent("scratch", isDirectory: true))))
+    }
+
+    /*
+     Every checkout folder in place with no file in any of them, each `.git` an empty folder tree, as Machines read
+     Shackler's trimmed scratch (J-mzqnb9e), is no checkout at all: the scratch is emptied and seeded again, ending
+     exactly the set's, so SwiftPM finds every pin checked out. Red under: `isCheckedOut` taking the folder, or its
+     `.git`, as the checkout.
+     */
+    @Test func emptyCheckoutFoldersAreSeededAgain() throws {
+        let set = try Self.installedSet()
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
+        let root = try Self.root(resolved: Self.resolved)
+        let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        for package in ["swift-example", "swift-other"] {
+            try FileManager.default.createDirectory(
+                at: scratch.appendingPathComponent("checkouts/\(package)/.git/objects/pack", isDirectory: true),
+                withIntermediateDirectories: true,
+            )
+        }
+
+        _ = try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet)
+        var seeded = try Self.tree(scratch)
+        #expect(seeded.removeValue(forKey: InstalledResolvedSet.lockName) != nil)
         #expect(seeded == (try Self.tree(set.appendingPathComponent("scratch", isDirectory: true))))
     }
 
