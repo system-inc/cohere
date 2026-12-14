@@ -50,7 +50,8 @@
             "getCanonicalSignature",
             "instantiateSignatureInContextOf",
             "isSignatureAssignableTo",
-            "newSignature"
+            "newSignature",
+            "getFlowTypeOfReferenceEx"
         ]
     },
     "ExtraFields": {
