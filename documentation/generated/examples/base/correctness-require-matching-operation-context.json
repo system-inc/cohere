@@ -2,12 +2,12 @@
     "rule": "base/correctness-require-matching-operation-context",
     "firing": {
         "file": "/repository/source/Resolving.ts",
-        "source": "declare class GraphQlOperationContext<K> { key: K; }\ndeclare function InjectGraphQlOperationContext(): ParameterDecorator;\ndeclare function GraphQlOperationContextParameter(): ParameterDecorator;\ndeclare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function SomethingElse(fn?: unknown, options?: unknown): MethodDecorator;\nclass ThingOne { one!: string; }\nclass ThingTwo { two!: string; }\nclass Derived extends ThingOne { extra!: number; }\nclass R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+        "source": "declare class GraphQlOperationContext<K> { key: K; }\ndeclare function InjectGraphQlOperationContext(): ParameterDecorator;\ndeclare function GraphQlOperationContextParameter(): ParameterDecorator;\ndeclare function graphQlOperationContextParameter(): unknown;\ndeclare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function SomethingElse(fn?: unknown, options?: unknown): MethodDecorator;\nclass ThingOne { one!: string; }\nclass ThingTwo { two!: string; }\nclass Derived extends ThingOne { extra!: number; }\nclass R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
         "findings": [
             {
-                "line": 13,
+                "line": 14,
                 "column": 14,
-                "endLine": 13,
+                "endLine": 14,
                 "endColumn": 58,
                 "messageId": "wrongBaseType",
                 "message": "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got 'ThingTwo'"
@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "/repository/source/Resolving.ts",
-        "source": "declare class GraphQlOperationContext<K> { key: K; }\ndeclare function InjectGraphQlOperationContext(): ParameterDecorator;\ndeclare function GraphQlOperationContextParameter(): ParameterDecorator;\ndeclare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function SomethingElse(fn?: unknown, options?: unknown): MethodDecorator;\nclass ThingOne { one!: string; }\nclass ThingTwo { two!: string; }\nclass Derived extends ThingOne { extra!: number; }\nclass R {\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n"
+        "source": "declare class GraphQlOperationContext<K> { key: K; }\ndeclare function InjectGraphQlOperationContext(): ParameterDecorator;\ndeclare function GraphQlOperationContextParameter(): ParameterDecorator;\ndeclare function graphQlOperationContextParameter(): unknown;\ndeclare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\ndeclare function SomethingElse(fn?: unknown, options?: unknown): MethodDecorator;\nclass ThingOne { one!: string; }\nclass ThingTwo { two!: string; }\nclass Derived extends ThingOne { extra!: number; }\nclass R {\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n"
     },
     "assertedMessageIds": ["mismatch", "wrongBaseType"]
 }
