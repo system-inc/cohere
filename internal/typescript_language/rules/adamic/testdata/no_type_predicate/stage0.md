@@ -3,8 +3,8 @@
 Each program in this directory, copied byte for byte to `<name>.a`, as adamic's stage 0 judged it: its
 go/tests/probe/run.sh, run on a build machine at a probe commit of adamic main. A `stops:` cell is a compile-time
 refusal, cut at 120 characters; `agrees` is stage 0 compiling the program and its output matching Node's.
-TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways, and holds the
-TypeScript commit against the one cohere builds, so a checker bump on either side reruns this.
+TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The table was made at
+the TypeScript commit below, so when cohere's pin moves, this probe runs again at the new checker.
 
 - adamic: 90001153d640aed72a71fbfd4d265a0e7648f4b6
 - probe commit: fa0641a4834abaf5691906653c2a37db00b9deeb

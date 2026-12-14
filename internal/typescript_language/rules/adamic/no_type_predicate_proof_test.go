@@ -2,7 +2,6 @@ package adamic
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -190,21 +189,15 @@ type stageZeroVerdict struct {
 	native     string
 }
 
-// readStageZero reads testdata/no_type_predicate/stage0.md: each probe's verdicts, by the fixture's name, and
-// the TypeScript commit the table was made at.
-func readStageZero(test *testing.T) (map[string]stageZeroVerdict, string) {
+// readStageZero reads testdata/no_type_predicate/stage0.md: each probe's verdicts, by the fixture's name.
+func readStageZero(test *testing.T) map[string]stageZeroVerdict {
 	test.Helper()
 	data, readError := os.ReadFile(filepath.Join("testdata", "no_type_predicate", "stage0.md"))
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	verdicts := map[string]stageZeroVerdict{}
-	typeScript := ""
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if commit, isPin := strings.CutPrefix(line, "- TypeScript: "); isPin {
-			typeScript = commit
-			continue
-		}
 		if !strings.HasPrefix(line, "| ") || strings.HasPrefix(line, "| probe ") {
 			continue
 		}
@@ -222,22 +215,22 @@ func readStageZero(test *testing.T) (map[string]stageZeroVerdict, string) {
 			native:     strings.TrimSuffix(cells[4], " |"),
 		}
 	}
-	if typeScript == "" || len(verdicts) == 0 {
-		test.Fatal("stage0.md holds no TypeScript commit or no rows, so it proves nothing")
+	if len(verdicts) == 0 {
+		test.Fatal("stage0.md holds no rows, so it proves nothing")
 	}
-	return verdicts, typeScript
+	return verdicts
 }
 
 // TestNoTypePredicateAgreesWithStageZero holds the rule to Adamic's stage 0 on the same programs, both ways.
 // Each fixture was run as .a by stage 0 (stage0.md). A program the rule leaves silent must compile there and
 // agree with Node, so the rule accepts nothing stage 0 refuses. A program the rule reports must be refused there
 // as an unproven predicate, or its row says why the rule is narrower, and a row saying so must not be refused
-// there, so no note outlives the difference it explains. The table was made against one TypeScript commit, and
-// the rule asks the checker what stage 0's asks, so cohere must build that same commit: a bump fails this until
-// the table is made again.
+// there, so no note outlives the difference it explains. The table names the TypeScript commit it was made at,
+// and a sync that moves the pin runs stage 0 again (generate_shims' ExtraShim says so), so this test reads no
+// checkout and starts no git.
 func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 	test.Parallel()
-	verdicts, typeScript := readStageZero(test)
+	verdicts := readStageZero(test)
 	sources := predicateFixtureSources(test)
 	for name := range verdicts {
 		if _, present := sources[name]; !present {
@@ -266,18 +259,6 @@ func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 			test.Errorf("%s says the rule is narrower than stage 0, and stage 0 refuses its predicate too: %q",
 				name, verdict.javaScript)
 		}
-	}
-
-	command := exec.Command("git", "-C", filepath.Join("..", "..", "..", "..", "libraries", "typescript_go"),
-		"rev-parse", "HEAD")
-	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
-	built, gitError := command.Output()
-	if gitError != nil {
-		test.Fatalf("reading the commit cohere builds TypeScript from: %v", gitError)
-	}
-	if strings.TrimSpace(string(built)) != typeScript {
-		test.Errorf("cohere builds TypeScript %s, and stage0.md was made at %s; run the fixtures through stage 0 "+
-			"again at the new checker", strings.TrimSpace(string(built)), typeScript)
 	}
 }
 
