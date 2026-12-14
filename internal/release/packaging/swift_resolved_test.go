@@ -3,6 +3,7 @@
 package release
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,8 +85,9 @@ func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchMissingItsCheckouts(test *te
 }
 
 // A checkout gone from a scratch whose `checkouts` stayed, as a cache trimmed oldest first left swift-format's
-// (J-kkjp3js), gets the set's scratch again, whole: the gone package back, the kept one the set's again, and every
-// entry writable, so SwiftPM finds every pin checked out and never reaches for the network. Red under:
+// (J-kkjp3js), empties the scratch whole and gets the set's scratch again: the gone package back, the kept one the
+// set's again, and what no set holds gone too, the build's `out` and `manifest.pif` a trim left half there
+// (J-mzqnb9e), so the scratch ends exactly the set's and SwiftPM never reaches for the network. Red under:
 // swiftResolvedMissing naming none.
 //
 // Not parallel: it names the set with test.Setenv.
@@ -98,6 +100,8 @@ func TestAnInstalledSwiftSetIsCopiedAgainWhenACheckoutIsGone(test *testing.T) {
 	}
 	writeFile(test, filepath.Join(scratch, "checkouts", "swift-syntax", "Package.swift"), "// written since\n")
 	writeFile(test, filepath.Join(scratch, "workspace-state.json"), "{\"written\": \"since\"}\n")
+	writeFile(test, filepath.Join(scratch, "out", "junk"), "a trimmed build's\n")
+	writeFile(test, filepath.Join(scratch, "manifest.pif"), "a trimmed build's\n")
 	if removeError := os.RemoveAll(filepath.Join(scratch, "checkouts", "swift-format")); removeError != nil {
 		test.Fatal(removeError)
 	}
@@ -105,16 +109,20 @@ func TestAnInstalledSwiftSetIsCopiedAgainWhenACheckoutIsGone(test *testing.T) {
 	if againError != nil || !slices.Equal(flags, []string{"--disable-sandbox", "--skip-update"}) {
 		test.Fatalf("a scratch missing a checkout got %q (%v), want the two flags", flags, againError)
 	}
-	for name, want := range map[string]string{
-		filepath.Join("checkouts", "swift-format", "Package.swift"): "// installed\n",
-		filepath.Join("checkouts", "swift-syntax", "Package.swift"): "// installed\n",
-		"workspace-state.json": "{}\n",
-	} {
-		got, readError := os.ReadFile(filepath.Join(scratch, name))
-		if readError != nil || string(got) != want {
-			test.Errorf("after the set was copied again, %s reads %q (%v), want the set's %q", name, got, readError,
-				want)
-		}
+	installed := filepath.Join(set, "scratch")
+	if got, want := readStagedTree(test, scratch), readStagedTree(test, installed); !maps.Equal(got, want) {
+		test.Errorf("after the set was copied again, the scratch holds %v, want exactly the set's %v", got, want)
+	}
+	entries, readError := os.ReadDir(scratch)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	if !slices.Equal(names, []string{"checkouts", "workspace-state.json"}) {
+		test.Errorf("after the set was copied again, the scratch holds %q, want only the set's entries", names)
 	}
 	information, statError := os.Stat(filepath.Join(scratch, "checkouts", "swift-format"))
 	if statError != nil || information.Mode().Perm()&0o200 == 0 {

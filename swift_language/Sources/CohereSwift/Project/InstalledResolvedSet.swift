@@ -30,6 +30,9 @@ import Foundation
 struct InstalledResolvedSet: Sendable {
     static let variable = "COHERE_SWIFT_RESOLVED"
 
+    /* The file in a scratch whose `flock` a seed holds, so two never clone into it at once. */
+    static let lockName = "installed-resolved-set.lock"
+
     /* Clones `source` to `target`, answering 0 when it did, or the `errno` that refused it. */
     typealias Cloning = @Sendable (_ source: URL, _ target: URL) -> Int32
 
@@ -165,10 +168,13 @@ struct InstalledResolvedSet: Sendable {
      Clones the set's scratch into `scratchPath` unless its `checkouts/`, the folder SwiftPM reads a pin's sources from,
      already holds every package the set's does. That folder is cloned last, so a whole one means the rest is there. A
      folder alone says nothing: a cache trimmed file by file, oldest first, kept a scratch's `checkouts/` without
-     swift-format's checkout in it (J-kkjp3js), and SwiftPM went for the network. So a scratch missing any package is
-     seeded again whole, its earlier `checkouts/` moved aside first and removed after. Under an exclusive `flock` on a
-     file in the scratch, which the kernel holds per open file, so the describe and the build server of one run, or two
-     runs on one root, never clone at once, and the second finds the first's checkouts and leaves them.
+     swift-format's checkout in it (J-kkjp3js), and SwiftPM went for the network. A scratch the trim reached can't be
+     trusted for any of its contents, either: it also half-emptied the build's `out`, `manifest.pif` and `prebuilts`,
+     which no set holds, and with those left beside a fresh clone of the set's entries SwiftPM fetched every dependency
+     again (J-mzqnb9e). So a scratch missing any package is emptied whole (`empty`) and seeded as on a first run, at the
+     cost of one cold build. Under an exclusive `flock` on a file in the scratch, which the kernel holds per open file,
+     so the describe and the build server of one run, or two runs on one root, never clone at once, and the second
+     finds the first's checkouts and leaves them.
 
      Cloned, never moved: the set is read-only, and its checkouts' `.git/objects/info/alternates` name its
      `repositories/` by absolute path, which a clone keeps pointing at the set. `clonefile` clones a whole tree on APFS
@@ -176,9 +182,9 @@ struct InstalledResolvedSet: Sendable {
      file's mode, so a set installed without write permission would clone into a scratch SwiftPM cannot write. Measured
      2026-11-26 with the set's modes made read-only: the build server's SwiftPM failed with "invalid access to
      <scratch>/workspace-state.json" and listed no target. So the clone is owned by this process's user
-     (`CLONE_NOOWNERCOPY`) and made writable by it, file by file. An entry the scratch already holds from a run before
-     the set (a `workspace-state.json` that pins nothing) is replaced, so SwiftPM reads the set's state beside the set's
-     checkouts.
+     (`CLONE_NOOWNERCOPY`) and made writable by it, file by file. A scratch holding no `checkouts/` is emptied too, so
+     an entry from a run before the set (a `workspace-state.json` that pins nothing) is replaced, and SwiftPM reads the
+     set's state beside the set's checkouts.
      */
     private func seed(_ scratchPath: URL, from installedScratch: URL) throws(Failure) {
         let checkouts = scratchPath.appendingPathComponent("checkouts", isDirectory: true)
@@ -197,7 +203,7 @@ struct InstalledResolvedSet: Sendable {
                 description: "the scratch \(scratchPath.path) could not be made for the installed set: \(error)"
             )
         }
-        let lockPath = scratchPath.appendingPathComponent("installed-resolved-set.lock").path
+        let lockPath = scratchPath.appendingPathComponent(Self.lockName).path
         let lock = unsafe open(lockPath, O_CREAT | O_RDWR, 0o644)
         guard lock >= 0 else {
             throw Failure(description: "the lock \(lockPath) could not be opened: \(Self.lastSystemError())")
@@ -208,24 +214,11 @@ struct InstalledResolvedSet: Sendable {
         }
         let missing = Self.packagesMissing(from: checkouts, installedCheckouts: installedCheckouts)
         guard !missing.isEmpty || !FileManager.default.fileExists(atPath: checkouts.path) else { return }
-        /* The earlier checkouts, out of the way of the rename below, and removed once the set's are in. */
-        let earlier =
-            FileManager.default.fileExists(atPath: checkouts.path)
-            ? scratchPath.appendingPathComponent(".checkouts-earlier-\(UUID().uuidString)", isDirectory: true) : nil
-        if let earlier {
-            guard unsafe rename(checkouts.path, earlier.path) == 0 else {
-                let refused = Self.lastSystemError()
-                let lacking = "\(checkouts.path) holds no \(missing.joined(separator: ", "))"
-                throw Failure(description: "\(lacking), and could not be moved aside to seed it again: \(refused)")
-            }
-        }
+        try Self.empty(scratchPath, lacking: "\(checkouts.path) holds no \(missing.joined(separator: ", "))")
         do {
             let entries = try FileManager.default.contentsOfDirectory(atPath: installedScratch.path)
             for name in entries.sorted() where name != "checkouts" {
                 let target = scratchPath.appendingPathComponent(name)
-                if FileManager.default.fileExists(atPath: target.path) {
-                    try FileManager.default.removeItem(at: target)
-                }
                 try clone(installedScratch.appendingPathComponent(name), to: target)
                 try Self.makeWritable(target)
             }
@@ -239,15 +232,6 @@ struct InstalledResolvedSet: Sendable {
                         "the installed checkouts cloned to \(staged.path) could not be renamed to \(checkouts.path): \(Self.lastSystemError())"
                 )
             }
-            if let earlier {
-                do {
-                    try Self.makeWritable(earlier)
-                    try FileManager.default.removeItem(at: earlier)
-                }
-                catch {
-                    /* Left in the scratch under a name SwiftPM never reads: space taken, and the seed still whole. */
-                }
-            }
         }
         catch let failure as Failure {
             throw failure
@@ -257,6 +241,49 @@ struct InstalledResolvedSet: Sendable {
                 description:
                     "the installed set's scratch \(installedScratch.path) could not be cloned into \(scratchPath.path): \(error)"
             )
+        }
+    }
+
+    /*
+     Empties `scratchPath` for a seed, `lacking` saying why, of every entry but the three files runs on it hold open:
+     this seed's lock, and `ScratchRelocation`'s lock and stamp. A lock file removed while another run holds it would
+     let the next run lock a new file of the same name, and the two would no longer wait for each other. Each entry is
+     renamed into one folder SwiftPM never reads, which is cheap and leaves nothing half removed beside the seed, and
+     that folder is then removed. One that can't be renamed fails the seed, since SwiftPM would build on it.
+     */
+    private static func empty(_ scratchPath: URL, lacking: String) throws(Failure) {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: scratchPath.path)
+        }
+        catch {
+            throw Failure(description: "\(lacking), and \(scratchPath.path) could not be read to empty it: \(error)")
+        }
+        let kept: Set<String> = [lockName, ScratchRelocation.lockName, ScratchRelocation.stampName]
+        let moving = names.filter { !kept.contains($0) }.sorted()
+        guard !moving.isEmpty else { return }
+        let aside = scratchPath.appendingPathComponent(".emptied-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: false)
+        }
+        catch {
+            throw Failure(description: "\(lacking), and \(aside.path) could not be made to empty it into: \(error)")
+        }
+        for name in moving {
+            let entry = scratchPath.appendingPathComponent(name)
+            guard unsafe rename(entry.path, aside.appendingPathComponent(name).path) == 0 else {
+                let refused = lastSystemError()
+                throw Failure(
+                    description: "\(lacking), and \(entry.path) could not be moved aside to seed it again: \(refused)"
+                )
+            }
+        }
+        do {
+            try makeWritable(aside)
+            try FileManager.default.removeItem(at: aside)
+        }
+        catch {
+            /* Left in the scratch under a name SwiftPM never reads: space taken, and the seed still whole. */
         }
     }
 

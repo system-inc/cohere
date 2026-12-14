@@ -254,8 +254,10 @@ struct InstalledResolvedSetTests {
 
     /*
      A checkout gone from a seeded scratch whose `checkouts/` stayed, as a cache trimmed oldest first left
-     swift-format's (J-kkjp3js): the next call seeds the scratch again whole, the gone package back beside the kept
-     one, nothing moved aside left behind, so SwiftPM finds every pin checked out and never reaches for the network.
+     swift-format's (J-kkjp3js): the next call empties the scratch whole and seeds it again, the gone package back
+     beside the kept one, and what no set holds gone too, the build's `out` and `manifest.pif` a trim left half there
+     (J-mzqnb9e), nothing moved aside left behind. The scratch ends exactly the set's, so SwiftPM finds every pin
+     checked out and never reaches for the network, and only the locks and the stamp runs hold open stay beside it.
      Red under: `packagesMissing` always empty.
      */
     @Test func aCheckoutGoneBetweenCallsIsSeededAgain() throws {
@@ -270,6 +272,10 @@ struct InstalledResolvedSetTests {
             FileManager.default.fileExists(atPath: scratch.appendingPathComponent("checkouts/swift-other").path),
             "the trim took every checkout, so this test would prove nothing a missing folder does not",
         )
+        try Self.write("a trimmed build's\n", "out/junk", under: scratch)
+        try Self.write("a trimmed build's\n", "manifest.pif", under: scratch)
+        try Self.write("", ScratchRelocation.lockName, under: scratch)
+        try Self.write(scratch.path, ScratchRelocation.stampName, under: scratch)
 
         #expect(
             try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet) == [
@@ -282,7 +288,9 @@ struct InstalledResolvedSetTests {
             "the gone checkout was not seeded again",
         )
         var seeded = try Self.tree(scratch)
-        #expect(seeded.removeValue(forKey: "installed-resolved-set.lock") != nil)
+        #expect(seeded.removeValue(forKey: InstalledResolvedSet.lockName) != nil)
+        #expect(seeded.removeValue(forKey: ScratchRelocation.lockName) != nil)
+        #expect(seeded.removeValue(forKey: ScratchRelocation.stampName) == "file \(scratch.path)")
         #expect(seeded == (try Self.tree(set.appendingPathComponent("scratch", isDirectory: true))))
     }
 
