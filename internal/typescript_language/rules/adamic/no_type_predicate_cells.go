@@ -284,6 +284,11 @@ func (verifier *noTypePredicateCells) verify(declaration *ast.Node) ([]predicate
 					return errors.New("normal return does not establish the asserted target")
 				}
 			} else {
+				// A bare return gives undefined, which a caller reads as false, so it is no boolean, as the flow
+				// proof says. The walk records it as a normal return, which an assertion's is.
+				if node.Kind == ast.KindReturnStatement && node.AsReturnStatement().Expression == nil {
+					return errors.New("return has no boolean check")
+				}
 				if result&predicateTrue != 0 && !wanted {
 					return errors.New("true return does not establish the target")
 				}

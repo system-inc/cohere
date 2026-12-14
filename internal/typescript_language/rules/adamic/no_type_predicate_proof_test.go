@@ -288,9 +288,10 @@ func TestNoTypePredicateNeverReadsAnImportedBody(test *testing.T) {
 // expression and an overload set's implementation are proven like a declaration, while the overload
 // signatures, which have no body, stay reported. Beside them, refusals no stage 0 program can show: a never call
 // through a function that can return, or through one whose never annotation lies, a class whose
-// `Symbol.hasInstance` is its base's, a helper whose claim is on another parameter than the one passed, and an
-// assertion's value tested, which tsc refuses and the rule still reads. And a `this` predicate in the file leaves
-// the cell verifier's fixed point over it proving the rest.
+// `Symbol.hasInstance` is its base's, a helper whose claim is on another parameter than the one passed, an
+// assertion's value tested, and a predicate's bare return, alone or under a helper, the last two shapes tsc
+// refuses and the rule still reads. And a `this` predicate in the file leaves the cell verifier's fixed point
+// over it proving the rest.
 func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -356,6 +357,21 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 				"    return false;\n" +
 				"}",
 			want: []string{"unprovenPredicate"},
+		},
+		"a predicate's bare return": {
+			source: "export function isText(value: unknown): value is string {\n" +
+				"    if (typeof value === 'string') { return; }\n" +
+				"    return false;\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a predicate built on a helper's bare return": {
+			source: "function isText(value: unknown): value is string {\n" +
+				"    if (typeof value === 'string') { return; }\n" +
+				"    return false;\n" +
+				"}\n" +
+				"export function guard(value: unknown): value is string { return isText(value); }",
+			want: []string{"unprovenPredicate", "unprovenPredicate"},
 		},
 		"a this predicate beside a predicate proven through a helper": {
 			source: "export class Tree {\n" +
