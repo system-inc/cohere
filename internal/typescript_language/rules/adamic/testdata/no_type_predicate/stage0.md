@@ -3,9 +3,10 @@
 Each program in this directory, copied byte for byte to `<name>.a`, as adamic's stage 0 judged it: its
 go/tests/probe/run.sh, run on a build machine at a probe commit of adamic main. A `stops:` cell is a compile-time
 refusal, cut at 120 characters; `agrees` is stage 0 compiling the program and its output matching Node's.
-TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The rows come from two
-runs, each with its own header and table, the second adding the cell verifier's own programs. Both were made at the
-TypeScript commit their headers name, so when cohere's pin moves, every probe runs again at the new checker.
+TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The rows come from three
+runs, each with its own header and table, the second adding the cell verifier's own programs and the third the
+programs about who makes a claim. All were made at the TypeScript commit their headers name, so when cohere's pin
+moves, every probe runs again at the new checker.
 
 - adamic: 90001153d640aed72a71fbfd4d265a0e7648f4b6
 - probe commit: fa0641a4834abaf5691906653c2a37db00b9deeb
@@ -93,3 +94,37 @@ TypeScript commit their headers name, so when cohere's pin moves, every probe ru
 | condition-assertion-local.a | text (exit 0) | head | agrees | agrees |
 | helper-assertion.a | TEXT (exit 0) | head | agrees | agrees |
 | helper-chain.a | true false (exit 0) | head | agrees | agrees |
+
+## Claims in a type position and inferred claims, under Adamic.md#narrowing.claim-without-body
+
+Adamic ruled that a claim with no body, in a function type, an interface's or a type literal's member or an abstract
+method, is admitted when every producer of a value of that type is a judged body that proves it. Stage 0 doesn't hold
+the closed-world set of producers yet (#4jaf807), so it refuses such a claim where it is written, while the rule is
+silent there and judges each producer at its own declaration, inferred claims included. The sixth column says how the
+rule's verdict reads beside stage 0's: `stage 0 refuses at the claim, the gate refuses at the producer` where stage 0
+stops at the very place a claim in a type position starts and the rule reports only producers that don't prove,
+`the gate is narrower` where the fixture's row says why, and `agrees` otherwise. refused-bodyless-signature, in the
+first table, reads at the claim too.
+
+- adamic: c34bd30b4642d0e64c9934465ddd18935b1d79cc
+- probe commit: 5f59aef7d202fa238c872eb30432703b826cedaa
+- job: J-4t7j134
+- TypeScript: 4c947079567871c49398ee901979f411e59f1ab6
+- run: on v24.19.0 and clang version 20.1.8 (https://github.com/llvm/llvm-project 87f0227cb60147a26a1eeb4fb06e3b505e9c7261)
+
+| probe | Node | build | JavaScript | native | reading |
+|---|---|---|---|---|---|
+| claim-abstract-override.a | true false (exit 0) | head | stops: adamic: probe/claim-abstract-override.a:4:41: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stops: adamic: probe/claim-abstract-override.a:4:41: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-ambient-guard.a |  (exit 70) | head | stops: adamic: probe/claim-ambient-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no bo | stops: adamic: probe/claim-ambient-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no bo | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-cast-guard.a | true (exit 0) | head | stops: adamic: probe/claim-cast-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no body  | stops: adamic: probe/claim-cast-guard.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is no body  | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-declared-function.a | declared (exit 0) | head | stops: adamic: probe/claim-declared-function.a:2:1: Adamic 0.1 refuses an ambient function declaration; define the values in a  | stops: adamic: probe/claim-declared-function.a:2:1: Adamic 0.1 refuses an ambient function declaration; define the values in a  | the gate is narrower |
+| claim-guard-type-proven.a | A other (exit 0) | head | stops: adamic: probe/claim-guard-type-proven.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stops: adamic: probe/claim-guard-type-proven.a:2:45: Adamic 0.1 refuses a type predicate whose return is not proven (there is n | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-inferred-arrow-unproven-helper.a | true false (exit 0) | head | stops: adamic: probe/claim-inferred-arrow-unproven-helper.a:3:45: Adamic 0.1 refuses a type predicate whose return is not prove | stops: adamic: probe/claim-inferred-arrow-unproven-helper.a:3:45: Adamic 0.1 refuses a type predicate whose return is not prove | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-interface-proven-implementation.a | true false (exit 0) | head | stops: adamic: probe/claim-interface-proven-implementation.a:3:28: Adamic 0.1 refuses a type predicate whose return is not prov | stops: adamic: probe/claim-interface-proven-implementation.a:3:28: Adamic 0.1 refuses a type predicate whose return is not prov | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-interface-unproven-implementation.a | true false (exit 0) | head | stops: adamic: probe/claim-interface-unproven-implementation.a:4:28: Adamic 0.1 refuses a type predicate whose return is not pr | stops: adamic: probe/claim-interface-unproven-implementation.a:4:28: Adamic 0.1 refuses a type predicate whose return is not pr | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-object-literal-method.a | true false (exit 0) | head | stops: adamic: probe/claim-object-literal-method.a:3:41: Adamic 0.1 refuses a type predicate whose return is not proven (there  | stops: adamic: probe/claim-object-literal-method.a:3:41: Adamic 0.1 refuses a type predicate whose return is not proven (there  | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-overload-signature.a | true false (exit 0) | head | agrees | agrees | the gate is narrower |
+| claim-returned-arrow.a | true false (exit 0) | head | stops: adamic: probe/claim-returned-arrow.a:5:49: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stops: adamic: probe/claim-returned-arrow.a:5:49: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stage 0 refuses at the claim, the gate refuses at the producer |
+| claim-this-interface.a | declared (exit 0) | head | stops: adamic: probe/claim-this-interface.a:5:15: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | stops: adamic: probe/claim-this-interface.a:5:15: Adamic 0.1 refuses a type predicate whose return is not proven (there is no b | agrees |
+| inferred-block-body.a | true false (exit 0) | head | agrees | agrees | the gate is narrower |
+| inferred-filter-proven.a | 1 2 (exit 0) | head | agrees | agrees | agrees |
