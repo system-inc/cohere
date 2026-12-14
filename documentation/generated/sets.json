@@ -4397,7 +4397,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 333,
+        "rulesOn": 335,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5244,6 +5244,16 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/boundary-no-project-import",
+                "severity": "error",
+                "options": [
+                    {
+                        "libraryDirectory": "/libraries/base/",
+                        "allowed": ["@project/Project"]
+                    }
+                ]
+            },
+            {
                 "name": "nexus/concurrency-no-check-then-write",
                 "severity": "error"
             },
@@ -5525,6 +5535,15 @@
                 "options": [
                     {
                         "everyNodeImport": true
+                    }
+                ]
+            },
+            {
+                "name": "nexus/import-require-path-alias",
+                "severity": "error",
+                "options": [
+                    {
+                        "aliasesFromTsconfigPaths": true
                     }
                 ]
             },

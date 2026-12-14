@@ -1,0 +1,67 @@
+package settings
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+)
+
+// cohere:system-inc/base carries what every Base project shares, so a Base project keeps no settings file of its
+// own for them (#x3bd9ce, #fkft63y). These read the real embedded set through a project that extends it.
+
+// baseBoundaryOptions is the option element the set gives nexus/boundary-no-project-import, compacted: Base,
+// vendored where its TypeScript.jsonc fixes it, may import from the project only the project's module root.
+const baseBoundaryOptions = `{"libraryDirectory":"/libraries/base/","allowed":["@project/Project"]}`
+
+// baseAliasOptions is the option element the set gives nexus/import-require-path-alias, compacted: the aliases come
+// from the project's tsconfig `paths`, which Base's TypeScript.jsonc declares (@base, @nexus, @project,
+// @nexus-project), so no Base project writes the table by hand.
+const baseAliasOptions = `{"aliasesFromTsconfigPaths":true}`
+
+// loadBaseProject loads a project whose own file is contents, beside nothing else, through the real set.
+func loadBaseProject(test *testing.T, contents string) (*Configuration, string) {
+	test.Helper()
+	directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(contents)})
+	return loadOrFail(test, filepath.Join(directory, "Cohere.ts")), directory
+}
+
+func TestBaseGuardsItsLibraryAndReadsAliasesFromTsconfigByDefault(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+
+	for _, check := range []struct {
+		file    string
+		rule    string
+		options string
+	}{
+		{"libraries/base/source/foundation/module/BaseModule.ts", "nexus/boundary-no-project-import",
+			baseBoundaryOptions},
+		{"source/modules/commerce/CommerceModule.ts", "nexus/import-require-path-alias", baseAliasOptions},
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, check.file))
+		status, setting := resolved.StatusOf(check.rule)
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("%s is status %d at severity %v on %s, want enabled at error from the set", check.rule,
+				status, setting.Severity, check.file)
+			continue
+		}
+		elements := resolved.RawOptionsFor(check.rule)
+		if len(elements) != 1 || compactJson(elements[0]) != check.options {
+			test.Errorf("%s's options are %s, want the set's %s", check.rule, elements, check.options)
+		}
+	}
+}
+
+// api-phi-health wrote its own alias table before the set carried one. A project that keeps a table of its own
+// names it under `departures`, as any departure inside our tiers does, and an unreasoned one is refused, so a
+// project bumping to the release that carries the set's line drops its table or says why it differs.
+func TestABaseProjectsOwnAliasTableIsADeparture(test *testing.T) {
+	test.Parallel()
+	const own = `{"aliases":[{"directory":"libraries/base","alias":"@base"}]}`
+	unreasoned := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{
+		"extends": "cohere:system-inc/base",
+		"rules": {"nexus/import-require-path-alias": ["error", ` + own + `]}
+	}`)})
+	refusedWith(test, filepath.Join(unreasoned, "Cohere.ts"), "differently from the file it extends")
+}
