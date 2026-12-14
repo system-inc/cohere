@@ -305,6 +305,67 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 	}
 }
 
+// TestShimFlowTypeOfReferenceNarrowsAlongTheChainItIsHanded guards the linkname to upstream's unexported
+// getFlowTypeOfReferenceEx, which adamic/no-type-predicate's flow proof asks at every return.
+//
+// A linkname reads nothing by offset, but it is trusted to be upstream's own signature, its receiver first,
+// and a declaration that drifted from it would hand the checker a flow node where it reads a type. So this
+// hands it the three chains the proof builds: a bare start, and the true and the false branch of a `typeof`
+// test, each a synthetic node holding the subject's own comparison. Each answer is distinct, and asserted by
+// the checker's own name for it, so no stuck or shuffled argument satisfies all three.
+func TestShimFlowTypeOfReferenceNarrowsAlongTheChainItIsHanded(test *testing.T) {
+	test.Parallel()
+	fileChecker, sourceFile, release := buildLayoutSubject(test)
+	defer release()
+
+	var function *ast.Node
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind == ast.KindFunctionDeclaration && declarationName(statement) == "narrowed" {
+			function = statement
+		}
+	}
+	if function == nil || len(function.Parameters()) != 1 || len(function.Body().AsBlock().Statements.Nodes) != 1 {
+		test.Fatal("the fixture has no function narrowed(value) returning one comparison, so nothing below is measured")
+	}
+	reference := function.Parameters()[0].Name()
+	declared := fileChecker.GetTypeAtLocation(reference)
+	comparison := function.Body().AsBlock().Statements.Nodes[0].AsReturnStatement().Expression
+	start := &ast.FlowNode{Flags: ast.FlowFlagsStart}
+	for _, chain := range []struct {
+		name string
+		flow *ast.FlowNode
+		want string
+	}{
+		{"a bare start", start, "string | number"},
+		{
+			"the true branch",
+			&ast.FlowNode{Flags: ast.FlowFlagsTrueCondition, Node: comparison, Antecedent: start},
+			"string",
+		},
+		{
+			"the false branch",
+			&ast.FlowNode{Flags: ast.FlowFlagsFalseCondition, Node: comparison, Antecedent: start},
+			"number",
+		},
+	} {
+		got := checker.CheckerGetFlowTypeOfReferenceEx(fileChecker, reference, declared, declared, function, chain.flow)
+		if got == nil || fileChecker.TypeToString(got) != chain.want {
+			test.Fatalf("CheckerGetFlowTypeOfReferenceEx along %s narrowed `value` to %q, want %q. The linkname in "+
+				"shim/checker/shim.go no longer matches upstream's getFlowTypeOfReferenceEx; regenerate it with "+
+				"`go run ./internal/typescript_language/tools/generate_shims`", chain.name, typeName(fileChecker, got),
+				chain.want)
+		}
+	}
+}
+
+// typeName is the checker's name for a type, or "<nil>".
+func typeName(fileChecker *checker.Checker, subject *checker.Type) string {
+	if subject == nil {
+		return "<nil>"
+	}
+	return fileChecker.TypeToString(subject)
+}
+
 func aliasSymbolName(alias *checker.TypeAlias) string {
 	if alias == nil {
 		return "<nil>"
@@ -334,6 +395,9 @@ export type Optional = [string, number?];
 export interface Box<T> { value: T; self(): this; }
 export function twoParams(first: string, second: number, third: boolean): boolean {
 	return first.length > second && third;
+}
+export function narrowed(value: string | number): boolean {
+	return typeof value === "string";
 }
 export const pairValue: Pair = ["a", 1];
 export const restValue: Rest = ["a", 1, 2];

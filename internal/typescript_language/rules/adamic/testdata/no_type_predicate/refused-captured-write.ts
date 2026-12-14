@@ -1,0 +1,6 @@
+function isNumber(x: number | string): x is number {
+    const change = (): void => { x = 1; };
+    change();
+    return typeof x === 'number';
+}
+console.log(String(isNumber('a')));

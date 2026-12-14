@@ -441,6 +441,21 @@ func CheckerGetContextualTypeForArgumentAtIndex(*checker.Checker, *ast.Node, int
 //go:linkname CheckerGetAwaitedType github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getAwaitedType
 func CheckerGetAwaitedType(*checker.Checker, *checker.Type) *checker.Type
 
+// Unsafe: binds upstream's unexported method Checker.getFlowTypeOfReferenceEx, which extra-shim.json lists under
+// ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
+// since a declaration with no body reads none. Upstream names them, after the receiver: reference, declaredType,
+// initialType, flowContainer, flowNode.
+//
+//go:linkname CheckerGetFlowTypeOfReferenceEx github.com/microsoft/TypeScript/tsc/internal/checker.(*Checker).getFlowTypeOfReferenceEx
+func CheckerGetFlowTypeOfReferenceEx(
+	*checker.Checker,
+	*ast.Node,
+	*checker.Type,
+	*checker.Type,
+	*ast.Node,
+	*ast.FlowNode,
+) *checker.Type
+
 // Unsafe: binds upstream's unexported method Checker.getAccessedPropertyName, which extra-shim.json lists under
 // ExtraMethods. The signature below is upstream's at the pin this shim was generated from. Its parameters are unnamed,
 // since a declaration with no body reads none. Upstream names them, after the receiver: access.

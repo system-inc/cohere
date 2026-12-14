@@ -1,0 +1,904 @@
+package adamic
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
+/*
+ * The flow proof of a written predicate's body, ported from Adamic's stage 0 (go/compiler/lower's
+ * predicate_flow_proof.go and proveFlowPredicate in lowering_predicates.go, at adamic 90001153) as near to
+ * verbatim as cohere allows. Both run on the same pinned TypeScript checker, so a path here asks the checker
+ * exactly what stage 0's asks it.
+ *
+ * The walk is syntactic. It keeps a list of paths, each a chain of synthetic flow nodes starting at a fresh
+ * `FlowFlagsStart` and holding only the conditions it trusted, and at each return it asks the checker's own
+ * getFlowTypeOfReferenceEx what the parameter narrows to along that chain. A true return must narrow to a
+ * type assignable to the claim, with no nominal mismatch, and the union of the true returns must be
+ * identical to the claim. A false return must leave the claim `never`. An assertion's every normal return
+ * must narrow to exactly the claim, and `asserts condition` is taken only on a boolean parameter, whose
+ * claim is then `true`. A statement the walk doesn't know refuses.
+ *
+ * Every place it differs from stage 0 accepts less:
+ *
+ *   - Any default, rest or binding-pattern parameter refuses, and the write scan reads every parameter as
+ *     well as the body, since another parameter's default can rewrite the tested one (W1).
+ *   - Effects are found by an allow-list, not stage 0's deny-list. A statement keeps what was proven only
+ *     when it is made of identifiers, literals, `typeof`, `!`, `===`, `!==`, `&&`, `||`, `??` and
+ *     parentheses. A tagged template, a `+` reaching a user's toString or a relational comparison reaching
+ *     valueOf runs code no deny-list names (W2).
+ *   - `instanceof` refuses a class whose static side has its own `Symbol.hasInstance`, since that method,
+ *     not the prototype chain, answers the test (W3).
+ *   - A body naming `arguments` or `eval` refuses, since either can rewrite a parameter (W4).
+ *   - A discriminant is trusted only when the field's type in every object member of the parameter's type
+ *     is made of string, boolean or non-enum number literals, where stage 0 asks its enum machinery.
+ *   - A call that never returns ends a path only when its callee is this file's own function declaration
+ *     (neverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule keeps
+ *     TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
+ */
+
+// noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
+// parameter arrives as, the claimed type, and the true returns' types collected so far.
+type noTypePredicateFlowProof struct {
+	ruleContext rule.Context
+	function    *ast.Node
+	parameter   *ast.Node
+	declared    *checker.Type
+	target      *checker.Type
+	assertion   bool
+	trueTypes   []*checker.Type
+
+	// lyingTest is why check refused a test that would otherwise have passed, for the refusal to name.
+	lyingTest string
+}
+
+// predicateFlowPath is one path through the body: the chain of trusted conditions reaching it, and whether
+// any condition on it was a check (a path restarted by an effect holds none).
+type predicateFlowPath struct {
+	flow    *ast.FlowNode
+	checked bool
+}
+
+// predicateHasBodyToProve reports whether a written predicate is the return type of a function with a body,
+// naming a parameter: the only claim the flow proof judges. A `this` predicate, a declared function, an
+// overload and a predicate in a type position have no body proving them.
+func predicateHasBodyToProve(node *ast.Node) bool {
+	function := node.Parent
+	return node.AsTypePredicateNode().ParameterName.Kind == ast.KindIdentifier &&
+		ast.IsFunctionLike(function) &&
+		function.Type() == node &&
+		function.Body() != nil
+}
+
+// predicateFlowRefusal is why a predicate predicateHasBodyToProve takes is not proven by its body, or nil
+// when it is.
+func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
+	annotation := node.AsTypePredicateNode()
+	function := node.Parent
+	var parameter *ast.Node
+	for _, candidate := range function.Parameters() {
+		if ast.IsIdentifier(candidate.Name()) && candidate.Name().Text() == annotation.ParameterName.Text() {
+			parameter = candidate
+			break
+		}
+	}
+	proof := &noTypePredicateFlowProof{
+		ruleContext: ruleContext,
+		function:    function,
+		parameter:   parameter,
+		assertion:   annotation.AssertsModifier != nil,
+	}
+	if parameter == nil ||
+		parameter.AsParameterDeclaration().Initializer != nil ||
+		parameter.AsParameterDeclaration().DotDotDotToken != nil {
+		return errors.New("the predicate must name an unchanged plain parameter")
+	}
+	proof.declared = ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name())
+	if annotation.Type != nil {
+		proof.target = ruleContext.TypeChecker.GetTypeFromTypeNode(annotation.Type)
+	} else {
+		// asserts condition is accepted only for a boolean parameter, with a proven true postcondition.
+		proof.target = predicateTrueType(ruleContext.TypeChecker)
+		if proof.declared.Flags()&checker.TypeFlagsBooleanLike == 0 || proof.target == nil {
+			return errors.New("asserts cond needs a boolean parameter")
+		}
+	}
+	if name := predicateDynamicScopeName(function.Body()); name != "" {
+		return fmt.Errorf("the body names `%s`, which can rewrite a parameter the body tests", name)
+	}
+	// A rebinding changes the value being tested, not the caller's argument. Include writes in nested
+	// closures, even if the checker happens to retain a narrowing across their calls, and in every
+	// parameter's default, which runs before the body does.
+	parameterSymbol := predicateSymbol(ruleContext.TypeChecker, parameter.Name())
+	assigned := false
+	var visit ast.Visitor
+	visit = func(current *ast.Node) bool {
+		if current.Kind == ast.KindIdentifier &&
+			predicateValueSymbol(ruleContext.TypeChecker, current) == parameterSymbol &&
+			ast.IsAssignmentTarget(current) {
+			assigned = true
+		}
+		current.ForEachChild(visit)
+		return false
+	}
+	for _, each := range function.Parameters() {
+		each.ForEachChild(visit)
+	}
+	function.Body().ForEachChild(visit)
+	if assigned {
+		return errors.New("the predicate parameter is assigned")
+	}
+	for _, each := range function.Parameters() {
+		declaration := each.AsParameterDeclaration()
+		if declaration.Initializer != nil || declaration.DotDotDotToken != nil || !ast.IsIdentifier(each.Name()) {
+			return errors.New(
+				"a parameter has a default, a rest or a pattern, which runs before the body tests anything",
+			)
+		}
+	}
+	return proof.proveBody()
+}
+
+// predicateDynamicScopeName is `arguments` or `eval` when the body names either, and "" otherwise. A sloppy
+// function's arguments object aliases its parameters, and a direct eval can assign any binding in scope,
+// strict code included.
+func predicateDynamicScopeName(body *ast.Node) string {
+	found := ""
+	var visit ast.Visitor
+	visit = func(current *ast.Node) bool {
+		propertyName := current.Parent != nil &&
+			ast.IsPropertyAccessExpression(current.Parent) &&
+			current.Parent.Name() == current
+		if current.Kind == ast.KindIdentifier &&
+			(current.Text() == "arguments" || current.Text() == "eval") &&
+			!propertyName {
+			found = current.Text()
+			return true
+		}
+		return current.ForEachChild(visit)
+	}
+	visit(body)
+	return found
+}
+
+func (proof *noTypePredicateFlowProof) proveBody() error {
+	body := proof.function.Body()
+	paths := []predicateFlowPath{{flow: &ast.FlowNode{Flags: ast.FlowFlagsStart}}}
+	var remaining []predicateFlowPath
+	var bodyError error
+	if body.Kind == ast.KindBlock {
+		remaining, bodyError = proof.statement(body, paths)
+	} else {
+		bodyError = proof.returned(body, paths)
+	}
+	if bodyError != nil {
+		return bodyError
+	}
+	for _, path := range remaining {
+		if !proof.assertion {
+			return errors.New("implicit return is not a proven boolean")
+		}
+		if normalReturnError := proof.normalReturn(path); normalReturnError != nil {
+			return normalReturnError
+		}
+	}
+	if !proof.assertion &&
+		len(proof.trueTypes) > 0 &&
+		!checker.CheckerIsTypeIdenticalTo(
+			proof.ruleContext.TypeChecker,
+			proof.ruleContext.TypeChecker.GetUnionType(proof.trueTypes),
+			proof.target,
+		) {
+		return errors.New("the body's true narrowing does not match " +
+			proof.ruleContext.TypeChecker.TypeToString(proof.target))
+	}
+	return nil
+}
+
+// narrowed is what the checker narrows the parameter to along path, starting from initial.
+func (proof *noTypePredicateFlowProof) narrowed(path predicateFlowPath, initial *checker.Type) *checker.Type {
+	return withoutNoInfer(checker.CheckerGetFlowTypeOfReferenceEx(
+		proof.ruleContext.TypeChecker,
+		proof.parameter.Name(),
+		proof.declared,
+		initial,
+		proof.function,
+		path.flow,
+	))
+}
+
+func predicateBranch(path predicateFlowPath, expression *ast.Node, truth bool) predicateFlowPath {
+	flags := ast.FlowFlagsFalseCondition
+	if truth {
+		flags = ast.FlowFlagsTrueCondition
+	}
+	return predicateFlowPath{flow: &ast.FlowNode{Flags: flags, Node: expression, Antecedent: path.flow}, checked: true}
+}
+
+func (proof *noTypePredicateFlowProof) normalReturn(path predicateFlowPath) error {
+	narrowed := proof.narrowed(path, proof.declared)
+	if !path.checked ||
+		!checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, proof.target) ||
+		proof.nominalMismatch(narrowed, proof.target, map[[2]*checker.Type]bool{}) != nil {
+		return errors.New("normal return has not narrowed " +
+			proof.parameter.Name().Text() +
+			" to " +
+			proof.ruleContext.TypeChecker.TypeToString(proof.target))
+	}
+	return nil
+}
+
+func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predicateFlowPath) error {
+	typeChecker := proof.ruleContext.TypeChecker
+	if proof.assertion {
+		if written != nil {
+			return errors.New("an assertion must return without a value")
+		}
+		for _, path := range paths {
+			if normalReturnError := proof.normalReturn(path); normalReturnError != nil {
+				return normalReturnError
+			}
+		}
+		return nil
+	}
+	if written == nil {
+		return errors.New("return has no boolean check")
+	}
+	expression := ast.SkipParentheses(written)
+	literal := expression.Kind == ast.KindTrueKeyword || expression.Kind == ast.KindFalseKeyword
+	if !literal && !proof.check(expression) {
+		return proof.untrusted("return expression is not a trusted check on " + proof.parameter.Name().Text())
+	}
+	for _, path := range paths {
+		for _, truth := range []bool{true, false} {
+			if literal && truth != (expression.Kind == ast.KindTrueKeyword) {
+				continue
+			}
+			branch := path
+			if !literal {
+				branch = predicateBranch(path, expression, truth)
+			}
+			// For a false path, an argument initially in the claimed type must be impossible, as for inferred
+			// predicates. That proves the caller's else narrowing independently of the true-return comparison.
+			if truth {
+				narrowed := proof.narrowed(branch, proof.declared)
+				if !branch.checked ||
+					!typeChecker.IsTypeAssignableTo(narrowed, proof.target) ||
+					proof.nominalMismatch(narrowed, proof.target, map[[2]*checker.Type]bool{}) != nil {
+					return errors.New("true return narrows to " +
+						typeChecker.TypeToString(narrowed) +
+						", not " +
+						typeChecker.TypeToString(proof.target))
+				}
+				proof.trueTypes = append(proof.trueTypes, narrowed)
+			} else if proof.narrowed(branch, proof.target).Flags()&checker.TypeFlagsNever == 0 {
+				return errors.New("false return can still contain " + typeChecker.TypeToString(proof.target))
+			}
+		}
+	}
+	return nil
+}
+
+// predicatePathLimit is how many paths the walk follows before it refuses, as stage 0's does.
+const predicatePathLimit = 256
+
+func (proof *noTypePredicateFlowProof) statement(
+	node *ast.Node,
+	paths []predicateFlowPath,
+) ([]predicateFlowPath, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	if len(paths) > predicatePathLimit {
+		return nil, errors.New("too many return paths to prove")
+	}
+	switch node.Kind {
+	case ast.KindBlock:
+		remaining := paths
+		for _, statement := range node.AsBlock().Statements.Nodes {
+			var statementError error
+			remaining, statementError = proof.statement(statement, remaining)
+			if statementError != nil {
+				return nil, statementError
+			}
+		}
+		return remaining, nil
+	case ast.KindIfStatement:
+		statement := node.AsIfStatement()
+		if !proof.check(statement.Expression) {
+			return nil, proof.untrusted("branch is not a trusted parameter check")
+		}
+		var then []predicateFlowPath
+		var otherwise []predicateFlowPath
+		for _, path := range paths {
+			then = append(then, predicateBranch(path, statement.Expression, true))
+			otherwise = append(otherwise, predicateBranch(path, statement.Expression, false))
+		}
+		then, statementError := proof.statement(statement.ThenStatement, then)
+		if statementError != nil {
+			return nil, statementError
+		}
+		if statement.ElseStatement != nil {
+			otherwise, statementError = proof.statement(statement.ElseStatement, otherwise)
+			if statementError != nil {
+				return nil, statementError
+			}
+		}
+		return append(then, otherwise...), nil
+	case ast.KindReturnStatement:
+		return nil, proof.returned(node.AsReturnStatement().Expression, paths)
+	case ast.KindThrowStatement:
+		return nil, nil
+	case ast.KindEmptyStatement:
+		return paths, nil
+	case ast.KindExpressionStatement, ast.KindVariableStatement:
+		// A `using` declaration's disposal runs after the return has been decided, where no restart reaches.
+		if node.Kind == ast.KindVariableStatement &&
+			node.AsVariableStatement().DeclarationList.Flags&ast.NodeFlagsUsing != 0 {
+			return nil, errors.New("return paths through a using declaration are not verified")
+		}
+		// A call that never returns ends the path as a throw does: a function of this file whose one body is
+		// proven never to return and that can't be replaced. Its arguments run first, but nothing after it does.
+		if node.Kind == ast.KindExpressionStatement && proof.neverCall(node.Expression(), map[*ast.Node]bool{}) {
+			return nil, nil
+		}
+		if !predicateKeepsFacts(node) {
+			// Unknown calls and all writes can invalidate discriminants through an alias. Starting over also
+			// prevents the checker from retaining stale readonly-property facts.
+			restarted := make([]predicateFlowPath, len(paths))
+			for index := range restarted {
+				restarted[index] = predicateFlowPath{flow: &ast.FlowNode{Flags: ast.FlowFlagsStart}}
+			}
+			return restarted, nil
+		}
+		return paths, nil
+	default:
+		return nil, fmt.Errorf("return paths through %s are not verified", node.Kind)
+	}
+}
+
+// check recognizes only independently trusted narrowing expressions, with no calls, aliases, casts or
+// computed property accesses. The checker still decides what each branch proves.
+func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
+	node := ast.SkipParentheses(written)
+	if node.Kind == ast.KindPrefixUnaryExpression &&
+		node.AsPrefixUnaryExpression().Operator == ast.KindExclamationToken {
+		return proof.check(node.AsPrefixUnaryExpression().Operand)
+	}
+	if proof.assertion && proof.target == predicateTrueType(proof.ruleContext.TypeChecker) && proof.reference(node) {
+		return true
+	}
+	if node.Kind != ast.KindBinaryExpression {
+		return false
+	}
+	binary := node.AsBinaryExpression()
+	switch binary.OperatorToken.Kind {
+	case ast.KindAmpersandAmpersandToken, ast.KindBarBarToken:
+		return proof.check(binary.Left) && proof.check(binary.Right)
+	case ast.KindInstanceOfKeyword:
+		if !proof.reference(ast.SkipParentheses(binary.Left)) || binary.Right.Kind != ast.KindIdentifier {
+			return false
+		}
+		symbol := proof.ruleContext.TypeChecker.GetSymbolAtLocation(binary.Right)
+		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+			symbol = proof.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
+		}
+		if symbol == nil || symbol.Flags()&ast.SymbolFlagsClass == 0 {
+			return false
+		}
+		if proof.answersInstanceOf(symbol) {
+			proof.lyingTest = "`" + binary.Right.Text() + "` answers instanceof with its own Symbol.hasInstance"
+			return false
+		}
+		return true
+	case ast.KindEqualsEqualsEqualsToken, ast.KindExclamationEqualsEqualsToken:
+		if proof.tagCanLie(binary.Left) || proof.tagCanLie(binary.Right) {
+			return false
+		}
+		return proof.checkedValue(binary.Left) && proof.literal(binary.Right) ||
+			proof.checkedValue(binary.Right) && proof.literal(binary.Left)
+	}
+	return false
+}
+
+// answersInstanceOf reports whether a class's static side has a `Symbol.hasInstance` of its own or an
+// ancestor's, rather than the one every function has from the global `Function`: Node runs that method for
+// `instanceof`, while TypeScript narrows by the class. `Function.prototype[Symbol.hasInstance]` can't be
+// written or redefined, so the global's is the prototype walk whatever a program declares of it.
+func (proof *noTypePredicateFlowProof) answersInstanceOf(class *ast.Symbol) bool {
+	typeChecker := proof.ruleContext.TypeChecker
+	name := checker.CheckerGetPropertyNameForKnownSymbolName(typeChecker, "hasInstance")
+	hasInstance := typeChecker.GetPropertyOfType(typeChecker.GetTypeOfSymbol(class), name)
+	if hasInstance == nil {
+		return false
+	}
+	function := checker.GlobalsOfChecker(typeChecker).Get("Function")
+	if function == nil {
+		return true
+	}
+	functionType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, function)
+	return typeChecker.GetPropertyOfType(functionType, name) != hasInstance
+}
+
+// tagCanLie reports whether written, past parentheses, reads a field off the parameter whose tags can lie in
+// the type the parameter arrives as: a comparison on it proves no layout, whatever it's compared with. Stage 0
+// refuses an open numeric enum's tag, or two enums' that share a value. This refuses more: any member whose
+// field isn't made of string, boolean or non-enum number literals.
+func (proof *noTypePredicateFlowProof) tagCanLie(written *ast.Node) bool {
+	value := ast.SkipParentheses(written)
+	if value.Kind != ast.KindPropertyAccessExpression || !proof.checkedValue(value) {
+		return false
+	}
+	field := value.AsPropertyAccessExpression().Name().Text()
+	members := []*checker.Type{proof.declared}
+	if proof.declared.Flags()&checker.TypeFlagsUnion != 0 {
+		members = proof.declared.Types()
+	}
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsPrimitive != 0 {
+			continue
+		}
+		property := proof.ruleContext.TypeChecker.GetPropertyOfType(member, field)
+		if property == nil || !predicateLiteralTag(proof.ruleContext.TypeChecker.GetTypeOfSymbol(property)) {
+			proof.lyingTest = "`" + field + "` is a tag that can lie: in " +
+				proof.ruleContext.TypeChecker.TypeToString(member) +
+				" it isn't made of string, boolean or non-enum number literals"
+			return true
+		}
+	}
+	return false
+}
+
+// predicateLiteralTag reports whether a field's type is made only of string, boolean and number literals,
+// with no enum literal among them.
+func predicateLiteralTag(field *checker.Type) bool {
+	members := []*checker.Type{field}
+	if field.Flags()&checker.TypeFlagsUnion != 0 {
+		members = field.Types()
+	}
+	literals := checker.TypeFlagsStringLiteral | checker.TypeFlagsBooleanLiteral | checker.TypeFlagsNumberLiteral
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsEnumLiteral != 0 || member.Flags()&literals == 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// untrusted refuses a check, naming the test that can lie when that was why, and reason otherwise.
+func (proof *noTypePredicateFlowProof) untrusted(reason string) error {
+	if proof.lyingTest == "" {
+		return errors.New(reason)
+	}
+	return errors.New(proof.lyingTest)
+}
+
+func (proof *noTypePredicateFlowProof) reference(node *ast.Node) bool {
+	return node.Kind == ast.KindIdentifier &&
+		proof.ruleContext.TypeChecker.GetSymbolAtLocation(node) ==
+			proof.ruleContext.TypeChecker.GetSymbolAtLocation(proof.parameter.Name())
+}
+
+func (proof *noTypePredicateFlowProof) checkedValue(written *ast.Node) bool {
+	node := ast.SkipParentheses(written)
+	if proof.reference(node) {
+		return true
+	}
+	if node.Kind == ast.KindTypeOfExpression {
+		return proof.reference(ast.SkipParentheses(node.AsTypeOfExpression().Expression))
+	}
+	return node.Kind == ast.KindPropertyAccessExpression &&
+		proof.reference(ast.SkipParentheses(node.AsPropertyAccessExpression().Expression)) &&
+		node.Flags&ast.NodeFlagsOptionalChain == 0
+}
+
+func (proof *noTypePredicateFlowProof) literal(written *ast.Node) bool {
+	node := ast.SkipParentheses(written)
+	switch node.Kind {
+	case ast.KindStringLiteral, ast.KindNumericLiteral, ast.KindNullKeyword, ast.KindTrueKeyword, ast.KindFalseKeyword:
+		return true
+	case ast.KindIdentifier:
+		return node.Text() == "undefined" &&
+			proof.ruleContext.TypeChecker.GetSymbolAtLocation(node) ==
+				proof.ruleContext.TypeChecker.GetUndefinedSymbol()
+	}
+	return false
+}
+
+// predicateKeepsFacts reports whether an expression or variable statement runs no code of the program's: each
+// expression in it is made of identifiers, literals, `typeof`, `!`, `===`, `!==`, `&&`, `||`, `??` and
+// parentheses, and each variable binds a plain name. Anything else may call a function, a getter, a toString
+// or a valueOf, which can invalidate a discriminant through an alias.
+func predicateKeepsFacts(node *ast.Node) bool {
+	switch node.Kind {
+	case ast.KindExpressionStatement:
+		return predicateInertExpression(node.Expression())
+	case ast.KindVariableStatement:
+		declarationList := node.AsVariableStatement().DeclarationList.AsVariableDeclarationList()
+		for _, declaration := range declarationList.Declarations.Nodes {
+			if !ast.IsIdentifier(declaration.Name()) {
+				return false
+			}
+			if initializer := declaration.Initializer(); initializer != nil && !predicateInertExpression(initializer) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// predicateInertExpression reports whether evaluating an expression can run none of the program's code.
+func predicateInertExpression(node *ast.Node) bool {
+	switch node.Kind {
+	case ast.KindIdentifier,
+		ast.KindStringLiteral,
+		ast.KindNumericLiteral,
+		ast.KindBigIntLiteral,
+		ast.KindNoSubstitutionTemplateLiteral,
+		ast.KindTrueKeyword,
+		ast.KindFalseKeyword,
+		ast.KindNullKeyword:
+		return true
+	case ast.KindParenthesizedExpression:
+		return predicateInertExpression(node.AsParenthesizedExpression().Expression)
+	case ast.KindTypeOfExpression:
+		return predicateInertExpression(node.AsTypeOfExpression().Expression)
+	case ast.KindPrefixUnaryExpression:
+		return node.AsPrefixUnaryExpression().Operator == ast.KindExclamationToken &&
+			predicateInertExpression(node.AsPrefixUnaryExpression().Operand)
+	case ast.KindBinaryExpression:
+		switch node.AsBinaryExpression().OperatorToken.Kind {
+		case ast.KindEqualsEqualsEqualsToken,
+			ast.KindExclamationEqualsEqualsToken,
+			ast.KindAmpersandAmpersandToken,
+			ast.KindBarBarToken,
+			ast.KindQuestionQuestionToken:
+			return predicateInertExpression(node.AsBinaryExpression().Left) &&
+				predicateInertExpression(node.AsBinaryExpression().Right)
+		}
+	}
+	return false
+}
+
+// neverCall reports whether node is a call that never returns: its callee is named bare, resolves to a
+// function declaration of this file whose symbol merges with nothing, the file is a module, its return type
+// is `never`, and its one body never returns (neverStatement). A never annotation alone is not evidence. A
+// method, a function value or a parameter can be replaced through an alias, so the body read isn't the one
+// that runs. An imported function is never read, which keeps the rule off another file's body.
+//
+// Mutates: visiting holds the declarations on the walk's path, each marked going in and deleted coming out, so
+// the caller's set comes back as it went in.
+func (proof *noTypePredicateFlowProof) neverCall(node *ast.Node, visiting map[*ast.Node]bool) bool {
+	bare := ast.SkipParentheses(node)
+	if bare.Kind != ast.KindCallExpression || !ast.IsExternalModule(proof.ruleContext.SourceFile) {
+		return false
+	}
+	callee := ast.SkipParentheses(bare.AsCallExpression().Expression)
+	if !ast.IsIdentifier(callee) {
+		return false
+	}
+	symbol := predicateSymbol(proof.ruleContext.TypeChecker, callee)
+	otherMeanings := (ast.SymbolFlagsValue | ast.SymbolFlagsType | ast.SymbolFlagsNamespace) &^ ast.SymbolFlagsFunction
+	if symbol == nil ||
+		symbol.Flags()&ast.SymbolFlagsFunction == 0 ||
+		symbol.Flags()&otherMeanings != 0 {
+		return false
+	}
+	declarations := rule.DeclarationsIn(proof.ruleContext.SourceFile, symbol)
+	if len(declarations) != 1 {
+		return false
+	}
+	declaration := declarations[0]
+	if declaration.Kind != ast.KindFunctionDeclaration || declaration.Body() == nil || visiting[declaration] {
+		return false
+	}
+	signature := proof.ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
+	if signature == nil ||
+		proof.ruleContext.TypeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsNever == 0 {
+		return false
+	}
+	visiting[declaration] = true
+	proved := proof.neverStatement(declaration.Body(), visiting)
+	delete(visiting, declaration)
+	return proved
+}
+
+func (proof *noTypePredicateFlowProof) neverStatement(node *ast.Node, visiting map[*ast.Node]bool) bool {
+	switch node.Kind {
+	case ast.KindThrowStatement:
+		return true
+	case ast.KindExpressionStatement:
+		return proof.neverCall(node.AsExpressionStatement().Expression, visiting)
+	case ast.KindReturnStatement:
+		expression := node.AsReturnStatement().Expression
+		return expression != nil && proof.neverCall(expression, visiting)
+	case ast.KindIfStatement:
+		branch := node.AsIfStatement()
+		return branch.ElseStatement != nil &&
+			proof.neverStatement(branch.ThenStatement, visiting) &&
+			proof.neverStatement(branch.ElseStatement, visiting)
+	case ast.KindBlock:
+		for _, statement := range node.AsBlock().Statements.Nodes {
+			if proof.neverStatement(statement, visiting) {
+				return true
+			}
+			if predicateNormalExit(statement) {
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// predicateNormalExit reports whether a statement holds control flow that may escape a block or override a
+// pending throw. Ordinary statements before a terminal throw are harmless to non-return, even if they mutate
+// state: they are never used as surviving narrowing facts.
+func predicateNormalExit(node *ast.Node) bool {
+	if ast.IsFunctionLike(node) {
+		return false
+	}
+	switch node.Kind {
+	case ast.KindReturnStatement, ast.KindBreakStatement, ast.KindContinueStatement, ast.KindTryStatement:
+		return true
+	}
+	found := false
+	node.ForEachChild(func(child *ast.Node) bool {
+		if predicateNormalExit(child) {
+			found = true
+		}
+		return found
+	})
+	return found
+}
+
+// nominalMismatch follows nominal class slots inside structural types too, and answers the class a value
+// can't be seen as, or nil. It is stage 0's for unions, type parameters, class instances (nominalAncestor) and
+// plain objects and functions. Where stage 0 asks more of its own machinery, this answers a mismatch, which
+// refuses: a constructor type, a generic container that isn't the same type, and a class argument that is an
+// enum.
+//
+// Mutates: seen is the walk's set of type pairs already compared, shared with every call it makes so a
+// recursive type is compared once.
+func (proof *noTypePredicateFlowProof) nominalMismatch(
+	from, to *checker.Type,
+	seen map[[2]*checker.Type]bool,
+) *checker.Type {
+	typeChecker := proof.ruleContext.TypeChecker
+	if from == nil ||
+		to == nil ||
+		from == to ||
+		from.Flags()&(checker.TypeFlagsNever|checker.TypeFlagsUndefined) != 0 ||
+		seen[[2]*checker.Type{from, to}] {
+		return nil
+	}
+	seen[[2]*checker.Type{from, to}] = true
+	if from.Flags()&checker.TypeFlagsUnion != 0 {
+		for _, member := range from.Types() {
+			if found := proof.nominalMismatch(member, to, seen); found != nil {
+				return found
+			}
+		}
+		return nil
+	}
+	if to.Flags()&checker.TypeFlagsUnion != 0 {
+		var failure *checker.Type
+		for _, member := range to.Types() {
+			if !typeChecker.IsTypeAssignableTo(from, member) {
+				continue
+			}
+			if found := proof.nominalMismatch(from, member, seen); found != nil {
+				failure = found
+			} else {
+				return nil
+			}
+		}
+		return failure
+	}
+	if from.Flags()&checker.TypeFlagsTypeParameter != 0 {
+		if constraint := typeChecker.GetBaseConstraintOfType(from); constraint != nil {
+			return proof.nominalMismatch(constraint, to, seen)
+		}
+		return nil
+	}
+	if len(typeChecker.GetSignaturesOfType(to, checker.SignatureKindConstruct)) > 0 {
+		return to
+	}
+	if isClassInstance(to) {
+		if !proof.nominalAncestor(from, to, seen) {
+			return to
+		}
+		return nil
+	}
+	if from.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 ||
+		to.Flags()&(checker.TypeFlagsObject|checker.TypeFlagsIntersection) == 0 {
+		return nil
+	}
+	fromSignatures := typeChecker.GetSignaturesOfType(from, checker.SignatureKindCall)
+	toSignatures := typeChecker.GetSignaturesOfType(to, checker.SignatureKindCall)
+	if len(fromSignatures) > 0 && len(toSignatures) > 0 {
+		for index, parameter := range toSignatures[0].Parameters() {
+			if index >= len(fromSignatures[0].Parameters()) {
+				break
+			}
+			if found := proof.nominalMismatch(
+				typeChecker.GetTypeOfSymbol(parameter),
+				typeChecker.GetTypeOfSymbol(fromSignatures[0].Parameters()[index]),
+				seen,
+			); found != nil {
+				return found
+			}
+		}
+		return proof.nominalMismatch(
+			typeChecker.GetReturnTypeOfSignature(fromSignatures[0]),
+			typeChecker.GetReturnTypeOfSignature(toSignatures[0]),
+			seen,
+		)
+	}
+	if predicateGenericReference(typeChecker, from) || predicateGenericReference(typeChecker, to) {
+		return to
+	}
+	for _, property := range typeChecker.GetPropertiesOfType(to) {
+		if property.Flags()&ast.SymbolFlagsMethod != 0 {
+			continue
+		}
+		inside := typeChecker.GetPropertyOfType(from, property.Name())
+		if inside == nil {
+			continue
+		}
+		source, target := typeChecker.GetTypeOfSymbol(inside), typeChecker.GetTypeOfSymbol(property)
+		if found := proof.nominalMismatch(source, target, seen); found != nil {
+			return found
+		}
+		if !typeChecker.IsReadonlySymbol(property) {
+			if found := proof.nominalMismatch(target, source, seen); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
+
+// predicateGenericReference reports whether a type is a reference with type arguments: an array, a tuple, or
+// an instance of a generic interface, whose arguments stage 0 compares by container and this doesn't.
+func predicateGenericReference(typeChecker *checker.Checker, proven *checker.Type) bool {
+	return proven.Flags()&checker.TypeFlagsObject != 0 &&
+		proven.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
+		len(typeChecker.GetTypeArguments(proven)) > 0
+}
+
+// nominalAncestor reports whether source is an instance of target's class or a subclass of it, with the same
+// type arguments. A generic class's bases are walked by stage 0 with its arguments put in, which needs the
+// class's declaration, so here a generic class has no ancestors and fails closed.
+func (proof *noTypePredicateFlowProof) nominalAncestor(
+	source, target *checker.Type,
+	seen map[[2]*checker.Type]bool,
+) bool {
+	typeChecker := proof.ruleContext.TypeChecker
+	resolved := source
+	if source.Flags()&checker.TypeFlagsTypeParameter != 0 {
+		if constraint := typeChecker.GetBaseConstraintOfType(source); constraint != nil {
+			resolved = constraint
+		}
+	}
+	if !isClassInstance(resolved) {
+		return false
+	}
+	if resolved.Symbol() == target.Symbol() {
+		from, to := typeChecker.GetTypeArguments(resolved), typeChecker.GetTypeArguments(target)
+		if len(from) != len(to) {
+			return false
+		}
+		for index := range from {
+			if !checker.CheckerIsTypeIdenticalTo(typeChecker, from[index], to[index]) ||
+				predicateHoldsEnum(from[index]) ||
+				predicateHoldsEnum(to[index]) ||
+				proof.nominalMismatch(from[index], to[index], seen) != nil ||
+				proof.nominalMismatch(to[index], from[index], seen) != nil {
+				return false
+			}
+		}
+		return true
+	}
+	if len(typeChecker.GetTypeArguments(resolved)) > 0 {
+		return false
+	}
+	classType := resolved
+	if resolved.ObjectFlags()&checker.ObjectFlagsReference != 0 && resolved.Target() != nil {
+		classType = resolved.Target()
+	}
+	for _, base := range typeChecker.GetBaseTypes(classType) {
+		if proof.nominalAncestor(base, target, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// predicateHoldsEnum reports whether a type is an enum's or a union holding one, whose assignability stage 0
+// judges by the enum's identity.
+func predicateHoldsEnum(proven *checker.Type) bool {
+	members := []*checker.Type{proven}
+	if proven.Flags()&checker.TypeFlagsUnion != 0 {
+		members = proven.Types()
+	}
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsEnumLike != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// isClassInstance is the instance side of a class, generic or not.
+func isClassInstance(proven *checker.Type) bool {
+	if proven.Flags()&checker.TypeFlagsObject == 0 {
+		return false
+	}
+	if proven.ObjectFlags()&checker.ObjectFlagsClass != 0 {
+		return true
+	}
+	return proven.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
+		proven.Target() != nil &&
+		proven.Target().ObjectFlags()&checker.ObjectFlagsClass != 0
+}
+
+// withoutNoInfer is T for a NoInfer<T>, and any other type as it is. The checker holds NoInfer<T> as a
+// substitution type whose constraint is unknown, and types every use of it as T.
+func withoutNoInfer(proven *checker.Type) *checker.Type {
+	unwrapped := proven
+	for unwrapped.Flags()&checker.TypeFlagsSubstitution != 0 &&
+		unwrapped.AsSubstitutionType().SubstConstraint().Flags()&checker.TypeFlagsUnknown != 0 {
+		unwrapped = unwrapped.AsSubstitutionType().BaseType()
+	}
+	return unwrapped
+}
+
+// predicateSymbol is what a name refers to, through an import to what it imports where it has no value
+// meaning of its own, and an exported declaration as its export symbol, so one declaration is one symbol.
+func predicateSymbol(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {
+	symbol := typeChecker.GetSymbolAtLocation(node)
+	if symbol == nil {
+		return nil
+	}
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 &&
+		(symbol.Flags()&ast.SymbolFlagsValue == 0 || ast.IsPartOfTypeNode(node)) {
+		symbol = typeChecker.GetAliasedSymbol(symbol)
+	}
+	return typeChecker.GetExportSymbolOfSymbol(symbol)
+}
+
+// predicateValueSymbol is the symbol an identifier reads or writes as a value, as predicateSymbol gives it. A
+// shorthand property's name is the property to GetSymbolAtLocation, so `{ x }` and `({ x } = other)` are
+// resolved to the variable they read and write.
+func predicateValueSymbol(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {
+	if parent := node.Parent; parent == nil ||
+		parent.Kind != ast.KindShorthandPropertyAssignment ||
+		parent.Name() != node {
+		return predicateSymbol(typeChecker, node)
+	}
+	symbol := typeChecker.GetShorthandAssignmentValueSymbol(node.Parent)
+	if symbol == nil {
+		return nil
+	}
+	if symbol.Flags()&ast.SymbolFlagsAlias != 0 &&
+		(symbol.Flags()&ast.SymbolFlagsValue == 0 || ast.IsPartOfTypeNode(node)) {
+		symbol = typeChecker.GetAliasedSymbol(symbol)
+	}
+	return typeChecker.GetExportSymbolOfSymbol(symbol)
+}
+
+// predicateTrueType is the checker's `true` literal, the claim of `asserts condition`, or nil if the checker's
+// boolean were ever built otherwise, which refuses.
+func predicateTrueType(typeChecker *checker.Checker) *checker.Type {
+	for _, member := range typeChecker.GetBooleanType().Types() {
+		if value, isBoolean := member.AsLiteralType().Value().(bool); isBoolean && value {
+			return member
+		}
+	}
+	return nil
+}

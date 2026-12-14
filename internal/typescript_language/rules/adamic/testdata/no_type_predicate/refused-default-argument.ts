@@ -1,0 +1,2 @@
+function isNumber(x: number | string = 1): x is number { return typeof x === 'number'; }
+console.log(String(isNumber('a')));
