@@ -19,26 +19,36 @@ var graphQlOperationDecorators = map[string]struct{}{
 	"GraphQlFieldResolver": {},
 }
 
-// graphQlOperationContextInjections are the names Base's factory that hands a parameter the operation
-// context is called by, as a decorator or as a `parameters` entry.
+// isOperationContextInjection says whether a decorator expression or a `parameters` entry hands its
+// parameter the operation context.
 //
-// Three, because Base's move to standard decorators (#p9gh9jg) renames `InjectGraphQlOperationContext`,
-// first to `GraphQlOperationContextParameter` and then, as a descriptor for a `parameters` list that
-// is never applied with `@`, to `graphQlOperationContextParameter` (#2116g2q), and a consumer's code
-// carries any one of them until its codemod lands. Reading fewer would let a rename silence this rule
-// with no error, since a call it doesn't recognize is a call it never judges.
-var graphQlOperationContextInjections = map[string]struct{}{
-	"InjectGraphQlOperationContext":    {},
-	"GraphQlOperationContextParameter": {},
-	"graphQlOperationContextParameter": {},
+// Read from the call's declared contract, never its name: Base's factory returns a
+// `TypedParameterDescriptorType<GraphQlOperationContext<T>>`, whose phantom `__resolvedType` names what
+// the parameter receives. The factory was renamed three times in one week (#p9gh9jg, #2116g2q), and a
+// rule matching names went silent on every site each rename reached, with no error to say so. A
+// contract survives any rename the type checker can follow.
+func isOperationContextInjection(ruleContext rule.Context, expression *ast.Node) bool {
+	if expression == nil {
+		return false
+	}
+	expressionType := ruleContext.TypeChecker.GetTypeAtLocation(expression)
+	if expressionType == nil {
+		return false
+	}
+	resolvedType := readInjectResolvedTypeBrand(ruleContext, expressionType)
+	if resolvedType == nil {
+		return false
+	}
+	symbol := checker.SymbolOfType(resolvedType)
+	return symbol != nil && symbol.Name() == "GraphQlOperationContext"
 }
 
 // GraphQlOperationContextMatchesReturn holds the generic on an injected operation context to the
 // return type of the operation it is injected into.
 //
 //	valid:   @GraphQlQuery(() => Thing)
-//	         async find(@GraphQlOperationContextParameter() c: GraphQlOperationContext<Thing>):
-//	             Promise<Thing>
+//	         async find(c: GraphQlOperationContext<Thing>): Promise<Thing>
+//	         with graphQlOperationContext() as its `parameters` entry
 //	invalid: the same with GraphQlOperationContext<Other>
 //	invalid: the same with the parameter typed as something that is not an operation context
 //
@@ -90,10 +100,6 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 				if ruleContext.TypeChecker == nil {
 					return
 				}
-				if _, injection := graphQlOperationContextInjections[decorators.CallName(node)]; !injection {
-					return
-				}
-
 				// The decorated parameter. Our parser hands the parameter directly as the
 				// decorator's parent, so the original's `resolveDecoratedParameterNode` has no
 				// counterpart here: it exists to unwrap estree's TSParameterProperty and
@@ -116,6 +122,9 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 				if parameterNode == nil || parameterNode.Kind != ast.KindParameter {
 					return
 				}
+				if !isOperationContextInjection(ruleContext, node.AsDecorator().Expression) {
+					return
+				}
 				checkOperationContext(ruleContext, parameterNode)
 			},
 			// The injection as an entry of the operation's own `parameters` option, the form
@@ -127,8 +136,7 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 					return
 				}
 				for _, decoration := range decorators.ParametersOption(node) {
-					calleeName := decorators.IdentifierCallName(decoration.Call)
-					if _, injection := graphQlOperationContextInjections[calleeName]; injection {
+					if isOperationContextInjection(ruleContext, decoration.Call) {
 						checkOperationContext(ruleContext, decoration.Parameter)
 					}
 				}

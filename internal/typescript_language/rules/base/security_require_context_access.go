@@ -41,7 +41,7 @@ type SecurityRequireContextAccessRequirement struct {
 
 // SecurityRequireContextAccessOptions configures the rule.
 //
-// The shape is the source's own. The judgment is generic -- `@RequestContextValue` and
+// The shape is the source's own. The judgment is generic -- `requestContextValue` and
 // `@GraphQlFieldResolver` are base concepts every consumer has -- while which keys are protected and
 // which decorators unlock them is project configuration, so the rule ships knowing neither.
 type SecurityRequireContextAccessOptions struct {
@@ -89,14 +89,14 @@ var securityRequireContextAccessDownstreamResolvers = map[string]struct{}{
 // SecurityRequireContextAccess reports a method that injects a protected request-context key without
 // carrying a decorator that establishes access to it.
 //
-//	valid:   @RequireLibraryCard() m(@RequestContextValue(PatronRequestContextKey) a: string) {}
-//	valid:   m(@RequestContextValue(PatronRequestContextKey) a?: string) {}
-//	valid:   @GraphQlFieldResolver() m(@RequestContextValue(PatronRequestContextKey) a: string) {}
-//	invalid: m(@RequestContextValue(PatronRequestContextKey) a: string) {}
+//	valid:   @RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
+//	valid:   m(@InjectRequestContext(PatronRequestContextKey) a?: string) {}
+//	valid:   @GraphQlFieldResolver() m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
+//	invalid: m(@InjectRequestContext(PatronRequestContextKey) a: string) {}
 //
 // # What it protects against
 //
-// `@RequestContextValue(K)` hands a method a value out of the request context. For an unprotected
+// `@InjectRequestContext(K)` hands a method a value out of the request context. For an unprotected
 // key that value arrives whether or not anyone verified the request, so a method acting on it is
 // making an authorization decision on unverified input. The access decorators are what perform that
 // verification, and this rule is the check that the two travel together.
@@ -318,7 +318,7 @@ func securityRequireContextAccessReportTarget(node *ast.Node) *ast.Node {
 
 // securityRequireContextAccessImportAliases maps a local name back to the name it was exported under.
 //
-// `import { PatronRequestContextKey as AK }` then `@RequestContextValue(AK)` has to be matched
+// `import { PatronRequestContextKey as AK }` then `@InjectRequestContext(AK)` has to be matched
 // against the configured key rather than silently bypassing it.
 //
 // The map is keyed by local name, which has a consequence worth stating because it looks like a
@@ -358,24 +358,23 @@ func securityRequireContextAccessImportAliases(file *ast.Node) map[string]string
 // securityRequireContextAccessInjections are the names Base's factory that hands a method a value out
 // of the request context is called by.
 //
-// Three, because Base's move to standard decorators (#p9gh9jg) renames `InjectRequestContext(K)`,
-// first to `RequestContextValue(K)` and then, as a descriptor for a `parameters` list that is never
-// applied with `@`, to `requestContextValue(K)` (#2116g2q), and a consumer's code carries any one of
-// them until its codemod lands. Reading fewer would let a rename take every protected key past this
-// check with no error: a call the rule doesn't recognize is a readable call, so it isn't a gap the
-// rule reports either. The keyless `requestContext()` names no key, so it has nothing to protect and
-// isn't listed.
+// Two: `InjectRequestContext(K)`, the parameter decorator the source was written for, and
+// `requestContextValue(K)`, the descriptor Base's move to standard decorators names it as an entry of a
+// `parameters` list (#2116g2q). By name, unlike the operation-context rule, because the factory's
+// declared contract is the key's value type, which says nothing about where it came from. A call the
+// rule doesn't recognize is a readable call, so it isn't a gap the rule reports either, and a further
+// rename has to reach this set in the same release. The keyless `requestContext()` names no key, so it
+// has nothing to protect and isn't listed.
 var securityRequireContextAccessInjections = map[string]struct{}{
 	"InjectRequestContext": {},
-	"RequestContextValue":  {},
 	"requestContextValue":  {},
 }
 
 // securityRequireContextAccessInjectedKey reads the key name out of an injection call such as
-// `RequestContextValue(X)`, a decorator's or a `parameters` entry's.
+// `requestContextValue(X)`, a decorator's or a `parameters` entry's.
 //
 // Two argument shapes resolve and everything else answers nothing. A bare identifier answers itself.
-// A non-computed member access answers its property, so `@RequestContextValue(Keys.PatronKey)`
+// A non-computed member access answers its property, so `@InjectRequestContext(Keys.PatronKey)`
 // matches a requirement configured for `PatronKey` -- without that arm a namespaced key silently
 // bypasses the requirement, which the source's own comment records as a defect it fixed.
 //

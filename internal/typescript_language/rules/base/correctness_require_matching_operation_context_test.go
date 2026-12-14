@@ -25,9 +25,14 @@ func graphQlOperationContextCaseName(index int) string {
 // parameter that plainly was an operation context, because the seeded file imported the type from
 // the decorator's module rather than its own. The two live in different files there.
 const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K> { key: K; }\n" +
-	"declare function InjectGraphQlOperationContext(): ParameterDecorator;\n" +
-	"declare function GraphQlOperationContextParameter(): ParameterDecorator;\n" +
-	"declare function graphQlOperationContextParameter(): unknown;\n" +
+	"type Typed<T> = { readonly __resolvedType?: T };\n" +
+	"declare function InjectGraphQlOperationContext<T = unknown>():\n" +
+	"  ParameterDecorator & Typed<GraphQlOperationContext<T>>;\n" +
+	"declare function graphQlOperationContext<T = unknown>(): Typed<GraphQlOperationContext<T>>;\n" +
+	"declare function requestContextValue(): Typed<string>;\n" +
+	"declare function untyped(): object;\n" +
+	"declare function anyNameAtAll<T = unknown>():\n" +
+	"  ParameterDecorator & Typed<GraphQlOperationContext<T>>;\n" +
 	"declare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\n" +
@@ -46,6 +51,11 @@ func TestGraphQlOperationContextMatchesReturnStaysSilent(test *testing.T) {
 	test.Parallel()
 
 	cases := []string{
+		// A call that declares another contract, or none, isn't an operation context injection,
+		// whatever the mismatch beside it: the rule finds the factory by what it hands the parameter.
+		"class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [requestContextValue()] })\n  async find(c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+		"class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [untyped()] })\n  async find(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+
 		// The matching shape, which is what the one real call site in api-phi-health looks like.
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 
@@ -140,25 +150,24 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
 		},
 
-		// Base's standard-decorators rename of the factory, `GraphQlOperationContextParameter`, is
-		// judged in both forms, so the rename can't silence the rule.
+		// The factory is found by the contract it declares, never its name, so a rename can't silence
+		// the rule: here it goes by Base's `graphQlOperationContext`, and the decorator by any name.
 		{
-			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@GraphQlOperationContextParameter() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@anyNameAtAll() c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
 			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
-			wantSpan:    "@GraphQlOperationContextParameter() c: GraphQlOperationContext<ThingTwo>",
+			wantSpan:    "@anyNameAtAll() c: GraphQlOperationContext<ThingTwo>",
 		},
 		{
-			sourceText:  "class R {\n  @GraphQlMutation(() => ThingOne, { parameters: [GraphQlOperationContextParameter()] })\n  async save(c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			sourceText:  "class R {\n  @GraphQlMutation(() => ThingOne, { parameters: [graphQlOperationContext()] })\n  async save(c: ThingTwo): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "wrongBaseType",
 			wantMessage: "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got 'ThingTwo'",
 			wantSpan:    "c: ThingTwo",
 		},
 
-		// Base's lowerCamelCase factory, `graphQlOperationContextParameter` (#2116g2q), in the
-		// `parameters` form it is written for.
+		// Base's factory as it is named now (#2116g2q), in the `parameters` form it is written for.
 		{
-			sourceText:  "class R {\n  @GraphQlFieldResolver(() => ThingOne, { parameters: [graphQlOperationContextParameter()] })\n  async resolve(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			sourceText:  "class R {\n  @GraphQlFieldResolver(() => ThingOne, { parameters: [graphQlOperationContext()] })\n  async resolve(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 			wantId:      "mismatch",
 			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "c: GraphQlOperationContext<ThingTwo>",

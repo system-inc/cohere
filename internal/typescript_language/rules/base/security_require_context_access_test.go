@@ -91,25 +91,19 @@ func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase
 			securityRequireContextAccessCatalogOptions(),
 			[]string{"LibrarianRequestContextKey", "BranchRequestContextKey"},
 		},
-		// Base's standard-decorators rename of the factory, `RequestContextValue`, is an injection
-		// in both forms, so the rename can't take a protected key past the check.
+		// Base's descriptor for the injection, `requestContextValue` (#2116g2q), is an injection, so
+		// the rename can't take a protected key past the check.
 		{
-			"renamed factory: option form reports",
-			"class A { @GraphQlQuery(() => X, { parameters: [RequestContextValue(PatronRequestContextKey)] }) m(a: string) {} }",
+			"descriptor: option form reports",
+			"class A { @GraphQlQuery(() => X, { parameters: [requestContextValue(PatronRequestContextKey)] }) m(a: string) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			[]string{"PatronRequestContextKey"},
 		},
 		{
-			"lowerCamelCase factory: option form reports",
+			"descriptor: option form after an undecorated parameter reports",
 			"class A { @GraphQlMutation(() => X, { parameters: [undefined, requestContextValue(LibrarianRequestContextKey)] }) m(first: string, l: string) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			[]string{"LibrarianRequestContextKey"},
-		},
-		{
-			"renamed factory: parameter form reports",
-			"class A { m(@RequestContextValue(BranchRequestContextKey) b: string) {} }",
-			securityRequireContextAccessCatalogOptions(),
-			[]string{"BranchRequestContextKey"},
 		},
 		{
 			"bare: unprotected reports",
@@ -254,23 +248,17 @@ func securityRequireContextAccessSilentCases() []securityRequireContextAccessCas
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
-		// The renamed factory takes the same exits, and the keyless `RequestContext()` that replaces
-		// `InjectRequestContext()` names no key, so it has nothing to protect.
+		// The descriptor takes the same exits, and the keyless `requestContext()` names no key, so it
+		// has nothing to protect.
 		{
-			"renamed factory: protected by an access decorator",
-			"class A { @RequireStaffBadge() @GraphQlMutation(() => X, { parameters: [RequestContextValue(LibrarianRequestContextKey)] }) m(l: string) {} }",
+			"descriptor: protected by an access decorator",
+			"class A { @RequireStaffBadge() @GraphQlMutation(() => X, { parameters: [requestContextValue(LibrarianRequestContextKey)] }) m(l: string) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
 		{
-			"lowerCamelCase factory: the keyless context",
+			"descriptor: the keyless context",
 			"class A { @GraphQlQuery(() => X, { parameters: [requestContext()] }) m(context: object) {} }",
-			securityRequireContextAccessCatalogOptions(),
-			nil,
-		},
-		{
-			"renamed factory: the keyless context",
-			"class A { @GraphQlQuery(() => X, { parameters: [RequestContext()] }) m(context: object) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
