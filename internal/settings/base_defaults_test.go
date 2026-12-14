@@ -2,6 +2,7 @@ package settings
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
@@ -49,6 +50,47 @@ func TestBaseGuardsItsLibraryAndReadsAliasesFromTsconfigByDefault(test *testing.
 		elements := resolved.RawOptionsFor(check.rule)
 		if len(elements) != 1 || compactJson(elements[0]) != check.options {
 			test.Errorf("%s's options are %s, want the set's %s", check.rule, elements, check.options)
+		}
+	}
+}
+
+// Base's layering and its command line's two import bans guard Base's own vendored source, so the set holds them
+// for every Base project, each on Base's files alone and on nothing of the project's.
+func TestBaseHoldsItsLayersAndItsCommandLinesImportBans(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+
+	for _, check := range []struct {
+		file    string
+		rule    string
+		holding string
+	}{
+		{"libraries/base/source/foundation/module/BaseModule.ts", "boundaries/dependencies",
+			`"pattern":"libraries/base/source/foundation/**"`},
+		{"libraries/base/command-line/commands/CleanCommand.ts", "no-restricted-imports",
+			`"name":"@base/source/foundation/base/BaseMetadata"`},
+		{"libraries/base/command-line/commands/CleanCommand.test.ts", "no-restricted-imports",
+			`"group":["**/startup/*","**/startup/**"]`},
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, check.file))
+		status, setting := resolved.StatusOf(check.rule)
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("%s is status %d at severity %v on %s, want enabled at error from the set", check.rule,
+				status, setting.Severity, check.file)
+			continue
+		}
+		elements := resolved.RawOptionsFor(check.rule)
+		if len(elements) != 1 || !strings.Contains(compactJson(elements[0]), check.holding) {
+			test.Errorf("%s's options on %s are %s, want them to hold %s", check.rule, check.file, elements,
+				check.holding)
+		}
+	}
+
+	// The project's own code is the project's: none of Base's policies reaches it.
+	project := loaded.Resolve(filepath.Join(directory, "source/modules/commerce/CommerceModule.ts"))
+	for _, rule := range []string{"boundaries/dependencies", "no-restricted-imports"} {
+		if project.Enabled(rule) {
+			test.Errorf("%s runs on the project's own source, want it on Base's files alone", rule)
 		}
 	}
 }

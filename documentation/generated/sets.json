@@ -6355,6 +6355,96 @@
                         ]
                     }
                 ]
+            },
+            {
+                "definedIn": "cohere:system-inc/base",
+                "files": ["libraries/base/source/**/*.{ts,mts,tsx}"],
+                "reason": "Base's own layering: its foundation may import only its api, never its command line. Base is vendored at libraries/base/, where its TypeScript.jsonc fixes it, so these layers are the same in every Base project, and the preset holds them since Base keeps no settings file of its own (#x3bd9ce item 4). Its files cover Base's source alone, so the command line is a layer others may not import, and is not itself checked as an importer.",
+                "rules": [
+                    {
+                        "name": "boundaries/dependencies",
+                        "severity": "error",
+                        "options": [
+                            {
+                                "default": "disallow",
+                                "policies": [
+                                    {
+                                        "from": {
+                                            "element": {
+                                                "type": "foundation"
+                                            }
+                                        },
+                                        "allow": {
+                                            "to": {
+                                                "element": {
+                                                    "types": {
+                                                        "anyOf": ["api"]
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                ],
+                                "elements": [
+                                    {
+                                        "type": "api",
+                                        "pattern": "libraries/base/source/api/**"
+                                    },
+                                    {
+                                        "type": "foundation",
+                                        "pattern": "libraries/base/source/foundation/**"
+                                    },
+                                    {
+                                        "type": "cli",
+                                        "pattern": "libraries/base/command-line/**"
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "definedIn": "cohere:system-inc/base",
+                "files": ["libraries/base/command-line/**"],
+                "reason": "Base's own command line reads the manifest-backed configuration, never the decoration-time metadata. It guards Base's code, the same in every Base project, and the preset holds it since Base keeps no settings file of its own (#x3bd9ce item 4).",
+                "rules": [
+                    {
+                        "name": "no-restricted-imports",
+                        "severity": "error",
+                        "options": [
+                            {
+                                "paths": [
+                                    {
+                                        "name": "@base/source/foundation/base/BaseMetadata",
+                                        "message": "Decoration-time metadata includes classes that were imported but never registered (or opted out through ModuleOptions). Read the manifest-backed view instead: base.configuration.<feature>."
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "definedIn": "cohere:system-inc/base",
+                "files": ["libraries/base/command-line/**/*.test.ts"],
+                "reason": "Base's own command-line tests never load its runtime's bootstrap a second time. It guards Base's code, the same in every Base project, and the preset holds it since Base keeps no settings file of its own (#x3bd9ce item 4).",
+                "rules": [
+                    {
+                        "name": "no-restricted-imports",
+                        "severity": "error",
+                        "options": [
+                            {
+                                "patterns": [
+                                    {
+                                        "group": ["**/startup/*", "**/startup/**"],
+                                        "message": "Command-line unit tests must not import the TypeScript runtime's bootstrap (startup/*). The test's preload has already registered the runtime it sets up, so importing it registers that runtime a second time, and the test would assert against a runtime the real command never has. Unit-test pure logic only; the commands themselves are exercised by `base verify`."
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
             }
         ]
     },
