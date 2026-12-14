@@ -97,7 +97,6 @@ func messageUseTypeAliasSuffix() rule.Message {
 var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name:             "structure/react-component-require-properties-type-suffix",
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
 			return nil
