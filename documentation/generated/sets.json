@@ -4405,7 +4405,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 336,
+        "rulesOn": 337,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5003,6 +5003,10 @@
             },
             {
                 "name": "arrow-body-style",
+                "severity": "error"
+            },
+            {
+                "name": "base/boundary-no-module-worker-import",
                 "severity": "error"
             },
             {
@@ -6965,6 +6969,10 @@
             {
                 "name": "arrow-body-style",
                 "severity": "error"
+            },
+            {
+                "name": "base/boundary-no-module-worker-import",
+                "severity": "off"
             },
             {
                 "name": "base/consistency-no-bare-throw",
