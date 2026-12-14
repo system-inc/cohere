@@ -213,6 +213,27 @@ func securityRequireContextAccessSilentCases() []securityRequireContextAccessCas
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
+		// An unreadable list is silent where nothing hidden in it could be unprotected: the decorators
+		// here satisfy every configured key (WithLibraryCard is in all three requirements), and a
+		// field resolver is exempt. A hole and `undefined` are readable markers, not gaps.
+		{
+			"option form: unreadable but every key is protected",
+			"class A { @WithLibraryCard() @GraphQlQuery(() => X, { parameters: injections }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"option form: unreadable under a field resolver",
+			"class A { @GraphQlFieldResolver(() => X, { parameters: [...shared] }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"option form: holes and undefined are readable",
+			"class A { @GraphQlQuery(() => X, { parameters: [, undefined, InjectRequestContext(PatronRequestContextKey)] }) m(a: string, b: string, c?: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
 		{
 			"option form: a field resolver is exempt",
 			"class A { @GraphQlFieldResolver(() => X, { parameters: [InjectRequestContext(PatronRequestContextKey)] }) m(a: string) {} }",
@@ -737,6 +758,58 @@ func TestContextRequiresAccessSurvivesUnusualParameters(test *testing.T) {
 			// parameters.
 			rule_testing.RunWithOptions(test, SecurityRequireContextAccess, securityRequireContextAccessFile,
 				source, securityRequireContextAccessCatalogOptions())
+		})
+	}
+}
+
+// A `parameters` option the rule can't read reports at each place it can't read, under the message
+// for that way, so an injection hidden there is never read as none. One finding each, and the span is
+// the part to rewrite: the value, the spread, or the entry.
+func TestContextRequiresAccessReportsAListItCannotRead(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name       string
+		sourceText string
+		wantId     string
+		wantSpan   string
+	}{
+		{"a list built elsewhere",
+			"const injections = [InjectRequestContext(PatronRequestContextKey)]; class A { @GraphQlQuery(() => X, { parameters: injections }) m(a: string) {} }",
+			"unreadableParametersList", "injections"},
+		// RequireStaffBadge establishes access to the librarian key alone, so the list could still
+		// hide a patron or branch injection: protecting one key is not protecting all.
+		{"a list built elsewhere under a decorator that protects one key",
+			"const injections = [InjectRequestContext(PatronRequestContextKey)]; class A { @RequireStaffBadge() @GraphQlQuery(() => X, { parameters: injections }) m(a: string) {} }",
+			"unreadableParametersList", "injections"},
+		{"a shorthand list",
+			"const parameters = [InjectRequestContext(PatronRequestContextKey)]; class A { @GraphQlQuery(() => X, { parameters }) m(a: string) {} }",
+			"unreadableParametersList", "parameters"},
+		{"a spread, reported once though entries follow",
+			"class A { @GraphQlQuery(() => X, { parameters: [...shared, InjectRequestContext(PatronRequestContextKey)] }) m(a: string, b: string) {} }",
+			"unreadableParametersSpread", "...shared"},
+		{"an entry that is a name",
+			"const inject = InjectRequestContext(PatronRequestContextKey); class A { @GraphQlQuery(() => X, { parameters: [inject] }) m(a: string) {} }",
+			"unreadableParametersEntry", "inject"},
+		{"an entry past the last parameter",
+			"class A { @GraphQlQuery(() => X, { parameters: [undefined, InjectRequestContext(PatronRequestContextKey)] }) m(a: string) {} }",
+			"unreadableParametersPastEnd", "InjectRequestContext(PatronRequestContextKey)"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(test, SecurityRequireContextAccess, securityRequireContextAccessFile,
+				testCase.sourceText, securityRequireContextAccessCatalogOptions())
+			rule_testing.ExpectFindings(test, result, testCase.wantId)
+			source := result.SourceFile.Text()
+			got := source[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
+			if got != testCase.wantSpan {
+				test.Errorf("span: expected %q, got %q", testCase.wantSpan, got)
+			}
+			if !strings.Contains(result.Diagnostics[0].Message.Description, "`@GraphQlQuery`") {
+				test.Errorf("the message does not name the owning decorator: %q",
+					result.Diagnostics[0].Message.Description)
+			}
 		})
 	}
 }

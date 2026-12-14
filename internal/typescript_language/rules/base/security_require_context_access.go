@@ -2,6 +2,7 @@ package base
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -14,6 +15,18 @@ import (
 // securityRequireContextAccessText is the rule's message, whose wording lives in
 // `policy/messages/security-require-context-access.json`.
 var securityRequireContextAccessText = policy.MessageOf("base/security-require-context-access", "missingProtector")
+
+// securityRequireContextAccessGapText holds the message for each way a `parameters` option can't be read.
+var securityRequireContextAccessGapText = map[decorators.ParametersOptionGapKind]policy.MessageHandle{
+	decorators.ParametersOptionNotALiteralList: policy.MessageOf(
+		"base/security-require-context-access", "unreadableParametersList"),
+	decorators.ParametersOptionSpreadEntry: policy.MessageOf(
+		"base/security-require-context-access", "unreadableParametersSpread"),
+	decorators.ParametersOptionEntryNotACall: policy.MessageOf(
+		"base/security-require-context-access", "unreadableParametersEntry"),
+	decorators.ParametersOptionEntryPastLastParameter: policy.MessageOf(
+		"base/security-require-context-access", "unreadableParametersPastEnd"),
+}
 
 // SecurityRequireContextAccessRequirement pairs a protected context key with the decorators that unlock it.
 type SecurityRequireContextAccessRequirement struct {
@@ -90,6 +103,15 @@ var securityRequireContextAccessDownstreamResolvers = map[string]struct{}{
 //
 // The rule is generic and its configuration is not: the key names and the decorators that unlock
 // them belong to the project, so the rule enforces nothing until somebody supplies them.
+//
+// # A `parameters` option it can't read is reported, never read as no injection
+//
+// Standard decorators leave a parameter decorator as an entry of its method decorator's `parameters`
+// option, and this rule reads the entries there. A list it can't pair with the parameters (not
+// written as `[...]`, holding a spread, an entry that isn't a call, or an entry past the last
+// parameter) could hold an injection of any key, so each such place is reported and the author asked
+// for the literal form. The exits are the field resolver's, and a member whose decorators already
+// establish access to every protected key, where nothing hidden could be unprotected.
 //
 // # Ported from Base rather than from an upstream linter
 //
@@ -177,6 +199,27 @@ func checkContextRequiresAccess(
 		return
 	}
 
+	present := securityRequireContextAccessDecoratorNames(node)
+
+	// A `parameters` option this can't read could hold an injection of any key, so it fails closed:
+	// each place it can't read is reported, unless the decorators here already establish access to
+	// every protected key, when nothing hidden there could be unprotected. Read as no injection, it
+	// would let an injection through unchecked by the rule that exists to check it.
+	if !securityRequireContextAccessSatisfiesEvery(present, required) {
+		for _, gap := range decorators.ParametersOptionGaps(node) {
+			values := map[string]string{"decorator": securityRequireContextAccessDecoratorName(gap.Owner)}
+			// Only the messages about one entry name its place in the list.
+			if gap.Kind == decorators.ParametersOptionEntryNotACall ||
+				gap.Kind == decorators.ParametersOptionEntryPastLastParameter {
+				values["index"] = strconv.Itoa(gap.Index)
+			}
+			ruleContext.ReportNode(gap.Node, rule.Message{
+				Id:          securityRequireContextAccessGapText[gap.Kind].Id,
+				Description: securityRequireContextAccessGapText[gap.Kind].Render(values),
+			})
+		}
+	}
+
 	// The keys this method injects that are configured as protected, in the order the parameters
 	// appear, with duplicates collapsed. A method injecting one key twice reports once.
 	//
@@ -213,8 +256,6 @@ func checkContextRequiresAccess(
 		return
 	}
 
-	present := securityRequireContextAccessDecoratorNames(node)
-
 	for _, key := range injected {
 		requiresAny := required[key]
 		satisfied := false
@@ -240,6 +281,24 @@ func checkContextRequiresAccess(
 			}),
 		})
 	}
+}
+
+// securityRequireContextAccessSatisfiesEvery says whether the decorators present establish access to
+// every protected key, each through one of the decorators its requirement names.
+func securityRequireContextAccessSatisfiesEvery(present map[string]struct{}, required map[string][]string) bool {
+	for _, requiresAny := range required {
+		satisfied := false
+		for _, decoratorName := range requiresAny {
+			if _, found := present[decoratorName]; found {
+				satisfied = true
+				break
+			}
+		}
+		if !satisfied {
+			return false
+		}
+	}
+	return true
 }
 
 // securityRequireContextAccessReportTarget returns the node a finding points at.
