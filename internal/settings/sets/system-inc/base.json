@@ -150,7 +150,6 @@
         "base/consistency-no-hand-built-declared-error": "error",
         "base/boundary-no-global-container": "error",
         "base/correctness-require-orm-column-nullable-parity": "error",
-        "base/correctness-require-orm-column-declare": "error",
         "base/consistency-require-pagination-argument-name": "error",
         "base/correctness-require-matching-provider-return": "error",
         "base/correctness-require-optional-relation": "error",

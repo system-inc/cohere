@@ -15,7 +15,7 @@
         "typeScriptRules": "swift_language/HouseRuleVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 821,
+    "count": 820,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -4874,24 +4874,6 @@
             "category": "correctness",
             "typeAware": true,
             "messageIds": ["mustBeOptional"],
-            "sets": [
-                {
-                    "set": "cohere:system-inc/base",
-                    "severity": "error"
-                }
-            ],
-            "swift": {
-                "verdict": "NotApplicable"
-            }
-        },
-        {
-            "name": "base/correctness-require-orm-column-declare",
-            "language": "TypeScript",
-            "namespace": "base",
-            "origin": "house",
-            "category": "correctness",
-            "typeAware": false,
-            "messageIds": ["missingDeclare"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

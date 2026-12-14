@@ -106,6 +106,10 @@ func TestGraphQlNullableParityStaysSilent(test *testing.T) {
 		// one. `id?: string` was silent here before #twm9k22 and now fires, so it moved to the fires
 		// list. Both the optional and the required spelling admit null, so neither reports.
 		"class C {\n  @GraphQlQuery(() => Thing)\n  find(@GraphQlArgument('id', () => String, { nullable: true }) id?: string | null): Thing {\n    void id;\n    return new Thing();\n  }\n}\n",
+		// The same argument as an entry of the operation's `parameters`, in agreement, and with a
+		// list-nullability spelling beside a nullable type, which is skipped in this form too.
+		"class C {\n  @GraphQlQuery(() => Thing, { parameters: [GraphQlArgument('id', () => String, { nullable: true })] })\n  find(id?: string | null): Thing {\n    void id;\n    return new Thing();\n  }\n}\n",
+		"class C {\n  @GraphQlQuery(() => Thing, { parameters: [GraphQlArgument('ids', () => [String], { nullable: 'items' })] })\n  find(ids: string[] | null): Thing {\n    void ids;\n    return new Thing();\n  }\n}\n",
 		"class C {\n  @GraphQlQuery(() => Thing)\n  find(@GraphQlArgument('id', () => String, { nullable: true }) id: string | null): Thing {\n    void id;\n    return new Thing();\n  }\n}\n",
 
 		// An input class's nullable field admitting null, optional or not.
@@ -251,6 +255,22 @@ func TestGraphQlNullableParityFires(test *testing.T) {
 			wantSpan:    "@GraphQlArgument('id', () => String, { nullable: true }) id: string",
 		},
 
+		// The option form standard decorators leave: the argument as an entry of the operation's
+		// `parameters`, naming the parameter at its index, judged as the decorator was. The span is
+		// the parameter alone, since no decorator sits on it. The second row pins the index: the
+		// first parameter admits null and the second, which the entry names, does not.
+		{
+			sourceText:  "class C {\n  @GraphQlQuery(() => Thing, { parameters: [GraphQlArgument('id', () => String, { nullable: true })] })\n  find(id?: string): Thing {\n    void id;\n    return new Thing();\n  }\n}\n",
+			wantId:      "decoratorNullableButInputExcludesNull",
+			wantMessage: "Decorator declares 'nullable: true' on an input, so a client can send null, but the type 'string | undefined' does not admit null. Add '| null' so the code's checks follow what can arrive",
+			wantSpan:    "id?: string",
+		},
+		{
+			sourceText:  "class C {\n  @GraphQlQuery(() => Thing, { parameters: [undefined, GraphQlArgument('id', () => String)] })\n  find(first: string | null, id?: string): Thing {\n    void first;\n    void id;\n    return new Thing();\n  }\n}\n",
+			wantId:      "typeNullableButDecoratorNot",
+			wantMessage: "Type 'string | undefined' is nullable but the decorator does not have 'nullable: true'",
+			wantSpan:    "id?: string",
+		},
 		// A nullable input that admits undefined but not null: the client's null is what the type
 		// says cannot happen. On an argument, reported on the parameter as the parity messages are.
 		{

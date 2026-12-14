@@ -179,32 +179,35 @@ func checkContextRequiresAccess(
 
 	// The keys this method injects that are configured as protected, in the order the parameters
 	// appear, with duplicates collapsed. A method injecting one key twice reports once.
+	//
+	// An injection is read in both its forms: a decorator on the parameter, and an entry of a
+	// method decorator's `parameters` option, the form standard decorators leave it, naming the
+	// parameter at its index. Reading only the first would let every injection Base moves skip
+	// its access check, which is the hole this rule exists to close.
 	var injected []string
 	seen := map[string]struct{}{}
-	for _, parameter := range node.Parameters() {
-		for _, decorator := range decorators.Of(parameter) {
-			surfaceName := securityRequireContextAccessInjectedKey(decorator)
-			if surfaceName == "" {
-				continue
-			}
-			key := surfaceName
-			if exported, aliased := aliases[surfaceName]; aliased {
-				key = exported
-			}
-			if _, protected := required[key]; !protected {
-				continue
-			}
-			// A parameter that admits a missing value is "soft use": the author has committed to
-			// handling the absent case inline, so the access requirement is skipped.
-			if securityRequireContextAccessParameterIsSoftUse(parameter) {
-				continue
-			}
-			if _, already := seen[key]; already {
-				continue
-			}
-			seen[key] = struct{}{}
-			injected = append(injected, key)
+	for _, decoration := range decorators.ParameterDecorations(node) {
+		surfaceName := securityRequireContextAccessInjectedKey(decoration.Call)
+		if surfaceName == "" {
+			continue
 		}
+		key := surfaceName
+		if exported, aliased := aliases[surfaceName]; aliased {
+			key = exported
+		}
+		if _, protected := required[key]; !protected {
+			continue
+		}
+		// A parameter that admits a missing value is "soft use": the author has committed to
+		// handling the absent case inline, so the access requirement is skipped.
+		if securityRequireContextAccessParameterIsSoftUse(decoration.Parameter) {
+			continue
+		}
+		if _, already := seen[key]; already {
+			continue
+		}
+		seen[key] = struct{}{}
+		injected = append(injected, key)
 	}
 	if len(injected) == 0 {
 		return
@@ -293,8 +296,8 @@ func securityRequireContextAccessImportAliases(file *ast.Node) map[string]string
 	return aliases
 }
 
-// securityRequireContextAccessInjectedKey reads the key name out of an `@InjectRequestContext(X)`
-// decorator.
+// securityRequireContextAccessInjectedKey reads the key name out of an `InjectRequestContext(X)` call,
+// a decorator's or a `parameters` entry's.
 //
 // Two argument shapes resolve and everything else answers nothing. A bare identifier answers itself.
 // A non-computed member access answers its property, so `@InjectRequestContext(Keys.PatronKey)`
@@ -302,19 +305,11 @@ func securityRequireContextAccessImportAliases(file *ast.Node) map[string]string
 // bypasses the requirement, which the source's own comment records as a defect it fixed.
 //
 // A computed access answers nothing, because the property it names is not knowable before it runs.
-func securityRequireContextAccessInjectedKey(decorator *ast.Node) string {
-	if decorator == nil || decorator.Kind != ast.KindDecorator {
+func securityRequireContextAccessInjectedKey(callNode *ast.Node) string {
+	if decorators.IdentifierCallName(callNode) != "InjectRequestContext" {
 		return ""
 	}
-	expression := decorator.AsDecorator().Expression
-	if expression == nil || expression.Kind != ast.KindCallExpression {
-		return ""
-	}
-	call := expression.AsCallExpression()
-	callee := call.Expression
-	if callee == nil || !ast.IsIdentifier(callee) || callee.Text() != "InjectRequestContext" {
-		return ""
-	}
+	call := callNode.AsCallExpression()
 	if call.Arguments == nil || len(call.Arguments.Nodes) == 0 {
 		return ""
 	}

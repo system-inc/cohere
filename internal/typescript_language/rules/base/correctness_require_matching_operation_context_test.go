@@ -26,10 +26,10 @@ func graphQlOperationContextCaseName(index int) string {
 // the decorator's module rather than its own. The two live in different files there.
 const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K> { key: K; }\n" +
 	"declare function InjectGraphQlOperationContext(): ParameterDecorator;\n" +
-	"declare function GraphQlQuery(fn?: unknown): MethodDecorator;\n" +
-	"declare function GraphQlMutation(fn?: unknown): MethodDecorator;\n" +
-	"declare function GraphQlFieldResolver(fn?: unknown): MethodDecorator;\n" +
-	"declare function SomethingElse(fn?: unknown): MethodDecorator;\n" +
+	"declare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\n" +
+	"declare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\n" +
+	"declare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\n" +
+	"declare function SomethingElse(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"class ThingOne { one!: string; }\n" +
 	"class ThingTwo { two!: string; }\n" +
 	"class Derived extends ThingOne { extra!: number; }\n"
@@ -52,6 +52,12 @@ func TestGraphQlOperationContextMatchesReturnStaysSilent(test *testing.T) {
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<ThingOne[]> {\n    void c;\n    return [];\n  }\n}\n",
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<Readonly<ThingOne[]>> {\n    void c;\n    return [];\n  }\n}\n",
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne>): Promise<ThingOne | null> {\n    void c;\n    return null;\n  }\n}\n",
+
+		// The option form standard decorators leave: the injection as an entry of the operation's
+		// own `parameters`, naming the parameter at its index. In agreement it is silent, and under
+		// a method with no operation decorator it is out of scope, as in the parameter form.
+		"class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [InjectGraphQlOperationContext()] })\n  async find(c: GraphQlOperationContext<ThingOne>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+		"class R {\n  @SomethingElse(() => ThingOne, { parameters: [InjectGraphQlOperationContext()] })\n  async find(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
 
 		// The unwrap runs on both sides, so a wrapper on the parameter generic is stripped too.
 		"class R {\n  @GraphQlQuery(() => ThingOne)\n  async find(@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingOne[]>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
@@ -129,6 +135,15 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 			wantId:      "mismatch",
 			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
 			wantSpan:    "@InjectGraphQlOperationContext() c: GraphQlOperationContext<ThingTwo>",
+		},
+
+		// The same mismatch as an entry of the operation's `parameters`, reported on the parameter
+		// the entry's index names, which is the second here.
+		{
+			sourceText:  "class R {\n  @GraphQlQuery(() => ThingOne, { parameters: [undefined, InjectGraphQlOperationContext()] })\n  async find(first: string, c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void first;\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			wantId:      "mismatch",
+			wantMessage: "@InjectGraphQlOperationContext parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantSpan:    "c: GraphQlOperationContext<ThingTwo>",
 		},
 
 		// A subtype, which is why the comparison is bidirectional. `Derived` is assignable to

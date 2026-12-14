@@ -4,6 +4,7 @@ import (
 	"regexp"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/decorators"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -97,40 +98,39 @@ var ConsistencyRequirePaginationArgumentName = rule.Rule[rule.NoOptions]{
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindDecorator: func(node *ast.Node) {
-				checkPaginationDecorator(ruleContext, node)
+				// The decorated parameter. See the doc above: our parser puts it directly at the
+				// decorator's parent for every shape the original walks for, and the kind guard is
+				// what makes that safe, since a decorator on a class or a method reaches here too.
+				if node.Parent == nil || node.Parent.Kind != ast.KindParameter {
+					return
+				}
+				checkPaginationArgument(ruleContext, decorators.CallOf(node), node.Parent)
+			},
+			// The same argument as an entry of a method decorator's `parameters` option, the form
+			// standard decorators leave it, naming the parameter at its index. The rule judges the
+			// argument's name, which the entry carries just as the decorator did.
+			ast.KindMethodDeclaration: func(node *ast.Node) {
+				for _, decoration := range decorators.ParametersOption(node) {
+					checkPaginationArgument(ruleContext, decoration.Call, decoration.Parameter)
+				}
 			},
 		}
 	},
 }
 
-// checkPaginationDecorator judges one decorator.
-func checkPaginationDecorator(ruleContext rule.Context, node *ast.Node) {
-	decorator := node.AsDecorator()
-	if decorator == nil || decorator.Expression == nil ||
-		decorator.Expression.Kind != ast.KindCallExpression {
-		return
-	}
-	call := decorator.Expression.AsCallExpression()
+// checkPaginationArgument judges one `GraphQlArgument(...)` call against the parameter it describes.
+func checkPaginationArgument(ruleContext rule.Context, callNode *ast.Node, parameterNode *ast.Node) {
 	// A bare identifier callee only. `@Namespace.GraphQlArgument(...)` is a property access and the
 	// original does not match it either, so the kind is checked before the text is read.
-	if call.Expression == nil || call.Expression.Kind != ast.KindIdentifier ||
-		call.Expression.Text() != "GraphQlArgument" {
+	if decorators.IdentifierCallName(callNode) != "GraphQlArgument" {
 		return
 	}
-
-	// The decorated parameter. See the doc above: our parser puts it directly at the decorator's
-	// parent for every shape the original walks for, and the kind guard is what makes that safe,
-	// since a decorator on a class or a method reaches here too.
-	parent := node.Parent
-	if parent == nil || parent.Kind != ast.KindParameter {
-		return
-	}
-	parameter := parent.AsParameterDeclaration()
+	parameter := parameterNode.AsParameterDeclaration()
 	if parameter == nil {
 		return
 	}
 	arguments := []*ast.Node{}
-	if call.Arguments != nil {
+	if call := callNode.AsCallExpression(); call.Arguments != nil {
 		arguments = call.Arguments.Nodes
 	}
 
