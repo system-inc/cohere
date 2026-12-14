@@ -28,9 +28,11 @@ import (
  * `paths` as module resolution would find an import of it, the way the capability rules recognize what nexus exports.
  * A library carries none of its linter's configuration, so the table of what recognizes each library, and the sets
  * its projects get, is cohere's, beside the sets it ships. Only a project's own settings file that names no
- * `extends`, or a project with no settings file, is given a recognized library's sets: a written `extends` is taken
- * whole, so an explicit choice always wins and the two are never merged. A stranger's alias of the same name reaches
- * no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
+ * `extends`, or names only files in it, or a project with no settings file, is given a recognized library's sets. The
+ * files a project's `extends` names follow the sets, as if it had written the sets before them, since a file is the
+ * project's own settings shared out of it, not a choice of sets. An `extends` that names any set, or none at all, is
+ * taken whole, so an explicit choice of sets always wins and the two are never merged. A stranger's alias of the same
+ * name reaches no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
  *
  * A row may give a set beside its own that only some of its library's projects want, and then the project's
  * package.json, beside its settings file, decides: the set applies when a dependency names its package. The code
@@ -51,8 +53,8 @@ const TsconfigFileName = "tsconfig.json"
 // file as the tsconfig is.
 const packageJsonFileName = "package.json"
 
-// Detection is what a project's own settings file that names no `extends` was looked up as: the tsconfig read and the
-// library recognized, if any.
+// Detection is what a project's own settings file that names no `extends`, or only files in it, was looked up as: the
+// tsconfig read and the library recognized, if any.
 type Detection struct {
 	// SettingsFile is the project's settings file, absolute, whether or not it exists.
 	SettingsFile string
@@ -64,6 +66,10 @@ type Detection struct {
 	// PackageJsonFile is the package.json beside SettingsFile, absolute, when the recognized row gives sets beside its
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
+
+	// WrittenFiles are the files the project's settings file names in `extends`, as written, when it names only files:
+	// they follow the recognized sets. Empty when it leaves `extends` out, or there is no settings file.
+	WrittenFiles []string
 
 	// Found is the library recognized, nil when none was.
 	Found *Recognized
@@ -101,7 +107,8 @@ func (detection *Detection) Outcome(relative func(path string) string) string {
 // Account is the sentence that says where the project's sets came from, for --verbose, --print-configuration and
 // --explain: `extends cohere:react, ..., since @structure resolves NetworkService
 // (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`, with the package.json
-// dependencies that gave a beside set named after the module. Empty when no library was recognized.
+// dependencies that gave a beside set named after the module, and the files the settings file names, when it names
+// only files, listed after the sets they apply over. Empty when no library was recognized.
 func (detection *Detection) Account() string {
 	if detection == nil || detection.Found == nil {
 		return ""
@@ -109,7 +116,9 @@ func (detection *Detection) Account() string {
 	root := filepath.Dir(detection.SettingsFile)
 	settingsName := filepath.Base(detection.SettingsFile)
 	why := settingsName + " names none"
-	if _, statError := os.Stat(detection.SettingsFile); statError != nil {
+	if len(detection.WrittenFiles) > 0 {
+		why = settingsName + " names only files"
+	} else if _, statError := os.Stat(detection.SettingsFile); statError != nil {
 		why = "there is no " + settingsName
 	}
 	alias, _, _ := strings.Cut(detection.Found.Recognition.Specifier, "/")
@@ -122,8 +131,8 @@ func (detection *Detection) Account() string {
 		because = " and " + packageJsonFileName + " depends on " + strings.Join(dependencies, " and ") + ","
 	}
 	return fmt.Sprintf("extends %s, since %s resolves %s (%s)%s and %s",
-		strings.Join(detection.Found.Extends(), ", "), alias, detection.Found.Recognition.Export,
-		relativeTo(root, detection.Found.Module), because, why)
+		strings.Join(append(detection.Found.Extends(), detection.WrittenFiles...), ", "), alias,
+		detection.Found.Recognition.Export, relativeTo(root, detection.Found.Module), because, why)
 }
 
 // relativeTo is path from root, slash-separated, or path itself when it lies outside root.
@@ -137,7 +146,7 @@ func relativeTo(root string, path string) string {
 
 // DetectionFor looks up the library a project whose settings file is settingsFile, an absolute path as every reader of
 // the settings holds it, stands on, whether or not that file exists and whatever it says. A caller that has read the
-// file asks only when it names no `extends`; ReadLayers is the one that decides.
+// file asks only when it names no `extends`, or only files in it; ReadLayers is the one that decides.
 func DetectionFor(settingsFile string) (*Detection, error) {
 	detection := &Detection{SettingsFile: filepath.Clean(settingsFile)}
 	tsconfig := filepath.Join(filepath.Dir(detection.SettingsFile), TsconfigFileName)

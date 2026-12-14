@@ -32,10 +32,12 @@ beside the settings file, or at the project root when there is none, as module r
 matching pattern's first target, relative to the file that declared the paths, following the tsconfig's
 own `extends`. The first library recognized gives the project its `extends`, exactly as if the file had
 written it, and `--verbose`, `--print-configuration` and `--explain` say which library and through which
-pattern. A file that writes `extends`, an empty list included, is taken whole and nothing is looked
-up. Under `--tsconfig` or `--lint-configuration` naming a file elsewhere, the tsconfig read is still
-the one beside the settings file. A project whose tsconfig reaches no library of ours keeps the house
-stack, so a stranger's alias of the same name never makes it one of ours.
+pattern. A file whose `extends` names only files is looked up too, and the library's sets come before
+the files, as if it had written them first. A file whose `extends` names any `cohere:` set, or is an
+empty list, is taken whole and nothing is looked up. Under `--tsconfig` or `--lint-configuration`
+naming a file elsewhere, the tsconfig read is still the one beside the settings file. A project whose
+tsconfig reaches no library of ours keeps the house stack, so a stranger's alias of the same name never
+makes it one of ours.
 
 A `Cohere.ts` satisfies `CohereConfigurationInterface`, from
 [`CohereConfiguration.d.ts`](CohereConfiguration.d.ts) in this directory of the cohere repository, and
