@@ -252,13 +252,24 @@ func TestCorrectnessNoNodeGlobalOnWorkerdLeavesBufferToNexusWhereNexusReportsIt(
 // that runs the rule's own ProgramFingerprint with the view the walk hands it.
 func workerdFingerprintOf(test *testing.T, files map[string]string, workers map[string]bool) [sha256.Size]byte {
 	test.Helper()
+	return workerdFingerprintUnder(test, files, workerdOptions(workers))
+}
+
+// workerdFingerprintUnder is the rule's program fingerprint over a fixture under the options given, read as
+// workerdFingerprintOf reads it.
+func workerdFingerprintUnder(
+	test *testing.T,
+	files map[string]string,
+	options func(directory string) WorkersOptions,
+) [sha256.Size]byte {
+	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := CorrectnessNoNodeGlobalOnWorkerd
-	probe.Run = func(ruleContext rule.Context, options rule.Given[WorkersOptions]) rule.Listeners {
-		fingerprint = CorrectnessNoNodeGlobalOnWorkerd.ProgramFingerprint(ruleContext.Program, options)
+	probe.Run = func(ruleContext rule.Context, given rule.Given[WorkersOptions]) rule.Listeners {
+		fingerprint = CorrectnessNoNodeGlobalOnWorkerd.ProgramFingerprint(ruleContext.Program, given)
 		return nil
 	}
-	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, workerdModule, workerdOptions(workers))
+	rule_testing.RunTypedFilesWithOptionsFor(test, probe, files, workerdModule, options)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}
@@ -526,4 +537,27 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFollowsNoImportReExportedAsAType(test *
 		"import { Shape } from '../../source/Region';\nexport type { Shape };\n", nil))
 	rule_testing.ExpectClean(test, workerdReachedThrough(test,
 		"import { Shape } from '../../source/Region';\nexport { type Shape };\n", nil))
+}
+
+// A file's verdict reads every worker that reaches it, not only its mode and the worker a finding would name: a worker
+// that defines `process.env.API_URL` reaching a file that reads it leaves the file silent, and a second worker without
+// that define starting to reach it makes the read a finding, though the file's mode and the worker its finding names
+// are as they were. So the fingerprint moves, or the silent verdict replays.
+func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsEveryWorkerThatReachesAFile(test *testing.T) {
+	test.Parallel()
+	moduleSource := "export const region = process.env.API_URL;\n"
+	workers := workerdDefining(map[string][]string{
+		workerdApiEntry:   {"process.env.API_URL"},
+		workerdImageEntry: nil,
+	})
+	apart := workerdFiles(moduleSource, map[string]string{workerdImageEntry: "export default {};\n"})
+	together := workerdFiles(moduleSource, nil)
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithOptionsFor(test, CorrectnessNoNodeGlobalOnWorkerd,
+		apart, workerdModule, workers))
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFilesWithOptionsFor(test, CorrectnessNoNodeGlobalOnWorkerd,
+		together, workerdModule, workers), "process")
+	if workerdFingerprintUnder(test, apart, workers) == workerdFingerprintUnder(test, together, workers) {
+		test.Error("a worker without the define began reaching the module and the fingerprint held, so the module's " +
+			"silent verdict would replay over the finding it now has")
+	}
 }
