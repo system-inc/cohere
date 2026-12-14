@@ -10240,7 +10240,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["buffer", "commonJs", "moduleScope", "process"],
+            "messageIds": ["buffer", "commonJs", "global", "moduleScope", "process"],
             "sets": [
                 {
                     "set": "cohere:next",
