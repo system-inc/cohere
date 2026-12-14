@@ -16,6 +16,19 @@ wrangler config (wrangler.json, wrangler.jsonc or wrangler.toml): its `main`, an
 through an import that loads, relative or through the tsconfig's `paths`, whatever folder the file sits in. A test,
 a script or a container's entry is in no worker's closure, so it is Node's and never judged.
 
+An import loads as wrangler's esbuild keeps it. esbuild drops an import none of whose bindings is used as a value,
+deciding it from each file's own parse and scopes, with no type checker, and the rule decides it the same way from the
+importer's syntax tree and the binder's scopes. A use in a type (an annotation, a generic argument, `implements`, a
+`typeof x` type query, `x.Member` in a type, a `declare`) keeps nothing; a read, a shorthand property, a decorator, a
+component's JSX tag, `ns.member` in an expression, `export { x }` and `export default x` keep the import. An import
+with nothing bound (`import './setup'`), an `import x = require(...)`, an `export ... from` and a dynamic `import()`
+always load, and under the tsconfig's `verbatimModuleSyntax` so does every import not written `import type`.
+
+esbuild also keeps unused imports under `preserveValueImports`, or `importsNotUsedAsValues` set to `preserve` or
+`error`. The compiler's options carry neither any more, and the rule doesn't read the tsconfig's text for them, so in a
+project that still sets one, a file reached only through an import used as a type goes unjudged. That can leave a
+finding unsaid, never report one wrongly.
+
 | Names                                                           | Refused                                                         |
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
 | `Buffer`, `process`, `global`, `setImmediate`, `clearImmediate` | unless every worker that reaches the file has Node's globals    |

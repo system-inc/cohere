@@ -392,3 +392,125 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsWhoReachesAFile(test *testi
 		test.Error("the worker gaining a define left the fingerprint unchanged, so its findings would replay")
 	}
 }
+
+// workerdModuleWithTypes is the module the import fixtures reach: a value reading `process`, and a type, a decorator
+// and a component an importer can use either way.
+const workerdModuleWithTypes = "export const region = process.env.REGION;\n" +
+	"export interface Shape { name: string }\n" +
+	"export function mark(target: unknown): void { void target; }\n" +
+	"export function Banner(): null { return null; }\n"
+
+// workerdReachedThrough judges the module when the api worker's entry is entrySource, with any other files given.
+func workerdReachedThrough(test *testing.T, entrySource string, extra map[string]string) rule_testing.Result {
+	test.Helper()
+	files := map[string]string{workerdApiEntry: entrySource}
+	for name, contents := range extra {
+		files[name] = contents
+	}
+	return workerdRun(test, workerdFiles(workerdModuleWithTypes, files), workerdModule,
+		map[string]bool{workerdApiEntry: false})
+}
+
+// esbuild drops an import none of whose bindings is used as a value, so a module reached only through one is in no
+// worker's bundle: each use that names a type alone leaves the module silent, and so do an import with nothing bound,
+// one bound only by `type` however its name is read, and a value use that reads a parameter shadowing the import.
+func TestCorrectnessNoNodeGlobalOnWorkerdFollowsNoImportUsedOnlyAsAType(test *testing.T) {
+	test.Parallel()
+	for name, entry := range map[string]string{
+		"an annotation": "import { Shape } from '../../source/Region';\n" +
+			"export const shape: Shape = { name: 'a' };\n",
+		"implements": "import { Shape } from '../../source/Region';\n" +
+			"export class Thing implements Shape { name = 'a'; }\n",
+		"a generic argument": "import { Shape } from '../../source/Region';\n" +
+			"export const shapes = new Array<Shape>();\n",
+		"a typeof type query": "import { region } from '../../source/Region';\n" +
+			"export type Region = typeof region;\n",
+		"a member of a namespace in a type": "import * as module from '../../source/Region';\n" +
+			"export const shape: module.Shape = { name: 'a' };\n",
+		"a computed key of an interface": "import { region } from '../../source/Region';\n" +
+			"export interface Keys { [region]: string }\n",
+		"a declare statement": "import { region } from '../../source/Region';\n" +
+			"declare const copy: string;\ndeclare namespace Ambient { const held = region; }\nexport { copy };\n",
+		"nothing bound": "import {} from '../../source/Region';\nexport default {};\n",
+		"a binding written type": "import { type Shape } from '../../source/Region';\n" +
+			"export const shape: Shape = { name: 'a' };\n",
+		"a binding written type, though read": "import { type region } from '../../source/Region';\n" +
+			"export const copy = region;\n",
+		"a parameter of the same name": "import { region } from '../../source/Region';\n" +
+			"export type Region = typeof region;\nexport function read(region: string): string { return region; }\n",
+	} {
+		if result := workerdReachedThrough(test, entry, nil); len(result.Diagnostics) != 0 {
+			test.Errorf("an import used only as %s reached the module, which esbuild drops: %v", name,
+				result.Diagnostics)
+		}
+	}
+}
+
+// A use esbuild keeps as an expression keeps the import, so the module runs on workerd and its `process` is reported:
+// a read, a shorthand property, a decorator, a component's JSX tag, a namespace's member read, a local export and a
+// default export of the binding, a local export of a binding that is a type (one file alone can't tell), an
+// import-equals that calls require, the root of an import-equals's name, which esbuild counts even when it drops that
+// declaration, a side-effect import, and one value use among type uses.
+func TestCorrectnessNoNodeGlobalOnWorkerdFollowsAnImportUsedAsAValue(test *testing.T) {
+	test.Parallel()
+	for name, entry := range map[string]string{
+		"a read": "import { region } from '../../source/Region';\nexport const where = region + '!';\n",
+		"a shorthand property": "import { region } from '../../source/Region';\n" +
+			"export const settings = { region };\n",
+		"a decorator": "import { mark } from '../../source/Region';\n@mark\nexport class Thing {}\n",
+		"a namespace's member": "import * as module from '../../source/Region';\n" +
+			"export const where = module.region;\n",
+		"a local export":           "import { region } from '../../source/Region';\nexport { region };\n",
+		"a default export":         "import { region } from '../../source/Region';\nexport default region;\n",
+		"a local export of a type": "import { Shape } from '../../source/Region';\nexport { Shape };\n",
+		"an import-equals of require": "import module = require('../../source/Region');\n" +
+			"export default {};\n",
+		"a side-effect import": "import '../../source/Region';\nexport default {};\n",
+		"the root of an import-equals": "import * as module from '../../source/Region';\n" +
+			"import alias = module.region;\nexport default {};\n",
+		"one value use among type uses": "import { region, Shape } from '../../source/Region';\n" +
+			"export type Region = typeof region;\nexport const shape: Shape = { name: region };\n",
+	} {
+		if result := workerdReachedThrough(test, entry, nil); len(result.Diagnostics) != 1 {
+			test.Errorf("an import used by %s did not reach the module, which esbuild keeps: %v", name,
+				result.Diagnostics)
+		}
+	}
+	rule_testing.ExpectFindings(test, workerdReachedThrough(test,
+		"import { view } from './View';\nexport default { view };\n", map[string]string{
+			"workers/api/View.tsx": "import { Banner } from '../../source/Region';\n" +
+				"export const view = <Banner />;\n",
+		}), "process")
+}
+
+// Under verbatimModuleSyntax esbuild keeps every import not written `import type`, so an import used only as a type
+// reaches the module and its `process` is reported, while `import type` still reaches nothing.
+func TestCorrectnessNoNodeGlobalOnWorkerdFollowsEveryImportUnderVerbatimModuleSyntax(test *testing.T) {
+	test.Parallel()
+	verbatim := strings.Replace(workerdTsconfig, `"strict": true,`, `"strict": true, "verbatimModuleSyntax": true,`, 1)
+	typeUse := "import { Shape } from '../../source/Region';\nexport const shape: Shape = { name: 'a' };\n"
+	rule_testing.ExpectClean(test, workerdReachedThrough(test, typeUse, nil))
+	rule_testing.ExpectFindings(test, workerdReachedThrough(test, typeUse, map[string]string{
+		"tsconfig.json": verbatim,
+	}), "process")
+	rule_testing.ExpectClean(test, workerdReachedThrough(test,
+		"import type { Shape } from '../../source/Region';\nexport const shape: Shape = { name: 'a' };\n",
+		map[string]string{"tsconfig.json": verbatim}))
+}
+
+// Whether an importer uses a binding as a value decides whether the module it imports runs on workerd, and the
+// importer is another file, so the fingerprint moves when a binding's one use turns from a type into a value.
+func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsHowAnImporterUsesItsBinding(test *testing.T) {
+	test.Parallel()
+	apiOnly := map[string]bool{workerdApiEntry: false}
+	typeUse := workerdFingerprintOf(test, workerdFiles(workerdModuleWithTypes, map[string]string{
+		workerdApiEntry: "import { region } from '../../source/Region';\nexport type Region = typeof region;\n",
+	}), apiOnly)
+	valueUse := workerdFingerprintOf(test, workerdFiles(workerdModuleWithTypes, map[string]string{
+		workerdApiEntry: "import { region } from '../../source/Region';\nexport const copy = region;\n",
+	}), apiOnly)
+	if typeUse == valueUse {
+		test.Error("the entry's binding turned from a type use into a value use and the fingerprint held, so the " +
+			"module's clean verdict would replay after esbuild began bundling it")
+	}
+}

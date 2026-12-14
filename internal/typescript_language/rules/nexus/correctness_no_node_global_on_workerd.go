@@ -98,8 +98,10 @@ func decodeWorkersOptions(raw []byte, base rule.OptionsBase) (WorkersOptions, er
 
 // CorrectnessNoNodeGlobalOnWorkerd reports a Node global read in a file that runs on workerd, where it is undefined.
 // Which files run there is read from each Cloudflare Worker's wrangler config: its `main` and every file that entry
-// loads, whatever folder it sits in (workerdMembership). A test, a script or a container's entry is in no worker's
-// closure, so it is Node's and never judged.
+// loads, whatever folder it sits in (workerdMembership). An import is followed as wrangler's esbuild keeps it: one
+// whose bindings are used only as types is dropped from the bundle, so the file it names loads nothing there
+// (workerdImportLoads). A test, a script or a container's entry is in no worker's closure, so it is Node's and never
+// judged.
 //
 //	invalid: const region = process.env.REGION;        (in a file a worker's main loads)
 //	invalid: const here = __dirname;                    (even under nodejs_compat)
@@ -153,8 +155,9 @@ var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
 	NeedsTypeChecker: true,
 
 	// Whether the file runs on workerd is where the entries' imports resolve, other files' and this one's own when it
-	// is an entry; the fingerprint names files from the run's directory; and whether nexus's byte encodings are there
-	// is a compiler option and a file the program holds.
+	// is an entry, and whether each importer uses a binding as a value, read from the importer's tree and the binder's
+	// scopes, with verbatimModuleSyntax a compiler option; the fingerprint names files from the run's directory; and
+	// whether nexus's byte encodings are there is a compiler option and a file the program holds.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: correctnessNoNodeGlobalOnWorkerdFingerprint,
 
