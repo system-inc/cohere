@@ -41,6 +41,13 @@
         ],
         "@typescript-eslint/unbound-method": "off",
         "nexus/boundary-no-nexus-outside-import": "error",
+        "nexus/boundary-no-project-import": [
+            "error",
+            {
+                "libraryDirectory": "/libraries/base/",
+                "allowed": ["@project/Project"]
+            }
+        ],
         "nexus/consistency-require-adapter-name": "error",
         "nexus/correctness-no-call-through-current-capability": "error",
         "nexus/correctness-require-clock": "error",
@@ -161,6 +168,12 @@
         "nexus/consistency-require-identifier-casing": "error",
         "nexus/consistency-require-kebab-case-folder-name": "error",
         "nexus/consistency-require-pascal-case-file-name": "error",
+        "nexus/import-require-path-alias": [
+            "error",
+            {
+                "aliasesFromTsconfigPaths": true
+            }
+        ],
         "@typescript-eslint/no-extraneous-class": [
             "error",
             {
