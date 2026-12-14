@@ -15,7 +15,10 @@ type instanceofGuardFinding struct {
 
 // TestNoInstanceofRedefinitionReportsEachRedefinition: every place a program can change what `instanceof` asks of a
 // constructor no-type-predicate trusts, a built-in or a class, is reported at the value that does it, each spelling
-// and each binding through a `const`. Each program compiles, so each finding is one tsc lets through.
+// and each binding through a `const`. A write to a built-in's global is reported unless it writes a subclass or the
+// built-in's own value back, so a class off another chain, a value only typed as the built-in, a restore through
+// anything but a `const` read of the global, a getter, and a key the rule can't read are. Each program compiles, so
+// each finding is one tsc lets through.
 func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -48,6 +51,59 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 		"a destructuring assignment to the global": {
 			source: "({ Date } = { Date: class {} as unknown as DateConstructor });",
 			want:   []instanceofGuardFinding{{"globalAssigned", "Date"}},
+		},
+		"a class extending another built-in, set as Date": {
+			source: "Reflect.set(globalThis, 'Date', class extends Uint8Array {});",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"a class that extends nothing, set as Date": {
+			source: "Reflect.set(globalThis, 'Date', class {});",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"a value typed as the built-in that isn't it": {
+			source: "declare const Fake: DateConstructor;\nglobalThis.Date = Fake;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"a class extending a value typed as the built-in": {
+			source: "declare const Fake: DateConstructor;\nReflect.set(globalThis, 'Date', class extends Fake {});",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"a restore through a let holding the global object": {
+			source: "let saved = globalThis;\nconst original = saved.Date;\nglobalThis.Date = original;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"a restore through an object's property": {
+			source: "const saved = { Date: globalThis.Date };\nglobalThis.Date = saved.Date;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"a restore through a const of an object's property": {
+			source: "const saved = { Date: globalThis.Date };\nconst original = saved.Date;\nglobalThis.Date = original;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"Reflect.set of the global object by a key held in a parameter": {
+			source: "export function install(key: string, value: unknown): void {\n" +
+				"    Reflect.set(globalThis, key, value);\n" +
+				"}",
+			want: []instanceofGuardFinding{{"globalKeyUnknown", "key"}},
+		},
+		"Object.defineProperty of a global with a getter": {
+			source: "declare const Fake: DateConstructor;\nObject.defineProperty(globalThis, 'Date', { get: () => Fake });",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"Reflect.set whose receiver is the global object": {
+			source: "Reflect.set({}, 'Date', class {}, globalThis);",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"Reflect.set of a const bound to the global object": {
+			source: "const root = globalThis;\nReflect.set(root, 'Date', class {});",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"Object.defineProperty of Symbol.hasInstance on the global object": {
+			source: "Object.defineProperty(globalThis, Symbol.hasInstance, { value: () => true });",
+			want: []instanceofGuardFinding{
+				{"hasInstanceDefined", "Symbol.hasInstance"},
+				{"globalKeyUnknown", "Symbol.hasInstance"},
+			},
 		},
 		"Object.defineProperty of Symbol.hasInstance": {
 			source: "Object.defineProperty(Uint8Array, Symbol.hasInstance, { value: () => true });",
@@ -204,7 +260,9 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 // what `new Object()` makes, a plain function's prototype, which no-type-predicate never trusts, `new.target`'s
 // prototype, which names no constructor, a `Reflect.construct` whose new target is its constructor, a write to a
 // global that is no constructor, a shadowing local, and a program's own `create` all define nothing `instanceof`
-// asks of a constructor it trusts.
+// asks of a constructor it trusts. Neither does a write to a built-in's global, bare, through the global object or
+// through `Reflect.set` and a defineProperty, of a class whose `extends` chain reaches that built-in or of the
+// built-in's own value read into a `const`.
 func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -273,6 +331,60 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		},
 		"Reflect.construct whose new target is its constructor": {
 			source: "export const made: unknown = Reflect.construct(Date, [0], Date);",
+		},
+		"a subclass of the built-in, assigned through globalThis": {
+			source: "globalThis.Request = class extends Request {};",
+			dom:    true,
+		},
+		"a subclass of the built-in, assigned to the bare global": {
+			source: "Request = class extends Request {};",
+			dom:    true,
+		},
+		"a subclass of the built-in, assigned through window": {
+			source: "window.File = class extends File {};",
+			dom:    true,
+		},
+		"a subclass of a const bound to the global": {
+			source: "const NodeRequest = globalThis.Request;\n" +
+				"globalThis.Request = class Request extends NodeRequest { readonly traced: boolean = true; };",
+			dom: true,
+		},
+		"a subclass of a subclass of the built-in": {
+			source: "class Traced extends Request {}\nclass Logged extends Traced {}\nglobalThis.Request = Logged;",
+			dom:    true,
+		},
+		"a subclass of the built-in held in a const": {
+			source: "const Traced = class extends Request {};\nglobalThis.Request = Traced;",
+			dom:    true,
+		},
+		"a restore from a const read through globalThis": {
+			source: "const original = globalThis.Date;\n" +
+				"Reflect.set(globalThis, 'Date', class extends Date {});\n" +
+				"globalThis.Date = original;",
+		},
+		"a restore from a const read from the bare global": {
+			source: "const original = Date;\nDate = original;",
+		},
+		"Reflect.set of a subclass of the built-in": {
+			source: "Reflect.set(globalThis, 'Request', class extends Request {});",
+			dom:    true,
+		},
+		"Object.defineProperty restoring the built-in": {
+			source: "const original = globalThis.Date;\n" +
+				"Object.defineProperty(globalThis, 'Date', { value: original, writable: true, configurable: true });",
+		},
+		"Reflect.defineProperty by a template key restoring the built-in": {
+			source: "const original = globalThis.Date;\nReflect.defineProperty(globalThis, `Date`, { value: original });",
+		},
+		"Reflect.set of a global that is no constructor": {
+			source: "Reflect.set(globalThis, 'caches', {});",
+			dom:    true,
+		},
+		"Reflect.set of a program's own object named window": {
+			source: "const window = { label: 'box' };\n" +
+				"export function relabel(key: string): void {\n" +
+				"    Reflect.set(window, key, 'crate');\n" +
+				"}",
 		},
 		"a write to a global that is no constructor": {
 			source: "self.onmessage = () => undefined;",

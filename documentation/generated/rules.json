@@ -4343,7 +4343,7 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["globalAssigned", "hasInstanceDefined", "prototypeTaken"],
+            "messageIds": ["globalAssigned", "globalKeyUnknown", "hasInstanceDefined", "prototypeTaken"],
             "sets": [
                 {
                     "set": "cohere:adamic",
