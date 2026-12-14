@@ -421,7 +421,7 @@ var raceGated = []raceEntry{
 						{test: "TestAListingFingerprintIsReadOnceARunForEachSetOfInputs", width: 4},
 						{test: "TestEveryDirectoryReadsAsGoBuildReadsItOnCoheresBuilds", width: 7},
 					}},
-				{site: "in_process_lister.go:inProcessLister.prefetchStandardLibrary#2", digest: "b7badf93",
+				{site: "in_process_lister.go:inProcessLister.prefetchDirectory#1", digest: "b7badf93",
 					claims: []raceClaim{
 						{test: "TestADeclinedRestoreLeavesItsImportsScopesAsChecked", width: 13},
 						{test: "TestAModuleFileTheRunsGoCanRewriteIsReadAgainAtEveryAsk", width: 189},

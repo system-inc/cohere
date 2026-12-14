@@ -24,8 +24,18 @@ func (held Held) lookup(file string) ([]byte, bool) {
 
 // read is file's held bytes, or its bytes on disk when held holds none.
 func (held Held) read(file string) ([]byte, error) {
+	return held.readThrough(file, nil)
+}
+
+// readThrough is read with a file of the Go installation held holds none of read through toolchain, a test process's
+// reads of the installation, from the disk once for the process (ToolchainReads.readFile). Nil reads it from disk as
+// read does, as every real run does.
+func (held Held) readThrough(file string, toolchain *ToolchainReads) ([]byte, error) {
 	if contents, isHeld := held.lookup(file); isHeld {
 		return contents, nil
+	}
+	if toolchain != nil && toolchain.covers(file) {
+		return toolchain.readFile(file)
 	}
 	return os.ReadFile(file)
 }

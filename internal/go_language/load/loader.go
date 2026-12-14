@@ -62,9 +62,12 @@ type loader struct {
 	withheld *withheldErrors
 
 	// overlay is the bytes a file is parsed from in place of what is on disk, by its absolute path, and held the bytes
-	// the run holds of what is on disk, read in place of opening a file it holds again.
-	overlay map[string][]byte
-	held    Held
+	// the run holds of what is on disk, read in place of opening a file it holds again. toolchain is a test process's
+	// reads of the Go installation, which a file there the run holds none of is read through, once for the process
+	// (ToolchainReads.readFile), nil in every real run.
+	overlay   map[string][]byte
+	held      Held
+	toolchain *ToolchainReads
 
 	// cgoOutputs are the cgo tool's outputs the load parses, by path, with the package each translates, whose
 	// `//line` directives readFile points at the package's directory (see rewriteCgoLines), and rewritten the bytes
@@ -571,14 +574,15 @@ func (loader *loader) parseClaimed(taken *claim, current *node) ([]*ast.File, []
 }
 
 // readFile is one file's bytes: the overlay's when it holds the file, else the ones the run holds of it, else the
-// disk's. A cgo output's `//line` directives that name a copy of the package elsewhere are pointed at the package's
-// own directory first, in a copy, never in the build cache (see rewriteCgoLines), and the copy is kept in rewritten,
-// so a rule that reads the file reads the bytes its syntax was parsed from.
+// disk's, read through the test process's reads of the Go installation for a file there (toolchain). A cgo output's
+// `//line` directives that name a copy of the package elsewhere are pointed at the package's own directory first, in a
+// copy, never in the build cache (see rewriteCgoLines), and the copy is kept in rewritten, so a rule that reads the
+// file reads the bytes its syntax was parsed from.
 func (loader *loader) readFile(file string) ([]byte, error) {
 	if contents, overlaid := loader.overlay[file]; overlaid {
 		return contents, nil
 	}
-	contents, readError := loader.held.read(file)
+	contents, readError := loader.held.readThrough(file, loader.toolchain)
 	if listedPackage := loader.cgoOutputs[file]; listedPackage != nil && readError == nil {
 		if parsed, isRewritten := rewriteCgoLines(contents, listedPackage); isRewritten {
 			loader.rewritten.add(file, parsed)

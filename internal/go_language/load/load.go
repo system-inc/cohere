@@ -392,6 +392,16 @@ func readsForListing(caching Caching) *SharedReads {
 	return caching.SharedReads
 }
 
+// toolchainOf is the test process's reads of the Go installation a load under caching reads through: those its run's
+// shared reads read it through when it has them, as its listing does, and its own otherwise, nil in every real run
+// (Caching.ToolchainReads).
+func toolchainOf(caching Caching) *ToolchainReads {
+	if caching.SharedReads != nil {
+		return caching.SharedReads.toolchain
+	}
+	return caching.ToolchainReads
+}
+
 // EveryPackage is Caching.RecordReads for a load that records the reads of every package it reaches.
 func EveryPackage(*packages.Package) bool {
 	return true
@@ -618,6 +628,7 @@ func fromSource(
 	}
 	withheld := newWithheldErrors()
 	typeChecker := newLoader(built, sizes, withheld, overlay, caching.Held, caching.Timing)
+	typeChecker.toolchain = toolchainOf(caching)
 	if caching.Pool != nil {
 		typeChecker.slots = caching.Pool
 	}

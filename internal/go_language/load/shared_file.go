@@ -3,6 +3,7 @@ package load
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"sync"
@@ -19,6 +20,14 @@ type sharedFile struct {
 	size     int64
 	modified time.Time
 	failure  error
+
+	// rest is the file past its head, read once a reader of a test process's reads of the Go installation read on
+	// (keptRest), which every reader after takes rather than open the file again, and kept set once it is: the
+	// installation does not change while the tests run (ToolchainReads). Every other file's readers each read on from
+	// the disk.
+	restMutex sync.Mutex
+	rest      []byte
+	kept      bool
 }
 
 // headBuffers are the buffers readHead reads a head into. A file shorter than its head keeps a copy of what it read
@@ -61,4 +70,56 @@ func (file *sharedFile) readHead(path string) error {
 		file.head = buffer[:]
 	}
 	return nil
+}
+
+// openRest is the file at path opened on disk at the end of its head, only while it is the size and modification time
+// its head was read at: a file saved between the two reads would otherwise splice two versions (headReader).
+func (file *sharedFile) openRest(path string) (*os.File, error) {
+	rest, openError := os.Open(path)
+	if openError != nil {
+		return nil, openError
+	}
+	offset := int64(len(file.head))
+	info, statError := rest.Stat()
+	if statError == nil && (info.Size() != file.size || !info.ModTime().Equal(file.modified)) {
+		statError = fmt.Errorf("%s changed while the run read it: its first %d bytes were read when it was %d "+
+			"bytes, modified %s, and it is now %d bytes, modified %s, so its rest is not the same file's",
+			path, offset, file.size, file.modified.Format(time.RFC3339Nano), info.Size(),
+			info.ModTime().Format(time.RFC3339Nano))
+	}
+	if statError != nil {
+		// Ignored: the stat's failure, or the change it found, is the error the read reports.
+		_ = rest.Close()
+		return nil, statError
+	}
+	if _, seekError := rest.Seek(offset, io.SeekStart); seekError != nil {
+		// Ignored: the seek's failure is the error the read reports.
+		_ = rest.Close()
+		return nil, seekError
+	}
+	return rest, nil
+}
+
+// keptRest is the file at path past its head, a file of a test process's reads of the Go installation, read from the
+// disk by the first reader to read on and kept for every reader after, toolchain counting the read. Only a read that
+// succeeded is kept, as the installation's reads keep only what succeeded (ToolchainReads), so the next reader reads
+// on from the disk again.
+func (file *sharedFile) keptRest(path string, toolchain *ToolchainReads) ([]byte, error) {
+	file.restMutex.Lock()
+	defer file.restMutex.Unlock()
+	if file.kept {
+		return file.rest, nil
+	}
+	toolchain.counted(RestRead, path)
+	opened, openError := file.openRest(path)
+	if openError != nil {
+		return nil, openError
+	}
+	defer opened.Close() // Ignored: the file was only read, so a failed close loses nothing.
+	rest, readError := io.ReadAll(opened)
+	if readError != nil {
+		return nil, readError
+	}
+	file.rest, file.kept = rest, true
+	return rest, nil
 }

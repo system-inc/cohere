@@ -45,7 +45,7 @@ func TestTwoRunsReadTheGoInstallationOnce(test *testing.T) {
 // A load that shares none of its run's reads, the rename's, run twice in one test process, reads each Go file of the Go
 // installation from the disk once (#s3c3fwf): it reads every path there through the process's reads, its head kept
 // once for every load, and every other path from the disk as a load with no reads does. A reader that reads on past a
-// file's head opens the rest each time, which is no head's read.
+// file's head takes the rest the first such reader kept.
 func TestALoadSharingNoReadsReadsTheGoInstallationsFilesOnce(test *testing.T) {
 	test.Parallel()
 	toolchain := load.NewToolchainReads(testsToolchainReads.Root())
@@ -63,7 +63,7 @@ func TestALoadSharingNoReadsReadsTheGoInstallationsFilesOnce(test *testing.T) {
 	second := loadOnce()
 	goFiles := 0
 	for read, count := range first {
-		if read.Kind != load.HeadRead && read.Kind != load.DirectoryRead {
+		if read.Kind != load.HeadRead && read.Kind != load.DirectoryRead && read.Kind != load.RestRead {
 			continue
 		}
 		if read.Kind == load.HeadRead && strings.HasSuffix(read.Path, ".go") {
