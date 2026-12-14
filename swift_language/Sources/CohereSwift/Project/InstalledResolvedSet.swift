@@ -162,10 +162,13 @@ struct InstalledResolvedSet: Sendable {
     }
 
     /*
-     Clones the set's scratch into `scratchPath` unless it already holds `checkouts/`, the folder SwiftPM reads a pin's
-     sources from, which is cloned last, so its presence means the rest is there. Under an exclusive `flock` on a file in
-     the scratch, which the kernel holds per open file, so the describe and the build server of one run, or two runs on
-     one root, never clone at once, and the second finds the first's checkouts and leaves them.
+     Clones the set's scratch into `scratchPath` unless its `checkouts/`, the folder SwiftPM reads a pin's sources from,
+     already holds every package the set's does. That folder is cloned last, so a whole one means the rest is there. A
+     folder alone says nothing: a cache trimmed file by file, oldest first, kept a scratch's `checkouts/` without
+     swift-format's checkout in it (J-kkjp3js), and SwiftPM went for the network. So a scratch missing any package is
+     seeded again whole, its earlier `checkouts/` moved aside first and removed after. Under an exclusive `flock` on a
+     file in the scratch, which the kernel holds per open file, so the describe and the build server of one run, or two
+     runs on one root, never clone at once, and the second finds the first's checkouts and leaves them.
 
      Cloned, never moved: the set is read-only, and its checkouts' `.git/objects/info/alternates` name its
      `repositories/` by absolute path, which a clone keeps pointing at the set. `clonefile` clones a whole tree on APFS
@@ -203,7 +206,19 @@ struct InstalledResolvedSet: Sendable {
         guard flock(lock, LOCK_EX) == 0 else {
             throw Failure(description: "the lock \(lockPath) could not be taken: \(Self.lastSystemError())")
         }
-        guard !FileManager.default.fileExists(atPath: checkouts.path) else { return }
+        let missing = Self.packagesMissing(from: checkouts, installedCheckouts: installedCheckouts)
+        guard !missing.isEmpty || !FileManager.default.fileExists(atPath: checkouts.path) else { return }
+        /* The earlier checkouts, out of the way of the rename below, and removed once the set's are in. */
+        let earlier =
+            FileManager.default.fileExists(atPath: checkouts.path)
+            ? scratchPath.appendingPathComponent(".checkouts-earlier-\(UUID().uuidString)", isDirectory: true) : nil
+        if let earlier {
+            guard unsafe rename(checkouts.path, earlier.path) == 0 else {
+                let refused = Self.lastSystemError()
+                let lacking = "\(checkouts.path) holds no \(missing.joined(separator: ", "))"
+                throw Failure(description: "\(lacking), and could not be moved aside to seed it again: \(refused)")
+            }
+        }
         do {
             let entries = try FileManager.default.contentsOfDirectory(atPath: installedScratch.path)
             for name in entries.sorted() where name != "checkouts" {
@@ -224,6 +239,15 @@ struct InstalledResolvedSet: Sendable {
                         "the installed checkouts cloned to \(staged.path) could not be renamed to \(checkouts.path): \(Self.lastSystemError())"
                 )
             }
+            if let earlier {
+                do {
+                    try Self.makeWritable(earlier)
+                    try FileManager.default.removeItem(at: earlier)
+                }
+                catch {
+                    /* Left in the scratch under a name SwiftPM never reads: space taken, and the seed still whole. */
+                }
+            }
         }
         catch let failure as Failure {
             throw failure
@@ -234,6 +258,18 @@ struct InstalledResolvedSet: Sendable {
                     "the installed set's scratch \(installedScratch.path) could not be cloned into \(scratchPath.path): \(error)"
             )
         }
+    }
+
+    /*
+     The packages the set's `checkouts/` holds that `checkouts` does not, by name, every one when it is not there. One
+     listing and a stat per package, so a scratch that holds them all costs next to nothing to confirm.
+     */
+    static func packagesMissing(from checkouts: URL, installedCheckouts: URL) -> [String] {
+        let installed = (try? FileManager.default.contentsOfDirectory(atPath: installedCheckouts.path)) ?? []
+        return installed.filter { name in
+            !name.hasPrefix(".") && !FileManager.default.fileExists(atPath: checkouts.appendingPathComponent(name).path)
+        }
+        .sorted()
     }
 
     /* What the system call that just failed said, by its `errno`. */
