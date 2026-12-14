@@ -370,8 +370,8 @@ func environmentVariableSilentCases() []environmentVariableSilentCase {
 		{"a child program's source held in a string", environmentVariableSubject,
 			"export const childSource = 'process.stdout.write(process.env.HOME);';\n"},
 		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
-			"export function environmentVariables(): { [name: string]: string | undefined } {\n" +
-				"    process.env.SEEN = '1';\n    return process.env;\n}\n"},
+			asNexusAdapter("Process", "export function environmentVariables(): "+
+				"{ [name: string]: string | undefined } {\n    process.env.SEEN = '1';\n    return process.env;\n}\n")},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", home},
 		{"an adapter in nexus's environment-variables folder",
 			"libraries/nexus/source/environment/environment-variables/EnvironmentVariablesNativeAdapter.ts",

@@ -2,6 +2,7 @@ package base
 
 import (
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -419,44 +420,207 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 	}
 }
 
-// TestNoConsoleExemptsANexusAdapter pins that a nexus adapter, `source_name.IsNexusAdapterFile`, writes to the console
-// clean: the four adapters Base's vendored nexus writes the console through, at nexus's own root and vendored inside
-// Base. The reporting rows are the near misses: the same adapter names outside nexus, nexus files named anything else,
-// and a nexus file named `Adapter` alone, which names no capability.
+// consoleCapability stands in for nexus's capabilities/Capability.ts: the definition type `defineCapability`
+// answers, whose argument says which interface is a capability's adapter interface.
+const consoleCapability = `
+export interface CapabilityDefinitionInterface<AdapterInterface> {
+    readonly currentAdapter: () => AdapterInterface;
+}
+export function defineCapability<AdapterInterface>(
+    name: string,
+    select: () => AdapterInterface,
+): CapabilityDefinitionInterface<AdapterInterface> {
+    void name;
+    return { currentAdapter: select };
+}
+`
+
+// consoleNexusLog stands in for nexus's Log module, where LogAdapterInterface is declared and defined as the Log
+// capability's adapter interface.
+const consoleNexusLog = `
+import { defineCapability } from '../capabilities/Capability';
+export type LogLevelType = 'Error' | 'Warning' | 'Information' | 'Debug';
+export interface LogAdapterInterface {
+    readonly say: (level: LogLevelType, values: readonly unknown[]) => void;
+}
+declare const logInEnvironment: LogAdapterInterface;
+const logs = defineCapability<LogAdapterInterface>('Log', () => logInEnvironment);
+export function currentLogAdapter(): LogAdapterInterface {
+    return logs.currentAdapter();
+}
+`
+
+// consoleNexusClock stands in for nexus's Clock module, where ClockAdapterInterface is declared and defined as the
+// Clock capability's adapter interface, beside ClockDriftAdapterInterface, named like one and defined by no capability.
+const consoleNexusClock = `
+import { defineCapability } from '../capabilities/Capability';
+export interface ClockAdapterInterface {
+    readonly nowInMilliseconds: () => number;
+}
+export interface ClockDriftAdapterInterface {
+    readonly driftInMilliseconds: () => number;
+}
+declare const clockInEnvironment: ClockAdapterInterface;
+const clocks = defineCapability<ClockAdapterInterface>('Clock', () => clockInEnvironment);
+export function currentClockAdapter(): ClockAdapterInterface {
+    return clocks.currentAdapter();
+}
+`
+
+// consoleElsewhere declares an interface named like an adapter interface outside nexus, so it is no capability of
+// nexus's.
+const consoleElsewhere = `
+export interface LogAdapterInterface {
+    readonly say: (level: string, values: readonly unknown[]) => void;
+}
+`
+
+// consoleLogConsoleAdapter is nexus's real LogConsoleAdapter's shape: a value typed as LogAdapterInterface that hands
+// each level to the console.
+const consoleLogConsoleAdapter = `
+import type { LogAdapterInterface } from './Log';
+export const LogConsoleAdapter: LogAdapterInterface = {
+    say: function(level, values) {
+        console.log(level, ...values);
+    },
+};
+`
+
+// consoleAdapterFiles is the program each adapter case runs in: nexus's Log and Clock, an interface named like an
+// adapter interface outside nexus, and the subject.
+func consoleAdapterFiles(subject string, source string) map[string]string {
+	return map[string]string{
+		"libraries/nexus/source/capabilities/Capability.ts": consoleCapability,
+		"libraries/nexus/source/log/Log.ts":                 consoleNexusLog,
+		"libraries/nexus/source/time/Clock.ts":              consoleNexusClock,
+		"source/elsewhere/Elsewhere.ts":                     consoleElsewhere,
+		subject:                                             source,
+	}
+}
+
+// consoleAdapterCase is one file of the adapter cases, and any files beside the program's it needs.
+type consoleAdapterCase struct {
+	name    string
+	subject string
+	source  string
+	others  map[string]string
+}
+
+// TestNoConsoleExemptsANexusAdapter pins that a nexus adapter, `adapter_interface.IsNexusAdapterFile`, writes to the
+// console clean, told by what the file exports rather than by its name: nexus's real LogConsoleAdapter's shape, a
+// class implementing a capability's adapter interface in a file its name doesn't announce, a value that satisfies
+// one, a class that inherits one, an adapter exported under another name, and a factory, an exported function declared
+// as returning an adapter interface declared in another file, its body read for nothing.
 func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 	test.Parallel()
 
-	const sourceText = "console.log('x');"
-	silent := []string{
-		"/repository/libraries/nexus/source/log/LogConsoleAdapter.ts",
-		"/repository/libraries/nexus/source/log/LogCloudflareWorkerAdapter.ts",
-		"/repository/libraries/base/libraries/nexus/source/system/standard-output/StandardOutputConsoleAdapter.ts",
-		"/repository/libraries/base/libraries/nexus/source/system/standard-error/StandardErrorConsoleAdapter.ts",
-		"/repository/libraries/nexus/source/log/LogConsoleAdapter.a",
+	silent := []consoleAdapterCase{
+		{"nexus's LogConsoleAdapter", "libraries/nexus/source/log/LogConsoleAdapter.ts", consoleLogConsoleAdapter, nil},
+		{"a class in a file its name doesn't announce", "libraries/nexus/source/time/ClockNative.ts",
+			"import type { ClockAdapterInterface } from './Clock';\n" +
+				"export class ClockNativeAdapter implements ClockAdapterInterface {\n" +
+				"    readonly nowInMilliseconds = (): number => {\n        console.log('now');\n        return 0;\n    };\n}\n",
+			nil},
+		{"a value that satisfies the interface", "libraries/nexus/source/time/ClockLoggingAdapter.ts",
+			"import type { ClockAdapterInterface } from './Clock';\n" +
+				"export const ClockLoggingAdapter = {\n" +
+				"    nowInMilliseconds: (): number => {\n        console.log('now');\n        return 0;\n    },\n" +
+				"} satisfies ClockAdapterInterface;\n",
+			nil},
+		{"a class inheriting the interface", "libraries/nexus/source/time/ClockLoudAdapter.ts",
+			"import type { ClockAdapterInterface } from './Clock';\n" +
+				"abstract class ClockBase implements ClockAdapterInterface {\n" +
+				"    abstract readonly nowInMilliseconds: () => number;\n}\n" +
+				"export class ClockLoudAdapter extends ClockBase {\n" +
+				"    readonly nowInMilliseconds = (): number => {\n        console.log('now');\n        return 0;\n    };\n}\n",
+			nil},
+		{"an adapter exported under another name", "libraries/nexus/source/log/LogQuiet.ts",
+			"import type { LogAdapterInterface } from './Log';\n" +
+				"const logQuietAdapter: LogAdapterInterface = {\n" +
+				"    say: function(level) {\n        console.debug(level);\n    },\n};\n" +
+				"export { logQuietAdapter as LogQuietAdapter };\n",
+			nil},
+		{"a factory", "libraries/nexus/source/log/LogLoudAdapter.ts",
+			"import type { LogAdapterInterface } from './Log';\n" +
+				"export function logLoudAdapter(): LogAdapterInterface {\n" +
+				"    return { say: (level) => console.log(level) };\n}\n",
+			nil},
 	}
-	for index, fileName := range silent {
-		test.Run("silent"+strconv.Itoa(index), func(test *testing.T) {
+	for _, silentCase := range silent {
+		test.Run(silentCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText))
+			files := consoleAdapterFiles(silentCase.subject, silentCase.source)
+			for name, contents := range silentCase.others {
+				files[name] = contents
+			}
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoConsole, files, silentCase.subject)
+			rule_testing.ExpectClean(test, result)
 		})
 	}
+}
 
-	reporting := []string{
-		"/repository/source/log/LogConsoleAdapter.ts",
-		"/repository/libraries/base/source/log/StandardOutputConsoleAdapter.ts",
-		"/repository/libraries/nexus/source/log/Log.ts",
-		"/repository/libraries/nexus/source/log/LogConsole.ts",
-		"/repository/libraries/nexus/source/log/Adapter.ts",
-		"/repository/libraries/nexus/source/log/LogAdapterSupport.ts",
+// TestNoConsoleJudgesAFileThatIsNoNexusAdapter is the other direction: a file whose name says adapter and whose exports
+// fill no adapter interface of nexus's reports, wherever it is and whatever it is named. A nexus file named
+// `FooAdapter.ts` that implements nothing, a nexus file implementing an interface named like an adapter interface but
+// declared outside nexus, a nexus interface named like an adapter interface that no capability defines,
+// LogConsoleAdapter's shape outside nexus, one that doesn't export its adapter, one that
+// re-exports another file's, an exported function returning some other type, and a capability module's accessor,
+// which returns the adapter interface declared beside it and so is no factory, and a factory returning an interface
+// its own file declares, which by the program makes that file the interface's own module.
+func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
+	test.Parallel()
+
+	reporting := []consoleAdapterCase{
+		{"a nexus file named FooAdapter that implements nothing", "libraries/nexus/source/log/FooAdapter.ts",
+			"export function shout(): void {\n    console.log('x');\n}\n", nil},
+		{"an interface named like an adapter interface outside nexus",
+			"libraries/nexus/source/log/LogElsewhereAdapter.ts",
+			"import type { LogAdapterInterface } from '../../../../source/elsewhere/Elsewhere';\n" +
+				"export const LogElsewhereAdapter: LogAdapterInterface = {\n" +
+				"    say: function(level) {\n        console.log(level);\n    },\n};\n",
+			nil},
+		{"LogConsoleAdapter's shape outside nexus", "source/log/LogConsoleAdapter.ts",
+			strings.Replace(consoleLogConsoleAdapter, "'./Log'", "'../../libraries/nexus/source/log/Log'", 1), nil},
+		{"an adapter the file doesn't export", "libraries/nexus/source/log/LogConsoleAdapter.ts",
+			strings.Replace(consoleLogConsoleAdapter, "export const", "const", 1) +
+				"export const said = LogConsoleAdapter;\n",
+			nil},
+		{"a re-export of another file's adapter", "libraries/nexus/source/log/Logs.ts",
+			"export { LogConsoleAdapter } from './LogConsoleAdapter';\nconsole.log('x');\n",
+			map[string]string{"libraries/nexus/source/log/LogConsoleAdapter.ts": "import type { " +
+				"LogAdapterInterface } from './Log';\n" +
+				"export const LogConsoleAdapter: LogAdapterInterface = { say: () => undefined };\n"}},
+		{"an interface named like an adapter interface that no capability defines",
+			"libraries/nexus/source/time/ClockDriftAdapter.ts",
+			"import type { ClockDriftAdapterInterface } from './Clock';\n" +
+				"export const ClockDriftAdapter: ClockDriftAdapterInterface = {\n" +
+				"    driftInMilliseconds: () => {\n        console.log('drift');\n        return 0;\n    },\n};\n",
+			nil},
+		{"an exported function returning another type", "libraries/nexus/source/log/LogLoudAdapter.ts",
+			"import type { LogLevelType } from './Log';\n" +
+				"export function loudestLevel(): LogLevelType {\n    console.log('x');\n    return 'Error';\n}\n",
+			nil},
+		{"a capability module's accessor", "libraries/nexus/source/log/Log.ts",
+			consoleNexusLog + "declare const logInEffect: LogAdapterInterface;\n" +
+				"export function currentLog(): LogAdapterInterface {\n    console.log('x');\n    return logInEffect;\n}\n",
+			nil},
+		{"a factory returning an interface its own file declares", "libraries/nexus/source/log/LogFaultyAdapter.ts",
+			"import type { LogAdapterInterface } from './Log';\n" +
+				"export interface LogFaultyAdapterInterface extends LogAdapterInterface {\n" +
+				"    readonly fail: () => void;\n}\n" +
+				"export function logFaultyAdapter(): LogFaultyAdapterInterface {\n" +
+				"    return { say: (level) => console.log(level), fail: () => undefined };\n}\n",
+			nil},
 	}
-	for index, fileName := range reporting {
-		test.Run("reports"+strconv.Itoa(index), func(test *testing.T) {
+	for _, reportingCase := range reporting {
+		test.Run(reportingCase.name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(
-				test,
-				rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText),
-				"consistencyNoConsole",
-			)
+			files := consoleAdapterFiles(reportingCase.subject, reportingCase.source)
+			for name, contents := range reportingCase.others {
+				files[name] = contents
+			}
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoConsole, files, reportingCase.subject)
+			rule_testing.ExpectFindings(test, result, "consistencyNoConsole")
 		})
 	}
 }

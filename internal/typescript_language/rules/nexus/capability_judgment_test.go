@@ -17,6 +17,20 @@ import (
 // nexus/correctness-require-working-directory share: a fix driven to its fixpoint, and the fixed program built to
 // show it type-checks.
 
+// asNexusAdapter is source made one of nexus's adapters for capability, as a nexus file it is: below it, the
+// capability's adapter interface, declared in the file and so in nexus, a definition of the capability with it, typed
+// as nexus's CapabilityDefinitionInterface, which the file declares too, and an exported value typed as the interface.
+// A file is an adapter by what it exports, never by its name.
+func asNexusAdapter(capability string, source string) string {
+	return source + "interface CapabilityDefinitionInterface<AdapterInterface> {\n" +
+		"    readonly currentAdapter: () => AdapterInterface;\n}\n" +
+		"export interface " + capability + "AdapterInterface {\n    readonly probe: () => void;\n}\n" +
+		"export declare const " + capability + "Definition: CapabilityDefinitionInterface<" + capability +
+		"AdapterInterface>;\n" +
+		"export const " + capability + "NativeAdapter: " + capability + "AdapterInterface = " +
+		"{ probe: () => undefined };\n"
+}
+
 // fixedThroughTheFixPass is the subject after a capability rule's fixes are driven through the fix pass to its
 // fixpoint, the rule asked again over each pass's text, as a run does, with no options. Where two findings each carry
 // the import, this is what shows it is written once.

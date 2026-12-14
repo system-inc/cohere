@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // testMaterialTestsFolder is the one name a folder of test material takes.
@@ -133,12 +134,12 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 			survey.imports[fileName] = append(survey.imports[fileName], reach.target)
 			importers[reach.target] = append(importers[reach.target], fileName)
 		}
-		if stems, isTest := testFileStems(fileName); isTest {
+		if stems, isTest := source_name.TestFileStems(fileName); isTest {
 			for _, stem := range stems {
 				besideStems[tspath.CombinePaths(tspath.GetDirectoryPath(fileName), stem)] = true
 			}
 			for _, target := range survey.imports[fileName] {
-				if slices.Contains(stems, subjectFileStem(target)) {
+				if slices.Contains(stems, source_name.SubjectFileStem(target)) {
 					survey.ownTested[target] = true
 				}
 			}
@@ -146,7 +147,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if besideStems[tspath.CombinePaths(tspath.GetDirectoryPath(fileName), subjectFileStem(fileName))] {
+		if besideStems[tspath.CombinePaths(tspath.GetDirectoryPath(fileName), source_name.SubjectFileStem(fileName))] {
 			survey.ownTested[fileName] = true
 		}
 	}
@@ -182,7 +183,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	testReaches := map[string][]testMaterialReach{}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		stems, isTest := testFileStems(fileName)
+		stems, isTest := source_name.TestFileStems(fileName)
 		if !isTest || survey.hasSubjectBeside(fileName, stems) {
 			continue
 		}

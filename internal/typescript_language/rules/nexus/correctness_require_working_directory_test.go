@@ -379,8 +379,8 @@ func workingDirectorySilentCases() []workingDirectorySilentCase {
 		{"a child program's source held in a string", workingDirectorySubject,
 			"export const childSource = 'process.stdout.write(process.cwd()); process.chdir(\"/\");';\n"},
 		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
-			"export function changeWorkingDirectory(directory: string): string {\n    process.chdir(directory);\n" +
-				"    return process.cwd();\n}\n"},
+			asNexusAdapter("Process", "export function changeWorkingDirectory(directory: string): string {\n"+
+				"    process.chdir(directory);\n    return process.cwd();\n}\n")},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", root},
 	}
 }

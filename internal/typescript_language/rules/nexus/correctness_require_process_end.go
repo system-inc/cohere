@@ -73,11 +73,11 @@ var processEndExitText = policy.MessageOf("nexus/correctness-require-process-end
 // # Which files
 //
 // Every file, tests among them, since a test that ends the machine's process ends the runner it shares. nexus's own
-// source is judged too, except where it ends the real process on purpose: an adapter, a file whose stem ends in
-// `Adapter` after the capability it adapts, ProcessNativeAdapter among them, whose `exit` is the one raw exit every
-// ending reaches; its `source/environment` folder, where the environments that hand every run the real process are
-// built; and Process's own module, which defines the ending. A `Native*` file is judged, since nexus names none of its
-// adapters that way, and so is a file named `Adapter` alone.
+// source is judged too, except where it ends the real process on purpose: an adapter, a file exporting what fills one
+// of nexus's adapter interfaces, ProcessNativeAdapter among them, whose `exit` is the one raw exit every ending
+// reaches; its `source/environment` folder, where the environments that hand every run the real process are built;
+// and Process's own module, which defines the ending. An adapter is told by what the file exports, read through the
+// checker (adapter_interface.IsNexusAdapterFile), never by its name.
 var CorrectnessRequireProcessEnd = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-process-end",
 
@@ -89,14 +89,15 @@ var CorrectnessRequireProcessEnd = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: processEndCapabilityFingerprint,
 
-	// nexus's adapters, environments and Process's own module are declined by their path.
+	// nexus's environments and Process's own module are declined by their path, and its adapters by what they
+	// export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext) {
 			return nil
 		}
 		capability := newCapabilityJudgment(

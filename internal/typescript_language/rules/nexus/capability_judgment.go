@@ -9,7 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
@@ -28,11 +28,13 @@ import (
 // random and the rest to every run, so it reaches the real world on purpose.
 const nexusEnvironmentFolder = "/libraries/nexus/source/environment/"
 
-// isAdapterOrEnvironmentFile says whether a file is one of nexus's that reaches the real world on purpose: an adapter
-// (source_name.IsNexusAdapterFile), or one in its environment folder.
-func isAdapterOrEnvironmentFile(sourceFile *ast.SourceFile) bool {
-	fileName := imports.NormalizedFileName(sourceFile)
-	return strings.Contains(fileName, nexusEnvironmentFolder) || source_name.IsNexusAdapterFile(fileName)
+// isAdapterOrEnvironmentFile says whether the rule's file is one of nexus's that reaches the real world on purpose: one
+// in its environment folder, an adapter, a nexus file exporting what fills one of nexus's adapter interfaces
+// (adapter_interface.IsNexusAdapterFile), or an adapter's own test, which holds the adapter against the primitive it
+// wraps (adapter_interface.IsNexusAdapterTestFile). Both are read through the checker, never by a name alone.
+func isAdapterOrEnvironmentFile(ruleContext rule.Context) bool {
+	return strings.Contains(imports.NormalizedFileName(ruleContext.SourceFile), nexusEnvironmentFolder) ||
+		adapter_interface.IsNexusAdapterFile(ruleContext) || adapter_interface.IsNexusAdapterTestFile(ruleContext)
 }
 
 // capabilityJudgment is one file's state for one capability: what the rule read of the program for it, read on the

@@ -198,7 +198,8 @@ func processEndSilentCases() []processEndSilentCase {
 		{"a child program's source held in a string", processEndSubject,
 			"export const childSource = 'process.stdout.write(\"done\"); process.exit(3);';\n"},
 		{"an adapter in nexus", "libraries/nexus/source/system/process/ProcessNativeAdapter.ts",
-			"export function exit(exitCode: number): never {\n    return process.exit(exitCode);\n}\n"},
+			asNexusAdapter("Process", "export function exit(exitCode: number): never {\n"+
+				"    return process.exit(exitCode);\n}\n")},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts",
 			processEndFail},
 	}

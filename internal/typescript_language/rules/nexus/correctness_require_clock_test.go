@@ -472,8 +472,7 @@ func clockSilentCases() []clockSilentCase {
 			"class Ticker {\n    now(): number {\n        return 1;\n    }\n}\n" +
 				"export function tick(ticker: Ticker): number {\n    return ticker.now();\n}\n"},
 		{"a timer's type", clockSubject, "export type Timer = ReturnType<typeof setTimeout>;\n"},
-		{"an adapter in nexus", "libraries/nexus/source/time/ClockNativeAdapter.ts", stamp},
-		{"an adapter's test in nexus", "libraries/nexus/source/time/ClockNativeAdapter.test.ts", stamp},
+		{"an adapter in nexus", "libraries/nexus/source/time/ClockNativeAdapter.ts", asNexusAdapter("Clock", stamp)},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", stamp},
 	}
 }
@@ -487,6 +486,168 @@ func TestCorrectnessRequireClockStaysSilent(test *testing.T) {
 			test.Parallel()
 			files := clockFiles(silentCase.subject, silentCase.source, nil)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, silentCase.subject)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// clockCapability stands in for nexus's capabilities/Capability.ts: the definition type `defineCapability` answers,
+// whose argument says which interface is a capability's adapter interface.
+const clockCapability = `
+export interface CapabilityDefinitionInterface<AdapterInterface> {
+    readonly currentAdapter: () => AdapterInterface;
+}
+export function defineCapability<AdapterInterface>(
+    name: string,
+    select: () => AdapterInterface,
+): CapabilityDefinitionInterface<AdapterInterface> {
+    void name;
+    return { currentAdapter: select };
+}
+`
+
+// clockAdapterInterface is nexus's adapter interface for the clock, declared in the Clock module and defined there as
+// the Clock capability's, as nexus does, beside ClockDriftAdapterInterface, named like one and defined by no
+// capability.
+const clockAdapterInterface = `
+import { defineCapability } from '../capabilities/Capability';
+export interface ClockAdapterInterface {
+    readonly nowInMilliseconds: () => number;
+}
+export interface ClockDriftAdapterInterface {
+    readonly driftInMilliseconds: () => number;
+}
+const clocks = defineCapability<ClockAdapterInterface>('Clock', () => ({ nowInMilliseconds: () => 0 }));
+export function currentClockAdapter(): ClockAdapterInterface {
+    return clocks.currentAdapter();
+}
+`
+
+// clockElsewhere declares an interface named like an adapter interface outside nexus, so it is no capability of
+// nexus's.
+const clockElsewhere = `
+export interface SomethingAdapterInterface {
+    readonly nowInMilliseconds: () => number;
+}
+`
+
+// clockAdapterCase is one nexus file, any files beside the program's it needs, and whether its one read of the
+// machine's clock is reported.
+type clockAdapterCase struct {
+	name     string
+	subject  string
+	source   string
+	others   map[string]string
+	reported bool
+}
+
+// clockNativeAdapter is nexus's real ClockNativeAdapter's shape, a value typed as ClockAdapterInterface.
+const clockNativeAdapter = "import type { ClockAdapterInterface } from '@nexus/source/time/Clock';\n" +
+	"export const ClockNativeAdapter: ClockAdapterInterface = {\n    nowInMilliseconds: () => Date.now(),\n};\n"
+
+// clockNativeAdapterFile is where the fixture keeps ClockNativeAdapter, beside its test.
+const clockNativeAdapterFile = "libraries/nexus/source/time/clock/ClockNativeAdapter.ts"
+
+// TestCorrectnessRequireClockTellsAnAdapterByWhatItExports: a nexus adapter is told by what the file exports, never by
+// its name. nexus's real ClockNativeAdapter shape, a value typed as ClockAdapterInterface, is left alone, and so are
+// a class implementing it in a file its name doesn't announce and a value that satisfies it. A nexus file named
+// `FooAdapter.ts` that exports nothing filling an adapter interface is judged, and so is one filling an interface
+// named like an adapter interface but declared outside nexus, and so is one filling a nexus interface named like an
+// adapter interface that no capability defines with `defineCapability`.
+//
+// An adapter's own test, named for it and importing it, is left alone too, since it holds the adapter against the
+// primitive it wraps. A test importing an adapter as a stand-in while it tests something else is judged, and so are a
+// test named for an adapter that doesn't import it, the test of a `FooAdapter.ts` that fills no interface, and a
+// test's support file, `ClockNativeAdapter.test.helpers.ts`, whose `.test` marker isn't right before its extension.
+//
+// A factory, an exported function declared as returning an adapter interface declared in another file, is an adapter,
+// read by what it declares and never by its body. An exported function returning another type is judged, and so is a
+// capability module's accessor, which returns the interface declared beside it, and a factory returning an interface
+// its own file declares, which by the program makes that file the interface's own module.
+func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
+	test.Parallel()
+	nexusImport := "import type { ClockAdapterInterface } from '@nexus/source/time/Clock';\n"
+	cases := []clockAdapterCase{
+		{"nexus's ClockNativeAdapter", clockNativeAdapterFile,
+			clockNativeAdapter, nil, false},
+		{"a class in a file its name doesn't announce", "libraries/nexus/source/time/clock/ClockNative.ts",
+			nexusImport + "export class ClockNativeAdapter implements ClockAdapterInterface {\n" +
+				"    readonly nowInMilliseconds = (): number => Date.now();\n}\n", nil, false},
+		{"a value that satisfies the interface", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
+			nexusImport + "export const ClockWallAdapter = {\n    nowInMilliseconds: () => Date.now(),\n" +
+				"} satisfies ClockAdapterInterface;\n", nil, false},
+		{"a nexus file named FooAdapter that implements nothing", "libraries/nexus/source/time/FooAdapter.ts",
+			"export function stamp(): number {\n    return Date.now();\n}\n", nil, true},
+		{"an interface named like an adapter interface outside nexus",
+			"libraries/nexus/source/time/clock/SomethingNativeAdapter.ts",
+			"import type { SomethingAdapterInterface } from '../../../../../source/elsewhere/Elsewhere';\n" +
+				"export const SomethingNativeAdapter: SomethingAdapterInterface = {\n" +
+				"    nowInMilliseconds: () => Date.now(),\n};\n", nil, true},
+		{"an adapter's own test", "libraries/nexus/source/time/clock/ClockNativeAdapter.test.ts",
+			"import { ClockNativeAdapter } from './ClockNativeAdapter';\n" +
+				"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n",
+			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, false},
+		{"a test using an adapter as a stand-in", "libraries/nexus/source/time/Stopwatch.test.ts",
+			"import { ClockManualAdapter } from './clock/ClockManualAdapter';\n" +
+				"export function lap(clock: ClockManualAdapter): number {\n" +
+				"    return clock.nowInMilliseconds() - Date.now();\n}\n",
+			map[string]string{"libraries/nexus/source/time/clock/ClockManualAdapter.ts": nexusImport +
+				"export class ClockManualAdapter implements ClockAdapterInterface {\n" +
+				"    readonly nowInMilliseconds = (): number => 0;\n}\n"}, true},
+		{"a test's support file named for an adapter",
+			"libraries/nexus/source/time/clock/ClockNativeAdapter.test.helpers.ts",
+			"import { ClockNativeAdapter } from './ClockNativeAdapter';\n" +
+				"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n",
+			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, true},
+		{"a test named for an adapter that doesn't import it",
+			"libraries/nexus/source/time/clock/ClockNativeAdapter.test.ts",
+			"export function stamp(): number {\n    return Date.now();\n}\n",
+			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, true},
+		{"the test of a FooAdapter that fills no interface", "libraries/nexus/source/time/FooAdapter.test.ts",
+			"import { FooAdapter } from './FooAdapter';\n" +
+				"export function drift(): number {\n    return FooAdapter.now() - Date.now();\n}\n",
+			map[string]string{
+				"libraries/nexus/source/time/FooAdapter.ts": "export const FooAdapter = { now: () => 0 };\n",
+			},
+			true},
+		{"an interface named like an adapter interface that no capability defines",
+			"libraries/nexus/source/time/clock/ClockDriftAdapter.ts",
+			"import type { ClockDriftAdapterInterface } from '@nexus/source/time/Clock';\n" +
+				"export const ClockDriftAdapter: ClockDriftAdapterInterface = {\n" +
+				"    driftInMilliseconds: () => Date.now(),\n};\n", nil, true},
+		{"a factory", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
+			nexusImport + "export function clockWallAdapter(): ClockAdapterInterface {\n" +
+				"    return { nowInMilliseconds: () => Date.now() };\n}\n", nil, false},
+		{"an exported function returning another type", "libraries/nexus/source/time/clock/ClockWallAdapter.ts",
+			"export function wallTime(): number {\n    return Date.now();\n}\n", nil, true},
+		{"a capability module's accessor", "libraries/nexus/source/time/Stopwatch.ts",
+			"export interface StopwatchAdapterInterface {\n    readonly lap: () => number;\n}\n" +
+				"export function currentStopwatch(): StopwatchAdapterInterface {\n" +
+				"    return { lap: () => Date.now() };\n}\n", nil, true},
+		{"a factory returning an interface its own file declares",
+			"libraries/nexus/source/time/clock/ClockFaultyAdapter.ts",
+			nexusImport + "export interface ClockFaultyAdapterInterface extends ClockAdapterInterface {\n" +
+				"    readonly fail: () => void;\n}\n" +
+				"export function clockFaultyAdapter(): ClockFaultyAdapterInterface {\n" +
+				"    return { nowInMilliseconds: () => Date.now(), fail: () => undefined };\n}\n", nil, true},
+	}
+	for _, adapterCase := range cases {
+		test.Run(adapterCase.name, func(test *testing.T) {
+			test.Parallel()
+			others := map[string]string{
+				"source/elsewhere/Elsewhere.ts":                     clockElsewhere,
+				"libraries/nexus/source/capabilities/Capability.ts": clockCapability,
+			}
+			for name, contents := range adapterCase.others {
+				others[name] = contents
+			}
+			files := clockFiles(adapterCase.subject, adapterCase.source, others)
+			files[clockCapabilityFile] = clockCapabilityFixture + clockAdapterInterface
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, adapterCase.subject)
+			if adapterCase.reported {
+				rule_testing.ExpectFindings(test, result, "dateNow")
+				return
+			}
 			rule_testing.ExpectClean(test, result)
 		})
 	}

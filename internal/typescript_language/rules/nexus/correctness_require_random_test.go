@@ -366,8 +366,8 @@ func randomSilentCases() []randomSilentCase {
 				"export function roll(dice: Dice): number {\n    return dice.random();\n}\n"},
 		{"Math.random read, not called", randomSubject, "export const draw = Math.random;\n"},
 		{"an adapter in nexus", "libraries/nexus/source/security/random/RandomNativeAdapter.ts",
-			"export function fill(bytes: Uint8Array<ArrayBuffer>): void {\n" +
-				"    globalThis.crypto.getRandomValues(bytes);\n}\n"},
+			asNexusAdapter("Random", "export function fill(bytes: Uint8Array<ArrayBuffer>): void {\n"+
+				"    globalThis.crypto.getRandomValues(bytes);\n}\n")},
 		{"a file in nexus's environment folder", "libraries/nexus/source/environment/BuildEnvironment.ts", jitter},
 	}
 }

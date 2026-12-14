@@ -133,34 +133,3 @@ func TestConsistencyRequireTestBesideSubjectJudgesNothingWithoutARoot(test *test
 	)
 	rule_testing.ExpectClean(test, result)
 }
-
-// A test names its subject by the words before its marker, most specific first, and a file is a test only by a
-// marker before a script extension.
-func TestTestFileStemsReadTheNameBeforeTheMarker(test *testing.T) {
-	test.Parallel()
-
-	cases := map[string][]string{
-		"/p/Run.test.ts":             {"Run"},
-		"/p/Run.node.test.ts":        {"Run.node", "Run"},
-		"/p/Run.spec.tsx":            {"Run"},
-		"/p/page.test.tsx":           {"page"},
-		"/p/a.b.integration.test.js": {"a.b.integration", "a.b", "a"},
-		"/p/test.ts":                 nil,
-		"/p/Run.ts":                  nil,
-		"/p/Run.test.json":           nil,
-		"/p/.test.ts":                nil,
-		"/p/Run.test-d.ts":           nil,
-	}
-	for fileName, want := range cases {
-		got, isTest := testFileStems(fileName)
-		if isTest != (want != nil) || len(got) != len(want) {
-			test.Errorf("testFileStems(%s) = %v, %v, want %v", fileName, got, isTest, want)
-			continue
-		}
-		for index := range want {
-			if got[index] != want[index] {
-				test.Errorf("testFileStems(%s) = %v, want %v", fileName, got, want)
-			}
-		}
-	}
-}

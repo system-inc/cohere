@@ -72,30 +72,70 @@ func TestATestFileIsADotTestScriptName(test *testing.T) {
 	}
 }
 
-// A nexus file is one under a folder named `libraries/nexus`, at a project's root or vendored inside another library,
-// and a nexus adapter is one of those whose stem, its name up to the first dot, ends in `Adapter` after a capability.
-// The near misses each way: an adapter name outside nexus, a folder that only resembles nexus's, a stem that holds
-// `Adapter` without ending in it, and `Adapter` alone.
-func TestANexusAdapterIsACapabilityAdapterUnderNexus(test *testing.T) {
+// A nexus file is one under a folder named `libraries/nexus`, at a project's root or vendored inside another library.
+// The near misses: a file outside nexus, and folders that only resemble nexus's.
+func TestANexusFileIsUnderNexus(test *testing.T) {
 	test.Parallel()
-	for name, want := range map[string]struct{ nexus, adapter bool }{
-		"/repo/libraries/nexus/source/log/LogConsoleAdapter.ts":             {true, true},
-		"/repo/libraries/base/libraries/nexus/source/ClockNativeAdapter.ts": {true, true},
-		"/repo/libraries/nexus/source/ClockNativeAdapter.test.ts":           {true, true},
-		"/repo/libraries/nexus/source/log/LogConsoleAdapter.a":              {true, true},
-		"C:\\repo\\libraries\\nexus\\source\\ClockNativeAdapter.ts":         {true, true},
-		"/repo/libraries/nexus/source/log/Log.ts":                           {true, false},
-		"/repo/libraries/nexus/source/log/Adapter.ts":                       {true, false},
-		"/repo/libraries/nexus/source/log/LogAdapterSupport.ts":             {true, false},
-		"/repo/source/log/LogConsoleAdapter.ts":                             {false, false},
-		"/repo/libraries/nexus-project/source/LogConsoleAdapter.ts":         {false, false},
-		"/repo/nexus/source/LogConsoleAdapter.ts":                           {false, false},
+	for name, want := range map[string]bool{
+		"/repo/libraries/nexus/source/log/LogConsoleAdapter.ts":             true,
+		"/repo/libraries/base/libraries/nexus/source/ClockNativeAdapter.ts": true,
+		"/repo/libraries/nexus/source/ClockNativeAdapter.test.ts":           true,
+		"/repo/libraries/nexus/source/log/LogConsoleAdapter.a":              true,
+		"C:\\repo\\libraries\\nexus\\source\\ClockNativeAdapter.ts":         true,
+		"/repo/libraries/nexus/source/log/Log.ts":                           true,
+		"/repo/source/log/LogConsoleAdapter.ts":                             false,
+		"/repo/libraries/nexus-project/source/LogConsoleAdapter.ts":         false,
+		"/repo/nexus/source/LogConsoleAdapter.ts":                           false,
 	} {
-		if got := source_name.IsNexusFile(name); got != want.nexus {
-			test.Errorf("IsNexusFile(%q) = %t, want %t", name, got, want.nexus)
+		if got := source_name.IsNexusFile(name); got != want {
+			test.Errorf("IsNexusFile(%q) = %t, want %t", name, got, want)
 		}
-		if got := source_name.IsNexusAdapterFile(name); got != want.adapter {
-			test.Errorf("IsNexusAdapterFile(%q) = %t, want %t", name, got, want.adapter)
+	}
+}
+
+// A test names its subject by the words before its marker, most specific first, and a file is a test only by a
+// marker before a script extension.
+func TestTestFileStemsReadTheNameBeforeTheMarker(test *testing.T) {
+	test.Parallel()
+
+	cases := map[string][]string{
+		"/p/Run.test.ts":             {"Run"},
+		"/p/Run.node.test.ts":        {"Run.node", "Run"},
+		"/p/Run.spec.tsx":            {"Run"},
+		"/p/page.test.tsx":           {"page"},
+		"/p/a.b.integration.test.js": {"a.b.integration", "a.b", "a"},
+		"/p/test.ts":                 nil,
+		"/p/Run.ts":                  nil,
+		"/p/Run.test.json":           nil,
+		"/p/.test.ts":                nil,
+		"/p/Run.test-d.ts":           nil,
+	}
+	for fileName, want := range cases {
+		got, isTest := source_name.TestFileStems(fileName)
+		if isTest != (want != nil) || len(got) != len(want) {
+			test.Errorf("TestFileStems(%s) = %v, %v, want %v", fileName, got, isTest, want)
+			continue
+		}
+		for index := range want {
+			if got[index] != want[index] {
+				test.Errorf("TestFileStems(%s) = %v, want %v", fileName, got, want)
+			}
+		}
+	}
+}
+
+// A subject's stem is its name without its last extension, the stem its test names.
+func TestSubjectFileStemDropsTheLastExtension(test *testing.T) {
+	test.Parallel()
+	for fileName, want := range map[string]string{
+		"/p/Run.ts":                    "Run",
+		"/p/Run.node.ts":               "Run.node",
+		"C:\\p\\ClockNativeAdapter.ts": "ClockNativeAdapter",
+		"/p/Makefile":                  "Makefile",
+		"/p/.hidden":                   ".hidden",
+	} {
+		if got := source_name.SubjectFileStem(fileName); got != want {
+			test.Errorf("SubjectFileStem(%q) = %q, want %q", fileName, got, want)
 		}
 	}
 }

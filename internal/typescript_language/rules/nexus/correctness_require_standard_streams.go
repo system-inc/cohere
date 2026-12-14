@@ -112,9 +112,9 @@ var standardStreamsLogText = policy.MessageOf("nexus/correctness-require-standar
 //
 // Every file, tests among them, since a test that writes to the machine's console is the line the suite's own output
 // can't hold. nexus's own source is judged too, except where it reaches the real world on purpose: an adapter, a file
-// whose stem ends in `Adapter` after the capability it adapts, LogNodeAdapter among them, and its `source/environment`
-// folder, where the environments that hand every run the real streams are built. A `Native*` file is judged, since
-// nexus names none of its adapters that way, and so is a file named `Adapter` alone.
+// exporting what fills one of nexus's adapter interfaces, LogNodeAdapter among them, and its `source/environment`
+// folder, where the environments that hand every run the real streams are built. An adapter is told by what the file
+// exports, read through the checker (adapter_interface.IsNexusAdapterFile), never by its name.
 var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	Name: "nexus/correctness-require-standard-streams",
 
@@ -126,14 +126,14 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: standardStreamsCapabilityFingerprint,
 
-	// nexus's adapters and environments are declined by their path.
+	// nexus's environments are declined by their path, and its adapters by what they export.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext.SourceFile) {
+		if isAdapterOrEnvironmentFile(ruleContext) {
 			return nil
 		}
 		judgment := &standardStreamsCapabilityJudgment{
