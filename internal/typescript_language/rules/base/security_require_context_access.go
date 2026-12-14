@@ -358,15 +358,17 @@ func securityRequireContextAccessImportAliases(file *ast.Node) map[string]string
 // securityRequireContextAccessInjections are the names Base's factory that hands a method a value out
 // of the request context is called by.
 //
-// Two, because Base's move to standard decorators (#p9gh9jg) renames `InjectRequestContext(K)` to
-// `RequestContextValue(K)`, and a consumer's code carries one name or the other until its codemod
-// lands. Reading only one would let the rename take every protected key past this check with no
-// error: a call the rule doesn't recognize is a readable call, so it isn't a gap the rule reports
-// either. The keyless `RequestContext()` that replaces `InjectRequestContext()` names no key, so it
-// has nothing to protect and isn't listed.
+// Three, because Base's move to standard decorators (#p9gh9jg) renames `InjectRequestContext(K)`,
+// first to `RequestContextValue(K)` and then, as a descriptor for a `parameters` list that is never
+// applied with `@`, to `requestContextValue(K)` (#2116g2q), and a consumer's code carries any one of
+// them until its codemod lands. Reading fewer would let a rename take every protected key past this
+// check with no error: a call the rule doesn't recognize is a readable call, so it isn't a gap the
+// rule reports either. The keyless `requestContext()` names no key, so it has nothing to protect and
+// isn't listed.
 var securityRequireContextAccessInjections = map[string]struct{}{
 	"InjectRequestContext": {},
 	"RequestContextValue":  {},
+	"requestContextValue":  {},
 }
 
 // securityRequireContextAccessInjectedKey reads the key name out of an injection call such as

@@ -27,6 +27,7 @@ func graphQlOperationContextCaseName(index int) string {
 const graphQlOperationContextPreamble = "declare class GraphQlOperationContext<K> { key: K; }\n" +
 	"declare function InjectGraphQlOperationContext(): ParameterDecorator;\n" +
 	"declare function GraphQlOperationContextParameter(): ParameterDecorator;\n" +
+	"declare function graphQlOperationContextParameter(): unknown;\n" +
 	"declare function GraphQlQuery(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlMutation(fn?: unknown, options?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlFieldResolver(fn?: unknown, options?: unknown): MethodDecorator;\n" +
@@ -152,6 +153,15 @@ func TestGraphQlOperationContextMatchesReturnFires(test *testing.T) {
 			wantId:      "wrongBaseType",
 			wantMessage: "A parameter receiving the operation context must be typed as GraphQlOperationContext<...>, got 'ThingTwo'",
 			wantSpan:    "c: ThingTwo",
+		},
+
+		// Base's lowerCamelCase factory, `graphQlOperationContextParameter` (#2116g2q), in the
+		// `parameters` form it is written for.
+		{
+			sourceText:  "class R {\n  @GraphQlFieldResolver(() => ThingOne, { parameters: [graphQlOperationContextParameter()] })\n  async resolve(c: GraphQlOperationContext<ThingTwo>): Promise<ThingOne> {\n    void c;\n    return new ThingOne();\n  }\n}\n",
+			wantId:      "mismatch",
+			wantMessage: "The operation context parameter is GraphQlOperationContext<ThingTwo> but the method returns 'ThingOne'",
+			wantSpan:    "c: GraphQlOperationContext<ThingTwo>",
 		},
 
 		// The same mismatch as an entry of the operation's `parameters`, reported on the parameter

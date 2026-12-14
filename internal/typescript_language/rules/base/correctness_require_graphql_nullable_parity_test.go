@@ -20,6 +20,7 @@ func graphQlNullableParityCaseName(index int) string {
 // the underlying decorator really is valid on both, and the rule's method arm exists for that.
 const graphQlNullableParityPreamble = "declare function GraphQlArgument(n?: unknown, f?: unknown, o?: unknown): " +
 	"ParameterDecorator;\n" +
+	"declare function graphQlArgument(n?: unknown, f?: unknown, o?: unknown): unknown;\n" +
 	"declare function GraphQlField(f?: unknown, o?: unknown): PropertyDecorator & MethodDecorator;\n" +
 	"declare function GraphQlQuery(f?: unknown, o?: unknown): MethodDecorator;\n" +
 	"declare function GraphQlMutation(f?: unknown, o?: unknown): MethodDecorator;\n" +
@@ -267,6 +268,14 @@ func TestGraphQlNullableParityFires(test *testing.T) {
 		},
 		{
 			sourceText:  "class C {\n  @GraphQlQuery(() => Thing, { parameters: [undefined, GraphQlArgument('id', () => String)] })\n  find(first: string | null, id?: string): Thing {\n    void first;\n    void id;\n    return new Thing();\n  }\n}\n",
+			wantId:      "typeNullableButDecoratorNot",
+			wantMessage: "Type 'string | undefined' is nullable but the decorator does not have 'nullable: true'",
+			wantSpan:    "id?: string",
+		},
+		// Base's lowerCamelCase argument factory, `graphQlArgument` (#2116g2q), judged the same, so
+		// the rename can't silence the argument arm.
+		{
+			sourceText:  "class C {\n  @GraphQlMutation(() => Thing, { parameters: [graphQlArgument('id', () => String)] })\n  save(id?: string): Thing {\n    void id;\n    return new Thing();\n  }\n}\n",
 			wantId:      "typeNullableButDecoratorNot",
 			wantMessage: "Type 'string | undefined' is nullable but the decorator does not have 'nullable: true'",
 			wantSpan:    "id?: string",
