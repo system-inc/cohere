@@ -64,6 +64,7 @@
         "internal/testing/listed_directories",
         "internal/testing/needs",
         "internal/testing/own_go_cache",
+        "internal/testing/process_reading",
         "internal/text",
         "internal/typescript_language/ecmascript/regexp",
         "internal/typescript_language/option_schema",
