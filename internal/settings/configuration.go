@@ -65,6 +65,11 @@ type Configuration struct {
 	// from.
 	Detection *settings_file.Detection
 
+	// Workers is every wrangler config the project holds and the entries they run on workerd, found from the program
+	// once it is built (settings_file.FindWorkers). Empty until the run finds them, for a project with none, and for a
+	// run where nexus/correctness-no-node-global-on-workerd is on for no file, which reads no config.
+	Workers settings_file.Workers
+
 	// Departures are the rules a file in the chain sets differently from a file it extends, each with
 	// the reason that file gave, keyed by rule name. Coverage reports them, so a departure is always
 	// visible and never becomes a quiet allowance.
@@ -409,6 +414,16 @@ func (configuration *Configuration) SetsLine() string {
 		terms = append(terms, set.Name+" not applied, "+set.Evidence)
 	}
 	return "sets: " + strings.Join(terms, "; ")
+}
+
+// WorkersLine is the run's line that says which wrangler configs it found and what each runs on workerd, empty for a
+// project with none. Which files run on workerd decides what a rule refuses there, so it is said, never applied
+// silently.
+func (configuration *Configuration) WorkersLine() string {
+	if configuration == nil {
+		return ""
+	}
+	return configuration.Workers.Account(configuration.Root)
 }
 
 // SetsAccount is where the project's sets came from when the library it stands on gave them, the sentence

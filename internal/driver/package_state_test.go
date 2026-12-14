@@ -34,6 +34,7 @@ type packageState struct {
 	namedRunLeftOutExtensions  []string
 	folderCheckSkipped         string
 	testSupportFilesNotJudged  string
+	untracedWorkers            []string
 	handedCacheDirectory       string
 	handedCacheRoot            string
 	adamicReadinessRequested   bool
@@ -92,6 +93,7 @@ func capturePackageState() packageState {
 		namedRunLeftOutExtensions:  testInvocation.namedRunLeftOutExtensions,
 		folderCheckSkipped:         testInvocation.folderCheckSkipped,
 		testSupportFilesNotJudged:  testInvocation.testSupportFilesNotJudged,
+		untracedWorkers:            testInvocation.untracedWorkers,
 		handedCacheDirectory:       testInvocation.handedCacheDirectory,
 		handedCacheRoot:            testInvocation.handedCacheRoot,
 		adamicReadinessRequested:   testInvocation.adamicReadinessRequested,
@@ -137,6 +139,7 @@ func (state packageState) restore() {
 	testInvocation.namedRunLeftOutExtensions = state.namedRunLeftOutExtensions
 	testInvocation.folderCheckSkipped = state.folderCheckSkipped
 	testInvocation.testSupportFilesNotJudged = state.testSupportFilesNotJudged
+	testInvocation.untracedWorkers = state.untracedWorkers
 	testInvocation.handedCacheDirectory = state.handedCacheDirectory
 	testInvocation.handedCacheRoot = state.handedCacheRoot
 	testInvocation.adamicReadinessRequested = state.adamicReadinessRequested

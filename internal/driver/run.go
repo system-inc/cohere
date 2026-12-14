@@ -987,6 +987,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
+		noteUntracedWorkers(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
 	}
@@ -1833,6 +1834,11 @@ func configureLint(
 	if loadError != nil {
 		return nil, fmt.Errorf("loading the lint config: %w", loadError)
 	}
+	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
+	// file it runs on workerd would go unjudged without a word.
+	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
+		return nil, fmt.Errorf("finding which files run on workerd: %w", attachWorkersError)
+	}
 	// The project's own file, which discovery may not have read: a run naming a directory, a tsconfig or a
 	// path discovers nothing. A file the command line named is cohere-swift's to read wherever it sits
 	// (see configuration.CheckSwiftBlockHasAReader), and a missing one is zero config, with no block.
@@ -1864,6 +1870,11 @@ func configureLint(
 			return nil, fmt.Errorf("validating the lint config: %w", ahead.settingsError)
 		}
 		graph.RuleOptions = ahead.options
+		// The options made ahead were made before the program was built, so from a base with no workers in it; with
+		// workers found they are made again from the base that holds them.
+		if len(base.Workers) > 0 {
+			graph.RuleOptions = registry.OptionsAt(base)
+		}
 	} else {
 		if checkSettingsError := registry.CheckSettings(base); checkSettingsError != nil {
 			return nil, fmt.Errorf("validating the lint config: %w", checkSettingsError)
@@ -1883,6 +1894,7 @@ func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) 
 		base.ConfigurationDirectory = lintConfiguration.Root
 		base.Settings = lintConfiguration.Settings
 		base.ProjectKind = lintConfiguration.ProjectKind
+		base.Workers = lintConfiguration.Workers.Entries
 	}
 	return base
 }

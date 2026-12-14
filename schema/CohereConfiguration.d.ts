@@ -373,6 +373,7 @@ export type CohereRuleName =
     | 'nexus/correctness-no-leaked-number-render'
     | 'nexus/correctness-no-load-time-import-meta-path'
     | 'nexus/correctness-no-mock-on-module-namespace'
+    | 'nexus/correctness-no-node-global-on-workerd'
     | 'nexus/correctness-no-nullish-stripping-assertion'
     | 'nexus/correctness-no-process-exit-after-output'
     | 'nexus/correctness-no-test-on-global-regex'

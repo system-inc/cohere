@@ -334,6 +334,9 @@ func uncheckedMarkers(summary runSummary) []string {
 	if gaps.TestSupportFilesNotJudged != "" {
 		markers = append(markers, "⚠ test-support files not judged")
 	}
+	if len(gaps.UntracedWorkers) > 0 {
+		markers = append(markers, "⚠ "+counted(len(gaps.UntracedWorkers), "worker not traced", "workers not traced"))
+	}
 	if gaps.CrashedFiles > 0 {
 		markers = append(markers, "⚠ "+counted(gaps.CrashedFiles, "file crashed", "files crashed"))
 	}

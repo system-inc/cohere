@@ -384,6 +384,12 @@
         "reason": "node:test and ES module namespaces have no Swift counterpart."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-node-global-on-workerd",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "workerd runs JavaScript bundled by wrangler, and no Swift runs there, so no Swift file reads Node's globals on it."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-nullish-stripping-assertion",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/force-cast",

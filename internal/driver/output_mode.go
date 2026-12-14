@@ -160,6 +160,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	// Recorded, since the key covers the paths and the settings that decide it, so a replay names it too.
 	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
 	summary.Gaps.TestSupportFilesNotJudged = invocation.testSupportFilesNotJudged
+	summary.Gaps.UntracedWorkers = invocation.untracedWorkers
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
 	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label
