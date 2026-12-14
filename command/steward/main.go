@@ -277,19 +277,19 @@ func run(verb string, arguments []string) int {
 		if len(commandLine) == 0 {
 			return usage()
 		}
-		return withSteppedToken(strings.Join(commandLine, " "), commitGate, func(step func(string) []string) int {
+		return withSteppedToken(verb, strings.Join(commandLine, " "), commitGate, func(step func(string) []string) int {
 			environment := step("")
 			return bounded(func() int { return runAttached(limit, "", environment, commandLine[0], commandLine[1:]) })
 		})
 	case "build":
-		return withToken("go build "+strings.Join(commandArguments, " "), func(environment []string) int {
+		return withToken(verb, "go build "+strings.Join(commandArguments, " "), func(environment []string) int {
 			return bounded(func() int {
 				return runAttached(limit, "", environment, "go",
 					goShareArguments(environment, append([]string{"build"}, commandArguments...)))
 			})
 		})
 	case "vet":
-		return withToken("go vet "+strings.Join(commandArguments, " "), func(environment []string) int {
+		return withToken(verb, "go vet "+strings.Join(commandArguments, " "), func(environment []string) int {
 			return bounded(func() int {
 				return runAttached(
 					limit,
@@ -336,7 +336,7 @@ func run(verb string, arguments []string) int {
 			refuseCountOnce()
 			return 2
 		}
-		return withToken("verify --fast "+strings.Join(testArguments, " "), func(environment []string) int {
+		return withToken(verb, "verify --fast "+strings.Join(testArguments, " "), func(environment []string) int {
 			return bounded(func() int { return fastTest("", withoutVcsStamping(environment), testArguments, limit) })
 		})
 	}
@@ -358,7 +358,7 @@ func run(verb string, arguments []string) int {
 		}
 		testArguments = expanded
 	}
-	return withToken("go test "+strings.Join(testArguments, " "), func(environment []string) int {
+	return withToken(verb, "go test "+strings.Join(testArguments, " "), func(environment []string) int {
 		return bounded(func() int { return goTest(withoutVcsStamping(environment), testArguments, limit) })
 	})
 }

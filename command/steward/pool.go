@@ -59,7 +59,8 @@ import (
 // waited for a token 4%. The mark is a flag only, never a variable, so nothing a gate starts inherits it: a steward
 // started beneath the gate runs inside its share (heldTokenVariable) and never joins the line, and one started outside
 // that share, as any other run, waits as one. With commitGateBorrowsAllVariable on, a gate that finds the pool idle
-// borrows every free token rather than every one but one (tokensLeftFree).
+// borrows every free token rather than every one but one (tokensLeftFree), and set to hourly the two rules take turns
+// by the hour. Every run that takes a token is recorded, under the rule of its hour (run_record.go).
 
 // trimpathFlag is in every go command steward runs (budgetEnvironment), so a compile is keyed on its
 // source and never on the directory it sits in.
@@ -85,17 +86,43 @@ const heldTokenValue = "held"
 
 // commitGateBorrowsAllVariable, set to commitGateBorrowsAllOn, lets a commit gate that finds the pool idle borrow
 // every free token, rather than every one but one, so a lone gate runs on the whole machine; a run that arrives while
-// it runs waits for it to end. Any other value, or none, keeps every run, gate or not, to every one but one. Not
-// COHERE_DEV_GATE_, which names the landing gate's settings.
+// it runs waits for it to end. Set to commitGateBorrowsAllHourly, the gates borrow every free token in the even hours
+// of the local clock and every one but one in the odd ones, so the two rules take turns without anyone switching
+// them, and the run record (run_record.go) says which ruled each run. Any other value, or none, keeps every run, gate
+// or not, to every one but one. Not COHERE_DEV_GATE_, which names the landing gate's settings.
 const (
 	commitGateBorrowsAllVariable = "COHERE_DEV_COMMIT_GATE_BORROWS_ALL"
 	commitGateBorrowsAllOn       = "on"
+	commitGateBorrowsAllHourly   = "hourly"
 )
 
+// borrowPolicy is the rule a commit gate borrows by: every free token but one, as every run does (borrowPolicyToday),
+// or every free token (borrowPolicyAll).
+type borrowPolicy string
+
+const (
+	borrowPolicyToday borrowPolicy = "Today"
+	borrowPolicyAll   borrowPolicy = "All"
+)
+
+// readBorrowPolicy is the borrow policy setting, commitGateBorrowsAllVariable's value, names at now: all for on, and
+// for hourly in an even hour of now's clock, and today's rule otherwise.
+func readBorrowPolicy(setting string, now time.Time) borrowPolicy {
+	switch setting {
+	case commitGateBorrowsAllOn:
+		return borrowPolicyAll
+	case commitGateBorrowsAllHourly:
+		if now.Hour()%2 == 0 {
+			return borrowPolicyAll
+		}
+	}
+	return borrowPolicyToday
+}
+
 // tokensLeftFree is how many free tokens a run's borrowing leaves for whoever arrives next: one, so the next run
-// starts at once, or none for a commit gate while commitGateBorrowsAllVariable is on.
-func tokensLeftFree(commitGate bool) int {
-	if commitGate && os.Getenv(commitGateBorrowsAllVariable) == commitGateBorrowsAllOn {
+// starts at once, or none for a commit gate under borrowPolicyAll.
+func tokensLeftFree(commitGate bool, policy borrowPolicy) int {
+	if commitGate && policy == borrowPolicyAll {
 		return 0
 	}
 	return 1
@@ -199,10 +226,11 @@ func poolDirectory() (string, error) {
 	return directory, os.MkdirAll(directory, 0o755)
 }
 
-// withToken runs work holding a token, in arrival order, with the environment its commands must run in.
-// what describes the work for the line other waiters read. It returns work's exit code.
-func withToken(what string, work func(environment []string) int) int {
-	return withSteppedToken(what, false, func(step func(string) []string) int {
+// withToken runs work holding a token, in arrival order, with the environment its commands must run in. verb is the
+// steward verb the run record names it by, and what describes the work for the line other waiters read. It returns
+// work's exit code.
+func withToken(verb string, what string, work func(environment []string) int) int {
+	return withSteppedToken(verb, what, false, func(step func(string) []string) int {
 		return work(step(""))
 	})
 }
@@ -212,22 +240,28 @@ func withToken(what string, work func(environment []string) int) int {
 // share with the pool as it is now (tokenRun.step), so a run that started on a busy pool widens once the
 // pool goes idle, and one that borrowed gives its tokens back to anyone who has arrived since. commitGate puts the run
 // ahead of everyone else in line (queueTicket).
-func withSteppedToken(what string, commitGate bool, steps func(step func(name string) []string) int) int {
-	token, code := takeSteppedToken(what, commitGate)
+func withSteppedToken(
+	verb string,
+	what string,
+	commitGate bool,
+	steps func(step func(name string) []string) int,
+) int {
+	token, code := takeSteppedToken(verb, what, commitGate)
 	if token == nil {
 		return code
 	}
 	code = steps(token.share)
-	token.release()
+	token.release(code)
 	return code
 }
 
 // takeSteppedToken takes a token from the pool, in arrival order, for work described by what, the line other waiters
-// read, ahead of everyone else in line for a commit gate. It returns the token held, or nil and the exit code of why
+// read, ahead of everyone else in line for a commit gate, and the steward verb verb, which with what names the run in
+// the run record its release writes. It returns the token held, or nil and the exit code of why
 // none was taken, having said why: 2 for a pool shape that doesn't read, 1 for a pool that couldn't be read or waited
 // in, and the quiet window's 75. Inside a parent's share it takes none and returns a token that steps none, gate or
 // not: the parent holds the share and its place.
-func takeSteppedToken(what string, commitGate bool) (*steppedToken, int) {
+func takeSteppedToken(verb string, what string, commitGate bool) (*steppedToken, int) {
 	if held := os.Getenv(heldTokenVariable); held != "" {
 		// Inside a parent's share, which the parent rebalances: a nested run never steps.
 		return &steppedToken{}, 0
@@ -244,6 +278,7 @@ func takeSteppedToken(what string, commitGate bool) (*steppedToken, int) {
 		return nil, 1
 	}
 
+	started := time.Now()
 	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
 		fmt.Fprintf(
 			streams.Errors,
@@ -271,9 +306,21 @@ func takeSteppedToken(what string, commitGate bool) (*steppedToken, int) {
 		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
 		return nil, quietRefusedExitCode
 	}
-	return &steppedToken{
-		run: &tokenRun{directory: directory, shape: shape, held: held, what: what, commitGate: commitGate},
-	}, 0
+	// The policy is read once, as the token is taken, so a run that crosses into the next hour keeps the rule it is
+	// recorded under.
+	took := time.Now()
+	return &steppedToken{run: &tokenRun{
+		directory:  directory,
+		shape:      shape,
+		held:       held,
+		what:       what,
+		commitGate: commitGate,
+		verb:       verb,
+		started:    started,
+		waited:     took.Sub(started),
+		policy:     readBorrowPolicy(os.Getenv(commitGateBorrowsAllVariable), took),
+		mostTokens: 1,
+	}}, 0
 }
 
 // takeWholeBox is takeSteppedToken for work whose runner gave it the whole box, an integrate job's Land or Fill: it

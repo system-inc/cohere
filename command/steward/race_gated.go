@@ -75,6 +75,11 @@ var raceGated = []raceEntry{
 					reason: "its name or file says it runs code at once (race_gated_test.go)",
 				},
 				{
+					test: "TestRunsEndingAtOnceWriteWholeLines",
+					reason: "its name or file says it runs code at once and it starts goroutines itself " +
+						"(run_record_test.go)",
+				},
+				{
 					test:   "TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld",
 					reason: "it starts goroutines itself (main_test.go)",
 				},

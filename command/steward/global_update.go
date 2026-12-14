@@ -259,7 +259,7 @@ func globalUpdateUninstall(host globalUpdateHost) error {
 // a token as every go command steward runs is. The build carries no VCS stamp, since a worktree whose TypeScript is
 // a link to another checkout's refuses git status (gateEnvironment).
 func buildGlobalUpdateProgram(binary string) error {
-	code := withToken("global-update's build of "+globalUpdateProgram, func(environment []string) int {
+	code := withToken("global-update", "global-update's build of "+globalUpdateProgram, func(environment []string) int {
 		building := exec.Command("go", goShareArguments(environment,
 			[]string{"build", "-o", binary, globalUpdateSource})...)
 		building.Env = gateEnvironment(environment)

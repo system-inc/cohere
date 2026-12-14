@@ -140,7 +140,9 @@ func integrateJobPreflightOnly(options integrateJobOptions) int {
 	}
 	streams.Show(streams.Errors)
 	documentationSaid := ""
-	code := withToken("verify --preflight-only type-check and documentation check of "+shortCommit(merged.merge),
+	code := withToken(
+		"verify",
+		"verify --preflight-only type-check and documentation check of "+shortCommit(merged.merge),
 		func(environment []string) int {
 			typeSaid, typeUnchecked, said, refusal, checkError := preflightOnlyExportChecks(repository, merged,
 				environment)

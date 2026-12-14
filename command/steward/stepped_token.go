@@ -1,6 +1,10 @@
 package main
 
-import "os"
+import (
+	"os"
+
+	"github.com/system-inc/cohere/internal/command_line/streams"
+)
 
 // steppedToken is a token taken for work that runs several go commands one after another, held from
 // takeSteppedToken until release, so work that spans steps of its own, steward verify's checks and tests, holds one
@@ -28,10 +32,11 @@ func (token *steppedToken) share(name string) []string {
 	return token.run.step(name)
 }
 
-// release gives back what the run borrowed and its token, then looks at the cache, the token being free (cache.go).
-// Inside a parent's share, and for work given the whole box, which took no token, it gives back nothing and looks at
-// no cache, and a second release does nothing.
-func (token *steppedToken) release() {
+// release gives back what the run borrowed and its token, records the run as ending with code (run_record.go), then
+// looks at the cache, the token being free (cache.go). Inside a parent's share, and for work given the whole box,
+// which took no token, it gives back nothing, records nothing and looks at no cache, and a second release does
+// nothing, so the run is recorded once, with the code of the release that gave the token back.
+func (token *steppedToken) release(code int) {
 	if token.released {
 		return
 	}
@@ -41,6 +46,7 @@ func (token *steppedToken) release() {
 	}
 	token.run.giveBack()
 	token.run.held.release()
+	recordRun(token.run.directory, token.run.record(code), streams.Errors)
 	// The run is over and its token free, so this is when the cache is looked at (cache.go).
 	startCacheTrim(token.run.directory)
 }
