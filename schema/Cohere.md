@@ -240,17 +240,20 @@ cohere-swift's rules, read by cohere-swift itself: under rules, each Swift rule'
 
 cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as
 `.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing
-that one file. The project gets that library's sets, and the first row recognized wins:
+that one file. The project gets that library's sets, and the first row recognized wins. A set given
+when a package is a dependency applies only when the package.json beside the settings file lists that
+package in `dependencies`, `devDependencies` or `peerDependencies`, and it comes before the row's own:
 
 | Library   | Module                                              | Exports                     | Sets                                                                            |
 | --------- | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
 | Structure | `@structure/source/services/network/NetworkService` | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
-| nexus     | `@nexus/source/capabilities/Capability`             | function `defineCapability` | `cohere:system-inc/base`                                                        |
+| nexus     | `@nexus/source/capabilities/Capability`             | function `defineCapability` | `cohere:react` when `react` is a dependency, `cohere:system-inc/base`           |
 
-Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing
-one judges every file again. The caches key on the outcome, which row matched and the module it
-resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code
-re-judges nothing, and an export gone re-judges everything.
+Every tsconfig whose `paths` decide where a module is looked for is an input of the run, and so is
+the package.json a row's dependency sets were decided by, so editing one judges every file again.
+The caches key on the outcome, which row matched, the module it resolved and the sets its
+dependencies gave, detected afresh every run, and never on the module's bytes: an edit to the
+library's code re-judges nothing, and an export gone re-judges everything.
 
 ## Severities
 

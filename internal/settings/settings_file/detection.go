@@ -2,6 +2,7 @@ package settings_file
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -30,6 +31,10 @@ import (
  * `extends`, or a project with no settings file, is given a recognized library's sets: a written `extends` is taken
  * whole, so an explicit choice always wins and the two are never merged. A stranger's alias of the same name reaches
  * no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
+ *
+ * A row may give a set beside its own that only some of its library's projects want, and then the project's
+ * package.json, beside its settings file, decides: the set applies when a dependency names its package. The code
+ * would say so too, but the settings are read before any program is, by readers that never build one.
  */
 
 // moduleExtensions are the files a specifier's mapped path is tried as, in module resolution's order for a
@@ -42,6 +47,10 @@ var moduleExtensions = []string{".ts", ".tsx"}
 // file's path and nothing else.
 const TsconfigFileName = "tsconfig.json"
 
+// packageJsonFileName is the manifest a row's beside sets are decided by, looked for beside the project's settings
+// file as the tsconfig is.
+const packageJsonFileName = "package.json"
+
 // Detection is what a project's own settings file that names no `extends` was looked up as: the tsconfig read and the
 // library recognized, if any.
 type Detection struct {
@@ -52,47 +61,47 @@ type Detection struct {
 	// decide where each specifier leads, so they are sources of the chain.
 	TsconfigFiles []string
 
+	// PackageJsonFile is the package.json beside SettingsFile, absolute, when the recognized row gives sets beside its
+	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
+	PackageJsonFile string
+
 	// Found is the library recognized, nil when none was.
 	Found *Recognized
 }
 
-// Recognized is the row that recognized a project's library, and how its module was reached.
-type Recognized struct {
-	Recognition Recognition
-
-	// Pattern and Target are the tsconfig `paths` entry that led to the module, as written: `@structure/*` and its
-	// first target.
-	Pattern string
-	Target  string
-
-	// Module is the file that exports the row's name, absolute: with the row, the outcome the caches key on.
-	Module string
-}
-
-// inputs are the files the detection read that decide where each specifier leads: the tsconfig chain. The recognized
-// module's bytes are not among them, since a library's code changes far more often than what it is, and keying on them
-// would judge every file again on each edit to it. The caches key on the outcome instead, which row matched and the
-// module it resolved (Outcome), detected afresh every run.
+// inputs are the files the detection read that decide the sets: the tsconfig chain, which decides where each
+// specifier leads, and the package.json that decides a row's beside sets, when one was read. The recognized module's
+// bytes are not among them, since a library's code changes far more often than what it is, and keying on them would
+// judge every file again on each edit to it. The caches key on the outcome instead, which row matched, the module it
+// resolved and the beside sets that applied (Outcome), detected afresh every run.
 func (detection *Detection) inputs() []string {
 	if detection == nil {
 		return nil
 	}
-	return slices.Clone(detection.TsconfigFiles)
+	inputs := slices.Clone(detection.TsconfigFiles)
+	if detection.PackageJsonFile != "" {
+		inputs = append(inputs, detection.PackageJsonFile)
+	}
+	return inputs
 }
 
-// Outcome is what the detection concluded, for a cache's key: the library recognized and the module that recognized
-// it, as relative names whose form the caller decides, or "none".
+// Outcome is what the detection concluded, for a cache's key: the library recognized, the module that recognized it,
+// as a relative name whose form the caller decides, and each beside set that applied, or "none".
 func (detection *Detection) Outcome(relative func(path string) string) string {
 	if detection == nil || detection.Found == nil {
 		return "none"
 	}
-	return detection.Found.Recognition.Library + " " + relative(detection.Found.Module)
+	outcome := detection.Found.Recognition.Library + " " + relative(detection.Found.Module)
+	for _, beside := range detection.Found.Beside {
+		outcome += " " + beside.Set
+	}
+	return outcome
 }
 
 // Account is the sentence that says where the project's sets came from, for --verbose, --print-configuration and
 // --explain: `extends cohere:react, ..., since @structure resolves NetworkService
-// (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`. Empty when no library
-// was recognized.
+// (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`, with the package.json
+// dependencies that gave a beside set named after the module. Empty when no library was recognized.
 func (detection *Detection) Account() string {
 	if detection == nil || detection.Found == nil {
 		return ""
@@ -104,9 +113,17 @@ func (detection *Detection) Account() string {
 		why = "there is no " + settingsName
 	}
 	alias, _, _ := strings.Cut(detection.Found.Recognition.Specifier, "/")
-	return fmt.Sprintf("extends %s, since %s resolves %s (%s) and %s",
-		strings.Join(detection.Found.Recognition.Extends, ", "), alias, detection.Found.Recognition.Export,
-		relativeTo(root, detection.Found.Module), why)
+	dependencies := make([]string, 0, len(detection.Found.Beside))
+	for _, beside := range detection.Found.Beside {
+		dependencies = append(dependencies, beside.Dependency)
+	}
+	because := ""
+	if len(dependencies) > 0 {
+		because = " and " + packageJsonFileName + " depends on " + strings.Join(dependencies, " and ") + ","
+	}
+	return fmt.Sprintf("extends %s, since %s resolves %s (%s)%s and %s",
+		strings.Join(detection.Found.Extends(), ", "), alias, detection.Found.Recognition.Export,
+		relativeTo(root, detection.Found.Module), because, why)
 }
 
 // relativeTo is path from root, slash-separated, or path itself when it lies outside root.
@@ -162,9 +179,59 @@ func DetectionFor(settingsFile string) (*Detection, error) {
 			Target:      resolution.Target,
 			Module:      module,
 		}
+		if len(recognition.Beside) == 0 {
+			return detection, nil
+		}
+		packageJson := filepath.Join(filepath.Dir(detection.SettingsFile), packageJsonFileName)
+		dependencies, packageDependenciesError := packageDependencies(packageJson)
+		if packageDependenciesError != nil {
+			return nil, fmt.Errorf("reading %s to find the sets %s takes beside %s's: %w", packageJson,
+				detection.SettingsFile, recognition.Library, packageDependenciesError)
+		}
+		if dependencies == nil {
+			return detection, nil
+		}
+		detection.PackageJsonFile = packageJson
+		for _, beside := range recognition.Beside {
+			if dependencies[beside.Dependency] {
+				detection.Found.Beside = append(detection.Found.Beside, beside)
+			}
+		}
 		return detection, nil
 	}
 	return detection, nil
+}
+
+// packageDependencies is every package the package.json at path lists in `dependencies`, `devDependencies` or
+// `peerDependencies`, by name, or nil when there is no file there. A file that can't be read or parsed is an error,
+// never an empty list, so a broken package.json never reads as one that depends on nothing.
+func packageDependencies(path string) (map[string]bool, error) {
+	contents, readError := os.ReadFile(path)
+	if errors.Is(readError, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if readError != nil {
+		return nil, readError
+	}
+	var manifest struct {
+		Dependencies            map[string]json.RawMessage `json:"dependencies"`
+		DevelopmentDependencies map[string]json.RawMessage `json:"devDependencies"`
+		PeerDependencies        map[string]json.RawMessage `json:"peerDependencies"`
+	}
+	if decodeError := json.Unmarshal(contents, &manifest); decodeError != nil {
+		return nil, decodeError
+	}
+	dependencies := map[string]bool{}
+	for _, listed := range []map[string]json.RawMessage{
+		manifest.Dependencies,
+		manifest.DevelopmentDependencies,
+		manifest.PeerDependencies,
+	} {
+		for name := range listed {
+			dependencies[name] = true
+		}
+	}
+	return dependencies, nil
 }
 
 // DetectionOf is how the project whose settings file is path was looked up, read afresh: nil when the file names its
