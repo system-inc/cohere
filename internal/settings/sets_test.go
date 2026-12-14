@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -22,7 +23,7 @@ func withSetFiles(test *testing.T, files map[string]string) {
 	for name, contents := range files {
 		replacement[name+".json"] = &fstest.MapFile{Data: []byte(contents)}
 	}
-	settings_file.ReplaceSetFilesForTest(test, replacement)
+	settings_chain.ReplaceSetFilesForTest(test, replacement)
 }
 
 // rootSets are the sets that extend nothing: cohere:adamic, the soundness rules, and cohere:style, the
@@ -31,7 +32,7 @@ var rootSets = []string{settings_file.SetPrefix + "adamic", settings_file.SetPre
 
 func TestEverySetCohereCarriesLoads(test *testing.T) {
 	test.Parallel()
-	names := settings_file.SetNames()
+	names := settings_chain.SetNames()
 	if len(names) < 3 {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(names), names)
 	}
@@ -66,7 +67,7 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 // (#zyq63kk): every set but cohere:adamic reaches cohere:style, which turns it on, and cohere:adamic never names it.
 func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	test.Parallel()
-	for _, name := range settings_file.SetNames() {
+	for _, name := range settings_chain.SetNames() {
 		directory := writeConfigs(
 			test,
 			map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`)},
@@ -111,7 +112,7 @@ func TestCohereStyleAndTheSystemIncTiersResolveToThemselves(test *testing.T) {
 		test.Errorf("cohere:style should load alone, and its sources are %v", sources)
 	}
 	// A name that doesn't exist is refused rather than matched to a set it begins like.
-	if _, sourceContentsError := settings_file.SourceContents("cohere:system"); sourceContentsError == nil {
+	if _, sourceContentsError := settings_chain.SourceContents("cohere:system"); sourceContentsError == nil {
 		test.Error("cohere:system, which is no set, resolved to something")
 	}
 }

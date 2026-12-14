@@ -64,7 +64,7 @@ var (
 )
 
 // ignoreEntryKeys are the keys the object form may carry. Anything else is refused for the reason
-// checkTopLevelKeys gives: `encoding/json` would drop it without a word.
+// CheckTopLevelKeys gives: `encoding/json` would drop it without a word.
 var ignoreEntryKeys = map[string]bool{"pattern": true, "reason": true, "kind": true, "check": true}
 
 // UnmarshalJSON reads either form: a string is the pattern alone, and an object is checked key by key, so a

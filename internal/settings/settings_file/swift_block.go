@@ -13,20 +13,21 @@ import (
 // project's root or the one --lint-configuration names, and refuses what it does not read. That reader takes one
 // file and never follows `extends`, so this loader leaves the block's insides alone and refuses only a block
 // no Swift run would ever read, naming the file: a block that loads and configures nothing is the silent
-// drop checkTopLevelKeys exists to stop.
+// drop CheckTopLevelKeys exists to stop.
 
 // swiftBlockKey is the top-level key cohere-swift reads.
 const swiftBlockKey = "swift"
 
-// checkSwiftBlockPlacement refuses a swift block in a file cohere-swift never reads as its settings: a
+// CheckSwiftBlockPlacement refuses a swift block in a file cohere-swift never reads as its settings: a
 // base another file extends, or a set cohere carries.
 //
-// Here in ReadLayers rather than in the lint configuration's loadLayers beside the other keys a base may not carry,
-// because a Swift-only run never loads a lint configuration: the only read of its settings this side of the linter
-// is discovery's, through IgnorePatternsOf, so a check made only on Load would never run where it matters most.
+// Called from settings_chain.ReadLayers rather than from the lint configuration's loadLayers beside the other keys a
+// base may not carry, because a Swift-only run never loads a lint configuration: the only read of its settings this
+// side of the linter is discovery's, through settings_chain.IgnorePatternsOf, so a check made only on Load would never
+// run where it matters most.
 //
 // chain is the files extending this one, nearest last, so a file read as a base has a non-empty chain.
-func checkSwiftBlockPlacement(path string, chain []string, present map[string]bool) error {
+func CheckSwiftBlockPlacement(path string, chain []string, present map[string]bool) error {
 	if !present[swiftBlockKey] {
 		return nil
 	}

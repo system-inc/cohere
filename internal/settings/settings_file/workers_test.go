@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
 	"github.com/system-inc/cohere/internal/settings/workerd"
+	"github.com/system-inc/cohere/internal/testing/written_project"
 )
 
 // diskFileSystem is the disk as FindWorkers asks it, the way the program's file system answers.
@@ -26,11 +27,11 @@ func (diskFileSystem) ReadFile(fileName tspath.RootedFilePath) (string, bool) {
 	return string(contents), readError == nil
 }
 
-// findWorkersIn finds the workers of a project written by projectWith, whose program holds every .ts and .tsx file
-// written, and returns them with the root, slash separated.
+// findWorkersIn finds the workers of a project written by written_project.Files, whose program holds every .ts and
+// .tsx file written, and returns them with the root, slash separated.
 func findWorkersIn(test *testing.T, files map[string]string) (Workers, string, error) {
 	test.Helper()
-	root := filepath.ToSlash(projectWith(test, files))
+	root := filepath.ToSlash(written_project.Files(test, files))
 	var programFiles []string
 	for name := range files {
 		if strings.HasSuffix(name, ".ts") || strings.HasSuffix(name, ".tsx") {

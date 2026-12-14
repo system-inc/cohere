@@ -1,8 +1,13 @@
 package settings_file
 
 import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/settings/sets"
 )
 
 // referenceMatch is Match as it was before patterns were compiled (#hsd2dfb): braces expanded and both
@@ -69,17 +74,28 @@ func globProbePaths(patterns []string) []string {
 func TestMatchAnswersAsTheReferenceForEveryGlobTheSetsCarry(test *testing.T) {
 	test.Parallel()
 	var patterns []string
-	for _, name := range SetNames() {
-		layers, readLayersError := ReadLayers(name, nil)
-		if readLayersError != nil {
-			test.Fatalf("reading %s: %v", name, readLayersError)
+	// Each set read on its own, as what it writes: a set's bases are sets too, so every glob a chain of them holds is
+	// met when its own set is read.
+	walkError := fs.WalkDir(sets.Files, ".", func(path string, entry fs.DirEntry, pathError error) error {
+		if pathError != nil || entry.IsDir() || !strings.HasSuffix(path, ".json") {
+			return pathError
 		}
-		for _, layer := range layers {
-			patterns = append(patterns, IgnorePatternsFrom(layer.Raw.IgnorePatterns)...)
-			for _, override := range layer.Raw.Overrides {
-				patterns = append(patterns, override.Files...)
-			}
+		contents, readFileError := sets.Files.ReadFile(path)
+		if readFileError != nil {
+			return readFileError
 		}
+		var raw RawConfiguration
+		if decodeError := json.Unmarshal(contents, &raw); decodeError != nil {
+			return fmt.Errorf("decoding %s: %w", path, decodeError)
+		}
+		patterns = append(patterns, IgnorePatternsFrom(raw.IgnorePatterns)...)
+		for _, override := range raw.Overrides {
+			patterns = append(patterns, override.Files...)
+		}
+		return nil
+	})
+	if walkError != nil {
+		test.Fatal(walkError)
 	}
 	// The control: the sets carry glob forms at all, so the loop below compares something.
 	if len(patterns) == 0 {

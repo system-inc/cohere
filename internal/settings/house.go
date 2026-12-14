@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -80,7 +81,7 @@ func IsZeroConfiguration(path string) (bool, error) {
 		}
 		return detection.Found == nil, nil
 	}
-	sources, sourcesOfError := settings_file.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path)
 	if sourcesOfError != nil {
 		return false, sourcesOfError
 	}
@@ -98,7 +99,7 @@ func IsZeroConfiguration(path string) (bool, error) {
 func HouseSources(path string) ([]string, error) {
 	sources := []string{}
 	if _, statError := os.Stat(path); statError == nil {
-		own, sourcesOfError := settings_file.SourcesOf(path)
+		own, sourcesOfError := settings_chain.SourcesOf(path)
 		if sourcesOfError != nil {
 			return nil, sourcesOfError
 		}
@@ -114,7 +115,7 @@ func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
 	if _, statError := os.Stat(path); statError != nil {
 		return nil, nil
 	}
-	layers, readConfigurationLayersError := settings_file.ReadLayers(path, nil)
+	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -135,7 +136,7 @@ func LoadHouse(path string, registeredNames []string, detection HouseDetection) 
 	var ownLayers []settings_file.Layer
 	if _, statError := os.Stat(path); statError == nil {
 		var readConfigurationLayersError error
-		ownLayers, readConfigurationLayersError = settings_file.ReadLayers(path, nil)
+		ownLayers, readConfigurationLayersError = settings_chain.ReadLayers(path, nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}
@@ -268,7 +269,7 @@ func loadHouseVariant(
 	var layers []settings_file.Layer
 	read := map[string]bool{}
 	for _, set := range sets {
-		setLayers, readConfigurationLayersError := settings_file.ReadLayers(set, nil)
+		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(set, nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}

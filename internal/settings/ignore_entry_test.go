@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -41,11 +42,11 @@ func TestAnIgnoreEntryReadsAsAGlobOrAnObject(test *testing.T) {
 	if !reflect.DeepEqual(loaded.IgnoreEntries, want) {
 		test.Errorf("IgnoreEntries are\n  %+v\nwant\n  %+v", loaded.IgnoreEntries, want)
 	}
-	entries, ignoreEntriesOfError := settings_file.IgnoreEntriesOf(settings)
+	entries, ignoreEntriesOfError := settings_chain.IgnoreEntriesOf(settings)
 	if ignoreEntriesOfError != nil || !reflect.DeepEqual(entries, want) {
 		test.Errorf("IgnoreEntriesOf = %+v (%v), want Load's", entries, ignoreEntriesOfError)
 	}
-	if patterns, ignorePatternsOfError := settings_file.IgnorePatternsOf(
+	if patterns, ignorePatternsOfError := settings_chain.IgnorePatternsOf(
 		settings,
 	); ignorePatternsOfError != nil || !reflect.DeepEqual(patterns, loaded.IgnorePatterns) {
 		test.Errorf("IgnorePatternsOf = %v (%v), want Load's %v",
@@ -97,7 +98,7 @@ func TestAMalformedIgnoreEntryIsRefused(test *testing.T) {
 			settings := filepath.Join(directory, "Cohere.ts")
 			refusedWith(test, settings, check.want)
 			// Discovery and the format walk read the list without Load, and are refused alike.
-			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), check.want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", check.want, ignorePatternsOfError)
 			}
@@ -125,7 +126,7 @@ func TestALowerCaseKindOrCheckIsRefusedWithItsNewSpelling(test *testing.T) {
 			})
 			settings := filepath.Join(directory, "Cohere.ts")
 			refusedWith(test, settings, want)
-			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 			}
@@ -167,7 +168,7 @@ func TestASetsIgnoreGivesAReason(test *testing.T) {
 	})
 	bare := filepath.Join(directory, "bare", "Cohere.ts")
 	refusedWith(test, bare, want)
-	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(bare); ignorePatternsOfError == nil ||
+	if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(bare); ignorePatternsOfError == nil ||
 		!strings.Contains(ignorePatternsOfError.Error(), want) {
 		test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 	}
@@ -195,7 +196,7 @@ func TestInOurTiersAnIgnoreGivesAReason(test *testing.T) {
 			})
 			settings := filepath.Join(directory, "Cohere.ts")
 			refusedWith(test, settings, want)
-			if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
+			if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(settings); ignorePatternsOfError == nil ||
 				!strings.Contains(ignorePatternsOfError.Error(), want) {
 				test.Errorf("IgnorePatternsOf did not refuse it saying %q: %v", want, ignorePatternsOfError)
 			}

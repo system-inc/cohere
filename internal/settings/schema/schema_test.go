@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/format_options"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	// Aliased: the Cohere.ts loader is package settings too, and this one reads only its go block.
 	"github.com/system-inc/cohere/internal/go_language"
@@ -611,8 +612,8 @@ func TestEveryCarriedSetFitsTheSchema(test *testing.T) {
 		}
 		return set
 	}
-	for _, name := range settings_file.SetNames() {
-		contents, sourceContentsError := settings_file.SourceContents(name)
+	for _, name := range settings_chain.SetNames() {
+		contents, sourceContentsError := settings_chain.SourceContents(name)
 		if sourceContentsError != nil {
 			test.Fatal(sourceContentsError)
 		}

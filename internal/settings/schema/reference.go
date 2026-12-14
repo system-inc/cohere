@@ -8,6 +8,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -109,7 +110,7 @@ func reference(ruleNames []string) (string, error) {
 	for _, key := range settings_file.TopLevelKeys() {
 		write("### `%s`\n\n%s\n\n", key.Name, topLevelDescriptions[key.Name])
 		if key.Name == "extends" {
-			write("The rule sets cohere carries: `%s`.\n\n", strings.Join(settings_file.SetNames(), "`, `"))
+			write("The rule sets cohere carries: `%s`.\n\n", strings.Join(settings_chain.SetNames(), "`, `"))
 		}
 		if key.Name == "ignorePatterns" {
 			write("An entry written as an object takes:\n\n")

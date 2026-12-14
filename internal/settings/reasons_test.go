@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -256,7 +257,7 @@ func TestTierMembershipIsTheWholeChainsAndThePredicateFormatAsks(test *testing.T
 		"Cohere.ts":   settings_fixture.CohereTypeScript(`{"extends": "./base.json", "rules": {"no-continue": "off"}}`),
 	})
 	path := filepath.Join(inTier, "Cohere.ts")
-	sources, sourcesOfError := settings_file.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path)
 	if sourcesOfError != nil || !settings_file.InOurTiers(sources) {
 		test.Fatalf(
 			"a nested tier set must make the chain ours by the shared predicate: %v %v",

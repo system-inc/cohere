@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/settings/settings_file"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -355,7 +355,7 @@ func TestOverridesAndIgnorePatternsConcatenateBaseFirst(test *testing.T) {
 		test.Errorf("ignorePatterns are %v, want the base's first", loaded.IgnorePatterns)
 	}
 	// The format walk reads the same list without decoding rules, and must read it identically.
-	if shared, ignorePatternsOfError := settings_file.IgnorePatternsOf(
+	if shared, ignorePatternsOfError := settings_chain.IgnorePatternsOf(
 		filepath.Join(directory, "Cohere.ts"),
 	); ignorePatternsOfError != nil || strings.Join(shared, ",") != strings.Join(loaded.IgnorePatterns, ",") {
 		test.Errorf("IgnorePatternsOf = %v (%v), want Load's %v", shared, ignorePatternsOfError, loaded.IgnorePatterns)

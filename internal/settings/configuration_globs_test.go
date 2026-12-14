@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -41,7 +42,7 @@ func globProbePaths(patterns []string) []string {
 func TestCompiledGlobsAnswerAsMatchDid(test *testing.T) {
 	test.Parallel()
 	forms := 0
-	for _, name := range settings_file.SetNames() {
+	for _, name := range settings_chain.SetNames() {
 		directory := writeConfigs(test, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`),
 		})

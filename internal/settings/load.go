@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -255,7 +256,7 @@ func LoadFor(path string, registeredNames []string) (*Configuration, error) {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
 	}
 
-	layers, readConfigurationLayersError := settings_file.ReadLayers(path, nil)
+	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -587,7 +588,7 @@ func narrowingOf(
 				where,
 				name,
 				settings_file.SetPrefix,
-				strings.Join(settings_file.SetNames(), ", "),
+				strings.Join(settings_chain.SetNames(), ", "),
 			)
 		}
 	}
@@ -601,7 +602,7 @@ func narrowingOf(
 	writtenBy := map[string]string{}
 	var setOverrides []Override
 	for _, name := range rawOverride.RulesFrom {
-		setLayers, readConfigurationLayersError := settings_file.ReadLayers(name, nil)
+		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(name, nil)
 		if readConfigurationLayersError != nil {
 			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name,
 				readConfigurationLayersError)
@@ -822,8 +823,8 @@ func checkReasons(layer settings_file.Layer) error {
 //
 // Such a key loaded, resolved to nothing, and the run read green with its ruling applied nowhere: an `error`
 // enforcing nothing, an `off` recording a decision about no rule. Only `--verbose` said so, and only of
-// top-level keys. It is the silent drop checkTopLevelKeys refuses, one level down, and refused rather than
-// warned of for the reason given there. cohere-go refuses an unknown key in its `go` block at load, and
+// top-level keys. It is the silent drop settings_file.CheckTopLevelKeys refuses, one level down, and refused rather
+// than warned of for the reason given there. cohere-go refuses an unknown key in its `go` block at load, and
 // cohere-swift one in its `swift` block; this is the TypeScript loader's.
 //
 // Asked through reach, which asks KeyReachesRule, the resolver's own test, so a key refused here is exactly

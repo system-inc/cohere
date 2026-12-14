@@ -1,10 +1,12 @@
-// Package settings_file reads a settings file and the chain it extends: each file as JSON (Read), a Cohere.ts read as
-// the data its one object literal holds (typescript_literal) and any other file as JSON with comments, through the
-// reader every .jsonc of ours shares; each layer's keys checked and decoded (ReadLayers); the sets cohere carries
-// (SourceContents); and the ignore entries the chain writes, with the globs they match by (IgnoreEntriesOf,
-// IgnoreScope, Match). One reader of the file for every reader of its settings: the lint configuration builds its
-// rules on the layers, and discovery, the format walk and the Go census read the ignores. It imports nothing of ours
-// but those readers, the sets and project_kind, so a change to a rule never reaches what reads the ignores.
+// Package settings_file reads a settings file: each file as JSON (Read), a Cohere.ts read as the data its one object
+// literal holds (typescript_literal) and any other file as JSON with comments, through the reader every .jsonc of ours
+// shares; each layer's keys checked (CheckTopLevelKeys) and what a layer holds (Layer); and the ignore entries a chain
+// writes, with the globs they match by (IgnoreEntriesOfLayers, IgnoreScope, Match). Following the chain a file extends
+// is settings_chain's, since the sets cohere carries are links of it and settings_chain holds their bytes: this
+// package names a set (SetPrefix, IsSet) and never links one, so a change to a set never rebuilds what only names a
+// settings file (#12tv194). One reader of the file for every reader of its settings: the lint configuration builds
+// its rules on the layers, and discovery, the format walk and the Go census read the ignores. It imports nothing of
+// ours but those readers and project_kind, so a change to a rule never reaches what reads the ignores.
 //
 // It also finds a directory's settings file (PathIn), `Cohere.ts`, and refuses one it can't read for settings
 // (Refuse): a directory holding `Cohere.ts` and `Cohere.jsonc`, and one holding a name cohere no longer reads and not

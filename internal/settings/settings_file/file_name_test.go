@@ -107,29 +107,3 @@ func TestReadTakesCohereTsAsTypeScript(test *testing.T) {
 		test.Errorf("Read refused with %v, want %q", refusal, want)
 	}
 }
-
-// A chain may hold both kinds of file: a Cohere.ts extending a base written as JSON with comments reads the base's
-// ignore entries first, each stamped with its own file, as a chain of one kind does.
-func TestAChainReadsCohereTsAndJsoncAlike(test *testing.T) {
-	test.Parallel()
-	directory := test.TempDir()
-	writeFiles(test, directory, map[string]string{
-		"Cohere.ts": typeScriptSettings(
-			"{ extends: './shared/Base.jsonc', ignorePatterns: ['own/**'] }"),
-		"shared/Base.jsonc": `{
-			// The base's own ignore.
-			"ignorePatterns": ["base/**"],
-		}`,
-	})
-	entries, entriesError := IgnoreEntriesOf(filepath.Join(directory, "Cohere.ts"))
-	if entriesError != nil {
-		test.Fatal(entriesError)
-	}
-	want := []IgnoreEntry{
-		{Pattern: "base/**", File: filepath.Join(directory, "shared", "Base.jsonc")},
-		{Pattern: "own/**", File: filepath.Join(directory, "Cohere.ts")},
-	}
-	if !slices.Equal(entries, want) {
-		test.Errorf("IgnoreEntriesOf gave %+v, want %+v", entries, want)
-	}
-}

@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -216,10 +217,10 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 }
 
 // libraryOutcome is which library of ours the project's settings take their sets from, and the module that recognized
-// it, detected afresh (settings_file.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
+// it, detected afresh (settings_chain.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
 // the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
 func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
-	return settings_file.DetectionOf(location.LintConfigFileName).Outcome(anchor.Stable)
+	return settings_chain.DetectionOf(location.LintConfigFileName).Outcome(anchor.Stable)
 }
 
 // runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
@@ -1296,7 +1297,7 @@ func findingsCacheKey(
 	anchor := program.NewPathAnchor(location.Root)
 	// An embedded set is hashed by its text, read the way the loader reads it, as a file is.
 	for _, lintConfigFile := range lintConfigFiles {
-		contents, sourceContentsError := settings_file.SourceContents(lintConfigFile)
+		contents, sourceContentsError := settings_chain.SourceContents(lintConfigFile)
 		if sourceContentsError != nil {
 			return program.RunCacheKeyParts{}, sourceContentsError
 		}

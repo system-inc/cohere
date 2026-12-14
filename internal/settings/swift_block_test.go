@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
@@ -24,7 +25,7 @@ func TestASwiftBlockLoadsAndAnUnknownKeyBesideItIsStillRefused(test *testing.T) 
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{` + swiftBlock + `}`),
 	})
 	loadOrFail(test, filepath.Join(alone, "Cohere.ts"))
-	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
+	if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(
 		filepath.Join(alone, "Cohere.ts"),
 	); ignorePatternsOfError != nil {
 		test.Errorf("discovery's read refused a swift block: %v", ignorePatternsOfError)
@@ -60,7 +61,7 @@ func TestASwiftBlockInAnExtendedBaseIsRefusedNamingIt(test *testing.T) {
 	own := filepath.Join(directory, "Cohere.ts")
 	want := `lint config ` + base + ` declares "swift", and it is extended by ` + own
 	refusedWith(test, own, want)
-	if _, ignorePatternsOfError := settings_file.IgnorePatternsOf(
+	if _, ignorePatternsOfError := settings_chain.IgnorePatternsOf(
 		own,
 	); ignorePatternsOfError == nil || !strings.Contains(ignorePatternsOfError.Error(), want) {
 		test.Errorf("discovery's read did not refuse a swift block in a base, naming it: %v", ignorePatternsOfError)

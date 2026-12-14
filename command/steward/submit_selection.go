@@ -10,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -156,7 +157,7 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 // out, as cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out,
 // so cohere reads every file and says what's wrong with it.
 func submitIgnored(root string) func(changedPath string) bool {
-	entries, entriesError := settings_file.IgnoreEntriesOf(settings_file.PathIn(root))
+	entries, entriesError := settings_chain.IgnoreEntriesOf(settings_file.PathIn(root))
 	if entriesError != nil {
 		return func(string) bool { return false }
 	}

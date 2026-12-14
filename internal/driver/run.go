@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -1918,7 +1919,7 @@ func registeredRuleNames() []string {
 // so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
 // which name inputs, from naming none.
 func lintConfigSources(path string) []string {
-	sources, sourcesOfError := settings_file.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path)
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
 	}
