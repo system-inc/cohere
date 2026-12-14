@@ -3,8 +3,9 @@
 Each program in this directory, copied byte for byte to `<name>.a`, as adamic's stage 0 judged it: its
 go/tests/probe/run.sh, run on a build machine at a probe commit of adamic main. A `stops:` cell is a compile-time
 refusal, cut at 120 characters; `agrees` is stage 0 compiling the program and its output matching Node's.
-TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The table was made at
-the TypeScript commit below, so when cohere's pin moves, this probe runs again at the new checker.
+TestNoTypePredicateAgreesWithStageZero holds every row against the rule's verdict, both ways. The rows come from two
+runs, each with its own header and table, the second adding the cell verifier's own programs. Both were made at the
+TypeScript commit their headers name, so when cohere's pin moves, every probe runs again at the new checker.
 
 - adamic: 90001153d640aed72a71fbfd4d265a0e7648f4b6
 - probe commit: fa0641a4834abaf5691906653c2a37db00b9deeb
@@ -78,3 +79,17 @@ the TypeScript commit below, so when cohere's pin moves, this probe runs again a
 | w3-has-instance.a |  (exit 70) | head | stops: adamic: probe/w3-has-instance.a:3:5: stage 0 can't lower a static member without an identifier name yet | stops: adamic: probe/w3-has-instance.a:3:5: stage 0 can't lower a static member without an identifier name yet |
 | w4-arguments.a | true false (exit 0) | head | agrees | agrees |
 | w4-eval.a |  (exit 70) | head | stops: adamic: probe/w4-eval.a:3:5: Adamic 0.1 refuses reading the global eval: a native binary has no compiler at runtime; par | stops: adamic: probe/w4-eval.a:3:5: Adamic 0.1 refuses reading the global eval: a native binary has no compiler at runtime; par |
+
+## The cell verifier's programs
+
+- adamic: 9be94d427d5fadb5db639774002b172a7984e67b
+- probe commit: 362f3e01d9085421f5ccd9e4800907e32eab8188
+- job: J-yzhwcs1
+- TypeScript: 4c947079567871c49398ee901979f411e59f1ab6
+- run: on v24.19.0 and clang version 20.1.8 (https://github.com/llvm/llvm-project 87f0227cb60147a26a1eeb4fb06e3b505e9c7261)
+
+| probe | Node | build | JavaScript | native |
+|---|---|---|---|---|
+| condition-assertion-local.a | text (exit 0) | head | agrees | agrees |
+| helper-assertion.a | TEXT (exit 0) | head | agrees | agrees |
+| helper-chain.a | true false (exit 0) | head | agrees | agrees |

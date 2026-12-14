@@ -37,8 +37,8 @@ import (
  *   - A discriminant is trusted only when the field's type in every object member of the parameter's type
  *     is made of string, boolean or non-enum number literals, where stage 0 asks its enum machinery.
  *   - A call that never returns ends a path only when its callee is this file's own function declaration
- *     (neverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule keeps
- *     TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
+ *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule
+ *     keeps TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -62,6 +62,10 @@ type predicateFlowPath struct {
 	flow    *ast.FlowNode
 	checked bool
 }
+
+// errorConditionNeedsBoolean is the flow proof's refusal of an `asserts condition` over a parameter that isn't
+// boolean, a shape only the cell verifier can prove, so predicateRefusal shows that prover's reason instead.
+var errorConditionNeedsBoolean = errors.New("asserts cond needs a boolean parameter")
 
 // predicateHasBodyToProve reports whether a written predicate is the return type of a function with a body,
 // naming a parameter: the only claim the flow proof judges. A `this` predicate, a declared function, an
@@ -104,7 +108,7 @@ func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
 		// asserts condition is accepted only for a boolean parameter, with a proven true postcondition.
 		proof.target = predicateTrueType(ruleContext.TypeChecker)
 		if proof.declared.Flags()&checker.TypeFlagsBooleanLike == 0 || proof.target == nil {
-			return errors.New("asserts cond needs a boolean parameter")
+			return errorConditionNeedsBoolean
 		}
 	}
 	if name := predicateDynamicScopeName(function.Body()); name != "" {
@@ -343,7 +347,8 @@ func (proof *noTypePredicateFlowProof) statement(
 		}
 		// A call that never returns ends the path as a throw does: a function of this file whose one body is
 		// proven never to return and that can't be replaced. Its arguments run first, but nothing after it does.
-		if node.Kind == ast.KindExpressionStatement && proof.neverCall(node.Expression(), map[*ast.Node]bool{}) {
+		if node.Kind == ast.KindExpressionStatement &&
+			predicateNeverCall(proof.ruleContext, node.Expression(), map[*ast.Node]bool{}) {
 			return nil, nil
 		}
 		if !predicateKeepsFacts(node) {
@@ -565,66 +570,79 @@ func predicateInertExpression(node *ast.Node) bool {
 	return false
 }
 
-// neverCall reports whether node is a call that never returns: its callee is named bare, resolves to a
-// function declaration of this file whose symbol merges with nothing, the file is a module, its return type
-// is `never`, and its one body never returns (neverStatement). A never annotation alone is not evidence. A
-// method, a function value or a parameter can be replaced through an alias, so the body read isn't the one
-// that runs. An imported function is never read, which keeps the rule off another file's body.
-//
-// Mutates: visiting holds the declarations on the walk's path, each marked going in and deleted coming out, so
-// the caller's set comes back as it went in.
-func (proof *noTypePredicateFlowProof) neverCall(node *ast.Node, visiting map[*ast.Node]bool) bool {
-	bare := ast.SkipParentheses(node)
-	if bare.Kind != ast.KindCallExpression || !ast.IsExternalModule(proof.ruleContext.SourceFile) {
-		return false
+// predicateSameFileFunction is the function declaration a bare callee names when it is this file's own and
+// nothing can stand in for it: the file is a module, so no script elsewhere declares the name too, and the
+// callee's symbol is a function merging with nothing (asked of symbol.Flags), with one declaration here and a
+// body. Otherwise it is nil. A method, a function value or a parameter can be replaced through an alias, so the
+// body read wouldn't be the one that runs, and an imported function is never read, which keeps the rule off
+// another file's body (rule.DeclarationsIn).
+func predicateSameFileFunction(ruleContext rule.Context, callee *ast.Node) *ast.Node {
+	if !ast.IsIdentifier(callee) || !ast.IsExternalModule(ruleContext.SourceFile) {
+		return nil
 	}
-	callee := ast.SkipParentheses(bare.AsCallExpression().Expression)
-	if !ast.IsIdentifier(callee) {
-		return false
-	}
-	symbol := predicateSymbol(proof.ruleContext.TypeChecker, callee)
+	symbol := predicateSymbol(ruleContext.TypeChecker, callee)
 	otherMeanings := (ast.SymbolFlagsValue | ast.SymbolFlagsType | ast.SymbolFlagsNamespace) &^ ast.SymbolFlagsFunction
 	if symbol == nil ||
 		symbol.Flags()&ast.SymbolFlagsFunction == 0 ||
 		symbol.Flags()&otherMeanings != 0 {
+		return nil
+	}
+	declarations := rule.DeclarationsIn(ruleContext.SourceFile, symbol)
+	if len(declarations) != 1 ||
+		declarations[0].Kind != ast.KindFunctionDeclaration ||
+		declarations[0].Body() == nil {
+		return nil
+	}
+	return declarations[0]
+}
+
+// predicateNeverCall reports whether node is a call that never returns: its callee is this file's own function
+// (predicateSameFileFunction), its return type is `never`, and its one body never returns
+// (predicateNeverStatement). A never annotation alone is not evidence. Both provers end a path at one.
+//
+// Mutates: visiting holds the declarations on the walk's path, each marked going in and deleted coming out, so
+// the caller's set comes back as it went in.
+func predicateNeverCall(ruleContext rule.Context, node *ast.Node, visiting map[*ast.Node]bool) bool {
+	bare := ast.SkipParentheses(node)
+	if bare.Kind != ast.KindCallExpression {
 		return false
 	}
-	declarations := rule.DeclarationsIn(proof.ruleContext.SourceFile, symbol)
-	if len(declarations) != 1 {
+	declaration := predicateSameFileFunction(ruleContext, ast.SkipParentheses(bare.AsCallExpression().Expression))
+	if declaration == nil || visiting[declaration] {
 		return false
 	}
-	declaration := declarations[0]
-	if declaration.Kind != ast.KindFunctionDeclaration || declaration.Body() == nil || visiting[declaration] {
-		return false
-	}
-	signature := proof.ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
+	signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(declaration)
 	if signature == nil ||
-		proof.ruleContext.TypeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsNever == 0 {
+		ruleContext.TypeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsNever == 0 {
 		return false
 	}
 	visiting[declaration] = true
-	proved := proof.neverStatement(declaration.Body(), visiting)
+	proved := predicateNeverStatement(ruleContext, declaration.Body(), visiting)
 	delete(visiting, declaration)
 	return proved
 }
 
-func (proof *noTypePredicateFlowProof) neverStatement(node *ast.Node, visiting map[*ast.Node]bool) bool {
+// predicateNeverStatement reports whether a statement never completes normally: it throws, or calls a never call
+// (predicateNeverCall), on every path through it.
+//
+// Mutates: visiting as predicateNeverCall does.
+func predicateNeverStatement(ruleContext rule.Context, node *ast.Node, visiting map[*ast.Node]bool) bool {
 	switch node.Kind {
 	case ast.KindThrowStatement:
 		return true
 	case ast.KindExpressionStatement:
-		return proof.neverCall(node.AsExpressionStatement().Expression, visiting)
+		return predicateNeverCall(ruleContext, node.AsExpressionStatement().Expression, visiting)
 	case ast.KindReturnStatement:
 		expression := node.AsReturnStatement().Expression
-		return expression != nil && proof.neverCall(expression, visiting)
+		return expression != nil && predicateNeverCall(ruleContext, expression, visiting)
 	case ast.KindIfStatement:
 		branch := node.AsIfStatement()
 		return branch.ElseStatement != nil &&
-			proof.neverStatement(branch.ThenStatement, visiting) &&
-			proof.neverStatement(branch.ElseStatement, visiting)
+			predicateNeverStatement(ruleContext, branch.ThenStatement, visiting) &&
+			predicateNeverStatement(ruleContext, branch.ElseStatement, visiting)
 	case ast.KindBlock:
 		for _, statement := range node.AsBlock().Statements.Nodes {
-			if proof.neverStatement(statement, visiting) {
+			if predicateNeverStatement(ruleContext, statement, visiting) {
 				return true
 			}
 			if predicateNormalExit(statement) {
