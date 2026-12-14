@@ -13,7 +13,8 @@ import (
  * The flow proof of a written predicate's body, ported from Adamic's stage 0 (go/compiler/lower's
  * predicate_flow_proof.go and proveFlowPredicate in lowering_predicates.go, at adamic 90001153) as near to
  * verbatim as cohere allows. Both run on the same pinned TypeScript checker, so a path here asks the checker
- * exactly what stage 0's asks it.
+ * exactly what stage 0's asks it. A predicate tsc infers is held to the same proof against its inferred claim
+ * (predicateInferredFlowRefusal), as stage 0's proveInferredPredicate holds it.
  *
  * The walk is syntactic. It keeps a list of paths, each a chain of synthetic flow nodes starting at a fresh
  * `FlowFlagsStart` and holding only the conditions it trusted, and at each return it asks the checker's own
@@ -68,7 +69,7 @@ type predicateFlowPath struct {
 var errorConditionNeedsBoolean = errors.New("asserts cond needs a boolean parameter")
 
 // predicateHasBodyToProve reports whether a written predicate is the return type of a function with a body,
-// naming a parameter: the only claim the flow proof judges. A `this` predicate, a declared function, an
+// naming a parameter: the only written claim the flow proof judges. A `this` predicate, a declared function, an
 // overload and a predicate in a type position have no body proving them.
 func predicateHasBodyToProve(node *ast.Node) bool {
 	function := node.Parent
@@ -111,32 +112,68 @@ func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
 			return errorConditionNeedsBoolean
 		}
 	}
-	if name := predicateDynamicScopeName(function.Body()); name != "" {
+	return proof.proveParameterAndBody()
+}
+
+// predicateInferredFlowRefusal is why the flow proof doesn't prove the predicate tsc inferred for a function with no
+// written return type, or nil when it does: the body is held to the inferred claim exactly as to a written one, as
+// stage 0's proveInferredPredicate holds it, since a caller narrows on the inferred word as much as on a written one.
+// claim is the checker's predicate for the function's own signature, an identifier claim with a type.
+func predicateInferredFlowRefusal(
+	ruleContext rule.Context,
+	function *ast.Node,
+	claim *checker.TypePredicate,
+) error {
+	index := int(claim.ParameterIndex())
+	if index < 0 || index >= len(function.Parameters()) {
+		return errors.New("the predicate must name an unchanged plain parameter")
+	}
+	parameter := function.Parameters()[index]
+	if !ast.IsIdentifier(parameter.Name()) ||
+		parameter.AsParameterDeclaration().Initializer != nil ||
+		parameter.AsParameterDeclaration().DotDotDotToken != nil {
+		return errors.New("the predicate must name an unchanged plain parameter")
+	}
+	proof := &noTypePredicateFlowProof{
+		ruleContext: ruleContext,
+		function:    function,
+		parameter:   parameter,
+		declared:    ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name()),
+		target:      claim.Type(),
+	}
+	return proof.proveParameterAndBody()
+}
+
+// proveParameterAndBody is the proof once its parameter, the type it arrives as and the claim are known: the
+// refusals of a body naming `arguments` or `eval`, of a written parameter and of a parameter with a default, a rest
+// or a pattern, then the walk of the body.
+func (proof *noTypePredicateFlowProof) proveParameterAndBody() error {
+	if name := predicateDynamicScopeName(proof.function.Body()); name != "" {
 		return fmt.Errorf("the body names `%s`, which can rewrite a parameter the body tests", name)
 	}
 	// A rebinding changes the value being tested, not the caller's argument. Include writes in nested
 	// closures, even if the checker happens to retain a narrowing across their calls, and in every
 	// parameter's default, which runs before the body does.
-	parameterSymbol := predicateSymbol(ruleContext.TypeChecker, parameter.Name())
+	parameterSymbol := predicateSymbol(proof.ruleContext.TypeChecker, proof.parameter.Name())
 	assigned := false
 	var visit ast.Visitor
 	visit = func(current *ast.Node) bool {
 		if current.Kind == ast.KindIdentifier &&
-			predicateValueSymbol(ruleContext.TypeChecker, current) == parameterSymbol &&
+			predicateValueSymbol(proof.ruleContext.TypeChecker, current) == parameterSymbol &&
 			ast.IsAssignmentTarget(current) {
 			assigned = true
 		}
 		current.ForEachChild(visit)
 		return false
 	}
-	for _, each := range function.Parameters() {
+	for _, each := range proof.function.Parameters() {
 		each.ForEachChild(visit)
 	}
-	function.Body().ForEachChild(visit)
+	proof.function.Body().ForEachChild(visit)
 	if assigned {
 		return errors.New("the predicate parameter is assigned")
 	}
-	for _, each := range function.Parameters() {
+	for _, each := range proof.function.Parameters() {
 		declaration := each.AsParameterDeclaration()
 		if declaration.Initializer != nil || declaration.DotDotDotToken != nil || !ast.IsIdentifier(each.Name()) {
 			return errors.New(

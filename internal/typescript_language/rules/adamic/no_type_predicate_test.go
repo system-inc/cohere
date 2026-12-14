@@ -3,6 +3,8 @@ package adamic
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -12,8 +14,9 @@ import (
 
 // TestNoTypePredicateFiresOnEveryUnprovenPredicate: adamic's refusal 4, and each place a predicate can be
 // written with nothing proving it. A body that doesn't prove its claim is reported as unproven, and a claim
-// with no body to prove it, or on `this`, as a written predicate. A body that does is in
-// TestNoTypePredicateJudgesEachBodyByStageZerosProof.
+// with no body to prove it outside a type position, or on `this`, as a written predicate. A body that does is in
+// TestNoTypePredicateJudgesEachBodyByStageZerosProof, and a claim in a type position in
+// TestNoTypePredicateIsSilentAtAClaimInATypePosition.
 func TestNoTypePredicateFiresOnEveryUnprovenPredicate(test *testing.T) {
 	test.Parallel()
 	const pets = "type Pet = { readonly kind: 'Cat'; readonly meow: () => string } | { readonly kind: 'Dog'; readonly bark: () => string };\n"
@@ -43,32 +46,233 @@ func TestNoTypePredicateFiresOnEveryUnprovenPredicate(test *testing.T) {
 			"pet is Extract<Pet, { kind: 'Dog' }>",
 			"typePredicate",
 		},
-		"a function type": {
-			pets + `type Guard = (pet: Pet) => pet is Extract<Pet, { kind: 'Dog' }>;`,
-			"pet is Extract<Pet, { kind: 'Dog' }>",
+		"a this predicate in an interface": {
+			`type Leaf = { readonly leaf: true }; interface Tree { isLeaf(): this is Leaf; }`,
+			"this is Leaf",
 			"typePredicate",
+		},
+		"a declared class's method": {
+			`declare class Reader { isText(value: unknown): value is string; }`,
+			"value is string",
+			"typePredicate",
+		},
+		"a class's overload signature": {
+			"class Reader {\n" +
+				"    isText(value: unknown): value is string;\n" +
+				"    isText(value: unknown): boolean { return typeof value === 'string'; }\n" +
+				"}",
+			"value is string",
+			"typePredicate",
+		},
+		"an inferred predicate through a helper": {
+			`function isText(value: unknown): value is string { return typeof value === 'string' && value !== ''; }
+const isWord = (value: unknown) => isText(value);`,
+			"(value: unknown) => isText(value)",
+			"unprovenInferredPredicate",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			result := runAdamic(test, NoTypePredicate, fixture.source)
+			if fixture.id == "unprovenInferredPredicate" {
+				// The helper's own claim is reported beside the one tsc reads from it.
+				rule_testing.ExpectFindings(test, result, "unprovenPredicate", fixture.id)
+				expectSpans(test, fixture.source, result, "value is string", fixture.span)
+				return
+			}
 			rule_testing.ExpectFindings(test, result, fixture.id)
 			expectSpans(test, fixture.source, result, fixture.span)
 		})
 	}
 }
 
-// TestNoTypePredicateStaysCleanOnInferredPredicates: a predicate the body proves is never written.
-func TestNoTypePredicateStaysCleanOnInferredPredicates(test *testing.T) {
+// TestNoTypePredicateReportsAnAssertionInATypePosition: tsc lets any function returning void stand where an assertion
+// signature is wanted, since it relates an assertion's return as void and never asks the source for a claim. A
+// function with no claim at all is then a producer this rule can't judge, so an `asserts` claim in a type position
+// keeps reporting, where a predicate's is silent. The program the first row's twin shows compiles, and narrows a
+// value through an arrow that tests nothing.
+func TestNoTypePredicateReportsAnAssertionInATypePosition(test *testing.T) {
+	test.Parallel()
+	const unjudged = "type Check = (condition: unknown) => asserts condition;\n" +
+		"export const check: Check = (condition) => {};\n" +
+		"export function use(value: string | number): string { check(typeof value === 'string'); return value; }"
+	if sourceErrors := runAdamic(test, predicateCompileProbe, unjudged).MessageIds(); len(sourceErrors) != 0 {
+		test.Fatalf("the program carries %v, want one that compiles, which is the hole", sourceErrors)
+	}
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"a function type asserting its condition": {unjudged, "asserts condition"},
+		"an interface's member asserting a type": {
+			`export interface Assert { text(value: unknown): asserts value is string; }`,
+			"asserts value is string",
+		},
+		"an abstract method asserting a type": {
+			`export abstract class Check { abstract text(value: unknown): asserts value is string; }`,
+			"asserts value is string",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoTypePredicate, fixture.source)
+			rule_testing.ExpectFindings(test, result, "typePredicate")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+}
+
+// TestNoTypePredicateIsSilentAtAClaimInATypePosition: a claim on a parameter with no body of its own, in a function
+// type, an interface's or a type literal's method or call signature, or an abstract method, claims nothing until a
+// function of the type is called, and that function is judged where it is written. Each place is silent, a `.d.ts`
+// file's included.
+func TestNoTypePredicateIsSilentAtAClaimInATypePosition(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		"an inferred predicate": `declare const values: readonly (number | undefined)[]; const present = values.filter((value) => value !== undefined);`,
-		"a boolean function":    `function isEven(value: number): boolean { return value % 2 === 0; }`,
-		"narrowing in place":    `type Pet = { readonly kind: 'Cat' } | { readonly kind: 'Dog' }; declare const pet: Pet; if (pet.kind === 'Cat') { pet.kind; }`,
+		"a function type":                   `export type GuardType<Value> = (value: unknown) => value is Value;`,
+		"a function type in a parameter":    `export function keep(values: readonly unknown[], guard: (value: unknown) => value is string): readonly string[] { return values.filter(guard); }`,
+		"an interface's method signature":   `export interface SchemaInterface<Value> { check(value: unknown): value is Value; }`,
+		"a type literal's method signature": `export type Reader = { isText(value: unknown): value is string };`,
+		"a call signature":                  `export interface Guard { (value: unknown): value is string; }`,
+		"an abstract method":                `export abstract class Column { abstract isDialect(value: unknown): value is string; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, runAdamic(test, NoTypePredicate, source))
+		})
+	}
+	test.Run("a declaration file's interface", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithSetup(test, NoTypePredicate, map[string]string{
+			"Schema.d.ts": "export interface SchemaInterface<Value> { check(value: unknown): value is Value; }\n",
+			"Case.ts":     "import type { SchemaInterface } from './Schema.d.ts';\nexport type Schema = SchemaInterface<string>;\n",
+		}, "Schema.d.ts", writeAdamicSupport(test)))
+	})
+}
+
+// TestNoTypePredicateStaysCleanOnInferredPredicates: a predicate tsc infers from a body the proof takes is silent,
+// and so is a function tsc infers none for.
+func TestNoTypePredicateStaysCleanOnInferredPredicates(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"an inferred predicate":               `declare const values: readonly (number | undefined)[]; const present = values.filter((value) => value !== undefined);`,
+		"a boolean function":                  `function isEven(value: number): boolean { return value % 2 === 0; }`,
+		"narrowing in place":                  `type Pet = { readonly kind: 'Cat' } | { readonly kind: 'Dog' }; declare const pet: Pet; if (pet.kind === 'Cat') { pet.kind; }`,
+		"an arrow returning no boolean":       `declare const values: readonly { readonly id: string }[]; const ids = values.map((value) => value.id);`,
+		"a method proving its inferred claim": `export const reader = { isText(value: unknown) { return typeof value === 'string'; } };`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoTypePredicate, source))
+		})
+	}
+}
+
+// TestNoTypePredicateAsksTheCheckerOnlyWhereTscCanInfer holds predicateInferenceCandidate to tsc's own syntactic
+// preconditions, one row each. A row it takes is one tsc infers a claim for, or one whose remaining conditions only
+// the checker can answer, an implicit return among them, so the filter is never narrower than tsc. A row it refuses
+// is one tsc infers nothing for, so it is never wider than tsc's preconditions either, and the checker isn't asked
+// where it can't answer.
+func TestNoTypePredicateAsksTheCheckerOnlyWhereTscCanInfer(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name      string
+		source    string
+		candidate bool
+		inferred  bool
+	}{
+		{
+			name:      "an expression-bodied arrow",
+			source:    `const f = (value: unknown) => typeof value === 'string';`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "a block whose one return has a value",
+			source:    `function f(value: unknown) { return typeof value === 'string'; }`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "a function expression",
+			source:    `const f = function (value: unknown) { return typeof value === 'string'; };`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "an object literal's method",
+			source:    `const o = { f(value: unknown) { return typeof value === 'string'; } };`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "a class's method",
+			source:    `class C { f(value: unknown) { return typeof value === 'string'; } }`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "a return inside a nested function",
+			source:    `function f(value: unknown) { const g = () => { return 1; }; return typeof value === 'string'; }`,
+			candidate: true, inferred: true,
+		},
+		{
+			name:      "a return inside a loop, an implicit return",
+			source:    `function f(value: unknown) { while (Math.random() > 0.5) { return typeof value === 'string'; } }`,
+			candidate: true,
+		},
+		{name: "a written return type", source: `const f = (value: unknown): boolean => typeof value === 'string';`},
+		{name: "no parameter", source: `let shared: unknown; const f = () => typeof shared === 'string';`},
+		{name: "an async arrow", source: `const f = async (value: unknown) => typeof value === 'string';`},
+		{
+			name:   "an async method",
+			source: `const o = { async f(value: unknown) { return typeof value === 'string'; } };`,
+		},
+		{name: "a generator", source: `function* f(value: unknown) { return typeof value === 'string'; }`},
+		{
+			name:   "two returns",
+			source: `function f(value: unknown) { if (value === 1) { return false; } return typeof value === 'string'; }`,
+		},
+		{
+			name:   "a bare return beside one with a value",
+			source: `function f(value: unknown) { if (value === 1) { return; } return typeof value === 'string'; }`,
+		},
+		{name: "no return", source: `function f(value: unknown) { typeof value === 'string'; }`},
+		{name: "a setter", source: `class C { set f(value: unknown) { typeof value === 'string'; } }`},
+		{name: "a constructor", source: `class C { constructor(value: unknown) { typeof value === 'string'; } }`},
+		{
+			name:   "an overload signature",
+			source: `function f(value: unknown): boolean; function f(value: unknown) { return typeof value === 'string'; }`,
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			probe := rule.Rule[rule.NoOptions]{
+				Name:             "test/inference-candidate",
+				NeedsTypeChecker: true,
+				Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+					judge := func(node *ast.Node) {
+						signature := ruleContext.TypeChecker.GetSignatureFromDeclaration(node)
+						ruleContext.ReportNode(node, rule.Message{Id: fmt.Sprintf("candidate %t, inferred %t",
+							predicateInferenceCandidate(node),
+							signature != nil && ruleContext.TypeChecker.GetTypePredicateOfSignature(signature) != nil,
+						)})
+					}
+					return rule.Listeners{
+						ast.KindFunctionDeclaration: judge,
+						ast.KindFunctionExpression:  judge,
+						ast.KindArrowFunction:       judge,
+						ast.KindMethodDeclaration:   judge,
+						ast.KindSetAccessor:         judge,
+						ast.KindConstructor:         judge,
+					}
+				},
+			}
+			want := fmt.Sprintf("candidate %t, inferred %t", row.candidate, row.inferred)
+			ids := runAdamic(test, probe, "export {};\n"+row.source).MessageIds()
+			if !slices.Contains(ids, want) {
+				test.Fatalf("the probe says %v, want one function with %q", ids, want)
+			}
+			for _, id := range ids {
+				if strings.HasPrefix(id, "candidate false, inferred true") {
+					test.Errorf("tsc infers a claim the filter refuses: %v", ids)
+				}
+			}
 		})
 	}
 }
@@ -79,16 +283,17 @@ func TestNoTypePredicateStaysCleanOnAdamicsPrograms(test *testing.T) {
 	expectProgramsClean(test, NoTypePredicate)
 }
 
-// TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone pins the rule's one exemption, per member and
+// TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone pins the rule's library exemption, per member and
 // in both directions.
 //
 // A predicate in a member lib or an installed package also declares under that name is silent, whether
 // it restates lib's own overload or adds one, since removing the predicate defeats either: lib's
 // `isArray` copied exactly, Adamic's prelude's overload of it in a script and inside `declare global`,
-// and an overload of a stand-in @types/node's `NodeJS.Process` method. A member added to the same
-// merging `ArrayConstructor` under a name no library declares is ours and reports, as does a module's own
-// `ArrayConstructor`, which merges with nothing. Each source is type-checked, so a silent row is a member
-// that really merges in a program that compiles.
+// an overload of a stand-in @types/node's `NodeJS.Process` method, and an overload of lib's global
+// `isFinite`. A member's claim is in a type position and silent whichever way it merges, so the rows that
+// report are declared functions: one added inside `declare global` under a name no library declares is ours,
+// and so is a module's own `isFinite`, which merges with nothing. Each source is type-checked, so a silent
+// row is a member that really merges in a program that compiles.
 func TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone(test *testing.T) {
 	test.Parallel()
 
@@ -115,15 +320,20 @@ func TestNoTypePredicateLeavesAMemberMergingWithALibraryAlone(test *testing.T) {
 				"            isTerminal(stream: unknown): stream is number;\n        }\n    }\n}\n",
 		},
 		{
-			reason: "a member added to lib's ArrayConstructor under a name lib does not declare is ours",
-			sourceText: "export {};\n\ndeclare global {\n    interface ArrayConstructor {\n" +
-				"        isArray(arg: unknown): arg is readonly unknown[];\n" +
-				"        isPair(arg: unknown): arg is readonly [unknown, unknown];\n    }\n}\n",
+			reason: "declare global adds an overload to lib's global isFinite",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function isFinite(number: unknown): number is number;\n}\n",
+		},
+		{
+			reason: "a function declared in declare global under a name lib does not declare is ours",
+			sourceText: "export {};\n\ndeclare global {\n" +
+				"    function isFinite(number: unknown): number is number;\n" +
+				"    function isCount(value: unknown): value is number;\n}\n",
 			wantIds: []string{"typePredicate"},
 		},
 		{
-			reason:     "a module's own interface of a lib name merges with nothing",
-			sourceText: "export interface ArrayConstructor {\n    isArray(arg: unknown): arg is readonly unknown[];\n}\n",
+			reason:     "a module's own function of a lib name merges with nothing",
+			sourceText: "export declare function isFinite(number: unknown): number is number;\n",
 			wantIds:    []string{"typePredicate"},
 		},
 	} {
