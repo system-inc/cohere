@@ -41,12 +41,11 @@ var unjudgedFolder = map[string]string{
 // go/build lists by name (whole_tree_readers.BuildSourceSuffixes), a go.mod, which makes its directory a module of its
 // own, the root's go.work, which makes the fixture a workspace, a vendor directory at the module's root, which the
 // lister doubts, and the modules.txt go reads in it, planted where the directory already is, the root's Cohere.ts,
-// whose go block adds a build, and an ignore file, which leaves a package out of the census. Steward parses this list
-// and holds each control to a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a
-// pattern dropped from it is red there.
-//
-// Two patterns have no control: go reads a go.sum or a go.work.sum only to check a module it fetches, which a sealed
-// fixture, requiring none, never has it do. Each is keyed for what go reads of cohere's tree.
+// whose go block adds a build, an ignore file, which leaves a package out of the census, and the module's go.sum and
+// the root's go.work.sum, which the tree tests' verdict context holds by their bytes (package_walk.MembershipLines),
+// though go, fetching no module for the fixture, never reads either. Steward parses this list and holds each control
+// to a pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is
+// red there.
 var judgedControls = []string{
 	"notes/control.go",
 	"notes/control.c",
@@ -74,6 +73,8 @@ var judgedControls = []string{
 	"vendor/modules.txt",
 	"Cohere.ts",
 	".gitignore",
+	"go.sum",
+	"go.work.sum",
 }
 
 // controlContents are the bytes a control is planted with, where an empty file would not show its name acted on; a
@@ -92,13 +93,17 @@ var controlContents = map[string]string{
 var controlDirectories = []string{"vendor"}
 
 // walkedAnswer is what load's tree tests make of a workspace, read at its root: the workspace and census project
-// reads, the builds the root's Cohere.ts adds, the directories go's walk of ./... reaches, each one's read by
-// go/build, the lister's doubt, and the package listing, go list's, to which requireGoListsAnswer holds the in-process
-// lister's when it doesn't doubt, and then the directories requireBuildsReadAsGoBuild holds to read as go/build reads
-// them.
+// reads, the membership lines its tree tests hand the verdict store, the builds the root's Cohere.ts adds, the
+// directories go's walk of ./... reaches, each one's read by go/build, the lister's doubt, and the package listing, go
+// list's, to which requireGoListsAnswer holds the in-process lister's when it doesn't doubt, and then the directories
+// requireBuildsReadAsGoBuild holds to read as go/build reads them.
 type walkedAnswer struct {
-	workspace   project.Workspace
-	census      project.Census
+	workspace project.Workspace
+	census    project.Census
+	// membership is each file that decides which directories the workspace holds and under which module versions, by
+	// its bytes or its absence, as verdictContext and headerDifferentialContext hand it the verdict store
+	// (package_walk.MembershipLines): a go.sum or go.work.sum the tree tests read by its name.
+	membership  []string
 	targets     []project.Port
 	directories []string
 	built       map[string]importedDirectory
@@ -125,7 +130,12 @@ func answerAt(test *testing.T, root string) (walkedAnswer, error) {
 	if censusError != nil {
 		return walkedAnswer{}, censusError
 	}
-	answer := walkedAnswer{workspace: workspace, census: census, built: map[string]importedDirectory{}}
+	membership, membershipError := package_walk.MembershipLines(workspace.Root, workspace.ModuleDirectories())
+	if membershipError != nil {
+		return walkedAnswer{}, membershipError
+	}
+	answer := walkedAnswer{workspace: workspace, census: census, membership: membership,
+		built: map[string]importedDirectory{}}
 	// The tree tests read cohere's Cohere.ts, which a fixture holds only once a control plants it.
 	if _, statError := os.Stat(filepath.Join(root, "Cohere.ts")); statError == nil {
 		ports, portsError := project.ReadPorts(root, workspace.Environment())

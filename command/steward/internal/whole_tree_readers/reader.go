@@ -375,11 +375,11 @@ var Readers = []Reader{
 		Keyed:     true,
 		Judges: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore",
 			typescript_submodule.Path},
-		NamesJudged: []string{"**/*.go", "**/go.mod", "**/go.work", "**/go.work.sum", "**/.gitignore", "**/.git"},
+		NamesJudged: []string{"**/*.go", "**/go.mod", "**/go.work", "**/.gitignore", "**/.git"},
 		NamesJudgedReason: "its walks, the census's of each module and go's start in the root for its targets, act " +
 			"on a name only as go and git match it: a Go file it counts, a go.mod or `.git` it probes in every " +
 			"directory, which make one a module of its own or a repository of its own, the go.work it and go read at " +
-			"the root and the go.work.sum it judges, and the ignore file it reads in every directory it enters; " +
+			"the root, and the ignore file it reads in every directory it enters; " +
 			"every other name each lists and passes by. A directory's name, testdata, vendor or a leading dot or " +
 			"underscore, decides only whether the Go files below it are counted, which their paths key, and the " +
 			"TypeScript submodule its gitlink, which the names part keeps",

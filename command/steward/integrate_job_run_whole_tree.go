@@ -352,6 +352,10 @@ func (job *integrateJobRun) wholeTree(
 			kept = append(kept, importPath)
 			continue
 		}
+		if job.wholeTreeKeyed == nil {
+			job.wholeTreeKeyed = map[string]whole_tree_readers.Reader{}
+		}
+		job.wholeTreeKeyed[importPath] = reader
 		// A gated reader's package stays in Tests, run there with its gate unset under go's own key, and only its
 		// gated tests are keyed, skipped or run apart.
 		if reader.Gate != "" {

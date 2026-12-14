@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -104,6 +105,10 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	if !slices.Equal(kept, []string{fixture.census, fixture.other}) || len(due) != 1 || due[0].importPath !=
 		fixture.corpus || !strings.Contains(line, "wholeTreeDue='"+fixture.corpus+"'") {
 		test.Fatalf("the first job kept %q, ran %v apart, and said %q", kept, due, line)
+	}
+	// The keyed reader is the one the Tests step counts (writeUncontrolledCounts), and the one kept in Tests isn't.
+	if keyed := slices.Sorted(maps.Keys(first.wholeTreeKeyed)); !slices.Equal(keyed, []string{fixture.corpus}) {
+		test.Fatalf("the first job keyed %q, want the corpus alone", keyed)
 	}
 	wrapper, readError := os.ReadFile(filepath.Join(first.scratch, wholeTreeWrapperName))
 	if readError != nil || !strings.Contains(string(wrapper), first.wholeTreeBinaries()+"/") ||

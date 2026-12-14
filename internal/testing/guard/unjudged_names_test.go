@@ -60,15 +60,13 @@ var unjudgedFolderPlaces = []string{"notes", "internal/typescript_language/rules
 // NamesJudged (whole_tree_readers' NamesJudged, #83fbr26) the fixture can show acted on: a Go file; a file of each kind
 // go/build lists by name (whole_tree_readers.BuildSourceSuffixes), in the rule package, whose listing names it; a
 // go.mod, which makes its folder a stray module; the root's go.sum and go.work, which build_inputs opens beside the
-// module and the workspace it lists through; a vendor directory, out of step with the go.mod's requirement, and a
+// module and the workspace it lists through, and the root's go.work.sum, which it opens beside that go.work, planted
+// in a workspace's fixture (workspaceControls); a vendor directory, out of step with the go.mod's requirement, and a
 // modules.txt in it, each of which has go refuse the listing; a folder on the modules shelf, which the shelf guard
 // finds without a go.mod; the TypeScript shims, which the shelf guard stats by name; and a settings file, Cohere.ts,
 // which the settings files' walk finds (settingsFilesUnder). Steward parses this list and holds each control to a
 // pattern of the declaration (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red
 // there.
-//
-// One pattern has no control: build_inputs opens a go.work.sum only beside the go.work it lists through, so a
-// go.work.sum planted alone is passed by, and the go.work's control is the one that shows the workspace read.
 var judgedControls = []string{
 	"notes/control.go",
 	"internal/typescript_language/rules/probe/control.c",
@@ -93,6 +91,7 @@ var judgedControls = []string{
 	"notes/go.mod",
 	"go.sum",
 	"go.work",
+	"go.work.sum",
 	"vendor",
 	"vendor/modules.txt",
 	"modules/control",
@@ -112,6 +111,19 @@ var controlContents = map[string]string{
 
 // controlDirectories are the controls the walks act on as a directory, each planted empty.
 var controlDirectories = []string{"vendor", "modules/control", "libraries/typescript_shim"}
+
+// workspaceControls are the controls of judgedControls the walks act on only in a workspace, each planted in
+// unjudgedNamesWorkspace's fixture rather than the module's: a go.work.sum, which build_inputs opens only beside the
+// go.work it lists through, so one planted where go finds no go.work is passed by.
+var workspaceControls = []string{"go.work.sum"}
+
+// unjudgedNamesWorkspace is unjudgedNamesModule with a go.work at its root that uses it, the fixture
+// workspaceControls are planted in.
+var unjudgedNamesWorkspace = func() map[string]string {
+	workspace := maps.Clone(unjudgedNamesModule)
+	workspace["go.work"] = controlContents["go.work"]
+	return workspace
+}()
 
 // listedPackage is what go list says of one of the module's own packages, its directory from the module's root.
 type listedPackage struct {
@@ -295,25 +307,38 @@ func unjudgedFolders() map[string]string {
 // folder could not have changed. The walks written inline in their tests, the gofmt, trim and Go cache guards', act
 // on a name only as staticcheckIntermediateRepresentationImporters does, by its `.go` ending. Each of judgedControls,
 // planted beside the folder alone, moves that answer (gotest.PlantUnjudgedNames), so a walk that comes to pass one of
-// those names by is red here, by its control's name.
+// those names by is red here, by its control's name: each of workspaceControls in a workspace's fixture, which the
+// folder is held to leave as it was too, and every other in the module's.
 func TestItsWalkPassesByUnjudgedNames(test *testing.T) {
 	test.Parallel()
 	fixtures := test.TempDir()
-	withoutAnswer, _, failures := gotest.PlantUnjudgedNames(gotest.PlantedNames[guardWalksAnswer]{
-		Lay: func() (string, error) {
-			root, makeError := os.MkdirTemp(fixtures, "fixture")
-			if makeError != nil {
-				return "", makeError
-			}
-			return root, layFiles(root, unjudgedNamesModule)
-		},
-		Read:     func(root string) (guardWalksAnswer, error) { return guardWalksAt(test, root) },
-		Unjudged: unjudgedFolders(),
-		Controls: judgedControls,
-		Plant:    layControl,
-	})
-	for _, failure := range failures {
+	planted := func(files map[string]string, controls []string) gotest.PlantedNames[guardWalksAnswer] {
+		return gotest.PlantedNames[guardWalksAnswer]{
+			Lay: func() (string, error) {
+				root, makeError := os.MkdirTemp(fixtures, "fixture")
+				if makeError != nil {
+					return "", makeError
+				}
+				return root, layFiles(root, files)
+			},
+			Read:     func(root string) (guardWalksAnswer, error) { return guardWalksAt(test, root) },
+			Unjudged: unjudgedFolders(),
+			Controls: controls,
+			Plant:    layControl,
+		}
+	}
+	withoutAnswer, _, failures := gotest.PlantUnjudgedNames(planted(unjudgedNamesModule,
+		slices.DeleteFunc(slices.Clone(judgedControls), func(control string) bool {
+			return slices.Contains(workspaceControls, control)
+		})))
+	workspaceAnswer, _, workspaceFailures := gotest.PlantUnjudgedNames(planted(unjudgedNamesWorkspace,
+		workspaceControls))
+	for _, failure := range slices.Concat(failures, workspaceFailures) {
 		test.Error(failure)
+	}
+	// A listing go refuses opens nothing, so a workspace control could only show its name passed by.
+	if workspaceAnswer.listRefused {
+		test.Errorf("go refused to list the workspace's fixture: %s", workspaceAnswer.goListing)
 	}
 	if want := []string{"modules/kept"}; !slices.Equal(withoutAnswer.shelf.modules, want) {
 		test.Errorf("the shelf read %v, want %v", withoutAnswer.shelf.modules, want)

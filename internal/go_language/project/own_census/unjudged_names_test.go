@@ -41,11 +41,10 @@ var unjudgedFolder = map[string]string{
 }
 
 // judgedControls are names this reader's walks act on, slash paths below the fixture's root, one for each pattern of
-// its NamesJudged but `**/go.work.sum` (whole_tree_readers' NamesJudged, #83fbr26): a Go file, which the census counts,
-// a go.mod and a `.git` in the inner package's directory, which make it a module of its own and a repository of its
-// own, an ignore file there, which leaves its Go file out, and a go.work at the root, which makes the root a
-// workspace's. A go.work.sum has none: its declaration follows judges, which hold it by content, and neither the census
-// nor ReadWorkspace reads one. Steward parses this list and holds each control to a pattern of the declaration
+// its NamesJudged (whole_tree_readers' NamesJudged, #83fbr26): a Go file, which the census counts, a go.mod and a
+// `.git` in the inner package's directory, which make it a module of its own and a repository of its own, an ignore
+// file there, which leaves its Go file out, and a go.work at the root, which makes the root a workspace's. Steward
+// parses this list and holds each control to a pattern of the declaration
 // (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), so a pattern dropped from it is red there.
 var judgedControls = []string{
 	"notes/control.go",
