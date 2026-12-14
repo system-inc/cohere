@@ -7,7 +7,8 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// sameAsEnglishModule stands in for Structure's marker: an identity function that keeps the literal type.
+// sameAsEnglishModule stands in for Structure's or Nexus's marker: an identity function that keeps the
+// literal type.
 const sameAsEnglishModule = "export function sameAsEnglish<Value extends string>(value: Value): Value {\n" +
 	"    return value;\n" +
 	"}\n"
@@ -174,10 +175,10 @@ func TestLocalizationNoUntranslatedValueStaleMarkerNamesEnglish(test *testing.T)
 	}
 }
 
-// sameAsEnglish is the marker only as Structure's: imported by name from a file in Structure's localization
-// folder. A function of the same name anywhere else is a call like any other, holding no string to compare, so
-// it is left alone. Each look-alike's control, the same stale marker from Structure, reports.
-func TestLocalizationNoUntranslatedValueReadsOnlyStructuresSameAsEnglish(test *testing.T) {
+// sameAsEnglish is the marker only as Structure's or Nexus's: imported by name from a file in either's
+// localization folder. A function of the same name anywhere else is a call like any other, holding no string
+// to compare, so it is left alone. Each look-alike's control, the same stale marker from Structure, reports.
+func TestLocalizationNoUntranslatedValueReadsOnlyStructureOrNexusSameAsEnglish(test *testing.T) {
 	test.Parallel()
 
 	const stale = "export default {\n    Greeting: sameAsEnglish('Hello'),\n};\n"
@@ -192,10 +193,25 @@ func TestLocalizationNoUntranslatedValueReadsOnlyStructuresSameAsEnglish(test *t
 			"translations/es.ts": "import { sameAsEnglish } from " +
 				"'../libraries/structure/source/utilities/SameAsEnglish';\n\n" + stale,
 		}},
-		{"one in a localization folder outside Structure", map[string]string{
+		{"one in a localization folder outside Structure and Nexus", map[string]string{
 			"source/localization/SameAsEnglish.ts": sameAsEnglishModule,
 			"translations/es.ts": "import { sameAsEnglish } from '../source/localization/SameAsEnglish';\n\n" +
 				stale,
+		}},
+		{"one in the localization folder of another library", map[string]string{
+			"libraries/other/source/localization/SameAsEnglish.ts": sameAsEnglishModule,
+			"translations/es.ts": "import { sameAsEnglish } from " +
+				"'../libraries/other/source/localization/SameAsEnglish';\n\n" + stale,
+		}},
+		{"one in a library whose name only ends in nexus", map[string]string{
+			"libraries/connexus/source/localization/SameAsEnglish.ts": sameAsEnglishModule,
+			"translations/es.ts": "import { sameAsEnglish } from " +
+				"'../libraries/connexus/source/localization/SameAsEnglish';\n\n" + stale,
+		}},
+		{"one in Nexus outside its localization folder", map[string]string{
+			"libraries/nexus/source/utilities/SameAsEnglish.ts": sameAsEnglishModule,
+			"translations/es.ts": "import { sameAsEnglish } from " +
+				"'../libraries/nexus/source/utilities/SameAsEnglish';\n\n" + stale,
 		}},
 		{"one the file declares", map[string]string{
 			"translations/es.ts": sameAsEnglishModule + "\n" + stale,
@@ -216,6 +232,44 @@ func TestLocalizationNoUntranslatedValueReadsOnlyStructuresSameAsEnglish(test *t
 			testCase.files["translations/en.ts"] = englishTranslations
 			rule_testing.ExpectClean(test, runOnTranslations(test, testCase.files, "translations/es.ts"))
 		})
+	}
+}
+
+// sameAsEnglish is the marker as Nexus's too, wherever a repository vendors Nexus: in Structure at
+// libraries/nexus/, and under another library at libraries/base/libraries/nexus/. A marker from either is
+// read as Structure's is, quiet when it holds English's value and reported when it is stale, and the copied
+// value it would have wrapped still reports bare.
+func TestLocalizationNoUntranslatedValueReadsNexusSameAsEnglish(test *testing.T) {
+	test.Parallel()
+
+	for _, folder := range []string{
+		"libraries/nexus/source/localization",
+		"libraries/base/libraries/nexus/source/localization",
+	} {
+		for _, testCase := range []struct {
+			name    string
+			value   string
+			wantIds []string
+		}{
+			{"a copied value beside the import", "'Hello there'", []string{"identicalToSource"}},
+			{"a marked value equal to English", "sameAsEnglish('Hello there')", nil},
+			{"a marked value English no longer holds", "sameAsEnglish('Hello')", []string{"staleSameAsEnglish"}},
+		} {
+			test.Run(folder+"/"+testCase.name, func(test *testing.T) {
+				test.Parallel()
+				result := runOnTranslations(test, map[string]string{
+					folder + "/SameAsEnglish.ts": sameAsEnglishModule,
+					"translations/en.ts":         englishTranslations,
+					"translations/es.ts": "import { sameAsEnglish } from '../" + folder + "/SameAsEnglish';\n\n" +
+						"export default {\n    Greeting: " + testCase.value + ",\n};\n",
+				}, "translations/es.ts")
+				if len(testCase.wantIds) == 0 {
+					rule_testing.ExpectClean(test, result)
+					return
+				}
+				rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			})
+		}
 	}
 }
 

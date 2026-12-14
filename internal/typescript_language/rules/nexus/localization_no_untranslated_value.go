@@ -122,14 +122,33 @@ func messageStaleSameAsEnglish(key string, locale string, englishValue string) r
 	}
 }
 
-// sameAsEnglishName is the name Structure's localization exports its marker under: an identity function a
-// translator wraps a value in to say the locale's word is English's, `minimum: sameAsEnglish('Minimum')`.
+// sameAsEnglishName is the name Structure's and Nexus's localization export their marker under: an identity
+// function a translator wraps a value in to say the locale's word is English's,
+// `minimum: sameAsEnglish('Minimum')`.
 const sameAsEnglishName = "sameAsEnglish"
 
 // structureLocalizationFolder is the folder of Structure's source that holds its localization. An import of
-// sameAsEnglish is the marker when it resolves to a file in this folder, so a function of the same name
-// written anywhere else is a call like any other.
+// sameAsEnglish is the marker when it resolves to a file in this folder or nexusLocalizationFolder, so a
+// function of the same name written anywhere else is a call like any other.
 const structureLocalizationFolder = "/libraries/structure/source/localization/"
+
+// nexusLocalizationFolder is the folder of Nexus's source that holds its localization, wherever a repository
+// keeps Nexus. Every vendored copy sits in a folder named nexus, `libraries/nexus/` in Structure and
+// `libraries/base/libraries/nexus/` in a repository that vendors Base, and Nexus's own checkout is a folder
+// named nexus too, so the folder's name followed by `source/localization/` is what identifies it. The leading
+// slash keeps the name whole, so a library whose name only ends in nexus is not read as Nexus.
+//
+// A Nexus checkout under a folder of another name is missed. That fails closed: the marker is not
+// recognized, so the copied value it wraps is not passed and the finding stays.
+const nexusLocalizationFolder = "/nexus/source/localization/"
+
+// isSameAsEnglishFolder is whether a resolved file sits in a folder whose sameAsEnglish is the marker:
+// Structure's localization or Nexus's.
+func isSameAsEnglishFolder(resolvedFileName string) bool {
+	fileName := strings.ReplaceAll(resolvedFileName, "\\", "/")
+	return strings.Contains(fileName, structureLocalizationFolder) ||
+		strings.Contains(fileName, nexusLocalizationFolder)
+}
 
 // LocalizationNoUntranslatedValue requires a locale file to hold real translations rather than empty
 // strings or copied English.
@@ -141,8 +160,8 @@ const structureLocalizationFolder = "/libraries/structure/source/localization/"
 //	invalid: export default { Minimum: sameAsEnglish('Minimum') }      beside an en.ts now saying 'Least'
 //
 // A value identical to English is often right: Minimum in French, Parameter in German, Database in
-// Indonesian. Structure's `sameAsEnglish` says so at the value, and the rule accepts a copied value only
-// inside that call, the call imported by name from Structure's localization folder. The marker's argument
+// Indonesian. `sameAsEnglish` says so at the value, and the rule accepts a copied value only inside that
+// call, the call imported by name from Structure's or Nexus's localization folder. The marker's argument
 // has to be English's value at the same key as a string literal, so when English changes the marker
 // reports instead of hiding the translation the key now needs. A marker on a key English does not have
 // is left alone, as every value on such a key is.
@@ -179,7 +198,8 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 
 	// The English translation table, en.ts, which this file does not import, and the current directory the
 	// fingerprint names those tables against. Where this file's own imports resolve, to find sameAsEnglish
-	// in Structure's localization folder, is covered by the findings key, so the fingerprint is unchanged.
+	// in Structure's or Nexus's localization folder, is covered by the findings key, so the fingerprint is
+	// unchanged.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	// A file's verdict reads its own bytes and path and its directory's English tables, so every English
 	// table in the program is the fingerprint (#31ffaaa). See localizationNoUntranslatedValueFingerprint.
@@ -253,7 +273,7 @@ type localeComparison struct {
 	ruleContext   rule.Context
 	englishValues map[string]string
 	localeCode    string
-	// sameAsEnglishNames are the local names this file binds Structure's sameAsEnglish to, from
+	// sameAsEnglishNames are the local names this file binds Structure's or Nexus's sameAsEnglish to, from
 	// sameAsEnglishNames.
 	sameAsEnglishNames map[string]bool
 }
@@ -312,8 +332,8 @@ func reportStaleSameAsEnglish(comparison localeComparison, key string, call *ast
 	comparison.ruleContext.ReportNode(call, messageStaleSameAsEnglish(key, comparison.localeCode, englishValue))
 }
 
-// sameAsEnglishNames are the local names a file binds Structure's sameAsEnglish to: each named import of
-// that name, aliased or not, whose module resolves to a file in Structure's localization folder.
+// sameAsEnglishNames are the local names a file binds Structure's or Nexus's sameAsEnglish to: each named
+// import of that name, aliased or not, whose module resolves to a file in either localization folder.
 //
 // The name and the import are enough, with no checker. The values this rule reads sit in an object
 // literal at the top of the file, where nothing can shadow an import, so a call through that name is the
@@ -336,7 +356,7 @@ func sameAsEnglishNames(ruleContext rule.Context) map[string]bool {
 			continue
 		}
 		resolved := ruleContext.Program.ResolveModule(ruleContext.SourceFile, specifier)
-		if !strings.Contains(strings.ReplaceAll(resolved.ResolvedFileName, "\\", "/"), structureLocalizationFolder) {
+		if !isSameAsEnglishFolder(resolved.ResolvedFileName) {
 			continue
 		}
 		for _, localName := range localNames {
