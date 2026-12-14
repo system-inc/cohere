@@ -70,6 +70,11 @@ type Configuration struct {
 	// run where nexus/correctness-no-node-global-on-workerd is on for no file, which reads no config.
 	Workers settings_file.Workers
 
+	// BaseFolders are where a Base project keeps its modules and its workers, read once the program is built
+	// (settings_file.ReadBaseFolders). Empty for a run where base/boundary-no-module-worker-import is on for no file,
+	// which reads no package.json for them.
+	BaseFolders settings_file.BaseFolders
+
 	// Departures are the rules a file in the chain sets differently from a file it extends, each with
 	// the reason that file gave, keyed by rule name. Coverage reports them, so a departure is always
 	// visible and never becomes a quiet allowance.

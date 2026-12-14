@@ -1,5 +1,11 @@
 [
     {
+        "typeScriptRule": "base/boundary-no-module-worker-import",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Base's modules and workers, and the bundle wrangler builds of them, have no Swift counterpart."
+    },
+    {
         "typeScriptRule": "base/consistency-no-bare-throw",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-no-bare-throw",

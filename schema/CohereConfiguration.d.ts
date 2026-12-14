@@ -271,6 +271,7 @@ export type CohereRuleName =
     | 'adamic/union-write'
     | 'array-callback-return'
     | 'arrow-body-style'
+    | 'base/boundary-no-module-worker-import'
     | 'base/consistency-no-bare-throw'
     | 'base/consistency-no-console'
     | 'base/consistency-no-hand-built-declared-error'

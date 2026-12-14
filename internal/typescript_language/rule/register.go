@@ -136,6 +136,12 @@ type OptionsBase struct {
 	// Node's globals for it (settings_file.FindWorkers), found once the program is built. Empty for a project with
 	// none, and for a caller that does not know.
 	Workers []workerd.Worker
+
+	// BaseModulesFolder and BaseWorkersFolder are where a Base project keeps its modules and its workers, absolute and
+	// slash separated (settings_file.ReadBaseFolders), found once the program is built. Empty for a caller that does
+	// not know, and for a run where no rule that reads them is on.
+	BaseModulesFolder string
+	BaseWorkersFolder string
 }
 
 // SettingsRegistration is how a rule package says it reads one plugin's `settings`, the way ESLint

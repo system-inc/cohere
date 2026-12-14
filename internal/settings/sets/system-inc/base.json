@@ -130,6 +130,7 @@
             "top"
         ],
         "no-implicit-globals": "error",
+        "base/boundary-no-module-worker-import": "error",
         "base/security-require-context-access": [
             "error",
             {
