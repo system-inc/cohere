@@ -48,6 +48,7 @@
         "nexus/testing-require-static-registration": "error",
         "consistency-no-abbreviated-folder-name": "error",
         "nexus/consistency-require-type-suffix": "error",
+        "nexus/consistency-require-pascal-case-string-literal": "off",
         "nexus/import-require-module-alias": "error",
         "nexus/import-require-node-namespace": [
             "error",
@@ -206,6 +207,7 @@
         "no-restricted-imports": "off"
     },
     "reasons": {
+        "nexus/consistency-require-pascal-case-string-literal": "Off until each consumer's existing string literal types are renamed or declared External: a project turns it on in its own config while it runs the findings to zero, and the set takes it after that (#wryajqp).",
         "dot-notation": "@typescript-eslint/dot-notation runs in its place: the same check, reading types, so a protected member reached through brackets, which TypeScript allows from a subclass or a test, is not reported (#qv7evaa, #79aqact).",
         "@typescript-eslint/consistent-type-definitions": "Interface or type is a deliberate choice the house's Interface and Type name suffixes already mark, and converting one to the other changes behavior: an interface is not assignable to Record<string, unknown>, and interfaces merge declarations (#79aqact).",
         "guard-for-in": "nexus/consistency-no-for-in bans for...in outright, guarded or not, so there is no loop left for this rule to guard.",

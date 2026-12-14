@@ -976,6 +976,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -2471,6 +2475,10 @@
             {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -4032,6 +4040,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -5388,6 +5400,10 @@
             {
                 "name": "nexus/consistency-require-pascal-case-file-name",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -7329,6 +7345,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -9168,6 +9188,10 @@
                 "severity": "error"
             },
             {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
+            },
+            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -10658,6 +10682,10 @@
             {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
+                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
