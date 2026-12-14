@@ -73,12 +73,14 @@ func messageBooleanOutcome(flagName string, declaration string, suggested string
 //
 // A shape someone outside the house decides is declared under a name that says so, and that name is
 // the escape: a type named `...ExternalType` or `...ExternalInterface` (rule.IsInExternalContractType)
-// and a dependency's declaration (rule.IsDependencyDeclaration) are left alone. The rule keeps no list
-// of third-party shapes of its own, so a house type that happens to carry a wire envelope's fields is
-// still reported, and is renamed External when it really is that envelope:
+// is left alone. The rule keeps no list of third-party shapes of its own, so a house type that happens
+// to carry a wire envelope's fields is still reported, and is renamed External when it really is that
+// envelope:
 //
 //	valid:   interface CloudflareEnvelopeExternalInterface { success: boolean; errors: unknown[]; result: unknown }
 //	invalid: interface CloudflareEnvelope { success: boolean; errors: unknown[]; result: unknown }
+//
+// The name is the only escape. A declaration file the house writes is judged like any other.
 //
 // No fix. Naming the ways an operation can turn out is the judgment the pattern exists for.
 var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
@@ -95,7 +97,7 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 			}
 		}
 
-		report := func(declaration *ast.Node, members []*ast.Node, declarationName string, declarationKind string) {
+		report := func(members []*ast.Node, declarationName string, declarationKind string) {
 			if allowedTypeNames[declarationName] {
 				return
 			}
@@ -108,11 +110,10 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 			if flag == nil {
 				return
 			}
-			// A contract's shape is decided outside the house: a type named `...ExternalType` or
-			// `...ExternalInterface` writes down what an API sends, and a dependency's declaration is its
-			// package's. The flag is asked, through the helper the name rules ask, so every rule draws a
-			// contract's edge in one place.
-			if rule.IsInExternalContractType(flag) || rule.IsDependencyDeclaration(declaration) {
+			// A type named `...ExternalType` or `...ExternalInterface` writes down a shape someone outside
+			// the house decides. The flag is asked, through the helper the name rules ask, so every rule
+			// draws a contract's edge in one place.
+			if rule.IsInExternalContractType(flag) {
 				return
 			}
 
@@ -130,7 +131,7 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 				if declaration == nil || declaration.Name() == nil || declaration.Members == nil {
 					return
 				}
-				report(node, declaration.Members.Nodes, declaration.Name().Text(), "interface")
+				report(declaration.Members.Nodes, declaration.Name().Text(), "interface")
 			},
 
 			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
@@ -147,7 +148,7 @@ var ConsistencyNoBooleanOutcome = rule.Rule[ConsistencyNoBooleanOutcomeOptions]{
 				if literal == nil || literal.Members == nil {
 					return
 				}
-				report(node, literal.Members.Nodes, declaration.Name().Text(), "type")
+				report(literal.Members.Nodes, declaration.Name().Text(), "type")
 			},
 		}
 	},

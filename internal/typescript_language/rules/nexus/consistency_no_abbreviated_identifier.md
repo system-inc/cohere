@@ -105,6 +105,9 @@ What stays judged:
 - A key the interface leaves out, at the top or in an array's elements.
 - A literal beside the schema, and a second schema the guard does not cover.
 
-External exempts the rules about names and nothing else. `nexus/consistency-require-identifier-casing`
-and `nexus/consistency-no-ambiguous-identifier` honor it the same way, through the same helper,
-`rule.IsExternalContractMember`; every other rule judges an External type or schema as any other.
+External exempts the rules about names and two rules about values and shapes.
+`nexus/consistency-require-identifier-casing` and `nexus/consistency-no-ambiguous-identifier` honor it
+the same way, through the same helper, `rule.IsExternalContractMember`.
+`nexus/consistency-require-pascal-case-string-literal` leaves a string literal type in an External type
+alone, and `nexus/consistency-no-boolean-outcome` an outcome flag, each through
+`rule.IsInExternalContractType`. Every other rule judges an External type or schema as any other.

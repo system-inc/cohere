@@ -101,26 +101,13 @@ func TestConsistencyNoBooleanOutcomeStaysSilent(test *testing.T) {
 			"export interface CloudflareApiEnvelopeExternalInterface<ResultType> {\n    success: boolean;\n" +
 				"    errors: unknown;\n    messages: unknown;\n    result: ResultType | null;\n}\n",
 		},
-		// The rule judges a declaration's own members, so a type literal nested in a field is not judged on
-		// its own. In an External contract it is the contract's either way, as rule.IsInExternalContractType
-		// decides for the flag.
+		// The rule judges a declaration's own members only, External or not, so this row says nothing about
+		// the External escape.
 		{
-			"a type nested inside an External contract",
+			"a type literal inside a field is not judged",
 			outcomeFile,
-			"export interface WebhookExternalInterface {\n    delivery: {\n        success: boolean;\n" +
+			"export interface WebhookDelivery {\n    delivery: {\n        success: boolean;\n" +
 				"        error: string;\n    };\n}\n",
-		},
-		// A dependency's declaration is its package's, whether it ships a declaration file or plain
-		// TypeScript.
-		{
-			"a dependency's declaration file",
-			"/repository/node_modules/@types/wire/index.d.ts",
-			"export interface LookupResult {\n    success: boolean;\n    error: string;\n}\n",
-		},
-		{
-			"a dependency's TypeScript source",
-			"/repository/node_modules/wire/source/Lookup.ts",
-			"export type LookupResultType = {\n    ok: boolean;\n    value: string;\n};\n",
 		},
 		{
 			"isSuccess and isError are one settled state",
@@ -163,6 +150,15 @@ func TestConsistencyNoBooleanOutcomeHoldsGeneratedFilesToTheRule(test *testing.T
 		)
 		rule_testing.ExpectFindings(test, result, "booleanOutcome")
 	}
+}
+
+// A declaration file the house writes is the house's. A real run never lints a file under node_modules, so
+// a check that counted every declaration file as a dependency's would only ever silence one of these.
+func TestConsistencyNoBooleanOutcomeJudgesAHouseDeclarationFile(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.Run(test, ConsistencyNoBooleanOutcome, "/repository/source/Lookup.d.ts",
+		"export interface LookupResult {\n    success: boolean;\n    error: string;\n}\n")
+	rule_testing.ExpectFindings(test, result, "booleanOutcome")
 }
 
 func TestConsistencyNoBooleanOutcomeRespectsTheAllowedTypeNamesOption(test *testing.T) {
