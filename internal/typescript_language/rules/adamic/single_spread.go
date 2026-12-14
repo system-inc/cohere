@@ -2,21 +2,28 @@ package adamic
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
 )
 
-// singleSpreadText is the rule's message, whose wording lives in `policy/messages/single-spread.json`.
-var singleSpreadText = policy.MessageOf("adamic/single-spread", "laterSpread")
+// The rule's messages, whose wording lives in `policy/messages/single-spread.json`.
+var (
+	singleSpreadText    = policy.MessageOf("adamic/single-spread", "laterSpread")
+	hiddenUndefinedText = policy.MessageOf("adamic/single-spread", "hiddenUndefined")
+)
 
 /*
- * SingleSpread allows an object literal one spread, as its first member (#drbrp8c).
+ * SingleSpread allows an object literal one spread, as its first member (#drbrp8c), or after named fields
+ * when the spread's type declares them and no `undefined` is lost (#ac555w4).
  *
  *     invalid: { ...a, ...b }                 b may carry an x of any type, copied over a's
- *     invalid: { x: 1, ...b }                 the same, over the field
+ *     invalid: { x: 1, ...b }                 the same, over the field, when b's type does not declare x
  *     valid:   { ...tree, left: newLeft }     fields after the spread always win
  *     valid:   { ...base, ...(flag ? { a: 1 } : {}) }   a literal carries exactly its type's keys
+ *     valid:   style={{ margin: 0, ...style }}   style declares margin, and the prop's type makes it optional
  *
  * # The hole
  *
@@ -27,6 +34,32 @@ var singleSpreadText = policy.MessageOf("adamic/single-spread", "laterSpread")
  * h07 on #drbrp8c, `merged.x.toFixed is not a function` on Node). One leading spread followed by fields is
  * safe, because a field always overwrites (h08). Adamic 0.1 allows exactly that form; its native objects
  * hold only their type's fields, so beyond the type hole the two backends would also disagree.
+ *
+ * # A spread after fields (Adamic.md#shapes.spread-after-fields)
+ *
+ * `{ x: 1, ...b }`, fields and then the literal's one spread of a value, is accepted when two conditions
+ * hold, each closing one hole:
+ *
+ *  1. b's type declares every key written before it. Assignability checks every declared property, so a
+ *     declared key's value has its declared type, and width subtyping can hide only undeclared ones. For a
+ *     union, every member must declare it; a `null` or `undefined` member copies nothing and is passed over.
+ *     For an intersection, one member declaring it is enough, since the value is a value of each member.
+ *  2. No `undefined` is lost. Without exactOptionalPropertyTypes an optional key may be present and
+ *     `undefined`, and tsc types `{ x: 1, ...b }` with `x: number` though b.x may overwrite it with
+ *     `undefined`. So either that option is on, or the literal is written straight into a slot with a
+ *     declared, non-generic type in which every key the spread can overwrite is optional and admits
+ *     `undefined`: an annotated variable or class property, an argument of a non-generic signature (a JSX
+ *     attribute's declared prop type counts), a property of an object literal that is itself in such a slot,
+ *     or the return of a function with a declared return type. The literal is then held only as that type,
+ *     and nothing reads the narrower one tsc gave it. A literal bound unannotated, or passed where tsc
+ *     infers a type parameter from it, keeps its own type, and the lost `undefined` leaks; those stay
+ *     reported, as does a slot whose type is or holds a type parameter.
+ *
+ * Parentheses around the literal are passed through, since they change neither its type nor its slot. A
+ * literal under `as`, `as const` or `satisfies` is not written straight into a slot: `as` compares loosely
+ * rather than assigns, and `as const` and `satisfies` keep the literal at its own type, which is the type
+ * that lost the `undefined`. Fields after the spread are fine, as after a leading spread. Two spreads of
+ * values, `{ ...a, x: 1, ...b }` included, stay reported.
  *
  * # What is exempt
  *
@@ -41,14 +74,27 @@ var singleSpreadText = policy.MessageOf("adamic/single-spread", "laterSpread")
  * The repair is a different construction of the object, and only the author knows which keys it needs.
  */
 var SingleSpread = rule.Rule[rule.NoOptions]{
-	Name: "adamic/single-spread",
+	Name:             "adamic/single-spread",
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		// With exactOptionalPropertyTypes an optional key is absent or holds its type, so no spread hides an
+		// `undefined` and condition 1 alone accepts a spread after fields.
+		exactOptionalPropertyTypes := ruleContext.Program != nil &&
+			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		return rule.Listeners{
 			ast.KindObjectLiteralExpression: func(node *ast.Node) {
 				// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
 				if flow.IsDestructuringTarget(node) {
 					return
+				}
+				spread, keys := spreadAfterFields(node)
+				// Without a checker neither condition can be shown, so the spread is reported as before.
+				spreadMessageId := "laterSpread"
+				if spread != nil && ruleContext.TypeChecker != nil {
+					spreadMessageId = judgeSpreadAfterFields(
+						ruleContext.TypeChecker, exactOptionalPropertyTypes, node, spread, keys)
 				}
 				before := ""
 				for _, member := range node.AsObjectLiteralExpression().Properties.Nodes {
@@ -62,6 +108,16 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 						if before == "" {
 							before = "a spread object literal"
 						}
+						continue
+					}
+					if member == spread && spreadMessageId == "" {
+						continue
+					}
+					if member == spread && spreadMessageId == "hiddenUndefined" {
+						ruleContext.ReportNode(member, rule.Message{
+							Id:          "hiddenUndefined",
+							Description: hiddenUndefinedText.Render(nil),
+						})
 						continue
 					}
 					if before != "" {
@@ -87,6 +143,194 @@ func spreadsALiteral(expression *ast.Node) bool {
 	case ast.KindConditionalExpression:
 		conditional := unwrapped.AsConditionalExpression()
 		return spreadsALiteral(conditional.WhenTrue) && spreadsALiteral(conditional.WhenFalse)
+	}
+	return false
+}
+
+// spreadAfterFields is the literal's spread after named fields, with the keys those fields write, or nil
+// when the literal is not that shape: one or more fields with names known without evaluating anything,
+// then the literal's only spread of a value, then anything but another such spread. A spread of a literal
+// before it is not a named field, so `{ ...{ x: 1 }, ...b }` is not the shape.
+func spreadAfterFields(literal *ast.Node) (*ast.Node, []string) {
+	var spread *ast.Node
+	var keys []string
+	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind == ast.KindSpreadAssignment {
+			if spread == nil && len(keys) == 0 {
+				return nil, nil
+			}
+			if spreadsALiteral(member.Expression()) {
+				if spread == nil {
+					return nil, nil
+				}
+				continue
+			}
+			if spread != nil {
+				return nil, nil
+			}
+			spread = member
+			continue
+		}
+		if spread != nil {
+			continue
+		}
+		key := ast.GetPropertyNameForPropertyNameNode(member.Name())
+		if key == ast.InternalSymbolNameMissing {
+			return nil, nil
+		}
+		keys = append(keys, key)
+	}
+	return spread, keys
+}
+
+// judgeSpreadAfterFields is "" when the spread after fields meets both conditions (#ac555w4), and
+// otherwise the id of the finding for the first it fails: `laterSpread` when its type does not declare a
+// key before it, `hiddenUndefined` when an overwritten key's `undefined` can be lost.
+func judgeSpreadAfterFields(
+	typeChecker *checker.Checker,
+	exactOptionalPropertyTypes bool,
+	literal *ast.Node,
+	spread *ast.Node,
+	keys []string,
+) string {
+	if !declaresEveryKey(typeChecker, typeChecker.GetTypeAtLocation(spread.Expression()), keys) {
+		return "laterSpread"
+	}
+	if exactOptionalPropertyTypes {
+		return ""
+	}
+	if !writtenIntoDeclaredSlot(typeChecker, literal) || !slotKeepsUndefined(typeChecker, literal, keys) {
+		return "hiddenUndefined"
+	}
+	return ""
+}
+
+// declaresEveryKey is condition 1: the spread's type declares each key, in every member of a union. A
+// `null` or `undefined` member copies nothing, so it is passed over. An intersection answers through
+// GetPropertyOfType, which finds a key any member declares, and that is enough: the value is a value of
+// that member too. `any` and `unknown` declare nothing.
+func declaresEveryKey(typeChecker *checker.Checker, spreadType *checker.Type, keys []string) bool {
+	for part := range type_checking.UnionTypePartsSequence(spreadType) {
+		if part.Flags()&checker.TypeFlagsNullable != 0 {
+			continue
+		}
+		if part.Flags()&checker.TypeFlagsAnyOrUnknown != 0 {
+			return false
+		}
+		for _, key := range keys {
+			if typeChecker.GetPropertyOfType(part, key) == nil {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// writtenIntoDeclaredSlot is whether the literal, through parentheses, is written straight into a slot
+// with a declared type that tsc infers nothing from: an annotated variable or class property, an argument
+// of a non-generic call or JSX element, a property of an object literal that is itself so written, or the
+// return of a function with a declared return type. Anything else, `as`, `as const` and `satisfies`
+// included, keeps the literal at its own type.
+func writtenIntoDeclaredSlot(typeChecker *checker.Checker, literal *ast.Node) bool {
+	expression := literal
+	for expression.Parent.Kind == ast.KindParenthesizedExpression {
+		expression = expression.Parent
+	}
+	parent := expression.Parent
+	switch parent.Kind {
+	case ast.KindVariableDeclaration, ast.KindPropertyDeclaration:
+		return parent.Type() != nil && parent.Initializer() == expression
+	case ast.KindCallExpression, ast.KindNewExpression:
+		arguments := parent.Arguments()
+		for _, argument := range arguments {
+			if argument == expression {
+				return !isGenericSignature(checker.CheckerGetResolvedSignature(
+					typeChecker, parent, nil, checker.CheckModeNormal))
+			}
+		}
+		return false
+	case ast.KindJsxExpression:
+		// A JSX element's props are the argument of its signature, an intrinsic element's included.
+		attribute := parent.Parent
+		if attribute.Kind != ast.KindJsxAttribute {
+			return false
+		}
+		element := attribute.Parent.Parent
+		return !isGenericSignature(checker.CheckerGetResolvedSignature(
+			typeChecker, element, nil, checker.CheckModeNormal))
+	case ast.KindPropertyAssignment:
+		outer := parent.Parent
+		return parent.Initializer() == expression && outer.Kind == ast.KindObjectLiteralExpression &&
+			!flow.IsDestructuringTarget(outer) && writtenIntoDeclaredSlot(typeChecker, outer)
+	case ast.KindReturnStatement:
+		function := ast.GetContainingFunction(parent)
+		return function != nil && function.Type() != nil
+	case ast.KindArrowFunction:
+		return parent.Body() == expression && parent.Type() != nil
+	}
+	return false
+}
+
+// isGenericSignature is a signature with type parameters of its own, or one instantiated from such a
+// signature: a call's resolved signature has its type parameters erased once tsc has inferred them, and
+// the signature it was instantiated from keeps them. A method of an instantiated generic type, `push` on a
+// `Style[]`, has none of its own, so tsc infers nothing from its argument.
+func isGenericSignature(signature *checker.Signature) bool {
+	for current := signature; current != nil; current = current.Target() {
+		if len(current.TypeParameters()) != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// slotKeepsUndefined is condition 2(b) on the slot's declared type, read as the literal's contextual type:
+// in every member of it, `null` and `undefined` passed over, each key the spread can overwrite is declared
+// optional and admits `undefined`. A member or key type that is or holds a type parameter refuses, since
+// the slot's type then comes from what tsc infers.
+//
+// Optional is the whole test, because here optional implies admitting `undefined`: this runs only with
+// exactOptionalPropertyTypes off, where tsc adds `undefined` to every optional property's type (an
+// interface's, a mapped type's `?`, `Partial`, a JSDoc `[name]`), and without strictNullChecks `undefined`
+// is assignable to every type. A required key that admits `undefined`, `margin: string | undefined`, is
+// still refused: the slot then promises the key is present.
+func slotKeepsUndefined(typeChecker *checker.Checker, literal *ast.Node, keys []string) bool {
+	contextualType := checker.CheckerGetContextualType(typeChecker, literal, checker.ContextFlagsNone)
+	if contextualType == nil {
+		return false
+	}
+	for part := range type_checking.UnionTypePartsSequence(contextualType) {
+		if part.Flags()&checker.TypeFlagsNullable != 0 {
+			continue
+		}
+		if holdsTypeParameter(part) {
+			return false
+		}
+		for _, key := range keys {
+			property := typeChecker.GetPropertyOfType(part, key)
+			if property == nil || property.Flags()&ast.SymbolFlagsOptional == 0 {
+				return false
+			}
+			if holdsTypeParameter(typeChecker.GetTypeOfSymbol(property)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// holdsTypeParameter is a type that is, or has a union or intersection member that is, a type parameter or
+// a type built from one (an indexed access, a conditional, a mapped key).
+func holdsTypeParameter(subjectType *checker.Type) bool {
+	if subjectType.Flags()&checker.TypeFlagsInstantiable != 0 {
+		return true
+	}
+	if subjectType.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
+		for _, member := range subjectType.Types() {
+			if holdsTypeParameter(member) {
+				return true
+			}
+		}
 	}
 	return false
 }

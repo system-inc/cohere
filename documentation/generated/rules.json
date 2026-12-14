@@ -4540,8 +4540,8 @@
             "namespace": "adamic",
             "origin": "house",
             "category": "adamic",
-            "typeAware": false,
-            "messageIds": ["laterSpread"],
+            "typeAware": true,
+            "messageIds": ["hiddenUndefined", "laterSpread"],
             "sets": [
                 {
                     "set": "cohere:adamic",
