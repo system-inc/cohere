@@ -976,10 +976,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -2475,10 +2471,6 @@
             {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
-            },
-            {
-                "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -4040,10 +4032,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -4417,7 +4405,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 337,
+        "rulesOn": 338,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5403,7 +5391,7 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -6484,7 +6472,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 338,
+        "rulesOn": 339,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7346,7 +7334,7 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",
@@ -9188,10 +9176,6 @@
                 "severity": "error"
             },
             {
-                "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
-            },
-            {
                 "name": "nexus/consistency-require-separated-folder-words",
                 "severity": "error"
             },
@@ -10682,10 +10666,6 @@
             {
                 "name": "nexus/consistency-require-matching-return-type",
                 "severity": "error"
-            },
-            {
-                "name": "nexus/consistency-require-pascal-case-string-literal",
-                "severity": "off"
             },
             {
                 "name": "nexus/consistency-require-separated-folder-words",

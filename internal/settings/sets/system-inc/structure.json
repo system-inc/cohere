@@ -173,6 +173,7 @@
         "nexus/consistency-require-identifier-casing": "error",
         "nexus/consistency-require-kebab-case-folder-name": "error",
         "nexus/consistency-require-pascal-case-file-name": "error",
+        "nexus/consistency-require-pascal-case-string-literal": "error",
         "nexus/import-require-path-alias": [
             "error",
             {
