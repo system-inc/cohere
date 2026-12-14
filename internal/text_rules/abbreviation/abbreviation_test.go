@@ -268,6 +268,9 @@ func TestFindAsksWhetherAWordMeansAuthenticationOrAuthorization(test *testing.T)
 		// `Auth` is still judged.
 		{"noAuth", `Identifier "noAuth" abbreviates "Auth". ` +
 			`Use "noAuthentication" or "noAuthorization", whichever it means.`},
+		// OAuth later in the name is spelled `OAuth`, which holds no `oAuth`, so `noAuth` is still judged.
+		{"noAuthOrOAuthToken", `Identifier "noAuthOrOAuthToken" abbreviates "Auth". ` +
+			`Use "noAuthenticationOrOAuthToken" or "noAuthorizationOrOAuthToken", whichever it means.`},
 		{"authn", `Identifier "authn" should not be abbreviated. Use "authentication" or a more descriptive name.`},
 		{"authnToken", `Identifier "authnToken" should not be abbreviated. Use "authenticationToken".`},
 		{"isAuthn", `Identifier "isAuthn" abbreviates "Authn". Use "isAuthentication".`},
@@ -288,14 +291,16 @@ func TestFindAsksWhetherAWordMeansAuthenticationOrAuthorization(test *testing.T)
 // Every form of `auth` needs a word boundary after it, so the words it opens read clean, the spelled-out words among
 // them. OAuth is the protocol's own name, short for neither meaning: inside a name, `googleOAuthToken`, the capital
 // before `Auth` is no place a segment starts, and as a name's first word, `oAuthHeader`, it is the allowed segment
-// `oAuth`. `OAuth1a.ts` is read by a file name rule as `oAuthA`.
+// `oAuth`. `OAuth1a.ts` is read by a file name rule as `oAuthA`. An allowed segment is looked for past its first
+// place in the name, so `noAuth_oAuthToken`, whose first `oAuth` runs on from `n` and whose second opens a word, holds
+// it, as a name holding `InnoDb` anywhere does.
 func TestFindReadsAuthorAuthorityAndOAuthAsClean(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
 		"author", "authorName", "AuthorName", "authority", "Authorization", "authenticate", "Authentication",
 		"authored", "isAuthenticated", "authenticationToken", "authorizationHeader", "readAuthorization",
 		"oauth", "OAuth", "isOAuth", "googleOAuthToken", "OAuthProvider", "oAuth", "oAuthHeader", "oAuth2Token",
-		"oAuthA", "readOAuth2Token",
+		"oAuthA", "readOAuth2Token", "noAuth_oAuthToken",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

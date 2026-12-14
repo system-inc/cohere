@@ -211,6 +211,10 @@ struct NamingRuleTests {
             "noAuth",
             #"Identifier "noAuth" abbreviates "Auth". Use "noAuthentication" or "noAuthorization", whichever it means."#,
         ),
+        (
+            "noAuthOrOAuthToken",
+            #"Identifier "noAuthOrOAuthToken" abbreviates "Auth". Use "noAuthenticationOrOAuthToken" or "noAuthorizationOrOAuthToken", whichever it means."#,
+        ),
         ("authnToken", #"Identifier "authnToken" should not be abbreviated. Use "authenticationToken"."#),
         ("requireAuthz", #"Identifier "requireAuthz" abbreviates "Authz". Use "requireAuthorization"."#),
     ])
@@ -221,11 +225,12 @@ struct NamingRuleTests {
 
     /*
      Words that open with `auth`'s letters, and OAuth, the protocol's own name, inside a name and as its first word,
-     where it is the allowed segment `oAuth`: Go's `TestFindReadsAuthorAuthorityAndOAuthAsClean`.
+     where it is the allowed segment `oAuth`, looked for past its first place, so `noAuth_oAuthToken` holds it: Go's
+     `TestFindReadsAuthorAuthorityAndOAuthAsClean`.
      */
     @Test(arguments: [
         "author", "authorName", "authority", "Authorization", "isAuthenticated", "oauth", "OAuth", "isOAuth",
-        "googleOAuthToken", "OAuthProvider", "oAuthHeader", "oAuth2Token",
+        "googleOAuthToken", "OAuthProvider", "oAuthHeader", "oAuth2Token", "noAuth_oAuthToken",
     ])
     func authorAuthorityAndOAuthAreClean(name: String) throws {
         #expect(try Self.vocabulary().find(name) == nil, "\(name)")
