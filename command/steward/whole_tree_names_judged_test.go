@@ -9,6 +9,7 @@ import (
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/steward-go/source/gotest"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // namingReader is keyedReader declaring the names its walks act on: Go files, and as load does, a go.mod and a vendor
@@ -175,5 +176,23 @@ func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 				test.Errorf("the reader declaring nothing was refused: %q", outside)
 			}
 		})
+	}
+}
+
+// The Tests step counts, for each whole tree reader the tests keyed, how many of its NamesJudged patterns it takes on
+// trust, once each under its import path and in that order, zero included, for a reader declaring names as for one
+// declaring nothing (writeUncontrolledCounts), so the report says how much of each reader's reach no test has shown can
+// move. The step runs through the library, and the report it writes is read back.
+func TestTheTestsStepCountsEachKeyedReadersPatternsTakenOnTrust(test *testing.T) {
+	test.Parallel()
+	job := &integrateJobRun{wholeTreeKeyed: map[string]whole_tree_readers.Reader{"example.com/walking": keyedReader,
+		"example.com/naming": namingReader}}
+	counts, contents := testsStepCounts(test, job.writeUncontrolledCounts)
+	want := []report.Count{
+		{Name: gotest.UncontrolledCount + " example.com/naming", Value: 0, Step: new("Tests")},
+		{Name: gotest.UncontrolledCount + " example.com/walking", Value: 0, Step: new("Tests")},
+	}
+	if !sameCounts(counts, want) {
+		test.Errorf("the report holds the Counts %s, want %s:\n%s", countsSaid(counts), countsSaid(want), contents)
 	}
 }

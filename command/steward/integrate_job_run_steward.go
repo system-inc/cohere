@@ -3,7 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/steward-go/source/report"
@@ -372,8 +374,8 @@ func (job *integrateJobRun) boxIsTheRuns() bool {
 // the gets were read, and none when the line said none: no snapshot program, no snapshot, or the counts unread. The
 // Counts are steward-go's, each column once by the name Loom's framed report reader reads
 // (gotest.CountVerdictsSnapshot, Local and Missed), since that reader leaves the whole group out when a name comes
-// twice. Each is written though an earlier one is refused, and a refused write fails the step, beside any refusal of
-// the tests'.
+// twice. Beside them it counts each keyed whole tree reader's patterns taken on trust (writeUncontrolledCounts). Each
+// is written though an earlier one is refused, and a refused write fails the step, beside any refusal of the tests'.
 func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.token == nil {
 		return errors.New("the tests hold no box to run on, since the checks before them took none")
@@ -388,7 +390,21 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	if job.verdictCounts != nil {
 		countsError = job.verdictCounts.WriteCounts(stepContext)
 	}
-	return errors.Join(verifyOutcome("tests", code), countsError)
+	return errors.Join(verifyOutcome("tests", code), countsError, job.writeUncontrolledCounts(stepContext))
+}
+
+// writeUncontrolledCounts writes, for each whole tree reader the tests keyed (wholeTreeKeyed), how many of its
+// NamesJudged patterns it takes on trust, each no control of its test shows moving its answer, as a Count of the step
+// named for its import path (gotest.NamesJudged.CountUncontrolled), zero included, in import path order. Each reader's
+// is written once, though its -race run is keyed too, since Loom's framed report reader drops every count of a name
+// that comes twice. Each is written though an earlier one is refused, and every refusal is answered.
+func (job *integrateJobRun) writeUncontrolledCounts(stepContext *steward.Context) error {
+	var refused []error
+	for _, importPath := range slices.Sorted(maps.Keys(job.wholeTreeKeyed)) {
+		refused = append(refused, job.wholeTreeKeyed[importPath].JudgedNames().CountUncontrolled(stepContext,
+			importPath))
+	}
+	return errors.Join(refused...)
 }
 
 // releaseToken waits for the checks still beside the steps, interrupting the Swift tests were they beside

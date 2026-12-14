@@ -452,6 +452,9 @@ type integrateJobRun struct {
 	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
 	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
 	wholeTreeTaken []string
+	// wholeTreeKeyed is each whole tree reader wholeTree keyed for its plain run, by import path, gated or not, skipped
+	// or due, whose patterns taken on trust the Tests step counts (writeUncontrolledCounts).
+	wholeTreeKeyed map[string]whole_tree_readers.Reader
 	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
 	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
 	wholeTreeRacesTaken []string

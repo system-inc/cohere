@@ -140,6 +140,44 @@ func TestTheVerdictsLineCountsWhatRanHereFromThePackagesLines(test *testing.T) {
 	}
 }
 
+// testsStepCounts runs run as cohere's Tests step through the library and reads the report it writes back, answering
+// the Counts it holds, in the order written, and the report's text for a failure to show.
+func testsStepCounts(test *testing.T, run func(stepContext *steward.Context) error) ([]report.Count, []byte) {
+	test.Helper()
+	project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Tests",
+		Phase: report.PhaseTest, Run: run}}}}
+	var output bytes.Buffer
+	environment := steward.Environment{StandardOutput: &output, StandardError: &output,
+		Variables: map[string]string{}, WorkingDirectory: test.TempDir(), Now: time.Now}
+	reported := filepath.Join(test.TempDir(), "report.jsonl")
+	exit := steward.Run(project, []string{"verify", "--report", reported}, environment)
+	if exit != 0 {
+		test.Fatalf("the steps exited %d, want 0:\n%s", exit, output.String())
+	}
+	contents, readError := os.ReadFile(reported)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
+	if readFileError != nil || result.Answer != report.AnswerRead {
+		test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
+	}
+	counts := []report.Count{}
+	for _, object := range result.Objects {
+		if count, isCount := object.Object.(report.Count); isCount {
+			counts = append(counts, count)
+		}
+	}
+	return counts, contents
+}
+
+// sameCounts reports whether got holds want's Counts in its order, each by its name, value and step.
+func sameCounts(got []report.Count, want []report.Count) bool {
+	return slices.EqualFunc(got, want, func(got report.Count, want report.Count) bool {
+		return got.Name == want.Name && got.Value == want.Value && got.Step != nil && *got.Step == *want.Step
+	})
+}
+
 // The Tests step reports the gets the verdicts line says as three Counts on the Tests step, each name once, since
 // Loom's framed report reader leaves the group out when a name comes twice; and none when the line says none: the
 // counts unread, no snapshot, or no snapshot program. The step runs what testsStep runs after the tests, the verdicts
@@ -178,39 +216,14 @@ func TestTheTestsStepReportsTheVerdictCountsOnceEach(test *testing.T) {
 			test.Parallel()
 			start := row.start(test)
 			job := &integrateJobRun{account: bufio.NewWriter(&bytes.Buffer{}), errorStream: discarded()}
-			project := steward.Project{Name: "cohere", Verify: &steward.Command{Steps: []steward.Step{{Name: "Tests",
-				Phase: report.PhaseTest, Run: func(stepContext *steward.Context) error {
-					job.sayVerdicts(start, 3, true)
-					if job.verdictCounts == nil {
-						return nil
-					}
-					return job.verdictCounts.WriteCounts(stepContext)
-				}}}}}
-			var output bytes.Buffer
-			environment := steward.Environment{StandardOutput: &output, StandardError: &output,
-				Variables: map[string]string{}, WorkingDirectory: test.TempDir(), Now: time.Now}
-			reported := filepath.Join(test.TempDir(), "report.jsonl")
-			exit := steward.Run(project, []string{"verify", "--report", reported}, environment)
-			if exit != 0 {
-				test.Fatalf("the steps exited %d, want 0:\n%s", exit, output.String())
-			}
-			contents, readError := os.ReadFile(reported)
-			if readError != nil {
-				test.Fatal(readError)
-			}
-			result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
-			if readFileError != nil || result.Answer != report.AnswerRead {
-				test.Fatalf("the report doesn't read (%v, %v):\n%s", readFileError, result.Refusal, contents)
-			}
-			counts := []report.Count{}
-			for _, object := range result.Objects {
-				if count, isCount := object.Object.(report.Count); isCount {
-					counts = append(counts, count)
+			counts, contents := testsStepCounts(test, func(stepContext *steward.Context) error {
+				job.sayVerdicts(start, 3, true)
+				if job.verdictCounts == nil {
+					return nil
 				}
-			}
-			if !slices.EqualFunc(counts, row.want, func(got report.Count, want report.Count) bool {
-				return got.Name == want.Name && got.Value == want.Value && got.Step != nil && *got.Step == *want.Step
-			}) {
+				return job.verdictCounts.WriteCounts(stepContext)
+			})
+			if !sameCounts(counts, row.want) {
 				test.Errorf("the report holds the Counts %s, want %s:\n%s", countsSaid(counts), countsSaid(row.want),
 					contents)
 			}
