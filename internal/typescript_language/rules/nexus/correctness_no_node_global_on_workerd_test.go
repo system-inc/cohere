@@ -178,6 +178,23 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFollowsOnlyImportsThatLoad(test *testin
 	rule_testing.ExpectClean(test, workerdRun(test, typed, workerdModule, apiOnly))
 }
 
+// Nexus's own source is never judged, since nexus wraps the runtimes and probes for them: a nexus file a worker loads
+// that asks `typeof process` is silent, where the same text in the product's own module reports.
+func TestCorrectnessNoNodeGlobalOnWorkerdLeavesNexusOwnSource(test *testing.T) {
+	test.Parallel()
+	apiOnly := map[string]bool{workerdApiEntry: false}
+	probe := "export const region = typeof process === 'object' ? 'node' : 'workerd';\n"
+	nexusProbe := "libraries/nexus/source/system/Runtime.ts"
+	files := workerdFiles(probe, map[string]string{
+		workerdApiEntry: "import { region } from '../../source/Region';\n" +
+			"import { region as runtime } from '../../libraries/nexus/source/system/Runtime';\n" +
+			"export default { region, runtime };\n",
+		nexusProbe: probe,
+	})
+	rule_testing.ExpectFindings(test, workerdRun(test, files, workerdModule, apiOnly), "process")
+	rule_testing.ExpectClean(test, workerdRun(test, files, nexusProbe, apiOnly))
+}
+
 // A program the run found no workers in is judged nowhere.
 func TestCorrectnessNoNodeGlobalOnWorkerdLeavesAProgramWithNoWorkers(test *testing.T) {
 	test.Parallel()
