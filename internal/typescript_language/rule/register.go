@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/settings/project_kind"
+	"github.com/system-inc/cohere/internal/settings/workerd"
 )
 
 // EntryOf is a registration as Register would hold it, for a test that hands rules to the walk without
@@ -130,6 +131,11 @@ type OptionsBase struct {
 	// RegisterSettings is ever here: the run refuses any other before a rule decodes (see
 	// registry.CheckSettings).
 	Settings map[string]json.RawMessage
+
+	// Workers are the entries the project's wrangler configs run on workerd, each with whether workerd defines
+	// Node's globals for it (settings_file.FindWorkers), found once the program is built. Empty for a project with
+	// none, and for a caller that does not know.
+	Workers []workerd.Worker
 }
 
 // SettingsRegistration is how a rule package says it reads one plugin's `settings`, the way ESLint

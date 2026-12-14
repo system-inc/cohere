@@ -1,0 +1,25 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-no-node-global-on-workerd"
+    },
+    "messages": {
+        "buffer": {
+            "text": "`{{name}}` is Node's, and this file runs on workerd from {{entry}}, whose worker ({{configuration}}) doesn't have Node's globals, so it is undefined there. Bytes are a plain `Uint8Array`. Or give the worker nodejs_compat in its compatibility_flags, if it should run Node's APIs."
+        },
+        "commonJs": {
+            "text": "`{{name}}` is CommonJS's, and this file runs on workerd from {{entry}} ({{configuration}}), where wrangler bundles an ES module, so it is undefined there whatever the compatibility flags say. Use `import` and `export` instead."
+        },
+        "global": {
+            "text": "`{{name}}` is Node's, and this file runs on workerd from {{entry}}, whose worker ({{configuration}}) doesn't have Node's globals, so it is undefined there. Use `globalThis`, which every runtime defines."
+        },
+        "immediate": {
+            "text": "`{{name}}` is Node's, and this file runs on workerd from {{entry}}, whose worker ({{configuration}}) doesn't have Node's globals, so it is undefined there. Use `setTimeout` or `queueMicrotask`, which every runtime defines."
+        },
+        "moduleScope": {
+            "text": "`{{name}}` is CommonJS's, and this file runs on workerd from {{entry}} ({{configuration}}), where wrangler bundles an ES module, so it is undefined there whatever the compatibility flags say. A worker has no folder on disk: pass in the path or the contents the code needs."
+        },
+        "process": {
+            "text": "`{{name}}` is Node's, and this file runs on workerd from {{entry}}, whose worker ({{configuration}}) doesn't have Node's globals, so it is undefined there. Read settings and secrets from the worker's `env` instead. Or give the worker nodejs_compat in its compatibility_flags, if it should run Node's APIs."
+        }
+    }
+}

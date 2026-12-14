@@ -343,6 +343,10 @@ type Cover string
 // rule found on.
 const CoverTypeCheck Cover = "types"
 
+// CoverNodeBuffer is nexus/consistency-no-node-buffer, which reports every `Buffer` in a program with nexus's byte
+// encodings.
+const CoverNodeBuffer Cover = "nexus/consistency-no-node-buffer"
+
 // CoveredSkipNotePrefix opens the key of every note SkipCovered records: the cover, then the reason.
 const CoveredSkipNotePrefix = "skipped, covered by "
 
