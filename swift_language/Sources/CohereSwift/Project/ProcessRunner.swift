@@ -21,6 +21,11 @@ public struct ProcessRunner: Sendable {
         public var terminatingSignal: Int32?
         /* How long the process ran, from its launch to its end, or nil for a result no run measured. */
         public var elapsedSeconds: Double?
+        /*
+         The process identifier of the process the run started, or nil for a result no run produced. A process ended
+         from outside is found by it in the system log, which names the pid a signal was sent to.
+         */
+        public var processIdentifier: Int32?
 
         public var succeeded: Bool { exitCode == 0 && terminatingSignal == nil }
     }
@@ -73,6 +78,7 @@ public struct ProcessRunner: Sendable {
         catch {
             throw LaunchFailure(command: ([executable] + arguments).joined(separator: " "), underlying: "\(error)")
         }
+        let processIdentifier = process.processIdentifier
         process.waitUntilExit()
         let elapsedSeconds = Date().timeIntervalSince(launched)
 
@@ -88,6 +94,7 @@ public struct ProcessRunner: Sendable {
             standardError: errorText,
             terminatingSignal: process.terminationReason == .uncaughtSignal ? process.terminationStatus : nil,
             elapsedSeconds: elapsedSeconds,
+            processIdentifier: processIdentifier,
         )
     }
 

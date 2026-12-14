@@ -478,6 +478,37 @@ struct XcodeTypesPhaseTests {
     }
 
     /*
+     A run that recorded xcodebuild's pid names it, so the signal that ended it can be matched in the system log
+     (J-pxnz33z). A result no run produced has no pid, and its words name none.
+     */
+    @Test func namesThePidOfAnXcodebuildThatFailedWhenTheRunRecordedOne() {
+        let killed = ProcessRunner.Result(
+            exitCode: 9,
+            standardOutput: Data(),
+            standardError: "",
+            terminatingSignal: 9,
+            elapsedSeconds: 0.7,
+            processIdentifier: 4242,
+        )
+        #expect(XcodeTypesPhase.ending(of: killed) == "xcodebuild (pid 4242) was ended by signal 9 (killed) after 0.7s")
+        let exited = ProcessRunner.Result(
+            exitCode: 1,
+            standardOutput: Data(),
+            standardError: "",
+            elapsedSeconds: 0.7,
+            processIdentifier: 4242,
+        )
+        #expect(XcodeTypesPhase.ending(of: exited) == "xcodebuild (pid 4242) exited with status 1 after 0.7s")
+        let unrecorded = ProcessRunner.Result(
+            exitCode: 1,
+            standardOutput: Data(),
+            standardError: "",
+            elapsedSeconds: 0.7,
+        )
+        #expect(XcodeTypesPhase.ending(of: unrecorded) == "xcodebuild exited with status 1 after 0.7s")
+    }
+
+    /*
      With no failed commands listed and no error of xcodebuild's own, its `error:` lines and failure lines are quoted,
      a few of them, and the simulator's lines never are, even one that holds `error:`.
      */
