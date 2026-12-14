@@ -333,10 +333,8 @@ func TestNoConsoleFires(test *testing.T) {
 // All five measured against the real rule, which agrees on all five. So this is fidelity rather than
 // a defect, and it is pinned here because it looks exactly like a defect: a reader meeting the first
 // three rows will reasonably want to "fix" them by resolving the binding, which would change what
-// the rule is and make it need a checker.
-//
-// The sibling rule `no-global-container` has the same shape and the same behaviour, found the same
-// way. It is a property of every base rule that keys on an identifier's spelling.
+// the rule is and make it need a checker. It is a property of every base rule that keys on an
+// identifier's spelling.
 func TestNoConsoleReportsAnyBindingNamedConsole(test *testing.T) {
 	test.Parallel()
 

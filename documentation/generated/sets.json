@@ -4397,7 +4397,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 335,
+        "rulesOn": 333,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4998,10 +4998,6 @@
                 "severity": "error"
             },
             {
-                "name": "base/boundary-no-global-container",
-                "severity": "error"
-            },
-            {
                 "name": "base/consistency-no-bare-throw",
                 "severity": "error"
             },
@@ -5027,10 +5023,6 @@
             },
             {
                 "name": "base/correctness-require-matching-operation-context",
-                "severity": "error"
-            },
-            {
-                "name": "base/correctness-require-matching-provider-return",
                 "severity": "error"
             },
             {
@@ -6854,10 +6846,6 @@
                 "severity": "error"
             },
             {
-                "name": "base/boundary-no-global-container",
-                "severity": "off"
-            },
-            {
                 "name": "base/consistency-no-bare-throw",
                 "severity": "off"
             },
@@ -6883,10 +6871,6 @@
             },
             {
                 "name": "base/correctness-require-matching-operation-context",
-                "severity": "off"
-            },
-            {
-                "name": "base/correctness-require-matching-provider-return",
                 "severity": "off"
             },
             {
