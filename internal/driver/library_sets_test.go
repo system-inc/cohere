@@ -26,6 +26,8 @@ const (
 		"since @structure resolves NetworkService (" + networkServicePath + ") and Cohere.ts names none"
 	nexusSetsLine = "sets: extends cohere:system-inc/base, since @nexus resolves defineCapability (" +
 		nexusCapabilityPath + ") and Cohere.ts names none"
+	nexusReactSetsLine = "sets: extends cohere:react, cohere:system-inc/base, since @nexus resolves " +
+		"defineCapability (" + nexusCapabilityPath + ") and package.json depends on react, and Cohere.ts names none"
 	houseStackSetsLine = "sets: cohere:typescript on every file"
 )
 
@@ -149,6 +151,19 @@ func TestALibraryWrittenWhereThePathsPointReJudgesTheTree(test *testing.T) {
 
 	fixture.write(networkServicePath, networkService)
 	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "NetworkService was written"), structureSetsLine)
+}
+
+// A project on nexus takes cohere:react beside Base's set once its package.json depends on react, and the cached run
+// before it is not replayed: the package.json decides the sets, so it is an input, and the outcome names the set.
+func TestReactAddedToPackageJsonGivesItsSetThroughTheCache(test *testing.T) {
+	test.Parallel()
+	fixture := newLibrarySetsFixture(test)
+	fixture.remove(networkServicePath)
+	fixture.commit()
+	requireSetsLine(test, replayedOnce(test, fixture), nexusSetsLine)
+
+	fixture.write("package.json", `{"name":"fixture","private":true,"type":"module","dependencies":{"react":"19.2.0"}}`)
+	requireSetsLine(test, requireWarmMatchesCold(test, fixture, "react became a dependency"), nexusReactSetsLine)
 }
 
 // Under --tsconfig naming another tsconfig, the library is still looked for through the tsconfig.json beside the

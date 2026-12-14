@@ -152,17 +152,27 @@ func reference(ruleNames []string) (string, error) {
 	write("## Our libraries\n\n")
 	write("cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as\n")
 	write("`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing\n")
-	write("that one file. The project gets that library's sets, and the first row recognized wins:\n\n")
+	write("that one file. The project gets that library's sets, and the first row recognized wins. A set given\n")
+	write("when a package is a dependency applies only when the package.json beside the settings file lists that\n")
+	write("package in `dependencies`, `devDependencies` or `peerDependencies`, and it comes before the row's own:\n\n")
 	write("| Library | Module | Exports | Sets |\n| --- | --- | --- | --- |\n")
 	for _, recognition := range settings_file.Recognitions {
-		write("| %s | `%s` | %s `%s` | `%s` |\n", recognition.Library, recognition.Specifier,
-			strings.ToLower(string(recognition.Kind)), recognition.Export, strings.Join(recognition.Extends, "`, `"))
+		sets := make([]string, 0, len(recognition.Beside)+len(recognition.Extends))
+		for _, beside := range recognition.Beside {
+			sets = append(sets, fmt.Sprintf("`%s` when `%s` is a dependency", beside.Set, beside.Dependency))
+		}
+		for _, set := range recognition.Extends {
+			sets = append(sets, "`"+set+"`")
+		}
+		write("| %s | `%s` | %s `%s` | %s |\n", recognition.Library, recognition.Specifier,
+			strings.ToLower(string(recognition.Kind)), recognition.Export, strings.Join(sets, ", "))
 	}
 	write("\n")
-	write("Every tsconfig whose `paths` decide where a module is looked for is an input of the run, so editing\n")
-	write("one judges every file again. The caches key on the outcome, which row matched and the module it\n")
-	write("resolved, detected afresh every run, and never on the module's bytes: an edit to the library's code\n")
-	write("re-judges nothing, and an export gone re-judges everything.\n\n")
+	write("Every tsconfig whose `paths` decide where a module is looked for is an input of the run, and so is\n")
+	write("the package.json a row's dependency sets were decided by, so editing one judges every file again.\n")
+	write("The caches key on the outcome, which row matched, the module it resolved and the sets its\n")
+	write("dependencies gave, detected afresh every run, and never on the module's bytes: an edit to the\n")
+	write("library's code re-judges nothing, and an export gone re-judges everything.\n\n")
 
 	write("## Severities\n\n")
 	write(

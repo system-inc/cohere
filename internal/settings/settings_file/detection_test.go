@@ -140,6 +140,112 @@ func TestAProjectOnNexusAloneTakesNexussSets(test *testing.T) {
 	}
 }
 
+// A project on nexus whose package.json depends on react, in any of the three lists a dependency is written in, takes
+// cohere:react beside Base's set, first, as api writes it by hand. The package.json is a source of the chain, and the
+// outcome a cache keys on names the set, so adding or removing react re-judges every file.
+func TestAProjectOnNexusDependingOnReactTakesReactBesideBase(test *testing.T) {
+	test.Parallel()
+	for _, list := range []string{"dependencies", "devDependencies", "peerDependencies"} {
+		root := projectWith(test, houseLayout(map[string]string{
+			FileName:        typeScriptSettings("{}"),
+			nexusModulePath: nexusModule,
+			"package.json":  `{"name": "api", "` + list + `": {"react": "19.2.0"}}`,
+		}))
+		layers := readProject(test, root)
+		own := layers[len(layers)-1]
+		if own.Detection == nil || own.Detection.Found == nil {
+			test.Fatalf("react in %s: no library was recognized: %+v", list, own.Detection)
+		}
+		want := []string{"cohere:react", "cohere:system-inc/base"}
+		if !slices.Equal(own.Extended, want) {
+			test.Errorf("react in %s: the project extends %v, want %v", list, own.Extended, want)
+		}
+		packageJson := filepath.Join(root, "package.json")
+		if sources := SourcesOfLayers(layers); !slices.Contains(sources, packageJson) {
+			test.Errorf("react in %s: the package.json is not a source of the chain: %v", list, sources)
+		}
+		account := own.Detection.Account()
+		wantAccount := "extends cohere:react, cohere:system-inc/base, since @nexus resolves defineCapability (" +
+			nexusModulePath + ") and package.json depends on react, and Cohere.ts names none"
+		if account != wantAccount {
+			test.Errorf("react in %s: the account reads %q, want %q", list, account, wantAccount)
+		}
+	}
+}
+
+// A project on nexus whose package.json depends on no react, or that has no package.json, takes Base's set alone, and
+// its outcome is the one a project on nexus always had, so adding react to package.json is a different key.
+func TestAProjectOnNexusWithoutReactTakesBaseAlone(test *testing.T) {
+	test.Parallel()
+	asWritten := func(path string) string { return path }
+	outcomes := map[string]string{}
+	for name, packageJson := range map[string]string{
+		"no react":        `{"dependencies": {"preact": "10.0.0"}, "devDependencies": {"react-dom": "19.2.0"}}`,
+		"no package.json": "",
+		"react":           `{"dependencies": {"react": "19.2.0"}}`,
+	} {
+		files := houseLayout(map[string]string{FileName: typeScriptSettings("{}"), nexusModulePath: nexusModule})
+		if packageJson != "" {
+			files["package.json"] = packageJson
+		}
+		root := projectWith(test, files)
+		layers := readProject(test, root)
+		own := layers[len(layers)-1]
+		if own.Detection == nil || own.Detection.Found == nil {
+			test.Fatalf("%s: no library was recognized: %+v", name, own.Detection)
+		}
+		outcome := own.Detection.Outcome(asWritten)
+		module := filepath.Join(root, filepath.FromSlash(nexusModulePath))
+		outcomes[name] = strings.TrimPrefix(outcome, "nexus "+module)
+		if name == "react" {
+			continue
+		}
+		if want := []string{"cohere:system-inc/base"}; !slices.Equal(own.Extended, want) {
+			test.Errorf("%s: the project extends %v, want %v", name, own.Extended, want)
+		}
+		if outcome != "nexus "+module {
+			test.Errorf("%s: the outcome reads %q, want nexus and its module alone", name, outcome)
+		}
+	}
+	if outcomes["react"] == outcomes["no react"] {
+		test.Errorf("the outcome reads %q with react and without it, so a cache would replay across the change",
+			outcomes["react"])
+	}
+}
+
+// A package.json that is there and can't be parsed fails the read, so a broken manifest never reads as one with no
+// react in it and quietly drops the set.
+func TestAMalformedPackageJsonFailsTheDetection(test *testing.T) {
+	test.Parallel()
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName:        typeScriptSettings("{}"),
+		nexusModulePath: nexusModule,
+		"package.json":  `{"dependencies": {"react": `,
+	}))
+	if _, readLayersError := ReadLayers(PathIn(root), nil); readLayersError == nil ||
+		!strings.Contains(readLayersError.Error(), filepath.Join(root, "package.json")) {
+		test.Errorf("a malformed package.json read as %v, want an error naming it", readLayersError)
+	}
+	if _, detectionForError := DetectionFor(filepath.Join(root, FileName)); detectionForError == nil {
+		test.Error("DetectionFor read a malformed package.json without an error")
+	}
+}
+
+// A row with no beside sets never reads package.json: a project on Structure keeps its sets whatever its package.json
+// says, and the package.json is no source of its chain, so a dependency bump re-judges nothing.
+func TestARowWithNoBesideSetsLeavesPackageJsonUnread(test *testing.T) {
+	test.Parallel()
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName:            typeScriptSettings("{}"),
+		structureModulePath: structureModule,
+		"package.json":      `{"dependencies": {"react": `,
+	}))
+	layers := readProject(test, root)
+	if sources := SourcesOfLayers(layers); slices.Contains(sources, filepath.Join(root, "package.json")) {
+		test.Errorf("Structure's chain names the package.json it never needed: %v", sources)
+	}
+}
+
 // A project whose tsconfig reaches neither library reads exactly as it did: its own file, nothing extended, so the
 // house stack still applies to it.
 func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
@@ -355,7 +461,11 @@ func TestEverySetTheTableGivesIsCarried(test *testing.T) {
 		if len(recognition.Extends) == 0 {
 			test.Errorf("%s gives no set", recognition.Library)
 		}
-		for _, name := range recognition.Extends {
+		names := slices.Clone(recognition.Extends)
+		for _, beside := range recognition.Beside {
+			names = append(names, beside.Set)
+		}
+		for _, name := range names {
 			if _, sourceContentsError := SourceContents(name); sourceContentsError != nil {
 				test.Errorf("%s gives %s: %v", recognition.Library, name, sourceContentsError)
 			}

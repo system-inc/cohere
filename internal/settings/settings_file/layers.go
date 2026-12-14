@@ -160,7 +160,7 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 			if detection.Found != nil {
 				return withBases(Layer{
 					Path:      absolute,
-					Raw:       RawConfiguration{Extends: detection.Found.Recognition.Extends},
+					Raw:       RawConfiguration{Extends: detection.Found.Extends()},
 					Present:   map[string]bool{},
 					Detection: detection,
 				}, chain)
@@ -214,7 +214,7 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 		}
 		layer.Detection = detection
 		if detection.Found != nil {
-			layer.Raw.Extends = detection.Found.Recognition.Extends
+			layer.Raw.Extends = detection.Found.Extends()
 		}
 	}
 	return withBases(layer, chain)
