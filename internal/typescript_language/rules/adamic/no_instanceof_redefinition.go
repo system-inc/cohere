@@ -73,7 +73,8 @@ var (
  * # What it doesn't see
  *
  * A key or a prototype bound to a `let`, widened by an annotation (`const key: symbol = Symbol.hasInstance`) or
- * read through another file's `const`, `Object.defineProperty(globalThis, 'Date', ...)`, a `Reflect.set` of the key,
+ * read through another file's `const`, a library function called by a key held in a binding (`Object[how](...)`),
+ * `Object.defineProperty(globalThis, 'Date', ...)`, a `Reflect.set` of the key,
  * which fails since `Function.prototype[Symbol.hasInstance]` isn't writable, and anything `any` reaches, which the
  * adamic set's any rules report. `Reflect.construct(Subclass, [], Date)` with a subclass of Date is reported,
  * though its object does carry Date's state.
@@ -246,6 +247,11 @@ func (guard *noInstanceofRedefinition) libraryObject(symbol *ast.Symbol) bool {
 // `Reflect.construct`, its owner's name and its own, and "" for anything else. The checker resolves the callee's
 // property, so `Object.create`, `globalThis.Object.create` and `Object['create']` are one function, and a
 // property of the program's own object named `create` is none.
+//
+// The callee's name is read first, and only the four names the rule asks about reach the checker: every call in
+// the file comes through here, and resolving each callee's symbol cost the rule more than the rest of it together.
+// The gate is exact, since the checker resolves a property only by a name written as text, and a key held in a
+// binding resolves to the binding, which no library function is.
 func (guard *noInstanceofRedefinition) libraryFunction(written *ast.Node) string {
 	callee := ast.SkipParentheses(written)
 	var name *ast.Node
@@ -254,6 +260,16 @@ func (guard *noInstanceofRedefinition) libraryFunction(written *ast.Node) string
 		name = callee.Name()
 	case ast.KindElementAccessExpression:
 		name = callee.AsElementAccessExpression().ArgumentExpression
+	default:
+		return ""
+	}
+	switch name.Kind {
+	case ast.KindIdentifier, ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
+		switch name.Text() {
+		case "defineProperty", "create", "setPrototypeOf", "construct":
+		default:
+			return ""
+		}
 	default:
 		return ""
 	}

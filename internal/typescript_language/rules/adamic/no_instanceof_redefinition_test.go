@@ -100,6 +100,14 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "export const fake: unknown = Object.create(Date['prototype']);",
 			want:   []instanceofGuardFinding{{"prototypeTaken", "Date['prototype']"}},
 		},
+		"Object.create called by a string key": {
+			source: "export const fake: unknown = Object['create'](Date.prototype);",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
+		},
+		"Reflect.setPrototypeOf called by a template key": {
+			source: "const record = {};\nReflect[`setPrototypeOf`](record, Date.prototype);",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
+		},
 		"Object.create of File's prototype": {
 			source: "export const fake: unknown = Object.create(File.prototype);",
 			dom:    true,
@@ -253,6 +261,9 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		},
 		"Reflect.construct whose new target is its class": {
 			source: "class Cat {}\nexport const made: unknown = Reflect.construct(Cat, [], Cat);",
+		},
+		"a callee whose key is held in a const": {
+			source: "const how = 'create';\nexport const fake: unknown = Object[how](Date.prototype);",
 		},
 		"Object.create of a program function's prototype": {
 			source: "function Plain(): void {}\nexport const fake: unknown = Object.create(Plain.prototype);",
