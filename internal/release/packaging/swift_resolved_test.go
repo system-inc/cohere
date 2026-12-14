@@ -15,23 +15,25 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// installResolvedSet writes an installed resolved set as Machines installs one: its scratch, a checkout and SwiftPM's
-// workspace state, beside the Package.resolved it was resolved from. It returns the set.
+// installResolvedSet writes an installed resolved set as Machines installs one: its scratch, two checkouts and
+// SwiftPM's workspace state, beside the Package.resolved it was resolved from. It returns the set.
 func installResolvedSet(test *testing.T) string {
 	test.Helper()
 	set := test.TempDir()
 	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-syntax", "Package.swift"), "// installed\n")
+	writeFile(test, filepath.Join(set, "scratch", "checkouts", "swift-format", "Package.swift"), "// installed\n")
 	writeFile(test, filepath.Join(set, "scratch", "workspace-state.json"), "{}\n")
 	writeFile(test, filepath.Join(set, "Package.resolved"), "{}\n")
 	return set
 }
 
 // An installed set's scratch is copied whole into a scratch path that holds no checkouts yet, one that doesn't exist or
-// one that is empty, and a scratch path holding checkouts already, an earlier build's, is left as it was; either way
-// the flags every SwiftPM call adds are returned. With no set named, nothing is copied or made and no flag is returned.
+// one that is empty, and a scratch path holding every one of the set's checkouts already, an earlier build's, is left
+// as it was; either way the flags every SwiftPM call adds are returned. With no set named, nothing is copied or made
+// and no flag is returned.
 //
 // Not parallel: it names the set with test.Setenv.
-func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testing.T) {
+func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchMissingItsCheckouts(test *testing.T) {
 	set := installResolvedSet(test)
 
 	test.Setenv(SwiftResolvedVariable, "")
@@ -61,7 +63,9 @@ func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testin
 	}
 
 	kept := test.TempDir()
-	writeFile(test, filepath.Join(kept, "checkouts", "earlier", "Package.swift"), "// an earlier build's\n")
+	for _, name := range []string{"earlier", "swift-syntax", "swift-format"} {
+		writeFile(test, filepath.Join(kept, "checkouts", name, "Package.swift"), "// an earlier build's\n")
+	}
 	flags, keptError := SwiftResolvedArguments(kept)
 	if keptError != nil || !slices.Equal(flags, []string{"--disable-sandbox", "--skip-update"}) {
 		test.Fatalf("a scratch with checkouts got %q (%v), want the two flags", flags, keptError)
@@ -73,8 +77,48 @@ func TestAnInstalledSwiftSetIsCopiedOnlyIntoAScratchWithNoCheckouts(test *testin
 	if len(entries) != 1 || entries[0].Name() != "checkouts" {
 		test.Errorf("a scratch with checkouts was copied into: it holds %v", entries)
 	}
-	if _, statError := os.Stat(filepath.Join(kept, "checkouts", "swift-syntax")); statError == nil {
-		test.Error("the set's checkouts were copied over an earlier build's")
+	earlier, readError := os.ReadFile(filepath.Join(kept, "checkouts", "swift-syntax", "Package.swift"))
+	if readError != nil || string(earlier) != "// an earlier build's\n" {
+		test.Errorf("the set's checkouts were copied over an earlier build's: %q (%v)", earlier, readError)
+	}
+}
+
+// A checkout gone from a scratch whose `checkouts` stayed, as a cache trimmed oldest first left swift-format's
+// (J-kkjp3js), gets the set's scratch again, whole: the gone package back, the kept one the set's again, and every
+// entry writable, so SwiftPM finds every pin checked out and never reaches for the network. Red under:
+// swiftResolvedMissing naming none.
+//
+// Not parallel: it names the set with test.Setenv.
+func TestAnInstalledSwiftSetIsCopiedAgainWhenACheckoutIsGone(test *testing.T) {
+	set := installResolvedSet(test)
+	test.Setenv(SwiftResolvedVariable, set)
+	scratch := test.TempDir()
+	if _, copyError := SwiftResolvedArguments(scratch); copyError != nil {
+		test.Fatal(copyError)
+	}
+	writeFile(test, filepath.Join(scratch, "checkouts", "swift-syntax", "Package.swift"), "// written since\n")
+	writeFile(test, filepath.Join(scratch, "workspace-state.json"), "{\"written\": \"since\"}\n")
+	if removeError := os.RemoveAll(filepath.Join(scratch, "checkouts", "swift-format")); removeError != nil {
+		test.Fatal(removeError)
+	}
+	flags, againError := SwiftResolvedArguments(scratch)
+	if againError != nil || !slices.Equal(flags, []string{"--disable-sandbox", "--skip-update"}) {
+		test.Fatalf("a scratch missing a checkout got %q (%v), want the two flags", flags, againError)
+	}
+	for name, want := range map[string]string{
+		filepath.Join("checkouts", "swift-format", "Package.swift"): "// installed\n",
+		filepath.Join("checkouts", "swift-syntax", "Package.swift"): "// installed\n",
+		"workspace-state.json": "{}\n",
+	} {
+		got, readError := os.ReadFile(filepath.Join(scratch, name))
+		if readError != nil || string(got) != want {
+			test.Errorf("after the set was copied again, %s reads %q (%v), want the set's %q", name, got, readError,
+				want)
+		}
+	}
+	information, statError := os.Stat(filepath.Join(scratch, "checkouts", "swift-format"))
+	if statError != nil || information.Mode().Perm()&0o200 == 0 {
+		test.Errorf("the copied-again swift-format checkout isn't writable by its owner: %v", statError)
 	}
 }
 
