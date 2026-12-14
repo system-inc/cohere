@@ -216,32 +216,101 @@ type ParameterDecoration struct {
 // Any decorator call on the method with an object argument carrying a `parameters` array is read,
 // whatever its name, since the owners are several (the GraphQL operations, HttpRoute and Rpc) and
 // the rules reading this judge each entry by its own callee. Entry i pairs with parameter i. A hole
-// or `undefined` marks an undecorated parameter and is passed over, as is an entry that is not a
-// call. A spread stops the reading, since no entry after it has a knowable index, and an entry past
-// the last parameter has no parameter to describe.
+// or `undefined` marks an undecorated parameter and is passed over. What this can't pair is left
+// out here and named by ParametersOptionGaps, for a rule where a miss is a hole.
 func ParametersOption(method *ast.Node) []ParameterDecoration {
+	decorations, _ := readParametersOption(method)
+	return decorations
+}
+
+// ParametersOptionGapKind names why a `parameters` option, or one of its entries, can't be read.
+type ParametersOptionGapKind string
+
+const (
+	// ParametersOptionNotALiteralList is a `parameters` key whose value is not written as `[...]`:
+	// a shorthand, a name, a call, a list built elsewhere.
+	ParametersOptionNotALiteralList ParametersOptionGapKind = "NotALiteralList"
+	// ParametersOptionSpreadEntry is a spread, after which no entry has a knowable index.
+	ParametersOptionSpreadEntry ParametersOptionGapKind = "SpreadEntry"
+	// ParametersOptionEntryNotACall is an entry that is neither a call, `undefined` nor a hole, such as a
+	// name holding a decorator call made elsewhere.
+	ParametersOptionEntryNotACall ParametersOptionGapKind = "EntryNotACall"
+	// ParametersOptionEntryPastLastParameter is an entry whose index has no parameter.
+	ParametersOptionEntryPastLastParameter ParametersOptionGapKind = "EntryPastLastParameter"
+)
+
+// ParametersOptionGap is one place in a method's `parameters` option this can't pair with a parameter.
+//
+// Node is what can't be read, the value or the entry. Owner is the method decorator that carries the
+// option. Index is the entry's place in the list, or -1 for a value that is not a list.
+type ParametersOptionGap struct {
+	Kind  ParametersOptionGapKind
+	Node  *ast.Node
+	Owner *ast.Node
+	Index int
+}
+
+// ParametersOptionGaps names every place in a method's `parameters` options that ParametersOption
+// left out because it can't be paired with a parameter, in source order.
+//
+// A rule for which a missed decoration is an unchecked hole, such as an access check, reports these
+// rather than reading them as no decoration. One ending at a spread stops there, so a spread is one
+// gap and the entries after it are not each another.
+func ParametersOptionGaps(method *ast.Node) []ParametersOptionGap {
+	_, gaps := readParametersOption(method)
+	return gaps
+}
+
+// readParametersOption is the one reading both answers come from, so what ParametersOption leaves out
+// and what ParametersOptionGaps names never drift apart.
+func readParametersOption(method *ast.Node) ([]ParameterDecoration, []ParametersOptionGap) {
 	if method == nil {
-		return nil
+		return nil, nil
 	}
 	parameters := method.Parameters()
 	var found []ParameterDecoration
+	var gaps []ParametersOptionGap
 	for _, decorator := range Of(method) {
-		for _, entries := range parametersArraysOf(CallOf(decorator)) {
-			for index, entry := range entries {
-				if entry == nil {
+		for _, value := range parametersValuesOf(CallOf(decorator)) {
+			if value.Kind != ast.KindArrayLiteralExpression {
+				gaps = append(gaps, ParametersOptionGap{
+					Kind: ParametersOptionNotALiteralList, Node: value, Owner: decorator, Index: -1,
+				})
+				continue
+			}
+			for index, entry := range value.AsArrayLiteralExpression().Elements.Nodes {
+				if entry == nil || entry.Kind == ast.KindOmittedExpression || isUndefinedName(entry) {
 					continue
 				}
 				if entry.Kind == ast.KindSpreadElement {
+					gaps = append(gaps, ParametersOptionGap{
+						Kind: ParametersOptionSpreadEntry, Node: entry, Owner: decorator, Index: index,
+					})
 					break
 				}
-				if entry.Kind != ast.KindCallExpression || index >= len(parameters) {
+				if entry.Kind != ast.KindCallExpression {
+					gaps = append(gaps, ParametersOptionGap{
+						Kind: ParametersOptionEntryNotACall, Node: entry, Owner: decorator, Index: index,
+					})
+					continue
+				}
+				if index >= len(parameters) {
+					gaps = append(gaps, ParametersOptionGap{
+						Kind: ParametersOptionEntryPastLastParameter, Node: entry, Owner: decorator, Index: index,
+					})
 					continue
 				}
 				found = append(found, ParameterDecoration{Call: entry, Parameter: parameters[index]})
 			}
 		}
 	}
-	return found
+	return found, gaps
+}
+
+// isUndefinedName says whether an entry is the bare name `undefined`, the marker for an undecorated
+// parameter.
+func isUndefinedName(node *ast.Node) bool {
+	return ast.IsIdentifier(node) && node.Text() == "undefined"
 }
 
 // ParameterDecorations lists every decoration on a function-like's parameters in both forms, in
@@ -267,11 +336,14 @@ func ParameterDecorations(function *ast.Node) []ParameterDecoration {
 	return found
 }
 
-// parametersArraysOf gives the entries of each `parameters: [...]` among a call's object arguments.
+// parametersValuesOf gives the value of each `parameters` member among a call's object arguments.
 //
-// Only a `key: [...]` member names the list. A shorthand `{ parameters }` or a list built elsewhere
-// has entries this can't see without running the program, so it is read as no list.
-func parametersArraysOf(call *ast.Node) [][]*ast.Node {
+// The member is found by its name whatever its form, a shorthand `{ parameters }` included, so a
+// list the option names but doesn't spell out is still seen, and its reader can say it can't read it.
+// For a shorthand the value is the name itself. A method spelling is not a list and is treated as one
+// not written as `[...]`. A spread of other options can carry a `parameters` this can't see and is
+// passed over: nothing in the source names the key there.
+func parametersValuesOf(call *ast.Node) []*ast.Node {
 	if call == nil || call.Kind != ast.KindCallExpression {
 		return nil
 	}
@@ -279,25 +351,28 @@ func parametersArraysOf(call *ast.Node) [][]*ast.Node {
 	if arguments == nil {
 		return nil
 	}
-	var lists [][]*ast.Node
+	var values []*ast.Node
 	for _, argument := range arguments.Nodes {
 		if argument == nil || argument.Kind != ast.KindObjectLiteralExpression {
 			continue
 		}
 		for _, property := range argument.AsObjectLiteralExpression().Properties.Nodes {
-			if property == nil || property.Kind != ast.KindPropertyAssignment {
+			if property == nil {
 				continue
 			}
 			name := property.Name()
 			if name == nil || !ast.IsIdentifier(name) || name.Text() != "parameters" {
 				continue
 			}
-			initializer := property.AsPropertyAssignment().Initializer
-			if initializer == nil || initializer.Kind != ast.KindArrayLiteralExpression {
-				continue
+			switch property.Kind {
+			case ast.KindPropertyAssignment:
+				values = append(values, property.AsPropertyAssignment().Initializer)
+			case ast.KindShorthandPropertyAssignment:
+				values = append(values, name)
+			default:
+				values = append(values, property)
 			}
-			lists = append(lists, initializer.AsArrayLiteralExpression().Elements.Nodes)
 		}
 	}
-	return lists
+	return values
 }
