@@ -32,6 +32,15 @@ import (
 // declaration's range, body and all, so `.Text()` on any source file but the rule context's own counts,
 // and so do the helpers that read a node's text out of its file (@system_cohere_lint found this way in).
 //
+// A trusted reader (ownFileDeclarationReaders) is where the scan stops following a rule, so a reader is held to
+// more than a rule: from its own body, through everything it calls, it may reach no descent accessor and no
+// initializer at all. Its declaration reads are what it is trusted for; a body read added to it would
+// otherwise reach every rule that calls it unseen. The shapeReaders are not held to this: reading another
+// file's headers is their job, and each panics on a read inside a body cut instead.
+//
+// A rule that reaches the program's other files directly (rule.Program's ReadsOtherFiles methods) may not
+// claim Shapes either: no shape covers a file read whole.
+//
 // A call through an interface cannot be followed, since its target is not known here. Rather than trust
 // that no helper is called that way, any rule that reaches an interface method taking an *ast.Node fails:
 // a future visitor-style helper turns this red instead of blind.
@@ -55,7 +64,19 @@ func TestRulesClaimShapesOnlyWhereTheScanAllowsIt(test *testing.T) {
 		test.Errorf("%s reaches a call through an interface that takes an *ast.Node, which this scan cannot follow, "+
 			"so what it reads of an imported declaration is unknown; call the helper directly", path)
 	}
+	for _, name := range scan.missingTrustedReaders {
+		test.Errorf("%s is trusted as a declaration reader, and no function of that name was found to read", name)
+	}
+	for _, name := range scan.trustedReadersReachingBodies {
+		test.Errorf("%s is trusted as a declaration reader, yet it or something it calls reaches a descent "+
+			"accessor or an initializer, which would carry another file's body into every rule calling it; "+
+			"read only files, kinds and identities there, or stop trusting it", name)
+	}
 	for _, name := range scan.claims {
+		if scan.readsOtherFiles[name] != "" {
+			test.Errorf("rule %q claims TypeReach Shapes and reaches the program's other files (%s), which no "+
+				"shape covers; leave it on Contents", name, scan.readsOtherFiles[name])
+		}
 		if scan.mayReadImportedBodies[name] {
 			test.Errorf("rule %q claims TypeReach Shapes and can reach both an imported declaration and a body "+
 				"(%s), so a shape-keyed replay could serve a finding computed against a body that changed; "+
@@ -72,6 +93,15 @@ type typeReachScan struct {
 	// callsNodeInterfaces is every rule file that reaches a call through an interface taking an *ast.Node,
 	// which the scan cannot follow.
 	callsNodeInterfaces []string
+
+	// readsOtherFiles is each rule that reaches one of rule.Program's ReadsOtherFiles methods, by name, with
+	// its rule file.
+	readsOtherFiles map[string]string
+
+	// trustedReadersReachingBodies is every trusted reader whose body reaches a descent accessor or an
+	// initializer, and missingTrustedReaders every trusted name the loaded packages declare no function for.
+	trustedReadersReachingBodies []string
+	missingTrustedReaders        []string
 }
 
 // ownFileDeclarationReaders are functions that read a symbol's declarations and hand back nothing of
@@ -252,9 +282,30 @@ func isImportedDeclarationAccessor(object types.Object) bool {
 	return false
 }
 
-// isDeclarationSource reports the types a declaration can be read off: a symbol or a signature.
+// isDeclarationSource reports the types a declaration can be read off: a symbol, a signature, or an index
+// signature's info.
 func isDeclarationSource(subject types.Type) bool {
-	return isCompilerType(subject, "ast", "Symbol") || isCompilerType(subject, "checker", "Signature")
+	return isCompilerType(subject, "ast", "Symbol") || isCompilerType(subject, "checker", "Signature") ||
+		isCompilerType(subject, "checker", "IndexInfo")
+}
+
+// otherFileProgramMethods are rule.Program's methods that hand a rule another file, or the file system the
+// program read it from: each needs ReadsOtherFiles.
+var otherFileProgramMethods = map[string]bool{
+	"GetSourceFileForResolvedModule": true,
+	"SourceFiles":                    true,
+	"GetSourceFile":                  true,
+	"FileSystem":                     true,
+}
+
+// isOtherFileProgramRead reports a call of one of otherFileProgramMethods on rule.Program, or on any type
+// of the rule package that implements it under the same name.
+func isOtherFileProgramRead(selection *types.Selection) bool {
+	if selection.Kind() != types.MethodVal || !otherFileProgramMethods[selection.Obj().Name()] {
+		return false
+	}
+	return selection.Obj().Pkg() != nil &&
+		strings.HasSuffix(selection.Obj().Pkg().Path(), "/internal/typescript_language/rule")
 }
 
 // isCompilerType reports whether subject is the compiler's packageName.typeName, through pointers,
@@ -329,6 +380,7 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		info *types.Info
 	}
 	bodies := map[types.Object]body{}
+	trustedBodies := map[string]body{}
 	type ruleFile struct {
 		path string
 		file *ast.File
@@ -346,6 +398,9 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 				case *ast.FuncDecl:
 					if object := loadedPackage.TypesInfo.Defs[typed.Name]; object != nil && typed.Body != nil {
 						bodies[object] = body{typed, loadedPackage.TypesInfo}
+						if typed.Recv == nil && ownFileDeclarationReaders[object.Pkg().Name()+"."+object.Name()] {
+							trustedBodies[object.Pkg().Name()+"."+object.Name()] = body{typed, loadedPackage.TypesInfo}
+						}
 					}
 				case *ast.GenDecl:
 					for _, spec := range typed.Specs {
@@ -449,17 +504,26 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 			}
 			return len(call.Args) == 0 || !isOwnSourceFile(call.Args[0], info)
 		})
-	reachesDescent := reaches(
-		func(object types.Object) bool { return isDescentAccessor(object.Name()) },
-		func(selector *ast.SelectorExpr, selection *types.Selection, info *types.Info) bool {
-			return selector.Sel.Name == "Text" &&
-				compiler(selection.Obj()) &&
-				selection.Kind() == types.MethodVal &&
-				strings.Contains(types.TypeString(selection.Recv(), nil), "SourceFile") &&
-				!isOwnSourceFile(selector.X, info)
+	readsForeignText := func(selector *ast.SelectorExpr, selection *types.Selection, info *types.Info) bool {
+		return selector.Sel.Name == "Text" &&
+			compiler(selection.Obj()) &&
+			selection.Kind() == types.MethodVal &&
+			strings.Contains(types.TypeString(selection.Recv(), nil), "SourceFile") &&
+			!isOwnSourceFile(selector.X, info)
+	}
+	reachesDescent := reaches(func(object types.Object) bool { return isDescentAccessor(object.Name()) },
+		readsForeignText, nil)
+	// A trusted reader is held to descent and to initializers too: the declarations it reads may be another
+	// file's, and an initializer can hold a function body.
+	reachesReaderDescent := reaches(
+		func(object types.Object) bool {
+			return isDescentAccessor(object.Name()) || object.Name() == "Initializer"
 		},
-		nil,
-	)
+		readsForeignText, nil)
+	reachesOtherFiles := reaches(func(types.Object) bool { return false },
+		func(_ *ast.SelectorExpr, selection *types.Selection, _ *types.Info) bool {
+			return isOtherFileProgramRead(selection)
+		}, nil)
 	reachesNodeInterface := reaches(func(types.Object) bool { return false },
 		func(selector *ast.SelectorExpr, selection *types.Selection, info *types.Info) bool {
 			if selection.Kind() != types.MethodVal || !types.IsInterface(selection.Recv()) {
@@ -479,7 +543,22 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		nil,
 	)
 
-	scan := typeReachScan{mayReadImportedBodies: map[string]bool{}, reason: map[string]string{}}
+	scan := typeReachScan{
+		mayReadImportedBodies: map[string]bool{},
+		reason:                map[string]string{},
+		readsOtherFiles:       map[string]string{},
+	}
+	for name := range ownFileDeclarationReaders {
+		reader, found := trustedBodies[name]
+		switch {
+		case !found:
+			scan.missingTrustedReaders = append(scan.missingTrustedReaders, name)
+		case reachesReaderDescent(reader.node, reader.info):
+			scan.trustedReadersReachingBodies = append(scan.trustedReadersReachingBodies, name)
+		}
+	}
+	sort.Strings(scan.missingTrustedReaders)
+	sort.Strings(scan.trustedReadersReachingBodies)
 	for _, entry := range ruleFiles {
 		name, claimsShapes := ruleLiteralTypeReach(entry.file)
 		if name == "" {
@@ -491,6 +570,9 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		if reachesDeclaration(entry.file, entry.info) && reachesDescent(entry.file, entry.info) {
 			scan.mayReadImportedBodies[name] = true
 			scan.reason[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
+		}
+		if reachesOtherFiles(entry.file, entry.info) {
+			scan.readsOtherFiles[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
 		}
 		if reachesNodeInterface(entry.file, entry.info) {
 			scan.callsNodeInterfaces = append(

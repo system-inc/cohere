@@ -556,6 +556,142 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 	}
 }
 
+// The rows above edit value(), which none of their rules reads, so a row there passes even for a rule that ignores
+// its import. These four read what an imported then takes: three ask whether a value is a thenable, through
+// type_checking.IsCallback, and consistent-return asks what an async function returning it awaits to, which the
+// checker reads off then's first callback. So here lib.ts's make() returns an object whose then takes a rest of
+// callbacks, and the edit flips that rest parameter to a plain one. The object stops being a thenable, the finding on
+// consumer.ts appears or goes, and the shape moves, so the rule must run there again. An edit inside then's body
+// leaves the shape where it was, and the finding replays.
+func TestThenableRulesFollowAnImportedThenSignature(test *testing.T) {
+	test.Parallel()
+	for _, tc := range []struct {
+		subject rule.Entry
+		// value is the type each of then's callbacks takes, which sets what make() awaits to.
+		value  string
+		source string
+		// rest and plain are the findings on consumer.ts while then's parameter is a rest one, and after the flip.
+		rest, plain int
+		// suppressed has the source run under a disable comment, since a finding with a repair is never cached.
+		suppressed bool
+	}{
+		{
+			subject: rule_testing.EntryOf(test, typescript.ConsistentReturn),
+			value:   "void",
+			source:  `async function pick(a: boolean) { if (a) { return make(); } return; } void pick;`,
+			rest:    0,
+			plain:   1,
+		},
+		{
+			subject: rule_testing.EntryOf(test, typescript.NoUnsafeReturn),
+			value:   "any",
+			source:  `async function read() { return make(); } void read;`,
+			rest:    1,
+			plain:   0,
+		},
+		{
+			subject:    rule_testing.EntryOf(test, typescript.ReturnAwait),
+			value:      "number",
+			source:     `async function read() { try { return make(); } catch { return 0; } } void read;`,
+			rest:       1,
+			plain:      0,
+			suppressed: true,
+		},
+		// A function typed to return what make() returns needs its async only while that is a thenable.
+		{
+			subject:    rule_testing.EntryOf(test, core.RequireAwait),
+			value:      "number",
+			source:     `const read: () => ReturnType<typeof make> = async () => 1; void read;`,
+			rest:       0,
+			plain:      1,
+			suppressed: true,
+		},
+	} {
+		test.Run(tc.subject.Name, func(test *testing.T) {
+			test.Parallel()
+			lib := func(parameter string, body string) string {
+				return "export function make() {\n  return { then(" + parameter + ": Array<(value: " + tc.value +
+					") => void>) {" + body + "} };\n}\n"
+			}
+			source := tc.source
+			if tc.suppressed {
+				source = "// cohere-disable-next-line " + tc.subject.Name + "\n" + source
+			}
+			root := writeProject(test, map[string]string{
+				"tsconfig.json": minimalConfiguration,
+				"lib.ts":        lib("...callbacks", ""),
+				"consumer.ts":   "import { make } from \"./lib\";\n" + source + "\n",
+			})
+			// What the rule reported on consumer.ts, withheld or not. A disable comment with nothing to withhold is
+			// reported as unused, which the comparisons with cold hold but this count leaves out.
+			found := func(result program.Result) int {
+				count := result.Coverage.Suppressed
+				for _, diagnostic := range result.Diagnostics {
+					if diagnostic.RuleName == tc.subject.Name {
+						count++
+					}
+				}
+				return count
+			}
+			counter := &countingRule{ran: map[string]int{}}
+			rules := []rule.Entry{counter.wrap(tc.subject)}
+			before, recorded, shapes := shapeWalk(test, root, rules, nil, nil)
+			if found(before) != tc.rest {
+				test.Fatalf("with a rest then, want %d findings, got %v, suppressed %d",
+					tc.rest, diagnosticKeys(before.Diagnostics), before.Coverage.Suppressed)
+			}
+
+			path := filepath.Join(root, "lib.ts")
+			if writeError := os.WriteFile(
+				path, []byte(lib("...callbacks", " void callbacks; ")), 0o644,
+			); writeError != nil {
+				test.Fatal(writeError)
+			}
+			counter.ran = map[string]int{}
+			body, bodyCache, bodyShapes := shapeWalk(test, root, rules, recorded, shapes)
+			ran := counter.snapshot()
+			cold := plainWalk(test, root, rules)
+			if shapes[path].Signature != bodyShapes[path].Signature || shapes[path].Syntax != bodyShapes[path].Syntax {
+				test.Fatal("an edit inside then's body moved the shape")
+			}
+			if ran["consumer.ts"] != 0 || body.ShapeKeyedRerun != 0 {
+				test.Errorf("body edit ran consumer %d times (ShapeKeyedRerun %d), want a replay",
+					ran["consumer.ts"], body.ShapeKeyedRerun)
+			}
+			if !reflect.DeepEqual(diagnosticKeys(body.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
+				found(body) != found(cold) || found(cold) != tc.rest {
+				test.Fatalf("body replay %v (suppressed %d) differs from cold %v (suppressed %d), want %d",
+					diagnosticKeys(body.Diagnostics), body.Coverage.Suppressed,
+					diagnosticKeys(cold.Diagnostics), cold.Coverage.Suppressed, tc.rest)
+			}
+
+			if writeError := os.WriteFile(
+				path, []byte(lib("callbacks", " void callbacks; ")), 0o644,
+			); writeError != nil {
+				test.Fatal(writeError)
+			}
+			counter.ran = map[string]int{}
+			flipped, _, flippedShapes := shapeWalk(test, root, rules, bodyCache, bodyShapes)
+			ran = counter.snapshot()
+			cold = plainWalk(test, root, rules)
+			if bodyShapes[path].Signature == flippedShapes[path].Signature &&
+				bodyShapes[path].Syntax == flippedShapes[path].Syntax {
+				test.Fatal("flipping then's rest parameter left the shape where it was")
+			}
+			if ran["consumer.ts"] != 1 || flipped.ShapeKeyedRerun != 1 {
+				test.Errorf("the flip ran consumer %d times (ShapeKeyedRerun %d), want 1",
+					ran["consumer.ts"], flipped.ShapeKeyedRerun)
+			}
+			if !reflect.DeepEqual(diagnosticKeys(flipped.Diagnostics), diagnosticKeys(cold.Diagnostics)) ||
+				found(flipped) != found(cold) || found(cold) != tc.plain {
+				test.Fatalf("after the flip, cached %v (suppressed %d) and cold %v (suppressed %d), want %d",
+					diagnosticKeys(flipped.Diagnostics), flipped.Coverage.Suppressed,
+					diagnosticKeys(cold.Diagnostics), cold.Coverage.Suppressed, tc.plain)
+			}
+		})
+	}
+}
+
 // Foreign initializers must move the shape whenever the recognizer can observe their edit. The two
 // nested negative cases are visibility controls, not evidence that hidden syntax is safe to inspect.
 func TestPragmaInitializersRespectGlobalsAndInvalidateReadInputs(test *testing.T) {

@@ -171,10 +171,13 @@ func IsSymbolFlagSet(symbol *ast.Symbol, flag ast.SymbolFlags) bool {
 // IsCallback reports whether a signature's first parameter takes a callback, as tsutils' isCallback does for it: a
 // rest parameter through the element type it collects.
 //
-// Whether that parameter is the rest one is read off the signature, never off the parameter's declaration. The
-// checker sets the signature's flag from the same `...` token, so the answer is the same, but the declaration can
-// sit inside a function body in another file (a `then` method of an object an imported function returns), and a
-// rule keyed on its imports' shapes may not read there (rule.TypeReachShapes).
+// Whether that parameter is the rest one is read off the signature, never off the parameter's declaration, which can
+// sit inside a function body in another file (a `then` method of an object an imported function returns), where a
+// rule keyed on its imports' shapes may not read (rule.TypeReachShapes). For a declared signature the checker sets
+// the flag from that same `...` token, so the two give the same answer. A signature the checker combines for a union
+// or an intersection differs: its parameters are new symbols with no declaration, so a declaration read takes a
+// combined rest parameter for a plain one, while the flag, set from the combined parameter, reads it as the rest it
+// is. There the flag's answer is the more correct one.
 func IsCallback(
 	typeChecker *checker.Checker,
 	signature *checker.Signature,
