@@ -484,15 +484,17 @@ struct XcodeTypesPhase {
     /*
      How xcodebuild ended: the signal that ended it, named, or its exit status, with how long it ran when the run was
      measured. A signal is said apart from a status, since a build killed from outside (out of memory, a job's bound)
-     exits with no failure of its own to quote.
+     exits with no failure of its own to quote. The pid is named when the run recorded one, since the system log names
+     a signal's target only by pid, and matching it there is how a reader finds who sent the signal (J-pxnz33z).
      */
     static func ending(of result: ProcessRunner.Result) -> String {
+        let tool = result.processIdentifier.map { "xcodebuild (pid \($0))" } ?? "xcodebuild"
         let after = result.elapsedSeconds.map { " after \(TypesPhase.CheckRun.seconds($0))" } ?? ""
         if let signal = result.terminatingSignal {
             let name = signalNames[signal].map { " (\($0))" } ?? ""
-            return "xcodebuild was ended by signal \(signal)\(name)\(after)"
+            return "\(tool) was ended by signal \(signal)\(name)\(after)"
         }
-        return "xcodebuild exited with status \(result.exitCode)\(after)"
+        return "\(tool) exited with status \(result.exitCode)\(after)"
     }
 
     /* The signals a process is commonly ended by, in the words a reader knows them by. */
