@@ -281,7 +281,6 @@ export type CohereRuleName =
     | 'base/correctness-require-matching-operation-context'
     | 'base/correctness-require-matching-provider-return'
     | 'base/correctness-require-optional-relation'
-    | 'base/correctness-require-orm-column-declare'
     | 'base/correctness-require-orm-column-nullable-parity'
     | 'base/correctness-require-serializable-nullable-parity'
     | 'base/correctness-require-verify-array-parity'

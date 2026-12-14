@@ -60,12 +60,6 @@
         "reason": "Base ORM relation decorators have no Swift counterpart."
     },
     {
-        "typeScriptRule": "base/correctness-require-orm-column-declare",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "TypeScript's class-field `declare` keyword has no Swift meaning."
-    },
-    {
         "typeScriptRule": "base/correctness-require-orm-column-nullable-parity",
         "verdict": "NotApplicable",
         "swiftRule": null,

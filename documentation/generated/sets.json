@@ -4408,7 +4408,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 336,
+        "rulesOn": 335,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5046,10 +5046,6 @@
             },
             {
                 "name": "base/correctness-require-optional-relation",
-                "severity": "error"
-            },
-            {
-                "name": "base/correctness-require-orm-column-declare",
                 "severity": "error"
             },
             {
@@ -6925,10 +6921,6 @@
             },
             {
                 "name": "base/correctness-require-optional-relation",
-                "severity": "off"
-            },
-            {
-                "name": "base/correctness-require-orm-column-declare",
                 "severity": "off"
             },
             {
