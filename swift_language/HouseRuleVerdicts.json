@@ -1,11 +1,5 @@
 [
     {
-        "typeScriptRule": "base/boundary-no-global-container",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "Base's DI container has no Swift counterpart."
-    },
-    {
         "typeScriptRule": "base/consistency-no-bare-throw",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-no-bare-throw",
@@ -46,12 +40,6 @@
         "verdict": "NotApplicable",
         "swiftRule": null,
         "reason": "TypeScript GraphQL operation decorators have no Swift counterpart."
-    },
-    {
-        "typeScriptRule": "base/correctness-require-matching-provider-return",
-        "verdict": "NotApplicable",
-        "swiftRule": null,
-        "reason": "Base DI provider tokens have no Swift counterpart."
     },
     {
         "typeScriptRule": "base/correctness-require-optional-relation",

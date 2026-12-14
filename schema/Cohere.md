@@ -259,7 +259,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 524 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 522 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on. A name cohere does not implement is accepted:
 it records a decision about a rule, and is reported as unported rather than refused.
 
@@ -417,9 +417,8 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>base</code>, 16 rules</summary>
+<details><summary><code>base</code>, 14 rules</summary>
 
-- `base/boundary-no-global-container`
 - `base/consistency-no-bare-throw`
 - `base/consistency-no-console`
 - `base/consistency-no-hand-built-declared-error`
@@ -427,7 +426,6 @@ it records a decision about a rule, and is reported as unported rather than refu
 - `base/correctness-require-graphql-nullable-parity`
 - `base/correctness-require-matching-inject-type`
 - `base/correctness-require-matching-operation-context`
-- `base/correctness-require-matching-provider-return`
 - `base/correctness-require-optional-relation`
 - `base/correctness-require-orm-column-declare`
 - `base/correctness-require-orm-column-nullable-parity`
