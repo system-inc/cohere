@@ -82,14 +82,19 @@ var (
  * An inferred claim's proof also takes what Adamic admits for it and stage 0 doesn't hold yet
  * (no_type_predicate_flow_proof_inferred.go): Adamic.md#narrowing.inferred-predicate-forms, `===` against a
  * `const` or an `as const` member, a discriminant against one, `p?.f === v`, a truthiness discriminant of a
- * boolean literal field and `in` on an `object`; and a call handing the unchanged parameter to this file's own
- * predicate that
- * proves its claim (Adamic.md#narrowing.proven-predicates), negated or not. A callee whose body doesn't prove
- * its claim proves nothing, whatever a disable beside it says, and so does a library's, a third party's and, for
- * now, one in another file. A written claim takes none of this, and keeps units 1 and 2's proof.
+ * boolean literal field and `in` on an `object`; and a call handing the unchanged parameter to a predicate whose
+ * claim stands (Adamic.md#narrowing.proven-predicates), negated or not. The call is a trusted check inside the
+ * proof, stage 0's helper semantics, so the proof's own obligations hold the callee's claim to the inferred one.
+ * A claim stands when it is a function declaration of the program, in this file or another, whose body the gate
+ * proves; or a `value is T` in a type position of the program's source, which stands as that position's silence
+ * stands, a GuardType value's among them. A callee a disable silences is still refused by its proof, so its
+ * forwarders keep reporting. The rule's setting for the callee's file doesn't enter: the gate computes the proof
+ * itself, and a setting can't change what a body proves. A concrete method, an overload, and a library's, a third
+ * party's or a declaration file's callee stand for nothing. A written claim takes none of this, and keeps units 1
+ * and 2's proof.
  *
  *     valid:   keys.filter((key) => key === poolTableKey)     a `const` of one literal type, form (a)
- *     valid:   values.filter((value) => isText(value))     isText this file's own, and proven
+ *     valid:   values.filter((value) => isText(value))     isText the program's own, and proven
  *     invalid: pets.filter((pet) => 'meow' in pet)     an `in` picking a union's member
  *     invalid: values.filter((value) => value instanceof Uint8Array)     Symbol.hasInstance can be redefined
  *
@@ -160,12 +165,11 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	// whether the member a predicate sits in merges with a library's under its own name.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// The proof reads the predicate's own body, and another body only when it is this file's own function
-	// (rule.DeclarationsIn). The checker answers types and which files declare a member, never what an
-	// imported body holds, so an edit inside an imported function leaves every verdict here alone. An
-	// inferred claim on a function here can rest on an imported function's inferred claim, which is part of
-	// that file's declaration output and so of its shape.
-	TypeReach: rule.TypeReachShapes,
+	// Contents, since an inferred claim forwarding to an imported function is proven on that function's body
+	// (noTypePredicateInferredJudge.provenCallee), and an edit inside that body can turn the forwarder's verdict
+	// while every shape stays as it was. TypeReach is the rule's, not a listener's, so the whole rule re-runs on an
+	// edit anywhere in a file's import closure, the written-predicate proof included.
+	TypeReach: rule.TypeReachContents,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The cell verifier's fixed point over this file's predicates, run the first time a predicate asks for it.
@@ -176,7 +180,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 			}
 			return cellProofs
 		}
-		judge := newNoTypePredicateInferredJudge(ruleContext, proofs)
+		judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, proofs)
 		inferred := func(node *ast.Node) {
 			// With no checker there is no inferred claim to ask for.
 			if ruleContext.TypeChecker == nil || !predicateInferenceCandidate(node) {

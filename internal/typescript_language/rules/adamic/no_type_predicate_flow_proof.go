@@ -61,9 +61,9 @@ type noTypePredicateFlowProof struct {
 	// is, so units 1 and 2's proof of it is unchanged.
 	inferred bool
 
-	// provenCallee answers whether this file's function declaration proves its own claim, for an inferred claim's
-	// call to it, and is nil for a written claim.
-	provenCallee func(declaration *ast.Node) bool
+	// trustsCallee answers, for an inferred claim's call that hands the parameter to a predicate, whether the
+	// callee's claim stands (noTypePredicateInferredJudge.trustsCallee), and is nil for a written claim.
+	trustsCallee func(call *ast.Node) bool
 }
 
 // predicateFlowPath is one path through the body: the chain of trusted conditions reaching it, and whether

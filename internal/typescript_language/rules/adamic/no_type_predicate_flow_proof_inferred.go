@@ -22,30 +22,25 @@ import (
  *     (e) `'k' in p` where `p` is already `object`, the presence claim `in` makes true; an `in` that picks members of
  *         a union stays refused (objectPresence).
  *   - A call to a predicate that is itself proven counts as proof (Adamic.md#narrowing.proven-predicates, ruled for
- *     inferred claims Dec 14). The callee is this file's own function declaration, found as unit 2 finds a helper
- *     (predicateSameFileFunction, through rule.DeclarationsIn), and proven by the gate's own proof of its written or
- *     inferred claim. The call hands it the unchanged parameter at its claim's parameter index, and the flow proof's
- *     own obligations, the true narrowing identical to the inferred claim and the false side empty, hold the
- *     callee's claim to it, so a negated helper is proven through the callee's false side. A callee in another
- *     file, a method, a value of a predicate function type, a library's and a third party's stay refused.
+ *     inferred claims Dec 14), as a trusted check inside this proof, stage 0's own helper semantics: the call hands
+ *     the callee the unchanged parameter at its claim's parameter index, and the proof's own obligations, the true
+ *     narrowing identical to the inferred claim and the false side empty, hold the callee's claim to it, so a negated
+ *     helper is proven through the callee's false side and `||` over two proven helpers proves their union. Which
+ *     callees stand is the judge's (noTypePredicateInferredJudge.trustsCallee).
  *
  * Stage 0 admits none of these on the inferred path yet: its proveInferredPredicate refuses any call, and the forms
  * are owed to it as #xwkxcwh. So here the gate is ahead of stage 0 by Adamic's rulings alone, and stage0.md's rows say
  * so.
  */
 
-// provenCall reports whether written, past parentheses, calls this file's own proven predicate with the unchanged
-// parameter at the callee's claim's parameter index, with no spread at or before it.
+// provenCall reports whether written, past parentheses, calls a predicate whose claim stands (trustsCallee) with the
+// unchanged parameter at the claim's parameter index, with no spread at or before it.
 func (proof *noTypePredicateFlowProof) provenCall(written *ast.Node) bool {
 	node := ast.SkipParentheses(written)
-	if node.Kind != ast.KindCallExpression || proof.provenCallee == nil {
+	if node.Kind != ast.KindCallExpression || proof.trustsCallee == nil {
 		return false
 	}
 	call := node.AsCallExpression()
-	callee := predicateSameFileFunction(proof.ruleContext, ast.SkipParentheses(call.Expression))
-	if callee == nil {
-		return false
-	}
 	signature := proof.ruleContext.TypeChecker.GetResolvedSignature(node)
 	if signature == nil {
 		return false
@@ -63,7 +58,7 @@ func (proof *noTypePredicateFlowProof) provenCall(written *ast.Node) bool {
 			return false
 		}
 	}
-	return proof.reference(ast.SkipParentheses(call.Arguments.Nodes[index])) && proof.provenCallee(callee)
+	return proof.reference(ast.SkipParentheses(call.Arguments.Nodes[index])) && proof.trustsCallee(node)
 }
 
 // unitValue reports whether written, past parentheses, is a value of one literal type that isn't literal syntax,

@@ -831,11 +831,13 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 }
 
 // TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee: an inferred claim forwarded to a predicate is proven
-// only when the callee is this file's own function declaration and proves its claim, so a third party's declared
-// predicate, a callee whose claim its body doesn't prove, whatever a disable beside it says, and for now a proven
-// callee in another file, all leave the forwarder reported. An enum member is form (a)'s far side; a discriminant on
-// an enum tag stays refused by the stricter tag rule. The enum rows run under the default options, since Adamic's
-// erasableSyntaxOnly refuses an enum.
+// when the callee is a function declaration of the program, in this file or another, whose body the gate proves, or
+// a `value is T` in a type position of the program's source, a GuardType value's. A third party's declared predicate,
+// a callee whose body doesn't prove its claim, whatever a disable beside it says, a two-file cycle, a concrete method,
+// and a type position in a declaration file leave the forwarder reported. A chain of inferred forwarders across two
+// files is proven link by link. An enum member is form (a)'s far side; a discriminant on an enum tag stays refused by
+// the stricter tag rule. The enum rows run under the default options, since Adamic's erasableSyntaxOnly refuses an
+// enum.
 func TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee(test *testing.T) {
 	test.Parallel()
 	runFiles := func(test *testing.T, files map[string]string) rule_testing.Result {
@@ -844,6 +846,11 @@ func TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee(test *testing.T
 			for name, contents := range map[string]string{
 				"node_modules/guards/package.json": `{ "name": "guards", "type": "module", "types": "index.d.ts" }`,
 				"node_modules/guards/index.d.ts":   "export declare function isThing(value: unknown): value is string;\n",
+				// A package that ships its source: a body the gate could prove, and still a third party's.
+				"node_modules/sourced/package.json": `{ "name": "sourced", "type": "module", "types": "index.ts" }`,
+				"node_modules/sourced/index.ts": "export function isSourced(value: unknown): value is string {\n" +
+					"    return typeof value === 'string';\n" +
+					"}\n",
 			} {
 				path := filepath.Join(directory, name)
 				if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
@@ -864,13 +871,117 @@ func TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee(test *testing.T
 				"export const keep = (values: readonly unknown[]) => values.filter((value) => isThing(value));\n"},
 			want: []string{"unprovenInferredPredicate"},
 		},
-		"a proven callee in another file, which waits on the cross-file shape": {
+		"a third party's predicate shipped as source": {
+			files: map[string]string{"Case.ts": "import { isSourced } from 'sourced';\n" +
+				"export const keep = (values: readonly unknown[]) => values.filter((value) => isSourced(value));\n"},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a proven callee in another file": {
 			files: map[string]string{
 				"Provider.ts": "export function isText(value: unknown): value is string { return typeof value === 'string'; }\n",
 				"Case.ts": "import { isText } from './Provider.ts';\n" +
 					"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
 			},
+		},
+		"a proven callee in another file, through a namespace import": {
+			files: map[string]string{
+				"Provider.ts": "export function isText(value: unknown): value is string { return typeof value === 'string'; }\n",
+				"Case.ts": "import * as Provider from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) =>\n" +
+					"    values.filter((value) => Provider.isText(value));\n",
+			},
+		},
+		"an unproven callee in another file": {
+			files: map[string]string{
+				"Provider.ts": "export function isText(value: unknown): value is string {\n" +
+					"    return typeof value === 'string' && value !== '';\n" +
+					"}\n",
+				"Case.ts": "import { isText } from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
+			},
 			want: []string{"unprovenInferredPredicate"},
+		},
+		"an unproven callee in another file that a disable silences": {
+			files: map[string]string{
+				"Provider.ts": "// cohere-disable-next-line adamic/no-type-predicate -- a reason\n" +
+					"export function isText(value: unknown): value is string {\n" +
+					"    return typeof value === 'string' && value !== '';\n" +
+					"}\n",
+				"Case.ts": "import { isText } from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
+			},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a callee in another file proven through that file's own helper": {
+			files: map[string]string{
+				"Provider.ts": "function isString(value: unknown): value is string {\n" +
+					"    return typeof value === 'string';\n" +
+					"}\n" +
+					"export function isText(value: unknown): value is string { return isString(value); }\n",
+				"Case.ts": "import { isText } from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
+			},
+		},
+		"a chain of inferred forwarders across two files": {
+			files: map[string]string{
+				"Provider.ts": "export function isText(value: unknown): value is string {\n" +
+					"    return typeof value === 'string';\n" +
+					"}\n" +
+					"export function isWord(value: unknown) { return isText(value); }\n",
+				"Case.ts": "import { isWord } from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isWord(value));\n",
+			},
+		},
+		"a cycle across two files": {
+			files: map[string]string{
+				"First.ts": "import { isSecond } from './Second.ts';\n" +
+					"export function isFirst(value: unknown): value is string { return isSecond(value); }\n",
+				"Second.ts": "import { isFirst } from './First.ts';\n" +
+					"export function isSecond(value: unknown) { return isFirst(value); }\n",
+				"Case.ts": "import { isSecond } from './Second.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isSecond(value));\n",
+			},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a GuardType value from another file": {
+			files: map[string]string{
+				"Guard.ts": "export type GuardType<Value> = (value: unknown) => value is Value;\n" +
+					"export const textGuard: GuardType<string> = (value: unknown): value is string =>\n" +
+					"    typeof value === 'string';\n",
+				"Case.ts": "import { textGuard } from './Guard.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => textGuard(value));\n",
+			},
+		},
+		"a GuardType declared in a declaration file": {
+			files: map[string]string{
+				"Guard.d.ts": "export type GuardType<Value> = (value: unknown) => value is Value;\n",
+				"Case.ts": "import type { GuardType } from './Guard.d.ts';\n" +
+					"const textGuard: GuardType<string> = (value: unknown): value is string =>\n" +
+					"    typeof value === 'string';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => textGuard(value));\n",
+			},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a concrete method in another file": {
+			files: map[string]string{
+				"Schema.ts": "export class TextSchema {\n" +
+					"    check(value: unknown): value is string { return typeof value === 'string'; }\n" +
+					"}\n",
+				"Case.ts": "import { TextSchema } from './Schema.ts';\n" +
+					"const schema = new TextSchema();\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => schema.check(value));\n",
+			},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"an abstract method in another file": {
+			files: map[string]string{
+				"Schema.ts": "export abstract class Schema {\n" +
+					"    abstract check(value: unknown): value is string;\n" +
+					"}\n",
+				"Case.ts": "import type { Schema } from './Schema.ts';\n" +
+					"export const keep = (schema: Schema, values: readonly unknown[]) =>\n" +
+					"    values.filter((value) => schema.check(value));\n",
+			},
 		},
 		"a callee whose claim a disable beside it silences": {
 			files: map[string]string{"Case.ts": "// cohere-disable-next-line adamic/no-type-predicate -- a reason\n" +
@@ -909,6 +1020,36 @@ func TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee(test *testing.T
 				"export const cats = (pets: readonly Pet[]) => pets.filter((pet) => pet.kind === Kind.Cat);\n"),
 			"unprovenInferredPredicate")
 	})
+}
+
+// TestNoTypePredicateProvesNoCalleeAlreadyUnderProof pins the judge's cycle guard directly. No program tsc compiles
+// reaches it: a cycle of inferred forwarders gives tsc a circular return type and no claim, and a written callee's
+// proof never asks the judge. So the probe marks a proven callee as under proof, as a cycle back to it would, and the
+// judge must answer it unproven there and proven once it is not.
+func TestNoTypePredicateProvesNoCalleeAlreadyUnderProof(test *testing.T) {
+	test.Parallel()
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "test/cycle-guard",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindFunctionDeclaration: func(node *ast.Node) {
+					cells := func() *predicateCellProofs { return predicateCellFixedPoint(ruleContext) }
+					judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, cells)
+					judge.visiting[node] = true
+					underProof := judge.provenCallee(node)
+					delete(judge.visiting, node)
+					delete(judge.proven, node)
+					ruleContext.ReportNode(node, rule.Message{
+						Id: fmt.Sprintf("under proof %t, alone %t", underProof, judge.provenCallee(node)),
+					})
+				},
+			}
+		},
+	}
+	rule_testing.ExpectFindings(test, runAdamic(test, probe,
+		"export function isText(value: unknown): value is string { return typeof value === 'string'; }\n"),
+		"under proof false, alone true")
 }
 
 // TestNoTypePredicateTakesOnlyAdamicsUnitValues pins form (a)'s two conditions on a member apart: the member of an
