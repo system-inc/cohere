@@ -6,16 +6,23 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// noTypePredicateText is the rule's message, whose wording lives in `policy/messages/no-type-predicate.json`.
-var noTypePredicateText = policy.MessageOf("adamic/no-type-predicate", "typePredicate")
+// noTypePredicateText and unprovenPredicateText are the rule's messages, whose wording lives in
+// `policy/messages/no-type-predicate.json`.
+var (
+	noTypePredicateText   = policy.MessageOf("adamic/no-type-predicate", "typePredicate")
+	unprovenPredicateText = policy.MessageOf("adamic/no-type-predicate", "unprovenPredicate")
+)
 
 /*
- * NoTypePredicate reports every written type predicate (#drbrp8c).
+ * NoTypePredicate reports every written type predicate its body doesn't prove (#drbrp8c, #wa4z2gf).
  *
  *     invalid: function isCat(pet: Pet): pet is Cat { return pet.kind === 'Dog'; }
- *     invalid: function assertCat(pet: Pet): asserts pet is Cat { ... }
- *     invalid: function assertPresent(value: unknown): asserts value { ... }
+ *     invalid: function check(condition: boolean, enabled: boolean): asserts condition {
+ *                  if (enabled && !condition) { throw new Error('no'); } }
+ *     invalid: declare function isCat(pet: Pet): pet is Cat;     no body proves it
  *     invalid: class Node { isLeaf(): this is Leaf { ... } }
+ *     valid:   function isCat(pet: Pet): pet is Cat { return pet.kind === 'Cat'; }
+ *     valid:   function check(condition: boolean): asserts condition { if (!condition) { throw new Error('no'); } }
  *     valid:   pets.filter((pet) => pet.kind === 'Cat')     an inferred predicate, which the body proves
  *
  * # The hole
@@ -25,12 +32,26 @@ var noTypePredicateText = policy.MessageOf("adamic/no-type-predicate", "typePred
  * TypeError on Node. A predicate tsc infers (5.5 and later, from a body like `x !== undefined`) is proven
  * by the body, so it is never written and never reported.
  *
- * Every written one is reported wherever it is written: a function, a method, an overload, a declared
- * function, a function type or an interface's member, `.d.ts` included. A declaration without a body
- * still promises the narrowing to every caller, so the trust is extended there.
+ * # A body that proves its claim
  *
- * Adamic may bring back a predicate whose body the compiler can verify is exactly the narrowing; until
- * then, none.
+ * Adamic admits a written predicate, `asserts x is T` and `asserts condition` whose body proves it
+ * (Adamic.md#narrowing.proven-predicates), and so does this rule, by stage 0's own flow proof, ported in
+ * no_type_predicate_flow_proof.go over the same pinned checker. The body is walked statement by statement,
+ * and at each return the checker says what the parameter narrows to along the tests that path passed. A
+ * predicate's true returns must make exactly its claim and its false returns none of it; an assertion's
+ * every normal return must make exactly its claim. The tests that count are `typeof`, `===` and `!==`
+ * against a literal, a literal discriminant and `instanceof` a class, joined by `!`, `&&` and `||`. A call,
+ * a property read or a write between a test and the return discards what it proved, and a written
+ * parameter, a default, rest or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
+ * Anything the proof doesn't take is reported as `unprovenPredicate`, naming what the body leaves unmet.
+ *
+ * Where the port differs from stage 0 it accepts less (the file's comment lists each), so the rule accepts
+ * nothing stage 0 refuses. testdata/no_type_predicate holds the programs, and stage0.md stage 0's verdict on
+ * each as .a, which TestNoTypePredicateAgreesWithStageZero holds both ways at the same TypeScript commit.
+ *
+ * A claim with no body to prove it, a declared function, an overload signature, a function type, an
+ * interface's member or an abstract method, `.d.ts` included, still promises the narrowing to every caller,
+ * so it is reported as `typePredicate`, and so is every `this` predicate, which stage 0 refuses.
  *
  * # A member merging with a library's under its own name is left alone
  *
@@ -50,12 +71,13 @@ var noTypePredicateText = policy.MessageOf("adamic/no-type-predicate", "typePred
  */
 var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	Name: "adamic/no-type-predicate",
-	// The checker and the library reads answer one question, whether the member a predicate sits in
-	// merges with a library's under its own name.
+	// The checker narrows the parameter along each path of the proof, and with the library reads answers
+	// whether the member a predicate sits in merges with a library's under its own name.
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
-	// The checker answers only which files declare a member, never what an imported body holds, so an
-	// edit inside an imported function leaves every verdict here alone.
+	// The proof reads the predicate's own body, and another body only when it is this file's own function
+	// (rule.DeclarationsIn). The checker answers types and which files declare a member, never what an
+	// imported body holds, so an edit inside an imported function leaves every verdict here alone.
 	TypeReach: rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -64,10 +86,19 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 				if rule.InsideMemberMergingWithLibrary(ruleContext, node) {
 					return
 				}
-				ruleContext.ReportNode(
-					node,
-					rule.Message{Id: "typePredicate", Description: noTypePredicateText.Render(nil)},
-				)
+				if !predicateHasBodyToProve(node) {
+					ruleContext.ReportNode(
+						node,
+						rule.Message{Id: "typePredicate", Description: noTypePredicateText.Render(nil)},
+					)
+					return
+				}
+				if refusal := predicateFlowRefusal(ruleContext, node); refusal != nil {
+					ruleContext.ReportNode(node, rule.Message{
+						Id:          "unprovenPredicate",
+						Description: unprovenPredicateText.Render(map[string]string{"reason": refusal.Error()}),
+					})
+				}
 			},
 		}
 	},

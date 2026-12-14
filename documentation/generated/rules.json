@@ -4382,7 +4382,7 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["typePredicate"],
+            "messageIds": ["typePredicate", "unprovenPredicate"],
             "sets": [
                 {
                     "set": "cohere:adamic",
