@@ -28,6 +28,64 @@ func runAdamicWithDom[Options any](test *testing.T, subject rule.Rule[Options], 
 		})
 }
 
+// predicateFixtureLibrary is a default library of the fixture's own, two generic built-ins whose construct signature
+// returns a narrower instantiation than their prototype's widest one. `Shelf` holds its value only covariantly, so
+// `Shelf<string>` is a `Shelf<unknown>`. `Cell` also takes its value in a function-typed property, which
+// strictFunctionTypes checks contravariantly, so `Cell<string>` is no `Cell<unknown>`: what `new Cell()` makes isn't
+// what `instanceof Cell` narrows to. No bundled library ships that shape today, and any one could.
+const predicateFixtureLibrary = `interface Shelf<Value> {
+    readonly current: Value;
+}
+interface ShelfConstructor {
+    new (): Shelf<string>;
+    readonly prototype: Shelf<unknown>;
+}
+declare var Shelf: ShelfConstructor;
+
+interface Cell<Value> {
+    readonly current: Value;
+    readonly accept: (value: Value) => void;
+}
+interface CellConstructor {
+    new (): Cell<string>;
+    readonly prototype: Cell<unknown>;
+}
+declare var Cell: CellConstructor;
+`
+
+// runAdamicWithFixtureLibrary is runAdamic with predicateFixtureLibrary among the default libraries. The compiler's
+// libReplacement takes `webworker.importscripts`, which nothing in es2024 references, from
+// `@typescript/lib-webworker/importscripts` in node_modules, so the fixture's file is loaded as that lib.
+func runAdamicWithFixtureLibrary[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	source string,
+) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesWithSetup(test, subject, map[string]string{"Case.ts": source}, "Case.ts",
+		func(directory string) {
+			writeAdamicSupport(test)(directory)
+			configuration := strings.Replace(adamicConfiguration, `"lib": ["es2024"]`,
+				`"lib": ["es2024", "webworker.importscripts"], "libReplacement": true`, 1)
+			if configuration == adamicConfiguration {
+				test.Fatal("adamicConfiguration no longer names its lib as this setup expects")
+			}
+			files := map[string]string{
+				"tsconfig.json": configuration,
+				"node_modules/@typescript/lib-webworker/importscripts.d.ts": predicateFixtureLibrary,
+			}
+			for name, contents := range files {
+				path := filepath.Join(directory, name)
+				if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+					test.Fatal(createDirectoryError)
+				}
+				if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			}
+		})
+}
+
 // TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin holds Adamic.md#narrowing.builtin-instanceof both
 // ways. `instanceof` a default library's built-in, Date, File or Blob, or a generic one whose prototype is its widest
 // instantiation, Uint8Array, DataView or WeakSet, proves a written predicate, an arrow's and a function's, and an
@@ -36,14 +94,17 @@ func runAdamicWithDom[Options any](test *testing.T, subject rule.Rule[Options], 
 // interface beside it, a construct signature returning another type or an `any` prototype; a generic target whose
 // prototype holds `any`, Array, Map or Promise, even under a claim of that very type, which the flow proof alone
 // would take; a claim narrower than the widest instantiation; lib's `Image`, whose construct signature returns
-// HTMLImageElement with no `Image` interface beside it; and lib's Date once the program merges into its interface or
-// merges in a construct signature that returns another type, its own type parameter among them.
+// HTMLImageElement with no `Image` interface beside it; lib's Date once the program merges into its interface or
+// merges in a construct signature that returns another type, its own type parameter among them; and a fixture
+// library's `Cell`, whose construct signature returns an instantiation not assignable to its prototype's, while its
+// `Shelf`, whose is, is trusted.
 func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
-		source string
-		dom    bool
-		want   []string
+		source  string
+		dom     bool
+		library bool
+		want    []string
 	}{
 		"Date, in an arrow's written predicate": {
 			source: "export const isDate = (value: unknown): value is Date => value instanceof Date;",
@@ -146,6 +207,15 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 			source: "export const isPending = (value: unknown): value is Promise<unknown> => value instanceof Promise;",
 			want:   []string{"unprovenPredicate"},
 		},
+		"a library's Shelf, whose construct signature returns a narrower instantiation it is assignable to": {
+			source:  "export const isShelf = (value: unknown): value is Shelf<unknown> => value instanceof Shelf;",
+			library: true,
+		},
+		"a library's Cell, whose construct signature returns an instantiation not assignable to its prototype's": {
+			source:  "export const isCell = (value: unknown): value is Cell<unknown> => value instanceof Cell;",
+			library: true,
+			want:    []string{"unprovenPredicate"},
+		},
 		"Image, whose construct signature returns HTMLImageElement": {
 			source: "export const isImage = (value: unknown): value is HTMLImageElement => value instanceof Image;",
 			dom:    true,
@@ -157,6 +227,9 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 			run := runAdamic[rule.NoOptions]
 			if fixture.dom {
 				run = runAdamicWithDom[rule.NoOptions]
+			}
+			if fixture.library {
+				run = runAdamicWithFixtureLibrary[rule.NoOptions]
 			}
 			if sourceErrors := run(test, predicateCompileProbe, fixture.source).MessageIds(); len(sourceErrors) != 0 {
 				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)

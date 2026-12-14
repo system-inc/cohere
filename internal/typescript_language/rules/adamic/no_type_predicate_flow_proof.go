@@ -479,7 +479,10 @@ func (proof *noTypePredicateFlowProof) comparison(value, far *ast.Node) bool {
 //     has. `Array`, whose `prototype` is `any[]`, and `Map<any, any>` refuse;
 //   - every construct signature returns that interface, with its own type parameters read at their constraints, and
 //     what it returns is assignable to the prototype's type, so whatever `new` makes is what the test claims. A
-//     program's own construct signature merged into the constructor's interface is held to it too.
+//     program's own construct signature merged into the constructor's interface is held to it too. The second
+//     half matters for an instantiation narrower than the widest at a type parameter the interface takes
+//     contravariantly or invariantly: `new (): Cell<string>` beside a `Cell<unknown>` prototype, when `Cell` takes
+//     its value in a function-typed property. No bundled library declares one today, and any default library can.
 //
 // A claim narrower than the widest instantiation, `value is Uint8Array<ArrayBuffer>`, is the flow proof's to refuse,
 // since the narrowing is wider than the claim.
