@@ -50,14 +50,15 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
+                "auth", "authn", "authz",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
         #expect(vocabulary.allowedNames == ["URLSearchParams"])
-        #expect(vocabulary.allowedSegments == ["InnoDb"])
+        #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 202 in all. */
+    /* The Go test's count: every form of every entry judged once, 211 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -89,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 202)
+        #expect(judged == 211)
     }
 
     @Test(arguments: [
@@ -190,6 +191,44 @@ struct NamingRuleTests {
         let vocabulary = vocabularyName == "policy" ? try Self.vocabulary() : listed
         let finding = try #require(vocabulary.find(name))
         #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* `auth` names both its meanings in every form, and `authn` and `authz` their one: Go's `TestFindAsksWhetherAWordMeansAuthenticationOrAuthorization`. */
+    @Test(arguments: [
+        (
+            "auth",
+            #"Identifier "auth" should not be abbreviated. Use "authentication" or "authorization", whichever it means, or a more descriptive name."#,
+        ),
+        (
+            "authHeader",
+            #"Identifier "authHeader" should not be abbreviated. Use "authenticationHeader" or "authorizationHeader", whichever it means."#,
+        ),
+        (
+            "requireAuth",
+            #"Identifier "requireAuth" abbreviates "Auth". Use "requireAuthentication" or "requireAuthorization", whichever it means."#,
+        ),
+        (
+            "noAuth",
+            #"Identifier "noAuth" abbreviates "Auth". Use "noAuthentication" or "noAuthorization", whichever it means."#,
+        ),
+        ("authnToken", #"Identifier "authnToken" should not be abbreviated. Use "authenticationToken"."#),
+        ("requireAuthz", #"Identifier "requireAuthz" abbreviates "Authz". Use "requireAuthorization"."#),
+    ])
+    func aWordForAuthenticationOrAuthorizationNamesWhichItMeans(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /*
+     Words that open with `auth`'s letters, and OAuth, the protocol's own name, inside a name and as its first word,
+     where it is the allowed segment `oAuth`: Go's `TestFindReadsAuthorAuthorityAndOAuthAsClean`.
+     */
+    @Test(arguments: [
+        "author", "authorName", "authority", "Authorization", "isAuthenticated", "oauth", "OAuth", "isOAuth",
+        "googleOAuthToken", "OAuthProvider", "oAuthHeader", "oAuth2Token",
+    ])
+    func authorAuthorityAndOAuthAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
     }
 
     /*

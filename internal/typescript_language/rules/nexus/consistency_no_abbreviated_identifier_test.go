@@ -156,6 +156,18 @@ func TestConsistencyNoAbbreviatedIdentifierStaysSilent(test *testing.T) {
 		{"LLMs is not Ms", "const availableLLMs = 1;\n"},
 		{"InnoDb is a proper noun", "const InnoDbMaximumIndexKeyBytes = 1;\n"},
 		{"URLSearchParams is a Web API", "const parsed = new URLSearchParams();\n"},
+		// `auth` needs a word boundary after it, so the words it opens are no abbreviation (#3yv60pn).
+		{
+			"words that open with auth",
+			"const author = 1;\nconst authorName = 2;\nconst authority = 3;\nclass Authorization {}\n" +
+				"function authenticate() {}\nconst authenticationToken = 4;\nconst authorizationHeader = 5;\n",
+		},
+		// OAuth is the protocol's own name, short for neither authentication nor authorization.
+		{
+			"OAuth is a protocol's name",
+			"const oauth = 1;\nclass OAuth {}\nconst googleOAuthToken = 2;\nclass OAuthProvider {}\n" +
+				"const isOAuth = 3;\nconst oAuthHeader = 4;\n",
+		},
 
 		// Names somebody else chose. Renaming any of these changes what the code reaches for.
 		{"a property read", "const value = thing.props;\n"},
@@ -395,6 +407,34 @@ func TestConsistencyNoAbbreviatedIdentifierNamesTheReplacement(test *testing.T) 
 			"const predsByBlock = 1;\n",
 			`Use "predecessorsByBlock" or "predicatesByBlock", whichever it means.`,
 		},
+		// `auth` is authentication or authorization, and only its author knows which (#3yv60pn).
+		{
+			"a whole auth names both meanings",
+			"export class Guard {\n    constructor(private readonly auth: Verifier) {}\n}\n",
+			`Use "authentication" or "authorization", whichever it means, or a more descriptive name.`,
+		},
+		{
+			"an authHeader prefix names both meanings",
+			"const authHeader = 1;\n",
+			`Use "authenticationHeader" or "authorizationHeader", whichever it means.`,
+		},
+		{
+			"an authToken prefix names both meanings",
+			"const authToken = 1;\n",
+			`Use "authenticationToken" or "authorizationToken", whichever it means.`,
+		},
+		{
+			"an isAuth segment names both meanings",
+			"const isAuth = true;\n",
+			`Use "isAuthentication" or "isAuthorization", whichever it means.`,
+		},
+		{
+			"a requireAuth segment names both meanings",
+			"interface Agent {\n    requireAuth: boolean;\n}\n",
+			`Use "requireAuthentication" or "requireAuthorization", whichever it means.`,
+		},
+		{"an authn names its one meaning", "const authnToken = 1;\n", `Use "authenticationToken".`},
+		{"an authz names its one meaning", "const isAuthz = true;\n", `Use "isAuthorization".`},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

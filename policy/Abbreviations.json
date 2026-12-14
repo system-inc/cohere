@@ -1,5 +1,5 @@
 {
-    "about": "The abbreviation vocabulary for nexus/consistency-no-abbreviated-identifier, read by the Go rule through go:embed and by the Swift engine directly. Each entry is one abbreviated word: `expansions` are the words it stands in for, the most common meaning first, and each form says where in a name the word is judged. A suffix or segment form matches the word capitalized, and suggests the expansion capitalized. A word with more than one common meaning lists every one, and its messages name them all and ask for whichever it means, never one guess; a word whose meanings are too many to list, or one of whose meanings has no full word to expand to, has no `expansions` and gives its `advice` instead. Only the Go engine fixes a name from this file, and only where a finding names one spelling, so a single expansion promises the rename is right wherever the word appears: a word with more than one expansion must never be fixed, since only its author knows which it means. Order is observable: within each form the rule reports the first entry that matches, so `ms` sits between `params` and `ref`, the early prefixes run `ctx` through `prev` in this order, and `vars` precedes `var`. Framework exemptions (`params` in route files, `ref` in React property positions, `config` in middleware, TanStack's `queryFn`) are policy rather than vocabulary and stay in the Go rule.",
+    "about": "The abbreviation vocabulary for nexus/consistency-no-abbreviated-identifier, read by the Go rule through go:embed and by the Swift engine directly. Each entry is one abbreviated word: `expansions` are the words it stands in for, the most common meaning first, and each form says where in a name the word is judged. A suffix or segment form matches the word capitalized, and suggests the expansion capitalized. A word with more than one common meaning lists every one, and its messages name them all and ask for whichever it means, never one guess; a word whose meanings are too many to list, or one of whose meanings has no full word to expand to, has no `expansions` and gives its `advice` instead. Only the Go engine fixes a name from this file, and only where a finding names one spelling, so a single expansion promises the rename is right wherever the word appears: a word with more than one expansion must never be fixed, since only its author knows which it means. Order is observable: within each form the rule reports the first entry that matches, so `ms` sits between `params` and `ref`, the early prefixes run `ctx` through `prev` in this order, and `vars` precedes `var`. An allowed segment is a proper noun whose letters hold a word here, and a name holding one is judged by no segment form: one opening with a capital holds anywhere in a name, and one opening lowercase, the noun spelled as a name's first word, only at the name's start or after anything but a letter. Framework exemptions (`params` in route files, `ref` in React property positions, `config` in middleware, TanStack's `queryFn`) are policy rather than vocabulary and stay in the Go rule.",
     "abbreviations": [
         {
             "abbreviation": "prop",
@@ -544,6 +544,30 @@
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
             "segment": {}
+        },
+        {
+            "abbreviation": "auth",
+            "expansions": ["authentication", "authorization"],
+            "reason": "It has two meanings, so every message names both and the Go engine renames neither. A census of 156 findings in four codebases found it meaning authentication in nearly all of them, a credentials file, a login command and the mode a client signs in with, a webhook's signature check, a TLS client's certificate and AES-GCM's authenticated data, and authorization in a handful, an OAuth authorization code and URL and a card's pre-authorization, so authentication comes first. Each form needs a word boundary after it, so `author`, `authority`, `Authorization` and `isAuthenticated` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so OAuth's `OAuth` never does. Last in the file, after `deref`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "segment": {}
+        },
+        {
+            "abbreviation": "authn",
+            "expansions": ["authentication"],
+            "reason": "Security writing's short form for authentication alone, so its one expansion is right wherever it appears and the Go engine offers it as a rename. The census found none; it is here so a name moving off `auth` cannot land on it. It follows `auth`, though no name can match both, since each needs a word boundary after it: `Authn` never reads as `Auth`, nor `Auth` as `Authn`.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "segment": {}
+        },
+        {
+            "abbreviation": "authz",
+            "expansions": ["authorization"],
+            "reason": "Security writing's short form for authorization alone, as `authn` is for authentication, with the same rename, the same boundaries and the same census.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
@@ -551,6 +575,10 @@
         {
             "segment": "InnoDb",
             "reason": "MySQL's storage engine, a proper noun. The `Db` in it stands in for nothing, and `InnoDatabase` names a thing that does not exist. Matched as a segment because it appears inside longer names like `InnoDbMaximumIndexKeyBytes`."
+        },
+        {
+            "segment": "oAuth",
+            "reason": "OAuth, the protocol, spelled as a name's first word: `oAuthHeader`, and `OAuth1a.ts`, whose words a file name rule reads as `oAuthA`. Its `Auth` is the protocol's own name, short for neither authentication nor authorization. Inside a name it is spelled `OAuth` and needs no entry, since the segment form reads `Auth` only after a lowercase letter, a digit or no letter, never after the capital `O`. It holds only where a name's first word does, so `noAuth` is still judged."
         }
     ]
 }

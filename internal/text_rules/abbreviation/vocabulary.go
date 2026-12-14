@@ -73,7 +73,7 @@ func endsWithCapitalized(name string, abbreviation string) bool {
 // across the two, google/docs, is read as the brand.
 func (vocabulary *Vocabulary) ContainsAllowedSegment(name string) bool {
 	for _, segment := range vocabulary.AllowedSegments {
-		if strings.Contains(name, segment) {
+		if holdsAllowedSegment(name, segment) {
 			return true
 		}
 	}
@@ -84,9 +84,31 @@ func (vocabulary *Vocabulary) ContainsAllowedSegment(name string) bool {
 // what exempts `db` from an `InnoDb` name's early prefix check.
 func (vocabulary *Vocabulary) allowedSegmentHolds(name string, abbreviation string) bool {
 	for _, segment := range vocabulary.AllowedSegments {
-		if strings.Contains(name, segment) && strings.Contains(strings.ToLower(segment), abbreviation) {
+		if holdsAllowedSegment(name, segment) && strings.Contains(strings.ToLower(segment), abbreviation) {
 			return true
 		}
+	}
+	return false
+}
+
+// holdsAllowedSegment reports whether the name holds the allowed segment. One opening with a capital holds wherever
+// its letters stand, `InnoDb` in `readInnoDbName`. One opening lowercase is how a proper noun is spelled as a name's
+// first word, `oAuth` for OAuth and `googleDocs` for Google Docs, so it holds only where a word opens lowercase: at
+// the name's start, or after anything but a letter. Read anywhere, `oAuth` would hold in `noAuth`, whose `Auth` is
+// the abbreviation.
+func holdsAllowedSegment(name string, segment string) bool {
+	if segment == "" || !isAsciiLowercase(segment[0]) {
+		return strings.Contains(name, segment)
+	}
+	for start := strings.Index(name, segment); start >= 0; {
+		if start == 0 || (!isAsciiLowercase(name[start-1]) && !isAsciiUppercase(name[start-1])) {
+			return true
+		}
+		next := strings.Index(name[start+1:], segment)
+		if next < 0 {
+			break
+		}
+		start += 1 + next
 	}
 	return false
 }
