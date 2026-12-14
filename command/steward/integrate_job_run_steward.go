@@ -305,7 +305,8 @@ func (job *integrateJobRun) takeBox() error {
 	if job.options.Proof != "" {
 		what = "proof job of "
 	}
-	take := takeSteppedToken
+	// Never as a commit gate: an integrate job is one of the long runs a commit gate goes ahead of.
+	take := func(what string) (*steppedToken, int) { return takeSteppedToken(what, false) }
 	if job.boxIsTheRuns() {
 		take = takeWholeBox
 	}

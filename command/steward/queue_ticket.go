@@ -2,8 +2,11 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -15,21 +18,37 @@ import (
 // named so the names sort by arrival, and only the oldest live tickets may take a slot. The ticket is held
 // under a lock, which the kernel drops however its run ends, so a ticket whose lock can be taken belongs to
 // a waiter that is gone and is removed rather than waited on.
+//
+// A commit gate's ticket goes ahead of every other (#ga69426): a commit is the short loop someone waits on, and
+// turns per hour is the measure, so a gate takes the next token freed rather than the one after every long run in
+// line. Its name begins with commitGateTicketMark, which sorts before any digit, so the names still sort in the order
+// the line is served: the gates by arrival, then everyone else by arrival. Nothing running is stopped, and no token is
+// kept back for a gate. A steward that predates the mark sorts the names the same way, so it lets a gate ahead too,
+// and its own tickets, unmarked, read as any other run's.
 type queueTicket struct {
 	file *os.File
 	path string
 }
 
-// joinQueue takes a ticket at the back of the line.
+// commitGateTicketMark begins a commit gate's ticket name. It sorts before the digits every other name begins with,
+// and strconv reads a number after it as the number, so a steward that predates the mark still reads the ticket's
+// arrival for steward status.
+const commitGateTicketMark = "+"
+
+// joinQueue takes a ticket at the back of the line, or for a commit gate at the back of the gates, ahead of everyone
+// else. what, the work's description, is written in the ticket, so a run a gate went ahead of can name it.
 //
 // The ticket is locked under a name of its own first and only then moved into the line, so another waiter
 // never sees it unlocked and removes it as a dead waiter's.
-func joinQueue(slotsDirectory string) (*queueTicket, error) {
+func joinQueue(slotsDirectory string, what string, commitGate bool) (*queueTicket, error) {
 	queue := queueDirectory(slotsDirectory)
 	if createDirectoryError := os.MkdirAll(queue, 0o755); createDirectoryError != nil {
 		return nil, createDirectoryError
 	}
 	name := fmt.Sprintf("%020d-%d", time.Now().UnixNano(), os.Getpid())
+	if commitGate {
+		name = commitGateTicketMark + name
+	}
 	pending := filepath.Join(queue, "."+name)
 	file, openError := os.OpenFile(pending, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o644)
 	if openError != nil {
@@ -50,6 +69,14 @@ func joinQueue(slotsDirectory string) (*queueTicket, error) {
 	if !taken {
 		return nil, fmt.Errorf("locking a new queue ticket: %s was made by this run and is locked by another", pending)
 	}
+	if _, writeError := file.WriteString(what); writeError != nil {
+		unlockFile(file)
+		// Ignored: joining fails with the write's error either way, and a pending ticket left behind is named with a
+		// dot, which no look at the line counts.
+		_ = file.Close()
+		_ = os.Remove(pending) // Ignored: as the close above.
+		return nil, fmt.Errorf("writing a new queue ticket: %w", writeError)
+	}
 	path := filepath.Join(queue, name)
 	if renameError := os.Rename(pending, path); renameError != nil {
 		unlockFile(file)
@@ -66,20 +93,31 @@ func queueDirectory(slotsDirectory string) string {
 	return filepath.Join(slotsDirectory, "queue")
 }
 
-// place counts the live tickets ahead of this one, and every live ticket in line with it. A ticket whose
-// lock can be taken is a waiter that is gone, however it ended, and is removed on the way.
-func (ticket *queueTicket) place() (ahead int, waiting int, placeError error) {
+// linePlace is where a ticket stands in line.
+type linePlace struct {
+	// ahead counts the live tickets ahead of this one, and waiting every live ticket in line with it.
+	ahead, waiting int
+	// passedBy names, by ticket, the commit gates that arrived after this ticket and stand ahead of it, each as
+	// ticketLine says it.
+	passedBy map[string]string
+}
+
+// place is where this ticket stands in line. A ticket whose lock can be taken is a waiter that is gone, however it
+// ended, and is removed on the way.
+func (ticket *queueTicket) place() (linePlace, error) {
 	queue := filepath.Dir(ticket.path)
-	// Sorted by name, which is arrival order.
+	// Sorted by name, which is the order the line is served in: the commit gates, then everyone else, each by arrival.
 	entries, readDirectoryError := os.ReadDir(queue)
 	if readDirectoryError != nil {
-		return 0, 0, readDirectoryError
+		return linePlace{}, readDirectoryError
 	}
 	mine := filepath.Base(ticket.path)
+	_, mineArrived, _ := readTicketName(mine)
+	place := linePlace{passedBy: map[string]string{}}
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == mine {
-			waiting++
+			place.waiting++
 			continue
 		}
 		// A ticket still being made is not in line yet.
@@ -103,13 +141,45 @@ func (ticket *queueTicket) place() (ahead int, waiting int, placeError error) {
 			_ = other.Close() // Ignored: opened only to test its lock, and never written.
 			continue
 		}
-		_ = other.Close() // Ignored: opened only to test its lock, and never written.
-		waiting++
+		place.waiting++
 		if name < mine {
-			ahead++
+			place.ahead++
+			if commitGate, arrived, _ := readTicketName(name); commitGate && arrived > mineArrived {
+				// Ignored: a ticket whose description can't be read is still named, by its pid and arrival.
+				what, _ := io.ReadAll(other)
+				place.passedBy[name] = ticketLine(name, string(what))
+			}
 		}
+		_ = other.Close() // Ignored: opened only to test its lock and read, and never written.
 	}
-	return ahead, waiting, nil
+	return place, nil
+}
+
+// readTicketName reads a ticket's name: whether it is a commit gate's, when it arrived, in nanoseconds, and the pid
+// of the run waiting on it. A name that doesn't read arrived at zero, with whatever pid it names.
+func readTicketName(name string) (commitGate bool, arrived int64, pid string) {
+	unmarked, commitGate := strings.CutPrefix(name, commitGateTicketMark)
+	since, pid, _ := strings.Cut(unmarked, "-")
+	// Ignored: a name that doesn't read arrived at zero, which only words a line for a person.
+	arrived, _ = strconv.ParseInt(since, 10, 64)
+	return commitGate, arrived, pid
+}
+
+// ticketLine names a waiter as a person reads it, from its ticket's name and the description written in it: its pid,
+// when it arrived, whether it is a commit gate, and what it runs.
+func ticketLine(name string, what string) string {
+	commitGate, arrived, pid := readTicketName(name)
+	line := "pid " + pid
+	if arrived > 0 {
+		line += " since " + time.Unix(0, arrived).Format("15:04:05")
+	}
+	if commitGate {
+		line += ", a commit gate"
+	}
+	if described := strings.TrimSpace(what); described != "" {
+		line += ": " + described
+	}
+	return line
 }
 
 // leave takes the ticket out of line, once its run holds a slot or gives up waiting.

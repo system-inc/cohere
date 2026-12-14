@@ -96,7 +96,7 @@ func TestARunGivesBorrowedTokensBackToAWaiterBetweenItsCommands(test *testing.T)
 		test.Fatalf("taking the free token: %v", takeSlotError)
 	}
 	defer last.release()
-	ticket, joinQueueError := joinQueue(slots)
+	ticket, joinQueueError := joinQueue(slots, "a run in line", false)
 	if joinQueueError != nil {
 		test.Fatal(joinQueueError)
 	}
@@ -134,7 +134,7 @@ func TestTwoRunsOnDifferentSlotsHandTheirCommandsOneEnvironment(test *testing.T)
 	if runs[0].held.number == runs[1].held.number {
 		test.Fatalf("both runs hold slot %d", runs[0].held.number)
 	}
-	ticket, joinQueueError := joinQueue(slots)
+	ticket, joinQueueError := joinQueue(slots, "a run in line", false)
 	if joinQueueError != nil {
 		test.Fatal(joinQueueError)
 	}

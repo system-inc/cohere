@@ -17,17 +17,20 @@ type tokenRun struct {
 	shape     poolShape
 	held      *heldSlot
 	what      string
-	borrowed  []*heldSlot
-	stepped   bool
+	// commitGate is whether the run is a commit gate's, which with commitGateBorrowsAllVariable on borrows every free
+	// token (tokensLeftFree).
+	commitGate bool
+	borrowed   []*heldSlot
+	stepped    bool
 }
 
 // step gives back what the run borrowed, borrows again from the pool as it is now (borrowTokens: all but one
-// free token, and none while anyone waits), says when that changed the run's share, and returns the
-// environment the next command runs in. name names the command in what it says.
+// free token, or all for a commit gate allowed to, and none while anyone waits), says when that changed the run's
+// share, and returns the environment the next command runs in. name names the command in what it says.
 func (run *tokenRun) step(name string) []string {
 	before := len(run.borrowed)
 	run.giveBack()
-	run.borrowed = borrowTokens(run.directory, run.shape, run.held.number, run.what)
+	run.borrowed = borrowTokens(run.directory, run.shape, run.held.number, run.what, tokensLeftFree(run.commitGate))
 	wide := run.shape.widened(1 + len(run.borrowed))
 	subject := "this run"
 	if name != "" {

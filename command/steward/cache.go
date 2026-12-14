@@ -198,6 +198,7 @@ func trimCache() int {
 		shape.tokens,
 		fmt.Sprintf("trimming the Go build cache, %s over the %s cap", gigabytes(measured), gigabytes(capBytes)),
 		"token",
+		false,
 		func() { /* The trim's output goes nowhere, so there is no one to explain the wait to. */ },
 	)
 	if waitInLineError != nil {

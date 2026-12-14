@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -52,6 +53,13 @@ import (
 // `GOMAXPROCS` are fixed when a process starts, so a borrower keeps what it took until its command ends: a run of
 // several commands, the landing gate's, rebalances between them (tokenRun), widening when the pool went idle
 // and giving tokens back to anyone who arrived.
+//
+// A commit gate, `steward exec --gate`, goes ahead of everyone else in line (queueTicket, #ga69426), since a commit is
+// the short loop someone waits on. On 2026-12-13 ahra's commit gate got four cores 71% of the time, eight 24%, and
+// waited for a token 4%. The mark is a flag only, never a variable, so nothing a gate starts inherits it: a steward
+// started beneath the gate runs inside its share (heldTokenVariable) and never joins the line, and one started outside
+// that share, as any other run, waits as one. With commitGateBorrowsAllVariable on, a gate that finds the pool idle
+// borrows every free token rather than every one but one (tokensLeftFree).
 
 // trimpathFlag is in every go command steward runs (budgetEnvironment), so a compile is keyed on its
 // source and never on the directory it sits in.
@@ -74,6 +82,24 @@ const heldTokenVariable = "COHERE_DEV_TOKEN"
 // only whether it is set, and a value naming the slot would move the cached result of every test that reads it
 // whenever its run held another slot. The slot is said where a person reads it: the holder file and steward status.
 const heldTokenValue = "held"
+
+// commitGateBorrowsAllVariable, set to commitGateBorrowsAllOn, lets a commit gate that finds the pool idle borrow
+// every free token, rather than every one but one, so a lone gate runs on the whole machine; a run that arrives while
+// it runs waits for it to end. Any other value, or none, keeps every run, gate or not, to every one but one. Not
+// COHERE_DEV_GATE_, which names the landing gate's settings.
+const (
+	commitGateBorrowsAllVariable = "COHERE_DEV_COMMIT_GATE_BORROWS_ALL"
+	commitGateBorrowsAllOn       = "on"
+)
+
+// tokensLeftFree is how many free tokens a run's borrowing leaves for whoever arrives next: one, so the next run
+// starts at once, or none for a commit gate while commitGateBorrowsAllVariable is on.
+func tokensLeftFree(commitGate bool) int {
+	if commitGate && os.Getenv(commitGateBorrowsAllVariable) == commitGateBorrowsAllOn {
+		return 0
+	}
+	return 1
+}
 
 // coresVariable is set, in the environment of everything a token's run starts, to the cores the token is
 // worth: its packages times its threads. A runner that is not Go (Jest's workers, node's test concurrency)
@@ -176,7 +202,7 @@ func poolDirectory() (string, error) {
 // withToken runs work holding a token, in arrival order, with the environment its commands must run in.
 // what describes the work for the line other waiters read. It returns work's exit code.
 func withToken(what string, work func(environment []string) int) int {
-	return withSteppedToken(what, func(step func(string) []string) int {
+	return withSteppedToken(what, false, func(step func(string) []string) int {
 		return work(step(""))
 	})
 }
@@ -184,9 +210,10 @@ func withToken(what string, work func(environment []string) int) int {
 // withSteppedToken is withToken for work that runs several go commands one after another, the landing
 // gate's vet, tests and documentation check. Each asks step for its environment first, and step rebalances the run's
 // share with the pool as it is now (tokenRun.step), so a run that started on a busy pool widens once the
-// pool goes idle, and one that borrowed gives its tokens back to anyone who has arrived since.
-func withSteppedToken(what string, steps func(step func(name string) []string) int) int {
-	token, code := takeSteppedToken(what)
+// pool goes idle, and one that borrowed gives its tokens back to anyone who has arrived since. commitGate puts the run
+// ahead of everyone else in line (queueTicket).
+func withSteppedToken(what string, commitGate bool, steps func(step func(name string) []string) int) int {
+	token, code := takeSteppedToken(what, commitGate)
 	if token == nil {
 		return code
 	}
@@ -196,10 +223,11 @@ func withSteppedToken(what string, steps func(step func(name string) []string) i
 }
 
 // takeSteppedToken takes a token from the pool, in arrival order, for work described by what, the line other waiters
-// read. It returns the token held, or nil and the exit code of why none was taken, having said why: 2 for a pool shape
-// that doesn't read, 1 for a pool that couldn't be read or waited in, and the quiet window's 75. Inside a parent's
-// share it takes none and returns a token that steps none.
-func takeSteppedToken(what string) (*steppedToken, int) {
+// read, ahead of everyone else in line for a commit gate. It returns the token held, or nil and the exit code of why
+// none was taken, having said why: 2 for a pool shape that doesn't read, 1 for a pool that couldn't be read or waited
+// in, and the quiet window's 75. Inside a parent's share it takes none and returns a token that steps none, gate or
+// not: the parent holds the share and its place.
+func takeSteppedToken(what string, commitGate bool) (*steppedToken, int) {
 	if held := os.Getenv(heldTokenVariable); held != "" {
 		// Inside a parent's share, which the parent rebalances: a nested run never steps.
 		return &steppedToken{}, 0
@@ -216,7 +244,7 @@ func takeSteppedToken(what string) (*steppedToken, int) {
 		return nil, 1
 	}
 
-	held, waitInLineError := waitInLine(directory, tokens, what, "token", func() {
+	held, waitInLineError := waitInLine(directory, tokens, what, "token", commitGate, func() {
 		fmt.Fprintf(
 			streams.Errors,
 			"steward: waiting for a token; the machine runs %d heavy Go runs at once, each %d packages "+
@@ -243,7 +271,9 @@ func takeSteppedToken(what string) (*steppedToken, int) {
 		fmt.Fprintf(streams.Errors, "steward: %s\n", refusal)
 		return nil, quietRefusedExitCode
 	}
-	return &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: held, what: what}}, 0
+	return &steppedToken{
+		run: &tokenRun{directory: directory, shape: shape, held: held, what: what, commitGate: commitGate},
+	}, 0
 }
 
 // takeWholeBox is takeSteppedToken for work whose runner gave it the whole box, an integrate job's Land or Fill: it
@@ -285,12 +315,12 @@ func takeWholeBox(what string) (*steppedToken, int) {
 	return &steppedToken{whole: &whole}, 0
 }
 
-// borrowTokens takes, for a run that holds token own, every other free token but one, when no one waits in
-// line and no quiet window is open, and returns them held. Nothing is borrowed while anyone waits: the tokens
-// are theirs, in arrival order. A token taken by someone else between the count and the take is simply not
-// borrowed, and when the borrowing would leave none free, because another run took one meanwhile, the last
-// borrowed goes back.
-func borrowTokens(directory string, shape poolShape, own int, what string) []*heldSlot {
+// borrowTokens takes, for a run that holds token own, every other free token but leaveFree (tokensLeftFree), when no
+// one waits in line and no quiet window is open, and returns them held. Nothing is borrowed while anyone waits: the
+// tokens are theirs, in the line's order. A token taken by someone else between the count and the take is simply not
+// borrowed, and when the borrowing would leave fewer than leaveFree free, because another run took one meanwhile, the
+// last borrowed goes back.
+func borrowTokens(directory string, shape poolShape, own int, what string, leaveFree int) []*heldSlot {
 	if len(waiters(directory)) > 0 {
 		return nil
 	}
@@ -305,7 +335,7 @@ func borrowTokens(directory string, shape poolShape, own int, what string) []*he
 		}
 	}
 	borrowed := []*heldSlot{}
-	for len(borrowed) < free-1 {
+	for len(borrowed) < free-leaveFree {
 		token, takeSlotError := takeSlot(
 			directory,
 			shape.tokens,
@@ -316,7 +346,7 @@ func borrowTokens(directory string, shape poolShape, own int, what string) []*he
 		}
 		borrowed = append(borrowed, token)
 	}
-	if len(borrowed) > 0 && !anyFree(directory, shape.tokens) {
+	if leaveFree > 0 && len(borrowed) > 0 && !anyFree(directory, shape.tokens) {
 		borrowed[len(borrowed)-1].release()
 		borrowed = borrowed[:len(borrowed)-1]
 	}
@@ -353,10 +383,18 @@ const (
 	lineLookDefault  = time.Second
 )
 
-// waitInLine takes one of a directory's slots in arrival order, waiting its turn, and returns it held. The
-// slots are the pool's tokens. noun names a slot in what a waiting run prints,
-// and explain opens what it prints when it first finds every slot held, before the holders' lines.
-func waitInLine(directory string, slots int, what string, noun string, explain func()) (*heldSlot, error) {
+// waitInLine takes one of a directory's slots in arrival order, waiting its turn, and returns it held, ahead of every
+// run but the commit gates for a commit gate (queueTicket). The slots are the pool's tokens. noun names a slot in what
+// a waiting run prints, and explain opens what it prints when it first finds every slot held, before the holders'
+// lines. A run a gate goes ahead of says so, naming the gate, so a person reading why it waited sees.
+func waitInLine(
+	directory string,
+	slots int,
+	what string,
+	noun string,
+	commitGate bool,
+	explain func(),
+) (*heldSlot, error) {
 	look, waitSettingError := waitSetting(lineLookVariable, os.Getenv(lineLookVariable), lineLookDefault)
 	if waitSettingError != nil {
 		return nil, waitSettingError
@@ -365,7 +403,7 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 	var ticket *queueTicket
 	var joinQueueError error
 	if filesLock {
-		if ticket, joinQueueError = joinQueue(directory); joinQueueError != nil {
+		if ticket, joinQueueError = joinQueue(directory, what, commitGate); joinQueueError != nil {
 			return nil, fmt.Errorf("joining the line for a %s: %w", noun, joinQueueError)
 		}
 		// Left as soon as a slot is taken, so the next in line moves up while this one runs; this covers
@@ -384,15 +422,19 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 	// holder it saw went on naming it after it exited (lint_rules' land, a dead pid named while another held
 	// the lock, 2026-10-06).
 	lastHolders := ""
+	// The commit gates already said to have gone ahead of this run, by ticket, so each is said once.
+	passedBy := map[string]bool{}
 	for {
 		ahead, waiting := 0, 0
+		var place linePlace
 		if ticket != nil {
 			var placeError error
-			if ahead, waiting, placeError = ticket.place(); placeError != nil {
+			if place, placeError = ticket.place(); placeError != nil {
 				return nil, fmt.Errorf("reading the line for a %s: %w", noun, placeError)
 			}
+			ahead, waiting = place.ahead, place.waiting
 		}
-		// Only the first in line, as many as there are slots, may take one, so no later arrival passes them.
+		// Only the first in line, as many as there are slots, may take one, so no one later in line passes them.
 		if ahead < slots {
 			held, takeSlotError := takeSlot(directory, slots, what)
 			if takeSlotError != nil {
@@ -429,6 +471,14 @@ func waitInLine(directory string, slots int, what string, noun string, explain f
 				fmt.Fprintf(streams.Errors, "  %s\n", holder)
 			}
 			lastHolders = joined
+		}
+		// Sorted, so gates that went ahead in one look are said in the line's order.
+		for _, gate := range slices.Sorted(maps.Keys(place.passedBy)) {
+			if !passedBy[gate] {
+				fmt.Fprintf(streams.Errors, "steward: a commit gate arrived after this run and goes ahead of it in "+
+					"line, since a commit is the loop someone waits on: %s\n", place.passedBy[gate])
+				passedBy[gate] = true
+			}
 		}
 		if ticket != nil && ahead != lastAhead {
 			fmt.Fprintf(streams.Errors, "steward: %s in line of %d waiting\n", ordinal(ahead+1), waiting)
@@ -557,7 +607,7 @@ func environmentValue(environment []string, name string) string {
 	return value
 }
 
-// status prints the pool: its shape, who holds each token, and who waits in line, oldest first.
+// status prints the pool: its shape, who holds each token, and who waits in line, in the order the line is served.
 func status() int {
 	shape, readPoolShapeError := readPoolShape()
 	if readPoolShapeError != nil {
@@ -625,7 +675,8 @@ func heldBy(directory string, token int) string {
 	return "held, by a run that has not named itself yet"
 }
 
-// waiters names every live ticket in line, oldest first, by its pid.
+// waiters names every live ticket in line, in the order the line is served, by its pid, when it arrived, and for a
+// commit gate that it is one and what it runs (ticketLine).
 func waiters(directory string) []string {
 	entries, readDirectoryError := os.ReadDir(queueDirectory(directory))
 	if readDirectoryError != nil {
@@ -649,13 +700,15 @@ func waiters(directory string) []string {
 			_ = ticket.Close() // Ignored: opened only to test its lock, and never written.
 			continue
 		}
-		_ = ticket.Close() // Ignored: opened only to test its lock, and never written.
-		arrived, pid, _ := strings.Cut(name, "-")
-		since := ""
-		if nanoseconds, parseError := strconv.ParseInt(arrived, 10, 64); parseError == nil {
-			since = " since " + time.Unix(0, nanoseconds).Format("15:04:05")
+		// Only a commit gate's description is said: every other waiter is listed by its pid and arrival alone, as it
+		// always was.
+		what := []byte{}
+		if commitGate, _, _ := readTicketName(name); commitGate {
+			// Ignored: a gate whose description can't be read is still named, by its pid and arrival.
+			what, _ = io.ReadAll(ticket)
 		}
-		lines = append(lines, "pid "+pid+since)
+		_ = ticket.Close() // Ignored: opened only to test its lock and read, and never written.
+		lines = append(lines, ticketLine(name, string(what)))
 	}
 	return lines
 }
