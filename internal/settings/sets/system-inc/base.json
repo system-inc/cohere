@@ -326,6 +326,84 @@
                 ]
             },
             "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test files, and agree (#yfkhkvy). A test file is a .test name before every script extension, the ones source_name.IsTestFile names, so this scope and the rules that exempt a test agree (#4b337jk)."
+        },
+        {
+            "files": ["libraries/base/source/**/*.{ts,mts,tsx}"],
+            "rules": {
+                "boundaries/dependencies": [
+                    "error",
+                    {
+                        "default": "disallow",
+                        "policies": [
+                            {
+                                "from": {
+                                    "element": {
+                                        "type": "foundation"
+                                    }
+                                },
+                                "allow": {
+                                    "to": {
+                                        "element": {
+                                            "types": {
+                                                "anyOf": ["api"]
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        ],
+                        "elements": [
+                            {
+                                "type": "api",
+                                "pattern": "libraries/base/source/api/**"
+                            },
+                            {
+                                "type": "foundation",
+                                "pattern": "libraries/base/source/foundation/**"
+                            },
+                            {
+                                "type": "cli",
+                                "pattern": "libraries/base/command-line/**"
+                            }
+                        ]
+                    }
+                ]
+            },
+            "reason": "Base's own layering: its foundation may import only its api, never its command line. Base is vendored at libraries/base/, where its TypeScript.jsonc fixes it, so these layers are the same in every Base project, and the preset holds them since Base keeps no settings file of its own (#x3bd9ce item 4). Its files cover Base's source alone, so the command line is a layer others may not import, and is not itself checked as an importer."
+        },
+        {
+            "files": ["libraries/base/command-line/**"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "paths": [
+                            {
+                                "name": "@base/source/foundation/base/BaseMetadata",
+                                "message": "Decoration-time metadata includes classes that were imported but never registered (or opted out through ModuleOptions). Read the manifest-backed view instead: base.configuration.<feature>."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "reason": "Base's own command line reads the manifest-backed configuration, never the decoration-time metadata. It guards Base's code, the same in every Base project, and the preset holds it since Base keeps no settings file of its own (#x3bd9ce item 4)."
+        },
+        {
+            "files": ["libraries/base/command-line/**/*.test.ts"],
+            "rules": {
+                "no-restricted-imports": [
+                    "error",
+                    {
+                        "patterns": [
+                            {
+                                "group": ["**/startup/*", "**/startup/**"],
+                                "message": "Command-line unit tests must not import the TypeScript runtime's bootstrap (startup/*). The test's preload has already registered the runtime it sets up, so importing it registers that runtime a second time, and the test would assert against a runtime the real command never has. Unit-test pure logic only; the commands themselves are exercised by `base verify`."
+                            }
+                        ]
+                    }
+                ]
+            },
+            "reason": "Base's own command-line tests never load its runtime's bootstrap a second time. It guards Base's code, the same in every Base project, and the preset holds it since Base keeps no settings file of its own (#x3bd9ce item 4)."
         }
     ]
 }
