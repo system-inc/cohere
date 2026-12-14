@@ -98,7 +98,7 @@ func TestWorkGivenTheWholeBoxTakesNoToken(test *testing.T) {
 	if got := strings.Join(goShareArguments(share, []string{"vet", "./..."}), " "); got != "vet -p=4 ./..." {
 		test.Errorf("go vet in the whole box's share runs as %q, want it held to -p=4", got)
 	}
-	token.release()
+	token.release(0)
 	if after := holders(directory, 2); !slices.Equal(after, before) {
 		test.Errorf("the pool's holders were %q and are %q after the whole box was given back", before, after)
 	}

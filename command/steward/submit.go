@@ -404,7 +404,7 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 	if len(files) == 0 {
 		return 0, strings.TrimPrefix(note+", nothing else of the change is cohere's to check here", ", ")
 	}
-	code := withToken("submit's cohere on "+shortCommit(head), func(environment []string) int {
+	code := withToken("submit", "submit's cohere on "+shortCommit(head), func(environment []string) int {
 		binary := os.Getenv(gateCohereVariable)
 		if binary == "" {
 			directory, temporaryDirectoryError := os.MkdirTemp("", "steward-submit-")
@@ -464,7 +464,7 @@ func submitTests(worktree string, head string) (int, string) {
 		return runAttached(nil, tree, append(os.Environ(), "PWD="+tree), standIn, nil), ""
 	}
 	note := ""
-	code := withToken("submit's tests at "+shortCommit(head), func(environment []string) int {
+	code := withToken("submit", "submit's tests at "+shortCommit(head), func(environment []string) int {
 		base := append(withoutVcsStamping(environment), "PWD="+tree)
 		packages, listError := modulePackagesIn(tree, base, []string{"./..."})
 		if listError != nil {

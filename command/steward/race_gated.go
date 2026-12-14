@@ -42,6 +42,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (bound_unix_test.go)",
 				},
 				{
+					test:   "TestACommitGateTakesTheNextTokenFreedAndTheRunItPassedSaysSo",
+					reason: "it starts goroutines itself (commit_gate_test.go)",
+				},
+				{
 					test:   "TestALandAndAFillNeverWaitOnAFullPool",
 					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
 				},
@@ -59,12 +63,21 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (main_test.go)",
 				},
 				{
+					test:   "TestAStewardACommitGateStartsIsNotAGate",
+					reason: "it starts goroutines itself (commit_gate_test.go)",
+				},
+				{
 					test:   "TestAnInterruptReachesABoundedRunsGroup",
 					reason: "it starts goroutines itself (bound_unix_test.go)",
 				},
 				{
 					test:   "TestConcurrencySitesAndBodyConcurrentTestsAreReadFromTheCode",
 					reason: "its name or file says it runs code at once (race_gated_test.go)",
+				},
+				{
+					test: "TestRunsEndingAtOnceWriteWholeLines",
+					reason: "its name or file says it runs code at once and it starts goroutines itself " +
+						"(run_record_test.go)",
 				},
 				{
 					test:   "TestTheCacheTrimWaitsItsTurnWhenEveryTokenIsHeld",

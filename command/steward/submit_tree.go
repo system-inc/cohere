@@ -63,7 +63,7 @@ func holdSubmitTree(worktree string, head string) (string, *heldSlot, error) {
 	if placesError != nil {
 		return "", nil, placesError
 	}
-	held, waitError := waitInLine(line, 1, "submit's tests at "+shortCommit(head), "submit tree", func() {
+	held, waitError := waitInLine(line, 1, "submit's tests at "+shortCommit(head), "submit tree", false, func() {
 		fmt.Fprintf(streams.Errors, "steward: waiting for submit's tree, which one submit holds at a time so "+
 			"every member's tests read one path, and this holds it:\n")
 	})

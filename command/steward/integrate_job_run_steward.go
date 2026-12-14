@@ -256,7 +256,7 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 // it is given back here, so no road leaves it held.
 func (job *integrateJobRun) runSteps(project steward.Project, arguments []string, environment steward.Environment) int {
 	code := steward.Run(project, arguments, environment)
-	job.releaseToken()
+	job.releaseToken(code)
 	return code
 }
 
@@ -305,13 +305,14 @@ func (job *integrateJobRun) takeBox() error {
 	if job.options.Proof != "" {
 		what = "proof job of "
 	}
-	take := takeSteppedToken
+	// Never as a commit gate: an integrate job is one of the long runs a commit gate goes ahead of.
+	take := func(what string) (*steppedToken, int) { return takeSteppedToken("verify", what, false) }
 	if job.boxIsTheRuns() {
 		take = takeWholeBox
 	}
 	token, code := take(what + shortCommit(job.merge))
 	if token == nil {
-		job.releaseToken()
+		job.releaseToken(code)
 		if code == quietRefusedExitCode {
 			return steward.NotNow("a quiet window holds the machine, so the checks and the tests don't start")
 		}
@@ -338,7 +339,7 @@ func (job *integrateJobRun) checkStep(name string) error {
 	}
 	if skipped := job.checkSkipped(name); skipped != "" {
 		if last {
-			job.releaseToken()
+			job.releaseToken(0)
 		}
 		return steward.Skip(skipped)
 	}
@@ -350,7 +351,7 @@ func (job *integrateJobRun) checkStep(name string) error {
 		job.stopBeside("the " + name + " step refused")
 	}
 	if code != 0 || last {
-		job.releaseToken()
+		job.releaseToken(code)
 	}
 	return verifyOutcome(name, code)
 }
@@ -381,7 +382,7 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	code := job.step("tests", func() (string, int) { return job.tests(stepContext, job.token.share) })
 	if code != 0 {
 		job.stopBeside("the tests step refused")
-		job.releaseToken()
+		job.releaseToken(code)
 	}
 	var countsError error
 	if job.verdictCounts != nil {
@@ -393,11 +394,12 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 // releaseToken waits for the checks still beside the steps, interrupting the Swift tests were they beside
 // (awaitBeside), gives back the pool token the checks and the tests ran through, when one is held, and waits for the
 // tests' leftovers, removed beside the checks, so nothing of the job's runs after its steps. Once released, it does
-// nothing again.
-func (job *integrateJobRun) releaseToken() {
+// nothing again. code is the exit code of the step that gives the box back, which the pool's run record keeps for the
+// job (run_record.go): the first release is the one recorded.
+func (job *integrateJobRun) releaseToken(code int) {
 	job.awaitBeside()
 	if job.token != nil {
-		job.token.release()
+		job.token.release(code)
 	}
 	job.awaitLeftovers()
 }

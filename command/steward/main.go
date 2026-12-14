@@ -5,6 +5,7 @@
 //	go run ./command/steward verify --fast         the edit loop: all but the landing gate's own (fast.go)
 //	go run ./command/steward build|vet [packages]  go build or go vet
 //	go run ./command/steward exec -- <command>     any other heavy command: a bench, a cohere run, clang
+//	go run ./command/steward exec --gate -- <cmd>  a commit gate's command, ahead of everyone else in line (pool.go)
 //	go run ./command/steward test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
 //	go run ./command/steward verify --merge <sha>  Loom's job on Shackler: a merge measured and gated
 //	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as copied, measuring nothing
@@ -139,7 +140,8 @@ func usage() int {
 	fmt.Fprintln(streams.Errors, "usage: steward test [--full-priority] [bounded] [go test flags] [packages]\n"+
 		"       steward verify --fast [--full-priority] [bounded] [go test flags]\n"+
 		"       steward build|vet [--full-priority] [bounded] [go flags] [packages]\n"+
-		"       steward exec [--full-priority] [bounded] -- <command> [arguments]\n"+
+		"       steward exec [--full-priority] [--gate] [bounded] -- <command> [arguments]\n"+
+		"         --gate: a commit gate's command, which goes ahead of everyone else in line for a token\n"+
 		fmt.Sprintf("         bounded: --bounded, --bounded-margin <%s> (%d), --bounded-deadline <duration> (15m)\n",
 			marginNoun, platformBoundedMargin)+
 		"           on Linux the kernel holds the group's tasks, threads included, where a user scope can be made\n"+
@@ -173,6 +175,10 @@ func usage() int {
 		"       steward "+swiftToolchainVerb)
 	return 2
 }
+
+// commitGateFlag marks an exec as a commit gate's, which goes ahead of everyone else in line (queueTicket). A flag
+// only, read before exec's command, so nothing the gate starts inherits it (pool.go).
+const commitGateFlag = "--gate"
 
 // fullPriorityFlag keeps a run at the priority it was started with, for a timed measurement. Without it a
 // run lowers itself to testNiceness first.
@@ -208,6 +214,10 @@ func run(verb string, arguments []string) int {
 	if throughError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", throughError)
 		return 2
+	}
+	commitGate := false
+	if verb == "exec" {
+		commandArguments, commitGate = withoutLeadingFlag(commandArguments, commitGateFlag)
 	}
 	if through != "" {
 		if setError := os.Setenv(quietThroughVariable, through); setError != nil {
@@ -267,18 +277,19 @@ func run(verb string, arguments []string) int {
 		if len(commandLine) == 0 {
 			return usage()
 		}
-		return withToken(strings.Join(commandLine, " "), func(environment []string) int {
+		return withSteppedToken(verb, strings.Join(commandLine, " "), commitGate, func(step func(string) []string) int {
+			environment := step("")
 			return bounded(func() int { return runAttached(limit, "", environment, commandLine[0], commandLine[1:]) })
 		})
 	case "build":
-		return withToken("go build "+strings.Join(commandArguments, " "), func(environment []string) int {
+		return withToken(verb, "go build "+strings.Join(commandArguments, " "), func(environment []string) int {
 			return bounded(func() int {
 				return runAttached(limit, "", environment, "go",
 					goShareArguments(environment, append([]string{"build"}, commandArguments...)))
 			})
 		})
 	case "vet":
-		return withToken("go vet "+strings.Join(commandArguments, " "), func(environment []string) int {
+		return withToken(verb, "go vet "+strings.Join(commandArguments, " "), func(environment []string) int {
 			return bounded(func() int {
 				return runAttached(
 					limit,
@@ -325,7 +336,7 @@ func run(verb string, arguments []string) int {
 			refuseCountOnce()
 			return 2
 		}
-		return withToken("verify --fast "+strings.Join(testArguments, " "), func(environment []string) int {
+		return withToken(verb, "verify --fast "+strings.Join(testArguments, " "), func(environment []string) int {
 			return bounded(func() int { return fastTest("", withoutVcsStamping(environment), testArguments, limit) })
 		})
 	}
@@ -347,7 +358,7 @@ func run(verb string, arguments []string) int {
 		}
 		testArguments = expanded
 	}
-	return withToken("go test "+strings.Join(testArguments, " "), func(environment []string) int {
+	return withToken(verb, "go test "+strings.Join(testArguments, " "), func(environment []string) int {
 		return bounded(func() int { return goTest(withoutVcsStamping(environment), testArguments, limit) })
 	})
 }
@@ -407,6 +418,25 @@ func withoutFlag(arguments []string, flag string) ([]string, bool) {
 	kept := make([]string, 0, len(arguments))
 	found := false
 	for _, argument := range arguments {
+		if argument == flag {
+			found = true
+			continue
+		}
+		kept = append(kept, argument)
+	}
+	return kept, found
+}
+
+// withoutLeadingFlag takes flag out of exec's own flags, those before its command, and reports whether it was there.
+// Reading stops at "--" or at the first argument that is not a flag, so a command's own flag of the same name is the
+// command's.
+func withoutLeadingFlag(arguments []string, flag string) ([]string, bool) {
+	kept := make([]string, 0, len(arguments))
+	found := false
+	for index, argument := range arguments {
+		if argument == "--" || !strings.HasPrefix(argument, "--") {
+			return append(kept, arguments[index:]...), found
+		}
 		if argument == flag {
 			found = true
 			continue
