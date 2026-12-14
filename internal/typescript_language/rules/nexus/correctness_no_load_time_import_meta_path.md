@@ -1,13 +1,13 @@
 # `nexus/correctness-no-load-time-import-meta-path`
 
-|                        |                                                                                                                                                                                                    |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Recommendation**     | **Yes, at `error`, in `cohere:next`**, off for `**/*.test.*` and `**/eslint.config.*`, which Node or the test runner runs directly and never bundles                                               |
-| Findings               | **0** in ahra, www-phi-health-cohere-zero, www-ahra-ai-cohere-zero, www-phi-health and www-connected-app, in both linters, after ahra's fix wave (ahra f43214af, five sites) (measured 2026-10-05) |
-| Measured precision     | every finding before the fix wave was a module-scope path in a module a bundle could import, or a test file or ESLint config the override now leaves alone                                         |
-| Plugin                 | `nexus`, in both linters: cohere's rule and Nexus's ESLint twin hold the same rows                                                                                                                 |
-| Auto-fixable           | no                                                                                                                                                                                                 |
-| Needs type information | no                                                                                                                                                                                                 |
+|                        |                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Recommendation**     | **Yes, at `error`, in `cohere:next` and `cohere:system-inc/base`**, silent in a test file, which Node or the test runner runs directly and never bundles                                                                                    |
+| Findings               | **0** in ahra, www-phi-health-cohere-zero, www-ahra-ai-cohere-zero, www-phi-health and www-connected-app, in both linters, after ahra's fix wave (ahra f43214af, five sites) (measured 2026-10-05)                                          |
+| Measured precision     | every finding before the fix wave was a module-scope path in a module a bundle could import, or a test file or ESLint config; the rule leaves a test file alone, and no ESLint config cohere:next reaches reads a path at load (2026-12-13) |
+| Plugin                 | `nexus`, in both linters: cohere's rule and Nexus's ESLint twin hold the same rows                                                                                                                                                          |
+| Auto-fixable           | no                                                                                                                                                                                                                                          |
+| Needs type information | no                                                                                                                                                                                                                                          |
 
 ## What it checks
 
@@ -30,6 +30,10 @@ bundle. An import for types alone loads nothing, so it neither joins the closure
 loading it. Nexus's ESLint twin reads one file at a time, so it has no closure and still reports such a file;
 here the two linters differ.
 
+A test file is exempt, whole: a `.test` name before a script extension (`Dog.test.ts`, `Dog.test.tsx`,
+`Dog.test.a`), the notion every rule that exempts a test shares. Node or the test runner runs a test file
+directly and no bundle ever includes it, so both names are defined there and a module-scope path is correct.
+
 ## Why it exists
 
 A Next server bundle defines neither name. Turbopack gives the module a synthesized `import.meta` with only
@@ -40,9 +44,10 @@ doesn't throw at load, it throws later, wherever it's joined.
 
 ## Where it runs
 
-`cohere:next` only, by @system_cohere_lint_sets's ruling: in plain Node ESM a module-scope
-`import.meta.dirname` is the correct replacement for `__dirname`, so the hazard exists only where a bundler
-moves the module.
+`cohere:next` and `cohere:system-inc/base`. In plain Node ESM a module-scope `import.meta.dirname` is the
+correct replacement for `__dirname`, so the hazard exists only where a bundler moves the module. Neither set
+turns the rule off for any file: the one premise that held for a whole kind of file, that a test is never
+bundled, is the rule's own.
 
 ## Not covered
 

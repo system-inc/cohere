@@ -139,3 +139,44 @@ func TestCorrectnessNoLoadTimeImportMetaPathStaysSilent(test *testing.T) {
 		})
 	}
 }
+
+// TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile pins that a test file, `source_name.IsTestFile`'s `.test`
+// name before a script extension or Adamic's `.test.a`, is silent with no set turning the rule off: Node or the test
+// runner runs it directly and no bundle includes it (#6vmna5w). The reporting rows come first, the same line in a
+// source file and in names that only resemble a test, so the silent rows measure the exemption rather than a rule
+// that went quiet everywhere.
+func TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile(test *testing.T) {
+	test.Parallel()
+
+	const source = "import * as NodePath from 'node:path';\n" +
+		"const fixtures = NodePath.join(import.meta.dirname, 'fixtures');\n"
+	reporting := []string{
+		"/repository/source/RunSuites.ts",
+		"/repository/source/Page.tsx",
+		"/repository/source/Dog.a",
+		"/repository/source/RunSuites.test.helpers.ts",
+		"/repository/source/RunSuites.spec.ts",
+		"/repository/source/test/RunSuites.ts",
+	}
+	for _, fileName := range reporting {
+		test.Run("reports in "+fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath, fileName, source)
+			rule_testing.ExpectFindings(test, result, "loadTimeImportMetaPath")
+		})
+	}
+
+	silent := []string{
+		"/repository/source/RunSuites.test.ts",
+		"/repository/source/Page.test.tsx",
+		"/repository/source/Dog.test.a",
+		"/repository/command-line/Command.test.mts",
+	}
+	for _, fileName := range silent {
+		test.Run("silent in "+fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath, fileName, source)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
