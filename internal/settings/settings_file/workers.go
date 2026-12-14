@@ -56,7 +56,9 @@ type WorkerFileSystem interface {
 // Workers is every wrangler config a project holds, and what they run.
 type Workers struct {
 	// Configurations are the configs found, one per directory at most, absolute and slash separated, sorted. They
-	// decide which files run on workerd, so they are sources of the configuration.
+	// decide which files run on workerd. The run cache catches a change to one through the probes it records, each
+	// config read and each looked for and absent, and the findings cache through the rule's program fingerprint,
+	// which holds what each config says of its workers.
 	Configurations []string
 
 	// Entries are the distinct pairs of entry and NodeGlobals the configs name, the top level's and each
