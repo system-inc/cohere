@@ -2,10 +2,10 @@ package nexus
 
 import (
 	"strings"
-	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -86,7 +86,7 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 				literal := node.AsLiteralTypeNode().Literal
 				if literal == nil ||
 					(literal.Kind != ast.KindStringLiteral && literal.Kind != ast.KindNoSubstitutionTemplateLiteral) ||
-					isPascalCaseValue(literal.Text()) || strings.ContainsFunc(literal.Text(), unicode.IsSpace) ||
+					isPascalCaseValue(literal.Text()) || strings.ContainsFunc(literal.Text(), text.IsWhitespace) ||
 					ast.IsInJSFile(node) {
 					return
 				}
