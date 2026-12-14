@@ -53,6 +53,9 @@ func TestPaginationDecoratorFires(test *testing.T) {
 		// entry after `undefined` is a paginator.
 		{"an entry of the parameters option with a literal name",
 			"class C { @GraphQlQuery(() => X, { parameters: [GraphQlArgument('bad', () => PaginationInput)] }) m(p: PaginationInput) {} }"},
+		// Base's lowerCamelCase argument factory, `graphQlArgument` (#2116g2q), is the same argument.
+		{"an entry of the lowerCamelCase argument factory",
+			"class C { @GraphQlMutation(() => X, { parameters: [graphQlArgument('bad', () => PaginationInput)] }) m(p: PaginationInput) {} }"},
 		{"an option entry after an undecorated parameter, judged by that parameter's name",
 			"class C { @GraphQlQuery(() => X, { parameters: [undefined, GraphQlArgument(() => PaginationInput)] }) m(pagination: string, wrong: PaginationInput) {} }"},
 		// A destructured parameter has no name of its own, but the decorator's literal names the

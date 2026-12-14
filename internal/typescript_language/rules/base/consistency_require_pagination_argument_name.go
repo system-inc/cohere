@@ -118,11 +118,12 @@ var ConsistencyRequirePaginationArgumentName = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// checkPaginationArgument judges one `GraphQlArgument(...)` call against the parameter it describes.
+// checkPaginationArgument judges one GraphQL argument call against the parameter it describes.
 func checkPaginationArgument(ruleContext rule.Context, callNode *ast.Node, parameterNode *ast.Node) {
 	// A bare identifier callee only. `@Namespace.GraphQlArgument(...)` is a property access and the
-	// original does not match it either, so the kind is checked before the text is read.
-	if decorators.IdentifierCallName(callNode) != "GraphQlArgument" {
+	// original does not match it either, so the kind is checked before the text is read. The callee
+	// is any name Base's argument factory goes by, `graphQlArgument` in the `parameters` form.
+	if _, argument := graphQlArgumentFactories[decorators.IdentifierCallName(callNode)]; !argument {
 		return
 	}
 	parameter := parameterNode.AsParameterDeclaration()

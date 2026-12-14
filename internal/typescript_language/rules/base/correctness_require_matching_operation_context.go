@@ -22,13 +22,15 @@ var graphQlOperationDecorators = map[string]struct{}{
 // graphQlOperationContextInjections are the names Base's factory that hands a parameter the operation
 // context is called by, as a decorator or as a `parameters` entry.
 //
-// Two, because Base's move to standard decorators (#p9gh9jg) renames `InjectGraphQlOperationContext`
-// to `GraphQlOperationContextParameter`, and a consumer's code carries one name or the other until its
-// codemod lands. Reading only one would let the rename silence this rule with no error, since a call
-// it doesn't recognize is a call it never judges.
+// Three, because Base's move to standard decorators (#p9gh9jg) renames `InjectGraphQlOperationContext`,
+// first to `GraphQlOperationContextParameter` and then, as a descriptor for a `parameters` list that
+// is never applied with `@`, to `graphQlOperationContextParameter` (#2116g2q), and a consumer's code
+// carries any one of them until its codemod lands. Reading fewer would let a rename silence this rule
+// with no error, since a call it doesn't recognize is a call it never judges.
 var graphQlOperationContextInjections = map[string]struct{}{
 	"InjectGraphQlOperationContext":    {},
 	"GraphQlOperationContextParameter": {},
+	"graphQlOperationContextParameter": {},
 }
 
 // GraphQlOperationContextMatchesReturn holds the generic on an injected operation context to the

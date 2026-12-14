@@ -19,6 +19,19 @@ var graphQlNullableParityDecorators = map[string]struct{}{
 	"GraphQlFieldResolver": {},
 }
 
+// graphQlArgumentFactories are the names Base's GraphQL argument factory is called by as an entry of
+// a method decorator's `parameters` option, read by this rule's argument arm and by
+// consistency-require-pagination-argument-name.
+//
+// Two, because Base's move to standard decorators names it `graphQlArgument` (#2116g2q), a descriptor
+// for a `parameters` list that is never applied with `@`, and a consumer's code carries the older
+// `GraphQlArgument` until its codemod lands. Reading only one would let the rename silence both rules
+// with no error, since an entry they don't recognize is an entry they never judge.
+var graphQlArgumentFactories = map[string]struct{}{
+	"GraphQlArgument": {},
+	"graphQlArgument": {},
+}
+
 // graphQlNullableParityRelationDecorators are the ORM relation decorators that take a property out
 // of this rule's scope.
 //
@@ -179,7 +192,8 @@ var GraphQlNullableParity = rule.Rule[rule.NoOptions]{
 					return
 				}
 				for _, decoration := range decorators.ParametersOption(node) {
-					if decorators.IdentifierCallName(decoration.Call) != "GraphQlArgument" {
+					calleeName := decorators.IdentifierCallName(decoration.Call)
+					if _, argument := graphQlArgumentFactories[calleeName]; !argument {
 						continue
 					}
 					declaredNullable, skip, _ := decorators.CallBooleanOption(decoration.Call, "nullable")

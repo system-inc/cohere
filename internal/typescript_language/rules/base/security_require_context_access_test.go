@@ -100,6 +100,12 @@ func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase
 			[]string{"PatronRequestContextKey"},
 		},
 		{
+			"lowerCamelCase factory: option form reports",
+			"class A { @GraphQlMutation(() => X, { parameters: [undefined, requestContextValue(LibrarianRequestContextKey)] }) m(first: string, l: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"LibrarianRequestContextKey"},
+		},
+		{
 			"renamed factory: parameter form reports",
 			"class A { m(@RequestContextValue(BranchRequestContextKey) b: string) {} }",
 			securityRequireContextAccessCatalogOptions(),
@@ -253,6 +259,12 @@ func securityRequireContextAccessSilentCases() []securityRequireContextAccessCas
 		{
 			"renamed factory: protected by an access decorator",
 			"class A { @RequireStaffBadge() @GraphQlMutation(() => X, { parameters: [RequestContextValue(LibrarianRequestContextKey)] }) m(l: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"lowerCamelCase factory: the keyless context",
+			"class A { @GraphQlQuery(() => X, { parameters: [requestContext()] }) m(context: object) {} }",
 			securityRequireContextAccessCatalogOptions(),
 			nil,
 		},
