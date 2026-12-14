@@ -94,6 +94,11 @@ type typeReachScan struct {
 //   - rule.IsSymbolFromDefaultLibrary and rule.IsDeclaredOnlyInDefaultLibraries preserve the any and
 //     vacuous-all default-library queries. Their tests distinguish ordinary declaration files and
 //     mixed library/source declarations in both orders.
+//   - rule.IsDeclaredByLibrary answers whether any declaration is in a default library or an installed
+//     package's file. Its test pins both kinds beside a source declaration in either order.
+//   - rule.IsExportOfModuleImplementedElsewhere climbs from the declaration it is handed to the ambient
+//     module around it, which no function body can hold, and reads that module's declarations only for
+//     whether each is a file and a library's. consistency-require-type-suffix's fixtures hold both answers.
 var ownFileDeclarationReaders = map[string]bool{
 	// Scalar identity comparisons; tests pin own/foreign declarations in both checker orders.
 	"rule.HasDeclaration":        true,
@@ -107,6 +112,8 @@ var ownFileDeclarationReaders = map[string]bool{
 	"rule.IsDeclaredInANonDeclarationFileOutside": true,
 	"rule.IsSymbolFromDefaultLibrary":             true,
 	"rule.IsDeclaredOnlyInDefaultLibraries":       true,
+	"rule.IsDeclaredByLibrary":                    true,
+	"rule.IsExportOfModuleImplementedElsewhere":   true,
 	"rule.IsFirstDeclaredInDeclarationFile":       true,
 	"rule.DeclarationsIn":                         true,
 	"rule.IsDeclaredOnlyInDeclarationFiles":       true,

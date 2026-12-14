@@ -71,6 +71,7 @@ var NoUnsafeReturn = rule.Rule[rule.NoOptions]{
 
 	// Every judgment compares the returned value's type against the function's declared one.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	// The compiler options.
 	ProgramReads: rule.ReadsCompilerOptions,

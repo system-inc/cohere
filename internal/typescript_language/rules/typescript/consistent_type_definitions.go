@@ -147,6 +147,7 @@ var ConsistentTypeDefinitions = rule.Rule[ConsistentTypeDefinitionsOptions]{
 	// The checker and the library reads answer one question, whether an interface merges with a
 	// library's.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistentTypeDefinitionsOptions]) rule.Listeners {
 		settings, configured := options.Read()

@@ -81,6 +81,7 @@ var NoConstantBinaryExpression = rule.Rule[NoConstantBinaryExpressionOptions]{
 
 	// Whether `undefined`, `Boolean` and the built-in constructors are the globals
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoConstantBinaryExpressionOptions]) rule.Listeners {
 		judge := constantJudge{isGlobal: func(identifier *ast.Node) bool {

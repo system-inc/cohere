@@ -103,6 +103,7 @@ const CheckedDowncastNote = "checked downcast"
 var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	Name:             "adamic/no-unchecked-cast",
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUncheckedCastOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {

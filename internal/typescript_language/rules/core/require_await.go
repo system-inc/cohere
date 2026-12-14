@@ -65,6 +65,7 @@ var RequireAwait = rule.Rule[rule.NoOptions]{
 	// The contract check reads the checker. Without this the checker is nil, the guard silently
 	// never fires, and the rule quietly reverts to upstream's blindness.
 	NeedsTypeChecker: true,
+	TypeReach:        rule.TypeReachShapes,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		check := func(node *ast.Node) {
 			checkRequireAwait(ruleContext, node)
