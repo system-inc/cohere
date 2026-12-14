@@ -69,6 +69,11 @@ require (
 	github.com/system-inc/cohere/modules/static_single_assignment v0.0.0
 	github.com/system-inc/cohere/modules/unicode_properties v0.0.0
 
+	// A wrangler.toml's reader: which files run on workerd is read from each Worker's config, its `main` and its
+	// compatibility date and flags (internal/settings/settings_file/workers.go). staticcheck's configuration reader
+	// parses staticcheck.conf with it too.
+	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c
+
 	// The CPU profile's reader, in a test only: a profiled run's files are each parsed as `go tool pprof` reads them,
 	// so a missing, empty or truncated profile fails (internal/driver/contract_profile_test.go, #r33n96f).
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904
@@ -110,9 +115,4 @@ require (
 	honnef.co/go/tools v0.8.1
 )
 
-require (
-	// staticcheck's configuration reader parses staticcheck.conf with it, and the ST checks require that
-	// reader for their options (dot import and HTTP status code allow lists).
-	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
-	golang.org/x/sync v0.25.0 // indirect
-)
+require golang.org/x/sync v0.25.0 // indirect

@@ -1833,6 +1833,11 @@ func configureLint(
 	if loadError != nil {
 		return nil, fmt.Errorf("loading the lint config: %w", loadError)
 	}
+	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
+	// file it runs on workerd would go unjudged without a word.
+	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
+		return nil, fmt.Errorf("finding which files run on workerd: %w", attachWorkersError)
+	}
 	// The project's own file, which discovery may not have read: a run naming a directory, a tsconfig or a
 	// path discovers nothing. A file the command line named is cohere-swift's to read wherever it sits
 	// (see configuration.CheckSwiftBlockHasAReader), and a missing one is zero config, with no block.
