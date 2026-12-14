@@ -151,6 +151,11 @@ const style: CSSProperties = { margin: '0', ...either };`, "laterSpread", []stri
 			`interface Framed { margin: string; padding?: string }
 const framed: Framed = { margin: '0', ...properties.style };`, "hiddenUndefined", []string{"...properties.style"},
 		},
+		// Admitting `undefined` is not enough: the key must be optional too (Adamic's 2b).
+		"a required key that admits undefined": {
+			`interface Framed { margin: string | undefined; padding?: string }
+const framed: Framed = { margin: '0', ...properties.style };`, "hiddenUndefined", []string{"...properties.style"},
+		},
 		"an unannotated const": {
 			`const style = { margin: '0', ...properties.style };`, "hiddenUndefined", []string{"...properties.style"},
 		},

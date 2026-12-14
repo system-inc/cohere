@@ -288,12 +288,17 @@ func isGenericSignature(signature *checker.Signature) bool {
 // in every member of it, `null` and `undefined` passed over, each key the spread can overwrite is declared
 // optional and admits `undefined`. A member or key type that is or holds a type parameter refuses, since
 // the slot's type then comes from what tsc infers.
+//
+// Optional is the whole test, because here optional implies admitting `undefined`: this runs only with
+// exactOptionalPropertyTypes off, where tsc adds `undefined` to every optional property's type (an
+// interface's, a mapped type's `?`, `Partial`, a JSDoc `[name]`), and without strictNullChecks `undefined`
+// is assignable to every type. A required key that admits `undefined`, `margin: string | undefined`, is
+// still refused: the slot then promises the key is present.
 func slotKeepsUndefined(typeChecker *checker.Checker, literal *ast.Node, keys []string) bool {
 	contextualType := checker.CheckerGetContextualType(typeChecker, literal, checker.ContextFlagsNone)
 	if contextualType == nil {
 		return false
 	}
-	undefinedType := checker.UndefinedTypeOfChecker(typeChecker)
 	for part := range type_checking.UnionTypePartsSequence(contextualType) {
 		if part.Flags()&checker.TypeFlagsNullable != 0 {
 			continue
@@ -306,9 +311,7 @@ func slotKeepsUndefined(typeChecker *checker.Checker, literal *ast.Node, keys []
 			if property == nil || property.Flags()&ast.SymbolFlagsOptional == 0 {
 				return false
 			}
-			propertyType := typeChecker.GetTypeOfSymbol(property)
-			if holdsTypeParameter(propertyType) ||
-				!checker.CheckerIsTypeAssignableTo(typeChecker, undefinedType, propertyType) {
+			if holdsTypeParameter(typeChecker.GetTypeOfSymbol(property)) {
 				return false
 			}
 		}
