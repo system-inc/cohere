@@ -5,6 +5,18 @@
     "messages": {
         "missingProtector": {
             "text": "This injects `{{contextKey}}` from the request context but carries no decorator establishing access to it, so the value arrives whether or not anyone verified the request and any authorization decision made from it is made on unverified input. Add {{protectors}}, to this member or to its class."
+        },
+        "unreadableParametersList": {
+            "text": "cohere can't read what `@{{decorator}}` injects: its `parameters` isn't written as a literal list. An injection there would skip this access check, so write `parameters` as a literal list, one decorator call or `undefined` for each parameter in order, or carry a decorator here that establishes every protected key's access."
+        },
+        "unreadableParametersSpread": {
+            "text": "cohere can't read what `@{{decorator}}` injects: a spread in `parameters` leaves every entry after it with no known parameter. An injection there would skip this access check, so write `parameters` as a literal list, one decorator call or `undefined` for each parameter in order, or carry a decorator here that establishes every protected key's access."
+        },
+        "unreadableParametersEntry": {
+            "text": "cohere can't read what `@{{decorator}}` injects: entry {{index}} of `parameters` isn't a decorator call or `undefined`. An injection there would skip this access check, so write `parameters` as a literal list, one decorator call or `undefined` for each parameter in order, or carry a decorator here that establishes every protected key's access."
+        },
+        "unreadableParametersPastEnd": {
+            "text": "cohere can't read what `@{{decorator}}` injects: entry {{index}} of `parameters` has no parameter at that place. An injection there would skip this access check, so write `parameters` as a literal list, one decorator call or `undefined` for each parameter in order, or carry a decorator here that establishes every protected key's access."
         }
     }
 }
