@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,9 +17,9 @@ import (
 )
 
 // SourcesOf returns every file the configuration at path reads, itself first and then each file it
-// extends, in order, and then, for a project's own file that names no `extends`, the tsconfig chain its
-// library was looked for through (Detection): what Config.Sources holds, for a caller that keys on the
-// configuration's bytes before or without building a Config.
+// extends, in order, and then, for a project's own file that names no `extends`, or only files in it,
+// the tsconfig chain its library was looked for through (Detection): what Config.Sources holds, for a
+// caller that keys on the configuration's bytes before or without building a Config.
 //
 // The run cache, the findings cache and the scoped-run widening guard each keyed on the project's
 // own file alone. With `extends`, an edit to a base changes what runs exactly as an edit to the
@@ -123,8 +124,9 @@ type Layer struct {
 	// Extended is each layer the file names in `extends`, by its Path, in order.
 	Extended []string
 
-	// Detection is how a project's own file that names no `extends` was looked up, its sets taken from the library
-	// recognized, if any (DetectionFor). Nil for every other layer, and for a project's file that names its own.
+	// Detection is how a project's own file that names no `extends`, or only files in it, was looked up, its sets taken
+	// from the library recognized, if any (DetectionFor). Nil for every other layer, and for a project's file whose
+	// `extends` names a set or is empty.
 	Detection *Detection
 }
 
@@ -137,10 +139,12 @@ type Layer struct {
 // may extend only other sets: it has no directory for a relative path to resolve against.
 //
 // A project's own file, the head of a chain, that names no `extends` takes the sets of the library its
-// tsconfig reaches, when it reaches one of ours (DetectionFor), exactly as if it had written them. A
-// project with no settings file whose tsconfig reaches one reads as a file that says nothing but those
-// sets, so every reader of the settings, discovery's ignores among them, sees what the project stands
-// on. With no library recognized, a missing file is refused as it always was.
+// tsconfig reaches, when it reaches one of ours (DetectionFor), exactly as if it had written them. One
+// whose `extends` names only files takes them too, before the files, exactly as if it had written the
+// sets first. A project with no settings file whose tsconfig reaches one
+// reads as a file that says nothing but those sets, so every reader of the settings, discovery's ignores
+// among them, sees what the project stands on. With no library recognized, a missing file is refused as
+// it always was.
 func ReadLayers(path string, chain []string) ([]Layer, error) {
 	absolute := path
 	if !IsSet(path) {
@@ -206,18 +210,27 @@ func ReadLayers(path string, chain []string) ([]Layer, error) {
 	}
 
 	layer := Layer{Path: absolute, Raw: raw, Present: present}
-	// Written is written, an empty list included: only a file that leaves `extends` out is given a library's sets.
-	if isHead && !present["extends"] {
+	// A written set is a choice of sets, and an empty list a choice of none, so either is taken whole: only a file
+	// that leaves `extends` out, or names only files in it, is given a library's sets.
+	if isHead && (!present["extends"] || namesOnlyFiles(raw.Extends)) {
 		detection, detectionForError := DetectionFor(absolute)
 		if detectionForError != nil {
 			return nil, detectionForError
 		}
 		layer.Detection = detection
+		if present["extends"] {
+			detection.WrittenFiles = raw.Extends
+		}
 		if detection.Found != nil {
-			layer.Raw.Extends = detection.Found.Extends()
+			layer.Raw.Extends = append(detection.Found.Extends(), raw.Extends...)
 		}
 	}
 	return withBases(layer, chain)
+}
+
+// namesOnlyFiles reports whether a written `extends` names at least one file and no set.
+func namesOnlyFiles(extends extendsList) bool {
+	return len(extends) > 0 && !slices.ContainsFunc(extends, IsSet)
 }
 
 // withBases is layer after everything it extends, each entry's chain in order, a layer already read keeping its first

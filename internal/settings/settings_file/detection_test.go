@@ -262,13 +262,15 @@ func TestAProjectReachingNoLibraryReadsAsItsOwnFileAlone(test *testing.T) {
 	}
 }
 
-// A written `extends` is taken whole: nothing is looked up, though both libraries are there to find. It is what the
-// settings file says that decides, never how it is written.
-func TestAWrittenExtendsTurnsDetectionOff(test *testing.T) {
+// A written `extends` that names a set, or none at all, is taken whole: nothing is looked up, though both libraries
+// are there to find, and a file listed beside a set changes nothing. It is what the settings file says that decides,
+// never how it is written.
+func TestAWrittenExtendsNamingASetTurnsDetectionOff(test *testing.T) {
 	test.Parallel()
-	for _, written := range []string{`"cohere:typescript"`, `[]`} {
+	for _, written := range []string{`"cohere:typescript"`, `[]`, `["./Shared.jsonc", "cohere:typescript"]`} {
 		root := projectWith(test, houseLayout(map[string]string{
 			FileName:            typeScriptSettings("{ extends: " + written + " }"),
+			"Shared.jsonc":      `{}`,
 			structureModulePath: structureModule,
 			nexusModulePath:     nexusModule,
 		}))
@@ -286,6 +288,74 @@ func TestAWrittenExtendsTurnsDetectionOff(test *testing.T) {
 			test.Errorf("Cohere.ts extends %s: the tsconfig is a source though nothing was looked up through it: %v",
 				written, sources)
 		}
+	}
+}
+
+// A project's own file whose `extends` names only files takes the recognized sets beneath them, the beside sets
+// first, so the files apply over the sets as if the file had written the sets before them. The project is looked up,
+// so the tsconfig and package.json are sources, and the account names the files after the sets. Only the project's own
+// package.json decides the beside sets, never one beside a file it extends.
+func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T) {
+	test.Parallel()
+	for packageJson, wantSets := range map[string][]string{
+		`{"dependencies": {"react": "19.2.0"}}`: {"cohere:react", "cohere:system-inc/base"},
+		`{}`:                                    {"cohere:system-inc/base"},
+	} {
+		root := projectWith(test, houseLayout(map[string]string{
+			FileName:                      typeScriptSettings("{ extends: ['./libraries/base/Cohere.ts'] }"),
+			"libraries/base/Cohere.ts":    typeScriptSettings("{}"),
+			"libraries/base/package.json": `{"dependencies": {"react": "19.2.0"}}`,
+			nexusModulePath:               nexusModule,
+			"package.json":                packageJson,
+		}))
+		layers := readProject(test, root)
+		own := layers[len(layers)-1]
+		if own.Detection == nil || own.Detection.Found == nil {
+			test.Fatalf("%s: no library was recognized under a files-only extends: %+v", packageJson, own.Detection)
+		}
+		baseFile := filepath.Join(root, "libraries", "base", FileName)
+		want := append(slices.Clone(wantSets), baseFile)
+		if !slices.Equal(own.Extended, want) {
+			test.Errorf("%s: the project extends %v, want %v", packageJson, own.Extended, want)
+		}
+		if paths := layerPaths(layers); slices.Index(paths, baseFile) < slices.Index(paths, "cohere:system-inc/base") {
+			test.Errorf("%s: the written file reads before Base's set, so the set would apply over it: %v",
+				packageJson, paths)
+		}
+		sources := SourcesOfLayers(layers)
+		if !slices.Contains(sources, filepath.Join(root, "tsconfig.json")) ||
+			!slices.Contains(sources, filepath.Join(root, "package.json")) {
+			test.Errorf("%s: the tsconfig and package.json are not both sources: %v", packageJson, sources)
+		}
+		account := own.Detection.Account()
+		wantAccount := "extends " + strings.Join(wantSets, ", ") + ", ./libraries/base/Cohere.ts, since @nexus " +
+			"resolves defineCapability (" + nexusModulePath + ")"
+		if !strings.HasPrefix(account, wantAccount) || !strings.HasSuffix(account, "and Cohere.ts names only files") {
+			test.Errorf("%s: the account reads %q, want it to start %q and say Cohere.ts names only files",
+				packageJson, account, wantAccount)
+		}
+	}
+}
+
+// A files-only `extends` whose tsconfig reaches no library of ours reads as it always did, the file alone, though it
+// was looked up, so the tsconfig is a source: paths that later reach a library change what runs.
+func TestAnExtendsNamingOnlyFilesWithNoLibraryReadsAsWritten(test *testing.T) {
+	test.Parallel()
+	root := projectWith(test, houseLayout(map[string]string{
+		FileName:       typeScriptSettings("{ extends: ['./Shared.jsonc'] }"),
+		"Shared.jsonc": `{}`,
+	}))
+	layers := readProject(test, root)
+	want := []string{filepath.Join(root, "Shared.jsonc"), filepath.Join(root, FileName)}
+	if paths := layerPaths(layers); !slices.Equal(paths, want) {
+		test.Errorf("the chain reads %v, want %v", paths, want)
+	}
+	own := layers[len(layers)-1]
+	if own.Detection == nil || own.Detection.Found != nil || own.Detection.Account() != "" {
+		test.Errorf("detection reads %+v", own.Detection)
+	}
+	if sources := SourcesOfLayers(layers); !slices.Contains(sources, filepath.Join(root, "tsconfig.json")) {
+		test.Errorf("the tsconfig is not a source of a chain that was looked up through it: %v", sources)
 	}
 }
 

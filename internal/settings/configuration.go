@@ -54,14 +54,15 @@ type Configuration struct {
 
 	// Sources is every file the configuration was read from, the one cohere was pointed at first and
 	// then each file it extends, in order, then the tsconfig chain its library was looked for through
-	// when the project's own file names no `extends` (settings_file.SourcesOf). Anything keyed on
-	// the configuration's bytes (the findings cache, the run cache, the scoped-run widening guard) must
-	// read all of them: a base edited alone changes what runs exactly as an edit to the project's own file
-	// does.
+	// when the project's own file names no `extends`, or only files in it (settings_file.SourcesOf).
+	// Anything keyed on the configuration's bytes (the findings cache, the run cache, the scoped-run
+	// widening guard) must read all of them: a base edited alone changes what runs exactly as an edit to
+	// the project's own file does.
 	Sources []string
 
-	// Detection is how the project's own file, naming no `extends`, was looked up for the library it stands
-	// on, nil when it names its own sets. Its Account says where the sets came from.
+	// Detection is how the project's own file, naming no `extends` or only files in it, was looked up for the
+	// library it stands on, nil when its `extends` names a set or is empty. Its Account says where the sets came
+	// from.
 	Detection *settings_file.Detection
 
 	// Departures are the rules a file in the chain sets differently from a file it extends, each with

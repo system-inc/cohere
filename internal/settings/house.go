@@ -70,7 +70,8 @@ type houseVariant struct {
 // (settings_file.DetectionFor).
 //
 // A chain that names any `cohere:` set chose its sets, and is loaded as written, and so is one whose sets a
-// recognized library gave.
+// recognized library gave, which ReadLayers puts in the chain of a file that leaves `extends` out or names only files
+// in it, so the chain this reads names them and both readers agree.
 func IsZeroConfiguration(path string) (bool, error) {
 	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
 		detection, detectionForError := settings_file.DetectionFor(path)
