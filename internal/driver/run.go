@@ -1840,6 +1840,7 @@ func configureLint(
 	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
 		return nil, fmt.Errorf("finding which files run on workerd: %w", attachWorkersError)
 	}
+	attachBaseFolders(graph, lintConfiguration)
 	// The project's own file, which discovery may not have read: a run naming a directory, a tsconfig or a
 	// path discovers nothing. A file the command line named is cohere-swift's to read wherever it sits
 	// (see configuration.CheckSwiftBlockHasAReader), and a missing one is zero config, with no block.
@@ -1871,9 +1872,9 @@ func configureLint(
 			return nil, fmt.Errorf("validating the lint config: %w", ahead.settingsError)
 		}
 		graph.RuleOptions = ahead.options
-		// The options made ahead were made before the program was built, so from a base with no workers in it; with
-		// workers found they are made again from the base that holds them.
-		if len(base.Workers) > 0 {
+		// The options made ahead were made before the program was built, so from a base with no workers and no Base
+		// folders in it; with either found they are made again from the base that holds them.
+		if len(base.Workers) > 0 || base.BaseWorkersFolder != "" {
 			graph.RuleOptions = registry.OptionsAt(base)
 		}
 	} else {
@@ -1896,6 +1897,8 @@ func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) 
 		base.Settings = lintConfiguration.Settings
 		base.ProjectKind = lintConfiguration.ProjectKind
 		base.Workers = lintConfiguration.Workers.Entries
+		base.BaseModulesFolder = lintConfiguration.BaseFolders.Modules
+		base.BaseWorkersFolder = lintConfiguration.BaseFolders.Workers
 	}
 	return base
 }

@@ -264,7 +264,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 522 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 523 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on. A name cohere does not implement is accepted:
 it records a decision about a rule, and is reported as unported rather than refused.
 
@@ -422,8 +422,9 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>base</code>, 13 rules</summary>
+<details><summary><code>base</code>, 14 rules</summary>
 
+- `base/boundary-no-module-worker-import`
 - `base/consistency-no-bare-throw`
 - `base/consistency-no-console`
 - `base/consistency-no-hand-built-declared-error`
