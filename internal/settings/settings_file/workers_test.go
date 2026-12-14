@@ -277,7 +277,11 @@ func TestDefinesAreReadPerEnvironment(test *testing.T) {
 	}
 	configuration := root + "/wrangler.toml"
 	want := []workerd.Worker{
-		{Configuration: configuration, Entry: root + "/Main.ts", Defines: []string{"__VERSION__", "process.env.API_URL"}},
+		{
+			Configuration: configuration,
+			Entry:         root + "/Main.ts",
+			Defines:       []string{"__VERSION__", "process.env.API_URL"},
+		},
 		{Configuration: configuration, Entry: root + "/Main.ts", Defines: []string{"process.env.API_URL"}},
 		{Configuration: configuration, Entry: root + "/Main.ts"},
 	}

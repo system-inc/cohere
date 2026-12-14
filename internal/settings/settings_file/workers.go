@@ -262,8 +262,8 @@ func readWorker(
 		if environment.CompatibilityDate != nil {
 			date = *environment.CompatibilityDate
 			if _, parseError := time.Parse(time.DateOnly, date); parseError != nil {
-				return wranglerWorker{}, fmt.Errorf("%s names compatibility_date %q, which is no date written as 2026-07-26 is: "+
-					"what workerd defines for the worker is decided by it", configurationPath, date)
+				return wranglerWorker{}, fmt.Errorf("%s names compatibility_date %q, which is no date written as "+
+					"2026-07-26 is: what workerd defines for the worker is decided by it", configurationPath, date)
 			}
 		}
 		if !holds(entry) {

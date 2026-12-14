@@ -374,7 +374,8 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsWhoReachesAFile(test *testi
 			"module's clean verdict under the worker with them would replay")
 	}
 
-	var undefinedFingerprint, definedFingerprint [sha256.Size]byte
+	var undefinedFingerprint [sha256.Size]byte
+	var definedFingerprint [sha256.Size]byte
 	for _, row := range []struct {
 		defines     []string
 		fingerprint *[sha256.Size]byte

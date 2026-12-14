@@ -124,8 +124,8 @@ func decodeWorkersOptions(raw []byte, base rule.OptionsBase) (WorkersOptions, er
 // names is never read on workerd. wrangler defines `process.env.NODE_ENV`, `global.process.env.NODE_ENV` and
 // `globalThis.process.env.NODE_ENV` for every worker, and each key of a config's `define` for the worker it configures
 // (workerd.Worker.Defines). A reference that starts one of those expressions, compared by its property chain as
-// esbuild compares it, is silent when every worker that reaches the file and lacks the global replaces it; `process.env`
-// alone, or `process.env.OTHER`, is still reported.
+// esbuild compares it, is silent when every worker that reaches the file and lacks the global replaces it;
+// `process.env` alone, or `process.env.OTHER`, is still reported.
 //
 // # One finding per token
 //

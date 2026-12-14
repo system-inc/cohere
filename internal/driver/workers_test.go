@@ -69,7 +69,8 @@ func TestAWranglerConfigEditedOrCreatedJudgesAgain(test *testing.T) {
 func TestAWorkerWhoseMainTheProgramDoesntHoldIsANamedGap(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
-	fixture.write("wrangler.toml", "name = \"site\"\nmain = \".open-next/worker.js\"\ncompatibility_date = \"2026-07-26\"\n")
+	fixture.write("wrangler.toml",
+		"name = \"site\"\nmain = \".open-next/worker.js\"\ncompatibility_date = \"2026-07-26\"\n")
 	fixture.commit()
 	output, exit := fixture.runAs(inProcessRun{}, fixture.root, nil, "--no-fix", "--no-format", "--no-cache")
 	line := "worker site runs .open-next/worker.js, which cohere can't trace, so nothing is judged as its code\n"
@@ -80,7 +81,7 @@ func TestAWorkerWhoseMainTheProgramDoesntHoldIsANamedGap(test *testing.T) {
 
 // A run where nexus/correctness-no-node-global-on-workerd is on for no file reads no wrangler config: one that can't
 // be parsed passes there, and fails the same run with the rule on, so the pass is the rule's being off.
-func TestARunWithTheWorkerdRuleOffReadsNoWranglerConfig(test *testing.T) {
+func TestARunWithTheWorkerdRuleOffReadsNoWranglerConfiguration(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name        string
@@ -95,7 +96,8 @@ func TestARunWithTheWorkerdRuleOffReadsNoWranglerConfig(test *testing.T) {
 			fixture := newRunCacheFixture(test)
 			fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{`+
 				`"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off",`+
-				`"no-debugger":"error","no-var":"error","nexus/correctness-no-node-global-on-workerd":"`+row.setting+`"}}`))
+				`"no-debugger":"error","no-var":"error",`+
+				`"nexus/correctness-no-node-global-on-workerd":"`+row.setting+`"}}`))
 			fixture.write("source/worker/WorkerMain.ts", "export const worker = 1;\n")
 			fixture.write("source/worker/wrangler.toml", "main = \"WorkerMain.ts\n")
 			fixture.commit()
