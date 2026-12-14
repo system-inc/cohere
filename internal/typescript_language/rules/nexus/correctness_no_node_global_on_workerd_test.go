@@ -514,3 +514,16 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsHowAnImporterUsesItsBinding
 			"module's clean verdict would replay after esbuild began bundling it")
 	}
 }
+
+// A local export of an imported binding keeps the import, since esbuild can't tell from one file that it is a type,
+// while an export written `type`, whole or by its specifier, is dropped as esbuild parses it and keeps nothing: the
+// module is reported through the first and silent through the other two.
+func TestCorrectnessNoNodeGlobalOnWorkerdFollowsNoImportReExportedAsAType(test *testing.T) {
+	test.Parallel()
+	rule_testing.ExpectFindings(test, workerdReachedThrough(test,
+		"import { Shape } from '../../source/Region';\nexport { Shape };\n", nil), "process")
+	rule_testing.ExpectClean(test, workerdReachedThrough(test,
+		"import { Shape } from '../../source/Region';\nexport type { Shape };\n", nil))
+	rule_testing.ExpectClean(test, workerdReachedThrough(test,
+		"import { Shape } from '../../source/Region';\nexport { type Shape };\n", nil))
+}
