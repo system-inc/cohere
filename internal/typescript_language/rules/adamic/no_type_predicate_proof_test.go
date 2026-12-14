@@ -291,7 +291,9 @@ func TestNoTypePredicateNeverReadsAnImportedBody(test *testing.T) {
 // `Symbol.hasInstance` is its base's, a helper whose claim is on another parameter than the one passed, an
 // assertion's value tested, and a predicate's bare return, alone or under a helper, the last two shapes tsc
 // refuses and the rule still reads. And a `this` predicate in the file leaves the cell verifier's fixed point
-// over it proving the rest.
+// over it proving the rest. Helpers joined by `||` and `&&` are decided by the cell verifier alone, since the flow
+// proof takes no call, so those rows hold its truth tables: the proven `||` row and the proven `&&` row each go
+// red if the other operator's table stands in for its own.
 func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -345,7 +347,9 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 			source: "function isText(other: unknown, text?: unknown): text is string {\n" +
 				"    return typeof text === 'string';\n" +
 				"}\n" +
-				"export function guard(value: unknown): value is string { return isText(value); }",
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
 			want: []string{"unprovenPredicate"},
 		},
 		"a predicate testing an assertion's return value": {
@@ -370,8 +374,40 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 				"    if (typeof value === 'string') { return; }\n" +
 				"    return false;\n" +
 				"}\n" +
-				"export function guard(value: unknown): value is string { return isText(value); }",
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
 			want: []string{"unprovenPredicate", "unprovenPredicate"},
+		},
+		"helpers joined by || proving their union": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string | number {\n" +
+				"    return isText(value) || isCount(value);\n" +
+				"}",
+		},
+		"helpers joined by || claiming one side": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) || isCount(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"helpers joined by && proving one side": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) && !isCount(value);\n" +
+				"}",
+		},
+		"helpers joined by && that no value passes": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) && isCount(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
 		},
 		"a this predicate beside a predicate proven through a helper": {
 			source: "export class Tree {\n" +
@@ -379,7 +415,9 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 				"    isLeaf(): this is { readonly leaf: true } { return this.leaf; }\n" +
 				"}\n" +
 				"function isText(text: unknown): text is string { return typeof text === 'string'; }\n" +
-				"export function guard(value: unknown): value is string { return isText(value); }",
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
 			want: []string{"typePredicate"},
 		},
 	} {
