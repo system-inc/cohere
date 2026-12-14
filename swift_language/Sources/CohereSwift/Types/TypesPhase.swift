@@ -116,6 +116,14 @@ struct TypesPhase {
         var changes: BuildInputSnapshot.Changes?
         /* The in-process check, nil when no edit is one it takes. A nil answer from it means a whole check after all. */
         var bodiesOnly: BackgroundWork<Result?>?
+        /* The last check that recorded every file, which a whole check takes its scope from (`scope(of:)`). */
+        var lastRecorded: BuildInputSnapshot?
+        /*
+         A built file a stored snapshot's check read that is gone (`BuildInputSnapshot.goneRead()`), nil when none is.
+         The run then checks as if no snapshot were stored: no records reused, no in-process check, and no scope, so
+         prepare builds every target before anything is checked.
+         */
+        var gone: String?
     }
 
     /* The phase begun (`Start`), its in-process check started when the edits are ones it takes. */
@@ -136,11 +144,27 @@ struct TypesPhase {
             )
         /* What changed since the last check that succeeded, whose snapshot the in-process check is measured from. */
         let stored = BuildInputSnapshot.stored(scratchPath: scratchPath)
+        let lastRecorded = BuildInputSnapshot.stored(scratchPath: scratchPath, kind: .lastRecorded)
+        /*
+         The paths that skip prepare, or check before it ends, trust what the last check's prepare built: sourcekitd
+         asked with the kept arguments, a check alongside a narrowed prepare, and the records read alone, which leave
+         the typed rules and the next run asking sourcekitd with those same files. One of them gone, as a cache trimmed
+         oldest first leaves it, gives false errors (`no such module`) in code that compiles, so the run checks as if
+         nothing were stored, and prepare builds every target before anything is checked. Asked under the interfaces'
+         lock, and let go before the in-process check takes it: the reads hold the interfaces the check emitted, and
+         another run on this scratch clears each one's folder before it emits it again.
+         */
+        let gone = withExtendedLifetime(InterfaceEmit.Ledger.Lock(scratchPath: scratchPath)) {
+            stored?.goneRead() ?? lastRecorded?.goneRead()
+        }
+        if let gone {
+            return Start(date: date, snapshot: snapshot, gone: gone)
+        }
         let changes = snapshot.flatMap { snapshot in stored.flatMap { snapshot.changes(since: $0) } }
         guard let stored, let changes, !changes.edited.isEmpty,
             let plan = bodiesOnlyPlan(changes: changes, stored: stored)
         else {
-            return Start(date: date, snapshot: snapshot, changes: changes)
+            return Start(date: date, snapshot: snapshot, changes: changes, lastRecorded: lastRecorded)
         }
         let phase = self
         return Start(
@@ -150,6 +174,7 @@ struct TypesPhase {
             bodiesOnly: BackgroundWork(label: "cohere-swift.types.bodies-only") {
                 phase.checkBodiesOnly(plan, start: date)
             },
+            lastRecorded: lastRecorded,
         )
     }
 
@@ -210,9 +235,8 @@ struct TypesPhase {
          inside bodies, and whether an edit was undone.
          */
         let fingerprints = begun.snapshot == nil ? Fingerprints() : fingerprints()
-        let lastRecorded = BuildInputSnapshot.stored(scratchPath: scratchPath, kind: .lastRecorded)
         let scopeChanges = begun.snapshot.flatMap { snapshot in
-            lastRecorded.flatMap { snapshot.changes(since: $0, allowingFileSetChanges: true) }
+            begun.lastRecorded.flatMap { snapshot.changes(since: $0, allowingFileSetChanges: true) }
         }
         let checked: CheckRun
         do {
@@ -223,15 +247,21 @@ struct TypesPhase {
             BuildInputSnapshot.forget(scratchPath: scratchPath, kind: .lastRecorded)
             return notChecked(because: notStarted, start: begun.date)
         }
+        /* The built files this check read, which the next run makes sure are still there before it skips prepare. */
+        let reads = begun.snapshot == nil ? [] : builtFilesRead()
         if var snapshot = begun.snapshot, checked.succeeded {
             snapshot.interfaces = fingerprints.interfaces
             snapshot.contents = fingerprints.contents
+            snapshot.reads = reads
             snapshot.store(scratchPath: scratchPath)
         }
         else {
             BuildInputSnapshot.forget(scratchPath: scratchPath)
         }
         var build = checked.words(scratchPath: scratchPath)
+        if let gone = begun.gone {
+            build = "\(Self.rebuiltWords(gone: gone)); \(build)"
+        }
         /* Only after every check succeeded, so no check of this run is still writing into the scratch. */
         if checked.succeeded {
             let pruned = pruneScratch()
@@ -255,6 +285,7 @@ struct TypesPhase {
         {
             snapshot.interfaces = fingerprints.interfaces
             snapshot.contents = fingerprints.contents
+            snapshot.reads = reads
             snapshot.store(scratchPath: scratchPath, kind: .lastRecorded)
         }
         else {
@@ -266,6 +297,20 @@ struct TypesPhase {
     /* The words the types record begins with when no input changed, and those for a file whose edit was undone. */
     static let reusedWords = "no input changed since the last successful check"
     static let restoredWords = "again the bytes it checked"
+
+    /* The words the types record begins with when a built file the last check read was gone (`Start.gone`). */
+    static let goneWords = "the last check read is gone"
+
+    static func rebuiltWords(gone: String) -> String {
+        "rebuilt, since \(gone) \(goneWords)"
+    }
+
+    /* The built files every session's check read, from the compile arguments each kept in its scratch. */
+    private func builtFilesRead() -> [String] {
+        checks.flatMap { check in
+            ((try? CompileCommands.stored(scratchPath: check.scratchPath))?.reads(inside: check.scratchPath)) ?? []
+        }
+    }
 
     /* What this run's checks did, across the root and its local packages. */
     struct CheckRun {

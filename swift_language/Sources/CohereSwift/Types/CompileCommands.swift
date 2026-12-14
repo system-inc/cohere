@@ -110,6 +110,74 @@ struct CompileCommands {
     }
 
     /*
+     The built files in `scratchPath` these commands have the compiler read, by path, so a later run can tell that one
+     is gone (`BuildInputSnapshot.reads`): every module map, overlay and explicit module map an argument names, every
+     module an explicit map lists, and in each folder an argument searches (`-I`, `-F`), each Swift module it holds, a
+     module's folder read for the module files inside it, each framework's modules, and its `module.modulemap`. Only
+     what sits in the scratch: the SDK's and the toolchain's files are no check's to rebuild. One listing per folder,
+     per module and per framework, never a walk, since the products folder holds the dependencies' build trees too.
+     */
+    func reads(inside scratchPath: URL) -> [String] {
+        let manager = FileManager.default
+        var folders = Set<String>()
+        var named = Set<String>()
+        for command in commands {
+            var remaining = command.arguments[...]
+            while let argument = remaining.popFirst() {
+                /* The value of a flag the driver or clang reads, past the `-Xcc` or `-Xfrontend` that carries it. */
+                func value() -> String? {
+                    remaining = remaining.drop { ["-Xcc", "-Xfrontend"].contains($0) }
+                    return remaining.popFirst()
+                }
+                if ["-I", "-F"].contains(argument), let folder = value() {
+                    folders.insert(folder)
+                }
+                else if ["-vfsoverlay", "-ivfsoverlay"].contains(argument), let overlay = value() {
+                    named.insert(overlay)
+                }
+                else if argument == "-explicit-swift-module-map-file", let map = value() {
+                    named.insert(map)
+                    let entries =
+                        (try? Data(contentsOf: URL(fileURLWithPath: map))).flatMap {
+                            try? JSONDecoder().decode([ExplicitModule].self, from: $0)
+                        } ?? []
+                    named.formUnion(entries.flatMap(\.paths))
+                }
+                else if argument.hasPrefix("-fmodule-map-file=") {
+                    named.insert(String(argument.dropFirst("-fmodule-map-file=".count)))
+                }
+                else if argument.count > 2, ["-I/", "-F/"].contains(where: { argument.hasPrefix($0) }) {
+                    folders.insert(String(argument.dropFirst(2)))
+                }
+            }
+        }
+        func listing(_ folder: String) -> [String] {
+            ((try? manager.contentsOfDirectory(atPath: folder)) ?? []).map { "\(folder)/\($0)" }
+        }
+        func isFolder(_ path: String) -> Bool {
+            (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+        }
+        /* A searched folder's modules: a module file, or a module's folder with one per architecture, and its map. */
+        func modules(in folder: String) -> [String] {
+            listing(folder).flatMap { entry -> [String] in
+                if entry.hasSuffix(".swiftmodule") {
+                    return isFolder(entry) ? listing(entry).filter { $0.hasSuffix(".swiftmodule") } : [entry]
+                }
+                return entry.hasSuffix("/module.modulemap") ? [entry] : []
+            }
+        }
+        func inside(_ path: String) -> Bool { BuildServerClient.isInside(URL(fileURLWithPath: path), scratchPath) }
+        var reads = named.filter { inside($0) && manager.fileExists(atPath: $0) }
+        for folder in folders where inside(folder) {
+            reads.formUnion(modules(in: folder))
+            for framework in listing(folder) where framework.hasSuffix(".framework") {
+                reads.formUnion(modules(in: "\(framework)/Modules"))
+            }
+        }
+        return reads.sorted()
+    }
+
+    /*
      The compile of one checked module as sourcekitd should receive it: the server's arguments without prepare's flags
      and outputs, its files resolved, testable when it carries an executable's test entry point.
      */
