@@ -62,14 +62,32 @@ func IsNullableType(subject *checker.Type) bool {
 // because every rule using this keys on a bare identifier and a qualified name is a different
 // symbol that happens to end in the same word.
 func CallName(decorator *ast.Node) string {
+	return IdentifierCallName(CallOf(decorator))
+}
+
+// CallOf gives a decorator's call expression, or nil when the decorator is not a call.
+//
+// The call is what a decorator and an entry of a method's `parameters` option have in common, so a
+// rule that judges a call reads both forms through this and ParametersOption.
+func CallOf(decorator *ast.Node) *ast.Node {
 	if decorator == nil || decorator.Kind != ast.KindDecorator {
-		return ""
+		return nil
 	}
 	expression := decorator.AsDecorator().Expression
 	if expression == nil || expression.Kind != ast.KindCallExpression {
+		return nil
+	}
+	return expression
+}
+
+// IdentifierCallName reads the identifier a call calls, or "" when its callee is anything else.
+//
+// CallName's reading of a call: `Foo()` answers "Foo", and `ns.Foo()` answers "".
+func IdentifierCallName(call *ast.Node) string {
+	if call == nil || call.Kind != ast.KindCallExpression {
 		return ""
 	}
-	callee := expression.AsCallExpression().Expression
+	callee := call.AsCallExpression().Expression
 	if callee == nil || !ast.IsIdentifier(callee) {
 		return ""
 	}
@@ -93,19 +111,20 @@ func CallName(decorator *ast.Node) string {
 // reproduced by the callers here rather than by this function, so a caller that wants to tell the
 // two apart can.
 func BooleanOption(decorator *ast.Node, keyName string) (value bool, skip bool, found bool) {
-	if decorator == nil || decorator.Kind != ast.KindDecorator {
+	return CallBooleanOption(CallOf(decorator), keyName)
+}
+
+// CallBooleanOption is BooleanOption's reading of a call, for an entry of a `parameters` option.
+func CallBooleanOption(call *ast.Node, keyName string) (value bool, skip bool, found bool) {
+	if call == nil || call.Kind != ast.KindCallExpression {
 		return false, false, false
 	}
-	expression := decorator.AsDecorator().Expression
-	if expression == nil || expression.Kind != ast.KindCallExpression {
-		return false, false, false
-	}
-	call := expression.AsCallExpression()
-	if call.Arguments == nil {
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil {
 		return false, false, false
 	}
 
-	for _, argument := range call.Arguments.Nodes {
+	for _, argument := range arguments.Nodes {
 		if argument == nil || argument.Kind != ast.KindObjectLiteralExpression {
 			continue
 		}
@@ -174,4 +193,111 @@ func Of(node *ast.Node) []*ast.Node {
 		}
 	}
 	return found
+}
+
+// ParameterDecoration is one decorator call a method parameter carries, in either of its two forms.
+//
+//	parameter form:  m(@GraphQlArgument('id', () => String) id: string)
+//	option form:     @GraphQlQuery(() => Thing, { parameters: [GraphQlArgument('id', () => String)] })
+//	                 m(id: string)
+//
+// Standard decorators have no parameter form, so Base moves each parameter decorator into the
+// `parameters` option of the method decorator that owns it, index i naming parameter i. Call is the
+// decorator's call in either form, and Parameter the parameter it describes. Decorator is the
+// parameter form's decorator node, and nil in the option form.
+type ParameterDecoration struct {
+	Call      *ast.Node
+	Parameter *ast.Node
+	Decorator *ast.Node
+}
+
+// ParametersOption lists the option form's decorations on a method, in source order.
+//
+// Any decorator call on the method with an object argument carrying a `parameters` array is read,
+// whatever its name, since the owners are several (the GraphQL operations, HttpRoute and Rpc) and
+// the rules reading this judge each entry by its own callee. Entry i pairs with parameter i. A hole
+// or `undefined` marks an undecorated parameter and is passed over, as is an entry that is not a
+// call. A spread stops the reading, since no entry after it has a knowable index, and an entry past
+// the last parameter has no parameter to describe.
+func ParametersOption(method *ast.Node) []ParameterDecoration {
+	if method == nil {
+		return nil
+	}
+	parameters := method.Parameters()
+	var found []ParameterDecoration
+	for _, decorator := range Of(method) {
+		for _, entries := range parametersArraysOf(CallOf(decorator)) {
+			for index, entry := range entries {
+				if entry == nil {
+					continue
+				}
+				if entry.Kind == ast.KindSpreadElement {
+					break
+				}
+				if entry.Kind != ast.KindCallExpression || index >= len(parameters) {
+					continue
+				}
+				found = append(found, ParameterDecoration{Call: entry, Parameter: parameters[index]})
+			}
+		}
+	}
+	return found
+}
+
+// ParameterDecorations lists every decoration on a function-like's parameters in both forms, in
+// parameter order, and within one parameter its own decorators before its option entries.
+func ParameterDecorations(function *ast.Node) []ParameterDecoration {
+	if function == nil {
+		return nil
+	}
+	fromOption := ParametersOption(function)
+	var found []ParameterDecoration
+	for _, parameter := range function.Parameters() {
+		for _, decorator := range Of(parameter) {
+			if call := CallOf(decorator); call != nil {
+				found = append(found, ParameterDecoration{Call: call, Parameter: parameter, Decorator: decorator})
+			}
+		}
+		for _, decoration := range fromOption {
+			if decoration.Parameter == parameter {
+				found = append(found, decoration)
+			}
+		}
+	}
+	return found
+}
+
+// parametersArraysOf gives the entries of each `parameters: [...]` among a call's object arguments.
+//
+// Only a `key: [...]` member names the list. A shorthand `{ parameters }` or a list built elsewhere
+// has entries this can't see without running the program, so it is read as no list.
+func parametersArraysOf(call *ast.Node) [][]*ast.Node {
+	if call == nil || call.Kind != ast.KindCallExpression {
+		return nil
+	}
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil {
+		return nil
+	}
+	var lists [][]*ast.Node
+	for _, argument := range arguments.Nodes {
+		if argument == nil || argument.Kind != ast.KindObjectLiteralExpression {
+			continue
+		}
+		for _, property := range argument.AsObjectLiteralExpression().Properties.Nodes {
+			if property == nil || property.Kind != ast.KindPropertyAssignment {
+				continue
+			}
+			name := property.Name()
+			if name == nil || !ast.IsIdentifier(name) || name.Text() != "parameters" {
+				continue
+			}
+			initializer := property.AsPropertyAssignment().Initializer
+			if initializer == nil || initializer.Kind != ast.KindArrayLiteralExpression {
+				continue
+			}
+			lists = append(lists, initializer.AsArrayLiteralExpression().Elements.Nodes)
+		}
+	}
+	return lists
 }
