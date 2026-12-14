@@ -4966,7 +4966,13 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["missingProtector"],
+            "messageIds": [
+                "missingProtector",
+                "unreadableParametersEntry",
+                "unreadableParametersList",
+                "unreadableParametersPastEnd",
+                "unreadableParametersSpread"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
