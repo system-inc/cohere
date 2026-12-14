@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-instanceof-redefinition"
+    },
+    "messages": {
+        "globalAssigned": {
+            "text": "This writes over a built-in constructor's global binding. Every `instanceof` against that name afterwards asks whatever was written instead, while TypeScript still narrows to the built-in's type, so a value that passes is used as something it isn't. Give the replacement its own name."
+        },
+        "hasInstanceDefined": {
+            "text": "This defines `Symbol.hasInstance`, which answers `instanceof` in place of the prototype chain. TypeScript still narrows to the constructor's type on whatever the method answers, so a value it lets through is used as something it isn't. Test with a method of your own instead, such as `static isInstance(value: unknown): boolean`, and leave `instanceof` to ask the prototype chain."
+        },
+        "builtinPrototypeTaken": {
+            "text": "This makes an object from a built-in's prototype without its constructor. The object passes `instanceof` for the built-in with none of the internal state the type promises, so the first method that needs that state throws a `TypeError`. Make the built-in with `new`, or keep your own data in a class of your own."
+        }
+    }
+}

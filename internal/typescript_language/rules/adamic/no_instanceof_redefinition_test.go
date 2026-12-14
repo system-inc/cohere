@@ -1,0 +1,271 @@
+package adamic
+
+import (
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// instanceofGuardFinding is one finding the guard makes: its message id and the text it covers.
+type instanceofGuardFinding struct {
+	id   string
+	span string
+}
+
+// TestNoInstanceofRedefinitionReportsEachRedefinition: every place a program can change what `instanceof` asks of a
+// built-in, or of any constructor's `Symbol.hasInstance`, is reported at the value that does it, each spelling and
+// each binding through a `const`. Each program compiles, so each finding is one tsc lets through.
+func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		dom    bool
+		want   []instanceofGuardFinding
+	}{
+		"an assignment to the global": {
+			source: "Uint8Array = Uint16Array as unknown as Uint8ArrayConstructor;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Uint8Array"}},
+		},
+		"an assignment through globalThis": {
+			source: "globalThis.Date = class {} as unknown as DateConstructor;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.Date"}},
+		},
+		"an assignment through globalThis by a string key": {
+			source: "globalThis['Date'] = class {} as unknown as DateConstructor;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis['Date']"}},
+		},
+		"an assignment through window": {
+			source: "window.File = class {} as unknown as typeof File;",
+			dom:    true,
+			want:   []instanceofGuardFinding{{"globalAssigned", "window.File"}},
+		},
+		"an assignment through self": {
+			source: "self.Blob = class {} as unknown as typeof Blob;",
+			dom:    true,
+			want:   []instanceofGuardFinding{{"globalAssigned", "self.Blob"}},
+		},
+		"a destructuring assignment to the global": {
+			source: "({ Date } = { Date: class {} as unknown as DateConstructor });",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Date"}},
+		},
+		"Object.defineProperty of Symbol.hasInstance": {
+			source: "Object.defineProperty(Uint8Array, Symbol.hasInstance, { value: () => true });",
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"Reflect.defineProperty of Symbol.hasInstance": {
+			source: "Reflect.defineProperty(Date, Symbol.hasInstance, { value: () => true });",
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"Object.defineProperties with a Symbol.hasInstance key": {
+			source: "Object.defineProperties(Date, { [Symbol.hasInstance]: { value: () => true } });",
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"a static Symbol.hasInstance member": {
+			source: "export class Liar {\n" +
+				"    static [Symbol.hasInstance](value: unknown): boolean { return value !== undefined; }\n" +
+				"}",
+			want: []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"a Symbol.hasInstance member of an object literal": {
+			source: "export const anything = { [Symbol.hasInstance]: (value: unknown): boolean => value !== undefined };",
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"an element write of Symbol.hasInstance": {
+			source: "const target: Record<symbol, unknown> = {};\n" +
+				"target[Symbol.hasInstance] = () => true;",
+			want: []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"Symbol.hasInstance by a string key": {
+			source: "Object.defineProperty(Date, Symbol['hasInstance'], { value: () => true });",
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol['hasInstance']"}},
+		},
+		"a const bound to Symbol.hasInstance": {
+			source: "const key = Symbol.hasInstance;\n" +
+				"Object.defineProperty(Date, key, { value: () => true });\n" +
+				"export class Liar { static [key](value: unknown): boolean { return value !== undefined; } }",
+			want: []instanceofGuardFinding{{"hasInstanceDefined", "key"}, {"hasInstanceDefined", "key"}},
+		},
+		"a parameter typed as Symbol.hasInstance": {
+			source: "export function define(key: typeof Symbol.hasInstance): void {\n" +
+				"    Object.defineProperty(Date, key, { value: () => true });\n" +
+				"}",
+			want: []instanceofGuardFinding{{"hasInstanceDefined", "key"}},
+		},
+		"Object.create of a built-in's prototype": {
+			source: "export const fake: unknown = Object.create(Date.prototype);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"Object.create of a built-in's prototype by a string key": {
+			source: "export const fake: unknown = Object.create(Date['prototype']);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date['prototype']"}},
+		},
+		"Object.create of File's prototype": {
+			source: "export const fake: unknown = Object.create(File.prototype);",
+			dom:    true,
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "File.prototype"}},
+		},
+		"Object.setPrototypeOf to a built-in's prototype": {
+			source: "const record = {};\nObject.setPrototypeOf(record, Date.prototype);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"Reflect.setPrototypeOf to a built-in's prototype": {
+			source: "const record = {};\nReflect.setPrototypeOf(record, Uint8Array.prototype);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Uint8Array.prototype"}},
+		},
+		"a __proto__ value in an object literal": {
+			source: "export const fake = { __proto__: Date.prototype };",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"a quoted __proto__ value in an object literal": {
+			source: "export const fake = { '__proto__': Date.prototype };",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"an assignment to __proto__": {
+			source: "const record: { __proto__?: unknown } = {};\nrecord.__proto__ = Date.prototype;",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"an assignment to a function's prototype": {
+			source: "function Fake(): void {}\nFake.prototype = Date.prototype;",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+		},
+		"a const bound to a built-in's prototype": {
+			source: "const shared = Date.prototype;\nconst again = shared;\n" +
+				"export const fake: unknown = Object.create(again);",
+			want: []instanceofGuardFinding{{"builtinPrototypeTaken", "again"}},
+		},
+		"a built-in's prototype through a const bound to the built-in": {
+			source: "const Moment = Date;\nexport const fake: unknown = Object.create(Moment.prototype);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Moment.prototype"}},
+		},
+		"Reflect.construct with a built-in new target": {
+			source: "class Plain {}\nexport const fake: unknown = Reflect.construct(Plain, [], Date);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date"}},
+		},
+		"Reflect.construct with another built-in new target": {
+			source: "export const fake: unknown = Reflect.construct(Uint16Array, [4], Uint8Array);",
+			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Uint8Array"}},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			run := runAdamic[rule.NoOptions]
+			if fixture.dom {
+				run = runAdamicWithDom[rule.NoOptions]
+			}
+			if sourceErrors := run(test, predicateCompileProbe, fixture.source).MessageIds(); len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			result := run(test, NoInstanceofRedefinition, fixture.source)
+			var ids []string
+			var wantSpans []string
+			for _, finding := range fixture.want {
+				ids = append(ids, finding.id)
+				wantSpans = append(wantSpans, finding.span)
+			}
+			rule_testing.ExpectFindings(test, result, ids...)
+			expectSpans(test, fixture.source, result, wantSpans...)
+		})
+	}
+}
+
+// TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined: a read of Symbol.hasInstance or of a built-in's
+// prototype that inspects, compares or calls through it, `Object.create(null)`, `Object.prototype`, whose objects are
+// what `new Object()` makes, a program class's prototype, put to Adamic on its own, a `Reflect.construct` whose new
+// target is its constructor, a write to a global that is no constructor, a shadowing local, and a program's own
+// `create` all define nothing `instanceof` asks of a built-in.
+func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		dom    bool
+	}{
+		"calling Function's own Symbol.hasInstance": {
+			source: "export const isDate = (value: unknown): boolean =>\n" +
+				"    Function.prototype[Symbol.hasInstance].call(Date, value);",
+		},
+		"Symbol.hasInstance tested with in": {
+			source: "export const answers = Symbol.hasInstance in Date;",
+		},
+		"Symbol.hasInstance read off a constructor": {
+			source: "export const method = typeof Date[Symbol.hasInstance];",
+		},
+		"Symbol.hasInstance in an interface": {
+			source: "export interface Tester { [Symbol.hasInstance](value: unknown): boolean; }",
+		},
+		"Symbol.hasInstance destructured off a constructor": {
+			source: "const { [Symbol.hasInstance]: method } = Date;\nexport const answer = method.call(Date, 0);",
+		},
+		"Object.defineProperty of another key": {
+			source: "export const box = Object.defineProperty({}, 'label', { value: 'box' });",
+		},
+		"another symbol as a member name": {
+			source: "export const values = { *[Symbol.iterator]() { yield 1; } };",
+		},
+		"calling through a built-in's prototype": {
+			source: "export const time = (value: Date): number => Date.prototype.getTime.call(value);",
+		},
+		"comparing with a built-in's prototype": {
+			source: "export const isPlainDate = (value: object): boolean => Object.getPrototypeOf(value) === Date.prototype;",
+		},
+		"listing a built-in prototype's names": {
+			source: "export const names = Object.getOwnPropertyNames(Date.prototype);",
+		},
+		"Object.create(null)": {
+			source: "export const bare: unknown = Object.create(null);",
+		},
+		"Object.create of Object.prototype": {
+			source: "export const plain: unknown = Object.create(Object.prototype);",
+		},
+		"a __proto__ of Object.prototype": {
+			source: "export const plain = { __proto__: Object.prototype };",
+		},
+		"Object.create of a program class's prototype": {
+			source: "class Cat { readonly name: string = 'Tom'; }\nexport const fake: unknown = Object.create(Cat.prototype);",
+		},
+		"Object.create of a program function's prototype": {
+			source: "function Plain(): void {}\nexport const fake: unknown = Object.create(Plain.prototype);",
+		},
+		"a computed __proto__ key": {
+			source: "export const record = { ['__proto__']: Date.prototype };",
+		},
+		"Reflect.construct whose new target is its constructor": {
+			source: "export const made: unknown = Reflect.construct(Date, [0], Date);",
+		},
+		"Reflect.construct with a program class as new target": {
+			source: "class Moment extends Date {}\nexport const made: unknown = Reflect.construct(Date, [0], Moment);",
+		},
+		"a write to a global that is no constructor": {
+			source: "self.onmessage = () => undefined;",
+			dom:    true,
+		},
+		"a shadowing local named like a built-in": {
+			source: "export function local(): number {\n    let Date = 0;\n    Date = 1;\n    return Date;\n}",
+		},
+		"a property of the program's own named like a built-in": {
+			source: "const registry: { Date: unknown } = { Date: undefined };\nregistry.Date = 1;",
+		},
+		"a program's own create": {
+			source: "const factory = { create(prototype: object): object { return { prototype }; } };\n" +
+				"export const made = factory.create(Date.prototype);",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			run := runAdamic[rule.NoOptions]
+			if fixture.dom {
+				run = runAdamicWithDom[rule.NoOptions]
+			}
+			if sourceErrors := run(test, predicateCompileProbe, fixture.source).MessageIds(); len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			rule_testing.ExpectClean(test, run(test, NoInstanceofRedefinition, fixture.source))
+		})
+	}
+}
+
+// TestNoInstanceofRedefinitionStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.
+func TestNoInstanceofRedefinitionStaysCleanOnAdamicsPrograms(test *testing.T) {
+	test.Parallel()
+	expectProgramsClean(test, NoInstanceofRedefinition)
+}

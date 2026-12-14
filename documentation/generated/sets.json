@@ -1,7 +1,7 @@
 [
     {
         "name": "cohere:adamic",
-        "rulesOn": 40,
+        "rulesOn": 41,
         "rules": [
             {
                 "name": "@typescript-eslint/ban-ts-comment",
@@ -78,6 +78,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -178,7 +182,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 315,
+        "rulesOn": 316,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -720,6 +724,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -1763,7 +1771,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 380,
+        "rulesOn": 381,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2217,6 +2225,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -4405,7 +4417,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 338,
+        "rulesOn": 339,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4962,6 +4974,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -6472,7 +6488,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 339,
+        "rulesOn": 340,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6931,6 +6947,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -8418,7 +8438,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 304,
+        "rulesOn": 305,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8872,6 +8892,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {
@@ -9958,7 +9982,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 292,
+        "rulesOn": 293,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10412,6 +10436,10 @@
             },
             {
                 "name": "adamic/no-indexed-access-write",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-instanceof-redefinition",
                 "severity": "error"
             },
             {

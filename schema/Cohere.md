@@ -264,7 +264,7 @@ A rule's value is a severity, or `[severity, ...options]` for a rule that takes 
 
 ## Rules
 
-cohere implements 524 rules. `cohere --rules` lists them for your project's language, and
+cohere implements 525 rules. `cohere --rules` lists them for your project's language, and
 `cohere --rules-enabled` lists the ones your settings turn on. A name cohere does not implement is accepted:
 it records a decision about a rule, and is reported as unported rather than refused.
 
@@ -405,13 +405,14 @@ it records a decision about a rule, and is reported as unported rather than refu
 
 </details>
 
-<details><summary><code>adamic</code>, 12 rules</summary>
+<details><summary><code>adamic</code>, 13 rules</summary>
 
 - `adamic/invariant-mutable`
 - `adamic/no-ambient-declarations`
 - `adamic/no-cross-enum-narrowing`
 - `adamic/no-definite-assignment`
 - `adamic/no-indexed-access-write`
+- `adamic/no-instanceof-redefinition`
 - `adamic/no-optional-widening`
 - `adamic/no-type-predicate`
 - `adamic/no-unchecked-cast`

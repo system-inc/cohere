@@ -48,8 +48,8 @@ var (
  * and at each return the checker says what the parameter narrows to along the tests that path passed. A
  * predicate's true returns must make exactly its claim and its false returns none of it; an assertion's
  * every normal return must make exactly its claim. The tests that count are `typeof`, `===` and `!==`
- * against a literal, a literal discriminant and `instanceof` a class, joined by `!`, `&&` and `||`. A call,
- * a property read or a write between a test and the return discards what it proved, and a written
+ * against a literal, a literal discriminant and `instanceof` a class or a built-in, joined by `!`, `&&`
+ * and `||`. A call, a property read or a write between a test and the return discards what it proved, and a written
  * parameter, a default, rest or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
  *
  * Stage 0's second prover, its cell verifier, is ported too (no_type_predicate_cells.go), and a body either one
@@ -96,7 +96,23 @@ var (
  *     valid:   keys.filter((key) => key === poolTableKey)     a `const` of one literal type, form (a)
  *     valid:   values.filter((value) => isText(value))     isText the program's own, and proven
  *     invalid: pets.filter((pet) => 'meow' in pet)     an `in` picking a union's member
- *     invalid: values.filter((value) => value instanceof Uint8Array)     Symbol.hasInstance can be redefined
+ *     invalid: values.filter((value) => value instanceof Uint8Array)     a generic built-in
+ *
+ * # `instanceof` a built-in
+ *
+ * `instanceof` against a built-in the default library declares as an interface and a `var` with a construct
+ * signature, such as `Date`, `File` or `Error`, counts as `instanceof` a class does
+ * (Adamic.md#narrowing.builtin-instanceof), when every declaration of the name is a default library's, the interface
+ * isn't generic, `prototype` is typed as it and every construct signature is non-generic and returns it
+ * (predicateBuiltinInstance). A program's or a third party's `declare var`, `Image`, whose construct signature
+ * returns HTMLImageElement, and a generic target, `Array` with its `any[]` prototype or `Uint8Array`, stay refused.
+ * Node answers `instanceof` by the prototype chain only while the program leaves it alone, so this is sound only
+ * beside adamic/no-instanceof-redefinition, which reports each write to the global, each definition of
+ * `Symbol.hasInstance` and each object made from a built-in's prototype without its constructor. A value from
+ * another realm answers false, which narrows less and never misdescribes it. Stage 0 owes the trust as form (f) of
+ * #xwkxcwh, so the rule is ahead of it here by the ruling alone.
+ *
+ *     valid:   const isDate = (value: unknown): value is Date => value instanceof Date;
  *
  * # A claim in a type position makes none of its own
  *
@@ -181,6 +197,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 			return cellProofs
 		}
 		judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, proofs)
+		trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, ruleContext.Program)
 		inferred := func(node *ast.Node) {
 			// With no checker there is no inferred claim to ask for.
 			if ruleContext.TypeChecker == nil || !predicateInferenceCandidate(node) {
@@ -216,7 +233,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 					)
 					return
 				}
-				if refusal := predicateRefusal(ruleContext, node, proofs); refusal != nil {
+				if refusal := predicateRefusal(ruleContext, trustsBuiltin, node, proofs); refusal != nil {
 					ruleContext.ReportNode(node, rule.Message{
 						Id:          "unprovenPredicate",
 						Description: unprovenPredicateText.Render(map[string]string{"reason": refusal.Error()}),
@@ -291,8 +308,13 @@ func predicateInferenceCandidate(function *ast.Node) bool {
 // when either does, as stage 0's predicateRefusal admits. When both refuse it is the flow proof's reason, as stage
 // 0 gives it, unless the flow proof can't take the shape at all, an `asserts condition` over a parameter that
 // isn't boolean, where the cell verifier's reason names what the body leaves unmet.
-func predicateRefusal(ruleContext rule.Context, node *ast.Node, proofs func() *predicateCellProofs) error {
-	flowRefusal := predicateFlowRefusal(ruleContext, node)
+func predicateRefusal(
+	ruleContext rule.Context,
+	trustsBuiltin predicateBuiltinTrust,
+	node *ast.Node,
+	proofs func() *predicateCellProofs,
+) error {
+	flowRefusal := predicateFlowRefusal(ruleContext, trustsBuiltin, node)
 	if flowRefusal == nil {
 		return nil
 	}

@@ -135,6 +135,7 @@ var names = []string{
 	"adamic/no-cross-enum-narrowing",
 	"adamic/no-definite-assignment",
 	"adamic/no-indexed-access-write",
+	"adamic/no-instanceof-redefinition",
 	"adamic/no-optional-widening",
 	"adamic/no-type-predicate",
 	"adamic/no-unchecked-cast",

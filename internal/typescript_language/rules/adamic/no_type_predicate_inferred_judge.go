@@ -23,6 +23,10 @@ type noTypePredicateInferredJudge struct {
 	programSource func(file *ast.SourceFile) bool
 	describe      func(signature *checker.Signature) rule.SignatureDeclaration
 
+	// trustsBuiltin reads the same program for whether `instanceof` a symbol is a trusted built-in's
+	// (predicateBuiltinInstance).
+	trustsBuiltin predicateBuiltinTrust
+
 	// otherCells is the cell verifier's fixed point of each other file a callee is proven in, computed the first time
 	// one of its predicates is asked.
 	otherCells map[*ast.SourceFile]*predicateCellProofs
@@ -48,9 +52,10 @@ func newNoTypePredicateInferredJudge(
 		describe: func(signature *checker.Signature) rule.SignatureDeclaration {
 			return rule.SignatureDeclarationOf(program, signature)
 		},
-		proven:     map[*ast.Node]bool{},
-		otherCells: map[*ast.SourceFile]*predicateCellProofs{},
-		visiting:   map[*ast.Node]bool{},
+		trustsBuiltin: newPredicateBuiltinTrust(ruleContext.TypeChecker, program),
+		proven:        map[*ast.Node]bool{},
+		otherCells:    map[*ast.SourceFile]*predicateCellProofs{},
+		visiting:      map[*ast.Node]bool{},
 	}
 }
 
@@ -111,13 +116,14 @@ func (judge *noTypePredicateInferredJudge) refusal(function *ast.Node, claim *ch
 		return errors.New("the predicate must name an unchanged plain parameter")
 	}
 	proof := &noTypePredicateFlowProof{
-		ruleContext:  judge.frame(ast.GetSourceFileOfNode(function)),
-		function:     function,
-		parameter:    parameter,
-		declared:     judge.ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name()),
-		target:       claim.Type(),
-		inferred:     true,
-		trustsCallee: judge.trustsCallee,
+		ruleContext:   judge.frame(ast.GetSourceFileOfNode(function)),
+		function:      function,
+		parameter:     parameter,
+		declared:      judge.ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name()),
+		target:        claim.Type(),
+		inferred:      true,
+		trustsCallee:  judge.trustsCallee,
+		trustsBuiltin: judge.trustsBuiltin,
 	}
 	return proof.proveParameterAndBody()
 }
@@ -212,7 +218,7 @@ func (judge *noTypePredicateInferredJudge) proveCallee(declaration *ast.Node) bo
 			!predicateHasBodyToProve(written) {
 			return false
 		}
-		return predicateRefusal(judge.frame(file), written, judge.cells(file)) == nil
+		return predicateRefusal(judge.frame(file), judge.trustsBuiltin, written, judge.cells(file)) == nil
 	}
 	if !predicateInferenceCandidate(declaration) {
 		return false
