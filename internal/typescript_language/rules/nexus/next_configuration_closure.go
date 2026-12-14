@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -237,7 +238,7 @@ func nextConfigurationFile(program rule.Program) *ast.SourceFile {
 // nextConfigurationLoadedName is the name of the file a specifier of file loads when file runs, or empty when it loads
 // none: a specifier that names types alone, one that doesn't resolve, or one that resolves into a package.
 func nextConfigurationLoadedName(program rule.Program, file *ast.SourceFile, specifier *ast.Node) string {
-	if !nextConfigurationSpecifierLoads(specifier) {
+	if !imports.SpecifierLoads(specifier) {
 		return ""
 	}
 	resolved := program.ResolveModule(file, specifier)
@@ -258,27 +259,4 @@ func nextConfigurationLoadedFile(program rule.Program, name string) *ast.SourceF
 		return nil
 	}
 	return target
-}
-
-// nextConfigurationSpecifierLoads says whether a specifier among a file's imports loads its module when the file
-// runs: a static import or re-export not written `type`, an `import x = require(...)` not written `type`, or a
-// dynamic `import(...)` or `require(...)`. An import type and a JSDoc import name types alone.
-func nextConfigurationSpecifierLoads(specifier *ast.Node) bool {
-	parent := specifier.Parent
-	if parent == nil {
-		return false
-	}
-	switch parent.Kind {
-	case ast.KindImportDeclaration:
-		clause := parent.AsImportDeclaration().ImportClause
-		return clause == nil || !clause.IsTypeOnly()
-	case ast.KindExportDeclaration:
-		return !parent.AsExportDeclaration().IsTypeOnly
-	case ast.KindExternalModuleReference:
-		return parent.Parent != nil && parent.Parent.Kind == ast.KindImportEqualsDeclaration &&
-			!parent.Parent.AsImportEqualsDeclaration().IsTypeOnly
-	case ast.KindCallExpression:
-		return true
-	}
-	return false
 }
