@@ -443,6 +443,110 @@ struct BuildInputSnapshotTests {
         )
     }
 
+    /* The control package with a target importing a local package's library, as cohere-swift imports swift-syntax. */
+    static let dependentManifest = """
+        // swift-tools-version:6.2
+        import PackageDescription
+
+        let package = Package(
+            name: "Control",
+            platforms: [.macOS(.v15)],
+            dependencies: [.package(path: "Dependency")],
+            targets: [
+                .target(name: "Control", dependencies: [.product(name: "Shapes", package: "Dependency")])
+            ]
+        )
+
+        """
+
+    static let dependencyManifest = """
+        // swift-tools-version:6.2
+        import PackageDescription
+
+        let package = Package(
+            name: "Dependency",
+            platforms: [.macOS(.v15)],
+            products: [.library(name: "Shapes", targets: ["Shapes"])],
+            targets: [.target(name: "Shapes")]
+        )
+
+        """
+
+    static let squareSource = """
+        public struct Square {
+            public var side: Int
+
+            public init(side: Int) {
+                self.side = side
+            }
+
+            public func area() -> Int {
+                side * side
+            }
+        }
+
+        """
+
+    static let dependentSource = """
+        import Shapes
+
+        struct Control {
+            let side: Int
+
+            func area() -> Int {
+                Square(side: side).area()
+            }
+        }
+
+        """
+
+    /*
+     A dependency's built module gone from the scratch while the snapshot and every newer file stayed, as a cache
+     trimmed file by file, oldest first, leaves it (Shackler's J-pa2bx1n): the next run checks with a full prepare,
+     which builds it again, and says why. With nothing edited the records alone would have been read and the module
+     left gone; with an edit inside a body, sourcekitd asked with the kept arguments said `no such module 'Shapes'` of
+     code that compiles. Red under: `BuildInputSnapshot.goneRead()` always nil.
+     */
+    @Test(arguments: [false, true])
+    func aModuleTheLastCheckReadThatIsGoneIsBuiltAgain(editingABody: Bool) async throws {
+        let package = try Package(manifest: Self.dependentManifest)
+        try package.write(Self.dependencyManifest, at: "Dependency/Package.swift")
+        try package.write(Self.squareSource, at: "Dependency/Sources/Shapes/Square.swift")
+        try package.write(Self.dependentSource)
+        let first = try await package.run()
+        #expect(first.compilerFindings.isEmpty, "the control: the first run is clean: \(first.compilerFindings)")
+        let untouched = try await package.run()
+        #expect(untouched.build.contains(Self.reusedWords), "an untouched run checked again: \(untouched.build)")
+        #expect(!untouched.build.contains(TypesPhase.goneWords), "\(untouched.build)")
+
+        let products = Pipeline.scratchPath(for: package.root).appendingPathComponent("out", isDirectory: true)
+        let built =
+            FileManager.default.enumerator(at: products, includingPropertiesForKeys: [.isRegularFileKey])?
+            .compactMap { $0 as? URL }
+            .filter { file in
+                file.path.contains("Shapes")
+                    && (["swiftmodule", "swiftdoc", "swiftsourceinfo"].contains(file.pathExtension)
+                        || file.lastPathComponent.hasSuffix(".abi.json"))
+                    && (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            } ?? []
+        #expect(
+            built.contains { $0.lastPathComponent.hasSuffix(".swiftmodule") },
+            "found no built Shapes module to remove, so this test would prove nothing: \(built)",
+        )
+        for file in built {
+            try FileManager.default.removeItem(at: file)
+        }
+        if editingABody {
+            try package.write(Self.dependentSource.replacingOccurrences(of: "side: side)", with: "side: side + 0)"))
+        }
+        let trimmed = try await package.run()
+        #expect(trimmed.build.contains(TypesPhase.goneWords), "a gone module was not built again: \(trimmed.build)")
+        #expect(trimmed.compilerFindings.isEmpty, "a gone module gave false errors: \(trimmed.compilerFindings)")
+        let after = try await package.run()
+        #expect(after.build.contains(Self.reusedWords), "the run after the rebuild checked again: \(after.build)")
+        #expect(!after.build.contains(TypesPhase.goneWords), "\(after.build)")
+    }
+
     /* A file added is a new file list, which only a build knows how to compile. */
     @Test func aNewFileBuilds() async throws {
         let package = try Package()

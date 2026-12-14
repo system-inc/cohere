@@ -24,6 +24,12 @@ import Foundation
    it reads (`TypesPhase.arguments(for:)`); an Xcode build keeps it, since it restores the committed pins before
    every snapshot, so a build that moved them reads what a held one would not.
 
+ What the walk cannot see is the scratch itself: a run may skip prepare because nothing changed, while the products
+ the last check read are gone, as when a cache is trimmed file by file, oldest first. Shackler's integrate job
+ J-pa2bx1n met that: the trim took swift-syntax's and swift-format's modules and kept the newer files saying the check
+ was current, and the self-check reported 3,326 false type errors. So each stored snapshot names the built files its
+ check read (`reads`), and a run that finds one gone checks as if no snapshot were stored (`TypesPhase.start()`).
+
  The fingerprint is taken before a build starts and stored only after every build succeeded, so an edit made
  while a build ran, or a build that failed or was killed, always means building next time. A cache that
  never invalidates reports the last answer forever, which on a measurement looks exactly like a clean tree,
@@ -49,8 +55,16 @@ struct BuildInputSnapshot: Equatable, Codable {
      revert, so every run until the next interface build checked the reverted file in sourcekitd once more.
      */
     var contents: [String: String] = [:]
+    /*
+     The built files in the scratch the check that took this snapshot read, by path: the dependencies' module files and
+     module maps its compile arguments name or search (`CompileCommands.reads(inside:)`), filled in after the check.
+     */
+    var reads: [String] = []
 
-    /* Equal when the build would read the same inputs. The interfaces and contents are derived from those inputs, so they never decide. */
+    /*
+     Equal when the build would read the same inputs. The interfaces, contents and reads are derived from those inputs,
+     so they never decide.
+     */
     static func == (left: BuildInputSnapshot, right: BuildInputSnapshot) -> Bool {
         left.fingerprint == right.fingerprint
     }
@@ -159,6 +173,14 @@ struct BuildInputSnapshot: Equatable, Codable {
             }
         }
         return changes
+    }
+
+    /*
+     The first file the check that took this snapshot read that is no longer there, nil when every one is. One stat
+     each, since a run asks before it decides to skip prepare.
+     */
+    func goneRead() -> String? {
+        reads.first { !FileManager.default.fileExists(atPath: $0) }
     }
 
     /*
