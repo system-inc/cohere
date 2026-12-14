@@ -103,58 +103,76 @@ var GraphQlOperationContextMatchesReturn = rule.Rule[rule.NoOptions]{
 				if parameterNode == nil || parameterNode.Kind != ast.KindParameter {
 					return
 				}
-
-				methodDeclaration := enclosingMethodOf(parameterNode)
-				if methodDeclaration == nil {
+				checkOperationContext(ruleContext, parameterNode)
+			},
+			// The injection as an entry of the operation's own `parameters` option, the form
+			// standard decorators leave a parameter decorator, naming the parameter at its index.
+			// The judgment reads only the parameter and its method, so it is the same in both
+			// forms, and its scope gate still asks for an operation decorator on the method.
+			ast.KindMethodDeclaration: func(node *ast.Node) {
+				if ruleContext.TypeChecker == nil {
 					return
 				}
-				if !decorators.HasDecoratorInSet(methodDeclaration, graphQlOperationDecorators) {
-					return
+				for _, decoration := range decorators.ParametersOption(node) {
+					if decorators.IdentifierCallName(decoration.Call) == "InjectGraphQlOperationContext" {
+						checkOperationContext(ruleContext, decoration.Parameter)
+					}
 				}
-
-				parameterType := ruleContext.TypeChecker.GetTypeAtLocation(parameterNode)
-				if parameterType == nil {
-					return
-				}
-
-				// The base type has to be an operation context. Reported rather than skipped, for
-				// the reason in the doc comment.
-				symbol := checker.SymbolOfType(parameterType)
-				if symbol == nil || symbol.Name() != "GraphQlOperationContext" {
-					ruleContext.ReportNode(parameterNode, buildWrongBaseTypeMessage(
-						ruleContext.TypeChecker.TypeToString(parameterType)))
-					return
-				}
-
-				typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, parameterType)
-				if len(typeArguments) == 0 {
-					return
-				}
-				parameterGenericType := unwrapToElementType(ruleContext, typeArguments[0])
-
-				returnType := methodReturnTypeOf(ruleContext, methodDeclaration)
-				if returnType == nil {
-					return
-				}
-				returnType = unwrapToElementType(ruleContext, returnType)
-
-				if parameterGenericType == nil || returnType == nil {
-					return
-				}
-
-				// Bidirectional assignability. Each direction alone admits a subtype, which is the
-				// case this rule exists to catch.
-				if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, parameterGenericType, returnType) &&
-					checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, returnType, parameterGenericType) {
-					return
-				}
-
-				ruleContext.ReportNode(parameterNode, buildMismatchMessage(
-					ruleContext.TypeChecker.TypeToString(parameterGenericType),
-					ruleContext.TypeChecker.TypeToString(returnType)))
 			},
 		}
 	},
+}
+
+// checkOperationContext judges one parameter that receives the operation context.
+func checkOperationContext(ruleContext rule.Context, parameterNode *ast.Node) {
+	methodDeclaration := enclosingMethodOf(parameterNode)
+	if methodDeclaration == nil {
+		return
+	}
+	if !decorators.HasDecoratorInSet(methodDeclaration, graphQlOperationDecorators) {
+		return
+	}
+
+	parameterType := ruleContext.TypeChecker.GetTypeAtLocation(parameterNode)
+	if parameterType == nil {
+		return
+	}
+
+	// The base type has to be an operation context. Reported rather than skipped, for
+	// the reason in the doc comment.
+	symbol := checker.SymbolOfType(parameterType)
+	if symbol == nil || symbol.Name() != "GraphQlOperationContext" {
+		ruleContext.ReportNode(parameterNode, buildWrongBaseTypeMessage(
+			ruleContext.TypeChecker.TypeToString(parameterType)))
+		return
+	}
+
+	typeArguments := checker.CheckerGetTypeArguments(ruleContext.TypeChecker, parameterType)
+	if len(typeArguments) == 0 {
+		return
+	}
+	parameterGenericType := unwrapToElementType(ruleContext, typeArguments[0])
+
+	returnType := methodReturnTypeOf(ruleContext, methodDeclaration)
+	if returnType == nil {
+		return
+	}
+	returnType = unwrapToElementType(ruleContext, returnType)
+
+	if parameterGenericType == nil || returnType == nil {
+		return
+	}
+
+	// Bidirectional assignability. Each direction alone admits a subtype, which is the
+	// case this rule exists to catch.
+	if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, parameterGenericType, returnType) &&
+		checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, returnType, parameterGenericType) {
+		return
+	}
+
+	ruleContext.ReportNode(parameterNode, buildMismatchMessage(
+		ruleContext.TypeChecker.TypeToString(parameterGenericType),
+		ruleContext.TypeChecker.TypeToString(returnType)))
 }
 
 // enclosingMethodOf walks up from a parameter to the class method that owns it.

@@ -76,6 +76,21 @@ func runContextRequiresAccess(
 // cases, and are recorded in TestContextRequiresAccessUnmeasurableShapes.
 func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase {
 	return []securityRequireContextAccessCase{
+		// The option form standard decorators leave: the injection as an entry of a method
+		// decorator's `parameters`, naming the parameter at its index. It reports as the parameter
+		// form does, and two entries report in parameter order, each naming its own key.
+		{
+			"option form: unprotected reports",
+			"class A { @GraphQlQuery(() => X, { parameters: [InjectRequestContext(PatronRequestContextKey)] }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"PatronRequestContextKey"},
+		},
+		{
+			"option form: two keys in parameter order",
+			"class A { @GraphQlMutation(() => X, { parameters: [InjectRequestContext(LibrarianRequestContextKey), InjectRequestContext(BranchRequestContextKey)] }) m(l: string, b: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			[]string{"LibrarianRequestContextKey", "BranchRequestContextKey"},
+		},
 		{
 			"bare: unprotected reports",
 			"class A { m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",
@@ -183,6 +198,27 @@ func securityRequireContextAccessFiresCases() []securityRequireContextAccessCase
 
 func securityRequireContextAccessSilentCases() []securityRequireContextAccessCase {
 	return []securityRequireContextAccessCase{
+		// The option form's exits are the parameter form's: an access decorator on the method, a
+		// parameter that admits a missing value, and a field resolver. The second pins that soft
+		// use is read off the parameter the entry's index names, the second one here.
+		{
+			"option form: protected by an access decorator",
+			"class A { @RequireLibraryCard() @GraphQlQuery(() => X, { parameters: [InjectRequestContext(PatronRequestContextKey)] }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"option form: soft use on the indexed parameter",
+			"class A { @GraphQlQuery(() => X, { parameters: [undefined, InjectRequestContext(PatronRequestContextKey)] }) m(first: string, a?: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
+		{
+			"option form: a field resolver is exempt",
+			"class A { @GraphQlFieldResolver(() => X, { parameters: [InjectRequestContext(PatronRequestContextKey)] }) m(a: string) {} }",
+			securityRequireContextAccessCatalogOptions(),
+			nil,
+		},
 		{
 			"bare: method decorator protects",
 			"class A { @RequireLibraryCard() m(@InjectRequestContext(PatronRequestContextKey) a: string) {} }",

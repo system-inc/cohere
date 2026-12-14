@@ -48,6 +48,13 @@ func TestPaginationDecoratorFires(test *testing.T) {
 			"class C { m(@GraphQlArgument(() => UserPaginationInput, 'ignored') wrong: string) {} }"},
 		{"a constructor parameter property",
 			"class C { constructor(@GraphQlArgument('bad') private p: PaginationInput) {} }"},
+		// The option form standard decorators leave: the same call as an entry of the operation's
+		// `parameters`, entry i naming parameter i. The second pins the pairing, since only the
+		// entry after `undefined` is a paginator.
+		{"an entry of the parameters option with a literal name",
+			"class C { @GraphQlQuery(() => X, { parameters: [GraphQlArgument('bad', () => PaginationInput)] }) m(p: PaginationInput) {} }"},
+		{"an option entry after an undecorated parameter, judged by that parameter's name",
+			"class C { @GraphQlQuery(() => X, { parameters: [undefined, GraphQlArgument(() => PaginationInput)] }) m(pagination: string, wrong: PaginationInput) {} }"},
 		// A destructured parameter has no name of its own, but the decorator's literal names the
 		// argument a client sends, which is what is judged. Base's ESLint rule reported the thunk
 		// form, where cohere was silent, found by phi_api's parity check (#n2nb03e). It missed the
@@ -110,6 +117,10 @@ func TestPaginationDecoratorStaysSilent(test *testing.T) {
 			"class C { @GraphQlArgument('bad') m() {} }"},
 		{"a decorator on the class itself",
 			"@GraphQlArgument('bad') class C {}"},
+		{"an entry of the parameters option named pagination",
+			"class C { @GraphQlQuery(() => X, { parameters: [GraphQlArgument('pagination', () => PaginationInput)] }) m(p: PaginationInput) {} }"},
+		{"an option entry whose index names a rightly named parameter",
+			"class C { @GraphQlQuery(() => X, { parameters: [undefined, GraphQlArgument(() => PaginationInput)] }) m(wrong: string, pagination: PaginationInput) {} }"},
 		// The same destructured parameter, rightly named, and with no literal at all, where nothing
 		// names the argument for the rule to judge.
 		{"a destructured parameter named pagination by its literal",

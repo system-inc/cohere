@@ -157,7 +157,38 @@ var GraphQlNullableParity = rule.Rule[rule.NoOptions]{
 			return unwrapPromiseOnce(ruleContext, returnType)
 		}
 
+		// checkArgument judges a GraphQL argument's flag against its parameter, in either form.
+		//
+		// Read at the parameter node, which is where the original reads it and which is also where
+		// the report points. Reading at the parameter's name instead is equivalent, measured across
+		// a plain, an optional and a defaulted parameter: the checker answers the same type at both
+		// locations for all three, so a mutant swapping them survives every fixture and no input
+		// can separate them.
+		checkArgument := func(parameter *ast.Node, declaredNullable bool) {
+			checkNullability(parameter, declaredNullable,
+				ruleContext.TypeChecker.GetTypeAtLocation(parameter), true)
+		}
+
 		return rule.Listeners{
+			// A GraphQL argument as an entry of a method decorator's `parameters` option, the form
+			// standard decorators leave a parameter decorator, naming the parameter at its index.
+			// The entry carries the same `nullable` flag the decorator did, so it gets the same
+			// judgment; without this the rule goes silent on every argument Base moves there.
+			ast.KindMethodDeclaration: func(node *ast.Node) {
+				if ruleContext.TypeChecker == nil {
+					return
+				}
+				for _, decoration := range decorators.ParametersOption(node) {
+					if decorators.IdentifierCallName(decoration.Call) != "GraphQlArgument" {
+						continue
+					}
+					declaredNullable, skip, _ := decorators.CallBooleanOption(decoration.Call, "nullable")
+					if skip {
+						continue
+					}
+					checkArgument(decoration.Parameter, declaredNullable)
+				}
+			},
 			ast.KindDecorator: func(node *ast.Node) {
 				if ruleContext.TypeChecker == nil {
 					return
@@ -191,13 +222,7 @@ var GraphQlNullableParity = rule.Rule[rule.NoOptions]{
 					if owner.Kind != ast.KindParameter {
 						return
 					}
-					// Read at the parameter node, which is where the original reads it and which
-					// is also where the report points. Reading at the parameter's name instead is
-					// equivalent, measured across a plain, an optional and a defaulted parameter:
-					// the checker answers the same type at both locations for all three, so a
-					// mutant swapping them survives every fixture and no input can separate them.
-					checkNullability(owner, declaredNullable,
-						ruleContext.TypeChecker.GetTypeAtLocation(owner), true)
+					checkArgument(owner, declaredNullable)
 					return
 				}
 

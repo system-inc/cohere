@@ -55,6 +55,18 @@ func TestInjectTypeMatchesParameterStaysSilent(test *testing.T) {
 		// on api-phi-health (#n2nb03e), where Base's own ESLint rule stayed silent.
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<boolean>() private flag: boolean) {} }\n",
 		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<Service | Other>() private either: Service | Other) {} }\n",
+		// The option form standard decorators leave: the same call as an entry of a method
+		// decorator's `parameters`, entry i describing parameter i. In agreement it is silent.
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [TypedInject<Service>()] }) m(right: Service) {} }\n",
+		// `undefined` marks an undecorated parameter, so the entry after it describes the second.
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [undefined, TypedInject<Service>()] }) m(first: Other, right: Service) {} }\n",
+		// A spread leaves every entry after it with no knowable index, so none is judged, though
+		// one read as entry 1 would land on `second`; and an entry past the last parameter
+		// describes nothing.
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [...extra, TypedInject<Service>()] }) m(first: Other, second: Other) {} }\n",
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [TypedInject<Service>(), TypedInject<Service>()] }) m(right: Service) {} }\n",
+		// Only the key `parameters` names the list; another array option is not one.
+		"type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ other: [TypedInject<Service>()] }) m(wrong: Other) {} }\n",
 		// A branded decorator on something that is not a parameter. The contract only means anything
 		// on a parameter, and no other case here places one elsewhere, so a mutant dropping the
 		// parameter-kind test survived the whole suite. All three placements measured clean against
@@ -122,6 +134,19 @@ func TestInjectTypeMatchesParameterFires(test *testing.T) {
 			sourceText:  "type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { constructor(@TypedInject<Service | Other>() private narrow: Service) {} }\n",
 			wantSpan:    "narrow: Service",
 			wantMessage: "@TypedInject resolves to 'Other | Service' but parameter is typed as 'Service'",
+		},
+		// The option form fires as the parameter form does, on the parameter its index names. The
+		// second row is what pins the pairing: entry 1 is the only one judged, so a reading that
+		// paired by order of the calls alone would judge `first` and stay silent.
+		{
+			sourceText:  "type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [TypedInject<Service>()] }) m(wrong: Other) {} }\n",
+			wantSpan:    "wrong: Other",
+			wantMessage: "@TypedInject resolves to 'Service' but parameter is typed as 'Other'",
+		},
+		{
+			sourceText:  "type TypedParameterDecorator<TResolved> = ParameterDecorator & {\n    readonly __resolvedType?: TResolved;\n};\ndeclare function TypedInject<T>(): TypedParameterDecorator<T>;\ndeclare function Owner(o?: { parameters?: unknown[] }): MethodDecorator;\ndeclare const extra: unknown[];\nclass Service { serviceMarker = 1; }\nclass Other { otherMarker = 'x'; }\nexport class C { @Owner({ parameters: [undefined, TypedInject<Service>()] }) m(first: Service, wrong: Other) {} }\n",
+			wantSpan:    "wrong: Other",
+			wantMessage: "@TypedInject resolves to 'Service' but parameter is typed as 'Other'",
 		},
 		// A namespaced decorator, which prints the property name rather than the namespace. The
 		// message says `@inject` and not `@Namespace`, which no other row can distinguish.

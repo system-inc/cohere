@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/decorators"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
@@ -58,8 +59,8 @@ var correctnessRequireMatchingInjectTypeText = policy.MessageOf(
 //
 // # Cost
 //
-// One type question per decorator, and only decorators on parameters are asked. A file with no
-// decorated parameters costs one kind test per decorator.
+// One type question per decorator on a parameter, and per call in a method's `parameters` option.
+// A file with neither costs one kind test per decorator and one look at each method's decorators.
 var CorrectnessRequireMatchingInjectType = rule.Rule[rule.NoOptions]{
 	Name: "base/correctness-require-matching-inject-type",
 
@@ -80,60 +81,71 @@ var CorrectnessRequireMatchingInjectType = rule.Rule[rule.NoOptions]{
 				if parameterNode == nil || parameterNode.Kind != ast.KindParameter {
 					return
 				}
-
-				decoratorExpression := node.AsDecorator().Expression
-				if decoratorExpression == nil {
-					return
+				checkInjectType(ruleContext, node.AsDecorator().Expression, parameterNode)
+			},
+			// The same contract written in a method decorator's `parameters` option, the form
+			// standard decorators leave a parameter decorator, where each entry is the call its
+			// decorator was and names the parameter at its index. Without this the rule goes
+			// silent on every injection Base moves there.
+			ast.KindMethodDeclaration: func(node *ast.Node) {
+				for _, decoration := range decorators.ParametersOption(node) {
+					checkInjectType(ruleContext, decoration.Call, decoration.Parameter)
 				}
-				decoratorType := ruleContext.TypeChecker.GetTypeAtLocation(decoratorExpression)
-				if decoratorType == nil {
-					return
-				}
-
-				resolvedType := readInjectResolvedTypeBrand(ruleContext, decoratorType)
-				if resolvedType == nil {
-					// Not a branded decorator, so there is no contract to check.
-					return
-				}
-
-				// A brand of `any` or `unknown` is a decorator that carried no concrete contract.
-				if type_checking.IsTypeFlagSet(resolvedType,
-					checker.TypeFlagsAny|checker.TypeFlagsUnknown) {
-					return
-				}
-
-				parameterType := ruleContext.TypeChecker.GetTypeAtLocation(parameterNode)
-				if parameterType == nil {
-					return
-				}
-				if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, resolvedType, parameterType) {
-					return
-				}
-
-				// The finding points at the parameter rather than at the decorator, which is the
-				// original's `node: parameterNode`. The parameter is the half the reader changes.
-				//
-				// The span starts at the parameter's name rather than at its own start. estree's
-				// parameter node is the identifier, with the decorators and modifiers as siblings;
-				// ours is the whole declaration and its range therefore covers `@Inject<T>() private
-				// x: T` entire. Measured against the original on five reporting shapes, whose spans
-				// are `wrong: Other`, `s: SubService`, `d: Other = new Other()`, `plain: Other` and
-				// `n: Other`, so the span runs from the name through the end of the declaration and
-				// a defaulted parameter keeps its default.
-				ruleContext.ReportRange(core.NewTextRange(
-					rule.TokenRange(ruleContext.SourceFile, parameterNode.Name()).Pos(),
-					parameterNode.End(),
-				), rule.Message{
-					Id: correctnessRequireMatchingInjectTypeText.Id,
-					Description: correctnessRequireMatchingInjectTypeText.Render(map[string]string{
-						"decoratorName": injectDecoratorName(node),
-						"resolvedType":  ruleContext.TypeChecker.TypeToString(resolvedType),
-						"parameterType": ruleContext.TypeChecker.TypeToString(parameterType),
-					}),
-				})
 			},
 		}
 	},
+}
+
+// checkInjectType judges one decorator expression against the parameter it describes.
+func checkInjectType(ruleContext rule.Context, decoratorExpression *ast.Node, parameterNode *ast.Node) {
+	if decoratorExpression == nil {
+		return
+	}
+	decoratorType := ruleContext.TypeChecker.GetTypeAtLocation(decoratorExpression)
+	if decoratorType == nil {
+		return
+	}
+
+	resolvedType := readInjectResolvedTypeBrand(ruleContext, decoratorType)
+	if resolvedType == nil {
+		// Not a branded decorator, so there is no contract to check.
+		return
+	}
+
+	// A brand of `any` or `unknown` is a decorator that carried no concrete contract.
+	if type_checking.IsTypeFlagSet(resolvedType,
+		checker.TypeFlagsAny|checker.TypeFlagsUnknown) {
+		return
+	}
+
+	parameterType := ruleContext.TypeChecker.GetTypeAtLocation(parameterNode)
+	if parameterType == nil {
+		return
+	}
+	if checker.CheckerIsTypeAssignableTo(ruleContext.TypeChecker, resolvedType, parameterType) {
+		return
+	}
+
+	// The finding points at the parameter rather than at the decorator, which is the original's
+	// `node: parameterNode`. The parameter is the half the reader changes, in either form.
+	//
+	// The span starts at the parameter's name rather than at its own start. estree's parameter
+	// node is the identifier, with the decorators and modifiers as siblings; ours is the whole
+	// declaration and its range therefore covers `@Inject<T>() private x: T` entire. Measured
+	// against the original on five reporting shapes, whose spans are `wrong: Other`,
+	// `s: SubService`, `d: Other = new Other()`, `plain: Other` and `n: Other`, so the span runs
+	// from the name through the end of the declaration and a defaulted parameter keeps its default.
+	ruleContext.ReportRange(core.NewTextRange(
+		rule.TokenRange(ruleContext.SourceFile, parameterNode.Name()).Pos(),
+		parameterNode.End(),
+	), rule.Message{
+		Id: correctnessRequireMatchingInjectTypeText.Id,
+		Description: correctnessRequireMatchingInjectTypeText.Render(map[string]string{
+			"decoratorName": injectDecoratorName(decoratorExpression),
+			"resolvedType":  ruleContext.TypeChecker.TypeToString(resolvedType),
+			"parameterType": ruleContext.TypeChecker.TypeToString(parameterType),
+		}),
+	})
 }
 
 // readInjectResolvedTypeBrand reads the phantom `__resolvedType` brand, with its artifact
@@ -179,7 +191,8 @@ func readInjectResolvedTypeBrand(ruleContext rule.Context, decoratorType *checke
 	return ruleContext.TypeChecker.GetUnionType(kept)
 }
 
-// injectDecoratorName derives the name printed in the message.
+// injectDecoratorName derives the name printed in the message, from a decorator's expression or a
+// `parameters` entry, which is the same call.
 //
 // The original resolves a member-expression callee to its property name, so `@Namespace.inject(...)`
 // prints `inject`, and falls back to a printable sentinel so a report always has a name in it.
@@ -199,9 +212,8 @@ func readInjectResolvedTypeBrand(ruleContext rule.Context, decoratorType *checke
 //
 // If a second rule ever wants this wider reading, that is the moment to lift it beside CallName
 // rather than widening CallName underneath its three existing callers.
-func injectDecoratorName(decorator *ast.Node) string {
+func injectDecoratorName(expression *ast.Node) string {
 	const fallback = "<decorator>"
-	expression := decorator.AsDecorator().Expression
 	if expression == nil {
 		return fallback
 	}
