@@ -391,7 +391,7 @@ public struct AbbreviationVocabulary: Sendable {
                 return finding
             }
         }
-        if allowedSegments.contains(where: { name.contains($0) }) {
+        if allowedSegments.contains(where: { Self.holdsAllowedSegment(name, $0) }) {
             return capitalizedPrefix(name, bytes: bytes)
         }
         for entry in segments {
@@ -491,7 +491,29 @@ public struct AbbreviationVocabulary: Sendable {
 
     /* Whether an allowed segment in the name holds this abbreviation's letters, which exempts `db` from an `InnoDb` name's early prefix. */
     private func allowedSegmentHolds(_ name: String, _ abbreviation: String) -> Bool {
-        allowedSegments.contains { name.contains($0) && $0.lowercased().contains(abbreviation) }
+        allowedSegments.contains { Self.holdsAllowedSegment(name, $0) && $0.lowercased().contains(abbreviation) }
+    }
+
+    /*
+     Whether the name holds the allowed segment: Go's `holdsAllowedSegment`. One opening with a capital holds wherever
+     its letters stand, `InnoDb` in `readInnoDbName`. One opening lowercase is how a proper noun is spelled as a name's
+     first word, `oAuth` for OAuth, so it holds only at the name's start or after anything but a letter, never in
+     `noAuth`, whose `Auth` is the abbreviation.
+     */
+    static func holdsAllowedSegment(_ name: String, _ segment: String) -> Bool {
+        let bytes = Array(name.utf8)
+        let word = Array(segment.utf8)
+        guard let first = word.first, isLowercase(first) else {
+            return name.contains(segment)
+        }
+        var start = 0
+        while start + word.count <= bytes.count {
+            if bytes[start..<(start + word.count)].elementsEqual(word), start == 0 || !isLetter(bytes[start - 1]) {
+                return true
+            }
+            start += 1
+        }
+        return false
     }
 
     /* The first `[a-z]Ms($|[A-Z])`, as the range from the lowercase letter to the end of `Ms`. */

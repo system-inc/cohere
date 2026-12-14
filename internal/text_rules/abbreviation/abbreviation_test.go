@@ -81,6 +81,11 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"fetchRes", []string{"fetchResult", "fetchResponse", "fetchResource", "fetchReserve"}},
 		{"ch", []string{"channel", "character"}},
 		{"outputDirPath", []string{"outputDirectoryPath", "outputDirectionPath"}},
+		{"authHeader", []string{"authenticationHeader", "authorizationHeader"}},
+		{"requireAuth", []string{"requireAuthentication", "requireAuthorization"}},
+		// `authn` and `authz` each mean one word, so each names one spelling, the one the Go engine renames to.
+		{"authnToken", []string{"authenticationToken"}},
+		{"isAuthz", []string{"isAuthorization"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -236,6 +241,70 @@ func TestFindNamesEveryMeaningOfAWordWithMore(test *testing.T) {
 				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
 			}
 		})
+	}
+}
+
+// `auth` means authentication or authorization, and a reader of `authHeader` cannot tell which (#3yv60pn), so every
+// form names both and asks, as a whole name, a prefix and a segment wherever it stands. `authn` and `authz` each mean
+// one word and name it.
+func TestFindAsksWhetherAWordMeansAuthenticationOrAuthorization(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"auth", `Identifier "auth" should not be abbreviated. ` +
+			`Use "authentication" or "authorization", whichever it means, or a more descriptive name.`},
+		{"authHeader", `Identifier "authHeader" should not be abbreviated. ` +
+			`Use "authenticationHeader" or "authorizationHeader", whichever it means.`},
+		{"authToken", `Identifier "authToken" should not be abbreviated. ` +
+			`Use "authenticationToken" or "authorizationToken", whichever it means.`},
+		{"isAuth", `Identifier "isAuth" abbreviates "Auth". ` +
+			`Use "isAuthentication" or "isAuthorization", whichever it means.`},
+		{"requireAuth", `Identifier "requireAuth" abbreviates "Auth". ` +
+			`Use "requireAuthentication" or "requireAuthorization", whichever it means.`},
+		{"userAuthToken", `Identifier "userAuthToken" abbreviates "Auth". ` +
+			`Use "userAuthenticationToken" or "userAuthorizationToken", whichever it means.`},
+		{"AuthHeader", `Identifier "AuthHeader" abbreviates "Auth". ` +
+			`Use "AuthenticationHeader" or "AuthorizationHeader", whichever it means.`},
+		// `oAuth` is an allowed segment only where a name opens with it, so a name whose first word ends in `o` before
+		// `Auth` is still judged.
+		{"noAuth", `Identifier "noAuth" abbreviates "Auth". ` +
+			`Use "noAuthentication" or "noAuthorization", whichever it means.`},
+		// OAuth later in the name is spelled `OAuth`, which holds no `oAuth`, so `noAuth` is still judged.
+		{"noAuthOrOAuthToken", `Identifier "noAuthOrOAuthToken" abbreviates "Auth". ` +
+			`Use "noAuthenticationOrOAuthToken" or "noAuthorizationOrOAuthToken", whichever it means.`},
+		{"authn", `Identifier "authn" should not be abbreviated. Use "authentication" or a more descriptive name.`},
+		{"authnToken", `Identifier "authnToken" should not be abbreviated. Use "authenticationToken".`},
+		{"isAuthn", `Identifier "isAuthn" abbreviates "Authn". Use "isAuthentication".`},
+		{"authz", `Identifier "authz" should not be abbreviated. Use "authorization" or a more descriptive name.`},
+		{"authzPolicy", `Identifier "authzPolicy" should not be abbreviated. Use "authorizationPolicy".`},
+		{"requireAuthz", `Identifier "requireAuthz" abbreviates "Authz". Use "requireAuthorization".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+}
+
+// Every form of `auth` needs a word boundary after it, so the words it opens read clean, the spelled-out words among
+// them. OAuth is the protocol's own name, short for neither meaning: inside a name, `googleOAuthToken`, the capital
+// before `Auth` is no place a segment starts, and as a name's first word, `oAuthHeader`, it is the allowed segment
+// `oAuth`. `OAuth1a.ts` is read by a file name rule as `oAuthA`. An allowed segment is looked for past its first
+// place in the name, so `noAuth_oAuthToken`, whose first `oAuth` runs on from `n` and whose second opens a word, holds
+// it, as a name holding `InnoDb` anywhere does.
+func TestFindReadsAuthorAuthorityAndOAuthAsClean(test *testing.T) {
+	test.Parallel()
+	for _, name := range []string{
+		"author", "authorName", "AuthorName", "authority", "Authorization", "authenticate", "Authentication",
+		"authored", "isAuthenticated", "authenticationToken", "authorizationHeader", "readAuthorization",
+		"oauth", "OAuth", "isOAuth", "googleOAuthToken", "OAuthProvider", "oAuth", "oAuthHeader", "oAuth2Token",
+		"oAuthA", "readOAuth2Token", "noAuth_oAuthToken",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
 	}
 }
 

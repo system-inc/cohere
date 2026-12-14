@@ -131,6 +131,36 @@ func TestTheSyntaxTreeWordsAreJudgedWhereTheWordEnds(test *testing.T) {
 	}
 }
 
+// `auth` means authentication or authorization, so it is found in every form and never renamed, while `authn` and
+// `authz` each mean one word, so the rename to it is right wherever they appear and is offered (#3yv60pn).
+// authwords.go declares them beside words that open with `auth`'s letters and names holding OAuth, which carry no want,
+// so a vocabulary that read `Auth` inside `Authority` or `OAuth` fails on a finding no want expects. The renames are
+// read as well, so `auth` offering one fails too, as does `authn` or `authz` offering none.
+func TestAuthenticationOrAuthorizationIsAskedAndEachAloneIsRenamed(test *testing.T) {
+	test.Parallel()
+	results := analysistest.Run(
+		errorsOnly{test},
+		analysistest.TestData(),
+		consistency_no_abbreviated_identifier.Analyzer,
+		"authwords",
+	)
+	var renames []string
+	for _, result := range results {
+		for _, diagnostic := range result.Diagnostics {
+			for _, fix := range diagnostic.SuggestedFixes {
+				renames = append(renames, fix.Message)
+			}
+		}
+	}
+	want := []string{
+		`Rename "authnToken" to "authenticationToken" at its declaration and at every reference.`,
+		`Rename "authzPolicy" to "authorizationPolicy" at its declaration and at every reference.`,
+	}
+	if !slices.Equal(renames, want) {
+		test.Errorf("renames %q, want %q", renames, want)
+	}
+}
+
 // JavaScript's var keyword is a word, not short for "variable", so a Go name holding one of policy/KeywordTerms.json's
 // spellings for it reads clean, as the TypeScript and Swift rules read it (#hvyvfr5). keywordterms.go declares them
 // beside a bare `Var`, a spelling run on into a longer word, and a keyword term next to another abbreviation or a bare
