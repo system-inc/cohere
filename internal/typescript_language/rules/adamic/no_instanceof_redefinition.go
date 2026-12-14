@@ -8,12 +8,12 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// globalAssignedText, hasInstanceDefinedText and builtinPrototypeTakenText are the rule's messages, whose wording
+// globalAssignedText, hasInstanceDefinedText and prototypeTakenText are the rule's messages, whose wording
 // lives in `policy/messages/no-instanceof-redefinition.json`.
 var (
-	globalAssignedText        = policy.MessageOf("adamic/no-instanceof-redefinition", "globalAssigned")
-	hasInstanceDefinedText    = policy.MessageOf("adamic/no-instanceof-redefinition", "hasInstanceDefined")
-	builtinPrototypeTakenText = policy.MessageOf("adamic/no-instanceof-redefinition", "builtinPrototypeTaken")
+	globalAssignedText     = policy.MessageOf("adamic/no-instanceof-redefinition", "globalAssigned")
+	hasInstanceDefinedText = policy.MessageOf("adamic/no-instanceof-redefinition", "hasInstanceDefined")
+	prototypeTakenText     = policy.MessageOf("adamic/no-instanceof-redefinition", "prototypeTaken")
 )
 
 /*
@@ -25,6 +25,7 @@ var (
  *     invalid: class Liar { static [Symbol.hasInstance](value: unknown): boolean { return true; } }
  *     invalid: const fake = Object.create(Date.prototype);
  *     invalid: Object.setPrototypeOf(record, Date.prototype);
+ *     invalid: const cat = Object.create(Cat.prototype);     Cat a class of the program
  *     invalid: const fake = Reflect.construct(Plain, [], Date);
  *     valid:   const time = Date.prototype.getTime.call(value);
  *     valid:   if (Object.getPrototypeOf(value) === Date.prototype) { ... }
@@ -32,14 +33,15 @@ var (
  *
  * # Why it exists
  *
- * adamic/no-type-predicate takes `value instanceof Date` as proof that `value` is a Date, as it takes
- * `instanceof` a class (Adamic.md#narrowing.builtin-instanceof). That holds only in Adamic's closed world, where the
+ * adamic/no-type-predicate takes `value instanceof Cat` as proof that `value` is a Cat, and `value instanceof Date`
+ * that it is a Date (Adamic.md#narrowing.builtin-instanceof). That holds only in Adamic's closed world, where the
  * program doesn't change what `instanceof` asks. Node answers `value instanceof C` by `C[Symbol.hasInstance]` when
  * C has one of its own, and otherwise by walking value's prototype chain for `C.prototype`. A program can lie to
  * either half: it can define a `Symbol.hasInstance` that answers true for anything, replace the global `Date`
  * binding with something else, or make an object whose chain holds `Date.prototype` without `Date`'s constructor
  * ever running, so it passes the test with none of the internal state the type promises, and `fake.getTime()`
- * throws a TypeError. The trust ships with this rule, and holds only where both run.
+ * throws a TypeError. `Object.create(Cat.prototype)` passes `instanceof Cat` with none of Cat's fields set, the same
+ * hole. The trust ships with this rule, and holds only where both run.
  *
  * # What it reports
  *
@@ -55,19 +57,18 @@ var (
  *     and a binding declared `typeof Symbol.hasInstance` among them, and so does a `const` of this file bound to
  *     it, whose type tsc widens to `symbol`. A read that defines nothing,
  *     `Function.prototype[Symbol.hasInstance].call(...)` or `Symbol.hasInstance in C`, is silent.
- *   - `builtinPrototypeTaken`: a default-library constructor's `prototype` where it gives a new object that
- *     prototype: the first argument of `Object.create`, the second of `Object.setPrototypeOf` or
- *     `Reflect.setPrototypeOf`, a `__proto__` value in an object literal or an assignment, and the right side of
- *     an assignment to some `.prototype`, whether written there or through a `const` of this file bound to it. So is
- *     a default-library constructor passed as `Reflect.construct`'s new target with another constructor, whose
- *     object gets that prototype and the other's state. `Object` is left alone in each: an object made from its
- *     prototype is what `new Object()` makes. Every other read, `Date.prototype.getTime.call(value)` or a
- *     comparison with `Object.getPrototypeOf(value)`, is silent.
+ *   - `prototypeTaken`: the `prototype` of a constructor whose `instanceof` no-type-predicate trusts, any class or a
+ *     default-library constructor, where it gives a new object that prototype: the first argument of
+ *     `Object.create`, the second of `Object.setPrototypeOf` or `Reflect.setPrototypeOf`, a `__proto__` value in
+ *     an object literal or an assignment, and the right side of an assignment to some `.prototype`, whether
+ *     written there or through a `const` of this file bound to it. So is such a constructor passed as
+ *     `Reflect.construct`'s new target with another constructor, whose object gets that prototype and the other's
+ *     state. lib's `Object` is left alone in each: an object made from its prototype is what `new Object()` makes.
+ *     Every other read, `Date.prototype.getTime.call(value)` or a comparison with `Object.getPrototypeOf(value)`,
+ *     is silent, and so is `Object.setPrototypeOf(this, new.target.prototype)`, which names no constructor.
  *
  * Each is the default library's own: the global `Symbol`, `Object` and `Reflect` the checker resolves, never a
- * name. A program's own class's prototype, `Object.create(Cat.prototype)`, is left alone here: it passes
- * `instanceof Cat` with none of Cat's fields set, a hole in the class trust no-type-predicate already holds, put to
- * Adamic on its own.
+ * name.
  *
  * # What it doesn't see
  *
@@ -105,8 +106,8 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 			}
 		}
 		reportPrototype := func(value *ast.Node) {
-			if guard.builtinPrototype(value, map[*ast.Symbol]bool{}) {
-				report(value, "builtinPrototypeTaken", builtinPrototypeTakenText)
+			if guard.trustedPrototype(value, map[*ast.Symbol]bool{}) {
+				report(value, "prototypeTaken", prototypeTakenText)
 			}
 		}
 		return rule.Listeners{
@@ -183,9 +184,9 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 					}
 					made := guard.constructor(newTarget, map[*ast.Symbol]bool{})
 					if made != nil &&
-						made.Name() != "Object" &&
+						!guard.libraryObject(made) &&
 						made != guard.constructor(target, map[*ast.Symbol]bool{}) {
-						report(newTarget, "builtinPrototypeTaken", builtinPrototypeTakenText)
+						report(newTarget, "prototypeTaken", prototypeTakenText)
 					}
 				}
 			},
@@ -235,6 +236,12 @@ func (guard *noInstanceofRedefinition) libraryConstructor(symbol *ast.Symbol) bo
 	return len(guard.ruleContext.TypeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)) > 0
 }
 
+// libraryObject reports whether a constructor is lib's global `Object`, whose prototype makes what `new Object()`
+// makes.
+func (guard *noInstanceofRedefinition) libraryObject(symbol *ast.Symbol) bool {
+	return symbol.Name() == "Object" && guard.libraryConstructor(symbol)
+}
+
 // libraryFunction names the default library's function a callee is, as `ObjectConstructor.create` or
 // `Reflect.construct`, its owner's name and its own, and "" for anything else. The checker resolves the callee's
 // property, so `Object.create`, `globalThis.Object.create` and `Object['create']` are one function, and a
@@ -263,7 +270,7 @@ func (guard *noInstanceofRedefinition) libraryFunction(written *ast.Node) string
 // the `unique symbol` lib declares for it, which only that symbol and a binding declared with that type carry, or
 // as a `const` of this file bound to one, whose type tsc widens to `symbol`.
 //
-// Mutates: visiting as builtinPrototype's.
+// Mutates: visiting as trustedPrototype's.
 func (guard *noInstanceofRedefinition) hasInstance(key *ast.Node, visiting map[*ast.Symbol]bool) bool {
 	if !guard.hasInstanceSought {
 		guard.hasInstanceSought = true
@@ -289,27 +296,28 @@ func (guard *noInstanceofRedefinition) hasInstance(key *ast.Node, visiting map[*
 	return false
 }
 
-// builtinPrototype reports whether written, past parentheses, is a default-library constructor's `prototype`
-// other than `Object`'s: `Date.prototype` or `Date['prototype']`, the checker's property of lib's constructor type
-// and not the `prototype` every function has from lib's `Function`, or a `const` of this file bound to one.
+// trustedPrototype reports whether written, past parentheses, is the `prototype` of a constructor whose `instanceof`
+// no-type-predicate trusts (constructor), other than lib's `Object`: `Date.prototype`, `Cat['prototype']`, or a
+// `const` of this file bound to one. A plain function's `prototype` names no such constructor.
 //
 // Mutates: visiting holds the consts on the walk's path, so a cycle of consts ends.
-func (guard *noInstanceofRedefinition) builtinPrototype(written *ast.Node, visiting map[*ast.Symbol]bool) bool {
+func (guard *noInstanceofRedefinition) trustedPrototype(written *ast.Node, visiting map[*ast.Symbol]bool) bool {
 	value := ast.SkipParentheses(written)
 	if instanceofMemberNamed(value, "prototype") {
 		owner := guard.constructor(instanceofMemberObject(value), map[*ast.Symbol]bool{})
-		return owner != nil && owner.Name() != "Object"
+		return owner != nil && !guard.libraryObject(owner)
 	}
 	if initializer := guard.constInitializer(value, visiting); initializer != nil {
-		return guard.builtinPrototype(initializer, visiting)
+		return guard.trustedPrototype(initializer, visiting)
 	}
 	return false
 }
 
-// constructor is the default-library constructor written, past parentheses, names: bare, as a property of the
-// global object, or through a `const` of this file bound to one. Otherwise it is nil.
+// constructor is the constructor whose `instanceof` no-type-predicate trusts that written, past parentheses, names: a
+// class, the program's or another's, through an import too, or a default-library constructor, bare, as a property
+// of an object such as the global one, or through a `const` of this file bound to one. Otherwise it is nil.
 //
-// Mutates: visiting as builtinPrototype's.
+// Mutates: visiting as trustedPrototype's.
 func (guard *noInstanceofRedefinition) constructor(written *ast.Node, visiting map[*ast.Symbol]bool) *ast.Symbol {
 	if written == nil {
 		return nil
@@ -324,7 +332,10 @@ func (guard *noInstanceofRedefinition) constructor(written *ast.Node, visiting m
 	case ast.KindElementAccessExpression:
 		symbol = guard.ruleContext.TypeChecker.GetSymbolAtLocation(value.AsElementAccessExpression().ArgumentExpression)
 	}
-	if guard.libraryConstructor(symbol) {
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = guard.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
+	}
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsClass != 0 || guard.libraryConstructor(symbol) {
 		return symbol
 	}
 	if initializer := guard.constInitializer(value, visiting); initializer != nil {

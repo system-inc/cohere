@@ -96,23 +96,26 @@ var (
  *     valid:   keys.filter((key) => key === poolTableKey)     a `const` of one literal type, form (a)
  *     valid:   values.filter((value) => isText(value))     isText the program's own, and proven
  *     invalid: pets.filter((pet) => 'meow' in pet)     an `in` picking a union's member
- *     invalid: values.filter((value) => value instanceof Uint8Array)     a generic built-in
+ *     invalid: values.filter((value) => value instanceof Array)     a prototype of `any[]`
  *
  * # `instanceof` a built-in
  *
  * `instanceof` against a built-in the default library declares as an interface and a `var` with a construct
- * signature, such as `Date`, `File` or `Error`, counts as `instanceof` a class does
- * (Adamic.md#narrowing.builtin-instanceof), when every declaration of the name is a default library's, the interface
- * isn't generic, `prototype` is typed as it and every construct signature is non-generic and returns it
- * (predicateBuiltinInstance). A program's or a third party's `declare var`, `Image`, whose construct signature
- * returns HTMLImageElement, and a generic target, `Array` with its `any[]` prototype or `Uint8Array`, stay refused.
+ * signature, such as `Date`, `File` or `Uint8Array`, counts as `instanceof` a class does
+ * (Adamic.md#narrowing.builtin-instanceof), when every declaration of the name is a default library's, `prototype`
+ * is typed as the interface at its widest instantiation, every type argument its parameter's constraint with no
+ * `any` in it, and every construct signature, its own type parameters read at their constraints, returns the
+ * interface assignable to that (predicateBuiltinInstance). A program's or a third party's `declare var`, `Image`,
+ * whose construct signature returns HTMLImageElement, and `Array`, `Map` or `Promise`, whose prototypes hold `any`,
+ * stay refused, and so does a claim narrower than the widest instantiation, `value is Uint8Array<ArrayBuffer>`.
  * Node answers `instanceof` by the prototype chain only while the program leaves it alone, so this is sound only
  * beside adamic/no-instanceof-redefinition, which reports each write to the global, each definition of
- * `Symbol.hasInstance` and each object made from a built-in's prototype without its constructor. A value from
+ * `Symbol.hasInstance` and each object made from a trusted constructor's prototype without it. A value from
  * another realm answers false, which narrows less and never misdescribes it. Stage 0 owes the trust as form (f) of
  * #xwkxcwh, so the rule is ahead of it here by the ruling alone.
  *
  *     valid:   const isDate = (value: unknown): value is Date => value instanceof Date;
+ *     valid:   values.filter((value) => value instanceof Uint8Array)     narrowed to Uint8Array<ArrayBufferLike>
  *
  * # A claim in a type position makes none of its own
  *

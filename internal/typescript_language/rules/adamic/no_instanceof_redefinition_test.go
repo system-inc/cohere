@@ -14,8 +14,8 @@ type instanceofGuardFinding struct {
 }
 
 // TestNoInstanceofRedefinitionReportsEachRedefinition: every place a program can change what `instanceof` asks of a
-// built-in, or of any constructor's `Symbol.hasInstance`, is reported at the value that does it, each spelling and
-// each binding through a `const`. Each program compiles, so each finding is one tsc lets through.
+// constructor no-type-predicate trusts, a built-in or a class, is reported at the value that does it, each spelling
+// and each binding through a `const`. Each program compiles, so each finding is one tsc lets through.
 func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -94,57 +94,79 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 		},
 		"Object.create of a built-in's prototype": {
 			source: "export const fake: unknown = Object.create(Date.prototype);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"Object.create of a built-in's prototype by a string key": {
 			source: "export const fake: unknown = Object.create(Date['prototype']);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date['prototype']"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date['prototype']"}},
 		},
 		"Object.create of File's prototype": {
 			source: "export const fake: unknown = Object.create(File.prototype);",
 			dom:    true,
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "File.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "File.prototype"}},
 		},
 		"Object.setPrototypeOf to a built-in's prototype": {
 			source: "const record = {};\nObject.setPrototypeOf(record, Date.prototype);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"Reflect.setPrototypeOf to a built-in's prototype": {
 			source: "const record = {};\nReflect.setPrototypeOf(record, Uint8Array.prototype);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Uint8Array.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Uint8Array.prototype"}},
 		},
 		"a __proto__ value in an object literal": {
 			source: "export const fake = { __proto__: Date.prototype };",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"a quoted __proto__ value in an object literal": {
 			source: "export const fake = { '__proto__': Date.prototype };",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"an assignment to __proto__": {
 			source: "const record: { __proto__?: unknown } = {};\nrecord.__proto__ = Date.prototype;",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"an assignment to a function's prototype": {
 			source: "function Fake(): void {}\nFake.prototype = Date.prototype;",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date.prototype"}},
 		},
 		"a const bound to a built-in's prototype": {
 			source: "const shared = Date.prototype;\nconst again = shared;\n" +
 				"export const fake: unknown = Object.create(again);",
-			want: []instanceofGuardFinding{{"builtinPrototypeTaken", "again"}},
+			want: []instanceofGuardFinding{{"prototypeTaken", "again"}},
 		},
 		"a built-in's prototype through a const bound to the built-in": {
 			source: "const Moment = Date;\nexport const fake: unknown = Object.create(Moment.prototype);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Moment.prototype"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Moment.prototype"}},
+		},
+		"Object.create of a program class's prototype": {
+			source: "class Cat { readonly name: string = 'Tom'; }\nexport const fake: unknown = Object.create(Cat.prototype);",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Cat.prototype"}},
+		},
+		"Object.setPrototypeOf to a program class's prototype": {
+			source: "class Cat { readonly name: string = 'Tom'; }\nconst record = {};\nObject.setPrototypeOf(record, Cat.prototype);",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Cat.prototype"}},
+		},
+		"a __proto__ value of a program class's prototype": {
+			source: "class Cat { readonly name: string = 'Tom'; }\nexport const fake = { __proto__: Cat.prototype };",
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Cat.prototype"}},
+		},
+		"Reflect.construct with a program class as another's new target": {
+			source: "class Cat { readonly name: string = 'Tom'; }\nclass Plain {}\n" +
+				"export const fake: unknown = Reflect.construct(Plain, [], Cat);",
+			want: []instanceofGuardFinding{{"prototypeTaken", "Cat"}},
+		},
+		"Reflect.construct with a subclass as its base's new target": {
+			source: "class Moment extends Date { readonly zone: string = 'UTC'; }\n" +
+				"export const made: unknown = Reflect.construct(Date, [0], Moment);",
+			want: []instanceofGuardFinding{{"prototypeTaken", "Moment"}},
 		},
 		"Reflect.construct with a built-in new target": {
 			source: "class Plain {}\nexport const fake: unknown = Reflect.construct(Plain, [], Date);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Date"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Date"}},
 		},
 		"Reflect.construct with another built-in new target": {
 			source: "export const fake: unknown = Reflect.construct(Uint16Array, [4], Uint8Array);",
-			want:   []instanceofGuardFinding{{"builtinPrototypeTaken", "Uint8Array"}},
+			want:   []instanceofGuardFinding{{"prototypeTaken", "Uint8Array"}},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -171,9 +193,10 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 
 // TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined: a read of Symbol.hasInstance or of a built-in's
 // prototype that inspects, compares or calls through it, `Object.create(null)`, `Object.prototype`, whose objects are
-// what `new Object()` makes, a program class's prototype, put to Adamic on its own, a `Reflect.construct` whose new
-// target is its constructor, a write to a global that is no constructor, a shadowing local, and a program's own
-// `create` all define nothing `instanceof` asks of a built-in.
+// what `new Object()` makes, a plain function's prototype, which no-type-predicate never trusts, `new.target`'s
+// prototype, which names no constructor, a `Reflect.construct` whose new target is its constructor, a write to a
+// global that is no constructor, a shadowing local, and a program's own `create` all define nothing `instanceof`
+// asks of a constructor it trusts.
 func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -220,8 +243,16 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		"a __proto__ of Object.prototype": {
 			source: "export const plain = { __proto__: Object.prototype };",
 		},
-		"Object.create of a program class's prototype": {
-			source: "class Cat { readonly name: string = 'Tom'; }\nexport const fake: unknown = Object.create(Cat.prototype);",
+		"setPrototypeOf to new.target's prototype": {
+			source: "export class Fault extends Error {\n" +
+				"    constructor(message: string) {\n" +
+				"        super(message);\n" +
+				"        Object.setPrototypeOf(this, new.target.prototype);\n" +
+				"    }\n" +
+				"}",
+		},
+		"Reflect.construct whose new target is its class": {
+			source: "class Cat {}\nexport const made: unknown = Reflect.construct(Cat, [], Cat);",
 		},
 		"Object.create of a program function's prototype": {
 			source: "function Plain(): void {}\nexport const fake: unknown = Object.create(Plain.prototype);",
@@ -231,9 +262,6 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		},
 		"Reflect.construct whose new target is its constructor": {
 			source: "export const made: unknown = Reflect.construct(Date, [0], Date);",
-		},
-		"Reflect.construct with a program class as new target": {
-			source: "class Moment extends Date {}\nexport const made: unknown = Reflect.construct(Date, [0], Moment);",
 		},
 		"a write to a global that is no constructor": {
 			source: "self.onmessage = () => undefined;",

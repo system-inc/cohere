@@ -134,10 +134,12 @@ first table, reads at the claim too.
 Adamic ruled that an inferred claim is held to stage 0's proof, widened by five forms that reduce to shapes the proof
 already takes (inferred-predicate-forms, owed to stage 0 as #xwkxcwh) and by a call to a predicate that is itself
 proven. Stage 0 judges an inferred claim only where it is passed for a predicate parameter, so each program passes its
-arrow to `filter`, and stage 0 refuses each form and each forwarder there today. Two more readings name where the gate
-goes ahead of it: `stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms` and
-`stage 0 refuses the inferred claim, the gate proves it through a proven callee`. A `(exit 70)` in the Node column is
-the failing program a real finding shows. forward-library's row comes from a second run, after its first program met an
+arrow to `filter`, and stage 0 refuses each form and each forwarder there today. Three more readings name where the gate
+goes ahead of it: `stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms`,
+`stage 0 refuses the inferred claim, the gate proves it through a proven callee` and `stage 0 refuses the inferred
+claim, the gate proves it under narrowing.builtin-instanceof`, the last for a claim testing `instanceof` a built-in,
+where the program's own redefinition of `Symbol.hasInstance` is adamic/no-instanceof-redefinition's to report. A
+`(exit 70)` in the Node column is the failing program a real finding shows. forward-library's row comes from a second run, after its first program met an
 unrelated lowering gap.
 
 - adamic: 411274998a0ef51f692cb2be67bc40f6859f4438
@@ -165,5 +167,5 @@ unrelated lowering gap.
 | forward-proven-inferred.a | a b (exit 0) | head | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
 | forward-proven.a | a b (exit 0) | head | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
 | inferred-every.a |  (exit 70) | head | stops: adamic: probe/inferred-every.a:7:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stops: adamic: probe/inferred-every.a:7:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | agrees |
-| inferred-instanceof-builtin.a |  (exit 70) | head | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | agrees |
+| inferred-instanceof-builtin.a |  (exit 70) | head | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | stops: adamic: probe/inferred-instanceof-builtin.a:4:29: Adamic 0.1 refuses an unproven predicate argument for parameter predic | stage 0 refuses the inferred claim, the gate proves it under narrowing.builtin-instanceof |
 | inferred-union-in.a |  (exit 70) | head | stops: adamic: probe/inferred-union-in.a:5:12: Adamic 0.1 refuses in that narrows a union of object types (any object with the  | stops: adamic: probe/inferred-union-in.a:5:12: Adamic 0.1 refuses in that narrows a union of object types (any object with the  | the gate is narrower |

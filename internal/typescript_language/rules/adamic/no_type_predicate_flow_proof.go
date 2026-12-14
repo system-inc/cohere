@@ -41,8 +41,8 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule
  *     keeps TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
  *
- * One place takes more than stage 0 does today: `instanceof` against a default library's non-generic built-in,
- * such as `Date` or `File`, is trusted as a class is (predicateBuiltinInstance), by
+ * One place takes more than stage 0 does today: `instanceof` against a default library's built-in, such as `Date`,
+ * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof. Stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
  * `instanceof` to its runtime kind.
  */
@@ -470,19 +470,19 @@ func (proof *noTypePredicateFlowProof) comparison(value, far *ast.Node) bool {
 // predicateBuiltinInstance is the instance type `instanceof` against symbol narrows to when symbol is a built-in
 // Adamic trusts as it trusts a class (Adamic.md#narrowing.builtin-instanceof), and nil otherwise. The built-in is a
 // `var` with a construct signature beside an interface of the same name, as lib declares `Date`, `File` and
-// `ArrayBuffer`, and:
+// `Uint8Array`, and:
 //
 //   - every declaration of the name, the var's and the interface's, is in a default library, so a program's or a
 //     third party's `declare var`, or one merging into lib's, is a claim nobody checks and refuses;
-//   - the interface isn't generic, so `Array`, whose `prototype` is `any[]`, and `Map<any, any>` refuse (Adamic's
-//     third condition), and a generic typed array such as `Uint8Array<ArrayBufferLike>` with them for now;
-//   - `prototype` is typed as that interface, the type tsc narrows to;
-//   - every construct signature is non-generic and returns that interface, so whatever `new` makes is what the
-//     test claims. A program's own construct signature merged into the constructor's interface is held to it too.
+//   - `prototype` is typed as the interface (predicateWidestInstance), the type tsc narrows to: the interface itself,
+//     or for a generic one its widest instantiation, `Uint8Array<ArrayBufferLike>`, a type every runtime instance
+//     has. `Array`, whose `prototype` is `any[]`, and `Map<any, any>` refuse;
+//   - every construct signature returns that interface, with its own type parameters read at their constraints, and
+//     what it returns is assignable to the prototype's type, so whatever `new` makes is what the test claims. A
+//     program's own construct signature merged into the constructor's interface is held to it too.
 //
-// On the default libraries as they are, the construct signatures' check refuses every constructor the generic and
-// `prototype` checks refuse, and no program that compiles can tell them apart: tsc holds a merged `prototype` to
-// one type. They are kept as Adamic's conditions state them.
+// A claim narrower than the widest instantiation, `value is Uint8Array<ArrayBuffer>`, is the flow proof's to refuse,
+// since the narrowing is wider than the claim.
 //
 // Nothing here stops a program from rewriting what `instanceof` asks of a built-in: assigning the global,
 // defining its `Symbol.hasInstance`, or making an object from its prototype without its constructor.
@@ -494,13 +494,14 @@ func predicateBuiltinInstance(typeChecker *checker.Checker, program rule.Program
 		!rule.IsDeclaredOnlyInDefaultLibraries(program, symbol) {
 		return nil
 	}
-	instance := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
-	if predicateGenericReference(typeChecker, instance) {
-		return nil
-	}
+	declared := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
 	constructor := typeChecker.GetTypeOfSymbol(symbol)
 	prototype := typeChecker.GetPropertyOfType(constructor, "prototype")
-	if prototype == nil || typeChecker.GetTypeOfSymbol(prototype) != instance {
+	if prototype == nil {
+		return nil
+	}
+	instance := typeChecker.GetTypeOfSymbol(prototype)
+	if !predicateWidestInstance(typeChecker, declared, instance) {
 		return nil
 	}
 	signatures := typeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)
@@ -508,11 +509,88 @@ func predicateBuiltinInstance(typeChecker *checker.Checker, program rule.Program
 		return nil
 	}
 	for _, signature := range signatures {
-		if len(signature.TypeParameters()) != 0 || typeChecker.GetReturnTypeOfSignature(signature) != instance {
+		made := typeChecker.GetReturnTypeOfSignature(signature)
+		if parameters := signature.TypeParameters(); len(parameters) != 0 {
+			constraints := make([]*checker.Type, len(parameters))
+			for index, parameter := range parameters {
+				constraints[index] = predicateConstraint(typeChecker, parameter)
+			}
+			made = checker.CheckerInstantiateType(typeChecker, made, checker.NewTypeMapper(parameters, constraints))
+		}
+		if !predicateInstanceOf(made, declared) || !typeChecker.IsTypeAssignableTo(made, instance) {
 			return nil
 		}
 	}
 	return instance
+}
+
+// predicateInstanceOf reports whether a type is the interface declared, itself or, for a generic one, a reference to
+// it with any type arguments.
+func predicateInstanceOf(proven, declared *checker.Type) bool {
+	return proven == declared ||
+		proven.Flags()&checker.TypeFlagsObject != 0 &&
+			proven.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
+			proven.Target() == declared
+}
+
+// predicateWidestInstance reports whether instance is the interface declared at its widest: the interface itself
+// when it isn't generic, and otherwise a reference to it whose every type argument is identical to its type
+// parameter's constraint (predicateConstraint), with no `any` anywhere in an argument.
+func predicateWidestInstance(typeChecker *checker.Checker, declared, instance *checker.Type) bool {
+	if !predicateGenericReference(typeChecker, declared) {
+		return instance == declared
+	}
+	if instance == declared || !predicateInstanceOf(instance, declared) {
+		return false
+	}
+	parameters := typeChecker.GetTypeArguments(declared)
+	arguments := typeChecker.GetTypeArguments(instance)
+	if len(arguments) != len(parameters) {
+		return false
+	}
+	for index, parameter := range parameters {
+		widest := predicateConstraint(typeChecker, parameter)
+		if !checker.CheckerIsTypeIdenticalTo(typeChecker, arguments[index], widest) ||
+			predicateHoldsAny(typeChecker, arguments[index], map[*checker.Type]bool{}) {
+			return false
+		}
+	}
+	return true
+}
+
+// predicateConstraint is a type parameter's constraint, and `unknown` for one with none, the widest type it can
+// stand for.
+func predicateConstraint(typeChecker *checker.Checker, parameter *checker.Type) *checker.Type {
+	if constraint := typeChecker.GetConstraintOfTypeParameter(parameter); constraint != nil {
+		return constraint
+	}
+	return typeChecker.GetUnknownType()
+}
+
+// predicateHoldsAny reports whether a type is `any` or holds it as a member of a union or an intersection or as a
+// type argument, at any depth.
+//
+// Mutates: seen holds the types already asked, so a recursive type is asked once.
+func predicateHoldsAny(typeChecker *checker.Checker, proven *checker.Type, seen map[*checker.Type]bool) bool {
+	if seen[proven] {
+		return false
+	}
+	seen[proven] = true
+	if proven.Flags()&checker.TypeFlagsAny != 0 {
+		return true
+	}
+	var inner []*checker.Type
+	if proven.Flags()&(checker.TypeFlagsUnion|checker.TypeFlagsIntersection) != 0 {
+		inner = proven.Types()
+	} else if proven.Flags()&checker.TypeFlagsObject != 0 && proven.ObjectFlags()&checker.ObjectFlagsReference != 0 {
+		inner = typeChecker.GetTypeArguments(proven)
+	}
+	for _, member := range inner {
+		if predicateHoldsAny(typeChecker, member, seen) {
+			return true
+		}
+	}
+	return false
 }
 
 // answersInstanceOf reports whether a class's static side, or a built-in constructor's, has a `Symbol.hasInstance`

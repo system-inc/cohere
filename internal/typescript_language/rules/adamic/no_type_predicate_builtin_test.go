@@ -29,12 +29,15 @@ func runAdamicWithDom[Options any](test *testing.T, subject rule.Rule[Options], 
 }
 
 // TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin holds Adamic.md#narrowing.builtin-instanceof both
-// ways. `instanceof` a default library's non-generic built-in, Date, File or Blob, proves a written predicate, an
-// arrow's and a function's, and an inferred one, as a class does. A `declare var` of the program's, with the
-// interface beside it, a construct signature returning another type, an `any` prototype, a generic target such as
-// Array or Uint8Array, lib's `Image`, whose construct signature returns HTMLImageElement with no `Image` interface
-// beside it, and lib's Date once the program merges a construct signature into DateConstructor that returns another
-// type or is generic, each stay reported.
+// ways. `instanceof` a default library's built-in, Date, File or Blob, or a generic one whose prototype is its widest
+// instantiation, Uint8Array, DataView or WeakSet, proves a written predicate, an arrow's and a function's, and an
+// inferred one, as a class does, and so does Date once the program merges in a generic construct signature that
+// returns a Date, read at its constraint. Each of these stays reported: a `declare var` of the program's, with the
+// interface beside it, a construct signature returning another type or an `any` prototype; a generic target whose
+// prototype holds `any`, Array, Map or Promise, even under a claim of that very type, which the flow proof alone
+// would take; a claim narrower than the widest instantiation; lib's `Image`, whose construct signature returns
+// HTMLImageElement with no `Image` interface beside it; and lib's Date once the program merges into its interface or
+// merges in a construct signature that returns another type, its own type parameter among them.
 func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -89,10 +92,18 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 				"export const isDate = (value: unknown): value is Date => value instanceof Date;",
 			want: []string{"unprovenPredicate"},
 		},
-		"Date, once the program merges in a generic construct signature": {
+		"Date, once the program merges in a generic construct signature with no constraint": {
 			source: "declare global { interface DateConstructor { new <Seed>(seed: Seed): Date; } }\n" +
 				"export const isDate = (value: unknown): value is Date => value instanceof Date;",
+		},
+		"Date, once the program merges in a generic construct signature returning its parameter": {
+			source: "declare global { interface DateConstructor { new <Seed>(seed: Seed): Seed; } }\n" +
+				"export const isDate = (value: unknown): value is Date => value instanceof Date;",
 			want: []string{"unprovenPredicate"},
+		},
+		"Date, once the program merges in a generic construct signature returning a Date at its constraint": {
+			source: "declare global { interface DateConstructor { new <Seed extends Date>(seed: Seed): Seed; } }\n" +
+				"export const isDate = (value: unknown): value is Date => value instanceof Date;",
 		},
 		"Date, once the program merges a member into its interface": {
 			source: "declare global { interface Date { readonly zone: string; } }\n" +
@@ -103,8 +114,36 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 			source: "export const isList = (value: unknown): value is unknown[] => value instanceof Array;",
 			want:   []string{"unprovenPredicate"},
 		},
-		"Uint8Array, a generic built-in": {
+		"Uint8Array, a generic built-in at its widest": {
 			source: "export const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array;",
+		},
+		"Uint8Array, in an inferred predicate": {
+			source: "const values: readonly unknown[] = [new Uint8Array(1), 'not bytes'];\n" +
+				"export const bytes = values.filter((value) => value instanceof Uint8Array);",
+		},
+		"DataView and WeakSet, generic built-ins at their widest": {
+			source: "export function isViewOrSet(value: unknown): value is DataView | WeakSet<WeakKey> {\n" +
+				"    return value instanceof DataView || value instanceof WeakSet;\n" +
+				"}",
+		},
+		"Uint8Array, under a claim narrower than its widest": {
+			source: "export const isBytes = (value: unknown): value is Uint8Array<ArrayBuffer> => value instanceof Uint8Array;",
+			want:   []string{"unprovenPredicate"},
+		},
+		"Array, under a claim of its own prototype's any[]": {
+			source: "export const isList = (value: unknown): value is any[] => value instanceof Array;",
+			want:   []string{"unprovenPredicate"},
+		},
+		"Map, under a claim of its own prototype's Map<any, any>": {
+			source: "export const isMap = (value: unknown): value is Map<any, any> => value instanceof Map;",
+			want:   []string{"unprovenPredicate"},
+		},
+		"Map, whose prototype is Map<any, any>": {
+			source: "export const isMap = (value: unknown): value is Map<unknown, unknown> => value instanceof Map;",
+			want:   []string{"unprovenPredicate"},
+		},
+		"Promise, whose prototype is Promise<any>": {
+			source: "export const isPending = (value: unknown): value is Promise<unknown> => value instanceof Promise;",
 			want:   []string{"unprovenPredicate"},
 		},
 		"Image, whose construct signature returns HTMLImageElement": {

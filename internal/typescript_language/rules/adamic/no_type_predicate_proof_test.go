@@ -141,6 +141,12 @@ const (
 	// stageZeroReadsForwarder is a program whose inferred claim forwards to a proven predicate, which stage 0's
 	// inferred path refuses as a call and Adamic.md#narrowing.proven-predicates admits.
 	stageZeroReadsForwarder = "stage 0 refuses the inferred claim, the gate proves it through a proven callee"
+
+	// stageZeroReadsBuiltin is a program whose inferred claim tests `instanceof` a built-in, which stage 0 refuses and
+	// Adamic.md#narrowing.builtin-instanceof admits, owed to stage 0 as form (f) of #xwkxcwh. The program's
+	// redefinition of what that `instanceof` asks is adamic/no-instanceof-redefinition's to report
+	// (TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet).
+	stageZeroReadsBuiltin = "stage 0 refuses the inferred claim, the gate proves it under narrowing.builtin-instanceof"
 )
 
 // predicateFinding is one finding the rule makes on a program: its message id, the text it covers, and for an
@@ -166,7 +172,8 @@ type predicateProducerFixture struct {
 	narrower string
 
 	// ahead is how the rule goes ahead of stage 0 on a program it is silent on and stage 0 refuses as an unproven
-	// inferred claim, by an Adamic ruling stage 0 doesn't hold yet: stageZeroReadsForms or stageZeroReadsForwarder.
+	// inferred claim, by an Adamic ruling stage 0 doesn't hold yet: stageZeroReadsForms, stageZeroReadsForwarder or
+	// stageZeroReadsBuiltin.
 	ahead string
 }
 
@@ -242,13 +249,9 @@ var predicateProducerFixtures = map[string]predicateProducerFixture{
 		narrower: "stage 0 refuses an `in` that narrows a union of object types wherever it's written, before any " +
 			"predicate is judged, so it gives no verdict on the claim; the rule refuses the same `in`",
 	},
-	"inferred-instanceof-builtin": {
-		findings: []predicateFinding{{
-			id:     "unprovenInferredPredicate",
-			span:   "(value) => value instanceof Uint8Array",
-			reason: "return expression is not a trusted check on value",
-		}},
-	},
+	// Uint8Array is trusted at its widest instantiation, and the program's own Symbol.hasInstance, which Node's run
+	// shows lying, is adamic/no-instanceof-redefinition's.
+	"inferred-instanceof-builtin": {ahead: stageZeroReadsBuiltin},
 	"inferred-every": {
 		findings: []predicateFinding{{
 			id:     "unprovenInferredPredicate",
@@ -444,7 +447,8 @@ func TestNoTypePredicateJudgesEachProducerAtItsOwnDeclaration(test *testing.T) {
 
 // TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet: a value of a predicate type that no function of the
 // program made, a declared one or a boolean function cast to the type, is no producer this rule judges, so the
-// type position's silence stays sound only beside the rule that reports each.
+// type position's silence stays sound only beside the rule that reports each. So is a built-in's `instanceof` whose
+// Symbol.hasInstance the program redefined: the trust in it stays sound only beside the rule that reports that.
 func TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet(test *testing.T) {
 	test.Parallel()
 	sources := predicateFixtureSources(test)
@@ -466,6 +470,13 @@ func TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet(test *testing.T)
 			},
 			id:   "uncheckedCast",
 			span: "((value: unknown): boolean => value !== undefined) as GuardType<string>",
+		},
+		"inferred-instanceof-builtin": {
+			run: func(test *testing.T, source string) rule_testing.Result {
+				return runAdamic(test, NoInstanceofRedefinition, source)
+			},
+			id:   "hasInstanceDefined",
+			span: "Symbol.hasInstance",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

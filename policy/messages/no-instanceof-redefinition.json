@@ -9,8 +9,8 @@
         "hasInstanceDefined": {
             "text": "This defines `Symbol.hasInstance`, which answers `instanceof` in place of the prototype chain. TypeScript still narrows to the constructor's type on whatever the method answers, so a value it lets through is used as something it isn't. Test with a method of your own instead, such as `static isInstance(value: unknown): boolean`, and leave `instanceof` to ask the prototype chain."
         },
-        "builtinPrototypeTaken": {
-            "text": "This makes an object from a built-in's prototype without its constructor. The object passes `instanceof` for the built-in with none of the internal state the type promises, so the first method that needs that state throws a `TypeError`. Make the built-in with `new`, or keep your own data in a class of your own."
+        "prototypeTaken": {
+            "text": "This makes an object from a constructor's prototype without running the constructor. The object passes `instanceof` with none of the state the constructor sets up, a built-in's internal slots or a class's fields, so TypeScript narrows it to a type it doesn't have, and the first read of that state is `undefined` or throws a `TypeError`. Make the object with `new`, or give it a class of its own."
         }
     }
 }
