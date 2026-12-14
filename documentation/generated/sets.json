@@ -4405,7 +4405,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 337,
+        "rulesOn": 338,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5387,6 +5387,10 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-file-name",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
                 "severity": "error"
             },
             {
@@ -6468,7 +6472,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 338,
+        "rulesOn": 339,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7326,6 +7330,10 @@
             },
             {
                 "name": "nexus/consistency-require-pascal-case-file-name",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-require-pascal-case-string-literal",
                 "severity": "error"
             },
             {

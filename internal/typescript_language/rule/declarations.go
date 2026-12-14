@@ -120,11 +120,7 @@ func isExternalSchemaName(name string) bool {
 // accepts, or a member of an object literal in the initializer of a const whose name
 // isExternalSchemaName accepts, each at any depth.
 //
-// In a type, a member of a type literal nested in another member's type, in an array or union, or in the
-// parameter of a method the contract declares is the contract's too. The walk climbs only through type
-// syntax, so a type literal annotating a variable, a parameter of a function, or a type parameter's
-// constraint ends it, and a nested type with a name of its own is its own declaration, judged unless it
-// is External too.
+// In a type, the climb is IsInExternalContractType's.
 //
 // In a schema, the keys of `Schema.object({...})` take a record as their contextual type, so no External
 // type can reach them, and the const's name says it instead. The walk climbs only through the
@@ -142,7 +138,24 @@ func IsExternalContractMember(member *ast.Node) bool {
 	if member.Parent != nil && member.Parent.Kind == ast.KindObjectLiteralExpression {
 		return isExternalSchemaMember(member)
 	}
-	for current := member.Parent; current != nil; current = current.Parent {
+	return IsInExternalContractType(member)
+}
+
+// IsInExternalContractType reports whether node sits in the declared shape of a type alias or interface
+// whose name IsExternalContractName accepts, at any depth: a member of it, or a type written in one.
+//
+// A member of a type literal nested in another member's type, in an array or union, or in the parameter of
+// a method the contract declares is the contract's too, and so is a string literal type anywhere in those
+// types. The walk climbs only through type syntax, so a type literal annotating a variable, a parameter of
+// a function, or a type parameter's constraint ends it, and a nested type with a name of its own is its own
+// declaration, judged unless it is External too.
+//
+// It reads syntax alone, so a rule without the checker can ask it of a node it holds.
+func IsInExternalContractType(node *ast.Node) bool {
+	if node == nil {
+		return false
+	}
+	for current := node.Parent; current != nil; current = current.Parent {
 		switch {
 		case current.Kind == ast.KindInterfaceDeclaration || current.Kind == ast.KindTypeAliasDeclaration:
 			name := current.Name()

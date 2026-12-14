@@ -288,6 +288,12 @@
         "reason": "A Swift file is named for the type it declares, which cohere-swift/consistency-require-matching-file-name holds, and a Swift type's name is already UpperCamelCase."
     },
     {
+        "typeScriptRule": "nexus/consistency-require-pascal-case-string-literal",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Swift has no string literal types: a closed set of values is an enum, whose cases Swift's own grammar names."
+    },
+    {
         "typeScriptRule": "nexus/consistency-require-separated-folder-words",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/consistency-require-separated-folder-words",
