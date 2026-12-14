@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -110,7 +111,9 @@ func (job *integrateJobRun) swiftTestsScratch() string {
 // environment with swiftTestsXcodegen first on its path, and passes only when swift test exits 0 and says a test ran: a
 // run of no tests vouches for nothing. A refusal names the first failing test and prints swift test's last lines. It
 // runs on a goroutine of its own (startBeside), so it says its lines on errorStream and its account's through say,
-// never on a stream of the package's, and it is stopped when stopping ends, saying so rather than refusing.
+// never on a stream of the package's, and it is stopped when stopping ends, saying so rather than refusing. While swift
+// runs, the processes under it are sampled (runSampled): a refusal writes them after swift's own lines, and a pass
+// says how many there were.
 func swiftTests(stopping context.Context, tree string, scratch string, errorStream *bufio.Writer,
 	say func(line string)) (int, string, bool) {
 	if _, statError := os.Stat(filepath.Join(tree, filepath.FromSlash(swiftTestsManifest))); statError != nil {
@@ -146,9 +149,11 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 	// is cut off, so the job's end never waits on it.
 	swift.Cancel = func() error { return swift.Process.Signal(os.Interrupt) }
 	swift.WaitDelay = 10 * time.Second
-	output, runError := swift.CombinedOutput()
+	var output bytes.Buffer
+	swift.Stdout, swift.Stderr = &output, &output
+	sampled, runError := runSampled(bounded, swift, swiftTreeInterval, swiftTreeKept)
 	spent := integrateJobSeconds(time.Since(started))
-	read, failing := readSwiftTests(string(output))
+	read, failing := readSwiftTests(output.String())
 	refusal := ""
 	switch {
 	case stopping.Err() != nil:
@@ -170,14 +175,16 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 	if refusal != "" {
 		// Every issue the run recorded, whole, then its last lines: a long suite's issues come minutes before its end.
 		issues := ""
-		if recorded := swiftTestsIssues(string(output)); len(recorded) > 0 {
+		if recorded := swiftTestsIssues(output.String()); len(recorded) > 0 {
 			issues = fmt.Sprintf(" The issues it recorded:\n%s\n", strings.Join(recorded, "\n"))
 		}
 		fmt.Fprintf(errorStream, "steward: %s, so nothing integrates.%s Its last %d lines, of `swift %s`:\n%s\n",
 			refusal, issues, swiftTestsShownLines, strings.Join(arguments, " "),
-			lastLines(output, swiftTestsShownLines))
+			lastLines(output.Bytes(), swiftTestsShownLines))
+		fmt.Fprintln(errorStream, sampled.table(swiftTreeShown))
 		return 1, "", true
 	}
 	say(fmt.Sprintf("swift-tests ran %s in %s", read.said(), spent))
+	say(sampled.summary())
 	return 0, "swift test of " + swift_tests_read_paths.Package + ", " + read.said(), true
 }
