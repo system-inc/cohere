@@ -231,6 +231,7 @@ jobs:
             - id: plan
               run: |
                   bash .github/scripts/release-version.sh check
+                  bash .github/scripts/npm-publish.sh check
                   picked=$(bash .github/scripts/release-version.sh)
                   version=0.2.${picked%%$'\t'*}
                   echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -1490,6 +1491,7 @@ jobs:
             - uses: actions/checkout@v4
               with:
                   sparse-checkout: |
+                      .github/scripts
                       internal/release/npm_registry
                       internal/release/tools/wait_for_npm
 
@@ -1551,33 +1553,17 @@ jobs:
                   echo "v$VERSION is free"
 
             - name: Publish to npm through trusted publishing
-              # The platform packages go first, and the dispatcher only once npm serves every one of them: the
-              # dispatcher depends on them, and an install that resolves it before them gets a dispatcher whose binary
-              # is missing. Publishing them first is not enough, since npm serves a publish minutes after accepting
-              # it, and unevenly: 0.2.931's dispatcher was served while its two darwin packages were not, and an
-              # install in that gap had no darwin-arm64 binary. So wait_for_npm reads each platform package's
-              # documents on registry.npmjs.org every 15 s until both hold the version, for up to 30 minutes, and
-              # past that fails naming each one unserved, and the dispatcher is not published. Each package npm already
-              # holds at the version is skipped, read by wait_for_npm --held from its full document, so a failure here,
-              # a wait that reached its bound among them, is finished by "Re-run failed jobs": the run again publishes
-              # only what the attempt before it did not. A version npm holds and does not serve yet reads as not held,
-              # and its publish then fails on npm's refusal of a second one; the next re-run clears that. Every path
-              # starts with ./ because npm reads `dist/cohere` as the GitHub repository dist/cohere, which in a
-              # dry run published six packages and then failed the seventh. No token is set, so npm authenticates
-              # with this run's identity, which npm's trusted publisher settings for each package name; that needs
-              # npm 11.5.1 or later, so the bundled npm is replaced when older. --provenance links each version to
-              # this run and commit.
+              # npm-publish.sh says the order and every guard: the platform packages first, the dispatcher only once
+              # npm serves them all, each package skipped when npm holds it, three attempts each, an ENEEDAUTH named
+              # as the missing trusted publisher it is, and the dispatcher republished until npm serves it. The plan
+              # job ran its cases. No token is set, so npm authenticates with this run's identity, which needs npm
+              # 11.5.1 or later, so the bundled npm is replaced when older. --provenance links each version to this
+              # run and commit.
               env:
                   VERSION: ${{ needs.plan.outputs.version }}
               run: |
                   for tar in platform-*.tar cohere-assembled.tar; do
                       tar -xf "$tar"
-                  done
-                  platforms=()
-                  for package in ./dist/*/; do
-                      if [ "$(basename "$package")" != "cohere" ]; then
-                          platforms+=("$package")
-                      fi
                   done
 
                   npm install --global npm@11 > /dev/null
@@ -1591,67 +1577,7 @@ jobs:
                   wait_for_npm="$RUNNER_TEMP/wait_for_npm"
                   GOWORK=off go build -o "$wait_for_npm" ./internal/release/tools/wait_for_npm
 
-                  # Each name is read from the package's own manifest, so what is asked about and waited for is
-                  # exactly what npm publishes.
-                  manifest_name='JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).name'
-                  package_name() {
-                      node -p "$manifest_name" "${1%/}/package.json"
-                  }
-                  # Three attempts a package, since `--provenance` writes to Sigstore's transparency log, which
-                  # answers a write with a 500 now and then (0.2.976). Each attempt first asks npm whether it holds
-                  # the version, so a publish npm took while its answer failed is never sent twice.
-                  publish_unless_held() {
-                      local name held attempt
-                      name=$(package_name "$1")
-                      for attempt in 1 2 3; do
-                          held=0
-                          "$wait_for_npm" --version "$VERSION" --held "$name" || held=$?
-                          case $held in
-                              0) echo "$name $VERSION is already on npm, so it is not published again"
-                                 return 0 ;;
-                              3) if npm publish "$1" --access public --provenance; then
-                                     return 0
-                                 fi
-                                 if [ "$attempt" -lt 3 ]; then
-                                     echo "publishing $name $VERSION failed on attempt $attempt;" \
-                                         "it is asked again in $((attempt * 45)) s"
-                                     sleep $((attempt * 45))
-                                 fi ;;
-                              *) echo "npm could not be asked whether it holds $name $VERSION," \
-                                     "so nothing more is published"
-                                 exit 1 ;;
-                          esac
-                      done
-                      echo "publishing $name $VERSION failed three times, so nothing more is published"
-                      exit 1
-                  }
-
-                  names=()
-                  for package in "${platforms[@]}"; do
-                      publish_unless_held "$package"
-                      names+=("$(package_name "$package")")
-                  done
-                  if ! "$wait_for_npm" --version "$VERSION" "${names[@]}"; then
-                      echo "the platform packages are published at $VERSION and npm does not serve every one,"
-                      echo "so @system-inc/cohere $VERSION was not published"
-                      exit 1
-                  fi
-                  # The dispatcher is published until npm serves it, so this job's green means users can install it.
-                  # npm has answered a dispatcher's publish with success and then never stored it (0.2.1053: no
-                  # version in either document and a 404 tarball 40 minutes on, while its six platform packages
-                  # served), which only the release page found, half an hour later. So each round publishes it
-                  # unless npm holds it, then waits up to 10 minutes for both of npm's documents to serve it, and a
-                  # third round that still isn't served fails here, naming it.
-                  dispatcher=$(package_name ./dist/cohere)
-                  for round in 1 2 3; do
-                      publish_unless_held ./dist/cohere
-                      if "$wait_for_npm" --version "$VERSION" --bound 10m "$dispatcher"; then
-                          exit 0
-                      fi
-                      echo "npm took $dispatcher $VERSION in round $round and does not serve it 10 minutes on"
-                  done
-                  echo "npm does not serve $dispatcher $VERSION after three rounds, so the release is not out"
-                  exit 1
+                  bash .github/scripts/npm-publish.sh publish "$VERSION" "$wait_for_npm"
 
     # The tag, the GitHub release carrying SHA256SUMS, and the installs from npm, in a job of their own after publish
     # (#2hh3684). On 0.2.644 the page step, then inside publish, got HTTP 403 after npm had every package, and the
