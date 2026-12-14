@@ -76,9 +76,22 @@ var (
  * narrower than tsc's) is asked for its signature's predicate, and a claim on a parameter is held to the flow
  * proof against the inferred type, as stage 0's proveInferredPredicate holds it. One its body doesn't prove is
  * reported as `unprovenInferredPredicate` on the function, and the message names the fix: a written `: boolean`
- * return type, which removes the claim. The cell verifier isn't asked, as stage 0 doesn't ask it, so a body
- * proven only through a helper is reported. Each one is judged wherever its value goes, even nowhere, where
- * stage 0 judges one only when it is passed for a predicate parameter, so the rule is narrower there.
+ * return type, which removes the claim. Each one is judged wherever its value goes, even nowhere, where stage 0
+ * judges one only when it is passed for a predicate parameter, so the rule is narrower there.
+ *
+ * An inferred claim's proof also takes what Adamic admits for it and stage 0 doesn't hold yet
+ * (no_type_predicate_flow_proof_inferred.go): Adamic.md#narrowing.inferred-predicate-forms, `===` against a
+ * `const` or an `as const` member, a discriminant against one, `p?.f === v`, a truthiness discriminant of a
+ * boolean literal field and `in` on an `object`; and a call handing the unchanged parameter to this file's own
+ * predicate that
+ * proves its claim (Adamic.md#narrowing.proven-predicates), negated or not. A callee whose body doesn't prove
+ * its claim proves nothing, whatever a disable beside it says, and so does a library's, a third party's and, for
+ * now, one in another file. A written claim takes none of this, and keeps units 1 and 2's proof.
+ *
+ *     valid:   keys.filter((key) => key === poolTableKey)     a `const` of one literal type, form (a)
+ *     valid:   values.filter((value) => isText(value))     isText this file's own, and proven
+ *     invalid: pets.filter((pet) => 'meow' in pet)     an `in` picking a union's member
+ *     invalid: values.filter((value) => value instanceof Uint8Array)     Symbol.hasInstance can be redefined
  *
  * # A claim in a type position makes none of its own
  *
@@ -163,6 +176,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 			}
 			return cellProofs
 		}
+		judge := newNoTypePredicateInferredJudge(ruleContext, proofs)
 		inferred := func(node *ast.Node) {
 			// With no checker there is no inferred claim to ask for.
 			if ruleContext.TypeChecker == nil || !predicateInferenceCandidate(node) {
@@ -176,7 +190,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 			if claim == nil || claim.Kind() != checker.TypePredicateKindIdentifier || claim.Type() == nil {
 				return
 			}
-			if refusal := predicateInferredFlowRefusal(ruleContext, node, claim); refusal != nil {
+			if refusal := judge.refusal(node, claim); refusal != nil {
 				ruleContext.ReportNode(node, rule.Message{
 					Id: "unprovenInferredPredicate",
 					Description: unprovenInferredPredicateText.Render(map[string]string{

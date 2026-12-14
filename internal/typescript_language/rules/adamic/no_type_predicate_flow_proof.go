@@ -55,6 +55,15 @@ type noTypePredicateFlowProof struct {
 
 	// lyingTest is why check refused a test that would otherwise have passed, for the refusal to name.
 	lyingTest string
+
+	// inferred is whether the claim is one tsc inferred, which check also proves by Adamic's inferred-predicate
+	// forms and by a call to a proven predicate (no_type_predicate_flow_proof_inferred.go). A written claim never
+	// is, so units 1 and 2's proof of it is unchanged.
+	inferred bool
+
+	// provenCallee answers whether this file's function declaration proves its own claim, for an inferred claim's
+	// call to it, and is nil for a written claim.
+	provenCallee func(declaration *ast.Node) bool
 }
 
 // predicateFlowPath is one path through the body: the chain of trusted conditions reaching it, and whether
@@ -111,35 +120,6 @@ func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
 		if proof.declared.Flags()&checker.TypeFlagsBooleanLike == 0 || proof.target == nil {
 			return errorConditionNeedsBoolean
 		}
-	}
-	return proof.proveParameterAndBody()
-}
-
-// predicateInferredFlowRefusal is why the flow proof doesn't prove the predicate tsc inferred for a function with no
-// written return type, or nil when it does: the body is held to the inferred claim exactly as to a written one, as
-// stage 0's proveInferredPredicate holds it, since a caller narrows on the inferred word as much as on a written one.
-// claim is the checker's predicate for the function's own signature, an identifier claim with a type.
-func predicateInferredFlowRefusal(
-	ruleContext rule.Context,
-	function *ast.Node,
-	claim *checker.TypePredicate,
-) error {
-	index := int(claim.ParameterIndex())
-	if index < 0 || index >= len(function.Parameters()) {
-		return errors.New("the predicate must name an unchanged plain parameter")
-	}
-	parameter := function.Parameters()[index]
-	if !ast.IsIdentifier(parameter.Name()) ||
-		parameter.AsParameterDeclaration().Initializer != nil ||
-		parameter.AsParameterDeclaration().DotDotDotToken != nil {
-		return errors.New("the predicate must name an unchanged plain parameter")
-	}
-	proof := &noTypePredicateFlowProof{
-		ruleContext: ruleContext,
-		function:    function,
-		parameter:   parameter,
-		declared:    ruleContext.TypeChecker.GetTypeAtLocation(parameter.Name()),
-		target:      claim.Type(),
 	}
 	return proof.proveParameterAndBody()
 }
@@ -414,6 +394,9 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 	if proof.assertion && proof.target == predicateTrueType(proof.ruleContext.TypeChecker) && proof.reference(node) {
 		return true
 	}
+	if proof.inferred && (proof.provenCall(node) || proof.booleanTag(node)) {
+		return true
+	}
 	if node.Kind != ast.KindBinaryExpression {
 		return false
 	}
@@ -421,6 +404,8 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 	switch binary.OperatorToken.Kind {
 	case ast.KindAmpersandAmpersandToken, ast.KindBarBarToken:
 		return proof.check(binary.Left) && proof.check(binary.Right)
+	case ast.KindInKeyword:
+		return proof.inferred && proof.objectPresence(binary)
 	case ast.KindInstanceOfKeyword:
 		if !proof.reference(ast.SkipParentheses(binary.Left)) || binary.Right.Kind != ast.KindIdentifier {
 			return false
@@ -441,10 +426,22 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		if proof.tagCanLie(binary.Left) || proof.tagCanLie(binary.Right) {
 			return false
 		}
-		return proof.checkedValue(binary.Left) && proof.literal(binary.Right) ||
-			proof.checkedValue(binary.Right) && proof.literal(binary.Left)
+		return proof.comparison(binary.Left, binary.Right) || proof.comparison(binary.Right, binary.Left)
 	}
 	return false
+}
+
+// comparison reports whether `value === far` or `!==` tests the parameter against a value that is one literal:
+// literal syntax for any claim, and for an inferred claim also Adamic's forms (a) to (c), a unit value that isn't
+// literal syntax and a field read through an optional chain (no_type_predicate_flow_proof_inferred.go).
+func (proof *noTypePredicateFlowProof) comparison(value, far *ast.Node) bool {
+	if proof.checkedValue(value) && proof.literal(far) {
+		return true
+	}
+	if !proof.inferred || (!proof.literal(far) && !proof.unitValue(far)) {
+		return false
+	}
+	return proof.checkedValue(value) || proof.optionalField(value) && !proof.mayBeUndefined(far)
 }
 
 // answersInstanceOf reports whether a class's static side has a `Symbol.hasInstance` of its own or an
@@ -472,7 +469,8 @@ func (proof *noTypePredicateFlowProof) answersInstanceOf(class *ast.Symbol) bool
 // field isn't made of string, boolean or non-enum number literals.
 func (proof *noTypePredicateFlowProof) tagCanLie(written *ast.Node) bool {
 	value := ast.SkipParentheses(written)
-	if value.Kind != ast.KindPropertyAccessExpression || !proof.checkedValue(value) {
+	if value.Kind != ast.KindPropertyAccessExpression ||
+		!proof.checkedValue(value) && !(proof.inferred && proof.optionalField(value)) {
 		return false
 	}
 	field := value.AsPropertyAccessExpression().Name().Text()

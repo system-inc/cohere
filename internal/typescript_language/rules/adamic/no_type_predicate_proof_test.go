@@ -127,6 +127,22 @@ var predicateFixtures = map[string]predicateFixture{
 	"condition-assertion-local": {},
 }
 
+// The readings of stage0.md's sixth column. stageZeroReadsAtTheClaim is Adamic.md#narrowing.claim-without-body's
+// own wording, for a program stage 0 refuses at a claim in a type position, which the rule judges at each producer.
+const (
+	stageZeroReadsAtTheClaim = "stage 0 refuses at the claim, the gate refuses at the producer"
+	stageZeroReadsNarrower   = "the gate is narrower"
+	stageZeroReadsAgreement  = "agrees"
+
+	// stageZeroReadsForms is a program whose inferred claim stage 0 refuses and the rule proves by
+	// Adamic.md#narrowing.inferred-predicate-forms, which stage 0 owes as #xwkxcwh.
+	stageZeroReadsForms = "stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms"
+
+	// stageZeroReadsForwarder is a program whose inferred claim forwards to a proven predicate, which stage 0's
+	// inferred path refuses as a call and Adamic.md#narrowing.proven-predicates admits.
+	stageZeroReadsForwarder = "stage 0 refuses the inferred claim, the gate proves it through a proven callee"
+)
+
 // predicateFinding is one finding the rule makes on a program: its message id, the text it covers, and for an
 // unproven claim the obligation it names, as stage 0 words it.
 type predicateFinding struct {
@@ -148,11 +164,17 @@ type predicateProducerFixture struct {
 
 	// narrower is as predicateFixture's.
 	narrower string
+
+	// ahead is how the rule goes ahead of stage 0 on a program it is silent on and stage 0 refuses as an unproven
+	// inferred claim, by an Adamic ruling stage 0 doesn't hold yet: stageZeroReadsForms or stageZeroReadsForwarder.
+	ahead string
 }
 
 // predicateProducerFixtures holds the programs of testdata/no_type_predicate about who makes a claim, by name:
 // `claim-` puts a claim in a type position, and its producers, or none, beside it; `inferred-` has a claim tsc
-// infers and nothing in a type position; and refused-bodyless-signature is stage 0's own row of a function type.
+// infers and nothing in a type position, the three that Node fails among them; `form-` is each of Adamic's
+// inferred-predicate forms, admitted and refused; `forward-` an inferred claim that calls a predicate; and
+// refused-bodyless-signature is stage 0's own row of a function type.
 // claim-ambient-guard and claim-cast-guard make a value of the type no producer made, which the adamic set's
 // other rules report (TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet).
 var predicateProducerFixtures = map[string]predicateProducerFixture{
@@ -183,10 +205,12 @@ var predicateProducerFixtures = map[string]predicateProducerFixture{
 		findings:   []predicateFinding{{id: "unprovenPredicate", span: "value is string", reason: "return expression"}},
 		atTheClaim: true,
 	},
-	"claim-returned-arrow": {
+	// The optional chain is form (c), so the returned arrow proves its claim, and stage 0 stops at PetGuard first.
+	"claim-returned-arrow": {atTheClaim: true},
+	"claim-returned-arrow-union-in": {
 		findings: []predicateFinding{{
 			id:     "unprovenInferredPredicate",
-			span:   "(pet) => pet?.kind === 'Cat'",
+			span:   "(pet) => 'meow' in pet",
 			reason: "`pet is Cat`",
 		}},
 		atTheClaim: true,
@@ -206,16 +230,76 @@ var predicateProducerFixtures = map[string]predicateProducerFixture{
 	"claim-ambient-guard": {atTheClaim: true},
 	"claim-cast-guard":    {atTheClaim: true},
 
-	"inferred-block-body": {
+	// Form (c) proves the block body's optional chain; inferred-union-in holds a block body that stays reported.
+	"inferred-block-body":    {},
+	"inferred-filter-proven": {},
+	"inferred-union-in": {
 		findings: []predicateFinding{{
 			id:     "unprovenInferredPredicate",
-			span:   "function isCat(pet: Cat | Dog | undefined) {\n    return pet?.kind === 'Cat';\n}",
+			span:   "function isCat(pet: Cat | Dog) {\n    return 'meow' in pet;\n}",
 			reason: "return expression is not a trusted check on pet",
 		}},
-		narrower: "stage 0 judges an inferred claim only where it is passed for a predicate parameter, and this one " +
-			"is only called; the rule judges every inferred claim wherever its value goes",
+		narrower: "stage 0 refuses an `in` that narrows a union of object types wherever it's written, before any " +
+			"predicate is judged, so it gives no verdict on the claim; the rule refuses the same `in`",
 	},
-	"inferred-filter-proven": {},
+	"inferred-instanceof-builtin": {
+		findings: []predicateFinding{{
+			id:     "unprovenInferredPredicate",
+			span:   "(value) => value instanceof Uint8Array",
+			reason: "return expression is not a trusted check on value",
+		}},
+	},
+	"inferred-every": {
+		findings: []predicateFinding{{
+			id:     "unprovenInferredPredicate",
+			span:   "(list) => list.every(isText)",
+			reason: "return expression is not a trusted check on list",
+		}},
+	},
+
+	"form-a-const":           {ahead: stageZeroReadsForms},
+	"form-a-as-const-member": {ahead: stageZeroReadsForms},
+	"form-a-let": {
+		findings: []predicateFinding{{
+			id: "unprovenInferredPredicate", span: "(key) => key === poolTableKey", reason: "return expression",
+		}},
+	},
+	"form-a-mutable-member": {
+		findings: []predicateFinding{{
+			id: "unprovenInferredPredicate", span: "(key) => key === poolKeys.table", reason: "return expression",
+		}},
+	},
+	"form-b-const-member": {ahead: stageZeroReadsForms},
+	"form-b-let": {
+		findings: []predicateFinding{{
+			id: "unprovenInferredPredicate", span: "(pet) => pet.kind === catKind", reason: "return expression",
+		}},
+	},
+	"form-c-optional-chain": {ahead: stageZeroReadsForms},
+	"form-c-undefined": {
+		findings: []predicateFinding{{
+			id:     "unprovenInferredPredicate",
+			span:   "(answer) => answer?.outcome !== undefined",
+			reason: "return expression",
+		}},
+	},
+	"form-d-truthiness": {ahead: stageZeroReadsForms},
+	"form-d-not-boolean": {
+		findings: []predicateFinding{{
+			id: "unprovenInferredPredicate", span: "(row) => !!row.done", reason: "return expression",
+		}},
+	},
+	"form-e-object-in": {ahead: stageZeroReadsForms},
+
+	"forward-proven":          {ahead: stageZeroReadsForwarder},
+	"forward-proven-inferred": {ahead: stageZeroReadsForwarder},
+	"forward-negated":         {ahead: stageZeroReadsForwarder},
+	"forward-library": {
+		findings: []predicateFinding{{
+			id: "unprovenInferredPredicate", span: "(value) => Array.isArray(value)", reason: "return expression",
+		}},
+		narrower: "stage 0 can't lower the filter's element conversion yet, so it gives no verdict on the predicate",
+	},
 }
 
 // predicateFixtureSources reads every program in testdata/no_type_predicate, by its name, and fails unless
@@ -423,8 +507,18 @@ func predicateTypePositions(test *testing.T, source string) map[string]bool {
 }
 
 // stageZeroRefusal is what stage 0 prints first when it refuses a predicate's body, or a claim with no body, as far
-// as a cell cut at 120 characters keeps it after the longest fixture's name.
-const stageZeroRefusal = "refuses a type predicate whose return"
+// as a cell cut at 120 characters keeps it after the longest fixture's name. stageZeroArgumentRefusal is what it
+// prints when it refuses a function passed for a predicate parameter, the one place it judges an inferred claim.
+const (
+	stageZeroRefusal         = "refuses a type predicate whose return"
+	stageZeroArgumentRefusal = "refuses an unproven predicate argument"
+)
+
+// stageZeroRefuses reports whether a cell is a stop on an unproven predicate, written or passed.
+func stageZeroRefuses(cell string) bool {
+	return strings.HasPrefix(cell, "stops: ") &&
+		(strings.Contains(cell, stageZeroRefusal) || strings.Contains(cell, stageZeroArgumentRefusal))
+}
 
 // stageZeroVerdict is one row of testdata/no_type_predicate/stage0.md: what stage 0's JavaScript backend and
 // its native build said of a program, and in a table with a sixth column, how the rule's verdict reads beside
@@ -434,14 +528,6 @@ type stageZeroVerdict struct {
 	native     string
 	reading    string
 }
-
-// The readings of stage0.md's sixth column. stageZeroReadsAtTheClaim is Adamic.md#narrowing.claim-without-body's
-// own wording, for a program stage 0 refuses at a claim in a type position, which the rule judges at each producer.
-const (
-	stageZeroReadsAtTheClaim = "stage 0 refuses at the claim, the gate refuses at the producer"
-	stageZeroReadsNarrower   = "the gate is narrower"
-	stageZeroReadsAgreement  = "agrees"
-)
 
 // readStageZero reads testdata/no_type_predicate/stage0.md: each probe's verdicts, by the fixture's name.
 func readStageZero(test *testing.T) map[string]stageZeroVerdict {
@@ -494,12 +580,13 @@ func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 		}
 	}
 	for name, source := range sources {
-		reports, narrower, atTheClaim := false, "", false
+		reports, narrower, atTheClaim, ahead := false, "", false, ""
 		if fixture, body := predicateFixtures[name]; body {
 			reports, narrower = fixture.id != "", fixture.narrower
 		} else {
 			fixture := predicateProducerFixtures[name]
-			reports, narrower, atTheClaim = len(fixture.findings) != 0, fixture.narrower, fixture.atTheClaim
+			reports, narrower, atTheClaim, ahead =
+				len(fixture.findings) != 0, fixture.narrower, fixture.atTheClaim, fixture.ahead
 		}
 		verdict, judged := verdicts[name]
 		if !judged {
@@ -507,10 +594,19 @@ func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 			continue
 		}
 		accepted := verdict.javaScript == "agrees" && verdict.native == "agrees"
-		refused := strings.HasPrefix(verdict.javaScript, "stops: ") &&
-			strings.Contains(verdict.javaScript, stageZeroRefusal) &&
-			strings.HasPrefix(verdict.native, "stops: ") &&
-			strings.Contains(verdict.native, stageZeroRefusal)
+		refused := stageZeroRefuses(verdict.javaScript) && stageZeroRefuses(verdict.native)
+		if ahead != "" {
+			// Ahead of stage 0 by a ruling it doesn't hold yet: the rule is silent, and stage 0 must refuse the
+			// predicate, or the note outlives the difference it explains.
+			if reports || !refused {
+				test.Errorf("%s says the rule proves what stage 0 refuses (%s), and the rule reports %t while stage 0 "+
+					"says %q, %q", name, ahead, reports, verdict.javaScript, verdict.native)
+			}
+			if verdict.reading != "" && verdict.reading != ahead {
+				test.Errorf("stage0.md reads %s as %q, and its fixture's row reads %q", name, verdict.reading, ahead)
+			}
+			continue
+		}
 		positions := map[string]bool{}
 		if refused || atTheClaim {
 			positions = predicateTypePositions(test, source)
@@ -730,6 +826,106 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 				return
 			}
 			rule_testing.ExpectFindings(test, result, fixture.want...)
+		})
+	}
+}
+
+// TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee: an inferred claim forwarded to a predicate is proven
+// only when the callee is this file's own function declaration and proves its claim, so a third party's declared
+// predicate, a callee whose claim its body doesn't prove, whatever a disable beside it says, and for now a proven
+// callee in another file, all leave the forwarder reported. An enum member is form (a)'s far side; a discriminant on
+// an enum tag stays refused by the stricter tag rule. The enum rows run under the default options, since Adamic's
+// erasableSyntaxOnly refuses an enum.
+func TestNoTypePredicateProvesAForwarderOnlyThroughAProvenCallee(test *testing.T) {
+	test.Parallel()
+	runFiles := func(test *testing.T, files map[string]string) rule_testing.Result {
+		return rule_testing.RunTypedFilesWithSetup(test, NoTypePredicate, files, "Case.ts", func(directory string) {
+			writeAdamicSupport(test)(directory)
+			for name, contents := range map[string]string{
+				"node_modules/guards/package.json": `{ "name": "guards", "type": "module", "types": "index.d.ts" }`,
+				"node_modules/guards/index.d.ts":   "export declare function isThing(value: unknown): value is string;\n",
+			} {
+				path := filepath.Join(directory, name)
+				if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+					test.Fatal(createDirectoryError)
+				}
+				if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+					test.Fatal(writeError)
+				}
+			}
+		})
+	}
+	for name, fixture := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"a third party's declared predicate": {
+			files: map[string]string{"Case.ts": "import { isThing } from 'guards';\n" +
+				"export const keep = (values: readonly unknown[]) => values.filter((value) => isThing(value));\n"},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a proven callee in another file, which waits on the cross-file shape": {
+			files: map[string]string{
+				"Provider.ts": "export function isText(value: unknown): value is string { return typeof value === 'string'; }\n",
+				"Case.ts": "import { isText } from './Provider.ts';\n" +
+					"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n",
+			},
+			want: []string{"unprovenInferredPredicate"},
+		},
+		"a callee whose claim a disable beside it silences": {
+			files: map[string]string{"Case.ts": "// cohere-disable-next-line adamic/no-type-predicate -- a reason\n" +
+				"function isText(value: unknown): value is string {\n" +
+				"    return typeof value === 'string' && value !== '';\n" +
+				"}\n" +
+				"export const keep = (values: readonly unknown[]) => values.filter((value) => isText(value));\n"},
+			want: []string{"unprovenPredicate", "unprovenInferredPredicate"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, runFiles(test, fixture.files), fixture.want...)
+		})
+	}
+	test.Run("an enum member as form (a)'s far side", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test, rule_testing.RunTyped(test, NoTypePredicate, "Case.ts",
+			"enum Tone { Loud = 'Loud', Soft = 'Soft' }\n"+
+				"export const louds = (tones: readonly Tone[]) => tones.filter((tone) => tone === Tone.Loud);\n"))
+	})
+	test.Run("an optional chain over an enum tag", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoTypePredicate, "Case.ts",
+			"enum Kind { Cat, Dog }\n"+
+				"type Pet = { readonly kind: Kind.Cat; readonly meow: string } | { readonly kind: Kind.Dog };\n"+
+				"export const cats = (pets: readonly (Pet | undefined)[]) =>\n"+
+				"    pets.filter((pet) => pet?.kind === Kind.Cat);\n"),
+			"unprovenInferredPredicate")
+	})
+	test.Run("a discriminant on an enum tag", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectFindings(test, rule_testing.RunTyped(test, NoTypePredicate, "Case.ts",
+			"enum Kind { Cat, Dog }\n"+
+				"type Pet = { readonly kind: Kind.Cat; readonly meow: string } | { readonly kind: Kind.Dog };\n"+
+				"export const cats = (pets: readonly Pet[]) => pets.filter((pet) => pet.kind === Kind.Cat);\n"),
+			"unprovenInferredPredicate")
+	})
+}
+
+// TestNoTypePredicateTakesOnlyAdamicsUnitValues pins form (a)'s two conditions on a member apart: the member of an
+// object literal that isn't `as const` is mutable, and a read-only member of an annotation's type literal isn't an
+// object literal's, so each is refused alone, where form-a-mutable-member fails both.
+func TestNoTypePredicateTakesOnlyAdamicsUnitValues(test *testing.T) {
+	test.Parallel()
+	for name, binding := range map[string]string{
+		"a mutable member of an object literal": "const poolKeys = { table: 'pools/table.json' as const };",
+		"a read-only member of an annotation's type literal": "const poolKeys: { readonly table: 'pools/table.json' }" +
+			" = { table: 'pools/table.json' };",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := binding + "\n" +
+				"export const pools = (keys: readonly string[]) => keys.filter((key) => key === poolKeys.table);\n"
+			rule_testing.ExpectFindings(test, runAdamic(test, NoTypePredicate, source), "unprovenInferredPredicate")
 		})
 	}
 }

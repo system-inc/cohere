@@ -46,6 +46,13 @@ func TestNoTypePredicateFiresOnEveryUnprovenPredicate(test *testing.T) {
 			"pet is Extract<Pet, { kind: 'Dog' }>",
 			"typePredicate",
 		},
+		// Adamic's inferred-predicate forms are an inferred claim's alone; a written claim keeps units 1 and 2's proof.
+		"a written predicate against a const": {
+			"const poolTableKey = 'pools/table.json';\n" +
+				"export function isPool(key: string): key is 'pools/table.json' { return key === poolTableKey; }",
+			"key is 'pools/table.json'",
+			"unprovenPredicate",
+		},
 		"a this predicate in an interface": {
 			`type Leaf = { readonly leaf: true }; interface Tree { isLeaf(): this is Leaf; }`,
 			"this is Leaf",
