@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
@@ -140,15 +141,16 @@ func consistentTypeImportsSomeAreOnlyTypes(names []string) rule.Message {
 // superclass as type-only and propose erasing an import the emitted code needs. There is no
 // heritage-clause token to inspect; the parse shape already decided it.
 //
-// # Three sites resolve to the import through a different symbol
+// # An export specifier resolves to the import through a different symbol
 //
-// `export { X }`, `export type { X }` and `export default X` put an identifier in the file that
-// `GetSymbolAtLocation` resolves to the *export's* own symbol rather than the import's, so a rule
-// matching on symbol identity sees no reference there at all and goes silent on six corpus cases.
-// The recovery is `GetExportSpecifierLocalTargetSymbol`, which resolves an export specifier back to
-// what it re-exports.
+// `export { X }` and `export type { X }` put an identifier in the file that `GetSymbolAtLocation`
+// resolves to the *export's* own symbol rather than the import's, so a rule matching on symbol
+// identity sees no reference there at all and goes silent on six corpus cases. The recovery is
+// `GetExportSpecifierLocalTargetSymbol`, which resolves an export specifier back to what it
+// re-exports, asked only inside an export specifier; see resolvesToImport. `export default X` and
+// `export = X` need no recovery, since `GetSymbolAtLocation` answers there with the import itself.
 //
-// Whether such a reference counts as a type is then decided by the export's own `type` keyword and
+// Whether an export counts as a type is then decided by the export's own `type` keyword and
 // not by position, which is the half a reading of the AST cannot supply. Measured on the release
 // binary, all four with the same import:
 //
@@ -805,16 +807,20 @@ func isRuntimeValueImport(ruleContext rule.Context, binding *ast.Symbol) bool {
 
 // resolvesToImport reports whether an identifier binds to the import's symbol.
 //
-// Two accessors rather than one, and the second is not a fallback for a failure: an identifier
-// inside an export specifier resolves through `GetSymbolAtLocation` to the export's own symbol,
-// which is a perfectly good symbol that simply is not this one. Asking only the first accessor
-// answers "no reference here" for every `export { X }`, `export type { X }` and `export default X`
-// in the file, which is silence on six corpus cases rather than a crash.
+// `reference.ReadSymbol` picks the accessor by the identifier's position. Two positions name a binding
+// that `GetSymbolAtLocation` does not answer with: an identifier in `export { X }` or
+// `export type { X }` resolves there to the export's own symbol, and the `X` of a shorthand `{ X }`
+// to the object literal's property. Asking that accessor alone answers "no reference here" for
+// both, which is silence on six corpus cases and a type-only verdict on a binding a shorthand reads.
+//
+// The other accessors are asked only in their own position, because handed a bare identifier
+// `GetExportSpecifierLocalTargetSymbol` resolves the name in scope wherever it sits. Asked of every
+// identifier, it made the property in `ShopifyMappingKind.CommerceOrder`, the key of
+// `{ CommerceOrder: 'x' }` and an enum member a value use of an import spelled `CommerceOrder`, and
+// the rule went silent on an import used only as a type, which under verbatimModuleSyntax keeps its
+// module loaded.
 func resolvesToImport(ruleContext rule.Context, identifier *ast.Node, target *ast.Symbol) bool {
-	if ruleContext.TypeChecker.GetSymbolAtLocation(identifier) == target {
-		return true
-	}
-	return ruleContext.TypeChecker.GetExportSpecifierLocalTargetSymbol(identifier) == target
+	return reference.ReadSymbol(ruleContext.TypeChecker, identifier) == target
 }
 
 // isTypeReference reports whether one identifier's occurrence is a type reference.
