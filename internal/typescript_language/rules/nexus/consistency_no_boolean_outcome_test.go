@@ -30,11 +30,18 @@ func TestConsistencyNoBooleanOutcomeFires(test *testing.T) {
 			"isError alone with a message",
 			"export interface CallResult {\n    isError: boolean;\n    message: string;\n}\n",
 		},
-		// A third-party envelope exempts only on its whole documented field set, so a shape of our own
-		// that shares three of Cloudflare v4's four fields is still ours.
+		// The rule keeps no list of third-party envelopes, so a house name carrying every one of
+		// Cloudflare v4's four fields is the house's shape until its owner names it External.
 		{
-			"three of cloudflare's four fields",
-			"export interface SyncResult {\n    success: boolean;\n    errors: string[];\n    result: string;\n}\n",
+			"cloudflare's four fields under a house name",
+			"export interface R2CloudflareApiResponseInterface {\n    success: boolean;\n    errors: unknown;\n" +
+				"    messages: unknown;\n    result: unknown;\n}\n",
+		},
+		// The External name escapes the type it names, so a house type with an External one in a field is
+		// still the house's.
+		{
+			"a house name holding an External type",
+			"export interface SyncResult {\n    success: boolean;\n    error: string;\n    payload: PayloadExternalType;\n}\n",
 		},
 	}
 	for _, testCase := range cases {
@@ -76,10 +83,44 @@ func TestConsistencyNoBooleanOutcomeStaysSilent(test *testing.T) {
 			outcomeFile,
 			"export interface QueryResult {\n    isError: boolean;\n    isLoading: boolean;\n    error: string;\n}\n",
 		},
+		// An External name says someone outside the house decides the shape. Each body is one the fires
+		// table reports under a house name.
 		{
-			"cloudflare's v4 envelope is not ours",
+			"an External interface with a flag and a companion",
 			outcomeFile,
-			"export interface R2CloudflareApiResponseInterface {\n    success: boolean;\n    errors: unknown;\n    messages: unknown;\n    result: unknown;\n}\n",
+			"export interface LookupExternalInterface {\n    success: boolean;\n    error: string;\n}\n",
+		},
+		{
+			"an External type alias with a flag and a companion",
+			outcomeFile,
+			"export type LookupExternalType = {\n    ok: boolean;\n    value: string;\n};\n",
+		},
+		{
+			"cloudflare's v4 envelope declared External",
+			outcomeFile,
+			"export interface CloudflareApiEnvelopeExternalInterface<ResultType> {\n    success: boolean;\n" +
+				"    errors: unknown;\n    messages: unknown;\n    result: ResultType | null;\n}\n",
+		},
+		// The rule judges a declaration's own members, so a type literal nested in a field is not judged on
+		// its own. In an External contract it is the contract's either way, as rule.IsInExternalContractType
+		// decides for the flag.
+		{
+			"a type nested inside an External contract",
+			outcomeFile,
+			"export interface WebhookExternalInterface {\n    delivery: {\n        success: boolean;\n" +
+				"        error: string;\n    };\n}\n",
+		},
+		// A dependency's declaration is its package's, whether it ships a declaration file or plain
+		// TypeScript.
+		{
+			"a dependency's declaration file",
+			"/repository/node_modules/@types/wire/index.d.ts",
+			"export interface LookupResult {\n    success: boolean;\n    error: string;\n}\n",
+		},
+		{
+			"a dependency's TypeScript source",
+			"/repository/node_modules/wire/source/Lookup.ts",
+			"export type LookupResultType = {\n    ok: boolean;\n    value: string;\n};\n",
 		},
 		{
 			"isSuccess and isError are one settled state",
@@ -150,20 +191,5 @@ func TestConsistencyNoBooleanOutcomeSuggestsAStrippedName(test *testing.T) {
 	description := result.Diagnostics[0].Message.Description
 	if !strings.Contains(description, "ClaudeCallOutcomeType") {
 		test.Fatalf("expected a stripped suggestion, got: %s", description)
-	}
-}
-
-// External exempts the rules about names and nothing else: a rule that judges a member's shape rather
-// than its spelling holds an External type to the same bar as any other.
-func TestConsistencyNoBooleanOutcomeStillJudgesAnExternalInterface(test *testing.T) {
-	test.Parallel()
-	result := rule_testing.Run(
-		test,
-		ConsistencyNoBooleanOutcome,
-		"/repository/source/Lookup.ts",
-		"interface LookupExternalInterface { success: boolean; error: string }\n",
-	)
-	if len(result.Diagnostics) != 1 {
-		test.Fatalf("expected one finding on the External interface, got %v", result.MessageIds())
 	}
 }
