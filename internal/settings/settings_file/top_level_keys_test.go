@@ -1,8 +1,6 @@
 package settings_file
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -16,22 +14,16 @@ import (
 // The map is package state rather than a parameter, so this exercises the check by adding an entry
 // with an empty reason and removing it again. That is a mutation of shared state in a test, and it
 // is done here rather than by restructuring the maps because the alternative is threading a
-// parameter through `ReadLayers` for the sole benefit of this assertion.
-// Not parallel: it adds an entry to the package's ignoredTopLevelKeys map, which ReadLayers reads for every
+// parameter through `CheckTopLevelKeys` for the sole benefit of this assertion.
+// Not parallel: it adds an entry to the package's ignoredTopLevelKeys map, which CheckTopLevelKeys reads for every
 // top-level key it does not parse.
 func TestIgnoredKeyWithoutAReasonIsRefused(test *testing.T) {
 	const key = "keyRecordedWithNoReason"
 	ignoredTopLevelKeys[key] = ""
 	test.Cleanup(func() { delete(ignoredTopLevelKeys, key) })
 
-	directory := test.TempDir()
-	path := filepath.Join(directory, "Cohere.jsonc")
 	contents := `{"rules": {"a-rule": "error"}, "keyRecordedWithNoReason": true}`
-	if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-		test.Fatalf("writing the config: %v", writeError)
-	}
-
-	_, loadError := SourcesOf(path)
+	loadError := CheckTopLevelKeys([]byte(contents), "Cohere.jsonc")
 	if loadError == nil {
 		test.Fatal("a key listed as ignored with no reason loaded successfully; an entry with no " +
 			"reason says only that somebody wanted the config to load")
@@ -86,8 +78,8 @@ func TestPluginsIsParsedRatherThanIgnored(test *testing.T) {
 //
 // Without a control like this, the guard and a guard that fires only on names nobody uses look
 // identical from a green suite.
-// Not parallel: its subtests delete entries from the package's ignoredTopLevelKeys map, which ReadLayers reads
-// for every top-level key it does not parse.
+// Not parallel: its subtests delete entries from the package's ignoredTopLevelKeys map, which CheckTopLevelKeys
+// reads for every top-level key it does not parse.
 func TestTheThreeRealKeysWouldHaveBeenCaught(test *testing.T) {
 	// `plugins` and `settings` were two of these and are no longer: each is implemented now, so it is
 	// parsed rather than ignored and the decay guard below correctly refused to keep testing it
@@ -106,14 +98,8 @@ func TestTheThreeRealKeysWouldHaveBeenCaught(test *testing.T) {
 			delete(ignoredTopLevelKeys, key)
 			test.Cleanup(func() { ignoredTopLevelKeys[key] = reason })
 
-			directory := test.TempDir()
-			path := filepath.Join(directory, "Cohere.jsonc")
 			contents := `{"rules": {"a-rule": "error"}, "` + key + `": ["something"]}`
-			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-				test.Fatalf("writing the config: %v", writeError)
-			}
-
-			_, loadError := SourcesOf(path)
+			loadError := CheckTopLevelKeys([]byte(contents), "Cohere.jsonc")
 			if loadError == nil {
 				test.Fatalf("a config declaring %q loaded successfully with the key unaccounted for; "+
 					"this is the exact state the live config was in and nothing reported it", key)

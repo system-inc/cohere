@@ -146,7 +146,7 @@ func relativeTo(root string, path string) string {
 
 // DetectionFor looks up the library a project whose settings file is settingsFile, an absolute path as every reader of
 // the settings holds it, stands on, whether or not that file exists and whatever it says. A caller that has read the
-// file asks only when it names no `extends`, or only files in it; ReadLayers is the one that decides.
+// file asks only when it names no `extends`, or only files in it; settings_chain.ReadLayers is the one that decides.
 func DetectionFor(settingsFile string) (*Detection, error) {
 	detection := &Detection{SettingsFile: filepath.Clean(settingsFile)}
 	tsconfig := filepath.Join(filepath.Dir(detection.SettingsFile), TsconfigFileName)
@@ -241,22 +241,6 @@ func packageDependencies(path string) (map[string]bool, error) {
 		}
 	}
 	return dependencies, nil
-}
-
-// DetectionOf is how the project whose settings file is path was looked up, read afresh: nil when the file names its
-// own `extends`, or when its chain can't be read, which the run then fails on.
-func DetectionOf(path string) *Detection {
-	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
-		// Ignored: a tsconfig that can't be read leaves nothing detected, and the run's own read of the settings
-		// reports it.
-		detection, _ := DetectionFor(path)
-		return detection
-	}
-	layers, readLayersError := ReadLayers(path, nil)
-	if readLayersError != nil || len(layers) == 0 {
-		return nil
-	}
-	return layers[len(layers)-1].Detection
 }
 
 // exportAnswers are the answers exportsName has given this process, by module and name, each kept with the bytes it

@@ -69,7 +69,7 @@ func OverrideFields() []OverrideField {
 	return fields
 }
 
-// OverrideKeyNames is checkOverrideKeys' own list, held equal to RawOverride's fields by the same test.
+// OverrideKeyNames is CheckOverrideKeys' own list, held equal to RawOverride's fields by the same test.
 func OverrideKeyNames() []string {
 	return sortedKeys(overrideKeys)
 }

@@ -1,4 +1,4 @@
-package settings_file
+package settings_chain
 
 import (
 	"os"

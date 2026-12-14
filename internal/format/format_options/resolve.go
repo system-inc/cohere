@@ -9,6 +9,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -144,7 +145,7 @@ func chainOf(path string) (Resolution, error) {
 		return entry.resolution, nil
 	}
 
-	sources, sourcesOfError := settings_file.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path)
 	if sourcesOfError != nil {
 		return Resolution{}, sourcesOfError
 	}
@@ -192,7 +193,7 @@ func isNexusTier(source string) bool {
 // read for a block: the tsconfig a project's library was found through is a source of the chain, keyed
 // beside it, but no settings file.
 func resolveChain(path string) (Resolution, error) {
-	layers, readLayersError := settings_file.ReadLayers(path, nil)
+	layers, readLayersError := settings_chain.ReadLayers(path, nil)
 	if readLayersError != nil {
 		return Resolution{}, readLayersError
 	}
@@ -204,7 +205,7 @@ func resolveChain(path string) (Resolution, error) {
 
 	blocks := make([]json.RawMessage, len(sources))
 	for index, source := range sources {
-		contents, sourceContentsError := settings_file.SourceContents(source)
+		contents, sourceContentsError := settings_chain.SourceContents(source)
 		if sourceContentsError != nil {
 			return Resolution{}, sourceContentsError
 		}
@@ -280,7 +281,7 @@ func resolveChain(path string) (Resolution, error) {
 
 	resolution.Source = path
 	var ignorePatternsOfError error
-	resolution.IgnorePatterns, ignorePatternsOfError = settings_file.IgnorePatternsOf(path)
+	resolution.IgnorePatterns, ignorePatternsOfError = settings_chain.IgnorePatternsOf(path)
 	if ignorePatternsOfError != nil {
 		return Resolution{}, ignorePatternsOfError
 	}
@@ -300,7 +301,7 @@ func HouseOptions() (Options, error) {
 // houseResolution is the house format and ignore list, from the block cohere:typescript carries: what
 // zero config formats with. It names no Source, since no settings file chose it.
 func houseResolution() (Resolution, error) {
-	contents, sourceContentsError := settings_file.SourceContents(NexusTierSetName)
+	contents, sourceContentsError := settings_chain.SourceContents(NexusTierSetName)
 	if sourceContentsError != nil {
 		return Resolution{}, sourceContentsError
 	}

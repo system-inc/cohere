@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -205,13 +206,13 @@ func TestBothPathsAgreeOnEveryPluginDefault(test *testing.T) {
 // (#rkm5a31), now the sets cohere carries (#njhfftt): the forty lines moved into the Nexus tier, so
 // reading a project's file alone reported all forty dropped to warn while every one still ran at error.
 func ruleNamesInChain(path string) (map[string]RuleSetting, error) {
-	sources, sourcesOfError := settings_file.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path)
 	if sourcesOfError != nil {
 		return nil, sourcesOfError
 	}
 	named := map[string]RuleSetting{}
 	for index := len(sources) - 1; index >= 0; index-- {
-		contents, sourceContentsError := settings_file.SourceContents(sources[index])
+		contents, sourceContentsError := settings_chain.SourceContents(sources[index])
 		if sourceContentsError != nil {
 			return nil, sourceContentsError
 		}

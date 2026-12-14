@@ -54,7 +54,7 @@ type Configuration struct {
 
 	// Sources is every file the configuration was read from, the one cohere was pointed at first and
 	// then each file it extends, in order, then the tsconfig chain its library was looked for through
-	// when the project's own file names no `extends`, or only files in it (settings_file.SourcesOf).
+	// when the project's own file names no `extends`, or only files in it (settings_chain.SourcesOf).
 	// Anything keyed on the configuration's bytes (the findings cache, the run cache, the scoped-run
 	// widening guard) must read all of them: a base edited alone changes what runs exactly as an edit to
 	// the project's own file does.

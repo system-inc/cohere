@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -1040,7 +1041,7 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 			return nil, nil
 		}
 	}
-	return settings_file.IgnoreEntriesOf(settingsPath)
+	return settings_chain.IgnoreEntriesOf(settingsPath)
 }
 
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which

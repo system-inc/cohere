@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -37,7 +38,7 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 		}
 		file = found
 	}
-	entries, entriesError := settings_file.IgnoreEntriesOf(file)
+	entries, entriesError := settings_chain.IgnoreEntriesOf(file)
 	if entriesError != nil {
 		return settings_file.IgnoreScope{}, reads, fmt.Errorf(
 			"reading the ignorePatterns of %s: %w",
@@ -45,7 +46,7 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 			entriesError,
 		)
 	}
-	sources, sourcesError := settings_file.SourcesOf(file)
+	sources, sourcesError := settings_chain.SourcesOf(file)
 	if sourcesError != nil {
 		return settings_file.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
 	}

@@ -27,6 +27,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings/our_tiers"
 	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/settings/schema/schema_files"
+	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -203,7 +204,7 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 		source := &schemaNode{
 			Type:          "string",
 			MinimumLength: 1,
-			Examples:      settings_file.SetNames(),
+			Examples:      settings_chain.SetNames(),
 		}
 		return &schemaNode{OneOf: []*schemaNode{
 			source,
