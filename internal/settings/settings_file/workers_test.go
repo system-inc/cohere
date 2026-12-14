@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+
+	"github.com/system-inc/cohere/internal/settings/workerd"
 )
 
 // diskFileSystem is the disk as FindWorkers asks it, the way the program's file system answers.
@@ -61,7 +63,7 @@ func TestAWranglerTomlsTopLevelMainIsTheEntry(test *testing.T) {
 	}
 	want := Workers{
 		Configurations: []string{root + "/workers/api/wrangler.toml"},
-		Entries: []Worker{{
+		Entries: []workerd.Worker{{
 			Configuration: root + "/workers/api/wrangler.toml",
 			Entry:         root + "/workers/api/ApiWorkerMain.ts",
 		}},
@@ -90,7 +92,7 @@ func TestAnEnvironmentOverridesMainAndFlags(test *testing.T) {
 		test.Fatal(findWorkersError)
 	}
 	configuration := root + "/wrangler.toml"
-	want := []Worker{
+	want := []workerd.Worker{
 		{Configuration: configuration, Entry: root + "/source/Main.ts"},
 		{Configuration: configuration, Entry: root + "/source/Main.ts", NodeGlobals: true},
 		{Configuration: configuration, Entry: root + "/source/StagingMain.ts"},
@@ -157,7 +159,7 @@ func TestAWranglerJsonIsReadAndPreferred(test *testing.T) {
 	}
 	want := Workers{
 		Configurations: []string{root + "/workers/mail/wrangler.jsonc", root + "/workers/shop/wrangler.json"},
-		Entries: []Worker{
+		Entries: []workerd.Worker{
 			{
 				Configuration: root + "/workers/mail/wrangler.jsonc",
 				Entry:         root + "/workers/mail/source/Main.tsx",

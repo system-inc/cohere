@@ -21,7 +21,7 @@ import (
 // said nothing, which is the failure Skip exists to end.
 func TestEverySkipSaysWhichKindItIs(test *testing.T) {
 	test.Parallel()
-	covers := map[string]bool{"CoverTypeCheck": true}
+	covers := map[string]bool{"CoverTypeCheck": true, "CoverNodeBuffer": true}
 	calls := 0
 	walkError := filepath.WalkDir("../../rules", func(path string, entry fs.DirEntry, pathError error) error {
 		if pathError != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {

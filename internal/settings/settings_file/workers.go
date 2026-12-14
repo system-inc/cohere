@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
+	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/modules/jsonc"
 )
 
@@ -50,20 +51,6 @@ type WorkerFileSystem interface {
 	ReadFile(path tspath.RootedFilePath) (string, bool)
 }
 
-// Worker is one entry a wrangler config runs on workerd, and whether workerd defines Node's globals for it.
-type Worker struct {
-	// Configuration is the wrangler config that names Entry, absolute and slash separated.
-	Configuration string
-
-	// Entry is the config's `main`, resolved against the config's directory, absolute and slash separated as the
-	// program names its files.
-	Entry string
-
-	// NodeGlobals is whether workerd defines Node's globals for Entry (`Buffer`, `process`, `global`,
-	// `setImmediate`, `clearImmediate`): `nodejs_compat` in its v2 mode, by the config's flags and date.
-	NodeGlobals bool
-}
-
 // Workers is every wrangler config a project holds, and what they run.
 type Workers struct {
 	// Configurations are the configs found, one per directory at most, absolute and slash separated, sorted. They
@@ -71,8 +58,8 @@ type Workers struct {
 	Configurations []string
 
 	// Entries are the distinct pairs of entry and NodeGlobals the configs name, the top level's and each
-	// environment's, sorted by entry. Two configs naming one entry in one mode give one Worker, the first config's.
-	Entries []Worker
+	// environment's, sorted by entry. Two configs naming one entry in one mode give one, the first config's.
+	Entries []workerd.Worker
 
 	// WithoutMain are the configs that name no `main` in any environment, an assets-only Worker's: they run no file
 	// of the program, and the run's account line names them so that reads as a fact rather than an oversight.
@@ -108,7 +95,7 @@ func FindWorkers(
 ) (Workers, error) {
 	root := strings.TrimSuffix(tspath.NormalizePath(projectRoot), "/")
 	var workers Workers
-	seen := map[Worker]bool{}
+	seen := map[workerd.Worker]bool{}
 	for _, directory := range projectDirectories(root, projectFiles) {
 		configurationPath := ""
 		for _, name := range wranglerFileNames {
@@ -130,7 +117,7 @@ func FindWorkers(
 			workers.WithoutMain = append(workers.WithoutMain, configurationPath)
 		}
 		for _, entry := range entries {
-			key := Worker{Entry: entry.Entry, NodeGlobals: entry.NodeGlobals}
+			key := workerd.Worker{Entry: entry.Entry, NodeGlobals: entry.NodeGlobals}
 			if seen[key] {
 				continue
 			}
@@ -174,7 +161,7 @@ func readWorker(
 	configurationPath string,
 	fileSystem WorkerFileSystem,
 	holds func(fileName string) bool,
-) ([]Worker, error) {
+) ([]workerd.Worker, error) {
 	contents, read := fileSystem.ReadFile(tspath.RootedFilePath(configurationPath))
 	if !read {
 		return nil, fmt.Errorf("reading %s to find which files run on workerd: it could not be read",
@@ -220,7 +207,7 @@ func readWorker(
 		environments = append(environments, environment)
 	}
 
-	var entries []Worker
+	var entries []workerd.Worker
 	for _, environment := range environments {
 		if environment.Main == nil {
 			continue
@@ -246,8 +233,8 @@ func readWorker(
 		if environment.CompatibilityFlags != nil {
 			flags = *environment.CompatibilityFlags
 		}
-		worker := Worker{Configuration: configurationPath, Entry: entry, NodeGlobals: nodeGlobals(date, flags)}
-		if !slices.ContainsFunc(entries, func(found Worker) bool {
+		worker := workerd.Worker{Configuration: configurationPath, Entry: entry, NodeGlobals: nodeGlobals(date, flags)}
+		if !slices.ContainsFunc(entries, func(found workerd.Worker) bool {
 			return found.Entry == worker.Entry && found.NodeGlobals == worker.NodeGlobals
 		}) {
 			entries = append(entries, worker)

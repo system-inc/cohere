@@ -96,6 +96,11 @@ var allowedRuleImports = map[string]bool{
 	// linking rule (#409q5yq). It imports nothing, so it is a leaf by its imports, and it changes only when the kinds a
 	// project may declare do.
 	"github.com/system-inc/cohere/internal/settings/project_kind": true,
+	// What a Cloudflare Worker's wrangler config runs on workerd, which the settings file's reader finds and
+	// nexus/correctness-no-node-global-on-workerd reads from its options (#4j38rwd). A package of its own so the reader
+	// and the rule name the one type without a rule linking the reader. It imports nothing, so it is a leaf by its
+	// imports, and it changes only when what a worker says does.
+	"github.com/system-inc/cohere/internal/settings/workerd": true,
 }
 
 // allowedRuleImportPrefixes are subtrees a rule package may depend on wholesale.

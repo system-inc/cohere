@@ -1869,6 +1869,11 @@ func configureLint(
 			return nil, fmt.Errorf("validating the lint config: %w", ahead.settingsError)
 		}
 		graph.RuleOptions = ahead.options
+		// The options made ahead were made before the program was built, so from a base with no workers in it; with
+		// workers found they are made again from the base that holds them.
+		if len(base.Workers) > 0 {
+			graph.RuleOptions = registry.OptionsAt(base)
+		}
 	} else {
 		if checkSettingsError := registry.CheckSettings(base); checkSettingsError != nil {
 			return nil, fmt.Errorf("validating the lint config: %w", checkSettingsError)
@@ -1888,6 +1893,7 @@ func optionsBase(lintConfiguration *settings.Configuration, projectRoot string) 
 		base.ConfigurationDirectory = lintConfiguration.Root
 		base.Settings = lintConfiguration.Settings
 		base.ProjectKind = lintConfiguration.ProjectKind
+		base.Workers = lintConfiguration.Workers.Entries
 	}
 	return base
 }
