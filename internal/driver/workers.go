@@ -1,26 +1,36 @@
 package driver
 
 import (
+	"fmt"
+
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
 
 // attachWorkers finds the wrangler configs in the project's directories and what each runs on workerd
-// (settings_file.FindWorkers), and keeps them on the configuration, each config among its Sources. The program must
-// be built first: a config is looked for beside the program's files, and its `main` must be one of them.
+// (settings_file.FindWorkers), and keeps them on the configuration. The program must be built first: a config is
+// looked for beside the program's files, and its `main` must be one of them to be traced.
+//
+// Only nexus/correctness-no-node-global-on-workerd reads the workers, so a run where that rule is on for no file of
+// the program reads no wrangler config at all, and a config there can neither fail the run nor be named as a gap.
 //
 // The probes go through the program's own file system, so the run cache records each config read and each looked for
-// and absent, and an edit to one, or one created, is a changed input.
+// and absent, and an edit to one, or one created, is a changed input. The findings cache learns the same from the
+// rule's program fingerprint, which holds each worker's entry, config, mode and defines.
 //
-// Mutates: lintConfiguration its Workers and Sources are the configs found
+// Mutates: lintConfiguration its Workers are the configs found
 func attachWorkers(graph *program.Graph, lintConfiguration *settings.Configuration, projectRoot string) error {
 	projectFiles := graph.ProjectFiles()
 	fileNames := make([]string, 0, len(projectFiles))
 	for _, projectFile := range projectFiles {
 		fileNames = append(fileNames, projectFile.FileName().AsString())
+	}
+	if !ruleOnForSomeFile(lintConfiguration, nexus.CorrectnessNoNodeGlobalOnWorkerd.Name, fileNames) {
+		return nil
 	}
 	workers, findWorkersError := settings_file.FindWorkers(
 		projectRoot,
@@ -32,6 +42,32 @@ func attachWorkers(graph *program.Graph, lintConfiguration *settings.Configurati
 		return findWorkersError
 	}
 	lintConfiguration.Workers = workers
-	lintConfiguration.Sources = append(lintConfiguration.Sources, workers.Configurations...)
 	return nil
+}
+
+// ruleOnForSomeFile says whether the configuration turns ruleName on for any of fileNames. Each file is resolved as
+// the walk resolves it, so an override or a house set's variant that turns the rule on for one folder counts, and a
+// file every rule ignores doesn't.
+func ruleOnForSomeFile(lintConfiguration *settings.Configuration, ruleName string, fileNames []string) bool {
+	for _, fileName := range fileNames {
+		if lintConfiguration.Resolve(fileName).Enabled(ruleName) {
+			return true
+		}
+	}
+	return false
+}
+
+// noteUntracedWorkers keeps, for the summary's gaps (runGaps.UntracedWorkers), each worker whose `main` the program
+// doesn't hold, and says each on its own line in every view but `--json`, whose summary carries them. Written to the
+// run's output and not as an invocation line: which workers go untraced is true of the tree, so a replay says it too.
+//
+// Mutates: invocation the run's gaps hold the untraced workers
+func noteUntracedWorkers(invocation *cohereInvocation, lintConfiguration *settings.Configuration) {
+	invocation.untracedWorkers = lintConfiguration.Workers.Gaps(lintConfiguration.Root)
+	if invocation.output.Mode == outputJson {
+		return
+	}
+	for _, gap := range invocation.untracedWorkers {
+		fmt.Fprintln(invocation.streams.output, gap)
+	}
 }

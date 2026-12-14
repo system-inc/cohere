@@ -27,8 +27,10 @@ import (
  *
  * Every config is looked for in the project's directories through the program's own file system, so the run cache
  * records each probe, the configs found and the configs looked for and absent: an edit to a config, or a config
- * created, judges the files again. A config that can't be read, or a `main` that names no file the program holds,
- * fails the run, since reading either as "no workers" would leave every file it runs unjudged without a word.
+ * created, judges the files again. A config that can't be read, or a date that is no date, fails the run, since
+ * reading either as "no workers" would leave every file it runs unjudged without a word. A `main` that names no file
+ * the program holds, a build's output such as `.open-next/worker.js`, is a worker cohere can't trace: the run names it
+ * as a gap (Workers.Gaps) and judges the rest.
  */
 
 // wranglerFileNames are the names wrangler reads a Worker's config from, in the order it prefers them when one
@@ -64,29 +66,60 @@ type Workers struct {
 	// WithoutMain are the configs that name no `main` in any environment, an assets-only Worker's: they run no file
 	// of the program, and the run's account line names them so that reads as a fact rather than an oversight.
 	WithoutMain []string
+
+	// Untraced are the configs whose `main` names a file the program doesn't hold, in the order found, each with
+	// the mains it can't trace: what such a worker runs is judged nowhere, so the run names each as a gap.
+	Untraced []UntracedWorker
+}
+
+// UntracedWorker is one wrangler config whose `main` names no file the program holds, a build's output the
+// program never includes.
+type UntracedWorker struct {
+	// Configuration is the config, absolute and slash separated.
+	Configuration string
+
+	// Name is the config's `name`, empty when it names none.
+	Name string
+
+	// Mains are the mains it runs that the program doesn't hold, resolved against the config's directory, absolute
+	// and slash separated, in the order its environments name them.
+	Mains []string
 }
 
 // wranglerEnvironment is the part of a wrangler config one environment reads, as written: nil where the config
 // leaves a key out, so an environment that leaves it out inherits the top level's, as wrangler does.
+//
+// Define is never inherited: wrangler gives an environment only the `define` it writes itself.
 type wranglerEnvironment struct {
-	Main               *string   `json:"main"                toml:"main"`
-	CompatibilityDate  *string   `json:"compatibility_date"  toml:"compatibility_date"`
-	CompatibilityFlags *[]string `json:"compatibility_flags" toml:"compatibility_flags"`
+	Main               *string           `json:"main"                toml:"main"`
+	CompatibilityDate  *string           `json:"compatibility_date"  toml:"compatibility_date"`
+	CompatibilityFlags *[]string         `json:"compatibility_flags" toml:"compatibility_flags"`
+	Define             map[string]string `json:"define"              toml:"define"`
 }
 
 // wranglerConfiguration is the part of a wrangler config that decides which files run on workerd and how: the top
-// level's keys and each `[env.*]`'s. Every other key is wrangler's alone and left unread.
+// level's keys and each `[env.*]`'s, and the worker's `name`, which a gap names it by. Every other key is wrangler's
+// alone and left unread.
 type wranglerConfiguration struct {
+	Name               *string                        `json:"name"                toml:"name"`
 	Main               *string                        `json:"main"                toml:"main"`
 	CompatibilityDate  *string                        `json:"compatibility_date"  toml:"compatibility_date"`
 	CompatibilityFlags *[]string                      `json:"compatibility_flags" toml:"compatibility_flags"`
+	Define             map[string]string              `json:"define"              toml:"define"`
 	Environments       map[string]wranglerEnvironment `json:"env"                 toml:"env"`
+}
+
+// wranglerWorker is what one wrangler config runs: the entries the program holds, and the mains it doesn't.
+type wranglerWorker struct {
+	entries  []workerd.Worker
+	untraced []string
+	name     string
 }
 
 // FindWorkers reads every wrangler config in the project's directories: each directory at or under projectRoot that
 // holds one of projectFiles, and each directory between it and the root, since a config's `main` may sit in a folder
 // below it. projectFiles are the program's file names, slash separated; holds says whether the program holds a file,
-// by its slash separated absolute name.
+// by its slash separated absolute name. A main it doesn't hold is untraced (Workers.Untraced), never an error.
 func FindWorkers(
 	projectRoot string,
 	projectFiles []string,
@@ -95,7 +128,6 @@ func FindWorkers(
 ) (Workers, error) {
 	root := strings.TrimSuffix(tspath.NormalizePath(projectRoot), "/")
 	var workers Workers
-	seen := map[workerd.Worker]bool{}
 	for _, directory := range projectDirectories(root, projectFiles) {
 		configurationPath := ""
 		for _, name := range wranglerFileNames {
@@ -109,20 +141,24 @@ func FindWorkers(
 			continue
 		}
 		workers.Configurations = append(workers.Configurations, configurationPath)
-		entries, readWorkerError := readWorker(configurationPath, fileSystem, holds)
+		read, readWorkerError := readWorker(configurationPath, fileSystem, holds)
 		if readWorkerError != nil {
 			return Workers{}, readWorkerError
 		}
-		if len(entries) == 0 {
+		if len(read.entries) == 0 && len(read.untraced) == 0 {
 			workers.WithoutMain = append(workers.WithoutMain, configurationPath)
 		}
-		for _, entry := range entries {
-			key := workerd.Worker{Entry: entry.Entry, NodeGlobals: entry.NodeGlobals}
-			if seen[key] {
-				continue
+		if len(read.untraced) > 0 {
+			workers.Untraced = append(workers.Untraced, UntracedWorker{
+				Configuration: configurationPath,
+				Name:          read.name,
+				Mains:         read.untraced,
+			})
+		}
+		for _, entry := range read.entries {
+			if !slices.ContainsFunc(workers.Entries, entry.SameRun) {
+				workers.Entries = append(workers.Entries, entry)
 			}
-			seen[key] = true
-			workers.Entries = append(workers.Entries, entry)
 		}
 	}
 	sort.SliceStable(workers.Entries, func(left int, right int) bool {
@@ -155,31 +191,33 @@ func projectDirectories(root string, projectFiles []string) []string {
 }
 
 // readWorker reads one wrangler config and returns the distinct entries it runs, the top level's and each
-// environment's, an environment inheriting each key it leaves out from the top level. None when no environment names
-// a `main`.
+// environment's, an environment inheriting each key it leaves out from the top level but `define`, and the mains the
+// program doesn't hold. None of either when no environment names a `main`.
 func readWorker(
 	configurationPath string,
 	fileSystem WorkerFileSystem,
 	holds func(fileName string) bool,
-) ([]workerd.Worker, error) {
+) (wranglerWorker, error) {
 	contents, read := fileSystem.ReadFile(tspath.RootedFilePath(configurationPath))
 	if !read {
-		return nil, fmt.Errorf("reading %s to find which files run on workerd: it could not be read",
+		return wranglerWorker{}, fmt.Errorf("reading %s to find which files run on workerd: it could not be read",
 			configurationPath)
 	}
 	var configuration wranglerConfiguration
 	if strings.HasSuffix(configurationPath, ".toml") {
 		if _, decodeError := toml.Decode(contents, &configuration); decodeError != nil {
-			return nil, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath, decodeError)
+			return wranglerWorker{}, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath,
+				decodeError)
 		}
 	} else {
 		standardized, standardizeError := jsonc.Standardize([]byte(contents))
 		if standardizeError != nil {
-			return nil, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath,
+			return wranglerWorker{}, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath,
 				standardizeError)
 		}
 		if decodeError := json.Unmarshal(standardized, &configuration); decodeError != nil {
-			return nil, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath, decodeError)
+			return wranglerWorker{}, fmt.Errorf("reading %s to find which files run on workerd: %w", configurationPath,
+				decodeError)
 		}
 	}
 
@@ -187,6 +225,7 @@ func readWorker(
 		Main:               configuration.Main,
 		CompatibilityDate:  configuration.CompatibilityDate,
 		CompatibilityFlags: configuration.CompatibilityFlags,
+		Define:             configuration.Define,
 	}}
 	names := make([]string, 0, len(configuration.Environments))
 	for name := range configuration.Environments {
@@ -207,7 +246,10 @@ func readWorker(
 		environments = append(environments, environment)
 	}
 
-	var entries []workerd.Worker
+	worker := wranglerWorker{}
+	if configuration.Name != nil {
+		worker.name = *configuration.Name
+	}
 	for _, environment := range environments {
 		if environment.Main == nil {
 			continue
@@ -216,31 +258,40 @@ func readWorker(
 		if !path.IsAbs(entry) {
 			entry = path.Join(path.Dir(configurationPath), entry)
 		}
-		if !holds(entry) {
-			return nil, fmt.Errorf("%s names main %q, which is %s, a file the program does not hold: which files "+
-				"run on workerd is read from what main imports, so name a file the tsconfig's program includes",
-				configurationPath, *environment.Main, entry)
-		}
 		date := ""
 		if environment.CompatibilityDate != nil {
 			date = *environment.CompatibilityDate
 			if _, parseError := time.Parse(time.DateOnly, date); parseError != nil {
-				return nil, fmt.Errorf("%s names compatibility_date %q, which is no date written as 2026-07-26 is: "+
+				return wranglerWorker{}, fmt.Errorf("%s names compatibility_date %q, which is no date written as 2026-07-26 is: "+
 					"what workerd defines for the worker is decided by it", configurationPath, date)
 			}
+		}
+		if !holds(entry) {
+			if !slices.Contains(worker.untraced, entry) {
+				worker.untraced = append(worker.untraced, entry)
+			}
+			continue
 		}
 		var flags []string
 		if environment.CompatibilityFlags != nil {
 			flags = *environment.CompatibilityFlags
 		}
-		worker := workerd.Worker{Configuration: configurationPath, Entry: entry, NodeGlobals: nodeGlobals(date, flags)}
-		if !slices.ContainsFunc(entries, func(found workerd.Worker) bool {
-			return found.Entry == worker.Entry && found.NodeGlobals == worker.NodeGlobals
-		}) {
-			entries = append(entries, worker)
+		var defines []string
+		for key := range environment.Define {
+			defines = append(defines, key)
+		}
+		sort.Strings(defines)
+		entryWorker := workerd.Worker{
+			Configuration: configurationPath,
+			Entry:         entry,
+			NodeGlobals:   nodeGlobals(date, flags),
+			Defines:       defines,
+		}
+		if !slices.ContainsFunc(worker.entries, entryWorker.SameRun) {
+			worker.entries = append(worker.entries, entryWorker)
 		}
 	}
-	return entries, nil
+	return worker, nil
 }
 
 // nodeGlobals says whether workerd defines Node's globals for a worker with this compatibility date, written as
@@ -262,7 +313,8 @@ func nodeGlobals(date string, flags []string) bool {
 // Account is the sentence that says which wrangler configs the run found and what each runs, for --verbose: `workers:
 // workers/api/wrangler.toml runs workers/api/ApiWorkerMain.ts; workers/image/wrangler.toml runs
 // workers/image/ImageWorkerMain.ts with Node's globals; workers/site/wrangler.toml names no main, so it runs no file
-// of the program`. Paths are from root. Empty when the project holds no config.
+// of the program`. A main the program doesn't hold is said `.open-next/worker.js, not traced`, and Gaps says what
+// that leaves. Paths are from root. Empty when the project holds no config.
 func (workers Workers) Account(root string) string {
 	if len(workers.Configurations) == 0 {
 		return ""
@@ -286,10 +338,39 @@ func (workers Workers) Account(root string) string {
 			}
 			runs = append(runs, run)
 		}
+		for _, untraced := range workers.Untraced {
+			if untraced.Configuration != configurationPath {
+				continue
+			}
+			for _, main := range untraced.Mains {
+				runs = append(runs, relativeTo(base, main)+", not traced")
+			}
+		}
 		if len(runs) == 0 {
 			runs = append(runs, "only entries another config runs too")
 		}
 		terms = append(terms, relativeTo(base, configurationPath)+" runs "+strings.Join(runs, " and "))
 	}
 	return "workers: " + strings.Join(terms, "; ")
+}
+
+// Gaps are the run's lines for the workers it can't trace, one per config whose `main` the program doesn't hold:
+// `worker site runs .open-next/worker.js, which cohere can't trace, so nothing is judged as its code`. A config that
+// names no `name` is named by its path. Paths are from root. Nil when every main is the program's.
+func (workers Workers) Gaps(root string) []string {
+	base := strings.TrimSuffix(tspath.NormalizePath(root), "/")
+	var gaps []string
+	for _, untraced := range workers.Untraced {
+		name := untraced.Name
+		if name == "" {
+			name = relativeTo(base, untraced.Configuration)
+		}
+		mains := make([]string, 0, len(untraced.Mains))
+		for _, main := range untraced.Mains {
+			mains = append(mains, relativeTo(base, main))
+		}
+		gaps = append(gaps, "worker "+name+" runs "+strings.Join(mains, " and ")+
+			", which cohere can't trace, so nothing is judged as its code")
+	}
+	return gaps
 }

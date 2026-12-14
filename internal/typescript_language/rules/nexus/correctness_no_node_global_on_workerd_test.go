@@ -85,6 +85,22 @@ func workerdRun(test *testing.T, files map[string]string, subject string, worker
 		workerdOptions(workers))
 }
 
+// workerdDefining are the options for workers without Node's globals, each named by its entry with the define keys
+// its config gives it.
+func workerdDefining(workers map[string][]string) func(directory string) WorkersOptions {
+	return func(directory string) WorkersOptions {
+		options := WorkersOptions{ProjectRoot: directory}
+		for _, entry := range []string{workerdApiEntry, workerdImageEntry} {
+			if defines, present := workers[entry]; present {
+				worker := workerdWorker(directory, entry, false)
+				worker.Defines = defines
+				options.Workers = append(options.Workers, worker)
+			}
+		}
+		return options
+	}
+}
+
 // A module a worker's main imports runs on workerd, so its `process` is reported, with the worker named; the same
 // module reading nothing of Node's is clean, so the finding is the global's.
 func TestCorrectnessNoNodeGlobalOnWorkerdReportsAGlobalInAWorkersModule(test *testing.T) {
@@ -179,11 +195,11 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFollowsOnlyImportsThatLoad(test *testin
 }
 
 // Nexus's own source is never judged, since nexus wraps the runtimes and probes for them: a nexus file a worker loads
-// that asks `typeof process` is silent, where the same text in the product's own module reports.
+// that reads `process.versions` is silent, where the same text in the product's own module reports.
 func TestCorrectnessNoNodeGlobalOnWorkerdLeavesNexusOwnSource(test *testing.T) {
 	test.Parallel()
 	apiOnly := map[string]bool{workerdApiEntry: false}
-	probe := "export const region = typeof process === 'object' ? 'node' : 'workerd';\n"
+	probe := "export const region = process.versions ? 'node' : 'workerd';\n"
 	nexusProbe := "libraries/nexus/source/system/Runtime.ts"
 	files := workerdFiles(probe, map[string]string{
 		workerdApiEntry: "import { region } from '../../source/Region';\n" +
@@ -281,5 +297,97 @@ func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsWhatItsVerdictReads(test *t
 		if workerdFingerprintOf(test, files, apiOnly) != base {
 			test.Errorf("%s moved the fingerprint, so the findings cache walks files whose verdict can't change", name)
 		}
+	}
+}
+
+// wrangler's bundle replaces `process.env.NODE_ENV` in every worker, spelled off `process`, `global` or `globalThis`,
+// by a dot or a string in brackets, so each is silent; `process.env.OTHER`, `process.env` alone and an optional chain,
+// which esbuild never replaces, are still read on workerd and reported.
+func TestCorrectnessNoNodeGlobalOnWorkerdLeavesWhatWranglerReplacesEverywhere(test *testing.T) {
+	test.Parallel()
+	apiOnly := map[string]bool{workerdApiEntry: false}
+	for _, source := range []string{
+		"export const region = process.env.NODE_ENV;\n",
+		"export const region = global.process.env.NODE_ENV;\n",
+		"export const region = globalThis.process.env.NODE_ENV;\n",
+		"export const region = process.env['NODE_ENV'];\n",
+		"export const region = (process).env.NODE_ENV.length;\n",
+	} {
+		rule_testing.ExpectClean(test, workerdRun(test, workerdFiles(source, nil), workerdModule, apiOnly))
+	}
+	for source, want := range map[string]string{
+		"export const region = process.env.OTHER;\n":            "process",
+		"export const region = Object.keys(process.env);\n":     "process",
+		"export const region = process.env?.NODE_ENV;\n":        "process",
+		"export const region = global.process.env.OTHER;\n":     "global",
+		"export const region = process.env.NODE_ENVIRONMENT;\n": "process",
+	} {
+		rule_testing.ExpectFindings(test, workerdRun(test, workerdFiles(source, nil), workerdModule, apiOnly), want)
+	}
+}
+
+// A key of a worker's `define` is replaced in that worker's bundle alone: the expression is silent in a file only the
+// defining worker reaches, reported where the other worker reaches it, and reported where both do, since the other
+// still reads it. A longer expression the key starts is replaced too.
+func TestCorrectnessNoNodeGlobalOnWorkerdLeavesAWorkersDefines(test *testing.T) {
+	test.Parallel()
+	source := "export const region = process.env.API_URL + process.env.API_URL.length;\n"
+	files := workerdFiles(source, nil)
+	defined := []string{"process.env.API_URL"}
+	run := func(workers map[string][]string) rule_testing.Result {
+		return rule_testing.RunTypedFilesWithOptionsFor(test, CorrectnessNoNodeGlobalOnWorkerd, files, workerdModule,
+			workerdDefining(workers))
+	}
+	rule_testing.ExpectClean(test, run(map[string][]string{workerdApiEntry: defined}))
+	rule_testing.ExpectFindings(test, run(map[string][]string{workerdImageEntry: nil}), "process", "process")
+	rule_testing.ExpectFindings(test, run(map[string][]string{workerdApiEntry: defined, workerdImageEntry: nil}),
+		"process", "process")
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFilesWithOptionsFor(test, CorrectnessNoNodeGlobalOnWorkerd,
+		workerdFiles("export const region = process.env.API;\n", nil), workerdModule,
+		workerdDefining(map[string][]string{workerdApiEntry: defined})), "process")
+}
+
+// `typeof process` asks whether the global is there and never throws on workerd, so it is silent, while a read
+// through it, `typeof process.env`, still reads `process` and is reported.
+func TestCorrectnessNoNodeGlobalOnWorkerdLeavesATypeofProbe(test *testing.T) {
+	test.Parallel()
+	apiOnly := map[string]bool{workerdApiEntry: false}
+	rule_testing.ExpectClean(test, workerdRun(test, workerdFiles(
+		"export const region = typeof process === 'object' && typeof (Buffer) === 'function';\n", nil),
+		workerdModule, apiOnly))
+	rule_testing.ExpectFindings(test, workerdRun(test, workerdFiles(
+		"export const region = typeof process.env === 'object';\n", nil), workerdModule, apiOnly), "process")
+}
+
+// The fingerprint holds each file's mode and every worker that reaches it, not its path alone: a worker without
+// Node's globals that starts reaching a file a worker with them already reaches moves it, though the file, the
+// workers and every other member are as they were. A worker's defines move it too.
+func TestCorrectnessNoNodeGlobalOnWorkerdFingerprintsWhoReachesAFile(test *testing.T) {
+	test.Parallel()
+	moduleSource := "export const region = process.env.REGION;\n"
+	workers := map[string]bool{workerdApiEntry: true, workerdImageEntry: false}
+	apart := workerdFingerprintOf(test, workerdFiles(moduleSource, map[string]string{
+		workerdImageEntry: "export default {};\n",
+	}), workers)
+	if workerdFingerprintOf(test, workerdFiles(moduleSource, nil), workers) == apart {
+		test.Error("a worker without Node's globals began reaching the module and the fingerprint held, so the " +
+			"module's clean verdict under the worker with them would replay")
+	}
+
+	var undefinedFingerprint, definedFingerprint [sha256.Size]byte
+	for _, row := range []struct {
+		defines     []string
+		fingerprint *[sha256.Size]byte
+	}{{nil, &undefinedFingerprint}, {[]string{"process.env.REGION"}, &definedFingerprint}} {
+		probe := CorrectnessNoNodeGlobalOnWorkerd
+		probe.Run = func(ruleContext rule.Context, options rule.Given[WorkersOptions]) rule.Listeners {
+			*row.fingerprint = CorrectnessNoNodeGlobalOnWorkerd.ProgramFingerprint(ruleContext.Program, options)
+			return nil
+		}
+		rule_testing.RunTypedFilesWithOptionsFor(test, probe, workerdFiles(moduleSource, nil), workerdModule,
+			workerdDefining(map[string][]string{workerdApiEntry: row.defines}))
+	}
+	if undefinedFingerprint == definedFingerprint {
+		test.Error("the worker gaining a define left the fingerprint unchanged, so its findings would replay")
 	}
 }

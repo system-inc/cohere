@@ -1119,6 +1119,11 @@
                             "type": "string",
                             "description": "What a library's run leaves of the test material rule, when its project declares \"project\": \"Library\" and turns the rule on: single files of test support, which the rule judges only in an application, since a library's files are imported by projects its program never holds, so the cross-repository census judges them. Absent on every other run."
                         },
+                        "untracedWorkers": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "A line for each wrangler config whose main names a file the program doesn't hold, a build's output such as .open-next/worker.js: nothing is judged as that worker's code. A gap, not a failure. Absent when every worker is traced, and on a run where nexus/correctness-no-node-global-on-workerd is on for no file."
+                        },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },
                         "sourceFiles": {

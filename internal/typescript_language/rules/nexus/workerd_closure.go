@@ -33,6 +33,10 @@ type workerdMember struct {
 	// worker is the one a finding names: the first, by entry, that reaches the file without Node's globals, or the
 	// first that reaches it when every one has them.
 	worker workerd.Worker
+
+	// reachedBy is every worker that reaches the file, in the order the run lists them, so a reference wrangler's
+	// bundle replaces is known to be replaced in each (workerdReplaced).
+	reachedBy []workerd.Worker
 }
 
 // workerdClosure is one program's files that run on workerd, by path, for one list of workers.
@@ -70,7 +74,7 @@ func workerdMembership(
 // cache's lock.
 func workerdClosureFor(program rule.Program, workers []workerd.Worker) *workerdClosure {
 	if workerdClosureCache.program == program.Identity() && workerdClosureCache.closure != nil &&
-		slices.Equal(workerdClosureCache.workers, workers) {
+		slices.EqualFunc(workerdClosureCache.workers, workers, workerd.Worker.Equal) {
 		return workerdClosureCache.closure
 	}
 	closure := &workerdClosure{members: map[tspath.PathKey]workerdMember{}}
@@ -89,6 +93,7 @@ func workerdClosureFor(program rule.Program, workers []workerd.Worker) *workerdC
 					file:        file,
 					nodeGlobals: worker.NodeGlobals,
 					worker:      worker,
+					reachedBy:   []workerd.Worker{worker},
 				}
 				continue
 			}
@@ -96,6 +101,7 @@ func workerdClosureFor(program rule.Program, workers []workerd.Worker) *workerdC
 				member.worker = worker
 			}
 			member.nodeGlobals = member.nodeGlobals && worker.NodeGlobals
+			member.reachedBy = append(member.reachedBy, worker)
 			closure.members[file.PathKey()] = member
 		}
 	}

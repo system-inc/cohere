@@ -41,6 +41,14 @@ var workerdNodeGlobalNames = func() []string {
 	return names
 }()
 
+// wranglerReplacedEverywhere are the expressions wrangler's bundle replaces in every worker, whatever its flags, each
+// as the property chain esbuild matches it by: `process.env.NODE_ENV` and its two spellings off the global object.
+var wranglerReplacedEverywhere = [][]string{
+	{"process", "env", "NODE_ENV"},
+	{"global", "process", "env", "NODE_ENV"},
+	{"globalThis", "process", "env", "NODE_ENV"},
+}
+
 // workerdCompatibleGlobals are the names workerd defines for a worker with Node's globals.
 var workerdCompatibleGlobals = map[string]bool{
 	"Buffer":         true,
@@ -107,8 +115,17 @@ func decodeWorkersOptions(raw []byte, base rule.OptionsBase) (WorkersOptions, er
 //
 // A reference is reported only when the checker resolves it to the global, never to a binding of the same name the
 // program declares (a local, a parameter, an import), and only where it is read as a value: a type annotation emits
-// nothing. A `typeof process` probe is reported too, since nexus is the one place the house probes for a runtime, and
-// nexus's own files are never judged (source_name.IsNexusFile).
+// nothing. The operand of `typeof` is no read: `typeof process` is "undefined" on workerd and never throws. Nexus's own
+// files are never judged (source_name.IsNexusFile).
+//
+// # What wrangler replaces
+//
+// wrangler bundles each worker with esbuild, whose `define` replaces an expression before the worker runs, so what it
+// names is never read on workerd. wrangler defines `process.env.NODE_ENV`, `global.process.env.NODE_ENV` and
+// `globalThis.process.env.NODE_ENV` for every worker, and each key of a config's `define` for the worker it configures
+// (workerd.Worker.Defines). A reference that starts one of those expressions, compared by its property chain as
+// esbuild compares it, is silent when every worker that reaches the file and lacks the global replaces it; `process.env`
+// alone, or `process.env.OTHER`, is still reported.
 //
 // # One finding per token
 //
@@ -120,9 +137,10 @@ func decodeWorkersOptions(raw []byte, base rule.OptionsBase) (WorkersOptions, er
 //
 // Only a program the run found workers in. A project with no wrangler config gets no listener on any file. The
 // closure is the program's, and the rule's program fingerprint holds what its verdict reads of it: each worker's
-// entry, config and mode, the byte encodings' files, and of the closure, only the files whose text names one of the
-// globals, each with its mode and the worker a finding would name. A file whose text names none can hold no finding
-// wherever it sits, so a file added to a worker's reach moves the fingerprint only when it names one.
+// entry, config, mode and defines, the byte encodings' files, and of the closure, only the files whose text names one
+// of the globals, each with its mode, the worker a finding would name and every worker that reaches it. A file whose
+// text names none can hold no finding wherever it sits, so a file added to a worker's reach moves the fingerprint
+// only when it names one.
 //
 // # No fix
 //
@@ -179,8 +197,11 @@ var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
 		}
 		return rule.Listeners{
 			ast.KindIdentifier: func(node *ast.Node) {
-				if !refused[node.Text()] || !reference.IsValueReference(node) ||
+				if !refused[node.Text()] || !reference.IsValueReference(node) || isTypeofOperand(node) ||
 					rule.IsDeclaredInASourceFile(reference.ReadSymbol(ruleContext.TypeChecker, node)) {
+					return
+				}
+				if workerdReplaced(workerdAccessChain(node), member) {
 					return
 				}
 				if node.Text() == "Buffer" && bufferCovered {
@@ -202,6 +223,65 @@ var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
 			},
 		}
 	},
+}
+
+// isTypeofOperand says whether node is what a `typeof` asks of, through any parentheses: `typeof process` reads
+// nothing that throws when the global is undefined.
+func isTypeofOperand(node *ast.Node) bool {
+	parent := ast.WalkUpParenthesizedExpressions(node.Parent)
+	return parent != nil && ast.IsTypeOfExpression(parent)
+}
+
+// workerdAccessChain is the property chain a reference starts, as esbuild's define matches one: the name, then each
+// property read off it by a dot or by a string in brackets, through parentheses, ending at the first link of an
+// optional chain, which esbuild never replaces. `process.env["NODE_ENV"].length` is process, env, NODE_ENV, length.
+func workerdAccessChain(node *ast.Node) []string {
+	chain := []string{node.Text()}
+	expression := node
+	for expression.Parent != nil {
+		parent := ast.WalkUpParenthesizedExpressions(expression.Parent)
+		if parent == nil || ast.IsOptionalChain(parent) {
+			break
+		}
+		if ast.IsPropertyAccessExpression(parent) && ast.SkipParentheses(parent.Expression()) == expression {
+			chain = append(chain, parent.Name().Text())
+		} else if ast.IsElementAccessExpression(parent) && ast.SkipParentheses(parent.Expression()) == expression &&
+			ast.IsStringLiteral(parent.AsElementAccessExpression().ArgumentExpression) {
+			chain = append(chain, parent.AsElementAccessExpression().ArgumentExpression.Text())
+		} else {
+			break
+		}
+		expression = parent
+	}
+	return chain
+}
+
+// workerdReplaced says whether wrangler's bundle replaces the expression chain starts in every worker the reference
+// would break in: one of wranglerReplacedEverywhere, or a define key each worker that reaches the file names, past
+// the workers that define the global themselves. A key is a dotted path, `process.env.API_URL` or `__VERSION__`, and
+// it names chain when it is chain's start.
+func workerdReplaced(chain []string, member workerdMember) bool {
+	for _, replaced := range wranglerReplacedEverywhere {
+		if workerdChainStartsWith(chain, replaced) {
+			return true
+		}
+	}
+	for _, worker := range member.reachedBy {
+		if worker.NodeGlobals && workerdCompatibleGlobals[chain[0]] {
+			continue
+		}
+		if !slices.ContainsFunc(worker.Defines, func(key string) bool {
+			return workerdChainStartsWith(chain, strings.Split(key, "."))
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
+// workerdChainStartsWith says whether chain begins with every link of start, in order.
+func workerdChainStartsWith(chain []string, start []string) bool {
+	return len(chain) >= len(start) && slices.Equal(chain[:len(start)], start)
 }
 
 // workerdNamedGlobals are the globals the rule refuses that text names as a whole word, in the order
@@ -242,8 +322,8 @@ func workerdRelative(root string, path string) string {
 }
 
 // correctnessNoNodeGlobalOnWorkerdFingerprint is the rule's program fingerprint: the byte encodings' files, each
-// worker's entry, config and mode, and each file of the closure whose text names one of the globals, with its mode
-// and the worker a finding would name.
+// worker's entry, config, mode and defines, and each file of the closure whose text names one of the globals, with its
+// mode, the worker a finding would name, and every worker that reaches it, whose defines decide what is replaced.
 func correctnessNoNodeGlobalOnWorkerdFingerprint(
 	program rule.Program,
 	options rule.Given[WorkersOptions],
@@ -258,8 +338,9 @@ func correctnessNoNodeGlobalOnWorkerdFingerprint(
 		return combined
 	}
 	workerFact := func(worker workerd.Worker) string {
-		return fmt.Sprintf("%s\x00%s\x00%t", rule.FingerprintPath(program, worker.Entry),
-			rule.FingerprintPath(program, worker.Configuration), worker.NodeGlobals)
+		return fmt.Sprintf("%s\x00%s\x00%t\x00%s", rule.FingerprintPath(program, worker.Entry),
+			rule.FingerprintPath(program, worker.Configuration), worker.NodeGlobals,
+			strings.Join(worker.Defines, "\x01"))
 	}
 	for _, worker := range settings.Workers {
 		hash.Write([]byte("worker\x00" + workerFact(worker) + "\x00"))
@@ -271,9 +352,13 @@ func correctnessNoNodeGlobalOnWorkerdFingerprint(
 		if len(workerdNamedGlobals(member.file.Text())) == 0 {
 			continue
 		}
-		members = append(members, fmt.Sprintf("%s\x00%t\x00%s",
+		reachedBy := make([]string, 0, len(member.reachedBy))
+		for _, worker := range member.reachedBy {
+			reachedBy = append(reachedBy, workerFact(worker))
+		}
+		members = append(members, fmt.Sprintf("%s\x00%t\x00%s\x00%s",
 			rule.FingerprintPath(program, member.file.FileName().AsString()), member.nodeGlobals,
-			workerFact(member.worker)))
+			workerFact(member.worker), strings.Join(reachedBy, "\x02")))
 	}
 	workerdClosureCache.Unlock()
 	slices.Sort(members)

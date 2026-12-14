@@ -987,6 +987,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
+		noteUntracedWorkers(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
 	}

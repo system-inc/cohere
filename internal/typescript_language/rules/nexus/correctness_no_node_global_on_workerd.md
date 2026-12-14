@@ -26,8 +26,18 @@ from 2024-09-23 with no `no_nodejs_compat_v2`, or any compatibility date from 20
 it off. A file one worker with them and one without reach runs in the second, so it is reported.
 
 Only a reference the checker resolves to the global is reported: a local, a parameter or an import of the same name
-is the program's own binding, and a property or a type annotation is no read of the global. Nexus's own files are
-never judged, since nexus is where the house probes for a runtime.
+is the program's own binding, and a property or a type annotation is no read of the global. The operand of `typeof`
+is no read either: `typeof process` is `"undefined"` on workerd and never throws, while `typeof process.env` reads
+`process` and is reported. Nexus's own files are never judged, since nexus is where the house probes for a runtime.
+
+## What wrangler replaces
+
+wrangler bundles each worker with esbuild, whose `define` replaces an expression before the worker runs. It defines
+`process.env.NODE_ENV`, `global.process.env.NODE_ENV` and `globalThis.process.env.NODE_ENV` for every worker, and
+each key of a config's `define`, at the top level or in an `[env.*]`, for the worker it configures. A reference that
+starts one of those expressions, compared by its property chain as esbuild compares it (`process.env["NODE_ENV"]`
+too, an optional chain never), is silent where every worker that reaches the file and lacks the global replaces it.
+`process.env.OTHER`, and `process.env` read whole, are still reported.
 
 ## Where it came from
 
@@ -44,5 +54,8 @@ rule leaves `Buffer` to it and says so in `--coverage`. A project with no nexus 
 
 ## Options
 
-None. Which files run on workerd, and with what, is read from each worker's wrangler config, which a run that can't
-read one, or whose `main` names no file of the program, refuses rather than reading as no workers.
+None. Which files run on workerd, and with what, is read from each worker's wrangler config, and only on a run where
+this rule is on for some file. A config that can't be read, or whose compatibility date is no date, fails the run
+rather than reading as no workers. A `main` that names no file of the program, a build's output such as
+`.open-next/worker.js`, is a gap the run names on a line of its own and counts on its footer: `worker site runs
+.open-next/worker.js, which cohere can't trace, so nothing is judged as its code`.

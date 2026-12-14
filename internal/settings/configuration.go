@@ -66,8 +66,8 @@ type Configuration struct {
 	Detection *settings_file.Detection
 
 	// Workers is every wrangler config the project holds and the entries they run on workerd, found from the program
-	// once it is built (settings_file.FindWorkers). Each config is among Sources too. Empty until the run finds them,
-	// and for a project with none.
+	// once it is built (settings_file.FindWorkers). Empty until the run finds them, for a project with none, and for a
+	// run where nexus/correctness-no-node-global-on-workerd is on for no file, which reads no config.
 	Workers settings_file.Workers
 
 	// Departures are the rules a file in the chain sets differently from a file it extends, each with

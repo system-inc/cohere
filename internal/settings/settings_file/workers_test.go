@@ -192,8 +192,8 @@ func TestAConfigWithNoMainIsNamedInTheAccount(test *testing.T) {
 	}
 }
 
-// A config that can't be read, a main that names no file the program holds, and a date that is no date each fail, so
-// none is ever read as a project with no workers.
+// A config that can't be read and a date that is no date each fail, so neither is ever read as a project with no
+// workers.
 func TestAWorkerThatCantBeReadFails(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -202,7 +202,6 @@ func TestAWorkerThatCantBeReadFails(test *testing.T) {
 		want          string
 	}{
 		{"an unparsable config", "main = \"Main.ts\n", "wrangler.toml to find which files run on workerd"},
-		{"a main the program does not hold", "main = \"Missing.ts\"\n", "a file the program does not hold"},
 		{"a main of the wrong type", "main = 5\n", "wrangler.toml to find which files run on workerd"},
 		{
 			"a date that is no date",
@@ -220,5 +219,69 @@ func TestAWorkerThatCantBeReadFails(test *testing.T) {
 				test.Errorf("the error is %v, want one saying %q", findWorkersError, row.want)
 			}
 		})
+	}
+}
+
+// A main that names a file the program doesn't hold, a build's output, is untraced: no entry, no error, and a gap line
+// that names the worker, by its `name` or, wanting one, by its config's path. An environment naming the same output
+// is one main of one gap.
+func TestAMainTheProgramDoesntHoldIsUntraced(test *testing.T) {
+	test.Parallel()
+	workers, root, findWorkersError := findWorkersIn(test, map[string]string{
+		"wrangler.jsonc": `{"name": "site", "main": ".open-next/worker.js", "compatibility_date": "2026-07-26",
+			"env": {"staging": {"name": "site-staging"}}}`,
+		"workers/mail/wrangler.toml": "main = \".svelte-kit/cloudflare/_worker.js\"\n",
+		"workers/mail/Mail.ts":       "export default {};\n",
+	})
+	if findWorkersError != nil {
+		test.Fatal(findWorkersError)
+	}
+	want := []UntracedWorker{
+		{Configuration: root + "/wrangler.jsonc", Name: "site", Mains: []string{root + "/.open-next/worker.js"}},
+		{Configuration: root + "/workers/mail/wrangler.toml", Mains: []string{
+			root + "/workers/mail/.svelte-kit/cloudflare/_worker.js",
+		}},
+	}
+	if len(workers.Entries) != 0 || len(workers.WithoutMain) != 0 || !reflect.DeepEqual(workers.Untraced, want) {
+		test.Errorf("found %+v, want no entry and the untraced %+v", workers, want)
+	}
+	wantGaps := []string{
+		"worker site runs .open-next/worker.js, which cohere can't trace, so nothing is judged as its code",
+		"worker workers/mail/wrangler.toml runs workers/mail/.svelte-kit/cloudflare/_worker.js, which cohere can't " +
+			"trace, so nothing is judged as its code",
+	}
+	if gaps := workers.Gaps(root); !reflect.DeepEqual(gaps, wantGaps) {
+		test.Errorf("the gaps are %q, want %q", gaps, wantGaps)
+	}
+	wantAccount := "workers: wrangler.jsonc runs .open-next/worker.js, not traced; workers/mail/wrangler.toml runs " +
+		"workers/mail/.svelte-kit/cloudflare/_worker.js, not traced"
+	if account := workers.Account(root); account != wantAccount {
+		test.Errorf("the account line is %q, want %q", account, wantAccount)
+	}
+}
+
+// A config's `define` keys are its worker's, sorted, and an environment's are its own alone, since wrangler never
+// inherits `define`: an environment that writes none defines nothing, and one entry with two sets of defines is two
+// workers.
+func TestDefinesAreReadPerEnvironment(test *testing.T) {
+	test.Parallel()
+	workers, root, findWorkersError := findWorkersIn(test, map[string]string{
+		"wrangler.toml": "main = \"Main.ts\"\ncompatibility_date = \"2025-01-01\"\n\n" +
+			"[define]\n\"process.env.API_URL\" = \"'https://api'\"\n__VERSION__ = \"'1'\"\n\n" +
+			"[env.staging]\n\n" +
+			"[env.production.define]\n\"process.env.API_URL\" = \"'https://production'\"\n",
+		"Main.ts": "export default {};\n",
+	})
+	if findWorkersError != nil {
+		test.Fatal(findWorkersError)
+	}
+	configuration := root + "/wrangler.toml"
+	want := []workerd.Worker{
+		{Configuration: configuration, Entry: root + "/Main.ts", Defines: []string{"__VERSION__", "process.env.API_URL"}},
+		{Configuration: configuration, Entry: root + "/Main.ts", Defines: []string{"process.env.API_URL"}},
+		{Configuration: configuration, Entry: root + "/Main.ts"},
+	}
+	if !reflect.DeepEqual(workers.Entries, want) {
+		test.Errorf("found %+v, want %+v", workers.Entries, want)
 	}
 }
