@@ -1,11 +1,14 @@
 package adamic
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -23,7 +26,8 @@ type predicateFixture struct {
 // predicateFixtures holds each program in testdata/no_type_predicate, by its name. The task's (a) pair and
 // Adamic's two (a) fixtures lead; `refused-` are stage 0's TestUnprovenPredicateReturnsAreRefused, `proven-`
 // its TestPredicateBodiesAreProven and `body-` its TestPredicateBodyProof, each row a program; `w1-` to `w4-`
-// are where the port would have been wider than stage 0; the rest are the rule's own.
+// are where the port would have been wider than stage 0; `helper-` and `condition-` are the cell verifier's own;
+// the rest are the rule's own.
 var predicateFixtures = map[string]predicateFixture{
 	"assert-condition-proven":         {},
 	"assert-condition-helper":         {id: "unprovenPredicate", reason: "branch is not a trusted parameter check"},
@@ -51,7 +55,7 @@ var predicateFixtures = map[string]predicateFixture{
 	"refused-assertion-call-invalidation": {id: "unprovenPredicate", reason: "normal return"},
 	"refused-assert-cond-empty":           {id: "unprovenPredicate", reason: "normal return"},
 	"refused-assert-cond-false":           {id: "unprovenPredicate", reason: "normal return"},
-	"refused-assert-cond-nonboolean":      {id: "unprovenPredicate", reason: "boolean parameter"},
+	"refused-assert-cond-nonboolean":      {id: "unprovenPredicate", reason: "asserted condition's truthiness"},
 	"refused-bodyless-signature":          {id: "typePredicate"},
 	"refused-default-argument":            {id: "unprovenPredicate", reason: "unchanged plain parameter"},
 	"refused-unknown-control-flow":        {id: "unprovenPredicate", reason: "return paths"},
@@ -67,29 +71,20 @@ var predicateFixtures = map[string]predicateFixture{
 	"proven-assert-condition":       {},
 	"proven-arrow":                  {},
 
-	"body-condition-assertion": {
-		id: "unprovenPredicate", reason: "boolean parameter",
-		narrower: "stage 0's cell verifier proves an asserts condition over unknown by truthiness, which is unit 2's",
-	},
-	"body-returning-fail":            {id: "unprovenPredicate", reason: "boolean parameter"},
-	"body-empty-condition-assertion": {id: "unprovenPredicate", reason: "boolean parameter"},
-	"body-condition-mutation":        {id: "unprovenPredicate", reason: "boolean parameter"},
-	"body-diagnostic-work-on-failure": {
-		id: "unprovenPredicate", reason: "boolean parameter",
-		narrower: "stage 0's cell verifier proves an asserts condition over unknown by truthiness, which is unit 2's",
-	},
-	"body-typeof": {},
-	"body-helper": {
-		id: "unprovenPredicate", reason: "return expression",
-		narrower: "stage 0's cell verifier proves a call to a proven helper, which is unit 2's",
-	},
-	"body-false-branch-lies":     {id: "unprovenPredicate", reason: "return expression"},
-	"body-true-branch-lies":      {id: "unprovenPredicate", reason: "true return"},
-	"body-mutation":              {id: "unprovenPredicate", reason: "return expression"},
-	"body-alias-mutation":        {id: "unprovenPredicate", reason: "return expression"},
-	"body-recursive":             {id: "unprovenPredicate", reason: "return expression"},
-	"body-default-changes-input": {id: "unprovenPredicate", reason: "unchanged plain parameter"},
-	"body-empty-assertion":       {id: "unprovenPredicate", reason: "normal return"},
+	"body-condition-assertion":        {},
+	"body-returning-fail":             {id: "unprovenPredicate", reason: "a failure helper can return normally"},
+	"body-empty-condition-assertion":  {id: "unprovenPredicate", reason: "asserted condition's truthiness"},
+	"body-condition-mutation":         {id: "unprovenPredicate", reason: "mutation invalidates the facts"},
+	"body-diagnostic-work-on-failure": {},
+	"body-typeof":                     {},
+	"body-helper":                     {},
+	"body-false-branch-lies":          {id: "unprovenPredicate", reason: "return expression"},
+	"body-true-branch-lies":           {id: "unprovenPredicate", reason: "true return"},
+	"body-mutation":                   {id: "unprovenPredicate", reason: "return expression"},
+	"body-alias-mutation":             {id: "unprovenPredicate", reason: "return expression"},
+	"body-recursive":                  {id: "unprovenPredicate", reason: "return expression"},
+	"body-default-changes-input":      {id: "unprovenPredicate", reason: "unchanged plain parameter"},
+	"body-empty-assertion":            {id: "unprovenPredicate", reason: "normal return"},
 
 	"w1-default-writes-parameter": {
 		id: "unprovenPredicate", reason: "the predicate parameter is assigned",
@@ -124,6 +119,10 @@ var predicateFixtures = map[string]predicateFixture{
 	},
 	"discriminant-assertion": {},
 	"discriminant-arrow":     {},
+
+	"helper-chain":              {},
+	"helper-assertion":          {},
+	"condition-assertion-local": {},
 }
 
 // predicateFixtureSources reads every program in testdata/no_type_predicate, by its name, and fails unless
@@ -287,8 +286,14 @@ func TestNoTypePredicateNeverReadsAnImportedBody(test *testing.T) {
 
 // TestNoTypePredicateProvesEveryFunctionLikeWithABody: a method, an object literal's method, a function
 // expression and an overload set's implementation are proven like a declaration, while the overload
-// signatures, which have no body, stay reported. Beside them, two refusals no stage 0 program can show: a
-// never call through a function that can return, and a class whose `Symbol.hasInstance` is its base's.
+// signatures, which have no body, stay reported. Beside them, refusals no stage 0 program can show: a never call
+// through a function that can return, or through one whose never annotation lies, a class whose
+// `Symbol.hasInstance` is its base's, a helper whose claim is on another parameter than the one passed, an
+// assertion's value tested, and a predicate's bare return, alone or under a helper, the last two shapes tsc
+// refuses and the rule still reads. And a `this` predicate in the file leaves the cell verifier's fixed point
+// over it proving the rest. Helpers joined by `||` and `&&` are decided by the cell verifier alone, since the flow
+// proof takes no call, so those rows hold its truth tables: the proven `||` row and the proven `&&` row each go
+// red if the other operator's table stands in for its own.
 func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -329,6 +334,92 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 			source: "export class Tree { readonly leaf = true; isLeaf(): this is { readonly leaf: true } { return this.leaf; } }",
 			want:   []string{"typePredicate"},
 		},
+		"a condition assertion whose never call's annotation lies": {
+			source: "function fail(): never {\n" +
+				"    return undefined as never;\n" +
+				"}\n" +
+				"export function assertPresent(value: unknown): asserts value {\n" +
+				"    if (!value) { fail(); }\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a helper whose claim is on its second parameter": {
+			source: "function isText(other: unknown, text?: unknown): text is string {\n" +
+				"    return typeof text === 'string';\n" +
+				"}\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a predicate testing an assertion's return value": {
+			source: "function assertText(text: unknown): asserts text is string {\n" +
+				"    if (typeof text !== 'string') { throw new Error('not text'); }\n" +
+				"}\n" +
+				"export function isText(value: unknown): value is string {\n" +
+				"    if (assertText(value)) { return true; }\n" +
+				"    return false;\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a predicate's bare return": {
+			source: "export function isText(value: unknown): value is string {\n" +
+				"    if (typeof value === 'string') { return; }\n" +
+				"    return false;\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a predicate built on a helper's bare return": {
+			source: "function isText(value: unknown): value is string {\n" +
+				"    if (typeof value === 'string') { return; }\n" +
+				"    return false;\n" +
+				"}\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate", "unprovenPredicate"},
+		},
+		"helpers joined by || proving their union": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string | number {\n" +
+				"    return isText(value) || isCount(value);\n" +
+				"}",
+		},
+		"helpers joined by || claiming one side": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) || isCount(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"helpers joined by && proving one side": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) && !isCount(value);\n" +
+				"}",
+		},
+		"helpers joined by && that no value passes": {
+			source: "function isText(value: unknown): value is string { return typeof value === 'string'; }\n" +
+				"function isCount(value: unknown): value is number { return typeof value === 'number'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value) && isCount(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a this predicate beside a predicate proven through a helper": {
+			source: "export class Tree {\n" +
+				"    readonly leaf = true;\n" +
+				"    isLeaf(): this is { readonly leaf: true } { return this.leaf; }\n" +
+				"}\n" +
+				"function isText(text: unknown): text is string { return typeof text === 'string'; }\n" +
+				"export function guard(value: unknown): value is string {\n" +
+				"    return isText(value);\n" +
+				"}",
+			want: []string{"typePredicate"},
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -340,4 +431,78 @@ func TestNoTypePredicateProvesEveryFunctionLikeWithABody(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, fixture.want...)
 		})
 	}
+}
+
+// TestNoTypePredicateNeverProvesThroughAnImportedHelper: a helper or a never-returning function imported from
+// another file is opaque to the cell verifier too, so a body proven only through one is reported. Stage 0's fixed
+// point runs over the whole program and would prove both, so the rule is narrower here, which is sound; reading
+// the imported body would serve a verdict the importing file's shape doesn't key.
+func TestNoTypePredicateNeverProvesThroughAnImportedHelper(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		provider string
+		subject  string
+		reason   string
+	}{
+		"an imported predicate helper": {
+			provider: "export function isText(text: unknown): text is string { return typeof text === 'string'; }\n",
+			subject: "import { isText } from './Provider.ts';\n" +
+				"export function guard(value: unknown): value is string { return isText(value); }\n",
+			reason: "return expression",
+		},
+		"an imported never call in a condition assertion": {
+			provider: "export function fail(): never { throw new Error('failed'); }\n",
+			subject: "import { fail } from './Provider.ts';\n" +
+				"export function assertPresent(value: unknown): asserts value { if (!value) { fail(); } }\n",
+			reason: "a failure helper can return normally",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFilesWithSetup(test, NoTypePredicate, map[string]string{
+				"Provider.ts": fixture.provider,
+				"Case.ts":     fixture.subject,
+			}, "Case.ts", writeAdamicSupport(test))
+			rule_testing.ExpectFindings(test, result, "unprovenPredicate")
+			for _, diagnostic := range result.Diagnostics {
+				if !strings.Contains(diagnostic.Message.Description, fixture.reason) {
+					test.Errorf("the finding says %q, want it to name %q",
+						diagnostic.Message.Description, fixture.reason)
+				}
+			}
+		})
+	}
+}
+
+// TestNoTypePredicateCellFixedPointIsBoundedByTheFilesPredicates plants 200 helpers chained against the file's
+// order, each returning the next and the last testing typeof, the fixed point's worst case: each pass proves one
+// more. Every one is proven, and the passes are the predicates and one, the pass that proves nothing new.
+func TestNoTypePredicateCellFixedPointIsBoundedByTheFilesPredicates(test *testing.T) {
+	test.Parallel()
+	const helpers = 200
+	var source strings.Builder
+	for index := range helpers {
+		body := fmt.Sprintf("isText%d(value)", index+1)
+		if index == helpers-1 {
+			body = "typeof value === 'string'"
+		}
+		fmt.Fprintf(&source, "export function isText%d(value: unknown): value is string { return %s; }\n", index, body)
+	}
+	rule_testing.ExpectClean(test, runAdamic(test, NoTypePredicate, source.String()))
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "test/cell-fixed-point",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					proofs := predicateCellFixedPoint(ruleContext)
+					ruleContext.ReportNode(node, rule.Message{
+						Id: fmt.Sprintf("%d passes, %d proven", proofs.passes, len(proofs.summaries)),
+					})
+				},
+			}
+		},
+	}
+	rule_testing.ExpectFindings(test, runAdamic(test, probe, source.String()),
+		fmt.Sprintf("%d passes, %d proven", helpers+1, helpers))
 }

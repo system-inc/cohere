@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"errors"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
@@ -43,9 +45,20 @@ var (
  * against a literal, a literal discriminant and `instanceof` a class, joined by `!`, `&&` and `||`. A call,
  * a property read or a write between a test and the return discards what it proved, and a written
  * parameter, a default, rest or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
- * Anything the proof doesn't take is reported as `unprovenPredicate`, naming what the body leaves unmet.
  *
- * Where the port differs from stage 0 it accepts less (the file's comment lists each), so the rule accepts
+ * Stage 0's second prover, its cell verifier, is ported too (no_type_predicate_cells.go), and a body either one
+ * proves is accepted. It walks the body once per cell of possible inputs, so it proves two shapes the flow proof
+ * can't: an `asserts value` over a parameter of any type, by its truthiness (`if (!value) { throw ... }`), and a
+ * primitive claim built from this file's own predicates whose bodies prove them (`return isText(value)`), which
+ * are proven together to a fixed point. A helper imported from another file is opaque and refuses.
+ *
+ *     valid:   function assert(value: unknown): asserts value { if (!value) { throw new Error('missing'); } }
+ *     valid:   function isText(value: unknown): value is string { return isString(value); }     isString proven here
+ *
+ * Anything neither proves is reported as `unprovenPredicate`, naming what the body leaves unmet: the flow
+ * proof's reason, as stage 0 gives it, or for an `asserts value` that isn't boolean, the cell verifier's.
+ *
+ * Where the port differs from stage 0 it accepts less (each file's comment lists each), so the rule accepts
  * nothing stage 0 refuses. testdata/no_type_predicate holds the programs, and stage0.md stage 0's verdict on
  * each as .a, which TestNoTypePredicateAgreesWithStageZero holds both ways at the same TypeScript commit.
  *
@@ -81,6 +94,14 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	TypeReach: rule.TypeReachShapes,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		// The cell verifier's fixed point over this file's predicates, run the first time a predicate asks for it.
+		var cellProofs *predicateCellProofs
+		proofs := func() *predicateCellProofs {
+			if cellProofs == nil {
+				cellProofs = predicateCellFixedPoint(ruleContext)
+			}
+			return cellProofs
+		}
 		return rule.Listeners{
 			ast.KindTypePredicate: func(node *ast.Node) {
 				if rule.InsideMemberMergingWithLibrary(ruleContext, node) {
@@ -93,7 +114,7 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 					)
 					return
 				}
-				if refusal := predicateFlowRefusal(ruleContext, node); refusal != nil {
+				if refusal := predicateRefusal(ruleContext, node, proofs); refusal != nil {
 					ruleContext.ReportNode(node, rule.Message{
 						Id:          "unprovenPredicate",
 						Description: unprovenPredicateText.Render(map[string]string{"reason": refusal.Error()}),
@@ -102,4 +123,23 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// predicateRefusal is why neither of stage 0's provers proves a predicate predicateHasBodyToProve takes, or nil
+// when either does, as stage 0's predicateRefusal admits. When both refuse it is the flow proof's reason, as stage
+// 0 gives it, unless the flow proof can't take the shape at all, an `asserts condition` over a parameter that
+// isn't boolean, where the cell verifier's reason names what the body leaves unmet.
+func predicateRefusal(ruleContext rule.Context, node *ast.Node, proofs func() *predicateCellProofs) error {
+	flowRefusal := predicateFlowRefusal(ruleContext, node)
+	if flowRefusal == nil {
+		return nil
+	}
+	cellRefusal := predicateCellRefusal(ruleContext, node, proofs)
+	if cellRefusal == nil {
+		return nil
+	}
+	if errors.Is(flowRefusal, errorConditionNeedsBoolean) {
+		return cellRefusal
+	}
+	return flowRefusal
 }
