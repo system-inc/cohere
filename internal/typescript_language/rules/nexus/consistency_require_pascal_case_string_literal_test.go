@@ -102,6 +102,18 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 			2,
 		},
 		{
+			"a function type as a type alias's body",
+			pascalLiteralFile,
+			"export type HandlerType = (mode: 'idle') => void;\nexport type ProducerType = () => 'idle';\n",
+			2,
+		},
+		{
+			"a method signature in a type literal on a variable",
+			pascalLiteralFile,
+			"export let runner: { run(mode: 'idle'): void } = { run: () => undefined };\n",
+			1,
+		},
+		{
 			"an overload's parameter",
 			pascalLiteralFile,
 			"export function send(event: 'stage'): void;\nexport function send(event: string): void {\n    void event;\n}\n",
@@ -209,6 +221,15 @@ func TestConsistencyRequirePascalCaseStringLiteralStaysSilent(test *testing.T) {
 			"export const statuses = new Map<string, { status: 'idle' }>();\n" +
 				"export type IconType = Array<{ weight?: 'bold' }>;\n",
 		},
+		{
+			"a function type's parameter in a type argument",
+			"export type HandlersType = Array<(mode: 'idle') => void>;\n",
+		},
+		{
+			"a method signature's parameter in a type literal in a type argument",
+			"export const runners = new Map<string, { run(mode: 'idle'): void }>();\n",
+		},
+		{"a function type's return in a type argument", "export type ProducersType = Array<() => 'idle'>;\n"},
 		{"a template literal's spans", "export type EventType = `on-${'click' | 'hover'}`;\n"},
 		{"a keyof operand", "export type CharacterKeysType = keyof 'text';\n"},
 		{
