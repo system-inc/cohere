@@ -80,10 +80,6 @@ type textSpan struct {
 	End   int
 }
 
-// directiveWords are the words that begin a directive in either spelling, so a text holding neither is never
-// parsed for its comments.
-var directiveWords = []string{"cohere-format-ignore", "prettier-ignore"}
-
 // IgnoreFindings judges each format-ignore directive in text, a file's text as the formatter leaves it, which
 // formats to itself: a directive without a reason, and a directive over a node the formatter prints the same.
 // A range's end is judged with its start and needs no reason of its own. A directive inside a node or range another
@@ -136,10 +132,11 @@ func (formatter Formatter) IgnoreFindings(fileName string, text string) ([]Ignor
 }
 
 // readDirectives is the format-ignore directives in text as its printer's reader finds them, at their offsets in
-// text, or none for a file of a type with no reader or a text holding neither spelling's words.
+// text, or none for a file of a type with no reader or a text that never spells the directive's words, which is
+// never parsed for its comments.
 func readDirectives(fileName string, text string) ([]printing.IgnoreComment, error) {
 	read, present := lookupIgnoreReader(fileName)
-	if !present || !holdsDirectiveWords(text) {
+	if !present || !strings.Contains(text, printing.FormatIgnoreWords) {
 		return nil, nil
 	}
 	// The reader is handed what the printer is handed, the byte order mark off, so its offsets move by the mark.
@@ -170,12 +167,10 @@ func formatsToItself(formatter Formatter, fileName string, text string) bool {
 func (formatter Formatter) keptByAnother(fileName string, text string, directive printing.IgnoreComment) bool {
 	comment := text[directive.Start:directive.End]
 	spoiled := comment
-	for _, words := range directiveWords {
-		if at := strings.Index(comment, words); at >= 0 {
-			// The last letter capitalized keeps every offset and is no directive's words.
-			spoiled = comment[:at+len(words)-1] + "E" + comment[at+len(words):]
-			break
-		}
+	if at := strings.Index(comment, printing.FormatIgnoreWords); at >= 0 {
+		// The last letter capitalized keeps every offset and is no directive's words.
+		end := at + len(printing.FormatIgnoreWords)
+		spoiled = comment[:end-1] + "E" + comment[end:]
 	}
 	lineStart := strings.LastIndexByte(text[:directive.Start], '\n') + 1
 	newline := "\n"
@@ -236,15 +231,6 @@ func lookupIgnoreReader(fileName string) (IgnoreComments, bool) {
 	defer mutex.RUnlock()
 	read, present := ignoreReaders[strings.ToLower(filepath.Ext(fileName))]
 	return read, present
-}
-
-func holdsDirectiveWords(text string) bool {
-	for _, words := range directiveWords {
-		if strings.Contains(text, words) {
-			return true
-		}
-	}
-	return false
 }
 
 // javaScriptFamily is whether a file's comments can sit in a JSX child's braces, `{/* cohere-format-ignore */}`.

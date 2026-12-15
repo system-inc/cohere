@@ -35,28 +35,28 @@ var formatIgnoreCases = []formatIgnoreCase{
 	},
 }
 
-// prettierIgnoreCases are prettier-ignore comments printed in cohere's words, any text after the directive kept as
-// its reason and the whitespace inside the comment as written, while the node after each still prints as written;
-// and a prettier-ignore-start, which css gives no meaning, left in its words.
+// prettierIgnoreCases are prettier-ignore comments, which are ordinary comments: each prints as written, the
+// whitespace inside it kept, and the node after it is formatted like any other, bare or with text after it, in a
+// block comment or scss's line comment, and as a range's start.
 var prettierIgnoreCases = []formatIgnoreCase{
 	{
-		name:   "the bare block directive",
+		name:   "the bare block comment",
 		source: "/* prettier-ignore */\nb{color:RED;   margin:0 0 0 0}\nc{color:red}\n",
-		want:   "/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\nc {\n    color: red;\n}\n",
+		want:   "/* prettier-ignore */\nb {\n    color: RED;\n    margin: 0 0 0 0;\n}\nc {\n    color: red;\n}\n",
 	},
 	{
-		name:   "a block directive with text after it",
+		name:   "a block comment with text after it",
 		source: "b{\n/*   prettier-ignore laid out by hand   */\ncolor  :  RED;\nmargin:0}\n",
-		want:   "b {\n    /*   cohere-format-ignore: laid out by hand   */\n    color  :  RED;\n    margin: 0;\n}\n",
+		want:   "b {\n    /*   prettier-ignore laid out by hand   */\n    color: RED;\n    margin: 0;\n}\n",
 	},
 	{
-		name:   "an scss line directive with its reason after a colon",
+		name:   "an scss line comment with text after a colon",
 		scss:   true,
 		source: "// prettier-ignore: keep\na{color:RED;   margin:0 0 0 0}\nb{color:red}\n",
-		want:   "// cohere-format-ignore: keep\na{color:RED;   margin:0 0 0 0}\nb {\n    color: red;\n}\n",
+		want:   "// prettier-ignore: keep\na {\n    color: RED;\n    margin: 0 0 0 0;\n}\nb {\n    color: red;\n}\n",
 	},
 	{
-		name:   "a range start, which css does not honor",
+		name:   "a range start",
 		source: "/* prettier-ignore-start */\na{color:red}\n",
 		want:   "/* prettier-ignore-start */\na {\n    color: red;\n}\n",
 	},
@@ -67,7 +67,7 @@ func TestCohereFormatIgnoreKeepsTheNextNodeAsWritten(test *testing.T) {
 	checkFormatIgnoreCases(test, formatIgnoreCases)
 }
 
-func TestPrettierIgnoreIsRewrittenToCohereFormatIgnore(test *testing.T) {
+func TestPrettierIgnoreIsAnOrdinaryComment(test *testing.T) {
 	test.Parallel()
 	checkFormatIgnoreCases(test, prettierIgnoreCases)
 }

@@ -322,8 +322,8 @@ func mapAst(ast *Node, handler func(node *Node, index int, parentStack []*Node) 
 }
 
 // isPrettierIgnore is what node, when it is one html comment holding an ignore directive, covers, or "" for any
-// other node. The directive is cohere-format-ignore or prettier-ignore, either with -start or -end
-// (printing.ParseFormatIgnore). esComment is MDX's and never occurs here.
+// other node. The directive is cohere-format-ignore, bare or with -start or -end (printing.ParseFormatIgnore).
+// esComment is MDX's and never occurs here.
 func isPrettierIgnore(node *Node) printing.FormatIgnoreScope {
 	ignore, isIgnore := htmlCommentIgnore(node)
 	if !isIgnore {
@@ -344,22 +344,6 @@ func htmlCommentIgnore(node *Node) (printing.FormatIgnore, bool) {
 		return printing.FormatIgnore{}, false
 	}
 	return printing.ParseFormatIgnore(inside)
-}
-
-// htmlValueInCohereWords is an html node's text with an ignore directive in Prettier's words spelled in cohere's,
-// `<!-- prettier-ignore-start -->` printing as `<!-- cohere-format-ignore-start -->`, as isPrettierIgnore honors
-// either (printing.RewritePrettierIgnore). Any other html prints as written.
-func htmlValueInCohereWords(node *Node) string {
-	if _, isIgnore := htmlCommentIgnore(node); !isIgnore {
-		return node.Value
-	}
-	inside := strings.TrimSuffix(strings.TrimPrefix(node.Value, "<!--"), "-->")
-	return "<!--" + printing.RewritePrettierIgnore(
-		inside,
-		printing.FormatIgnoreNext,
-		printing.FormatIgnoreStart,
-		printing.FormatIgnoreEnd,
-	) + "-->"
 }
 
 func getNthListSiblingIndex(node *Node, parentNode *Node) int {

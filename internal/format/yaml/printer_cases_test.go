@@ -51,11 +51,12 @@ func printerCaseKey(name string, proseWrap string) string {
 	return name + ", proseWrap " + proseWrap
 }
 
-// printerCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared, under every proseWrap, with the answer so spelled, and must
-// match it byte for byte (oracle_testing.Answer.InCohereWords).
-var printerCasesInCohereWords = map[string]bool{
-	"two leading comments": true,
+// printerCasesKeptByTheFork are the cases whose fork answer keeps a node as written after a prettier-ignore, which
+// cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared, under every proseWrap, with the
+// fork's answer with the nodes named here put as ours prints them (oracle_testing.Answer.WithKeptNodesFormatted),
+// and everything else must match it byte for byte.
+var printerCasesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"two leading comments": {{Kept: "key:   [a,b]", Formatted: "key: [a, b]"}},
 }
 
 // TestPrinterCasesMatchTheFork formats each case under every proseWrap and holds it to the fork's recorded
@@ -98,10 +99,10 @@ func TestPrinterCasesMatchTheFork(test *testing.T) {
 		for proseWrapIndex, proseWrap := range printerCaseProseWraps {
 			answer := answersFile.Answers[indexes[index*len(printerCaseProseWraps)+proseWrapIndex]]
 			ours, formatError := formatFullStack("fixture.yaml", input.Text, printerCaseOptions, proseWrap, nil)
-			if printerCasesInCohereWords[input.Name] {
-				var wordsError error
-				if answer.Answer, wordsError = answer.InCohereWords(); wordsError != nil {
-					test.Errorf("%s, proseWrap %s: %v", input.Name, proseWrap, wordsError)
+			if keptNodes, isKept := printerCasesKeptByTheFork[input.Name]; isKept {
+				var keptError error
+				if answer.Answer, keptError = answer.WithKeptNodesFormatted(keptNodes); keptError != nil {
+					test.Errorf("%s, proseWrap %s: %v", input.Name, proseWrap, keptError)
 					continue
 				}
 			}

@@ -199,8 +199,8 @@ func callPluginPrintFunction[N Node[N], S any, A any](
 	return printed
 }
 
-// printIgnored is upstream's printIgnored, src/main/print-ignored.js: a prettier-ignore'd node prints as
-// its original text, and every comment inside it counts as printed.
+// printIgnored is upstream's printIgnored, src/main/print-ignored.js: a node a cohere-format-ignore covers prints
+// as its original text, and every comment inside it counts as printed.
 func printIgnored[N Node[N], S any, A any](
 	path *AstPath[N, S],
 	options *Options[N, S, A],

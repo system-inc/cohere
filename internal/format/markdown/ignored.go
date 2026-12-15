@@ -25,8 +25,7 @@ func printPrettierIgnored(path *astPath, options *options, _ printFunction, _ *p
 	return doc.Text(originalText)
 }
 
-// hasPrettierIgnore is the printer's: the previous sibling is a `<!-- cohere-format-ignore -->` or a
-// `<!-- prettier-ignore -->`.
+// hasPrettierIgnore is the printer's: the previous sibling is a `<!-- cohere-format-ignore -->`.
 func hasPrettierIgnore(path *astPath) bool {
 	index, present := path.Index()
 	return present && index > 0 && isPrettierIgnore(previousNode(path)) == printing.FormatIgnoreNext

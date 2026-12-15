@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/format/differential"
@@ -282,12 +283,37 @@ var formatFixturesKeepingMarkers = map[string]bool{
 	"~~a *b*~~":       true,
 }
 
-// formatFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs) and otherwise as the fork does (see markdown_testing.Compare).
-var formatFixturesInCohereWords = map[string]bool{
-	"<!-- prettier-ignore -->\n| a |  b |\n|-|-|\n|  c | d |":                          true,
-	"<!-- prettier-ignore-start -->\n*  a\n*  b\n<!-- prettier-ignore-end -->\n\n*  c": true,
-	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c":                               true,
+// formatFixturesKeptByTheFork are the fixtures whose fork answer keeps blocks as written after a prettier-ignore,
+// which cohere reads as ordinary html and so formats (#ft27ahs): each is compared with the fork's answer with the
+// text named here put as ours prints it under each variant, and otherwise as the fork prints it (see
+// markdown_testing.Compare). The fork prints a kept block on the line after its comment, and ours a blank line
+// apart as after any html, so that line break is part of what each names.
+var formatFixturesKeptByTheFork = map[string]func(options format_options.Options) []oracle_testing.KeptNode{
+	"<!-- prettier-ignore -->\n| a |  b |\n|-|-|\n|  c | d |": func(format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{
+			Kept:      "\n| a |  b |\n|-|-|\n|  c | d |",
+			Formatted: "\n\n| a   | b   |\n| --- | --- |\n| c   | d   |",
+		}}
+	},
+	"<!-- prettier-ignore-start -->\n*  a\n*  b\n<!-- prettier-ignore-end -->\n\n*  c": func(
+		format_options.Options,
+	) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{Kept: "\n*  a\n*  b\n", Formatted: "\n\n- a\n- b\n\n"}}
+	},
+	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": func(
+		options format_options.Options,
+	) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{quotedNestedListKeptByTheFork(options)}
+	},
+}
+
+// quotedNestedListKeptByTheFork is the nested list in a quote the fork keeps as written after a prettier-ignore,
+// which ours prints a quoted blank line apart with its inner list a tab width in.
+func quotedNestedListKeptByTheFork(options format_options.Options) oracle_testing.KeptNode {
+	return oracle_testing.KeptNode{
+		Kept:      "\n> - a\n>   - b",
+		Formatted: "\n>\n> - a\n> " + strings.Repeat(" ", options.TabWidth) + "- b",
+	}
 }
 
 var formatVariants = func() []format_options.Options {
@@ -321,16 +347,14 @@ func compareFormat(test *testing.T, inputs []string) int {
 				test.Errorf("variant %d, %q: %v", variantIndex, input, formatError)
 				continue
 			}
-			if compareError := markdown_testing.Compare(
-				expected,
-				input,
-				actual,
-				markdown_testing.Departures{
-					KeepsMarkers:  formatFixturesKeepingMarkers[input],
-					KeepsSpacing:  formatFixturesKeepingSpacing[input],
-					InCohereWords: formatFixturesInCohereWords[input],
-				},
-			); compareError != nil {
+			departures := markdown_testing.Departures{
+				KeepsMarkers: formatFixturesKeepingMarkers[input],
+				KeepsSpacing: formatFixturesKeepingSpacing[input],
+			}
+			if keptNodes, isKept := formatFixturesKeptByTheFork[input]; isKept {
+				departures.KeptNodes = keptNodes(options)
+			}
+			if compareError := markdown_testing.Compare(expected, input, actual, departures); compareError != nil {
 				failures++
 				test.Errorf("variant %d, %q: %v", variantIndex, input, compareError)
 				continue

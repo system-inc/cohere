@@ -90,11 +90,25 @@ func embedFrontMatter(
 	return printed + "\n", nil
 }
 
-// corpusFilesInCohereWords are the corpus's yaml files whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared, both ways, with the answer so spelled, and must match it byte
-// for byte (oracle_testing.Answer.InCohereWords).
-var corpusFilesInCohereWords = map[string]bool{
-	"yaml/comment/flow-sequence-mapping.yml": true,
+// corpusFilesKeptByTheFork are the corpus's yaml files whose fork answer keeps a node as written after a
+// prettier-ignore, which cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared, both
+// ways, with the fork's answer with the nodes named here put as ours prints them
+// (oracle_testing.Answer.WithKeptNodesFormatted), and everything else must match it byte for byte.
+var corpusFilesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"yaml/comment/flow-sequence-mapping.yml": {
+		{
+			Kept: "[\n        check-format, check-lint,\n        check-spelling,\n        # coverage,\n" +
+				"        # install-and-run-from-git,\n      ]",
+			Formatted: "[\n        check-format,\n        check-lint,\n        check-spelling,\n        # coverage,\n" +
+				"        # install-and-run-from-git,\n    ]",
+		},
+		{
+			Kept: "{\n        a: check-format, b: check-lint,\n        c: check-spelling,\n        # d: coverage,\n" +
+				"        # e: install-and-run-from-git,\n      }",
+			Formatted: "{\n        a: check-format,\n        b: check-lint,\n        c: check-spelling,\n" +
+				"        # d: coverage,\n        # e: install-and-run-from-git,\n    }",
+		},
+	},
 }
 
 // frontMatterQuotesKept names the corpus's markdown files whose front matter ours prints apart from the fork's
@@ -285,10 +299,10 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 			continue
 		}
 		compared++
-		if corpusFilesInCohereWords[input.Name] {
-			var wordsError error
-			if expected, wordsError = expected.InCohereWords(); wordsError != nil {
-				fail("%s: %v", input.Name, wordsError)
+		if keptNodes, isKept := corpusFilesKeptByTheFork[input.Name]; isKept {
+			var keptError error
+			if expected, keptError = expected.WithKeptNodesFormatted(keptNodes); keptError != nil {
+				fail("%s: %v", input.Name, keptError)
 				continue
 			}
 		}

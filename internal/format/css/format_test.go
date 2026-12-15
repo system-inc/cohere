@@ -114,9 +114,9 @@ var formatCases = []formatCase{
 		},
 	},
 	{
-		name:     "prettier-ignore keeps the next node as written",
+		name:     "prettier-ignore is an ordinary comment, and the node after it is formatted",
 		source:   "/* prettier-ignore */\na{color:RED;   margin:0 0 0 0}\nb{\n/* prettier-ignore */\ncolor  :  RED;\nmargin:0}\n",
-		contains: []string{"a{color:RED;   margin:0 0 0 0}", "color  :  RED;"},
+		contains: []string{"/* prettier-ignore */\na {", "color: RED;"},
 	},
 	{
 		name: "long comma lists and space lists break at the print width",
@@ -226,11 +226,23 @@ var unsettledCases = map[string]bool{
 	"long comma lists and space lists break at the print width": true,
 }
 
-// formatCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
-// (oracle_testing.Answer.InCohereWords).
-var formatCasesInCohereWords = map[string]bool{
-	"prettier-ignore keeps the next node as written": true,
+// formatCasesKeptByTheFork are the cases whose fork answer keeps a node as written after a prettier-ignore, which
+// cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared with the fork's answer with the
+// nodes named here put as ours formats them under each option set (oracle_testing.Answer.WithKeptNodesFormatted),
+// and everything else must match it byte for byte.
+var formatCasesKeptByTheFork = map[string]func(options format_options.Options) []oracle_testing.KeptNode{
+	"prettier-ignore is an ordinary comment, and the node after it is formatted": func(
+		options format_options.Options,
+	) []oracle_testing.KeptNode {
+		indentation := oracle_testing.Indentation(options)
+		return []oracle_testing.KeptNode{
+			{
+				Kept:      "a{color:RED;   margin:0 0 0 0}",
+				Formatted: "a {\n" + indentation + "color: RED;\n" + indentation + "margin: 0 0 0 0;\n}",
+			},
+			{Kept: "color  :  RED;", Formatted: "color: RED;"},
+		}
+	},
 }
 
 func TestFormatMatchesTheFork(test *testing.T) {
@@ -254,10 +266,10 @@ func TestFormatMatchesTheFork(test *testing.T) {
 					optionsName,
 				)
 			}
-			if formatCasesInCohereWords[testCase.name] {
-				var wordsError error
-				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
-					test.Errorf("%s (%s): %v", testCase.name, optionsName, wordsError)
+			if keptNodes, isKept := formatCasesKeptByTheFork[testCase.name]; isKept {
+				var keptError error
+				if expected, keptError = expected.WithKeptNodesFormatted(keptNodes(options)); keptError != nil {
+					test.Errorf("%s (%s): %v", testCase.name, optionsName, keptError)
 					continue
 				}
 			}
@@ -490,14 +502,15 @@ func fixturesUnder(
 	return selected
 }
 
-// Prettier's own CSS fixtures, tests/format/css in the fork, are the widest set of edge cases there is:
-// prettierFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
-// (oracle_testing.Answer.InCohereWords).
-var prettierFixturesInCohereWords = map[string]bool{
-	"testdata/prettier/css/comments/prettier-ignore.css": true,
+// prettierFixturesKeptByTheFork are the fixtures whose fork answer keeps a node as written after a prettier-ignore,
+// which cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared with the fork's answer with
+// the nodes named here put as ours formats them (oracle_testing.Answer.WithKeptNodesFormatted), and everything else
+// must match it byte for byte.
+var prettierFixturesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"testdata/prettier/css/comments/prettier-ignore.css": {{Kept: "thing:     foo;", Formatted: "thing: foo;"}},
 }
 
+// Prettier's own CSS fixtures, tests/format/css in the fork, are the widest set of edge cases there is:
 // 157 files written to exercise the printer and parser, vendored in testdata/prettier/css (#sycrdr6), so
 // the test runs on any machine. Two kinds of file are set aside by name, each for a stated reason, and
 // must still behave as described; everything else must match the fork byte for byte. Every fixture runs under
@@ -557,10 +570,10 @@ func TestPrettierFixturesMatchTheFork(test *testing.T) {
 				test.Errorf("%s (%s): %v", file, optionsName, nativeError)
 			default:
 				compared++
-				if prettierFixturesInCohereWords[filepath.ToSlash(file)] {
-					var wordsError error
-					if expected, wordsError = expected.InCohereWords(); wordsError != nil {
-						test.Errorf("%s (%s): %v", file, optionsName, wordsError)
+				if keptNodes, isKept := prettierFixturesKeptByTheFork[filepath.ToSlash(file)]; isKept {
+					var keptError error
+					if expected, keptError = expected.WithKeptNodesFormatted(keptNodes); keptError != nil {
+						test.Errorf("%s (%s): %v", file, optionsName, keptError)
 						continue
 					}
 				}
@@ -829,11 +842,12 @@ var prettierScssFixturesUnderOtherOptions = map[string][]string{
 	},
 }
 
-// prettierScssFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
-// (oracle_testing.Answer.InCohereWords).
-var prettierScssFixturesInCohereWords = map[string]bool{
-	"testdata/prettier/scss/comments/prettier-ignore.scss": true,
+// prettierScssFixturesKeptByTheFork are the fixtures whose fork answer keeps a node as written after a
+// prettier-ignore, which cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared with the
+// fork's answer with the nodes named here put as ours formats them (oracle_testing.Answer.WithKeptNodesFormatted),
+// and everything else must match it byte for byte.
+var prettierScssFixturesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"testdata/prettier/scss/comments/prettier-ignore.scss": {{Kept: "thing:     foo;", Formatted: "thing: foo;"}},
 }
 
 // Prettier's own SCSS fixtures, tests/format/scss in the fork: 90 files written for the scss parser and
@@ -900,10 +914,10 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 				if !expected.Is(text) {
 					rewritten++
 				}
-				if prettierScssFixturesInCohereWords[filepath.ToSlash(file)] {
-					var wordsError error
-					if expected, wordsError = expected.InCohereWords(); wordsError != nil {
-						test.Errorf("%s (%s): %v", file, optionsName, wordsError)
+				if keptNodes, isKept := prettierScssFixturesKeptByTheFork[filepath.ToSlash(file)]; isKept {
+					var keptError error
+					if expected, keptError = expected.WithKeptNodesFormatted(keptNodes); keptError != nil {
+						test.Errorf("%s (%s): %v", file, optionsName, keptError)
 						continue
 					}
 				}

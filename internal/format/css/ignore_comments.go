@@ -9,8 +9,8 @@ import (
 )
 
 // IgnoreComments is every format-ignore directive among a CSS file's comments: each comment node printSequence
-// would honor before the node after it, a next-node directive in either words, in the order of the text. The text
-// is the one Format is handed, its byte order mark taken off as Format takes it off.
+// would honor before the node after it, a next-node directive, in the order of the text. The text is the one
+// Format is handed, its byte order mark taken off as Format takes it off.
 func IgnoreComments(text string) (ignores []printing.IgnoreComment, parseError error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {

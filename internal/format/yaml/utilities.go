@@ -106,8 +106,7 @@ func getLastDescendantNode(node *unist.Node) *unist.Node {
 	return node
 }
 
-// isPrettierIgnore is upstream's isPrettierIgnore, reading cohere-format-ignore beside prettier-ignore
-// (printing.IsFormatIgnore).
+// isPrettierIgnore is upstream's isPrettierIgnore, reading cohere-format-ignore (printing.IsFormatIgnore).
 func isPrettierIgnore(comment *unist.Node) bool {
 	return printing.IsFormatIgnore(comment.Value)
 }

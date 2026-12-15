@@ -59,45 +59,45 @@ var formatIgnoreCases = []formatIgnoreCase{
 	},
 }
 
-// prettierIgnoreCases are prettier-ignore comments printed in cohere's words, any text after the directive kept as
-// its reason, while the node after each still prints as written: the line and block forms, the JSX child's, and the
-// union member's, which the comment handlers mark as moved; and a prettier-ignore-start, which TypeScript gives no
-// meaning, left in its words.
+// prettierIgnoreCases are prettier-ignore comments, which are ordinary comments: each prints as written and the
+// node after it is formatted like any other, after the line and the block form, a JSX child after the expression
+// container's, the union member and the mapped type a cohere-format-ignore would be moved onto, and after a range's
+// start.
 var prettierIgnoreCases = []formatIgnoreCase{
 	{
-		name:     "a line directive with text after it",
+		name:     "a line comment with text after it",
 		fileName: "Probe.ts",
 		source:   "// prettier-ignore keep\nconst kept   =   [1,0,0];\nconst formatted   =   [1,0,0];\n",
-		want:     "// cohere-format-ignore: keep\nconst kept   =   [1,0,0];\nconst formatted = [1, 0, 0];\n",
+		want:     "// prettier-ignore keep\nconst kept = [1, 0, 0];\nconst formatted = [1, 0, 0];\n",
 	},
 	{
-		name:     "a bare block directive",
+		name:     "a bare block comment",
 		fileName: "Probe.ts",
 		source:   "/* prettier-ignore */\nconst kept   =   [1,0,0];\nconst formatted   =   [1,0,0];\n",
-		want:     "/* cohere-format-ignore */\nconst kept   =   [1,0,0];\nconst formatted = [1, 0, 0];\n",
+		want:     "/* prettier-ignore */\nconst kept = [1, 0, 0];\nconst formatted = [1, 0, 0];\n",
 	},
 	{
-		name:     "a JSX child after the directive in an expression container",
+		name:     "a JSX child after the comment in an expression container",
 		fileName: "Probe.tsx",
 		source: "const element = (\n    <div>\n        {/* prettier-ignore */}\n        <span   a = \"b\"   />\n" +
 			"        <span   a = \"b\"   />\n    </div>\n);\n",
-		want: "const element = (\n    <div>\n        {/* cohere-format-ignore */}\n        <span   a = \"b\"   />\n" +
+		want: "const element = (\n    <div>\n        {/* prettier-ignore */}\n        <span a=\"b\" />\n" +
 			"        <span a=\"b\" />\n    </div>\n);\n",
 	},
 	{
-		name:     "a union member after the directive with its reason after a colon",
+		name:     "a union member after the comment with text after a colon",
 		fileName: "Probe.ts",
 		source:   "type Union =\n    | {  a:1 }\n    // prettier-ignore: kept as typed\n    | {  b:2 }\n    | {  c:3 };\n",
-		want:     "type Union =\n    | { a: 1 }\n    // cohere-format-ignore: kept as typed\n    | {  b:2 }\n    | { c: 3 };\n",
+		want:     "type Union =\n    | { a: 1 }\n    // prettier-ignore: kept as typed\n    | { b: 2 }\n    | { c: 3 };\n",
 	},
 	{
-		name:     "a mapped type whose key follows the directive",
+		name:     "a mapped type whose key follows the comment",
 		fileName: "Probe.ts",
 		source:   "type Mapped = {\n    // prettier-ignore\n    [Key   in   Keys]  :  Value\n};\n",
-		want:     "type Mapped = {\n    // cohere-format-ignore\n    [Key   in   Keys]  :  Value\n};\n",
+		want:     "type Mapped = {\n    // prettier-ignore\n    [Key in Keys]: Value;\n};\n",
 	},
 	{
-		name:     "a range start, which TypeScript does not honor",
+		name:     "a range start",
 		fileName: "Probe.ts",
 		source:   "// prettier-ignore-start\nconst formatted   =   [1,0,0];\n",
 		want:     "// prettier-ignore-start\nconst formatted = [1, 0, 0];\n",
@@ -109,7 +109,7 @@ func TestCohereFormatIgnoreKeepsTheNextNodeAsWritten(test *testing.T) {
 	checkFormatIgnoreCases(test, formatIgnoreCases)
 }
 
-func TestPrettierIgnoreIsRewrittenToCohereFormatIgnore(test *testing.T) {
+func TestPrettierIgnoreIsAnOrdinaryComment(test *testing.T) {
 	test.Parallel()
 	checkFormatIgnoreCases(test, prettierIgnoreCases)
 }

@@ -41,29 +41,29 @@ var formatIgnoreCases = []formatIgnoreCase{
 	},
 }
 
-// prettierIgnoreCases are prettier-ignore comments printed in cohere's words, any text after the directive kept as
-// its reason, while what each covers still prints as written: the next block, a range's start and end, and a start
-// with no end, which covers nothing and is spelled in cohere's words all the same.
+// prettierIgnoreCases are prettier-ignore comments, which are ordinary html: each prints as written and the blocks
+// after it are formatted like any other, a table after a bare one, a list after one with text after it, the lists
+// between a range's start and end, and a start with no end.
 var prettierIgnoreCases = []formatIgnoreCase{
 	{
-		name:   "a bare directive before a table",
+		name:   "a bare comment before a table",
 		source: "<!-- prettier-ignore -->\n| a |  b |\n|-|-|\n\n*  e\n",
-		want:   "<!-- cohere-format-ignore -->\n| a |  b |\n|-|-|\n\n- e\n",
+		want:   "<!-- prettier-ignore -->\n\n| a   | b   |\n| --- | --- |\n\n- e\n",
 	},
 	{
-		name:   "a directive with text after it before a list",
+		name:   "a comment with text after it before a list",
 		source: "<!-- prettier-ignore laid out by hand -->\n*  a\n*  b\n\n#   Formatted\n",
-		want:   "<!-- cohere-format-ignore: laid out by hand -->\n*  a\n*  b\n\n# Formatted\n",
+		want:   "<!-- prettier-ignore laid out by hand -->\n\n- a\n- b\n\n# Formatted\n",
 	},
 	{
 		name:   "a range's start and end",
 		source: "<!-- prettier-ignore-start -->\n*  a\n*  b\n<!-- prettier-ignore-end -->\n\n*  c\n",
-		want:   "<!-- cohere-format-ignore-start -->\n*  a\n*  b\n<!-- cohere-format-ignore-end -->\n\n- c\n",
+		want:   "<!-- prettier-ignore-start -->\n\n- a\n- b\n\n<!-- prettier-ignore-end -->\n\n- c\n",
 	},
 	{
 		name:   "a start with no end",
 		source: "<!-- prettier-ignore-start: generated -->\n\n*  a\n",
-		want:   "<!-- cohere-format-ignore-start: generated -->\n\n- a\n",
+		want:   "<!-- prettier-ignore-start: generated -->\n\n- a\n",
 	},
 }
 
@@ -72,7 +72,7 @@ func TestCohereFormatIgnoreKeepsBlocksAsWritten(test *testing.T) {
 	checkFormatIgnoreCases(test, formatIgnoreCases)
 }
 
-func TestPrettierIgnoreIsRewrittenToCohereFormatIgnore(test *testing.T) {
+func TestPrettierIgnoreIsAnOrdinaryComment(test *testing.T) {
 	test.Parallel()
 	checkFormatIgnoreCases(test, prettierIgnoreCases)
 }

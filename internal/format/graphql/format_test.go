@@ -134,9 +134,9 @@ var formatCases = []formatCase{
 		contains: []string{"FirstInterface &", "| FirstMemberType"},
 	},
 	{
-		name:     "prettier-ignore keeps a definition and a field as written",
+		name:     "prettier-ignore is an ordinary comment, and a definition and a field after it are formatted",
 		source:   "# prettier-ignore\ntype   Kept{a:Int}\ntype Formatted{\n  # prettier-ignore\n  kept  (a:Int)  :  Int\n  b:Int}\nquery{a   b}\n# prettier-ignore\u00a0\ufeff\nscalar   AlsoKept\n",
-		contains: []string{"type   Kept{a:Int}", "kept  (a:Int)  :  Int", "scalar   AlsoKept"},
+		contains: []string{"# prettier-ignore\ntype Kept {", "kept(a: Int): Int", "scalar AlsoKept"},
 	},
 }
 
@@ -158,11 +158,23 @@ func formatOptionSets() map[string]format_options.Options {
 	}
 }
 
-// formatCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
-// (oracle_testing.Answer.InCohereWords).
-var formatCasesInCohereWords = map[string]bool{
-	"prettier-ignore keeps a definition and a field as written": true,
+// formatCasesKeptByTheFork are the cases whose fork answer keeps a node as written after a prettier-ignore, which
+// cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared with the fork's answer with the
+// nodes named here put as ours formats them under each option set (oracle_testing.Answer.WithKeptNodesFormatted),
+// and everything else must match it byte for byte.
+var formatCasesKeptByTheFork = map[string]func(options format_options.Options) []oracle_testing.KeptNode{
+	"prettier-ignore is an ordinary comment, and a definition and a field after it are formatted": func(
+		options format_options.Options,
+	) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{
+			{
+				Kept:      "type   Kept{a:Int}",
+				Formatted: "type Kept {\n" + oracle_testing.Indentation(options) + "a: Int\n}",
+			},
+			{Kept: "kept  (a:Int)  :  Int", Formatted: "kept(a: Int): Int"},
+			{Kept: "scalar   AlsoKept", Formatted: "scalar AlsoKept"},
+		}
+	},
 }
 
 func TestFormatMatchesTheFork(test *testing.T) {
@@ -183,10 +195,10 @@ func TestFormatMatchesTheFork(test *testing.T) {
 					optionsName,
 				)
 			}
-			if formatCasesInCohereWords[testCase.name] {
-				var wordsError error
-				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
-					test.Errorf("%s (%s): %v", testCase.name, optionsName, wordsError)
+			if keptNodes, isKept := formatCasesKeptByTheFork[testCase.name]; isKept {
+				var keptError error
+				if expected, keptError = expected.WithKeptNodesFormatted(keptNodes(options)); keptError != nil {
+					test.Errorf("%s (%s): %v", testCase.name, optionsName, keptError)
 					continue
 				}
 			}

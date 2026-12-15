@@ -72,8 +72,7 @@ func genericPrint(path *astPath, options *printerOptions, print printFunction, _
 	case "css-comment":
 		isInlineComment := node.Truthy("inline") || isRawTruthy(node, "inline")
 
-		// A prettier-ignore is spelled cohere-format-ignore, as printSequence honors either.
-		text := printing.RewritePrettierIgnoreInComment(sliceText(options.OriginalText, locStart(node), locEnd(node)))
+		text := sliceText(options.OriginalText, locStart(node), locEnd(node))
 
 		if isInlineComment {
 			return doc.Text(trimEnd(text))

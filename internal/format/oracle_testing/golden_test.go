@@ -413,18 +413,34 @@ func TestAGoldenStampedOtherwiseIsRefused(test *testing.T) {
 	}
 }
 
-func TestInCohereWordsSpellsEveryPrettierIgnoreAndRefusesAnAnswerWithout(test *testing.T) {
+func TestWithKeptNodesFormattedReplacesEachNodeAfterItsOwnPrettierIgnore(test *testing.T) {
 	test.Parallel()
-	rewritten, rewriteError := printed(
-		"<!-- prettier-ignore-start -->\n*  a\n<!-- prettier-ignore-end -->\n",
-	).InCohereWords()
-	want := "<!-- cohere-format-ignore-start -->\n*  a\n<!-- cohere-format-ignore-end -->\n"
-	if rewriteError != nil || !rewritten.Is(want) {
-		test.Errorf("InCohereWords gave %s (%v)", rewritten, rewriteError)
+	answer := printed("# prettier-ignore\na:   1\nb:   1\n# prettier-ignore\nc:   1\n")
+	formatted, formattedError := answer.WithKeptNodesFormatted([]KeptNode{
+		{Kept: "a:   1", Formatted: "a: 1"},
+		{Kept: "c:   1", Formatted: "c: 1"},
+	})
+	if want := "# prettier-ignore\na: 1\nb:   1\n# prettier-ignore\nc: 1\n"; formattedError != nil ||
+		!formatted.Is(want) {
+		test.Errorf("WithKeptNodesFormatted gave %s (%v), want %q", formatted, formattedError, want)
 	}
-	for _, answer := range []Answer{printed("a: 1\n"), refused("SyntaxError"), tree(`{"type":"root"}`), {}} {
-		if _, staleError := answer.InCohereWords(); staleError == nil {
-			test.Errorf("%s holds no prettier-ignore, and InCohereWords took it", answer)
+	// Each refusal: a node with no prettier-ignore of its own before it, one the fork's output does not hold, a
+	// node before the comment, and an answer that is no output.
+	refusals := []struct {
+		answer Answer
+		nodes  []KeptNode
+	}{
+		{answer: answer, nodes: []KeptNode{{Kept: "a:   1"}, {Kept: "b:   1"}, {Kept: "c:   1"}}},
+		{answer: answer, nodes: []KeptNode{{Kept: "d:   1"}}},
+		{answer: printed("a:   1\n# prettier-ignore\n"), nodes: []KeptNode{{Kept: "a:   1"}}},
+		{answer: printed("a: 1\n"), nodes: []KeptNode{{Kept: "a: 1"}}},
+		{answer: refused("SyntaxError"), nodes: []KeptNode{{Kept: "a"}}},
+		{answer: tree(`{"type":"root"}`), nodes: []KeptNode{{Kept: "root"}}},
+		{answer: Answer{}, nodes: []KeptNode{{Kept: "a"}}},
+	}
+	for _, refusal := range refusals {
+		if _, keptError := refusal.answer.WithKeptNodesFormatted(refusal.nodes); keptError == nil {
+			test.Errorf("%s took %+v, which it does not keep after a prettier-ignore", refusal.answer, refusal.nodes)
 		}
 	}
 }

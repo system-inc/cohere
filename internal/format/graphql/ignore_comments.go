@@ -7,7 +7,7 @@ import (
 )
 
 // IgnoreComments is every format-ignore directive among a GraphQL file's comments: each comment hasPrettierIgnore
-// would honor on the node it is attached to, a next-node directive in either words, in the order of the text.
+// would honor on the node it is attached to, a next-node directive, in the order of the text.
 func IgnoreComments(text string) (ignores []printing.IgnoreComment, parseError error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {

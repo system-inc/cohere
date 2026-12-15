@@ -94,9 +94,9 @@ func isLineComment(comment Node) bool {
 		"InterpreterDirective")
 }
 
-// isPrettierIgnoreComment is upstream's isPrettierIgnoreComment, reading cohere-format-ignore beside
-// prettier-ignore (printing.IsFormatIgnore). `unignore` is set by comments/handle-comments.js when it moves an
-// ignore onto a union member or a mapped type.
+// isPrettierIgnoreComment is upstream's isPrettierIgnoreComment, reading cohere-format-ignore
+// (printing.IsFormatIgnore). `unignore` is set by comments/handle-comments.js when it moves an ignore onto a union
+// member or a mapped type.
 func isPrettierIgnoreComment(comment Node) bool {
 	return printing.IsFormatIgnore(comment.String("value")) && !comment.Bool("unignore")
 }

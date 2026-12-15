@@ -17,10 +17,10 @@ const defaultMaximumLineCount = 4
 
 // A directive only works as a line comment. Folding one into a block silently disables it, and the
 // rule it was suppressing then fires somewhere else, which reads as an unrelated regression. This
-// covers eslint's own directives plus the neighbours that share the shape. cohere's formatter honors
-// cohere-format-ignore, and prettier-ignore beside it while a repository moves to it (#ft27ahs).
+// covers eslint's own directives plus the neighbours that share the shape, cohere-format-ignore among
+// them, the one comment cohere's formatter honors (#ft27ahs).
 var directivePrefixes = []string{
-	"eslint-", "@ts-", "cohere-format-ignore", "prettier-ignore", "istanbul ", "c8 ", "v8 ",
+	"eslint-", "@ts-", "cohere-format-ignore", "istanbul ", "c8 ", "v8 ",
 	"#__PURE__", "global ", "globals ", "exported ",
 }
 
