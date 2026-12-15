@@ -11,9 +11,10 @@ import (
 )
 
 // Initialisms.json is the initialisms cohere-go/consistency-no-uppercase-initialism splits a run of capitals in a name
-// at, so the rename it suggests for HTTPAPIKey is HttpApiKey. It decides that split alone, never what is shouting,
-// which policy/Shouting.json does with a list kept to the words every reader knows. Nothing in Swift reads it, so it is
-// not among SwiftFiles.
+// at, so the rename it suggests for HTTPAPIKey is HttpApiKey, read through internal/text_rules/word_casing. It decides
+// that split, and whether a listed initialism's capital and a lone s after one capital are that initialism after a
+// one-letter word, IOs, rather than a plural. It never decides what is shouting, which policy/Shouting.json does with
+// a list kept to the words every reader knows. Nothing in Swift reads it, so it is not among SwiftFiles.
 //
 //go:embed Initialisms.json
 var initialismsFile []byte

@@ -12,6 +12,10 @@ import (
 // wins where both readings fit (Apis, Uis, Piis) and where the run before the short word is no listed initialism
 // either, since an unknown run is safer read whole (Qzxis); listed initialisms that spell a run whole split it
 // (HttpApiKey), and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
+//
+// A listed initialism's capital and s after one capital are that initialism after a one-letter word, Kirk's IOs, so
+// IOs and IOsDevice are left; a plural of two capitals stays a plural where the capital and the s are no listed
+// initialism (Ids, Prs), and where the run before them is more than one capital (Apios).
 func TestWordCased(test *testing.T) {
 	test.Parallel()
 	cases := map[string]string{
@@ -43,13 +47,18 @@ func TestWordCased(test *testing.T) {
 		"XMLHTTPRequest":            "XmlHttpRequest",
 		"QZXAPIKey":                 "QzxapiKey",
 		"XMLHTTPXKey":               "XmlhttpxKey",
+		"IDs":                       "Ids",
+		"PRs":                       "Prs",
+		"APIOs":                     "Apios",
 		// Left as they are.
-		"IPv4":   "IPv4",
-		"TKey":   "TKey",
-		"AValue": "AValue",
-		"Id":     "Id",
-		"id":     "id",
-		"X":      "X",
+		"IOs":       "IOs",
+		"IOsDevice": "IOsDevice",
+		"IPv4":      "IPv4",
+		"TKey":      "TKey",
+		"AValue":    "AValue",
+		"Id":        "Id",
+		"id":        "id",
+		"X":         "X",
 	}
 	for name, want := range cases {
 		if got := word_casing.WordCased(name); got != want {
