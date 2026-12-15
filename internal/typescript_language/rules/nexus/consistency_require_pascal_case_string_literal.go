@@ -94,7 +94,8 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 					return
 				}
 				// A literal with no cased letter, as `'1.0'`, `'*'` or `'日本'`, has no casing to judge. The empty
-				// string has none either and is still reported, since it stands for an absent value and has a named fix.
+				// string has none either and is still reported, since it stands for an absent value and has a
+				// named fix.
 				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), isCasedLetter) {
 					return
 				}
