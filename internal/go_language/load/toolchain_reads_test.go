@@ -357,3 +357,54 @@ func TestAPathThatLeavesTheInstallationsRootIsReadAtEveryAsk(test *testing.T) {
 		test.Errorf("the installation's reads read %s's %s, which is no path of the installation", read.Path, read.Kind)
 	}
 }
+
+// An installation whose root is given through a symbolic link, as a temporary directory under `/var` or a Homebrew go
+// reached through `opt` is, holds its files as any root does, a link of its own to another of its files among them:
+// the root is resolved too, so the link, resolved whole to the file's real path, is still below it. A parse and a
+// file's rest past its head read the disk once for the test process, by either name.
+func TestAnInstallationRootGivenThroughALinkReadsItsFilesOnce(test *testing.T) {
+	test.Parallel()
+	installed := filepath.Join(test.TempDir(), "goroot")
+	if makeError := os.MkdirAll(filepath.Join(installed, "src"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	root := filepath.Join(test.TempDir(), "linked-goroot")
+	if linkError := os.Symlink(installed, root); linkError != nil {
+		test.Fatal(linkError)
+	}
+	long := filepath.Join(root, "src", "long.s")
+	contents := "// " + strings.Repeat("x", 3*sharedFileHead) + "\nTEXT ·long(SB),0,$0\n"
+	if writeError := os.WriteFile(long, []byte(contents), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	alias := filepath.Join(root, "src", "alias.s")
+	if linkError := os.Symlink(filepath.Join(installed, "src", "long.s"), alias); linkError != nil {
+		test.Fatal(linkError)
+	}
+	toolchain := NewToolchainReads(root)
+	for run := range 4 {
+		file := []string{long, alias}[run%2]
+		parsed, parseError := Held(nil).readThrough(file, toolchain)
+		if parseError != nil || string(parsed) != contents {
+			test.Fatalf("run %d parsed %d bytes of %s with %v, want its %d", run+1, len(parsed), file, parseError,
+				len(contents))
+		}
+		reader, openError := NewSharedReadsOver(toolchain).openFile(nil)(file)
+		if openError != nil {
+			test.Fatal(openError)
+		}
+		if read, readError := readAllAndClose(reader); readError != nil || read != contents {
+			test.Fatalf("run %d read %d bytes of %s with %v, want its %d", run+1, len(read), file, readError,
+				len(contents))
+		}
+	}
+	reads := toolchain.DiskReads()
+	for _, file := range []string{long, alias} {
+		for _, kind := range []ToolchainReadKind{FileRead, RestRead} {
+			if count := reads[ToolchainRead{Kind: kind, Path: file}]; count != 1 {
+				test.Errorf("two runs read %s's %s from the disk %d times, want once: the root given through a "+
+					"link did not hold it", file, kind, count)
+			}
+		}
+	}
+}
