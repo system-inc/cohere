@@ -1,0 +1,30 @@
+{
+    "rule": "nexus/consistency-no-uppercase-initialism",
+    "firing": {
+        "file": "subject.ts",
+        "source": "export function read(requestID: string) { return requestID; }\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 22,
+                "endLine": 1,
+                "endColumn": 31,
+                "messageId": "uppercaseInitialism",
+                "message": "Identifier \"requestID\" spells an initialism in capitals. Use \"requestId\": the house writes an initialism the way it writes any other word in a name, capitalized at its first letter only, as in Url, Id, Json and Http. A run of capitals hides where one word ends and the next begins, and a name spelled one way here and another way there is two names for the next reader to search for.",
+                "fix": true
+            }
+        ],
+        "fixedSource": "export function read(requestId: string) { return requestId; }\n"
+    },
+    "clean": {
+        "file": "source/GraphQLClient.ts",
+        "source": "export const shown = 1;\n"
+    },
+    "assertedMessageIds": [
+        "uppercaseInitialism",
+        "uppercaseInitialismFileName",
+        "uppercaseInitialismFileNameUnspelled",
+        "uppercaseInitialismUnspelled"
+    ],
+    "assertsFix": true
+}

@@ -184,6 +184,7 @@ func isNamingRule(name string) bool {
 		"nexus/consistency-require-constant-casing",
 		"nexus/consistency-no-screaming-snake-case",
 		"nexus/consistency-no-shouting",
+		"nexus/consistency-no-uppercase-initialism",
 		"nexus/consistency-require-type-suffix",
 		"camelcase",
 		"id-length",

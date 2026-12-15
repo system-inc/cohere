@@ -8,6 +8,7 @@
 package word_casing
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -24,10 +25,11 @@ import (
 // or a listed initialism after a one-letter word or after listed initialisms, so IOs stays as it is and APIOs becomes
 // ApiOs (isPluralEnding). What is left of a run is split into the initialisms policy/Initialisms.json lists when they
 // spell it whole, so HTTPAPIKey becomes HttpApiKey, and is one word when they don't. A word Initialisms.json's
-// spellings list is spelled as listed wherever the name writes it, so SQLite becomes Sqlite, and a capital before it is
-// a word of its own, so XOAuth1 stays as it is. A name with no initialism comes back unchanged, which is how the rule
-// knows there is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod writes
-// is the one the rule suggests.
+// spellings list is spelled as listed wherever the name writes it, so SQLite becomes Sqlite and `IOS` becomes IOs, as
+// IOs is left, and a capital before a form that turns to lower case is a word of its own, so XOAuth1 stays as it is
+// (spellingInRun). A name with no initialism comes back unchanged, which is how the rule knows there is nothing to
+// report. cohere's initialisms codemod spells names with it, so the rename the codemod writes is the one the rule
+// suggests.
 func WordCased(name string) string {
 	wordCasedName, _ := wordCase(name)
 	return wordCasedName
@@ -40,10 +42,55 @@ func WordCased(name string) string {
 // capital or listed initialisms spelled whole (JSONEncoder), or the dictionary, policy/Words.txt, knows the next word
 // with that capital and not without it (Provider and not rovider, Of and not a lone f). Where it knows both, ABCart's
 // Cart and art, or neither, IDXfrob's xfrob and frob, the name word casing gives is a guess, and a finding names none
-// rather than a wrong one. A listed spelling is certain, so SQLite, whose fold alone would be SqLite, is Sqlite, and so
-// is a version, HTTPv2 being HttpV2.
+// rather than a wrong one. Three more readings are guesses: a run of five capitals or more read whole that the
+// dictionary doesn't know, `IMAGEURL` (readsWholeCertainly); a run of three or more before a digit, AppleRootCAG2
+// (endsBeforeADigitUncertainly); and a run after a name's one opening lower-case letter, fAQs
+// (followsAnOpeningLetterUncertainly), each unless listed initialisms spell the run whole. A listed spelling is
+// certain, so SQLite, whose fold alone would be SqLite, is Sqlite, and so is a version, HTTPv2 being HttpV2.
 func SuggestedName(name string) (string, bool) {
 	return wordCase(name)
+}
+
+// IsScreamingWord reports a name in screaming case rather than spelling an initialism: capitals and digits, opening
+// with a capital, with no lower-case letter and no underscore, holding a run of three capitals or more that neither
+// listed initialisms nor a listed spelling's written form spell whole. `PORT`, `RED`, `IMAGEURL`, `TTS` and `DOS` are
+// shouted words. `JSON`, `APIURL` and `APIOS` are listed initialisms, `OKLCH` and `IOS` listed spellings, and `DB`, a
+// run of two, is one initialism or two one-letter words, never a shouted word, so each of those spells an initialism
+// (the ruling on #asg9zrq). nexus/consistency-no-uppercase-initialism leaves a screaming word to
+// nexus/consistency-no-screaming-snake-case as it leaves `MAX_RETRY_COUNT`, so no name is told its casing by both.
+func IsScreamingWord(name string) bool {
+	isScreaming := false
+	for start := 0; start < len(name); {
+		character := name[start]
+		switch {
+		case '0' <= character && character <= '9' && start > 0:
+			start++
+			continue
+		case character < 'A' || character > 'Z':
+			return false
+		}
+		end := start
+		for end < len(name) && 'A' <= name[end] && name[end] <= 'Z' {
+			end++
+		}
+		run := name[start:end]
+		if len(run) >= 3 && initialismsOf([]rune(run)) == nil && !isListedSpellingWritten(run) {
+			isScreaming = true
+		}
+		start = end
+	}
+	return isScreaming
+}
+
+// isListedSpellingWritten reports whether run is the written form of a spelling policy/Initialisms.json lists, as
+// `OKLCH` is.
+func isListedSpellingWritten(run string) bool {
+	for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
+		if spelling.Written == run {
+			return true
+		}
+	}
+	return false
 }
 
 // wordCase is WordCased's walk, and whether every split it made is certain (SuggestedName).
@@ -70,6 +117,7 @@ func wordCase(name string) (string, bool) {
 		// A listed spelling that opens inside the run ends the run there: what is before it is a run followed by a
 		// capital, and the spelling is written as listed.
 		if at, spelled, found := spellingInRun(runes, start, end); found {
+			isCertain = isCertain && readsWholeCertainly(runes[start:at])
 			lowerWords(runes, start, at)
 			copy(runes[at:], spelled)
 			start = at + len(spelled)
@@ -84,6 +132,8 @@ func wordCase(name string) (string, bool) {
 				isCertain = isCertain && opensNextWordCertainly(runes, start, end)
 			}
 		}
+		isCertain = isCertain && readsWholeCertainly(runes[start:lowered]) &&
+			!endsBeforeADigitUncertainly(runes, start, end) && !followsAnOpeningLetterUncertainly(runes, start, lowered)
 		lowerWords(runes, start, lowered)
 		start = end
 	}
@@ -104,18 +154,33 @@ func lowerWords(runes []rune, start int, end int) {
 }
 
 // spellingInRun is where the first listed spelling opening inside the run of capitals from start to end begins, and
-// its house spelling, written or already spelled so in the name, the longest that fits at each place. A spelling
-// fits where the name holds it whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in
-// SQLiteral.
+// its house spelling, the longest written form that fits at each place. A spelling fits where the name holds its
+// written form whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in SQLiteral. A name
+// already holding the house spelling, Sqlite or IOs, needs no match here, since the fold leaves it as it is. A
+// spelling opens after capitals of the same run only where its written form marks its own edge (marksItsOwnEdge), so
+// the X of XOAuth1Credentials is a word of its own while `BIOS` is no B and `IOS`, nor `APIOS` an AP and `IOS`.
 func spellingInRun(runes []rune, start int, end int) (int, []rune, bool) {
 	for at := start; at < end; at++ {
 		for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
-			if holdsWordAt(runes, at, spelling.Written) || holdsWordAt(runes, at, spelling.Spelled) {
+			if holdsWordAt(runes, at, spelling.Written) && (at == start || marksItsOwnEdge(spelling.Written)) {
 				return at, []rune(spelling.Spelled), true
 			}
 		}
 	}
 	return 0, nil, false
+}
+
+// marksItsOwnEdge reports whether a spelling's written form holds a lower-case letter, as OAuth's uth and SQLite's
+// ite: the turn from capitals to lower case shows where the form's words lie, so capitals before it in the run can
+// only be words of their own. A form in capitals alone, `IOS` or `OKLCH`, may as well be the tail of a longer
+// initialism, `BIOS` or GPIOs, and opens only where the run does.
+func marksItsOwnEdge(written string) bool {
+	for _, character := range written {
+		if unicode.IsLower(character) {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsWordAt reports whether runes hold word from at, followed by the end of the name or by no lower-case letter.
@@ -163,6 +228,41 @@ func opensNextWordCertainly(runes []rune, start int, end int) bool {
 	// The dictionary lists every letter as a word, so a rest of one letter, IDOf's f, would always read as one, and the
 	// run before it would always read whole. One letter after a run is no word of its own in a name.
 	return words.Has(opening) && (len(rest) < 2 || !words.Has(rest))
+}
+
+// longestWholeInitialism is the most capitals a run the list can't spell whole is read as one initialism by.
+// Initialisms run to four letters nearly always, `CSV` and `OCSP`, and the longer ones a name spells are listed,
+// `ASCII` and `CDATA`, so a longer run is more likely words written together: Image and Url in `IMAGEURL`, Queue and
+// Id in `QUEUEID`.
+const longestWholeInitialism = 4
+
+// readsWholeCertainly reports whether reading run, capitals word casing lowers, as the words wordLengths gives is
+// certain (SuggestedName). It is, where listed initialisms spell the run whole, or the run is four capitals or fewer
+// and so one initialism, or the dictionary knows the run as one word, `ALBUM` reading album. A longer run read whole
+// is a guess: `IMAGEURL` could as well be Image and Url as Imageurl, and a finding names no spelling rather than a
+// wrong one.
+func readsWholeCertainly(run []rune) bool {
+	if len(run) <= longestWholeInitialism || initialismsOf(run) != nil {
+		return true
+	}
+	return policy.KnownWords().Has(strings.ToLower(string(run)))
+}
+
+// endsBeforeADigitUncertainly reports a run of three capitals or more, the list can't spell whole, right before a
+// digit, as AppleRootCAG2's `CAG` before 2: its last capital and the digits may be a word of their own, a
+// generation's G2, or the run's last letter, so CaG2 and Cag2 are equally likely and the split is a guess. A listed
+// run before a digit, `SHA256`, is certain, and so is a run of two, `MD5`, which is one initialism or two one-letter
+// words and either way spelled Md5.
+func endsBeforeADigitUncertainly(runes []rune, start int, end int) bool {
+	return end-start >= 3 && end < len(runes) && unicode.IsDigit(runes[end]) && initialismsOf(runes[start:end]) == nil
+}
+
+// followsAnOpeningLetterUncertainly reports a run of two capitals or more the list can't spell whole, which word
+// casing lowers whole, right after a name's one opening lower-case letter, as fAQs's `AQ`: the letter may be the
+// initialism's own, `FAQ` lowered at the name's start for camel case, or a word of its own, so fAqs is a guess. A
+// listed run after the letter, aURL, is certain.
+func followsAnOpeningLetterUncertainly(runes []rune, start int, lowered int) bool {
+	return start == 1 && unicode.IsLower(runes[0]) && lowered-start >= 2 && initialismsOf(runes[start:lowered]) == nil
 }
 
 // wordLengths is the lengths of run's words: the listed initialisms it splits into, or the whole run as one word when

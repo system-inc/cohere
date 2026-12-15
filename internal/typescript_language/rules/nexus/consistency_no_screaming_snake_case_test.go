@@ -33,6 +33,15 @@ func TestConsistencyNoScreamingSnakeCaseFires(test *testing.T) {
 		{"process.argv is not an env read", "const SOME_ARGUMENT = process.argv[2];\n", "noScreamingSnakeCaseLocal"},
 		// An env-shaped name whose value comes from somewhere else is still ours to name.
 		{"env-looking name from a literal", "const DATABASE_URL = 'postgres://local';\n", "noScreamingSnakeCaseLocal"},
+		// One screaming word, a name in capitals listed initialisms can't spell whole, is shouting too.
+		{"single all-caps word", "const RED = '#ff0000';\n", "noScreamingWordLocal"},
+		{"single all-caps export", "export const RED = '#ff0000';\n", "noScreamingWordExported"},
+		{"an env-looking word from a literal", "const PORT = 8080;\n", "noScreamingWordLocal"},
+		// One capital before a listed initialism is no listed spelling, so TTS is a word in capitals, never TTs.
+		{"one capital before a listed initialism", "const TTS = 'x';\n", "noScreamingWordLocal"},
+		{"a word whose split is a guess", "export const IMAGEURL = 'x';\n", "noScreamingWordUnspelled"},
+		{"a word with digits", "const AES256 = 'x';\n", "noScreamingWordUnspelled"},
+		{"an HTTP method outside a route", "export const POST = async () => 1;\n", "noScreamingWordExported"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -52,10 +61,15 @@ func TestConsistencyNoScreamingSnakeCaseStaysSilent(test *testing.T) {
 	}{
 		{"camelCase local", "const orderColumns = [];\n"},
 		{"PascalCase export", "export const OrderColumns = [];\n"},
-		// A single all-caps word is a different naming choice, and this rule does not have that
-		// argument. The underscore is what makes the shape unambiguous.
-		{"single all-caps word", "const RED = '#ff0000';\n"},
-		{"single all-caps export", "export const RED = '#ff0000';\n"},
+		// Capitals that listed initialisms spell, or a run of two, are an initialism, which
+		// nexus/consistency-no-uppercase-initialism judges.
+		{"a listed initialism", "const JSON = 1;\nexport const APIURL = 'x';\n"},
+		{"a run of two", "const DB = 1;\n"},
+		{"a listed spelling and listed initialisms", "const IOS = 1;\nexport const APIOS = 2;\n"},
+		{"a listed spelling", "const OKLCH = 'oklch';\n"},
+		{"a word read from process.env", "const PORT = process.env.PORT;\n"},
+		{"a word with a nullish fallback", "const PORT = process.env.PORT ?? '8080';\n"},
+		{"a let word", "let RED = 1;\n"},
 		// A shouting let is exotic, and the immutability premise the reasoning rests on does not
 		// apply to it.
 		{"let is not const", "let MAX_RETRY_COUNT = 3;\n"},
@@ -94,6 +108,51 @@ func TestConsistencyNoScreamingSnakeCaseRespectsTheAllowOption(test *testing.T) 
 		"const STRIPE_WEBHOOK_SECRET_OLD = readSecret();\n",
 		ConsistencyNoScreamingSnakeCaseOptions{Allow: []string{"STRIPE_WEBHOOK_SECRET"}})
 	rule_testing.ExpectFindings(test, nearMiss, "noScreamingSnakeCaseLocal")
+}
+
+// Next.js reads a route's exports by name, so a route's `POST` keeps its capitals, and a word the allow option names
+// keeps them as a snake case name does.
+func TestConsistencyNoScreamingSnakeCaseLeavesAWordItsGrammarFixes(test *testing.T) {
+	test.Parallel()
+
+	route := rule_testing.Run(test, ConsistencyNoScreamingSnakeCase, "/repository/app/api/report/route.ts",
+		"export const POST = async () => 1;\nexport const OPTIONS = async () => 1;\n")
+	rule_testing.ExpectClean(test, route)
+
+	// A route's local is no export Next.js reads, and neither is a namespace's export.
+	routeLocal := rule_testing.Run(test, ConsistencyNoScreamingSnakeCase, "/repository/app/api/report/route.ts",
+		"const POST = 1;\nexport const handler = POST;\n")
+	rule_testing.ExpectFindings(test, routeLocal, "noScreamingWordLocal")
+	routeNamespace := rule_testing.Run(test, ConsistencyNoScreamingSnakeCase, "/repository/app/api/report/route.ts",
+		"export namespace Methods { export const POST = 1; }\n")
+	rule_testing.ExpectFindings(test, routeNamespace, "noScreamingWordExported")
+
+	allowed := rule_testing.RunWithOptions(test, ConsistencyNoScreamingSnakeCase, screamingFile, "const PORT = 8080;\n",
+		ConsistencyNoScreamingSnakeCaseOptions{Allow: []string{"PORT"}})
+	rule_testing.ExpectClean(test, allowed)
+}
+
+// A screaming word is told the spelling word casing gives it, opening lower-case where it is file-local, and how a
+// name mirroring an outside grammar keeps its capitals; where its split is a guess, it is told no spelling.
+func TestConsistencyNoScreamingSnakeCaseSpellsAScreamingWord(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		source, messageId, want string
+	}{
+		{"const RED = 1;\n", "noScreamingWordLocal", `should be camelCase ("red")`},
+		{"export const RED = 1;\n", "noScreamingWordExported", `should be PascalCase ("Red")`},
+		{"const PORT = 1;\n", "noScreamingWordLocal", `("port")`},
+		{"const IMAGEURL = 1;\n", "noScreamingWordUnspelled", "No spelling is suggested"},
+	} {
+		result := rule_testing.Run(test, ConsistencyNoScreamingSnakeCase, screamingFile, testCase.source)
+		rule_testing.ExpectFindings(test, result, testCase.messageId)
+		description := result.Diagnostics[0].Message.Description
+		if !strings.Contains(description, testCase.want) || !strings.Contains(description, "`allow` option") {
+			test.Errorf("%q was told %q, want it to hold %s and the allow option", testCase.source, description,
+				testCase.want)
+		}
+	}
 }
 
 // The message has to carry a name the author can actually use, and the two forms differ by export.

@@ -5,7 +5,10 @@ import (
 	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -28,6 +31,18 @@ var (
 		"nexus/consistency-no-screaming-snake-case",
 		"noScreamingSnakeCaseLocal",
 	)
+	consistencyNoScreamingWordExportedText = policy.MessageOf(
+		"nexus/consistency-no-screaming-snake-case",
+		"noScreamingWordExported",
+	)
+	consistencyNoScreamingWordLocalText = policy.MessageOf(
+		"nexus/consistency-no-screaming-snake-case",
+		"noScreamingWordLocal",
+	)
+	consistencyNoScreamingWordUnspelledText = policy.MessageOf(
+		"nexus/consistency-no-screaming-snake-case",
+		"noScreamingWordUnspelled",
+	)
 )
 
 func messageScreamingSnakeCaseExported(name string, suggestion string) rule.Message {
@@ -48,22 +63,46 @@ func messageScreamingSnakeCaseLocal(name string, suggestion string) rule.Message
 	}
 }
 
-// ConsistencyNoScreamingSnakeCase bans SCREAMING_SNAKE_CASE constant names in our own code.
+// messageScreamingWord is the finding for a constant named with one screaming word: the spelling word casing gives it,
+// opening lower-case where the constant is file-local, or no spelling where word casing calls its split a guess.
+func messageScreamingWord(name string, exported bool) rule.Message {
+	suggestion, isCertain := word_casing.SuggestedName(name)
+	text := consistencyNoScreamingWordUnspelledText
+	values := map[string]string{"name": name}
+	if isCertain {
+		text = consistencyNoScreamingWordExportedText
+		if !exported {
+			text = consistencyNoScreamingWordLocalText
+			suggestion = strings.ToLower(suggestion[:1]) + suggestion[1:]
+		}
+		values["suggestion"] = suggestion
+	}
+	return rule.Message{Id: text.Id, Description: text.Render(values)}
+}
+
+// ConsistencyNoScreamingSnakeCase bans SCREAMING_SNAKE_CASE constant names in our own code, and a constant named with
+// one screaming word, `PORT` or `RED`, a name in capitals that listed initialisms can't spell whole
+// (word_casing.IsScreamingWord), which nexus/consistency-no-uppercase-initialism leaves to this rule.
 //
 //	valid:   const orderColumns = [...]
 //	valid:   export const OrderColumns = [...]
 //	valid:   const DATABASE_URL = process.env.DATABASE_URL
+//	valid:   const PORT = process.env.PORT
 //	invalid: const MAX_RETRY_COUNT = 3
 //	invalid: export const HTTP_TIMEOUT = 5000
+//	invalid: const RED = '#ff0000'                (red)
 //
 // The exemptions are the whole design. SCREAMING_SNAKE is right exactly when the value mirrors an
 // external grammar, because then the casing stops being decorative and starts doing real work. Two
 // ways to say so: read it from `process.env` directly, where the value is the environment variable
-// by definition, or name it in the allow option.
+// by definition, or name it in the allow option. A screaming word takes the same two, and the message
+// for one names them. A route's `GET` or `POST`, which Next.js reads by name, is left too.
 //
 // No fix. The suggested name is offered in the message rather than applied, because the right name
 // depends on whether the value is exported and may collide with a binding already in scope, and
-// because MAX_RETRY_COUNT to maximumRetryCount is a rename the casing conversion cannot do.
+// because MAX_RETRY_COUNT to maximumRetryCount is a rename the casing conversion cannot do. A
+// screaming word's spelling is word casing's, and where its split is a guess, `IMAGEURL`'s Image and
+// Url, none is offered.
 var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseOptions]{
 	Name: "nexus/consistency-no-screaming-snake-case",
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoScreamingSnakeCaseOptions]) rule.Listeners {
@@ -84,7 +123,8 @@ var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseO
 				if name == nil || name.Kind != ast.KindIdentifier {
 					return
 				}
-				if !isScreamingSnakeCase(name.Text()) || allowed[name.Text()] {
+				isScreamingWord := word_casing.IsScreamingWord(name.Text())
+				if (!isScreamingSnakeCase(name.Text()) && !isScreamingWord) || allowed[name.Text()] {
 					return
 				}
 				if isProcessEnvironmentAccess(declaration.Initializer) {
@@ -98,7 +138,18 @@ var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseO
 					return
 				}
 
-				if module.IsExported(declarationList.Parent) {
+				exported := module.IsExported(declarationList.Parent)
+				// Next.js reads a route's `GET` and `POST` by name, so their capitals are its.
+				if exported && declarationList.Parent.Parent != nil &&
+					declarationList.Parent.Parent.Kind == ast.KindSourceFile &&
+					next_js.IsRouteContractExport(imports.NormalizedFileName(ruleContext.SourceFile), name.Text()) {
+					return
+				}
+				if isScreamingWord {
+					ruleContext.ReportNode(name, messageScreamingWord(name.Text(), exported))
+					return
+				}
+				if exported {
 					ruleContext.ReportNode(
 						name,
 						messageScreamingSnakeCaseExported(name.Text(), toPascalCase(name.Text())),
@@ -114,8 +165,9 @@ var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseO
 // isScreamingSnakeCase reports the shouting shape: uppercase letters, digits, and underscores, with
 // at least one underscore.
 //
-// The underscore is required on purpose. A single all-caps word like `RED` is a different naming
-// choice, and flagging it here would put this rule in an argument it was not written to have.
+// The underscore is required on purpose. A single all-caps word is either an initialism, `JSON`, or
+// a screaming word, `RED`, and only listed initialisms tell the two apart, so word_casing.IsScreamingWord
+// judges it, and the other naming rules that ask this function read `JSON` as their own.
 func isScreamingSnakeCase(name string) bool {
 	if !strings.Contains(name, "_") {
 		return false
