@@ -216,7 +216,8 @@ struct InterfaceEmit {
     ) throws(FrontendCheck.Failure) -> Job {
         let result: ProcessRunner.Result
         do {
-            result = try runner.run(
+            /* In a `TMPDIR` of its own, which goes with the run: a planning driver leaves its own behind (#m3rm9ze). */
+            result = try runner.runInOwnTemporaryDirectory(
                 swiftc,
                 Self.driverArguments(arguments, interface: interface, searchPaths: searchPaths)
                     + installedResolvedSet.compilerSandboxOptions,

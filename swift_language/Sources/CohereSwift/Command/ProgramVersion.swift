@@ -106,9 +106,10 @@ public enum ProgramVersion {
      error, and keyed in, it made the two compute different SDK index seeds (#f6pqraj). Standard error joins only an
      answer whose standard output names no toolchain, so the words for an unknown one say what it printed.
      */
-    private static func askVersionOutput(runner: ProcessRunner) -> String {
+    static func askVersionOutput(runner: ProcessRunner) -> String {
         do {
-            let result = try runner.run("swift", ["--version"], in: URL(fileURLWithPath: "/"))
+            /* In a `TMPDIR` of its own, which goes with the run: the driver leaves its own behind (#m3rm9ze). */
+            let result = try runner.runInOwnTemporaryDirectory("swift", ["--version"], in: URL(fileURLWithPath: "/"))
             let printed = String(decoding: result.standardOutput, as: UTF8.self)
             return toolchainNamed(in: printed) == nil ? printed + result.standardError : printed
         }
