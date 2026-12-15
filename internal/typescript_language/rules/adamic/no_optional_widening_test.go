@@ -63,7 +63,8 @@ func TestNoOptionalWideningRefusesAWritableKeyOnAnExactSource(test *testing.T) {
 			first + `const record: Record<string, unknown> = First;`, "exactIndexWidening", "First",
 		},
 		"a number index signature": {
-			first + `const record: { readonly a: number; [key: number]: unknown } = First;`, "exactIndexWidening", "First",
+			first + `const record: { readonly a: number; [key: number]: unknown } = First;`,
+			"exactIndexWidening", "First",
 		},
 		"a parameter": {
 			first + `function draw(point: { a: number; b?: string }): void {} draw(First);`, "exactWidening", "First",
@@ -240,8 +241,8 @@ const loose: { readonly inner: { readonly a: number; url?: unknown } } = First;`
 
 	test.Run("a readonly unknown key", func(test *testing.T) {
 		test.Parallel()
-		rule_testing.ExpectClean(test,
-			runAdamic(test, NoOptionalWidening, `const First = { a: 1 }; const view: { a: number; readonly url?: unknown } = First;`))
+		source := `const First = { a: 1 }; const view: { a: number; readonly url?: unknown } = First;`
+		rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening, source))
 	})
 }
 

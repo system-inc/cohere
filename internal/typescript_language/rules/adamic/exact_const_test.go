@@ -42,26 +42,34 @@ func TestExactConstAnswersForOneFile(test *testing.T) {
 		source string
 		answer string
 	}{
-		"a plain const":          {`const First = { a: 1 }; probe(First);`, "exact"},
-		"as const":               {`const First = { a: 1 } as const; probe(First);`, "exact"},
-		"satisfies":              {`const First = { a: 1 } satisfies { a: number }; probe(First);`, "exact"},
-		"wrapped every way":      {`const First = (({ a: 1 }) as const) satisfies { a: number }; probe(First);`, "exact"},
+		"a plain const": {`const First = { a: 1 }; probe(First);`, "exact"},
+		"as const":      {`const First = { a: 1 } as const; probe(First);`, "exact"},
+		"satisfies":     {`const First = { a: 1 } satisfies { a: number }; probe(First);`, "exact"},
+		"wrapped every way": {
+			`const First = (({ a: 1 }) as const) satisfies { a: number }; probe(First);`, "exact",
+		},
 		"parentheses at the use": {`const First = { a: 1 }; probe((First));`, "exact"},
 		"shorthand, string and number keys": {
 			`const b = 2; const First = { b, 'c-d': 3, 4: 5 }; probe(First);`, "exact",
 		},
 		"a getter with a literal key": {`const First = { get a(): number { return 1; } }; probe(First);`, "exact"},
 		"a method with a literal key": {`const First = { run(): void {} }; probe(First);`, "exact"},
-		"a spread of an exact const":  {`const Inner = { a: 1 }; const First = { ...Inner, b: 2 }; probe(First);`, "exact"},
+		"a spread of an exact const": {
+			`const Inner = { a: 1 }; const First = { ...Inner, b: 2 }; probe(First);`, "exact",
+		},
 		"a spread of a fresh literal": {`const First = { ...{ a: 1 }, b: 2 }; probe(First);`, "exact"},
 		"a diamond, not a cycle": {
 			`const Root = { r: 1 }; const Left = { ...Root, l: 2 }; const Right = { ...Root, s: 3 };
 const Both = { ...Left, ...Right }; probe(Both);`,
 			"exact",
 		},
-		"a member path":           {`const X = { types: { a: 1 } } as const; probe(X.types);`, "exact"},
-		"a deep member path":      {`const X = { query: { fields: { a: 1 } } } as const; probe(X.query.fields);`, "exact"},
-		"a member naming a const": {`const Inner = { a: 1 }; const X = { inner: Inner } as const; probe(X.inner);`, "exact"},
+		"a member path": {`const X = { types: { a: 1 } } as const; probe(X.types);`, "exact"},
+		"a deep member path": {
+			`const X = { query: { fields: { a: 1 } } } as const; probe(X.query.fields);`, "exact",
+		},
+		"a member naming a const": {
+			`const Inner = { a: 1 }; const X = { inner: Inner } as const; probe(X.inner);`, "exact",
+		},
 		"a spread of a member path": {
 			`const X = { types: { a: 1 } } as const; const First = { ...X.types, b: 2 }; probe(First);`, "exact",
 		},
@@ -71,17 +79,21 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 		"a var":               {`var First = { a: 1 }; probe(First);`, "inexact"},
 		"a declared const":    {`declare const First: { a: number }; probe(First);`, "inexact"},
 		"a destructured name": {`const { inner } = { inner: { a: 1 } }; probe(inner);`, "inexact"},
-		"a call":              {`declare function make(): { a: number }; const First = make(); probe(First);`, "inexact"},
-		"an as to a type":     {`const First = { a: 1 } as { a: number }; probe(First);`, "inexact"},
-		"a computed key":      {`const First = { ['a']: 1 }; probe(First);`, "inexact"},
-		"a computed method":   {`const First = { ['run'](): void {} }; probe(First);`, "inexact"},
-		"a setter":            {`const First = { set a(value: number) {} }; probe(First);`, "inexact"},
-		"a proto field":       {`const First = { __proto__: null, a: 1 }; probe(First);`, "inexact"},
+		"a call": {
+			`declare function make(): { a: number }; const First = make(); probe(First);`, "inexact",
+		},
+		"an as to a type":   {`const First = { a: 1 } as { a: number }; probe(First);`, "inexact"},
+		"a computed key":    {`const First = { ['a']: 1 }; probe(First);`, "inexact"},
+		"a computed method": {`const First = { ['run'](): void {} }; probe(First);`, "inexact"},
+		"a setter":          {`const First = { set a(value: number) {} }; probe(First);`, "inexact"},
+		"a proto field":     {`const First = { __proto__: null, a: 1 }; probe(First);`, "inexact"},
 		"a spread of a value": {
 			`declare const base: { z: number }; const First = { ...base, a: 1 }; probe(First);`, "inexact",
 		},
-		"a fresh literal spread holding a computed key": {`const First = { ...{ ['a']: 1 } }; probe(First);`, "inexact"},
-		"a writable member":                             {`const X = { types: { a: 1 } }; probe(X.types);`, "inexact"},
+		"a fresh literal spread holding a computed key": {
+			`const First = { ...{ ['a']: 1 } }; probe(First);`, "inexact",
+		},
+		"a writable member": {`const X = { types: { a: 1 } }; probe(X.types);`, "inexact"},
 		"a readonly member of an inexact const": {
 			`const X: { readonly types: { a: number } } = { types: { a: 1 } }; probe(X.types);`, "inexact",
 		},
@@ -99,8 +111,8 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test, runAdamic(test, exactConstProbe, exactConstProbeDeclaration+fixture.source),
-				fixture.answer)
+			result := runAdamic(test, exactConstProbe, exactConstProbeDeclaration+fixture.source)
+			rule_testing.ExpectFindings(test, result, fixture.answer)
 		})
 	}
 }
@@ -124,7 +136,8 @@ func TestExactConstFollowsImports(test *testing.T) {
 		}, "exact"},
 		"a namespace import": {map[string]string{
 			"First.ts": `export const First = { a: 1 };`,
-			"Case.ts":  exactConstProbeDeclaration + "import * as Namespace from './First.ts';\nprobe(Namespace.First);",
+			"Case.ts": exactConstProbeDeclaration +
+				"import * as Namespace from './First.ts';\nprobe(Namespace.First);",
 		}, "exact"},
 		"a member path through a namespace import": {map[string]string{
 			"Schema.ts": `export const Schema = { types: { a: 1 } } as const;`,
@@ -142,7 +155,8 @@ func TestExactConstFollowsImports(test *testing.T) {
 		}, "inexact"},
 		"an imported const with a computed key": {map[string]string{
 			"First.ts": `export const First = { ['a']: 1 };`,
-			"Case.ts":  exactConstProbeDeclaration + "import * as Namespace from './First.ts';\nprobe(Namespace.First);",
+			"Case.ts": exactConstProbeDeclaration +
+				"import * as Namespace from './First.ts';\nprobe(Namespace.First);",
 		}, "inexact"},
 		"a writable member through a namespace import": {map[string]string{
 			"Schema.ts": `export const Schema = { types: { a: 1 } };`,
@@ -152,9 +166,9 @@ func TestExactConstFollowsImports(test *testing.T) {
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectFindings(test,
-				rule_testing.RunTypedFilesWithSetup(test, exactConstProbe, fixture.files, "Case.ts", writeAdamicSupport(test)),
-				fixture.answer)
+			result := rule_testing.RunTypedFilesWithSetup(test, exactConstProbe, fixture.files, "Case.ts",
+				writeAdamicSupport(test))
+			rule_testing.ExpectFindings(test, result, fixture.answer)
 		})
 	}
 }
