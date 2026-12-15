@@ -5003,7 +5003,21 @@
             },
             {
                 "name": "adamic/nominal-class",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "uncheckedCalls": [
+                            {
+                                "package": "drizzle-orm",
+                                "declaration": "IndexBuilderOn.on"
+                            },
+                            {
+                                "package": "drizzle-orm",
+                                "declaration": "UniqueOnConstraintBuilder.on"
+                            }
+                        ]
+                    }
+                ]
             },
             {
                 "name": "adamic/single-spread",
