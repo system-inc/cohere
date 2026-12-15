@@ -360,3 +360,73 @@ func TestNoTypePredicateTrustsTheListedBuiltinPredicates(test *testing.T) {
 		})
 	}
 }
+
+// TestNoTypePredicateProvesAClaimThatDiffersOnlyByReadonly holds Adamic's amendment of
+// Adamic.md#narrowing.proven-predicates on #m9vy9pw both ways: a claim identical to what the body proves once every
+// readonly on arrays, tuples and properties is erased on both sides is proven, by `Array.isArray` and by `typeof`,
+// the claim the read-only side or the proven type. Any other difference stays exact: a wider
+// element type, a tuple of another length beside the proven one, and a property the proven type lacks.
+func TestNoTypePredicateProvesAClaimThatDiffersOnlyByReadonly(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"a read-only array claim over Array.isArray": {
+			source: "export function isReadonlyList(value: unknown): value is readonly unknown[] {\n" +
+				"    return Array.isArray(value);\n" +
+				"}",
+		},
+		"a mutable array claim over a read-only array typeof proves": {
+			source: "export function isList(value: readonly unknown[] | string): value is unknown[] {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+		},
+		"a mutable tuple claim over a read-only tuple typeof proves": {
+			source: "export function isPair(value: readonly [string, number] | string): value is [string, number] {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+		},
+		"a read-only property claim over an object typeof proves": {
+			source: "export function isNamed(\n" +
+				"    value: { name: string } | string,\n" +
+				"): value is { readonly name: string } {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+		},
+		"a read-only claim of a narrower element over Array.isArray": {
+			source: "export function isTexts(value: unknown): value is readonly string[] { return Array.isArray(value); }",
+			want:   []string{"unprovenPredicate"},
+		},
+		"a tuple claim beside a proven tuple of another length": {
+			source: "export function isPair(\n" +
+				"    value: readonly [string, number] | readonly [string, number, number] | string,\n" +
+				"): value is [string, number] {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"read-only properties with one the proven type lacks": {
+			source: "export function isNamed(\n" +
+				"    value: { name: string } | string,\n" +
+				"): value is { readonly name: string; readonly age: number } {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			sourceErrors := runAdamic(test, predicateCompileProbe, fixture.source).MessageIds()
+			if len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			result := runAdamic(test, NoTypePredicate, fixture.source)
+			if len(fixture.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, fixture.want...)
+		})
+	}
+}

@@ -47,11 +47,14 @@ var (
  * no_type_predicate_flow_proof.go over the same pinned checker. The body is walked statement by statement,
  * and at each return the checker says what the parameter narrows to along the tests that path passed. A
  * predicate's true returns must make exactly its claim and its false returns none of it; an assertion's
- * every normal return must make exactly its claim. The tests that count are `typeof`, `===` and `!==`
- * against a literal, a literal discriminant, `instanceof` a class or a built-in and a call to `Array.isArray` or
- * `ArrayBuffer.isView`, joined by `!`, `&&` and `||`. A call, a property read or a write between a test and the
- * return discards what it proved, and a written
- * parameter, a default, rest or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
+ * every normal return must make exactly its claim. Exactly means identical once readonly is erased on both sides,
+ * on arrays, tuples and properties, since readonly limits what a holder writes and never which values belong
+ * (Adamic.md#narrowing.proven-predicates, amended on #m9vy9pw), so `value is readonly unknown[]` from
+ * `Array.isArray(value)` is proven, while any other difference, a wider element type among them, refuses. The tests
+ * that count are `typeof`, `===` and `!==` against a literal, a literal discriminant, `instanceof` a class or a
+ * built-in and a call to `Array.isArray` or `ArrayBuffer.isView`, joined by `!`, `&&` and `||`. A call, a property
+ * read or a write between a test and the return discards what it proved, and a written parameter, a default, rest
+ * or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
  *
  * Stage 0's second prover, its cell verifier, is ported too (no_type_predicate_cells.go), and a body either one
  * proves is accepted. It walks the body once per cell of possible inputs, so it proves two shapes the flow proof
