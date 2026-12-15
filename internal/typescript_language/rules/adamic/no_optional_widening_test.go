@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -166,6 +167,105 @@ func TestNoOptionalWideningStaysCleanWhereTheKeysAreKnown(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening, source))
+		})
+	}
+}
+
+// TestNoOptionalWideningSkipsAKeyTypedUnknownOnAnInexactSource: #835xbe4 part A. Every value is an `unknown`, so a
+// missing key typed exactly that reads whatever a source hides truly.
+func TestNoOptionalWideningSkipsAKeyTypedUnknownOnAnInexactSource(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		// phi_api's repro on #835xbe4.
+		"a plain object seen with an unknown key": `interface EntryInterface { url?: unknown; }
+export function readUrl(entry: object): unknown {
+	const view: EntryInterface = entry;
+	return view.url;
+}`,
+		"a nested key": `declare const narrow: { readonly at: { x: number } };
+const wide: { readonly at: { x: number; url?: unknown } } = narrow;`,
+		"an argument": `declare const narrow: { x: number }; function draw(point: { x: number; url?: unknown }): void {} draw(narrow);`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening, source))
+		})
+	}
+}
+
+// TestNoOptionalWideningKeepsUnknownUnderTheReadonlyRuleOnAnExactSource: Adamic's composition on #835xbe4. A write
+// through an `unknown` view of an exact value gives it a key that a readonly view, which (a) admits, reads as its own
+// type. So the second line is reported and the fourth, the readonly view, is not.
+func TestNoOptionalWideningKeepsUnknownUnderTheReadonlyRuleOnAnExactSource(test *testing.T) {
+	test.Parallel()
+	test.Run("Adamic's four lines", func(test *testing.T) {
+		test.Parallel()
+		source := `const First = { a: 1 };
+const loose: { a: number; url?: unknown } = First;
+loose.url = 5;
+const strict: { a: number; readonly url?: string } = First;
+strict.url;`
+		result := runAdamic(test, NoOptionalWidening, source)
+		rule_testing.ExpectFindings(test, result, "exactWidening")
+		text := rule_testing.FixtureText(source)
+		for _, diagnostic := range result.Diagnostics {
+			if line := strings.Count(text[:diagnostic.Range.Pos()], "\n") + 1; line != 2 {
+				test.Errorf("the finding is on line %d, want line 2, the `unknown` view", line)
+			}
+		}
+	})
+
+	for name, fixture := range map[string]struct {
+		source string
+		id     string
+		span   string
+	}{
+		"a member path": {
+			`const Schema = { types: { a: 1 } } as const; const loose: { readonly a: number; url?: unknown } = Schema.types;`,
+			"exactWidening", "Schema.types",
+		},
+		"a key inside an exact source": {
+			`const First = { inner: { a: 1 } } as const;
+const loose: { readonly inner: { readonly a: number; url?: unknown } } = First;`,
+			"optionalWidening", "First",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, fixture.source)
+			rule_testing.ExpectFindings(test, result, fixture.id)
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+
+	test.Run("a readonly unknown key", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test,
+			runAdamic(test, NoOptionalWidening, `const First = { a: 1 }; const view: { a: number; readonly url?: unknown } = First;`))
+	})
+}
+
+// TestNoOptionalWideningReportsAKeyHoldingAny: Adamic's answer 2 on #835xbe4. A hidden value read as `any` flows
+// unchecked wherever it is assigned, so `any` is not skipped as `unknown` is, React's `propTypes?: any` included.
+func TestNoOptionalWideningReportsAKeyHoldingAny(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"a component's propTypes": {
+			`interface ComponentInterface { (): string; propTypes?: any; }
+declare const section: () => string;
+export const component: ComponentInterface = section;`,
+			"section",
+		},
+		"a plain object": {`declare const entry: object; const view: { url?: any } = entry;`, "entry"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, fixture.source)
+			rule_testing.ExpectFindings(test, result, "optionalWidening")
+			expectSpans(test, fixture.source, result, fixture.span)
 		})
 	}
 }
