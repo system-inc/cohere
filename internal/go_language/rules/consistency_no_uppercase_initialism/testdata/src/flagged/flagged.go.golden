@@ -118,3 +118,9 @@ var HttpApiKey = "" // want `"HTTPAPIKey" .* Use "HttpApiKey"`
 
 // A run they don't spell whole stays one word, since a cut there would be a guess: QZX is no listed initialism.
 var QzxapiKey = "" // want `"QZXAPIKey" .* Use "QzxapiKey"`
+
+// A listed spelling is written as listed: SQLite is the word Sqlite, not SQ and Lite.
+var SqliteAdapter = "" // want `"SQLiteAdapter" .* Use "SqliteAdapter"`
+
+// Where the split is a guess, ABCart's Cart or art, no spelling is suggested and no rename offered.
+var ABCart = "" // want `"ABCart" spells an initialism in capitals. Spell each of its words with one capital`

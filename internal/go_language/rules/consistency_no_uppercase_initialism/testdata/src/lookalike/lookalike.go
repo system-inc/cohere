@@ -15,6 +15,9 @@ var IOs = "17"
 
 type IOsDevice struct{}
 
+// A capital before a listed spelling written as listed is a one-letter word: X and OAuth.
+type XOAuth1Credentials struct{}
+
 // A screaming snake case name is consistency-no-screaming-snake-case's to report, so this rule leaves it.
 const MAX_RETRIES = 3
 
