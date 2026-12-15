@@ -105,6 +105,10 @@ var (
 	lowercaseWord = regexp.MustCompile(`^[a-z][a-z-]*$`)
 	// A dot between letters, as in a file name like PhiSocialUpload.ts.
 	dotBetweenLetters = regexp.MustCompile(`[A-Za-z]\.[A-Za-z]`)
+	// A first line holding nothing but a block comment's opening, `/*` or `/**` whole as Go keeps it, the asterisks
+	// of `/**` left once a TypeScript comment's `/*` is cut, or nothing. A line a mask blanked is spaces, which this
+	// never matches, so code masked on the first line still reads as a blank before the line under it.
+	openingDelimiterLine = regexp.MustCompile(`^(?:(?:/\*+|\*+)[ \t]*)?$`)
 )
 
 // MaskCodeAndCommands blanks out everything nothing inside of is read as shouting: fenced blocks,
@@ -432,13 +436,12 @@ func blankCommandLines(text string) string {
 		content := jsDocGutter.ReplaceAllString(line, "")
 		isCommand := promptLine.MatchString(content)
 		if starter := commandWordLine.FindString(content); starter != "" {
-			// The first line has nothing before it, which reads as blank: a comment opening on a
-			// command word continues no sentence.
 			previousLine := ""
 			if index > 0 {
 				previousLine = lines[index-1]
 			}
-			isCommand = !commandWordReadsAsProse(previousLine, line, content[len(starter):])
+			opensText := index == 0 || (index == 1 && openingDelimiterLine.MatchString(lines[0]))
+			isCommand = !commandWordReadsAsProse(previousLine, line, content[len(starter):], opensText)
 		}
 		if isCommand {
 			lines[index] = strings.Repeat(" ", len(line))
@@ -447,8 +450,9 @@ func blankCommandLines(text string) string {
 	return strings.Join(lines, "\n")
 }
 
-// commandWordReadsAsProse reports whether a line opening with a command word is a sentence that
-// wrapped onto it, given the line before it as masked so far, the line, and what follows the word.
+// commandWordReadsAsProse reports whether a line opening with a command word is a sentence, given the
+// line before it as masked so far, the line, what follows the word, and whether the line opens the text,
+// with nothing but a block comment's opening delimiter before it.
 //
 // The words are English too, so a comment rewrapped by a formatter puts "git and go are stand-ins"
 // or "ahra run, which waits" at the start of a line, and blanking it whole hid every shout on it.
@@ -464,17 +468,22 @@ func blankCommandLines(text string) string {
 //     reaches a capitalized word, a comma, or a third plain word first.
 //
 // Only a line passing both is read, so a command that wraps out of a sentence still stays masked.
-func commandWordReadsAsProse(previousLine string, line string, afterWord string) bool {
-	previous := text.TrimWhitespace(jsDocGutter.ReplaceAllString(previousLine, ""))
-	// A block comment's opening line is its delimiter, with no sentence to continue.
-	previous = text.TrimWhitespace(strings.TrimLeft(strings.TrimPrefix(previous, "/*"), "*"))
-	if previous == "" || strings.ContainsAny(previous[len(previous)-1:], ".:!?;") {
-		return false
-	}
-	// Measured past blockCommentGutter, which keeps the indentation jsDocGutter strips from a line
-	// with no asterisk. A sentence wraps back to where it started, never further in.
-	if indentation(line) > indentation(previousLine) {
-		return false
+// The line that opens a comment has no sentence before it to continue or to wrap out of, so the
+// second half alone decides it: "curl stood in, on PATH" opens a comment as prose, its shout read
+// as ESLint reads it, and "curl -X POST" opening one is still a command.
+func commandWordReadsAsProse(previousLine string, line string, afterWord string, opensText bool) bool {
+	if !opensText {
+		previous := text.TrimWhitespace(jsDocGutter.ReplaceAllString(previousLine, ""))
+		// A block comment's opening delimiter is no part of the sentence on its line.
+		previous = text.TrimWhitespace(strings.TrimLeft(strings.TrimPrefix(previous, "/*"), "*"))
+		if previous == "" || strings.ContainsAny(previous[len(previous)-1:], ".:!?;") {
+			return false
+		}
+		// Measured past blockCommentGutter, which keeps the indentation jsDocGutter strips from a line
+		// with no asterisk. A sentence wraps back to where it started, never further in.
+		if indentation(line) > indentation(previousLine) {
+			return false
+		}
 	}
 	words := strings.Fields(afterWord)
 	for index := range 3 {

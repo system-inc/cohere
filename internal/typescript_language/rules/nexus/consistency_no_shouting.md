@@ -128,9 +128,12 @@ its own, so the prune changes no rename.
   after at most two lowercase words). A command after `Usage:`, after a blank line, in a run of
   commands, or in a table set in under a sentence stays masked, and `$` and `s c` lines always are.
   A word in capitals that early counts as an argument, so `sqlite3 db SELECT` continuing a sentence
-  stays masked; a shout that early goes unread, the side to err on. The difference is in cohere's
-  favour: only true shouts are added. Recorded in `commandWordReadsAsProse`; corpus cases `sh16` to
-  `sh23`.
+  stays masked; a shout that early goes unread, the side to err on. A line that opens a comment, with
+  nothing but its `/*` before it, continues no sentence and wraps out of none, so the argument test
+  alone decides it: `curl stood in, on PATH` opening a comment is read, as ESLint reads it behind a
+  gutter, and `curl -X POST` opening one stays masked. The difference is in cohere's favour: only true
+  shouts are added. Recorded in `commandWordReadsAsProse`; corpus cases `sh16` to `sh23`, `sh52` and
+  `sh53`.
 
 Fixtures: `TestConsistencyNoShoutingKnowsTheAcronymsTheReviewFound` (each acronym and each kind of true
 positive the review found, in comments written fresh, both directions),

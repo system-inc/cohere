@@ -1,0 +1,11 @@
+{
+    "why": "sh53: the look-alike of sh52: a comment opening on `curl` and a flag opens on a command, so the word on it is masked",
+    "expect": [],
+    "options": {},
+    "path": null,
+    "languages": [
+        "typescript",
+        "go",
+        "swift"
+    ]
+}
