@@ -6,6 +6,7 @@
     },
     "phrases": {
         "reasoning": "`const` already tells the reader and the compiler the value is immutable, so shouting adds no information. The casing is free to signal scope instead, the way Go does it: PascalCase means the value came from somewhere else, camelCase means it lives in this file. Reserve the shouting form for values that mirror an external system's grammar, where matching the upstream spelling keeps the value greppable across a boundary you do not control.",
+        "keepingCapitals": "A name that mirrors an external system's grammar keeps its capitals when its value is read from `process.env` directly, or when the rule's `allow` option names it.",
         "swiftCasing": "Swift spells values in lowerCamelCase and types in UpperCamelCase, so a reader tells which is which at a glance, and an underscore inside a name is a word boundary camel case already marks."
     },
     "messages": {
@@ -15,6 +16,18 @@
         },
         "noScreamingSnakeCaseLocal": {
             "text": "Constant \"{{name}}\" is file-local and should be camelCase (\"{{suggestion}}\"). <<reasoning>>",
+            "languages": ["TypeScript"]
+        },
+        "noScreamingWordExported": {
+            "text": "Constant \"{{name}}\" is exported and spelled in capitals, and should be PascalCase (\"{{suggestion}}\"). <<reasoning>> <<keepingCapitals>>",
+            "languages": ["TypeScript"]
+        },
+        "noScreamingWordLocal": {
+            "text": "Constant \"{{name}}\" is file-local and spelled in capitals, and should be camelCase (\"{{suggestion}}\"). <<reasoning>> <<keepingCapitals>>",
+            "languages": ["TypeScript"]
+        },
+        "noScreamingWordUnspelled": {
+            "text": "Constant \"{{name}}\" is spelled in capitals. Spell each of its words with one capital, the rest lowered, opening lower-case if it is file-local. No spelling is suggested, since where this name's words split is a guess. <<reasoning>> <<keepingCapitals>>",
             "languages": ["TypeScript"]
         },
         "alwaysUseLowerCamelCase": {

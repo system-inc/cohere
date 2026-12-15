@@ -9144,7 +9144,13 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["noScreamingSnakeCaseExported", "noScreamingSnakeCaseLocal"],
+            "messageIds": [
+                "noScreamingSnakeCaseExported",
+                "noScreamingSnakeCaseLocal",
+                "noScreamingWordExported",
+                "noScreamingWordLocal",
+                "noScreamingWordUnspelled"
+            ],
             "sets": [
                 {
                     "set": "cohere:next",
