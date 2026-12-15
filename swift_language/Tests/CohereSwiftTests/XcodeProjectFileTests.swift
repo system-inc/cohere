@@ -12,19 +12,12 @@ import Testing
 struct XcodeProjectFileTests {
     /* A fresh folder for one test, removed after it, with symlinks resolved so expected paths compare as the reader writes them. */
     static func withFolder(_ body: (URL) throws -> Void) throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let folder = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-xcode-\(UUID().uuidString)",
             isDirectory: true,
         )
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer {
-            do {
-                try FileManager.default.removeItem(at: folder)
-            }
-            catch {
-                /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
-            }
-        }
+        defer { TemporaryFolder.remove(folder) }
         try body(folder.resolvingSymlinksInPath())
     }
 

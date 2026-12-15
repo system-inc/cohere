@@ -19,7 +19,7 @@ struct OverlappedPhasesTests {
         let source: URL
 
         init() throws {
-            root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            root = TemporaryFolder.base.appendingPathComponent(
                 "cohere-swift-overlap-\(UUID().uuidString)",
                 isDirectory: true,
             )
@@ -61,15 +61,6 @@ struct OverlappedPhasesTests {
             pipeline.overlapsPhases = overlapsPhases
             _ = try await pipeline.run()
             return lines.split(separator: UInt8(ascii: "\n")).map { String(decoding: $0, as: UTF8.self) }
-        }
-
-        deinit {
-            do {
-                try FileManager.default.removeItem(at: root)
-            }
-            catch {
-                /* A leftover fixture in the temporary directory costs nothing. */
-            }
         }
     }
 
@@ -115,6 +106,7 @@ struct OverlappedPhasesTests {
      */
     @Test func aFixedBodyEditIsAskedAboutAsTheFixLeftIt() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(mutating: true)
         try package.write(Self.unindentedUnused)
         let records = try Self.records(try await package.run(mutating: true))
@@ -153,7 +145,9 @@ struct OverlappedPhasesTests {
      */
     @Test func aBodyEditWritesTheSerialRunsRecordsInItsOrder() async throws {
         let overlapped = try Package()
+        defer { TemporaryFolder.remove(overlapped.root) }
         let serial = try Package()
+        defer { TemporaryFolder.remove(serial.root) }
         _ = try await overlapped.run(mutating: false)
         _ = try await serial.run(mutating: false)
         try overlapped.write(Self.warnedAndUnwrapped)

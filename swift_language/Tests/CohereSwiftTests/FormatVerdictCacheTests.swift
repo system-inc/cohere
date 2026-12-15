@@ -29,8 +29,9 @@ struct FormatVerdictCacheTests {
         return configuration
     }
 
+    /* A fresh folder, which the caller removes. */
     static func scratch() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-format-verdicts-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -86,6 +87,7 @@ struct FormatVerdictCacheTests {
     /* The configuration is part of the key: a verdict given under the house's line length is not the verdict under another. */
     @Test func aNewConfigurationGetsANewVerdict() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.longLine, in: scratch)
         guard case .changed = FormatPhase.format(file, configuration: Self.narrow()) else {
             Issue.record("the narrow configuration leaves the long line as it is, so this test would prove nothing")
@@ -99,6 +101,7 @@ struct FormatVerdictCacheTests {
 
     @Test func aVerdictIsReplayedForTheSameBytesAtTheSamePathUnderTheSameFormatter() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         #expect(Self.lines(await FormatPhase().check([file], scratchPath: scratch)) == ["line 7"])
@@ -106,6 +109,7 @@ struct FormatVerdictCacheTests {
 
     @Test func editedBytesGetTheFormattersOwnVerdict() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         let edited = try Self.file("Example.swift", source: "let value = 2\n", in: scratch)
@@ -114,6 +118,7 @@ struct FormatVerdictCacheTests {
 
     @Test func theSameBytesAtAnotherPathGetTheFormattersOwnVerdict() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         let other = try Self.file("Other.swift", source: Self.formatted, in: scratch)
@@ -122,6 +127,7 @@ struct FormatVerdictCacheTests {
 
     @Test func anotherConfigurationGetsTheFormattersOwnVerdict() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         #expect(
@@ -132,6 +138,7 @@ struct FormatVerdictCacheTests {
 
     @Test func anotherSwiftFormatGetsTheFormattersOwnVerdict() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         #expect(
@@ -143,6 +150,7 @@ struct FormatVerdictCacheTests {
     /* Under `--no-cache` there is no scratch: nothing planted is read and nothing is stored. */
     @Test func withNoScratchNothingIsReadOrStored() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         let before = try Data(contentsOf: FormatVerdictCache.storeFile(scratchPath: scratch))
@@ -156,6 +164,7 @@ struct FormatVerdictCacheTests {
      */
     @Test func aPlainRunFormatsNoFileHeldAsFormattedAndWritesNothing() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.dirty, in: scratch)
         guard case .changed = FormatPhase.format(file) else {
             Issue.record("the house leaves the dirty text as it is, so this test would prove nothing")
@@ -170,6 +179,7 @@ struct FormatVerdictCacheTests {
     /* A file whose bytes moved since its verdict is formatted. Red under: `verdict` not comparing the bytes' fingerprint. */
     @Test func aPlainRunFormatsAFileWhoseBytesMoved() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.dirty, in: scratch)
         Self.plant(path: file.url.path, source: Self.dirty, scratch: scratch, firstChangedLine: nil)
         let edited = try Self.file("Example.swift", source: "let  value = 2\n", in: scratch)
@@ -179,6 +189,7 @@ struct FormatVerdictCacheTests {
     /* A verdict that the bytes would move gives a plain run no text to write, so the file is formatted. */
     @Test func aPlainRunFormatsAFileHeldAsUnformatted() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.formatted, in: scratch)
         Self.plant(path: file.url.path, source: Self.formatted, scratch: scratch)
         let configuration = CountedConfiguration()
@@ -192,6 +203,7 @@ struct FormatVerdictCacheTests {
     /* A file the fixer rewrote is formatted whatever its verdict says. Red under: `run` not reading `fixed`. */
     @Test func aPlainRunFormatsAFileTheFixerRewrote() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.dirty, in: scratch)
         Self.plant(path: file.url.path, source: Self.dirty, scratch: scratch, firstChangedLine: nil)
         #expect(
@@ -206,6 +218,7 @@ struct FormatVerdictCacheTests {
      */
     @Test func aPlainRunKeepsWhatItLearnsSoTheNextRunFormatsNothing() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let clean = try Self.file("Clean.swift", source: Self.formatted, in: scratch)
         let dirty = try Self.file("Dirty.swift", source: Self.dirty, in: scratch)
         #expect(
@@ -225,6 +238,7 @@ struct FormatVerdictCacheTests {
     /* Under `--no-cache` a plain run has no scratch: a planted verdict is not read, and nothing is stored. */
     @Test func aPlainRunWithNoScratchReadsAndStoresNothing() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let file = try Self.file("Example.swift", source: Self.dirty, in: scratch)
         Self.plant(path: file.url.path, source: Self.dirty, scratch: scratch, firstChangedLine: nil)
         let before = try Data(contentsOf: FormatVerdictCache.storeFile(scratchPath: scratch))
@@ -235,6 +249,7 @@ struct FormatVerdictCacheTests {
     /* A file this run did not check keeps its verdict while it is on disk; a deleted file's goes. */
     @Test func theStoreKeepsVerdictsOfFilesStillOnDisk() async throws {
         let scratch = try Self.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let kept = try Self.file("Kept.swift", source: Self.formatted, in: scratch)
         let deleted = try Self.file("Deleted.swift", source: Self.formatted, in: scratch)
         let checked = try Self.file("Checked.swift", source: Self.longLine, in: scratch)

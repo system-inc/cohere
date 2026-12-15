@@ -247,10 +247,11 @@ struct FirstWhereTests {
      here, so it is run by hand on what the run left: the findings as `messageId@line`.
      */
     static func packageFindings(source: String, rule: some TypedFileRule) async throws -> [String] {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-typed-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try PipelineControlTests.manifest.write(

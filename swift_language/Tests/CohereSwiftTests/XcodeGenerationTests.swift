@@ -12,7 +12,10 @@ import Testing
  */
 @Suite
 struct XcodeGenerationTests {
-    /* A spec, its sources, and a scratch folder beside them, under one UUID-named folder. `{root}` in the spec reads as the root's path. */
+    /*
+     A spec, its sources, and a scratch folder beside them, under one UUID-named folder, which the test removes.
+     `{root}` in the spec reads as the root's path.
+     */
     struct Fixture {
         let folder: URL
         let root: URL
@@ -21,7 +24,7 @@ struct XcodeGenerationTests {
         var specFile: URL { root.appendingPathComponent("project.yml") }
 
         init(spec: String, sources: [String: String] = [:]) throws {
-            folder = FileManager.default.temporaryDirectory
+            folder = TemporaryFolder.base
                 .appendingPathComponent("cohere-swift-xcodegen-\(UUID().uuidString)", isDirectory: true)
                 .resolvingSymlinksInPath()
             root = folder.appendingPathComponent("project", isDirectory: true)
@@ -41,10 +44,6 @@ struct XcodeGenerationTests {
 
         func generate() throws -> URL {
             try XcodeGeneration.generate(specFile: specFile, root: root, into: scratch, runner: ProcessRunner())
-        }
-
-        func remove() throws {
-            try FileManager.default.removeItem(at: folder)
         }
     }
 
@@ -123,10 +122,7 @@ struct XcodeGenerationTests {
     @Test func generatingWritesNothingUnderTheRoot() throws {
         try Self.requireXcodegen()
         let fixture = try Fixture(spec: Self.applicationSpec, sources: Self.applicationSources)
-        defer {
-            do { try fixture.remove() }
-            catch { Issue.record("could not remove the fixture: \(error)") }
-        }
+        defer { TemporaryFolder.remove(fixture.folder) }
         let before = try Self.snapshot(of: fixture.root)
 
         let project = try fixture.generate()
@@ -184,10 +180,7 @@ struct XcodeGenerationTests {
                 "Sources/App.entitlements": "<plist version=\"1.0\"><dict/></plist>\n",
             ]) { first, _ in first },
         )
-        defer {
-            do { try fixture.remove() }
-            catch { Issue.record("could not remove the fixture: \(error)") }
-        }
+        defer { TemporaryFolder.remove(fixture.folder) }
         let before = try Self.snapshot(of: fixture.root)
 
         let project = try XcodeGeneration.generate(
@@ -239,10 +232,7 @@ struct XcodeGenerationTests {
                 """,
             sources: Self.applicationSources,
         )
-        defer {
-            do { try fixture.remove() }
-            catch { Issue.record("could not remove the fixture: \(error)") }
-        }
+        defer { TemporaryFolder.remove(fixture.folder) }
 
         let refusal = try #require(throws: XcodeGeneration.Refusal.self) { try fixture.generate() }
 
@@ -267,10 +257,7 @@ struct XcodeGenerationTests {
                 """,
             sources: Self.applicationSources,
         )
-        defer {
-            do { try fixture.remove() }
-            catch { Issue.record("could not remove the fixture: \(error)") }
-        }
+        defer { TemporaryFolder.remove(fixture.folder) }
 
         /* An expectation rather than a requirement, so a run that generated anyway still reaches the marker. */
         let refusal = #expect(throws: XcodeGeneration.Refusal.self) { try fixture.generate() }

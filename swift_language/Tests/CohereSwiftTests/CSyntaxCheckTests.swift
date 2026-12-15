@@ -92,7 +92,9 @@ struct CSyntaxCheckTests {
      */
     @Test func aCErrorIsReportedAndNothingIsCompiled() throws {
         let root = try CheckFixture.package(plants: [CheckFixture.cPlant])
+        defer { TemporaryFolder.remove(root) }
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let checked = try CheckFixture.check(root, scratch: scratch)
         #expect(
             checked.cFamily.records.map { URL(fileURLWithPath: $0.file).lastPathComponent }.sorted() == [

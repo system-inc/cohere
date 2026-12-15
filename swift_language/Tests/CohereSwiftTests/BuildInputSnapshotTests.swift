@@ -25,7 +25,7 @@ struct BuildInputSnapshotTests {
         let sources: URL
 
         init(manifest: String = PipelineControlTests.manifest) throws {
-            root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            root = TemporaryFolder.base.appendingPathComponent(
                 "cohere-swift-build-\(UUID().uuidString)",
                 isDirectory: true,
             )
@@ -79,6 +79,7 @@ struct BuildInputSnapshotTests {
 
     @Test func aRunWithNothingChangedReadsTheLastBuildWithoutBuilding() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let first = try await package.run()
         #expect(!first.build.contains(Self.reusedWords), "a first run has nothing to reuse")
         let second = try await package.run()
@@ -94,6 +95,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func aRunThatMayResolveReadsARunThatMayNot() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let held = try await package.run()
         #expect(!held.build.contains(Self.reusedWords), "a first run has nothing to reuse")
         let bare = try await package.run([])
@@ -110,6 +112,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func aDependencyAddedAfterABareRunIsCheckedUnderNoFix() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let bare = try await package.run([])
         #expect(bare.compilerFindings.isEmpty, "the control: the bare run is clean: \(bare.compilerFindings)")
         try PipelineControlTests.unresolvableManifest.write(
@@ -131,6 +134,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func pinsRewrittenAfterABareRunAreCheckedUnderNoFix() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let resolved = package.root.appendingPathComponent("Package.resolved")
         /* A whole second, which a stat gives back exactly, so only the bytes tell the two files apart. */
         let modified = Date(timeIntervalSinceReferenceDate: Date().timeIntervalSinceReferenceDate.rounded(.down) - 60)
@@ -147,6 +151,7 @@ struct BuildInputSnapshotTests {
     /* The test that matters: after a warm run, a planted type error must be found. */
     @Test func aChangeAfterAWarmRunIsFound() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         _ = try await package.run()
         try package.write(
@@ -166,6 +171,7 @@ struct BuildInputSnapshotTests {
     /* A failed build is never the one reused: fixing the error after it must build again and come back clean. */
     @Test func aFailedBuildIsNeverReused() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         try package.write(
             PipelineControlTests.cleanSource.replacingOccurrences(
                 of: "        value * 2",
@@ -180,6 +186,7 @@ struct BuildInputSnapshotTests {
 
     @Test func aManifestEditBuilds() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try (PipelineControlTests.manifest + "// edited\n").write(
             to: package.root.appendingPathComponent("Package.swift"),
@@ -192,6 +199,7 @@ struct BuildInputSnapshotTests {
     /* A record gone from the scratch means building, not a run that reports a file without a record. */
     @Test func aMissingRecordBuildsInsteadOfComingBackIncomplete() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         let scratch = Pipeline.scratchPath(for: package.root)
         let records =
@@ -209,6 +217,7 @@ struct BuildInputSnapshotTests {
     /* A record libclang cannot read must not end the run; it is dropped, and the build that follows writes a good one. */
     @Test func anUnreadableRecordIsRebuiltNotFatal() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let first = try await package.run()
         let scratch = Pipeline.scratchPath(for: package.root)
         let records =
@@ -226,6 +235,7 @@ struct BuildInputSnapshotTests {
 
     @Test func theSnapshotSeesSizeAndTime() throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let take = {
             BuildInputSnapshot.take(
                 roots: [package.root],
@@ -251,6 +261,7 @@ struct BuildInputSnapshotTests {
     /* Bytes, not time, decide a restored file: the same bytes rewritten are restored, different bytes are edited. */
     @Test func aFileRewrittenWithTheSameBytesIsRestored() throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         let control = package.sources.appendingPathComponent("Control.swift").resolvingSymlinksInPath()
         let take = {
             BuildInputSnapshot.take(
@@ -297,6 +308,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func aBodyOnlyEditIsCheckedInProcessAndFound() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try package.write(Self.plantedError)
         let planted = try await package.run()
@@ -333,6 +345,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func anEditUndoneReadsTheBuildsRecordsAgain() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         try package.write(Self.warnedSource)
         let built = try await package.run()
         #expect(
@@ -356,6 +369,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func theCheckKeepsTheArgumentsItCheckedWith() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         let commands = try CompileCommands.read(layout: .check(scratchPath: Pipeline.scratchPath(for: package.root)))
         let source = package.sources.appendingPathComponent("Control.swift")
@@ -369,6 +383,7 @@ struct BuildInputSnapshotTests {
     /* An edit another file could see, a signature here, is never checked alone: it builds. */
     @Test func anInterfaceEditBuilds() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try package.write(
             PipelineControlTests.cleanSource.replacingOccurrences(
@@ -393,6 +408,7 @@ struct BuildInputSnapshotTests {
      */
     @Test func aBusyFolderNoTargetReadsLeavesTheLastCheckStanding() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         try package.write("Local/\n", at: ".gitignore")
         try package.write("model 1\n", at: "Local/Assets/Body.vrm")
         try package.write("export const assets = 1\n", at: "Tools/Presence/Assets.js")
@@ -427,6 +443,7 @@ struct BuildInputSnapshotTests {
             "the manifest names no resource, so this test would prove nothing",
         )
         let package = try Package(manifest: Self.resourceManifest)
+        defer { TemporaryFolder.remove(package.root) }
         try package.write("Sources/Control/Models/\n", at: ".gitignore")
         try package.write("weights 1\n", at: "Sources/Control/Models/weights.bin")
         _ = try await package.run()
@@ -510,6 +527,7 @@ struct BuildInputSnapshotTests {
     @Test(arguments: [false, true])
     func aModuleTheLastCheckReadThatIsGoneIsBuiltAgain(editingABody: Bool) async throws {
         let package = try Package(manifest: Self.dependentManifest)
+        defer { TemporaryFolder.remove(package.root) }
         try package.write(Self.dependencyManifest, at: "Dependency/Package.swift")
         try package.write(Self.squareSource, at: "Dependency/Sources/Shapes/Square.swift")
         try package.write(Self.dependentSource)
@@ -550,6 +568,7 @@ struct BuildInputSnapshotTests {
     /* A file added is a new file list, which only a build knows how to compile. */
     @Test func aNewFileBuilds() async throws {
         let package = try Package()
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try "struct Added {}\n".write(
             to: package.sources.appendingPathComponent("Added.swift"),

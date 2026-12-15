@@ -29,10 +29,11 @@ struct CoveredPackagesTests {
     }
 
     @Test func theRunNamesThePackagesItChecksAndTheOnesItVendors() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-covered-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         try Self.write(
             """
             // swift-tools-version:6.2

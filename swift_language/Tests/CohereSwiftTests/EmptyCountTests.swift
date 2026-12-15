@@ -27,7 +27,7 @@ struct EmptyCountTests {
         let root: URL
 
         init(source: String) throws {
-            root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            root = TemporaryFolder.base.appendingPathComponent(
                 "cohere-swift-typed-\(UUID().uuidString)",
                 isDirectory: true,
             )
@@ -84,6 +84,7 @@ struct EmptyCountTests {
     /* After a build, from the index: both comparisons of the array's count, and not the tally's. */
     @Test func aCollectionsCountIsFlaggedAndATallysIsNot() async throws {
         let package = try Package(source: Self.source)
+        defer { TemporaryFolder.remove(package.root) }
         let run = try await package.run()
         #expect(run.lines == [6, 6], "expected the two array comparisons on line 6 and not the tally's: \(run.lines)")
         #expect(run.crashes == 0)
@@ -118,6 +119,7 @@ struct EmptyCountTests {
 
     @Test func aCountOfOurConstrainedExtensionIsNotFlagged() async throws {
         let package = try Package(source: Self.constrainedSource)
+        defer { TemporaryFolder.remove(package.root) }
         let run = try await package.run()
         #expect(
             run.lines == [15, 15, 15],
@@ -129,6 +131,7 @@ struct EmptyCountTests {
     /* A body-only edit is checked without building, so the index no longer describes the file, and sourcekitd must. */
     @Test func aFileTheIndexNoLongerDescribesIsAskedInProcess() async throws {
         let package = try Package(source: Self.source)
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try package.write(
             Self.source.replacingOccurrences(
@@ -154,6 +157,7 @@ struct EmptyCountTests {
      */
     @Test func aBodyEditIsTypeCheckedOnceForTypesAndLint() async throws {
         let package = try Package(source: Self.source)
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run()
         try package.write(
             Self.source.replacingOccurrences(
@@ -182,6 +186,7 @@ struct EmptyCountTests {
      */
     @Test func aFileNoSourceDescribesIsUncheckedNotClean() async throws {
         let package = try Package(source: Self.source)
+        defer { TemporaryFolder.remove(package.root) }
         try PipelineControlTests.unresolvableManifest.write(
             to: package.root.appendingPathComponent("Package.swift"),
             atomically: true,

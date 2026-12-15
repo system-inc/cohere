@@ -327,13 +327,13 @@ struct XcodeProjectPipelineTests {
 
         """
 
-    /* A repository holding the app's folder; the returned URL is the app's folder, the run's root. */
+    /* A repository holding the app's folder, which the caller removes; `root` is the app's folder, the run's root. */
     static func fixture(
         counter: String = dirtySource,
         specification: String = specification,
         entry: String = entrySource,
     ) throws -> (repository: URL, root: URL) {
-        let repository = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let repository = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-xcode-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -359,15 +359,6 @@ struct XcodeProjectPipelineTests {
             withIntermediateDirectories: true,
         )
         return (repository, root)
-    }
-
-    static func remove(_ directory: URL) {
-        do {
-            try FileManager.default.removeItem(at: directory)
-        }
-        catch {
-            /* A leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
-        }
     }
 
     static func requireXcodegen() throws {
@@ -487,7 +478,7 @@ struct XcodeProjectPipelineTests {
     @Test func aCleanXcodeRootIsCompleteAndGreen() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.cleanCounter)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -575,7 +566,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.sourceRootRelativeSpecification,
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         try Self.committedInfoPlist.write(
             to: fixture.root.appendingPathComponent("Sources/Info.plist"),
             atomically: true,
@@ -611,7 +602,7 @@ struct XcodeProjectPipelineTests {
     @Test func aForceUnwrapInAnXcodeTargetIsALintFindingBesideItsTypes() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -648,7 +639,7 @@ struct XcodeProjectPipelineTests {
     @Test func aTypeErrorIsACompilerFindingAndLintIsNotReached() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.typeErrorSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -668,7 +659,7 @@ struct XcodeProjectPipelineTests {
     @Test func aCompilerWarningIsAFindingAndLintStillRuns() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.warningSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -699,7 +690,7 @@ struct XcodeProjectPipelineTests {
     @Test func anObservableTypeTypeChecksAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.observableSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -712,7 +703,7 @@ struct XcodeProjectPipelineTests {
     @Test func aTypedRuleFindsItsViolationAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.emptyCountSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -730,7 +721,7 @@ struct XcodeProjectPipelineTests {
     @Test func theTypedRulesReadTheXcodeIndexThenSourcekitd() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.emptyCountSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let built = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
         #expect(built.complete == true, "\(built.records)")
 
@@ -769,7 +760,7 @@ struct XcodeProjectPipelineTests {
     @Test func theUnusedReportFindsAnUnusedImportAndAPrivateDeclarationAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.unusedSource, entry: Self.usingEntrySource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--unused"])
 
@@ -783,7 +774,7 @@ struct XcodeProjectPipelineTests {
     @Test func theUnusedReportFindsNothingWhereEverythingIsUsedAtAnXcodeRoot() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.usedSource, entry: Self.usingEntrySource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--unused"])
 
@@ -805,7 +796,7 @@ struct XcodeProjectPipelineTests {
             specification: Self.specification + Self.frameworkTarget,
             entry: Self.usingEntrySource,
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let kit = fixture.root.appendingPathComponent("Kit/Kit.swift")
         try FileManager.default.createDirectory(at: kit.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Self.frameworkSource.write(to: kit, atomically: true, encoding: .utf8)
@@ -839,7 +830,7 @@ struct XcodeProjectPipelineTests {
     @Test func aLintOnlyRunAtAnXcodeRootBuildsForItsTypedRules() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.emptyCountSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache", "--lint"])
 
@@ -856,7 +847,7 @@ struct XcodeProjectPipelineTests {
     @Test func aWarmRunReusesTheLastBuildUntilAnInputChanges() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.warningSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let cold = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
         #expect(cold.typesBuild.hasPrefix("xcodebuild of 1 targets"), "\(cold.typesBuild)")
@@ -891,7 +882,7 @@ struct XcodeProjectPipelineTests {
     @Test func aBuildThatFailsBeforeCompilingReadsOnlyFreshRecords() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.warningSource)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let first = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
         #expect(first.compilerFindings == ["Counter.swift:3:warning"])
 
@@ -941,7 +932,7 @@ struct XcodeProjectPipelineTests {
         let fixture = try Self.fixture(
             specification: Self.specification.replacingOccurrences(of: "platform: iOS", with: "platform: auto")
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -975,7 +966,7 @@ struct XcodeProjectPipelineTests {
         try Self.requireXcodegen()
         let project = "Fixture\(UUID().uuidString.prefix(8))"
         let fixture = try Self.fixture(specification: Self.specification(named: project))
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let before = try Self.snapshot(of: fixture.repository)
         let derivedDataBefore = try Self.derivedDataFolders(named: project)
 
@@ -1100,7 +1091,7 @@ struct XcodeProjectPipelineTests {
     @Test func aNoFixRunResolvesAGeneratedProjectsPackagesIntoTheScratch() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixtureWithPackages()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let before = try Self.snapshot(of: fixture.repository)
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
@@ -1126,7 +1117,7 @@ struct XcodeProjectPipelineTests {
     @Test func aBuildMovesNothingTheLastRunsRecordNames() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixtureWithPackages()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let lib = fixture.repository.appendingPathComponent("Lib", isDirectory: true)
 
         let first = try await Self.run(root: fixture.root, arguments: ["--no-fix"])
@@ -1178,7 +1169,7 @@ struct XcodeProjectPipelineTests {
     @Test func aNoFixRunResolvesACommittedProjectsPackagesIntoTheScratch() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixtureWithPackages()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         try Self.commitProject(at: fixture.root)
         let before = try Self.snapshot(of: fixture.repository)
 
@@ -1201,7 +1192,7 @@ struct XcodeProjectPipelineTests {
     @Test func aCommittedResolutionHoldsANoFixBuild() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixtureWithPackages()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         try Self.commitProject(at: fixture.root)
         let pins = fixture.root.appendingPathComponent(
             "Fixture.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
@@ -1251,7 +1242,7 @@ struct XcodeProjectPipelineTests {
     @Test func aCommittedProjectIsReadWhereItStands() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let generated = try ProcessRunner().run("xcodegen", ["generate", "--quiet"], in: fixture.root)
         try #require(generated.succeeded, "the fixture's project could not be made: \(generated.standardError)")
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("project.yml"))
@@ -1274,7 +1265,7 @@ struct XcodeProjectPipelineTests {
     @Test func theConfigNoteNamesTheXcodeProjectsDefinition() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture(counter: Self.cleanCounter)
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let settings = fixture.root.appendingPathComponent("Cohere.ts").path
         let arguments = ["--no-fix", "--no-cache", "--lint", "--settings-candidate", settings]
 
@@ -1296,7 +1287,7 @@ struct XcodeProjectPipelineTests {
 
     @Test func twoProjectsAtOneRootAreRefusedByName() async throws {
         let fixture = try Self.fixture()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         try FileManager.default.removeItem(at: fixture.root.appendingPathComponent("project.yml"))
         for name in ["One", "Two"] {
             try FileManager.default.createDirectory(
@@ -1314,7 +1305,7 @@ struct XcodeProjectPipelineTests {
     @Test func coveredPackagesAtAnXcodeRootNamesTheRootAlone() async throws {
         try Self.requireXcodegen()
         let fixture = try Self.fixture()
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--covered-packages", "--no-cache"])
 
@@ -1334,7 +1325,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.toolchainOff),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let before = try Self.snapshot(of: fixture.repository)
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
@@ -1380,7 +1371,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: settings),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -1397,7 +1388,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.toolchainOnInDebugOnly),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -1435,7 +1426,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.toolchainOff),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let spec = fixture.root.appendingPathComponent("project.yml")
         let before = try Data(contentsOf: spec)
 
@@ -1474,7 +1465,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.toolchainOff),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         let spec = fixture.root.appendingPathComponent("project.yml")
 
         var applied: [String] = []
@@ -1524,7 +1515,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.strictMemorySafetyOffInRelease),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
 
         let run = try await Self.run(root: fixture.root, arguments: ["--no-fix", "--no-cache"])
 
@@ -1542,7 +1533,7 @@ struct XcodeProjectPipelineTests {
             counter: Self.cleanCounter,
             specification: Self.specification(appSettings: Self.toolchainOff),
         )
-        defer { Self.remove(fixture.repository) }
+        defer { TemporaryFolder.remove(fixture.repository) }
         try Self.commitProject(at: fixture.root)
         let projectFile = fixture.root.appendingPathComponent("Fixture.xcodeproj/project.pbxproj")
         let before = try Data(contentsOf: projectFile)

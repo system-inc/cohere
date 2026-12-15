@@ -15,23 +15,13 @@ struct RuleConfigurationFileTests {
 
     /* A fresh folder holding `files`, by name, removed after `body`. */
     static func withFolder(_ files: [String: String], _ body: (URL) async throws -> Void) async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let folder = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-settings-\(UUID().uuidString)",
             isDirectory: true,
         )
         .resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer {
-            do {
-                try FileManager.default.removeItem(at: folder)
-            }
-            catch {
-                /*
-                 Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing
-                 a test that already answered would hide its answer.
-                 */
-            }
-        }
+        defer { TemporaryFolder.remove(folder) }
         for (name, text) in files {
             try text.write(to: folder.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }

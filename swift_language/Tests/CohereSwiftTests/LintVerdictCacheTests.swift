@@ -17,7 +17,7 @@ struct LintVerdictCacheTests {
         let root: URL
 
         init(manifest: String = PipelineControlTests.manifest, files: [String: String]) throws {
-            root = FileManager.default.temporaryDirectory.appendingPathComponent(
+            root = TemporaryFolder.base.appendingPathComponent(
                 "cohere-swift-lint-cache-\(UUID().uuidString)",
                 isDirectory: true,
             )
@@ -136,6 +136,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Control.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n"
         ])
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(Self.lintOnly)
         let warm = try await package.run(Self.lintOnly)
         #expect(warm.filesReplayed == 1, "the control: an unchanged file is replayed")
@@ -156,6 +157,7 @@ struct LintVerdictCacheTests {
     @Test func aRetargetedLinkIsJudgedAgain() async throws {
         let text = "struct Control {\n    let value: Int\n}\n"
         let package = try Package(files: ["Shared/Utils/Control.swift": text, "Shared/Tools/Control.swift": text])
+        defer { TemporaryFolder.remove(package.root) }
         let link = package.root.appendingPathComponent("Sources/Control/Control.swift")
         try FileManager.default.createDirectory(
             at: link.deletingLastPathComponent(),
@@ -217,6 +219,7 @@ struct LintVerdictCacheTests {
                     "@main\nenum Ready {\n    static func main() {\n        print(\"ready\")\n    }\n}\n"
             ],
         )
+        defer { TemporaryFolder.remove(package.root) }
         let library = try await package.run(Self.lintOnly)
         #expect(library.findings(of: Self.noPrint).count == 1, "the control: a library's print: \(library.findings)")
         try package.write(Self.manifest(kind: "executableTarget"), to: "Package.swift")
@@ -229,6 +232,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Control.swift": "struct Control {\n    let value: Int\n    let other: Int\n}\n"
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let loose = try await package.run(
             Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/file-length":["error",{"max":100}]}}}"#)
         )
@@ -242,6 +246,7 @@ struct LintVerdictCacheTests {
     /* 6. The rule set. A rule turned on reports on an unedited file. Red under: the context without the rule set. */
     @Test func aRuleTurnedOnJudgesKeptFiles() async throws {
         let package = try Package(files: ["Sources/Control/Control.swift": "func ready() {\n    print(\"ready\")\n}\n"])
+        defer { TemporaryFolder.remove(package.root) }
         let off = try await package.run(
             Self.lintOnly + package.handed(#"{"swift":{"rules":{"cohere-swift/consistency-no-print":"off"}}}"#)
         )
@@ -259,6 +264,7 @@ struct LintVerdictCacheTests {
      */
     @Test func anotherExecutablesStoreIsNotRead() throws {
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let ruleSet = LintVerdictCache.ruleSet(fileRules: [Self.forceUnwrap], typedRules: [], options: [:])
         let written = LintVerdictCache(
             scratchPath: scratch,
@@ -308,6 +314,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Holder.swift": holder, "Sources/Control/Reader.swift": reader,
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let before = try await package.run(checked)
         #expect(before.findings(of: rule).count == 1, "the control: the standard library's member: \(before.findings)")
         let warm = try await package.run(checked)
@@ -381,6 +388,7 @@ struct LintVerdictCacheTests {
             "Sources/Control/Box.swift": ours,
             "Sources/Control/Reader.swift": "func isEmpty(_ box: Box) -> Bool {\n    box.count == 0\n}\n",
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let before = try await package.run(Self.checked)
         #expect(before.findings(of: Self.emptyCount).isEmpty, "the control: our own count: \(before.findings)")
         try package.write(collection, to: "Sources/Control/Box.swift")
@@ -402,6 +410,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Holder.swift": Self.holder, "Sources/Control/Reader.swift": Self.reader,
         ])
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(Self.checked)
         let warm = try await package.run(Self.checked)
         #expect(warm.filesReplayed == 2, "the control: both files are replayed while their records stand")
@@ -443,6 +452,7 @@ struct LintVerdictCacheTests {
             "Sources/Control/Control.swift": PipelineControlTests.cleanSource,
             "Tools/Probe.swift": Self.script,
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let checked = try await package.run(Self.checked)
         #expect(
             checked.findings(of: Self.emptyCount).map { $0.split(separator: " ")[1] } == ["Tools/Probe.swift:2:4"],
@@ -527,6 +537,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Holder.swift": Self.holder, "Sources/Control/Reader.swift": Self.reader,
         ])
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(Self.checked)
         try package.write(
             "func isEmpty(_ holder: Holder) -> Bool {\n    let none = holder.values.count != 0\n    return none || holder.values.count == 0\n}\n",
@@ -560,6 +571,7 @@ struct LintVerdictCacheTests {
             manifest: PipelineControlTests.unresolvableManifest,
             files: ["Sources/Control/Reader.swift": Self.holder + "\n" + Self.reader],
         )
+        defer { TemporaryFolder.remove(package.root) }
         let crashed = try await package.run(Self.lintOnly)
         #expect((crashed.lint?["crashes"] as? [Any])?.count == 1, "the control: the typed rules could not judge it")
         let stored = try Self.entries(package)
@@ -581,7 +593,9 @@ struct LintVerdictCacheTests {
      so it is not kept and the rule asks again next run; the file rules' verdict beside it is. Red under: keeping it.
      */
     @Test func aTypedVerdictThatHingedOnAnUnplacedSymbolIsNotKept() {
-        let cache = LintVerdictCache(scratchPath: CheckFixture.scratch(), context: "context", enabledFileRules: [])
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
+        let cache = LintVerdictCache(scratchPath: scratch, context: "context", enabledFileRules: [])
         var verdict = Linter.Verdict(
             fileRules: [:],
             typedRules: [Self.emptyCount],
@@ -599,8 +613,10 @@ struct LintVerdictCacheTests {
 
     /* 14. A verdict holding a rule's failure is not kept, so the rule is tried again. Red under: keeping it. */
     @Test func aVerdictHoldingARulesFailureIsNotKept() {
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let cache = LintVerdictCache(
-            scratchPath: CheckFixture.scratch(),
+            scratchPath: scratch,
             context: "context",
             enabledFileRules: [SwiftFormatRule.lowerCamelCaseRuleName],
         )
@@ -637,6 +653,7 @@ struct LintVerdictCacheTests {
             "Sources/Control/First.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n",
             "Sources/Control/Broken.swift": "func broken() -> Int {\n    1\n}\n",
         ])
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(Self.checked)
         try package.write("func broken() -> Int {\n    \"one\"\n}\n", to: "Sources/Control/Broken.swift")
         let cutOff = try await package.run(Self.checked)
@@ -653,6 +670,7 @@ struct LintVerdictCacheTests {
      */
     @Test func aFileThatMovedDuringTheRunKeepsNoVerdict() throws {
         let root = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(root) }
         let url = root.appendingPathComponent("Control.swift")
         let source = "struct Control {}\n"
         try CheckFixture.write(source, to: "Control.swift", in: root)
@@ -689,6 +707,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Control.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n"
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let honest = try await package.run(Self.lintOnly)
         let message = try #require(honest.findings(of: Self.forceUnwrap).first)
         let stored = try String(contentsOf: package.storeFile, encoding: .utf8)
@@ -712,6 +731,7 @@ struct LintVerdictCacheTests {
     /* 18. A kept verdict that proposes a fix is still fixed by a run that writes. Red under: skipping the fixer on every kept file. */
     @Test func aKeptFixIsStillApplied() async throws {
         let package = try Package(files: ["Sources/Control/Control.swift": "fileprivate let limit = 3\n"])
+        defer { TemporaryFolder.remove(package.root) }
         let proposed = try await package.run(Self.lintOnly)
         #expect(
             !proposed.findings(of: PrivateOverFileprivate().name).isEmpty,
@@ -735,6 +755,7 @@ struct LintVerdictCacheTests {
             manifest: Self.manifest(kind: "executableTarget"),
             files: ["Sources/Control/main.swift": "let values = [1, 2]\nlet first = values.first!\n"],
         )
+        defer { TemporaryFolder.remove(package.root) }
         let walked = try await package.run(Self.lintOnly)
         let replayed = try await package.run(Self.lintOnly)
         #expect(walked.filesReplayed == 0)
@@ -758,6 +779,7 @@ struct LintVerdictCacheTests {
         let package = try Package(files: [
             "Sources/Control/Control.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n"
         ])
+        defer { TemporaryFolder.remove(package.root) }
         _ = try await package.run(Self.checked)
         let scratch = Pipeline.scratchPath(for: package.root)
         BuildInputSnapshot.forget(scratchPath: scratch)
@@ -784,6 +806,7 @@ struct LintVerdictCacheTests {
             "Sources/Control/Reader.swift": Self.reader,
             "Sources/Control/First.swift": "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n",
         ])
+        defer { TemporaryFolder.remove(package.root) }
         let body = "func first(_ values: [Int]) -> Int {\n    values.last! + values.first!\n}\n"
         let interface = Self.holder + "\nstruct Tally {\n    var count: Int\n}\n"
         let steps: [(String, String, String)] = [

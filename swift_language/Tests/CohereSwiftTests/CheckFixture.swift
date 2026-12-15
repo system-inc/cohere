@@ -151,9 +151,12 @@ enum CheckFixture {
         message: "use of undeclared identifier 'undeclared_value'",
     )
 
-    /* The package in a fresh temporary folder, with these plants, its root resolved so paths compare as the compiler writes them. */
+    /*
+     The package in a fresh temporary folder, with these plants, its root resolved so paths compare as the compiler
+     writes them. The caller removes it with `TemporaryFolder.remove`.
+     */
     static func package(plants: [Plant] = []) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-check-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -177,9 +180,9 @@ enum CheckFixture {
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
-    /* A scratch beside nothing the package owns. */
+    /* A scratch beside nothing the package owns, which the caller removes with `TemporaryFolder.remove`. */
     static func scratch() -> URL {
-        FileManager.default.temporaryDirectory
+        TemporaryFolder.base
             .appendingPathComponent("cohere-swift-check-scratch-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
     }

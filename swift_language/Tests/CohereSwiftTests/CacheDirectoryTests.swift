@@ -10,7 +10,7 @@ import Testing
  */
 struct CacheDirectoryTests {
     static func temporaryRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-cache-directory-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -18,18 +18,9 @@ struct CacheDirectoryTests {
         return root
     }
 
-    static func remove(_ root: URL) {
-        do {
-            try FileManager.default.removeItem(at: root)
-        }
-        catch {
-            /* Left in the temporary directory, which the system clears; the test's answer stands either way. */
-        }
-    }
-
     @Test func theCallThatCreatesTheDirectoryWritesItsIgnoreFile() throws {
         let root = try Self.temporaryRoot()
-        defer { Self.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let directory = CacheDirectory.of(root: root)
         try CacheDirectory.make(directory)
         let contents = try String(contentsOf: directory.appendingPathComponent(".gitignore"), encoding: .utf8)
@@ -59,7 +50,7 @@ struct CacheDirectoryTests {
 
     @Test func aDirectoryThatWasThereGetsNoIgnoreFile() throws {
         let root = try Self.temporaryRoot()
-        defer { Self.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let directory = CacheDirectory.of(root: root)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try CacheDirectory.make(directory)

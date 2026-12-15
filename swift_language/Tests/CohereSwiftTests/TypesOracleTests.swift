@@ -16,10 +16,11 @@ struct TypesOracleTests {
         "// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: \"Gauge\", targets: [.target(name: \"Gauge\")])\n"
 
     @Test func aModuleWithAnErrorAtFileScopeHasEveryFileRecorded() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-oracle-\(UUID().uuidString)",
             isDirectory: true,
         ).resolvingSymlinksInPath()
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Gauge", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try Self.manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)

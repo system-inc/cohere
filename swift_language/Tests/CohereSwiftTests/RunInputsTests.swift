@@ -31,7 +31,7 @@ struct RunInputsTests {
         var settingsFiles: [URL]
 
         init() throws {
-            base = FileManager.default.temporaryDirectory.appendingPathComponent(
+            base = TemporaryFolder.base.appendingPathComponent(
                 "cohere-swift-inputs-\(UUID().uuidString)",
                 isDirectory: true,
             )
@@ -164,15 +164,6 @@ struct RunInputsTests {
                 environment: ["PATH": pathDirectory.path],
             )
         }
-
-        func remove() {
-            do {
-                try FileManager.default.removeItem(at: base)
-            }
-            catch {
-                /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
-            }
-        }
     }
 
     /* The settings files a run handed `source` and `candidates` names in its inputs record. */
@@ -271,7 +262,7 @@ struct RunInputsTests {
     /* The control: with nothing changed nothing moves, and the record is the same twice, or every test below would pass on noise. */
     @Test func nothingMovesWhenNothingChanges() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let first = try project.record()
         #expect(try Self.moved(in: project) {}.isEmpty)
         #expect(try project.record() == first)
@@ -280,7 +271,7 @@ struct RunInputsTests {
 
     @Test func aSourceEditIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let source = project.root.appendingPathComponent("Sources/App/App.swift")
         #expect(try !Self.moved(in: project) { try Self.rewrite(source, "struct App { let edited = 1 }\n") }.isEmpty)
     }
@@ -288,7 +279,7 @@ struct RunInputsTests {
     /* A file no record names yet: only the listing of the directory it lands in can say it arrived. */
     @Test func aNewFileIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let moved = try Self.moved(in: project) {
             try Self.rewrite(project.root.appendingPathComponent("Sources/App/Third.swift"), "struct Third {}\n")
         }
@@ -297,7 +288,7 @@ struct RunInputsTests {
 
     @Test func aDeletedFileIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         #expect(
             try !Self.moved(in: project) {
                 try FileManager.default.removeItem(at: project.root.appendingPathComponent("Sources/App/Second.swift"))
@@ -308,7 +299,7 @@ struct RunInputsTests {
 
     @Test func aChangedResolvedFileIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let resolved = project.root.appendingPathComponent("Package.resolved")
         #expect(
             try !Self.moved(in: project) { try Self.rewrite(resolved, "{\"pins\":[{\"identity\":\"x\"}]}\n") }.isEmpty
@@ -320,7 +311,7 @@ struct RunInputsTests {
 
     @Test func aChangedManifestIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let manifest = project.root.appendingPathComponent("Package.swift")
         #expect(
             try !Self.moved(in: project) { try Self.rewrite(manifest, "// swift-tools-version:6.3\n// edited\n") }
@@ -331,7 +322,7 @@ struct RunInputsTests {
     /* The settings named by flag can live anywhere, so it is named by itself and not only by a walk that may not reach it. */
     @Test func aChangedSettingsFileIsNoticed() throws {
         var project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         #expect(
             try !Self.moved(in: project) {
                 try Self.rewrite(
@@ -385,7 +376,7 @@ struct RunInputsTests {
     /* The repository's `.gitignore` sits above the package, where no walk goes, and decides what is ours all the same, as `info/exclude` does. */
     @Test func aChangedIgnoreFileIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let above = project.repository.appendingPathComponent(".gitignore")
         #expect(try Self.moved(in: project) { try Self.rewrite(above, "Ignored.swift\nApp.swift\n") }.holds(above))
         let exclude = project.repository.appendingPathComponent(".git/info/exclude")
@@ -401,7 +392,7 @@ struct RunInputsTests {
     /* `git add -f` moves only the index, and the file it tracks is ours from then on, whatever the ignore files say. */
     @Test func aChangedIndexIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let index = project.repository.appendingPathComponent(".git/index")
         #expect(
             try Self.moved(in: project) { try GitIndexTests.indexBytes(paths: ["Ignored.swift"]).write(to: index) }
@@ -417,7 +408,7 @@ struct RunInputsTests {
      */
     @Test func theIndexIsNamedWithTheScopeItsAnswersWereAskedFor() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let repository = project.repository.resolvingSymlinksInPath()
         try GitIndexTests.indexBytes(paths: ["package/Package.swift"])
             .write(to: project.repository.appendingPathComponent(".git/index"))
@@ -441,7 +432,7 @@ struct RunInputsTests {
     /* An index the reader fell back from stays keyed on its bytes, a plain file among the inputs, as it was. */
     @Test func anIndexReadWithAFallbackIsNotNamedForItsDigest() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let index = project.repository.appendingPathComponent(".git/index")
         try Data("not an index".utf8).write(to: index)
         let record = try project.record(withShared: false)
@@ -452,7 +443,7 @@ struct RunInputsTests {
     /* The path dependency sits outside the package's root, so only its own walk sees a file added to it. */
     @Test func aLocalPackagesSourceIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let source = project.shared.appendingPathComponent("Sources/Shared/Shared.swift")
         #expect(
             try Self.moved(in: project) { try Self.rewrite(source, "struct Shared { let edited = 1 }\n") }.holds(source)
@@ -483,7 +474,7 @@ struct RunInputsTests {
      */
     @Test func aBusyFolderNoTargetReadsMovesNothing() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(
             [
                 ".gitignore": "Local/\n",
@@ -510,7 +501,7 @@ struct RunInputsTests {
     /* A target's folder is walked whole, so a file there that is no source, ignored by git, a header its build reads, is named. */
     @Test func anIgnoredFileInATargetsFolderIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(
             [".gitignore": "Sources/App/include/\n", "Sources/App/include/shim.h": "int shim;\n"],
             under: project.root,
@@ -525,7 +516,7 @@ struct RunInputsTests {
      */
     @Test func aResourceFolderLinkedElsewhereIsWalkedThroughItsLink() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let elsewhere = project.root.appendingPathComponent("Local/Models", isDirectory: true)
         try Project.write(["Local/Models/weights.bin": "weights 1\n"], under: project.root)
         let link = project.root.appendingPathComponent("Sources/App/Models")
@@ -540,7 +531,7 @@ struct RunInputsTests {
     /* A root target that applies a build tool plugin of its own package may read any file, so its package keeps the whole walk and says why. */
     @Test func aTargetApplyingAPluginKeepsTheWholeWalk() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(["Local/Data/input.json": "{}\n"], under: project.root)
         let plugin = #"{"name":"App","pluginUsages":[{"plugin":["Generate",null]}],"settings":[]}"#
         let input = project.root.appendingPathComponent("Local/Data/input.json")
@@ -564,7 +555,7 @@ struct RunInputsTests {
      */
     @Test func aRemoteDependencysPluginDoesNotForceTheWholeWalk() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let package = try PackageModel(
             root: project.root,
             describeJson: Data(
@@ -593,7 +584,7 @@ struct RunInputsTests {
      */
     @Test func anUnsafeFlagNamingAPathKeepsTheWholeWalk() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(["Local/Headers/shim.h": "int shim;\n"], under: project.root)
         let header = project.root.appendingPathComponent("Local/Headers/shim.h")
         let naming =
@@ -639,7 +630,7 @@ struct RunInputsTests {
      */
     @Test func aDescribedPathDependencyOutsideThePackageIsWalkedByItsDescription() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(["Notes/data.txt": "one\n"], under: project.shared)
         let package = try project.package(sharedOutside: true)
         #expect(BuildInputRoots(package: package).wholeWalks.isEmpty)
@@ -657,7 +648,7 @@ struct RunInputsTests {
     /* A binary target's artifact is its folder, so a replaced framework, whose interface the check reads, moves the record. */
     @Test func aBinaryTargetsArtifactIsWalked() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(["Frameworks/Bin.xcframework/Info.plist": "<plist>1</plist>\n"], under: project.root)
         let binary =
             #",{"name":"Bin","type":"binary","module_type":"BinaryTarget","path":"Frameworks/Bin.xcframework"}"#
@@ -678,7 +669,7 @@ struct RunInputsTests {
      */
     @Test func aCIncludeOutsideItsTargetIsNamed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(
             [
                 "Sources/CLib/shim.c": "#include \"../../shared/config.h\"\nint shim(void) { return CONFIG; }\n",
@@ -707,7 +698,7 @@ struct RunInputsTests {
      */
     @Test func aCIncludeTheScanCannotPlaceKeepsTheWholeWalk() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let shim = project.root.appendingPathComponent("Sources/CLib/shim.c")
         try Project.write(
             ["Sources/CLib/shim.c": "#ifdef HOOK\n#include HOOK\n#endif\nint shim(void) { return 1; }\n"],
@@ -732,7 +723,7 @@ struct RunInputsTests {
     /* A path dependency no description here reads, outside the package, keeps its whole walk, as before, and says why. */
     @Test func aPathDependencyNothingDescribesKeepsItsWholeWalk() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write(["Notes/data.txt": "one\n"], under: project.shared)
         let notes = project.shared.appendingPathComponent("Notes/data.txt")
         let record = try project.record(withShared: false)
@@ -750,7 +741,7 @@ struct RunInputsTests {
 
     @Test func aChangedSpecificationIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let specification = project.root.appendingPathComponent("project.yml")
         #expect(
             try Self.moved(in: project, projectKind: .xcodeGen) {
@@ -763,7 +754,7 @@ struct RunInputsTests {
     /* An asset catalog generates symbols the type-checker reads, so a color added to one is a new input. */
     @Test func anAssetInAnXcodeRootIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let catalog = project.root.appendingPathComponent("Resources/Assets.xcassets")
         let moved = try Self.moved(in: project, projectKind: .xcodeGen) {
             try Project.write(["Accent.colorset/Contents.json": "{\"colors\":[]}\n"], under: catalog)
@@ -841,7 +832,7 @@ struct RunInputsTests {
      */
     @Test func aNewToolchainIsNoticed() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         let changed = [
             project.toolchainExecutable.deletingLastPathComponent().appendingPathComponent("swift-frontend"),
             project.developer.appendingPathComponent("Toolchains/XcodeDefault.xctoolchain/ToolchainInfo.plist"),
@@ -867,7 +858,7 @@ struct RunInputsTests {
      */
     @Test func theWalkLeavesOutWhatMovesOnItsOwn() throws {
         let project = try Project()
-        defer { project.remove() }
+        defer { TemporaryFolder.remove(project.base) }
         try Project.write([".git/HEAD": "ref: refs/heads/main\n", ".git/index": "index"], under: project.repository)
         try Project.write([".cache/cohere/swift/build-inputs.json": "{}\n", ".DS_Store": "x"], under: project.root)
         let record = try project.record()
@@ -903,22 +894,12 @@ struct RunInputsTests {
      Red under: a record that names the JSON in the source's place.
      */
     @Test func aRunNamesItsSettingsSourceAndCandidatesAndNeverTheJson() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let folder = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-handed-\(UUID().uuidString)",
             isDirectory: true,
         )
         .resolvingSymlinksInPath()
-        defer {
-            do {
-                try FileManager.default.removeItem(at: folder)
-            }
-            catch {
-                /*
-                 Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing
-                 a test that already answered would hide its answer.
-                 */
-            }
-        }
+        defer { TemporaryFolder.remove(folder) }
         let candidates = Self.candidates(beside: folder)
         let source = candidates[0]
         let json = folder.appendingPathComponent("Settings.json")

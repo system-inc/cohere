@@ -76,8 +76,9 @@ struct FormatPhaseTests {
 
         """#
 
+    /* A folder holding the source as `Example.swift`, which the caller removes. */
     static func workspace(source: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-format-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -99,6 +100,7 @@ struct FormatPhaseTests {
 
     @Test func aFileIsFormattedTheHouseWayWithNoSwiftFormatAnywhere() throws {
         let directory = try Self.workspace(source: Self.dirtySource)
+        defer { TemporaryFolder.remove(directory) }
         let file = directory.appendingPathComponent("Example.swift")
         guard case let .changed(formatted) = FormatPhase.format(Self.parsed(file, source: Self.dirtySource)) else {
             Issue.record("the dirty fixture was not changed")
@@ -113,15 +115,17 @@ struct FormatPhaseTests {
 
     @Test func theLibraryMatchesTheToolchainFormatterGivenTheHouseSettings() throws {
         let directory = try Self.workspace(source: Self.dirtySource)
+        defer { TemporaryFolder.remove(directory) }
         let file = directory.appendingPathComponent("Example.swift")
         guard case let .changed(formatted) = FormatPhase.format(Self.parsed(file, source: Self.dirtySource)) else {
             Issue.record("the dirty fixture was not changed, so the comparison below would prove nothing")
             return
         }
         /* The house written out as swift-format's own JSON, outside the workspace, and handed to the toolchain by flag. */
-        let settings = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let settings = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-house-\(UUID().uuidString).json"
         )
+        defer { TemporaryFolder.remove(settings) }
         try JSONEncoder().encode(HouseSwiftFormat.configuration).write(to: settings)
         let toolchain = try ProcessRunner().run(
             "xcrun",

@@ -10,9 +10,12 @@ import Testing
  never rewritten and kept reporting the other file's old errors after they were fixed.
  */
 struct TypesPhaseRecordTests {
-    /* A package of two files, and a real compiler record for `A.swift`'s error filed under `B.swift`'s name, as batch mode can. */
-    static func fixture() throws -> (phase: TypesPhase, target: URL, broken: URL, record: URL) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+    /*
+     A package of two files, and a real compiler record for `A.swift`'s error filed under `B.swift`'s name, as batch
+     mode can. The test removes `root`, which holds everything else.
+     */
+    static func fixture() throws -> (root: URL, phase: TypesPhase, target: URL, broken: URL, record: URL) {
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-records-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -60,7 +63,7 @@ struct TypesPhaseRecordTests {
             toolchain: "",
             runner: runner,
         )
-        return (phase, target, broken, record)
+        return (root, phase, target, broken, record)
     }
 
     static func setModified(_ url: URL, secondsAgo: TimeInterval) throws {
@@ -70,7 +73,9 @@ struct TypesPhaseRecordTests {
         )
     }
 
-    static func findings(_ fixture: (phase: TypesPhase, target: URL, broken: URL, record: URL)) throws -> [String] {
+    static func findings(
+        _ fixture: (root: URL, phase: TypesPhase, target: URL, broken: URL, record: URL)
+    ) throws -> [String] {
         try fixture.phase.read(
             targetDirectories: [("A", fixture.target)],
             start: Date(),
@@ -82,6 +87,7 @@ struct TypesPhaseRecordTests {
     /* The control: a record newer than the file it names is the current compile's word on it, whichever file the record is named for. */
     @Test func aRecordNewerThanItsFileIsReported() throws {
         let fixture = try Self.fixture()
+        defer { TemporaryFolder.remove(fixture.root) }
         try Self.setModified(fixture.broken, secondsAgo: 200)
         try Self.setModified(fixture.record, secondsAgo: 100)
         #expect(try Self.findings(fixture) == ["A.swift:1"])
@@ -90,6 +96,7 @@ struct TypesPhaseRecordTests {
     /* The bug: the file was changed after the record was written, so the record's errors about it describe text that is gone. */
     @Test func aRecordOlderThanItsFileIsNotReported() throws {
         let fixture = try Self.fixture()
+        defer { TemporaryFolder.remove(fixture.root) }
         try Self.setModified(fixture.record, secondsAgo: 200)
         try Self.setModified(fixture.broken, secondsAgo: 100)
         #expect(try Self.findings(fixture).isEmpty)

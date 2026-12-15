@@ -55,6 +55,7 @@ struct PlainRunFormatTests {
             Self.control: "fileprivate  let limit = 3\n",
             other: "let  other = 1\n",
         ])
+        defer { TemporaryFolder.remove(package.root) }
         Self.plantFormatted(package, [Self.control: "private  let limit = 3\n", other: "let  other = 1\n"])
         let run = try await package.run(["--fix"])
         #expect(
@@ -77,6 +78,7 @@ struct PlainRunFormatTests {
      */
     @Test func formatAllFormatsAFileHeldAsFormatted() async throws {
         let package = try LintVerdictCacheTests.Package(files: [Self.control: "let  value = 1\n"])
+        defer { TemporaryFolder.remove(package.root) }
         Self.plantFormatted(package, [Self.control: "let  value = 1\n"])
         _ = try await package.run(["--fix"])
         #expect(
@@ -96,6 +98,7 @@ struct PlainRunFormatTests {
     @Test func anUnchangedPlainRunIsLintedFromItsKeptVerdict() async throws {
         let source = "func first(_ values: [Int]) -> Int {\n    values.first!\n}\n"
         let package = try LintVerdictCacheTests.Package(files: [Self.control: source])
+        defer { TemporaryFolder.remove(package.root) }
         let first = try await package.run([])
         let store = try FormatVerdictCacheTests.storeIdentity(scratch: Pipeline.scratchPath(for: package.root))
         let second = try await package.run([])

@@ -10,8 +10,9 @@ import Testing
  returning nothing for every file and pass.
  */
 struct SerializedDiagnosticsReaderTests {
+    /* The record the frontend wrote for this source, in a fresh folder of its own, which the test removes. */
     static func serializedDiagnostics(for source: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-dia-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -36,10 +37,12 @@ struct SerializedDiagnosticsReaderTests {
             ],
             in: directory,
         )
-        try #require(
-            FileManager.default.fileExists(atPath: record.path),
-            "the compiler wrote no serialized diagnostics, so this test would check nothing",
-        )
+        let written = FileManager.default.fileExists(atPath: record.path)
+        if !written {
+            /* The test never learns the folder's path when this throws, so it goes here. */
+            TemporaryFolder.remove(directory)
+        }
+        try #require(written, "the compiler wrote no serialized diagnostics, so this test would check nothing")
         return record
     }
 
@@ -51,6 +54,7 @@ struct SerializedDiagnosticsReaderTests {
         let record = try Self.serializedDiagnostics(
             for: "func subject() -> Int {\n    var neverMutated = 3\n    return neverMutated\n}\n"
         )
+        defer { TemporaryFolder.remove(record.deletingLastPathComponent()) }
         let diagnostics = try Self.reader().read(record).filter { $0.severity != nil }
         #expect(diagnostics.count == 1)
         #expect(diagnostics.first?.severity == .warning)
@@ -62,6 +66,7 @@ struct SerializedDiagnosticsReaderTests {
 
     @Test func anErrorIsAnError() throws {
         let record = try Self.serializedDiagnostics(for: "let broken: Int = \"nope\"\n")
+        defer { TemporaryFolder.remove(record.deletingLastPathComponent()) }
         let diagnostics = try Self.reader().read(record).filter { $0.severity != nil }
         #expect(diagnostics.map(\.severity) == [.error])
         #expect(diagnostics.first?.message.contains("cannot convert") == true)
@@ -69,6 +74,7 @@ struct SerializedDiagnosticsReaderTests {
 
     @Test func aCleanFileIsEmpty() throws {
         let record = try Self.serializedDiagnostics(for: "let fine = 1\n")
+        defer { TemporaryFolder.remove(record.deletingLastPathComponent()) }
         #expect(try !Self.reader().read(record).contains { $0.severity != nil })
     }
 
