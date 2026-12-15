@@ -5046,10 +5046,12 @@
                         "uncheckedCalls": [
                             {
                                 "package": "drizzle-orm",
+                                "version": "0.45.4",
                                 "declaration": "IndexBuilderOn.on"
                             },
                             {
                                 "package": "drizzle-orm",
+                                "version": "0.45.4",
                                 "declaration": "UniqueOnConstraintBuilder.on"
                             }
                         ]
