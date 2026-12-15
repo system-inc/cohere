@@ -29,31 +29,31 @@ func TestADueRunThatLeftNoLogRefusesTheJob(test *testing.T) {
 	fixture := newWholeTreeJobFixture(test)
 	notFailed := func(string) bool { return false }
 	token := "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
-	_, due, _, wholeTreeError := fixture.job(test).wholeTree(fixture.readers, fixture.packages(), []string{token},
+	_, due, _, wholeTreeError := fixture.job(test).readers.plan(fixture.readers, fixture.packages(), []string{token},
 		fixture.build)
 	if wholeTreeError != nil || len(due) != 2 {
 		test.Fatalf("the job ran %v apart (%v), want the corpus's plain run and its -race run", due, wholeTreeError)
 	}
 	silent := fixture.job(test)
 	if proveError := errors.Join(silent.proveWholeTree(fixture.readers, due, nil, nil, notFailed),
-		silent.proveWholeTreeRaces(due, nil, notFailed)); proveError != nil {
+		silent.readers.proveWholeTreeRaces(due, nil, notFailed)); proveError != nil {
 		test.Fatalf("the proofs of runs that left no log refused on their own: %v", proveError)
 	}
-	unproven := silent.wholeTreeUnprovenError()
+	unproven := silent.readers.wholeTreeUnprovenError()
 	for _, named := range []string{"internal/corpus left no test log", "internal/corpus -race left no test log"} {
 		if unproven == nil || !strings.Contains(unproven.Error(), named) {
 			test.Errorf("runs that left no log refused the job with %v, want it to name %q", unproven, named)
 		}
 	}
-	if len(silent.wholeTreePasses) != 0 {
-		test.Errorf("runs that left no log kept %d passes", len(silent.wholeTreePasses))
+	if len(silent.readers.passes) != 0 {
+		test.Errorf("runs that left no log kept %d passes", len(silent.readers.passes))
 	}
 	logged := fixture.job(test)
 	if proveError := errors.Join(logged.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed),
-		logged.proveWholeTreeRaces(due, fixture.walked(), notFailed)); proveError != nil {
+		logged.readers.proveWholeTreeRaces(due, fixture.walked(), notFailed)); proveError != nil {
 		test.Fatal(proveError)
 	}
-	if unprovenError := logged.wholeTreeUnprovenError(); unprovenError != nil {
+	if unprovenError := logged.readers.wholeTreeUnprovenError(); unprovenError != nil {
 		test.Errorf("runs that left their logs refused the job: %v", unprovenError)
 	}
 }
@@ -67,7 +67,7 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 	fixture := newWholeTreeJobFixture(test)
 	notFailed := func(string) bool { return false }
 	token := "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
-	_, due, _, wholeTreeError := fixture.job(test).wholeTree(fixture.readers, fixture.packages(), []string{token},
+	_, due, _, wholeTreeError := fixture.job(test).readers.plan(fixture.readers, fixture.packages(), []string{token},
 		fixture.build)
 	if wholeTreeError != nil || len(due) != 2 || !due[1].race {
 		test.Fatalf("the job ran %v apart (%v), want the corpus's plain run and its -race run", due, wholeTreeError)
@@ -82,31 +82,31 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 			replays)
 	}
 	unkept := fixture.job(test)
-	unkept.wholeTreeReplays = replays
-	if proveError := unkept.proveWholeTreeRaces(due, nil, notFailed); proveError != nil {
+	unkept.readers.replays = replays
+	if proveError := unkept.readers.proveWholeTreeRaces(due, nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	if unproven := unkept.wholeTreeUnprovenError(); unproven == nil || !strings.Contains(unproven.Error(),
+	if unproven := unkept.readers.wholeTreeUnprovenError(); unproven == nil || !strings.Contains(unproven.Error(),
 		"internal/corpus -race replayed from go's cache, and no pass of its binary "+due[1].binary[:12]) {
 		test.Errorf("a replay with no pass kept refused the job with %v, want it named with its binary", unproven)
 	}
 
 	first := fixture.job(test)
-	if proveError := first.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := first.readers.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	first.keepWholeTreePasses()
+	first.readers.keepWholeTreePasses()
 	// The same run, its key moved in a part other than its binary, as a later job's is.
 	moved := slices.Clone(due)
 	moved[1].key = strings.Repeat("f", 64)
 	var account bytes.Buffer
 	proven := fixture.job(test)
 	proven.account = bufio.NewWriter(&account)
-	proven.wholeTreeReplays = replays
-	if proveError := proven.proveWholeTreeRaces(moved, nil, notFailed); proveError != nil {
+	proven.readers.replays = replays
+	if proveError := proven.readers.proveWholeTreeRaces(moved, nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	if unproven := proven.wholeTreeUnprovenError(); unproven != nil {
+	if unproven := proven.readers.wholeTreeUnprovenError(); unproven != nil {
 		test.Errorf("a replay of a binary whose pass is kept refused the job: %v", unproven)
 	}
 	said := "whole tree internal/corpus -race replayed from go's cache, proven at " + due[1].key[:12]
@@ -116,11 +116,11 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 	rebuilt := slices.Clone(moved)
 	rebuilt[1].binary = strings.Repeat("e", 64)
 	other := fixture.job(test)
-	other.wholeTreeReplays = replays
-	if proveError := other.proveWholeTreeRaces(rebuilt, nil, notFailed); proveError != nil {
+	other.readers.replays = replays
+	if proveError := other.readers.proveWholeTreeRaces(rebuilt, nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	if unproven := other.wholeTreeUnprovenError(); unproven == nil {
+	if unproven := other.readers.wholeTreeUnprovenError(); unproven == nil {
 		test.Error("a replay of another binary than the pass kept was proven")
 	}
 }

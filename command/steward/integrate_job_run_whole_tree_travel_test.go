@@ -71,6 +71,7 @@ func travelJob(test *testing.T, fixture *wholeTreeJobFixture, program string, ac
 	test.Helper()
 	job := fixture.job(test)
 	job.steward, job.verdictProgram, job.account = resolvedTemporary(test), program, bufio.NewWriter(account)
+	job.readers.replay, job.readers.verdictProgram = job.steward, job.verdictProgram
 	return job
 }
 
@@ -81,7 +82,7 @@ const travelRaceToken = "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
 // ran apart, its account flushed.
 func wholeTreeOf(test *testing.T, fixture *wholeTreeJobFixture, job *integrateJobRun) []dueWholeTreeReader {
 	test.Helper()
-	_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), []string{travelRaceToken},
+	_, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), []string{travelRaceToken},
 		fixture.build)
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
@@ -104,7 +105,7 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 	var account bytes.Buffer
 	first := travelJob(test, fixture, program, &account)
 	// The job makes the reader's folders beside its keyed binary, in a folder the build of the readers would have made.
-	if makeError := os.MkdirAll(first.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(first.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
 	due := wholeTreeOf(test, fixture, first)
@@ -119,10 +120,10 @@ func TestAKeptPassPutsItsBodyAndAnEmptyReplayStoreReplaysIt(test *testing.T) {
 	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	if proveError := first.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := first.readers.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
 		test.Fatal(proveError)
 	}
-	first.keepWholeTreePasses()
+	first.readers.keepWholeTreePasses()
 	want := map[string]string{}
 	for _, each := range due {
 		kind, said := "plain", "whole tree internal/corpus passed"
@@ -252,13 +253,13 @@ func TestARefusedOrFailedRunPutsNoPass(test *testing.T) {
 		program, bodies := standInVerdictCache(test, standInBehaves)
 		var account bytes.Buffer
 		job := travelJob(test, fixture, program, &account)
-		_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+		_, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 		if wholeTreeError != nil || len(due) != 1 {
 			test.Fatalf("%s: the job ran %v apart (%v), want the corpus", row.name, due, wholeTreeError)
 		}
 		// Ignored: the refusal is the point, and no pass kept is what's held below.
 		_ = job.proveWholeTree(fixture.readers, due, row.log, nil, func(string) bool { return row.failed })
-		job.keepWholeTreePasses()
+		job.readers.keepWholeTreePasses()
 		if put := keptBodies(test, bodies); len(put) != 0 {
 			test.Errorf("%s put %q to the program", row.name, put)
 		}
@@ -316,7 +317,7 @@ func TestAMisbehavingProgramFilesNoPassAndHangsNothing(test *testing.T) {
 		}
 		var account bytes.Buffer
 		job := travelJob(test, fixture, program, &account)
-		job.verdictWaits = verdictCacheWaits{session: row.session, stop: 200 * time.Millisecond}
+		job.readers.verdictWaits = verdictCacheWaits{session: row.session, stop: 200 * time.Millisecond}
 		ran := wholeTreeOf(test, fixture, job)
 		if len(ran) != 2 {
 			test.Errorf("%s: the job ran %v apart, want the corpus's runs", row.mode, ran)

@@ -71,8 +71,8 @@ func listingGo(environment []string) gotest.Go {
 // (gotest.CauseOfRerun). A gated reader's package runs in Tests too, its gate unset, under go's own key (#unexpl1),
 // so its run there is go's miss, never its key's: on J-n3txe9q load's Tests shards said its key had missed.
 func (job *integrateJobRun) rerunCauseOf(rerun gotest.Rerun, race bool, apart bool) string {
-	_, gated := job.wholeTreeGating.keyed[rerun.Package]
-	if missed, ranApart := job.wholeTreeRanApart[rerun.Package+raceSaid(race)]; ranApart && (apart || race || !gated) {
+	_, gated := job.readers.gating.keyed[rerun.Package]
+	if missed, ranApart := job.readers.ranApart[rerun.Package+raceSaid(race)]; ranApart && (apart || race || !gated) {
 		return wholeTreeRerunCause(missed, rerun.Changed)
 	}
 	return rerun.Cause

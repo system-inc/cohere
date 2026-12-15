@@ -48,12 +48,11 @@ var filesCount = regexp.MustCompile(`, \d+ files$`)
 
 // verdictStoreDirectory is the job's verdict store, a folder of its replay store's directory, empty when the job keeps
 // none, so a reader that keeps verdicts judges every file.
-func (job *integrateJobRun) verdictStoreDirectory() string {
-	replay := job.replayDirectory()
-	if replay == "" {
+func (stage *wholeTreeStage) verdictStoreDirectory() string {
+	if stage.replay == "" {
 		return ""
 	}
-	return filepath.Join(replay, verdictStoreName)
+	return filepath.Join(stage.replay, verdictStoreName)
 }
 
 // readerVerdictStore is reader's own folder of the job's verdict store, named by the digest of every input of its key
@@ -61,8 +60,8 @@ func (job *integrateJobRun) verdictStoreDirectory() string {
 // holds besides the files, its binary, how it is run, the variables it reads, its go, git and cc, keys its verdicts
 // too, by construction: a part the key gains keys the store with no list kept in step, and when any moves the reader
 // judges every file afresh rather than replaying what another go or another setting judged.
-func (job *integrateJobRun) readerVerdictStore(reader whole_tree_readers.Reader, inputs []string) string {
-	store := job.verdictStoreDirectory()
+func (stage *wholeTreeStage) readerVerdictStore(reader whole_tree_readers.Reader, inputs []string) string {
+	store := stage.verdictStoreDirectory()
 	if reader.VerdictStore == "" || store == "" {
 		return ""
 	}
@@ -106,44 +105,44 @@ func verdictsVouched(
 
 // sayVerdictCounts says each count line the run left in its pending folder, on the reader's own line, or that it left
 // none, so how much of a run was judged and how much replayed is read where the reader's run is.
-func (job *integrateJobRun) sayVerdictCounts(each dueWholeTreeReader) {
+func (stage *wholeTreeStage) sayVerdictCounts(each dueWholeTreeReader) {
 	if each.verdicts == "" {
 		return
 	}
-	pending := job.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
+	pending := stage.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	counts, globError := filepath.Glob(filepath.Join(pending, each.binary+"-*"+verdictCountSuffix))
 	if globError != nil || len(counts) == 0 {
-		job.say("whole tree %s%s left no verdict count", each.reader.Directory, raceSaid(each.race))
+		stage.say("whole tree %s%s left no verdict count", each.reader.Directory, raceSaid(each.race))
 		return
 	}
 	slices.Sort(counts)
 	for _, count := range counts {
 		line, readError := os.ReadFile(count)
 		if readError != nil {
-			job.say("whole tree %s%s: its verdict count %s couldn't be read: %v", each.reader.Directory,
+			stage.say("whole tree %s%s: its verdict count %s couldn't be read: %v", each.reader.Directory,
 				raceSaid(each.race), count, readError)
 			continue
 		}
-		job.say("whole tree %s%s: %s", each.reader.Directory, raceSaid(each.race), strings.TrimSpace(string(line)))
+		stage.say("whole tree %s%s: %s", each.reader.Directory, raceSaid(each.race), strings.TrimSpace(string(line)))
 	}
 }
 
 // keepWholeTreeVerdicts moves the verdicts each's run left in its pending folder into its own store folder, called
 // only where its pass is kept, once its proof and the whole job have passed. A file that can't be moved is said and
 // left, which only means the next run judges its files afresh.
-func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
+func (stage *wholeTreeStage) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 	if each.verdicts == "" {
 		return
 	}
-	pending := job.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
+	pending := stage.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	entries, readError := os.ReadDir(pending)
 	if readError != nil {
-		job.say("whole tree %s%s: its pending verdicts couldn't be read to keep: %v", each.reader.Directory,
+		stage.say("whole tree %s%s: its pending verdicts couldn't be read to keep: %v", each.reader.Directory,
 			raceSaid(each.race), readError)
 		return
 	}
 	if makeError := os.MkdirAll(each.verdicts, 0o755); makeError != nil {
-		job.say("whole tree %s%s: its verdict store couldn't be made: %v", each.reader.Directory,
+		stage.say("whole tree %s%s: its verdict store couldn't be made: %v", each.reader.Directory,
 			raceSaid(each.race), makeError)
 		return
 	}
@@ -156,7 +155,7 @@ func (job *integrateJobRun) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 		}
 		if moveError := moveFile(filepath.Join(pending, entry.Name()), filepath.Join(each.verdicts,
 			entry.Name())); moveError != nil {
-			job.say("whole tree %s%s: its verdicts %s couldn't be kept: %v", each.reader.Directory,
+			stage.say("whole tree %s%s: its verdicts %s couldn't be kept: %v", each.reader.Directory,
 				raceSaid(each.race), entry.Name(), moveError)
 		}
 	}
@@ -192,15 +191,15 @@ func moveFile(from string, to string) error {
 // ran and that nothing has written for verdictStoreKeptFor, and then each reader's folder it left empty, so the store
 // holds the verdicts of the binaries in use. A reader never sweeps: it reads only its own binary's files, and the job
 // alone knows which binaries are in use. A file it can't remove is said and left.
-func (job *integrateJobRun) sweepVerdictStore(running []string, now time.Time) {
-	store := job.verdictStoreDirectory()
+func (stage *wholeTreeStage) sweepVerdictStore(running []string, now time.Time) {
+	store := stage.verdictStoreDirectory()
 	if store == "" {
 		return
 	}
 	folders, readError := os.ReadDir(store)
 	if readError != nil {
 		if !errors.Is(readError, fs.ErrNotExist) {
-			job.say("the verdict store %s couldn't be read to sweep: %v", store, readError)
+			stage.say("the verdict store %s couldn't be read to sweep: %v", store, readError)
 		}
 		return
 	}
@@ -211,7 +210,7 @@ func (job *integrateJobRun) sweepVerdictStore(running []string, now time.Time) {
 		directory := filepath.Join(store, folder.Name())
 		entries, entriesError := os.ReadDir(directory)
 		if entriesError != nil {
-			job.say("the verdict store's %s couldn't be read to sweep: %v", folder.Name(), entriesError)
+			stage.say("the verdict store's %s couldn't be read to sweep: %v", folder.Name(), entriesError)
 			continue
 		}
 		left := len(entries)
@@ -225,14 +224,14 @@ func (job *integrateJobRun) sweepVerdictStore(running []string, now time.Time) {
 				continue
 			}
 			if removeError := os.Remove(filepath.Join(directory, entry.Name())); removeError != nil {
-				job.say("the verdict store's %s couldn't be swept: %v", entry.Name(), removeError)
+				stage.say("the verdict store's %s couldn't be swept: %v", entry.Name(), removeError)
 				continue
 			}
 			left--
 		}
 		if left == 0 {
 			if removeError := os.Remove(directory); removeError != nil {
-				job.say("the verdict store's empty %s couldn't be removed: %v", folder.Name(), removeError)
+				stage.say("the verdict store's empty %s couldn't be removed: %v", folder.Name(), removeError)
 			}
 		}
 	}

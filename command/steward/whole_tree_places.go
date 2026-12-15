@@ -26,7 +26,7 @@ const (
 )
 
 // keyedReaderDirectory, keyedTemporaryRoot and the `PATH` roles are what a key holds of the variables the wrapper sets,
-// in place of their paths (integrateJobRun.wholeTreeValue): `PWD`, the reader's directory, which the key's reader
+// in place of their paths (wholeTreeStage.wholeTreeValue): `PWD`, the reader's directory, which the key's reader
 // input names from the tree's root; `TMPDIR` and `GOTMPDIR`, the root the wrapper makes fresh for each run and removes
 // after, whose place no verdict turns on; and each directory of `PATH` by what it holds, each of which the key holds
 // by what it is. A unix socket's path is capped at 104 bytes on macOS, and Shackler's temporary root is about 110

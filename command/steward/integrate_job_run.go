@@ -386,8 +386,6 @@ type integrateJobRun struct {
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
 	verdictProgram string
-	// verdictWaits are the bounds on each session with that program, each 0 for its default, which a test shortens.
-	verdictWaits verdictCacheWaits
 	// verdictCounts are the tests' test-result cache gets by where they were answered, read after the tests when the
 	// verdicts line says them (sayVerdicts), and nil when it says them unread or there was no snapshot to count.
 	verdictCounts *gotest.VerdictCounts
@@ -434,49 +432,9 @@ type integrateJobRun struct {
 	// nothing of it could be read. machineRead brings it from the read beside the steps until machineOf has taken it.
 	machine     *reportMachine
 	machineRead <-chan *reportMachine
-	// wholeTreeBuiltBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said,
-	// which the sweep of the verdict store keeps the files of (sweepVerdictStore).
-	wholeTreeBuiltBinaries []string
-	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
-	// only once the job has passed (keepWholeTreePasses).
-	wholeTreePasses []dueWholeTreeReader
-	// wholeTreeReplays is each due whole tree reader whose go test said `(cached)`, read from the tests' output before
-	// their logs are proven (wholeTreeGoReplaysOf).
-	wholeTreeReplays wholeTreeReplays
-	// wholeTreeUnproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass
-	// proves (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
-	wholeTreeUnproven []string
-	// wholeTreeGating is what the job holds of its gated whole tree readers (#unexpl1).
-	wholeTreeGating wholeTreeGating
-	// wholeTreeTaken is each keyed whole tree reader wholeTree took out of the module's go test, by import path, the
-	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
-	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
-	wholeTreeTaken []string
-	// wholeTreeKeyed is each whole tree reader wholeTree keyed for its plain run, by import path, gated or not, skipped
-	// or due, whose patterns taken on trust the Tests step counts (writeUncontrolledCounts).
-	wholeTreeKeyed map[string]whole_tree_readers.Reader
-	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
-	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
-	wholeTreeRacesTaken []string
-	// wholeTreeRanApart is why each keyed whole tree reader wholeTree found due runs apart, by its import path and
-	// raceSaid of its run, as the line saying it runs apart puts it: `no pass at key <key>` and what moved since its
-	// last pass (wholeTreeMissed). It is the whole of why that run ran (rerunCauseOf), since go never replays a run
-	// through the wrapper (wholeTreeTestLogName).
-	wholeTreeRanApart map[string]string
-	// wholeTreeHost is the system build the readers' build said (boxWholeTreeHostMarker), in every key; empty, none.
-	wholeTreeHost string
-	// wholeTreeTemporaryShape is the shape of the whole tree readers' binaries folder, which every reader's temporary
-	// root lies in, as a key names it beside keyedTemporaryRoot (wholeTreeRootShape), read as the job keys them.
-	wholeTreeTemporaryShape string
-	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
-	// reader that starts go is keyed by, runs, and may read under.
-	wholeTreeGo *wholeTreeGo
-	// wholeTreeGit is the git the build of the whole tree readers said (readWholeTreeGit), nil when it said none: what
-	// a reader that starts git is keyed by and runs.
-	wholeTreeGit *wholeTreeGit
-	// wholeTreeCc is the cc the build of the whole tree readers said (readWholeTreeCc), nil when it said none: what a
-	// reader whose go child runs cc is keyed by and runs.
-	wholeTreeCc *wholeTreeCc
+	// readers is the job's whole tree readers' stage, made once the job's tree, scratch and merge are set
+	// (newWholeTreeStage), its own copies of them never changed after, so it reaches nothing of the job.
+	readers *wholeTreeStage
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -713,6 +671,7 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	job.mirrors = filepath.Join(job.scratch, "mirrors")
 	job.repository = filepath.Join(job.mirrors, "cohere.git")
 	job.tree = filepath.Join(job.scratch, "tree")
+	job.readers = job.newWholeTreeStage()
 	if makeError := os.MkdirAll(job.scratch, 0o755); makeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: making the integrate job's scratch: %v\n", makeError)
 		return nil, 1
@@ -726,6 +685,14 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	}()
 	job.sayDisk("before")
 	return job, 0
+}
+
+// newWholeTreeStage is the job's whole tree readers' stage, handed what the job knows of them: its tree, scratch and
+// merge, its replay store's directory, its verdict-cache program, and its account to say lines on. startIntegrateJob
+// makes it once all of those are set, and none of them changes after.
+func (job *integrateJobRun) newWholeTreeStage() *wholeTreeStage {
+	return &wholeTreeStage{tree: job.tree, merge: job.merge, scratch: job.scratch, replay: job.replayDirectory(),
+		verdictProgram: job.verdictProgram, account: func(line string) { job.say("%s", line) }}
 }
 
 // integrateJobMachineRunner runs the integrate job's reads of its machine, each bounded by machineReadBound: through
@@ -1601,14 +1568,15 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	phases.enter("whole tree keys")
-	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(
+	packages, dueReaders, wholeTreeLine, wholeTreeError := job.readers.plan(
 		whole_tree_readers.Readers,
 		gated.listing.packages,
 		gated.races,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			phases.enter("whole tree build")
 			defer phases.enter("whole tree keys")
-			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
+			return job.readers.buildWholeTreeReaders(script, pin, job.typeScript, importPaths, raceImportPaths,
+				job.errorStream)
 		},
 	)
 	phases.enter(testsRestPhase)
@@ -1617,13 +1585,13 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 		return "", 1
 	}
 	gated.listing.packages = packages
-	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
-	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
+	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.readers.plan).
+	gated.races = racesLeft(gated.races, job.readers.racesTaken)
 	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
 	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
 	if job.goTestRunner != "" {
 		if named := wholeTreeReadersInRecordedRuns(whole_tree_readers.Readers, gated.listing.packages, gated.races,
-			job.wholeTreeGating.keyed); len(named) > 0 {
+			job.readers.gating.keyed); len(named) > 0 {
 			fmt.Fprintf(job.errorStream, "steward: under the runner's go-test verb these whole tree readers' tests "+
 				"would run in the recorded runs, so no test ran: %s\n", strings.Join(named, "; "))
 			return "", 1
@@ -1704,7 +1672,7 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	if job.testsThroughLibrary {
 		phases.enter("library")
 		return job.testsOnLibrary(stepContext, forecast,
-			testsGatesListed(whole_tree_readers.Readers, job.wholeTreeGating.keyed, gated.listing.packages),
+			testsGatesListed(whole_tree_readers.Readers, job.readers.gating.keyed, gated.listing.packages),
 			withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()), releaseTree, after)
 	}
 	// The verb's end handed to the script when the tests run through it (goTestHanded), and nothing else.

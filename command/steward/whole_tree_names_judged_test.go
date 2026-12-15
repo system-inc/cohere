@@ -185,8 +185,8 @@ func TestTheProofVouchesForAnAbsenceANamesJudgedKeyHolds(test *testing.T) {
 // move. The step runs through the library, and the report it writes is read back.
 func TestTheTestsStepCountsEachKeyedReadersPatternsTakenOnTrust(test *testing.T) {
 	test.Parallel()
-	job := &integrateJobRun{wholeTreeKeyed: map[string]whole_tree_readers.Reader{"example.com/walking": keyedReader,
-		"example.com/naming": namingReader}}
+	job := &integrateJobRun{readers: &wholeTreeStage{keyed: map[string]whole_tree_readers.Reader{
+		"example.com/walking": keyedReader, "example.com/naming": namingReader}}}
 	counts, contents := testsStepCounts(test, job.writeUncontrolledCounts)
 	want := []report.Count{
 		{Name: gotest.UncontrolledCount + " example.com/naming", Value: 0, Step: new("Tests")},

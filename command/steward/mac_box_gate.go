@@ -94,7 +94,7 @@ const (
 // the folder the script builds each keyed reader's test binary into and then ends, testing nothing (wholeTreeBinaries),
 // and wholeTreeRaceBuild, the import paths whose -race binary it builds beside. Then with the due readers' import paths
 // and the wrapper that runs each one's keyed binary, and the due race tokens and the wrapper that runs each one's keyed
-// -race binary (integrateJobRun.wholeTree).
+// -race binary (wholeTreeStage.plan).
 const macBoxWholeTreeLine = `wholeTreeDue=""; wholeTreeExec=""; wholeTreeRaceDue=""; wholeTreeRaceExec=""; ` +
 	`wholeTreeBuild=""; wholeTreeRaceBuild=""`
 

@@ -45,8 +45,9 @@ type testsPlanInputs struct {
 	// goTestFileVariable names it in steward's process, both empty with no verb.
 	goTestRunner string
 	goTestEnd    string
-	// dueReaders are the whole tree readers whose runs are due (wholeTree), in its order, and wholeTreeWrapper and
-	// wholeTreeRaceWrapper the wrappers their plain and -race tests run through (wholeTreeWrapperPath).
+	// dueReaders are the whole tree readers whose runs are due (wholeTreeStage.plan), in its order, and
+	// wholeTreeWrapper and wholeTreeRaceWrapper the wrappers their plain and -race tests run through
+	// (wholeTreeWrapperPath).
 	dueReaders           []dueWholeTreeReader
 	wholeTreeWrapper     string
 	wholeTreeRaceWrapper string

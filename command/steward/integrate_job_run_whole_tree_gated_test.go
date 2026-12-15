@@ -40,7 +40,7 @@ func gatedFixture(test *testing.T) *wholeTreeJobFixture {
 func gatedJob(test *testing.T, fixture *wholeTreeJobFixture) *integrateJobRun {
 	test.Helper()
 	job := fixture.job(test)
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
 	return job
@@ -66,7 +66,7 @@ func TestAGatedReaderStaysInTestsAndIsKeyedByItsGateAndRun(test *testing.T) {
 	test.Parallel()
 	fixture := gatedFixture(test)
 	job := gatedJob(test, fixture)
-	kept, due, line, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	kept, due, line, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
 	}
@@ -75,11 +75,11 @@ func TestAGatedReaderStaysInTestsAndIsKeyedByItsGateAndRun(test *testing.T) {
 		test.Fatalf("the job kept %q, ran %v apart and said %q, want every package kept and the corpus run apart", kept,
 			due, line)
 	}
-	if _, isGated := job.wholeTreeGating.keyed[fixture.corpus]; !isGated || len(job.wholeTreeTaken) != 0 {
+	if _, isGated := job.readers.gating.keyed[fixture.corpus]; !isGated || len(job.readers.taken) != 0 {
 		test.Errorf("the job noted %v gated and took %q out, want the corpus gated and nothing taken",
-			job.wholeTreeGating.keyed, job.wholeTreeTaken)
+			job.readers.gating.keyed, job.readers.taken)
 	}
-	keyed := job.keyedBinaryOf(fixture.readers[0], false)
+	keyed := job.readers.keyedBinaryOf(fixture.readers[0], false)
 	if gate := string(readMaybeMissing(test, keyed+wholeTreeGateName)); gate != fixtureGate {
 		test.Errorf("the wrapper is handed the gate %q, want %s", gate, fixtureGate)
 	}
@@ -94,7 +94,7 @@ func TestAGatedReaderStaysInTestsAndIsKeyedByItsGateAndRun(test *testing.T) {
 		// The same tree, so only the reader moves its key, and a job of its own, which keeps no pass.
 		readers := slices.Clone(fixture.readers)
 		change(&readers[0])
-		_, changedDue, _, changedError := gatedJob(test, fixture).wholeTree(readers, fixture.packages(), nil,
+		_, changedDue, _, changedError := gatedJob(test, fixture).readers.plan(readers, fixture.packages(), nil,
 			fixture.build)
 		if changedError != nil || len(changedDue) != 1 {
 			test.Fatalf("the changed reader ran %v apart (%v)", changedDue, changedError)
@@ -139,7 +139,7 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 	} {
 		fixture := gatedFixture(test)
 		job := gatedJob(test, fixture)
-		_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+		_, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 		if wholeTreeError != nil || len(due) != 1 {
 			test.Fatalf("%s: the job ran %v apart (%v)", row.name, due, wholeTreeError)
 		}
@@ -167,22 +167,22 @@ func TestEveryGatedTestMustPassByNameInItsKeyedRun(test *testing.T) {
 		if runsError != nil {
 			test.Fatal(runsError)
 		}
-		job.wholeTreeGating.runs = runs
+		job.readers.gating.runs = runs
 		logs, logsError := logsOfRunParts(tests.parts, tests.unread, reads, false)
 		if logsError != nil {
 			test.Fatal(logsError)
 		}
 		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		if row.refused == nil {
-			if proveError != nil || len(job.wholeTreePasses) != 1 {
+			if proveError != nil || len(job.readers.passes) != 1 {
 				test.Errorf("%s: the run was refused (%v), keeping %d passes, want its pass kept", row.name,
-					proveError, len(job.wholeTreePasses))
+					proveError, len(job.readers.passes))
 			}
 			continue
 		}
-		if proveError == nil || len(job.wholeTreePasses) != 0 {
+		if proveError == nil || len(job.readers.passes) != 0 {
 			test.Errorf("%s: the run was proven (%v), keeping %d passes, want it refused", row.name, proveError,
-				len(job.wholeTreePasses))
+				len(job.readers.passes))
 			continue
 		}
 		for _, said := range row.refused {
@@ -228,7 +228,7 @@ func TestAGatedReadersTestsRunMustReadNoRoot(test *testing.T) {
 		job := gatedJob(test, fixture)
 		var due []dueWholeTreeReader
 		if !row.failedClosed {
-			_, keyedDue, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+			_, keyedDue, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 			if wholeTreeError != nil || len(keyedDue) != 1 {
 				test.Fatalf("%s: the job ran %v apart (%v)", row.name, keyedDue, wholeTreeError)
 			}
@@ -251,7 +251,7 @@ func TestAGatedReadersTestsRunMustReadNoRoot(test *testing.T) {
 		if runsError != nil || logsError != nil {
 			test.Fatal(runsError, logsError)
 		}
-		job.wholeTreeGating.runs = runs
+		job.readers.gating.runs = runs
 		proveError := job.proveWholeTree(fixture.readers, due, logs, nil, notFailed)
 		switch {
 		case row.refused == "" && proveError != nil:
@@ -287,11 +287,11 @@ func TestAGatedReaderThatFailsClosedOpensItsGateInTests(test *testing.T) {
 		fixture := gatedFixture(test)
 		row.change(&fixture.readers[0])
 		job := gatedJob(test, fixture)
-		kept, _, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+		kept, _, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 		if wholeTreeError != nil || !slices.Equal(kept, fixture.packages()) {
 			test.Fatalf("%s: the job kept %q (%v), want every package", row.name, kept, wholeTreeError)
 		}
-		if opened := testsGatesOpened(fixture.readers, job.wholeTreeGating.keyed); !slices.Equal(opened, row.opened) {
+		if opened := testsGatesOpened(fixture.readers, job.readers.gating.keyed); !slices.Equal(opened, row.opened) {
 			test.Errorf("%s: the Tests run opens %q, want %q", row.name, opened, row.opened)
 		}
 		// A gated test's own skip is dropped when its reader was keyed, never a subtest's of it, which skipped on its
@@ -303,7 +303,7 @@ func TestAGatedReaderThatFailsClosedOpensItsGateInTests(test *testing.T) {
 		}
 		if dropped := gatedSkipsDropped(
 			skipped,
-			job.wholeTreeGating.keyed,
+			job.readers.gating.keyed,
 		); !slices.Equal(dropped[fixture.corpus], want) {
 			test.Errorf("%s: the skips said are %q, want %q", row.name, dropped[fixture.corpus], want)
 		}
@@ -363,10 +363,11 @@ func TestTheTestsRunOpensTheGatesOfTheReadersThatFailedClosedAlone(test *testing
 		GatedTests: []string{"TestAWalk"}, Environment: []string{keyedGate, "PWD"}}
 	closed := whole_tree_readers.Reader{Directory: "internal/closed", Keyed: true, Gate: closedGate,
 		GatedTests: []string{"TestAWalk"}, Environment: []string{closedGate, "PWD"}}
-	job := &integrateJobRun{account: bufio.NewWriter(io.Discard), errorStream: discarded(),
-		wholeTreeGating: wholeTreeGating{
-			keyed: map[string]whole_tree_readers.Reader{"example.com/module/internal/keyed": keyed},
-		}}
+	job := &integrateJobRun{account: bufio.NewWriter(io.Discard), errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
+	job.readers.gating = wholeTreeGating{
+		keyed: map[string]whole_tree_readers.Reader{"example.com/module/internal/keyed": keyed},
+	}
 	seen := resolvedTemporary(test)
 	// Each go test says the two gates as it sees them, in a file named for its run: the -race run, the shard's, whose
 	// listing is empty so it runs as one go test in its shard job, and the module's.
@@ -471,7 +472,8 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 	}
 	job := &integrateJobRun{tree: module, scratch: resolvedTemporary(test), account: bufio.NewWriter(io.Discard),
 		errorStream: discarded()}
-	keyed := job.keyedBinaryOf(reader, false)
+	job.readers = job.newWholeTreeStage()
+	keyed := job.readers.keyedBinaryOf(reader, false)
 	if makeError := os.MkdirAll(filepath.Dir(keyed), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
@@ -483,7 +485,7 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 	sum := sha256.Sum256(contents)
 	writeFixtureFile(test, keyed+".sum", hex.EncodeToString(sum[:])+"\n")
 	wrapper := filepath.Join(job.scratch, wholeTreeWrapperName)
-	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", job.wholeTreeBinaries()))
+	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", job.readers.wholeTreeBinaries()))
 	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
 		test.Fatal(chmodError)
 	}
@@ -493,7 +495,7 @@ func TestAGatedReadersKeyedRunGetsItsGateAndRunAndItsTestsRunNeither(test *testi
 	}
 	keyedRun := func(gated whole_tree_readers.Reader) string {
 		test.Helper()
-		if childrenError := job.writeWholeTreeChildren(gated, false, ""); childrenError != nil {
+		if childrenError := job.readers.writeWholeTreeChildren(gated, false, ""); childrenError != nil {
 			test.Fatal(childrenError)
 		}
 		return goIn(nil, "test", "-json", "-exec", wrapper, "./gated")

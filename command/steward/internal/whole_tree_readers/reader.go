@@ -2,7 +2,7 @@
 // declares of its reads, and the guards that hold the code each keyed one links. It sits apart from steward's own
 // package so the guards, which read every package a keyed reader links, the rules among them, run in a test binary of
 // their own: in steward's, an edit to any rule reran every steward test (#409q5yq). A name its comments give that it
-// doesn't declare, wholeTreeKey or integrateJobRun.wholeTree among them, is steward's own, in command/steward.
+// doesn't declare, wholeTreeKey or wholeTreeStage.plan among them, is steward's own, in command/steward.
 package whole_tree_readers
 
 import (
@@ -98,7 +98,7 @@ type Reader struct {
 	// no test log shows, and the key stands on it only because project.ReadWorkspace reads each gitlink's path and mode
 	// and never its pin (project.Gitlink.Pin, the commit), which TestNoKeyedWholeTreeReaderReadsAGitlinksPin holds, and
 	// its script runs no git but `ls-files --stage -z` (GitArguments). A skip is decided only over a copied tree that
-	// is its `HEAD` alone (integrateJobRun.wholeTree), so its index lists each gitlink at the path and mode `HEAD`'s
+	// is its `HEAD` alone (wholeTreeStage.plan), so its index lists each gitlink at the path and mode `HEAD`'s
 	// tree does, and the names part holds every path of that tree by its mode, a gitlink's 160000 among them
 	// (wholeTreeKey). The names part holds no object. A gitlink's commit is in the contents part when the reader judges
 	// that gitlink, and for a reader that starts go always, since its go child reads a submodule's modules through
@@ -265,7 +265,7 @@ func gateSetElsewhere(name string) bool {
 // runs nothing apart, GatedTests with no gate are run by nothing, a gate that isn't a `COHERE_` variable's name could
 // be one the shell, go or steward sets (gateName), a `COHERE_` variable steward sets itself (gateSetElsewhere) is never
 // the gate's own, and a gate its environment doesn't name is a variable its key doesn't hold. A keyed reader that says
-// one stays in Tests (integrateJobRun.wholeTree), and cohere's own test refuses it in the list
+// one stays in Tests (wholeTreeStage.plan), and cohere's own test refuses it in the list
 // (TestEveryGatedWholeTreeReaderDeclaresItsGateWhole).
 func (reader Reader) GateMisdeclared() string {
 	switch {

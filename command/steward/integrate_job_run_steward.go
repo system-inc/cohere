@@ -246,7 +246,7 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	// Kept only now, once the landing's lines are made, so a job refused even there keeps no count.
 	job.keepPassedSkips()
 	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
-	job.keepWholeTreePasses()
+	job.readers.keepWholeTreePasses()
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(job.errorStream)
 	fmt.Fprint(streams.Output, job.landing)
@@ -393,15 +393,15 @@ func (job *integrateJobRun) testsStep(stepContext *steward.Context) error {
 	return errors.Join(verifyOutcome("tests", code), countsError, job.writeUncontrolledCounts(stepContext))
 }
 
-// writeUncontrolledCounts writes, for each whole tree reader the tests keyed (wholeTreeKeyed), how many of its
+// writeUncontrolledCounts writes, for each whole tree reader the tests keyed (wholeTreeStage.keyed), how many of its
 // NamesJudged patterns it takes on trust, each no control of its test shows moving its answer, as a Count of the step
 // named for its import path (gotest.NamesJudged.CountUncontrolled), zero included, in import path order. Each reader's
 // is written once, though its -race run is keyed too, since Loom's framed report reader drops every count of a name
 // that comes twice. Each is written though an earlier one is refused, and every refusal is answered.
 func (job *integrateJobRun) writeUncontrolledCounts(stepContext *steward.Context) error {
 	var refused []error
-	for _, importPath := range slices.Sorted(maps.Keys(job.wholeTreeKeyed)) {
-		refused = append(refused, job.wholeTreeKeyed[importPath].JudgedNames().CountUncontrolled(stepContext,
+	for _, importPath := range slices.Sorted(maps.Keys(job.readers.keyed)) {
+		refused = append(refused, job.readers.keyed[importPath].JudgedNames().CountUncontrolled(stepContext,
 			importPath))
 	}
 	return errors.Join(refused...)

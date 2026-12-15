@@ -143,7 +143,7 @@ func wholeTreeKey(
 			fmt.Fprintf(contents, "%s %s\x00", listing.objects[entryPath], entryPath)
 			continue
 		}
-		// The job reads a key only over a copied tree that is its `HEAD` alone (integrateJobRun.wholeTree), so the
+		// The job reads a key only over a copied tree that is its `HEAD` alone (wholeTreeStage.plan), so the
 		// bytes at root are the object's, and they are what the test and its go child read.
 		source, readError := os.ReadFile(filepath.Join(root, filepath.FromSlash(entryPath)))
 		if readError != nil {

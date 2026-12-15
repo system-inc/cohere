@@ -83,8 +83,8 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 			job.say("%s", said)
 		}
 	} else {
-		job.sayWhy(tests.parts, tests.unread, slices.Concat(gated.listing.packages, job.wholeTreeTaken),
-			slices.Concat(gated.races, job.wholeTreeRacesTaken), moved, tests.environment,
+		job.sayWhy(tests.parts, tests.unread, slices.Concat(gated.listing.packages, job.readers.taken),
+			slices.Concat(gated.races, job.readers.racesTaken), moved, tests.environment,
 			gateEnvironment(after.share("the test binaries")), reads)
 	}
 	phases.enter("reading the run")
@@ -143,13 +143,13 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 		}
 	}
 	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
-	job.wholeTreeReplays = wholeTreeGoReplaysOf(tests.parts)
+	job.readers.replays = wholeTreeGoReplaysOf(tests.parts)
 	job.readWholeTreeGatedRuns(tests.parts, tests.unread, reads)
 	phases.enter("proof")
 	proveError := errors.Join(job.proveWholeTree(whole_tree_readers.Readers, dueReaders, logs, raceLogsRead, failed),
-		job.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
+		job.readers.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
 	phases.enter(testsRestPhase)
-	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.wholeTreeGating.keyed)
+	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.readers.gating.keyed)
 	if proveError != nil {
 		// A run that refused or failed says so first, each failing test with its output as verdictLine says it on any
 		// red, and the readers' refusal after it, so neither hides the other. Run one after another, as the runner's
@@ -169,7 +169,7 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 	}
 	// Asked once the verdict is green, so a red test, or a job stopped at one, which leaves a reader no log, is said as
 	// itself rather than as the log it left none of.
-	if unprovenError := job.wholeTreeUnprovenError(); unprovenError != nil {
+	if unprovenError := job.readers.wholeTreeUnprovenError(); unprovenError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", unprovenError)
 		return "", 1
 	}

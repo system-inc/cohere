@@ -258,6 +258,7 @@ func TestTheScriptsRoadSaysItsTimelineWhateverItPrinted(test *testing.T) {
 	for _, library := range []bool{false, true} {
 		var account bytes.Buffer
 		job := &integrateJobRun{scratch: test.TempDir(), account: bufio.NewWriter(&account), errorStream: discarded()}
+		job.readers = job.newWholeTreeStage()
 		tests := scriptTestsRun(nil)
 		if library {
 			ran := libraryTestsRun(gotest.TestsRan{}, false, 0, map[string]string{})

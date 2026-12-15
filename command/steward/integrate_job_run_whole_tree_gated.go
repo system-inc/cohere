@@ -17,7 +17,7 @@ import (
 // them, under steward's key. Each run's log is held apart, so the Tests one must read no root (rootReads) and the keyed
 // one is proven against its key, and the keyed run keeps a pass only when every gated test passed there by name.
 
-// wholeTreeGating is what an integrate job holds of its gated whole tree readers: each one wholeTree keyed, skipped or
+// wholeTreeGating is what an integrate job holds of its gated whole tree readers: each one plan keyed, skipped or
 // due, by import path (keyed), whose package stays in the module's go test with its gate unset and whose gated tests
 // alone are keyed, and the tests' output's account of each package's two runs (runs), read before the logs are proven.
 // A gated reader that failed closed is none of keyed, and runs in Tests with its gate open (testsGatesOpened).
@@ -103,7 +103,7 @@ func (job *integrateJobRun) readWholeTreeGatedRuns(parts []testPart, partsError 
 	if runsError != nil {
 		job.say("whole tree gated runs unread: %v", runsError)
 	}
-	job.wholeTreeGating.runs = runs
+	job.readers.gating.runs = runs
 }
 
 // testsGated is script, the tests' script, with wholeTreeLine for its whole tree line and the gates of readers' gated
@@ -126,14 +126,14 @@ func (job *integrateJobRun) testsGated(readers []whole_tree_readers.Reader, pack
 // M2). One whose package the tests don't hold runs nothing there either way.
 func (job *integrateJobRun) withTestsGatesOpened(readers []whole_tree_readers.Reader, packages []string, script string,
 	scriptError error) (string, error) {
-	opened := testsGatesOpened(readers, job.wholeTreeGating.keyed)
+	opened := testsGatesOpened(readers, job.readers.gating.keyed)
 	if scriptError != nil || len(opened) == 0 {
 		return script, scriptError
 	}
 	if job.goTestRunner != "" {
 		skipping := []string{}
 		for _, reader := range readers {
-			keyedThisJob := slices.ContainsFunc(slices.Collect(maps.Values(job.wholeTreeGating.keyed)),
+			keyedThisJob := slices.ContainsFunc(slices.Collect(maps.Values(job.readers.gating.keyed)),
 				func(keyed whole_tree_readers.Reader) bool { return keyed.Directory == reader.Directory })
 			listed := slices.ContainsFunc(packages, func(importPath string) bool {
 				return strings.HasSuffix(importPath, "/"+reader.Directory)

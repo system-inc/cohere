@@ -55,6 +55,7 @@ func TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests(test *testing.T) {
 	}
 	job := &integrateJobRun{tree: "/scratch/tree", scratch: "/scratch", git: "/developer/usr/bin/git",
 		errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
 	script, scriptError := job.gateScript()
 	if scriptError != nil {
 		test.Fatal(scriptError)

@@ -114,8 +114,8 @@ func (job *integrateJobRun) testsOnLibrary(stepContext *steward.Context, forecas
 		goTestRunner:         job.goTestRunner,
 		goTestEnd:            os.Getenv(goTestFileVariable),
 		dueReaders:           dueReaders,
-		wholeTreeWrapper:     job.wholeTreeWrapperPath(false),
-		wholeTreeRaceWrapper: job.wholeTreeWrapperPath(true),
+		wholeTreeWrapper:     job.readers.wholeTreeWrapperPath(false),
+		wholeTreeRaceWrapper: job.readers.wholeTreeWrapperPath(true),
 		gatesOpened:          gatesOpened,
 	})
 	if planError != nil {

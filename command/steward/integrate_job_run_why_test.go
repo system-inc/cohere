@@ -171,7 +171,7 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
 	first := fixture.job(test)
-	_, firstDue, _, firstError := first.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	_, firstDue, _, firstError := first.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 	if firstError != nil || len(firstDue) != 1 {
 		test.Fatalf("the first job ran %v apart (%v), want the corpus", firstDue, firstError)
 	}
@@ -179,7 +179,7 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 		func(string) bool { return false }); proveError != nil {
 		test.Fatal(proveError)
 	}
-	first.keepWholeTreePasses()
+	first.readers.keepWholeTreePasses()
 	writeFixtureFile(test, filepath.Join(fixture.root, "documentation", "added.md"), "# added\n")
 	for _, arguments := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "a document"}} {
 		command := exec.Command("git", arguments...)
@@ -192,7 +192,7 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 		}
 	}
 	second := fixture.job(test)
-	_, due, _, wholeTreeError := second.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	_, due, _, wholeTreeError := second.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 	if wholeTreeError != nil || len(due) != 1 {
 		test.Fatalf("the second job ran %v apart (%v), want the corpus again", due, wholeTreeError)
 	}
@@ -226,7 +226,7 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	}
 	// A gated reader's package runs in Tests too, under go's own key (#unexpl1): its run there is go's miss, and only
 	// its run in the whole tree readers' own job is its key's.
-	second.wholeTreeGating.keyed = map[string]whole_tree_readers.Reader{
+	second.readers.gating.keyed = map[string]whole_tree_readers.Reader{
 		fixture.corpus: {Gate: "COHERE_FIXTURE_TREE_TESTS"},
 	}
 	if said := second.rerunCauseOf(reader, false, false); said != goMiss {

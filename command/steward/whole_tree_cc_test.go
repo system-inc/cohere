@@ -263,18 +263,18 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "1"}}
 	job := fixture.job(test)
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil,
+	kept, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			job.wholeTreeGo, job.wholeTreeCc = child, cc
+			job.readers.goTool, job.readers.cc = child, cc
 			return fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its cc, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
-	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0]))
+	keyed := keyedBinary(job.readers.wholeTreeBinaries(), job.readers.readerDirectory(fixture.readers[0]))
 	script := filepath.Join(keyed+wholeTreeCcName, "clang")
 	want := filepath.Join(child.root, "bin") + string(os.PathListSeparator) + filepath.Dir(script)
 	for _, input := range []string{
@@ -317,9 +317,9 @@ func TestAReaderThatRunsCcRunsApartWithItsCc(test *testing.T) {
 	}
 
 	noCc := fixture.job(test)
-	kept, due, _, noCcError := noCc.wholeTree(fixture.readers, fixture.packages(), nil,
+	kept, due, _, noCcError := noCc.readers.plan(fixture.readers, fixture.packages(), nil,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			noCc.wholeTreeGo = child
+			noCc.readers.goTool = child
 			return fixture.build(importPaths, raceImportPaths)
 		})
 	if noCcError != nil || len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
@@ -346,18 +346,18 @@ func TestAReaderThatStartsGoGitAndCcIsProvenWithAllThree(test *testing.T) {
 	child := &wholeTreeGo{root: filepath.Join(resolvedTemporary(test), "go"), modules: "/modules", cache: "/cache",
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"CGO_ENABLED": "1"}}
 	job := fixture.job(test)
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil,
+	kept, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc = child, git, cc
+			job.readers.goTool, job.readers.git, job.readers.cc = child, git, cc
 			return fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its go, git and cc, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
-	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0]))
+	keyed := keyedBinary(job.readers.wholeTreeBinaries(), job.readers.readerDirectory(fixture.readers[0]))
 	ccDirectory, gitDirectory := keyed+wholeTreeCcName, keyed+wholeTreeGitName
 	path := strings.Join([]string{filepath.Join(child.root, "bin"), ccDirectory, gitDirectory},
 		string(os.PathListSeparator))

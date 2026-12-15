@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"strings"
 )
@@ -27,8 +28,8 @@ type verdictCacheSession struct {
 }
 
 // started is session's client, started on the first call, or nil when the job has no program or it didn't start,
-// which the first failure says on job's account.
-func (session *verdictCacheSession) started(job *integrateJobRun) *verdictCacheClient {
+// which the first failure says through account, which prints a line of the job's account.
+func (session *verdictCacheSession) started(account func(line string)) *verdictCacheClient {
 	if session.program == "" || session.unstarted {
 		return nil
 	}
@@ -36,7 +37,8 @@ func (session *verdictCacheSession) started(job *integrateJobRun) *verdictCacheC
 		client, startError := startVerdictCache(session.program, session.waits)
 		if startError != nil {
 			session.unstarted = true
-			job.say("the runner's verdict-cache program didn't start, so no whole tree pass travels: %v", startError)
+			account(fmt.Sprintf("the runner's verdict-cache program didn't start, so no whole tree pass travels: %v",
+				startError))
 			return nil
 		}
 		session.client = client
@@ -44,14 +46,14 @@ func (session *verdictCacheSession) started(job *integrateJobRun) *verdictCacheC
 	return session.client
 }
 
-// stop stops session's program when it started, saying on job's account what went wrong in stopping it after what,
-// the stretch's work.
-func (session *verdictCacheSession) stop(job *integrateJobRun, after string) {
+// stop stops session's program when it started, saying through account, which prints a line of the job's account,
+// what went wrong in stopping it after what, the stretch's work.
+func (session *verdictCacheSession) stop(account func(line string), after string) {
 	if session.client == nil {
 		return
 	}
 	if stopError := session.client.stop(); stopError != nil {
-		job.say("the runner's verdict-cache program, stopped after %s: %v", after, stopError)
+		account(fmt.Sprintf("the runner's verdict-cache program, stopped after %s: %v", after, stopError))
 	}
 	session.client = nil
 }
