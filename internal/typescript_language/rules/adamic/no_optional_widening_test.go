@@ -127,7 +127,63 @@ const view: { readonly a: number; readonly b?: string } = Schema.types;`,
 	}
 }
 
-// TestNoOptionalWideningKeepsReportingAReadonlyKeyOnAnInexactSource: the readonly allowance is an exact source's alone.
+// TestNoOptionalWideningLetsAnExactSourceReachALibraryFunctionThatOnlyReads: amended ruling (a) on #m9vy9pw. A
+// listed default-library function's parameter is a readonly view, one row per entry.
+func TestNoOptionalWideningLetsAnExactSourceReachALibraryFunctionThatOnlyReads(test *testing.T) {
+	test.Parallel()
+	const first = "const First = { a: 1 };\n"
+	for name, source := range map[string]string{
+		"Object.values over an enum-like const": `const StatusKind = { Open: 'Open', Closed: 'Closed' } as const;
+export const statuses = Object.values(StatusKind);`,
+		"Object.entries":             first + `export const pairs = Object.entries(First);`,
+		"Object.keys":                first + `export const keys = Object.keys(First);`,
+		"Object.getOwnPropertyNames": first + `export const names = Object.getOwnPropertyNames(First);`,
+		"JSON.stringify":             first + `export const text = JSON.stringify(First);`,
+		// tsc refuses this call, since no exact value is iterable; the row holds the entry silent all the same.
+		"Object.fromEntries":   first + `export const copy = Object.fromEntries(First);`,
+		"Object.values by key": first + `export const values = Object['values'](First);`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening, source))
+		})
+	}
+
+	test.Run("WebAssembly.instantiate's import object", func(test *testing.T) {
+		test.Parallel()
+		source := `declare const bytes: ArrayBuffer;
+const Imports = { environment: { base: 0 } };
+export const instance = WebAssembly.instantiate(bytes, Imports);`
+		rule_testing.ExpectClean(test, runAdamicWithDom(test, NoOptionalWidening, source))
+	})
+}
+
+// TestNoOptionalWideningRefusesAnExactSourceToAFunctionOffTheList: the readonly view is the listed library
+// functions' alone, resolved to lib's own declaration, so a program's own function, one named like an entry, and a
+// library function that writes are each a writable view.
+func TestNoOptionalWideningRefusesAnExactSourceToAFunctionOffTheList(test *testing.T) {
+	test.Parallel()
+	const statusKind = "const StatusKind = { Open: 'Open', Closed: 'Closed' } as const;\n"
+	for name, source := range map[string]string{
+		"a program function with a writable parameter": statusKind +
+			`function collect(record: { [s: string]: string }): string[] { return []; } collect(StatusKind);`,
+		"Object.assign": statusKind +
+			`Object.assign<{ [s: string]: string }, { Other: string }>(StatusKind, { Other: 'Other' });`,
+		"a local function named values": statusKind +
+			`function values(record: { [s: string]: string }): string[] { return []; } values(StatusKind);`,
+		"a program object's method named values": statusKind +
+			`declare const shelf: { values(record: { [s: string]: string }): string[] }; shelf.values(StatusKind);`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, source)
+			rule_testing.ExpectFindings(test, result, "exactIndexWidening")
+			expectSpans(test, source, result, "StatusKind")
+		})
+	}
+}
+
+// TestNoOptionalWideningKeepsReportingAReadonlyKeyOnAnInexactSource:the readonly allowance is an exact source's alone.
 // A value whose type has dropped a key may still hold it, and a readonly view reads that key as its own type.
 func TestNoOptionalWideningKeepsReportingAReadonlyKeyOnAnInexactSource(test *testing.T) {
 	test.Parallel()

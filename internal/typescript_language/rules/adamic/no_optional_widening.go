@@ -51,6 +51,12 @@ var (
  * a relation position like any other. The amendment holds at the site's top, the value exactConst
  * judged; what it holds is judged as any other source's parts.
  *
+ * A parameter of a default-library function that only reads it, Object.values among them, counts as a
+ * readonly view for those two reports (amended ruling (a)): the consumer can't make lib's parameter readonly,
+ * and the call keeps no view to write through. The list, why each entry only reads, and how a callee is
+ * resolved to lib's own declaration rather than matched by name are in readonly_view_function.go.
+ * optionalWidening, an inexact source, is judged at those parameters as anywhere else.
+ *
  * exactConst reads an imported const's initializer in its own file, so the rule stays on
  * TypeReachContents.
  *
@@ -74,8 +80,11 @@ var (
  * The repair is a type or a construction only the author can choose.
  */
 var NoOptionalWidening = rule.Rule[rule.NoOptions]{
-	Name:             "adamic/no-optional-widening",
+	Name: "adamic/no-optional-widening",
+	// The checker resolves a callee to the default library's own function (isReadonlyViewArgument), and the
+	// compiler options' `lib` with the library read answer whether a declaration is lib's.
 	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -86,6 +95,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 		// The judge, what it reads and what it reports are made once per file and set at each site, not a
 		// closure per site (#m6tyg79).
 		var exactAtTop bool
+		var readonlyView bool
 		var missing *ast.Symbol
 		var writableIndex *checker.IndexInfo
 		judge := func(pair flow.Pair) (bool, bool) {
@@ -113,7 +123,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 					continue
 				}
 				// An exact source's missing key is absent, and a readonly view can't write it.
-				if exact && checker.CheckerIsReadonlySymbol(typeChecker, property) {
+				if exact && (readonlyView || checker.CheckerIsReadonlySymbol(typeChecker, property)) {
 					continue
 				}
 				// A key typed `unknown` reads every hidden value truly. Not anywhere under an exact source,
@@ -125,7 +135,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 				missing = property
 				return true, false
 			}
-			if exact {
+			if exact && !readonlyView {
 				for _, index := range typeChecker.GetIndexInfosOfType(pair.Target) {
 					if !index.IsReadonly() {
 						writableIndex = index
@@ -144,6 +154,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 				return
 			}
 			exactAtTop, missing, writableIndex = exactConst(typeChecker, site.Node), nil, nil
+			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
 			found, wrong := walker.Walk(site, judge)
 			if !wrong {
 				return
