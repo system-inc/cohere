@@ -58,6 +58,11 @@ fires only when every condition holds; the rule's doc comment carries the precis
    `nexus/correctness-require-narrow-catch` knows them: each writes only for a bug, so a catch that
    opens with one is judged as the same catch without it, and a function handed to one is not read.
 
+A private name is read as its TypeScript-private twin: `this.#write()` is matched as `write` on the
+lists above, and `#next()` or `#addRow()` as a consuming call or a sink, so moving a class's members
+to `#` changes no verdict. A property chain keeps the `#`, since `this.#cache` and `this.cache` are
+two members.
+
 The finding spans the loop header, so `// cohere-disable-next-line
 nexus/performance-no-independent-await-in-loop -- <why it is sequential>` goes above the loop.
 

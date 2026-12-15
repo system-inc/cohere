@@ -72,21 +72,24 @@ func performanceNoIndependentAwaitInLoopSource(bodyLines ...string) string {
 // and compared against this table both ways, so a fixture added without a verdict, or a verdict
 // whose file went missing, fails rather than going unread.
 var performanceNoIndependentAwaitInLoopWholeFiles = map[string]int{
-	"fires/WeatherStationHealth.ts":     2,
-	"fires/EditorShortcutPlugins.ts":    1,
-	"fires/LibraryCatalogFeeds.ts":      1,
-	"silent/ShopOrdersPagination.ts":    0,
-	"silent/PhotoAlbumPaginate.ts":      0,
-	"silent/TranscodeJobPolling.ts":     0,
-	"silent/ProjectorLampRetry.ts":      0,
-	"silent/NextFreeSnapshotName.ts":    0,
-	"silent/RecipeBookPrinter.ts":       0,
-	"silent/WarehouseManifestImport.ts": 0,
-	"silent/PreStartedDownloads.ts":     0,
-	"silent/NewsletterDigests.ts":       0,
-	"silent/ConcertProgramPages.ts":     0,
-	"silent/SensorReadingsInBatches.ts": 0,
-	"silent/ShipmentLedgerCallbacks.ts": 0,
+	"fires/WeatherStationHealth.ts":         2,
+	"fires/EditorShortcutPlugins.ts":        1,
+	"fires/LibraryCatalogFeeds.ts":          1,
+	"fires/PrecinctTurnoutLookup.ts":        1,
+	"silent/ShopOrdersPagination.ts":        0,
+	"silent/PhotoAlbumPaginate.ts":          0,
+	"silent/TranscodeJobPolling.ts":         0,
+	"silent/ProjectorLampRetry.ts":          0,
+	"silent/NextFreeSnapshotName.ts":        0,
+	"silent/RecipeBookPrinter.ts":           0,
+	"silent/WarehouseManifestImport.ts":     0,
+	"silent/PreStartedDownloads.ts":         0,
+	"silent/NewsletterDigests.ts":           0,
+	"silent/ConcertProgramPages.ts":         0,
+	"silent/SensorReadingsInBatches.ts":     0,
+	"silent/ShipmentLedgerCallbacks.ts":     0,
+	"silent/PrecinctTallyPrivateName.ts":    0,
+	"silent/PrecinctTallyPrivateKeyword.ts": 0,
 }
 
 func TestPerformanceNoIndependentAwaitInLoopWholeFiles(test *testing.T) {
@@ -1074,4 +1077,149 @@ func TestPerformanceNoIndependentAwaitInLoopReadsRunsInOrderAcrossModules(test *
 		"/repository/source/Subject.ts": subject,
 	}, "/repository/source/Subject.ts")
 	rule_testing.ExpectClean(test, tagged)
+}
+
+// An ECMAScript private member is read as its TypeScript-private twin: followed through the checker the same way, and
+// matched against the name lists without its `#`, so `this.#write()` is the stream write `this.write()` is. Every case
+// runs in both spellings and expects one verdict, `{declare}`, `{declareStatic}` and `{declareGet}` standing where a
+// member is declared and `{access}` where it is reached.
+func TestPerformanceNoIndependentAwaitInLoopReadsPrivateNamesAsTheirTwins(test *testing.T) {
+	test.Parallel()
+
+	spellings := []struct {
+		name          string
+		declare       string
+		declareStatic string
+		declareGet    string
+		access        string
+	}{
+		{"a private name", "#", "static #", "get #", "#"},
+		{"the TypeScript-private twin", "private ", "private static ", "private get ", ""},
+	}
+
+	cases := []struct {
+		name    string
+		lines   []string
+		reports bool
+	}{
+		{"a called method that writes through the class's private writer", []string{
+			"    const lines: string[] = [];",
+			"    class Ledger {",
+			"        {declare}write(line: string): void { lines.push(line); }",
+			"        note(line: string): void { this.{access}write(line); }",
+			"    }",
+			"    const ledger = new Ledger();",
+			"    for (const item of items) { const value = await fetchItem(item); ledger.note(item + value); }",
+		}, false},
+		{"a private writer called in the body", []string{
+			"    const lines: string[] = [];",
+			"    class Ledger {",
+			"        {declare}write(line: string): void { lines.push(line); }",
+			"        async record(): Promise<void> { for (const item of items) { this.{access}write(String(await fetchItem(item))); } }",
+			"    }",
+			"    await new Ledger().record();",
+		}, false},
+		{"a private method named as pacing, whose body does not pace", []string{
+			"    class Courier {",
+			"        {declare}waitTurn(): Promise<void> { return Promise.resolve(); }",
+			"        async deliver(): Promise<void> { for (const item of items) { await this.{access}waitTurn(); await fetchItem(item); } }",
+			"    }",
+			"    await new Courier().deliver();",
+		}, false},
+		{"a private method that prints each item", []string{
+			"    class Board {",
+			"        {declare}announce(item: string): void { console.log(item); }",
+			"        async post(): Promise<void> { for (const item of items) { this.{access}announce(item); await fetchItem(item); } }",
+			"    }",
+			"    await new Board().post();",
+		}, false},
+		{"a private field holding a function that prints each item", []string{
+			"    class Board {",
+			"        {declare}announce = (item: string): void => { console.log(item); };",
+			"        async post(): Promise<void> { for (const item of items) { this.{access}announce(item); await fetchItem(item); } }",
+			"    }",
+			"    await new Board().post();",
+		}, false},
+		{"a private static method that prints each item", []string{
+			"    class Board {",
+			"        {declareStatic}announce(item: string): void { console.log(item); }",
+			"        static async post(): Promise<void> { for (const item of items) { Board.{access}announce(item); await fetchItem(item); } }",
+			"    }",
+			"    await Board.post();",
+		}, false},
+		{"a private method that prints, called on another instance of the class", []string{
+			"    class Board {",
+			"        {declare}announce(item: string): void { console.log(item); }",
+			"        async relay(other: Board): Promise<void> { for (const item of items) { other.{access}announce(item); await fetchItem(item); } }",
+			"    }",
+			"    await new Board().relay(new Board());",
+		}, false},
+		{"a private method that consumes the class's state", []string{
+			"    class Cursor {",
+			"        {declare}next(): string { return items[0] ?? ''; }",
+			"        async walk(): Promise<void> { for (const item of items) { await fetchItem(item + this.{access}next()); } }",
+			"    }",
+			"    await new Cursor().walk();",
+		}, false},
+		{"a private method whose declaration says it runs in order", []string{
+			"    class Pipeline {",
+			"        /** @runsInOrder each stage reads what the stage before it stored */",
+			"        async {declare}stage(item: string): Promise<void> { await fetchItem(item); }",
+			"        async run(): Promise<void> { for (const item of items) { await this.{access}stage(item); } }",
+			"    }",
+			"    await new Pipeline().run();",
+		}, false},
+		{"a private getter answering a printer, which is not followed", []string{
+			"    class Board {",
+			"        {declareGet}announcer(): (item: string) => void { return (item) => console.log(item); }",
+			"        async post(): Promise<void> { for (const item of items) { this.{access}announcer(item); await fetchItem(item); } }",
+			"    }",
+			"    await new Board().post();",
+		}, true},
+		{"a called method arming the class's own private timer, a request timeout", []string{
+			"    class Client {",
+			"        {declare}setTimeout(milliseconds: number): void { void milliseconds; }",
+			"        async send(item: string): Promise<number> { this.{access}setTimeout(1000); return fetchItem(item); }",
+			"    }",
+			"    const client = new Client();",
+			"    const results: number[] = [];",
+			"    for (const item of items) { results.push(await client.send(item)); }",
+		}, true},
+		{"a private method that only reads, which links no iteration to another", []string{
+			"    class Registry {",
+			"        readonly values = new Map<string, number>();",
+			"        async {declare}lookUp(item: string): Promise<number> { return fetchItem(item); }",
+			"        async refresh(): Promise<void> { for (const item of items) { this.values.set(item, await this.{access}lookUp(item)); } }",
+			"    }",
+			"    await new Registry().refresh();",
+		}, true},
+	}
+
+	for _, testCase := range cases {
+		for _, spelling := range spellings {
+			test.Run(testCase.name+", "+spelling.name, func(test *testing.T) {
+				test.Parallel()
+				lines := make([]string, len(testCase.lines))
+				for index, line := range testCase.lines {
+					lines[index] = strings.NewReplacer(
+						"{declareStatic}", spelling.declareStatic,
+						"{declareGet}", spelling.declareGet,
+						"{declare}", spelling.declare,
+						"{access}", spelling.access,
+					).Replace(line)
+				}
+				result := rule_testing.RunTyped(
+					test,
+					PerformanceNoIndependentAwaitInLoop,
+					performanceNoIndependentAwaitInLoopFile,
+					performanceNoIndependentAwaitInLoopSource(lines...),
+				)
+				if testCase.reports {
+					rule_testing.ExpectFindings(test, result, "independentAwaitInLoop")
+					return
+				}
+				rule_testing.ExpectClean(test, result)
+			})
+		}
+	}
 }
