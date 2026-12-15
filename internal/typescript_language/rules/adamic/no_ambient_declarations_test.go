@@ -238,6 +238,8 @@ func TestNoAmbientDeclarationInterfaceAugmentations(test *testing.T) {
 		"augment-declaration-required":      true,
 		"augment-declaration-mixed-members": true,
 		"augment-declaration-heritage":      true,
+		"augment-declaration-index":         true,
+		"augment-declaration-call":          true,
 		"augment-declaration-twice":         true,
 		"augment-source-nocheck":            true,
 		"augment-mixed-value":               true,
