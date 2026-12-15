@@ -282,6 +282,14 @@ var formatFixturesKeepingMarkers = map[string]bool{
 	"~~a *b*~~":       true,
 }
 
+// formatFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs) and otherwise as the fork does (see markdown_testing.Compare).
+var formatFixturesInCohereWords = map[string]bool{
+	"<!-- prettier-ignore -->\n| a |  b |\n|-|-|\n|  c | d |":                          true,
+	"<!-- prettier-ignore-start -->\n*  a\n*  b\n<!-- prettier-ignore-end -->\n\n*  c": true,
+	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c":                               true,
+}
+
 var formatVariants = func() []format_options.Options {
 	defaults := format_options.Default()
 	narrow := format_options.Default()
@@ -318,8 +326,9 @@ func compareFormat(test *testing.T, inputs []string) int {
 				input,
 				actual,
 				markdown_testing.Departures{
-					KeepsMarkers: formatFixturesKeepingMarkers[input],
-					KeepsSpacing: formatFixturesKeepingSpacing[input],
+					KeepsMarkers:  formatFixturesKeepingMarkers[input],
+					KeepsSpacing:  formatFixturesKeepingSpacing[input],
+					InCohereWords: formatFixturesInCohereWords[input],
 				},
 			); compareError != nil {
 				failures++

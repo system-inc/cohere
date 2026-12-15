@@ -434,7 +434,11 @@ func printNode(path *astPath, options *options, print printFunction) doc.Doc {
 		}
 		return doc.Concat{doc.Text("%"), doc.Join(doc.Text(" "), words)}
 	case "comment":
-		return doc.Concat{doc.Text("#"), doc.Text(node.Value)}
+		// A prettier-ignore is spelled cohere-format-ignore, as isPrettierIgnore honors either.
+		return doc.Concat{
+			doc.Text("#"),
+			doc.Text(printing.RewritePrettierIgnore(node.Value, printing.FormatIgnoreNext)),
+		}
 	case "alias":
 		return doc.Concat{doc.Text("*"), doc.Text(node.Value)}
 	case "tag":

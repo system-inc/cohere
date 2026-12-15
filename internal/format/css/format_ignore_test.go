@@ -6,14 +6,17 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_options"
 )
 
-// formatIgnoreCases are the node after a cohere-format-ignore, a rule and a declaration, printed byte for byte
-// as written while the rules and declarations around it are formatted, in css and in scss's line comment.
-var formatIgnoreCases = []struct {
+// formatIgnoreCase is one source, css or scss, and what it formats to, which must format to itself again.
+type formatIgnoreCase struct {
 	name   string
 	scss   bool
 	source string
 	want   string
-}{
+}
+
+// formatIgnoreCases are the node after a cohere-format-ignore, a rule and a declaration, printed byte for byte
+// as written while the rules and declarations around it are formatted, in css and in scss's line comment.
+var formatIgnoreCases = []formatIgnoreCase{
 	{
 		name:   "a rule after the bare directive",
 		source: "a{color:red}\n/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\nc{color:red}\n",
@@ -32,9 +35,47 @@ var formatIgnoreCases = []struct {
 	},
 }
 
+// prettierIgnoreCases are prettier-ignore comments printed in cohere's words, any text after the directive kept as
+// its reason and the whitespace inside the comment as written, while the node after each still prints as written;
+// and a prettier-ignore-start, which css gives no meaning, left in its words.
+var prettierIgnoreCases = []formatIgnoreCase{
+	{
+		name:   "the bare block directive",
+		source: "/* prettier-ignore */\nb{color:RED;   margin:0 0 0 0}\nc{color:red}\n",
+		want:   "/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\nc {\n    color: red;\n}\n",
+	},
+	{
+		name:   "a block directive with text after it",
+		source: "b{\n/*   prettier-ignore laid out by hand   */\ncolor  :  RED;\nmargin:0}\n",
+		want:   "b {\n    /*   cohere-format-ignore: laid out by hand   */\n    color  :  RED;\n    margin: 0;\n}\n",
+	},
+	{
+		name:   "an scss line directive with its reason after a colon",
+		scss:   true,
+		source: "// prettier-ignore: keep\na{color:RED;   margin:0 0 0 0}\nb{color:red}\n",
+		want:   "// cohere-format-ignore: keep\na{color:RED;   margin:0 0 0 0}\nb {\n    color: red;\n}\n",
+	},
+	{
+		name:   "a range start, which css does not honor",
+		source: "/* prettier-ignore-start */\na{color:red}\n",
+		want:   "/* prettier-ignore-start */\na {\n    color: red;\n}\n",
+	},
+}
+
 func TestCohereFormatIgnoreKeepsTheNextNodeAsWritten(test *testing.T) {
 	test.Parallel()
-	for _, testCase := range formatIgnoreCases {
+	checkFormatIgnoreCases(test, formatIgnoreCases)
+}
+
+func TestPrettierIgnoreIsRewrittenToCohereFormatIgnore(test *testing.T) {
+	test.Parallel()
+	checkFormatIgnoreCases(test, prettierIgnoreCases)
+}
+
+// checkFormatIgnoreCases formats each case's source to its want, and that again to itself.
+func checkFormatIgnoreCases(test *testing.T, cases []formatIgnoreCase) {
+	test.Helper()
+	for _, testCase := range cases {
 		format := Format
 		if testCase.scss {
 			format = FormatScss

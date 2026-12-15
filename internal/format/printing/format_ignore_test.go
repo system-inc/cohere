@@ -93,3 +93,70 @@ func TestDirectiveSpellsTheIgnoreInCohereWords(test *testing.T) {
 		}
 	}
 }
+
+func TestRewritePrettierIgnoreSpellsItInCohereWordsKeepingTheReason(test *testing.T) {
+	test.Parallel()
+	rewrites := []struct {
+		text   string
+		scopes []FormatIgnoreScope
+		want   string
+	}{
+		{text: " prettier-ignore ", scopes: []FormatIgnoreScope{FormatIgnoreNext}, want: " cohere-format-ignore "},
+		{
+			text:   " prettier-ignore laid out by hand",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext},
+			want:   " cohere-format-ignore: laid out by hand",
+		},
+		{
+			text:   "prettier-ignore:   keep\n",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext},
+			want:   "cohere-format-ignore: keep\n",
+		},
+		{
+			text:   " prettier-ignore-end ",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext, FormatIgnoreStart, FormatIgnoreEnd},
+			want:   " cohere-format-ignore-end ",
+		},
+		// A scope the printer does not honor keeps its words.
+		{
+			text:   " prettier-ignore-start ",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext},
+			want:   " prettier-ignore-start ",
+		},
+		// cohere's words, and any comment that is no directive, print as written.
+		{
+			text:   " cohere-format-ignore:keep ",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext},
+			want:   " cohere-format-ignore:keep ",
+		},
+		{
+			text:   " prettier-ignore-attribute ",
+			scopes: []FormatIgnoreScope{FormatIgnoreNext},
+			want:   " prettier-ignore-attribute ",
+		},
+	}
+	for _, rewrite := range rewrites {
+		rewritten := RewritePrettierIgnore(rewrite.text, rewrite.scopes...)
+		if rewritten != rewrite.want {
+			test.Errorf("RewritePrettierIgnore(%q, %v) = %q, want %q",
+				rewrite.text, rewrite.scopes, rewritten, rewrite.want)
+		}
+		// What it writes, written again, stays.
+		if again := RewritePrettierIgnore(rewritten, rewrite.scopes...); again != rewritten {
+			test.Errorf("RewritePrettierIgnore(%q) = %q, and it is not stable", rewritten, again)
+		}
+	}
+	comments := map[string]string{
+		"// prettier-ignore keep":     "// cohere-format-ignore: keep",
+		"/* prettier-ignore */":       "/* cohere-format-ignore */",
+		"/*prettier-ignore*/":         "/*cohere-format-ignore*/",
+		"// prettier-ignore-start":    "// prettier-ignore-start",
+		"# prettier-ignore":           "# prettier-ignore",
+		"/* prettier-ignore unclosed": "/* prettier-ignore unclosed",
+	}
+	for source, want := range comments {
+		if rewritten := RewritePrettierIgnoreInComment(source); rewritten != want {
+			test.Errorf("RewritePrettierIgnoreInComment(%q) = %q, want %q", source, rewritten, want)
+		}
+	}
+}

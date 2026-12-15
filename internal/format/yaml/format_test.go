@@ -415,6 +415,20 @@ func parseFixture(test testing.TB, text string) *unist.Node {
 	return root
 }
 
+// formatFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared, under every variant, with the answer so spelled, and must
+// match it byte for byte (oracle_testing.Answer.InCohereWords). An unsettled one's second pass was recorded for the
+// fork's first output, so it is asked for under that text and compared so spelled too.
+var formatFixturesInCohereWords = map[string]bool{
+	"# prettier-ignore\na:   [1,   2]\nb:   [1,  2]":            true,
+	"a:\n  # prettier-ignore\n  b:   {c:   d}\n  e:   {f:   g}": true,
+	"# prettier-ignore\n---\na:   [b,   c]":                     true,
+	"- # prettier-ignore\n  a:   [b,   c]":                      true,
+	"#  prettier-ignore  \nkey  :  value":                       true,
+	"# prettier-ignore\na: |\n    x   \n":                       true,
+	"a: 1\n# prettier-ignore\nb:    [1,   2]   \n\nc:   3":      true,
+}
+
 // unsettledFixtures are the inputs whose fork output the fork itself rewrites, so Format, which prints as the fork
 // does, rewrites it on a second pass too. Their second pass is held to the fork's own, recorded beside the first in
 // <test>SecondPass.json, so a change to it in either direction fails, settling included. One whose recorded
@@ -526,6 +540,16 @@ func compareFormat(
 				continue
 			}
 			compared++
+			// The fork's first output, which its second pass was recorded for.
+			recordedFor := expected.Output
+			if formatFixturesInCohereWords[input] {
+				var wordsError error
+				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+					failures++
+					test.Errorf("variant %d, %q: %v", variantIndex, input, wordsError)
+					continue
+				}
+			}
 			if fullStackError != nil {
 				failures++
 				test.Errorf("variant %d, %q: Format: %v", variantIndex, input, fullStackError)
@@ -538,7 +562,15 @@ func compareFormat(
 				fullStack,
 				options,
 				"preserve",
-				func() oracle_testing.Answer { return forkAgain.Format("fixture.yaml", fullStack) },
+				func() oracle_testing.Answer {
+					want := forkAgain.Format("fixture.yaml", *recordedFor)
+					if formatFixturesInCohereWords[input] && !want.Refused() {
+						// Ignored: a second pass that holds no prettier-ignore stays as recorded, and the comparison
+						// that follows says so if ours does not.
+						want, _ = want.InCohereWords()
+					}
+					return want
+				},
 			); wrong != "" {
 				failures++
 				test.Errorf("variant %d, %q: %s", variantIndex, input, wrong)
