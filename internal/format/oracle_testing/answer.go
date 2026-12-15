@@ -56,6 +56,24 @@ func (answer Answer) IsTree(tree string) bool {
 	return treeError == nil && recorded == tree
 }
 
+// InCohereWords is the answer as our printers print it where its output holds a prettier-ignore: the fork printed
+// the directive as written, and ours prints it in cohere's words (#ft27ahs), so here every prettier-ignore of the
+// output, its -start and -end among them, is spelled cohere-format-ignore. A test compares a case against it only
+// where it lists the case by name, so no other difference hides behind the rewrite, and the key stays the fork's,
+// so a failure still names the recorded answer. A listed case whose answer holds no prettier-ignore, a refusal or a
+// tree among them, is an error, so the lists only shrink.
+func (answer Answer) InCohereWords() (Answer, error) {
+	if answer.Output == nil || !strings.Contains(*answer.Output, "prettier-ignore") {
+		return answer, fmt.Errorf(
+			"is listed as printing the fork's prettier-ignore as cohere-format-ignore (#ft27ahs), and the fork's "+
+				"answer, %s, holds none, so take it off the list",
+			answer,
+		)
+	}
+	rewritten := strings.ReplaceAll(*answer.Output, "prettier-ignore", "cohere-format-ignore")
+	return Answer{Output: &rewritten, key: answer.key}, nil
+}
+
 // String is the answer as a failure names it: what kind of answer, and its text, an output's or a tree's cut
 // short past shownLength bytes.
 func (answer Answer) String() string {

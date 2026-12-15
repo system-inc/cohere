@@ -1,6 +1,7 @@
 package printing
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,7 +17,9 @@ import (
  * repository moves by running the formatter (#ft27ahs).
  *
  * Every printer reads a directive here, from its comment's text with JavaScript's whitespace trimmed at either
- * end as every upstream recognizer trimmed it, so no printer keeps a spelling of its own that could drift.
+ * end as every upstream recognizer trimmed it, so no printer keeps a spelling of its own that could drift. A
+ * printer prints each directive it honors in cohere's words through RewritePrettierIgnore, which makes the move a
+ * formatting change: `--no-fix` reports it as drift and `--fix` writes it, in every language.
  */
 
 // FormatIgnoreScope is what a directive covers: the next node, or the start or end of a range.
@@ -100,4 +103,32 @@ func (ignore FormatIgnore) Directive() string {
 		directive += ": " + ignore.Reason
 	}
 	return directive
+}
+
+// RewritePrettierIgnore is text, a comment's text inside its delimiters, with a directive in Prettier's words
+// spelled in cohere's (Directive) when it covers one of scopes, the whitespace around it kept: ` prettier-ignore
+// laid out by hand ` becomes ` cohere-format-ignore: laid out by hand `. Any other text comes back as it is. A
+// printer names the scopes it honors, so a comment it gives no meaning, a prettier-ignore-start outside markdown,
+// keeps its words.
+func RewritePrettierIgnore(text string, scopes ...FormatIgnoreScope) string {
+	ignore, isIgnore := ParseFormatIgnore(text)
+	if !isIgnore || !ignore.Prettier || !slices.Contains(scopes, ignore.Scope) {
+		return text
+	}
+	start := len(text) - len(strings.TrimLeftFunc(text, ecmascripttext.IsWhitespace))
+	end := len(strings.TrimRightFunc(text, ecmascripttext.IsWhitespace))
+	return text[:start] + ignore.Directive() + text[end:]
+}
+
+// RewritePrettierIgnoreInComment is a comment's source in the C family's syntax, `// ...` or `/* ... */`, with a
+// next-node prettier-ignore inside it spelled cohere-format-ignore (RewritePrettierIgnore). Any other source comes
+// back as it is.
+func RewritePrettierIgnoreInComment(source string) string {
+	if inside, isLine := strings.CutPrefix(source, "//"); isLine {
+		return "//" + RewritePrettierIgnore(inside, FormatIgnoreNext)
+	}
+	if inside, isBlock := strings.CutPrefix(source, "/*"); isBlock && strings.HasSuffix(inside, "*/") {
+		return "/*" + RewritePrettierIgnore(strings.TrimSuffix(inside, "*/"), FormatIgnoreNext) + "*/"
+	}
+	return source
 }

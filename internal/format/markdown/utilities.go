@@ -346,6 +346,22 @@ func htmlCommentIgnore(node *Node) (printing.FormatIgnore, bool) {
 	return printing.ParseFormatIgnore(inside)
 }
 
+// htmlValueInCohereWords is an html node's text with an ignore directive in Prettier's words spelled in cohere's,
+// `<!-- prettier-ignore-start -->` printing as `<!-- cohere-format-ignore-start -->`, as isPrettierIgnore honors
+// either (printing.RewritePrettierIgnore). Any other html prints as written.
+func htmlValueInCohereWords(node *Node) string {
+	if _, isIgnore := htmlCommentIgnore(node); !isIgnore {
+		return node.Value
+	}
+	inside := strings.TrimSuffix(strings.TrimPrefix(node.Value, "<!--"), "-->")
+	return "<!--" + printing.RewritePrettierIgnore(
+		inside,
+		printing.FormatIgnoreNext,
+		printing.FormatIgnoreStart,
+		printing.FormatIgnoreEnd,
+	) + "-->"
+}
+
 func getNthListSiblingIndex(node *Node, parentNode *Node) int {
 	index := -1
 

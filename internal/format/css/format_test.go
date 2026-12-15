@@ -226,6 +226,13 @@ var unsettledCases = map[string]bool{
 	"long comma lists and space lists break at the print width": true,
 }
 
+// formatCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
+// (oracle_testing.Answer.InCohereWords).
+var formatCasesInCohereWords = map[string]bool{
+	"prettier-ignore keeps the next node as written": true,
+}
+
 func TestFormatMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
@@ -246,6 +253,13 @@ func TestFormatMatchesTheFork(test *testing.T) {
 					testCase.name,
 					optionsName,
 				)
+			}
+			if formatCasesInCohereWords[testCase.name] {
+				var wordsError error
+				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+					test.Errorf("%s (%s): %v", testCase.name, optionsName, wordsError)
+					continue
+				}
 			}
 			actual, formatError := Format(testCase.source, options, nil)
 			if formatError != nil {
@@ -477,6 +491,13 @@ func fixturesUnder(
 }
 
 // Prettier's own CSS fixtures, tests/format/css in the fork, are the widest set of edge cases there is:
+// prettierFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
+// (oracle_testing.Answer.InCohereWords).
+var prettierFixturesInCohereWords = map[string]bool{
+	"testdata/prettier/css/comments/prettier-ignore.css": true,
+}
+
 // 157 files written to exercise the printer and parser, vendored in testdata/prettier/css (#sycrdr6), so
 // the test runs on any machine. Two kinds of file are set aside by name, each for a stated reason, and
 // must still behave as described; everything else must match the fork byte for byte. Every fixture runs under
@@ -536,6 +557,13 @@ func TestPrettierFixturesMatchTheFork(test *testing.T) {
 				test.Errorf("%s (%s): %v", file, optionsName, nativeError)
 			default:
 				compared++
+				if prettierFixturesInCohereWords[filepath.ToSlash(file)] {
+					var wordsError error
+					if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+						test.Errorf("%s (%s): %v", file, optionsName, wordsError)
+						continue
+					}
+				}
 				if !expected.Is(actual) {
 					test.Errorf("%s (%s): differs from the fork: %s", file, optionsName, expected.Against(actual))
 				} else if again, againError := Format(actual, options, nil); againError != nil || again != actual {
@@ -801,6 +829,13 @@ var prettierScssFixturesUnderOtherOptions = map[string][]string{
 	},
 }
 
+// prettierScssFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
+// (oracle_testing.Answer.InCohereWords).
+var prettierScssFixturesInCohereWords = map[string]bool{
+	"testdata/prettier/scss/comments/prettier-ignore.scss": true,
+}
+
 // Prettier's own SCSS fixtures, tests/format/scss in the fork: 90 files written for the scss parser and
 // printer, vendored beside the CSS ones in testdata/prettier/scss. Every file the fork formats must match
 // byte for byte, and a file the fork refuses must be refused here too. The one kind set aside is yaml
@@ -864,6 +899,13 @@ func TestPrettierScssFixturesMatchTheFork(test *testing.T) {
 				compared++
 				if !expected.Is(text) {
 					rewritten++
+				}
+				if prettierScssFixturesInCohereWords[filepath.ToSlash(file)] {
+					var wordsError error
+					if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+						test.Errorf("%s (%s): %v", file, optionsName, wordsError)
+						continue
+					}
 				}
 				if expected.Is(actual) {
 					matched++

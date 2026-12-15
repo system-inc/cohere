@@ -90,6 +90,13 @@ func embedFrontMatter(
 	return printed + "\n", nil
 }
 
+// corpusFilesInCohereWords are the corpus's yaml files whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared, both ways, with the answer so spelled, and must match it byte
+// for byte (oracle_testing.Answer.InCohereWords).
+var corpusFilesInCohereWords = map[string]bool{
+	"yaml/comment/flow-sequence-mapping.yml": true,
+}
+
 // frontMatterQuotesKept names the corpus's markdown files whose front matter ours prints apart from the fork's
 // recorded answer on purpose (#ztfxyw0): ours keeps every quoted value in the quote it was written with, where
 // Prettier picks the quote from singleQuote and the content. A listed file is held to differing only there
@@ -278,6 +285,13 @@ func TestCorpusFormatMatchesOracle(test *testing.T) {
 			continue
 		}
 		compared++
+		if corpusFilesInCohereWords[input.Name] {
+			var wordsError error
+			if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+				fail("%s: %v", input.Name, wordsError)
+				continue
+			}
+		}
 		compare("yaml files, full stack", input.Name, expected, fullStack, fullStackError)
 		// The corpus's texts are normalized already, so there is no byte order mark to restore.
 		loaded, loadedError := formatParsed(input.Name, corpusTrees[index], input.Text, false, options, "preserve", nil)

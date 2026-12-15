@@ -14,6 +14,9 @@
 // source wrote them (#jpejr6y), where the fork prints every run as one space and starts every line at the
 // paragraph's column. Prose is read as raw text too, and there its spacing is part of what it says.
 //
+// The printer prints an ignore directive in cohere's words (#ft27ahs), `<!-- prettier-ignore -->` and its -start
+// and -end as `<!-- cohere-format-ignore -->` and its own, where the fork prints the comment as written.
+//
 // A case where ours differs from the fork's answer by one of these is listed by its test with the departures it
 // takes, and only such a case, so no other difference hides behind one.
 package markdown_testing
@@ -38,6 +41,9 @@ type Departures struct {
 	// KeepsSpacing is a run of spaces or tabs within a line of prose, and a paragraph line's indentation, printed as
 	// the source wrote them (#jpejr6y).
 	KeepsSpacing bool
+	// InCohereWords is every prettier-ignore of the answer printed as cohere-format-ignore (#ft27ahs), which
+	// oracle_testing.Answer.InCohereWords spells before the other departures are weighed.
+	InCohereWords bool
 }
 
 // Compare holds ours, what our printer gave for input, to the fork's recorded answer. A case with no departures
@@ -46,9 +52,19 @@ type Departures struct {
 // that code is put in the answer's place. A case that keeps spacing must keep the input's prose as written and
 // differ from that only in its runs of spaces and tabs (SpacingAsWritten), which are then made one space on both
 // sides. A case that keeps markers must then differ by markers alone (MarkersSwapped) and keep the input's markers
-// on the same emphasis and strong (MarkersAsWritten). A departure that changes nothing fails as stale, so the lists
-// only shrink.
+// on the same emphasis and strong (MarkersAsWritten). A case printed in cohere's words is weighed against the answer
+// so spelled (oracle_testing.Answer.InCohereWords) before any of that. A departure that changes nothing fails as
+// stale, so the lists only shrink.
 func Compare(answer oracle_testing.Answer, input string, ours string, departures Departures) error {
+	if departures.InCohereWords {
+		inCohereWords, wordsError := answer.InCohereWords()
+		if wordsError != nil {
+			return wordsError
+		}
+		remaining := departures
+		remaining.InCohereWords = false
+		return Compare(inCohereWords, input, ours, remaining)
+	}
 	if departures == (Departures{}) {
 		if answer.Is(ours) {
 			return nil

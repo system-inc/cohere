@@ -84,6 +84,15 @@ var proseWrapFixturesKeepingMarkers = map[string]bool{
 	"never, a\n*b*":  true,
 }
 
+// proseWrapFixturesInCohereWords are the fixtures, by proseWrap, whose fork answer holds a prettier-ignore, which ours
+// prints as cohere-format-ignore (#ft27ahs) and otherwise as the fork does (see markdown_testing.Compare). An
+// unsettled one's second pass was recorded for the fork's first output, so it is asked for under that text and
+// compared so spelled too.
+var proseWrapFixturesInCohereWords = map[string]bool{
+	"always, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": true,
+	"never, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c":  true,
+}
+
 func TestProseWrapFixturesMatchOracle(test *testing.T) {
 	test.Parallel()
 	oracle := newProseWrapOracle(test)
@@ -102,7 +111,8 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 				continue
 			}
 			departures := markdown_testing.Departures{
-				KeepsMarkers: proseWrapFixturesKeepingMarkers[proseWrap+", "+input],
+				KeepsMarkers:  proseWrapFixturesKeepingMarkers[proseWrap+", "+input],
+				InCohereWords: proseWrapFixturesInCohereWords[proseWrap+", "+input],
 			}
 			if compareError := markdown_testing.Compare(expected, input, actual, departures); compareError != nil {
 				test.Errorf("%s, %q: %v", proseWrap, input, compareError)
@@ -111,7 +121,20 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
 			again, againError := formatWithProseWrap(actual, options, proseWrap, nil)
 			if unsettledProseWrapFixtures[input] {
-				want := forkAgain.format(actual, options, proseWrap)
+				// Ours matched the fork's first output in cohere's words, so the fork's own is the text its second
+				// pass was recorded for.
+				recordedFor := actual
+				if departures.InCohereWords {
+					recordedFor = *expected.Output
+				}
+				want := forkAgain.format(recordedFor, options, proseWrap)
+				if departures.InCohereWords {
+					var wordsError error
+					if want, wordsError = want.InCohereWords(); wordsError != nil {
+						test.Errorf("%s, %q: formatted again: %v", proseWrap, input, wordsError)
+						continue
+					}
+				}
 				unsettled[input] = unsettled[input] || !want.Is(actual)
 				if (againError != nil) != want.Refused() || againError == nil && !want.Is(again) {
 					test.Errorf("%s, %q: formatted again (%v), not as the fork formats it again: %s",

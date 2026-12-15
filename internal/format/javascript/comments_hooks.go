@@ -5,26 +5,30 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/estree"
+	"github.com/system-inc/cohere/internal/format/printing"
 )
 
 // The comment hooks the print core calls: print/comment.js, comments/can-attach-comment.js and
 // comments/will-print-own-comments.js. comments/is-gap.js only answers for Flow parsers, so the core's
 // default gap test applies and no hook is set.
 
-// printComment is upstream's printComment, print/comment.js.
+// printComment is upstream's printComment, print/comment.js, with a prettier-ignore spelled
+// cohere-format-ignore, as isPrettierIgnoreComment honors either (printing.RewritePrettierIgnore). The rewrite
+// reads the text rather than isPrettierIgnoreComment, which answers false once a comment handler has moved the
+// ignore onto a union member or a mapped type, where the comment is honored all the same.
 func printComment(path *Path, options *Options) Doc {
 	comment := node(path)
 	if isLineComment(comment) {
-		return concatIn(
-			path,
-			textDoc(estree.TrimEndJavaScript(options.OriginalText[locStart(comment):locEnd(comment)])),
-		)
+		return concatIn(path, textDoc(printing.RewritePrettierIgnoreInComment(
+			estree.TrimEndJavaScript(options.OriginalText[locStart(comment):locEnd(comment)]),
+		)))
 	}
 	if estree.IsIndentableBlockComment(comment) {
 		return printIndentableBlockComment(comment)
 	}
 	if isBlockComment(comment) {
-		return concatIn(path, doc.Text("/*"), replaceEndOfLine(comment.String("value")), doc.Text("*/"))
+		value := printing.RewritePrettierIgnore(comment.String("value"), printing.FormatIgnoreNext)
+		return concatIn(path, doc.Text("/*"), replaceEndOfLine(value), doc.Text("*/"))
 	}
 	// Invariant: estree builds every comment as a Line or a Block, which the two tests above take, as Prettier's
 	// printComment assumes before its throw.
