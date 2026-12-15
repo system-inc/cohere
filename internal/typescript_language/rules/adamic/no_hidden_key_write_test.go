@@ -125,8 +125,20 @@ func TestNoHiddenKeyWriteReportsAKeyTheTargetsTypeDoesNotName(test *testing.T) {
 		"Object.assign onto a function declared by name": {
 			source: "function Root(): number {\n    return 1;\n}\n" +
 				"export const Compound = Object.assign(Root, { Header: 2 });",
-			id:   "hiddenKey",
+			id:   "hiddenKeyOnFunction",
 			span: "Object.assign(Root, { Header: 2 })",
+		},
+		"Object.assign onto a parameter typed as a function": {
+			source: "export function tag(handler: () => void): void {\n" +
+				"    Object.assign(handler, { tagged: true });\n" +
+				"}",
+			id:   "hiddenKeyOnFunction",
+			span: "Object.assign(handler, { tagged: true })",
+		},
+		"Reflect.set onto a class": {
+			source: "class Box {}\nReflect.set(Box, 'label', 'box');",
+			id:     "hiddenKeyOnFunction",
+			span:   "Reflect.set(Box, 'label', 'box')",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -160,6 +172,11 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 				"    Object.defineProperty(First, key, { value: 2 });\n" +
 				"}",
 			want: "This writes a key from `key` onto `First`",
+		},
+		"a key onto a function, with a direct assignment for advice": {
+			source: "function Root(): number {\n    return 1;\n}\n" +
+				"export const Compound = Object.assign(Root, { Header: 2 });",
+			want: "assign the key directly (Root.Header = value)",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -273,6 +290,29 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			}
 			rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, source))
 		})
+	}
+}
+
+// TestNoHiddenKeyWriteFunctionAdviceCompiles: what hiddenKeyOnFunction advises holds under tsc. A direct assignment
+// onto a function declared in the same file compiles, and tsc adds the key to the function's type with the type of
+// what was assigned: read back as a number it compiles, read as a string it is refused. The rule is silent on it. A
+// class takes no key by a direct assignment, so for one the key is declared as a `static` field.
+func TestNoHiddenKeyWriteFunctionAdviceCompiles(test *testing.T) {
+	test.Parallel()
+	root := "function Root(): number {\n    return 1;\n}\nRoot.Header = 2;\n"
+	typed := root + "export const header: number = Root.Header;"
+	if sourceErrors := runAdamic(test, predicateCompileProbe, typed).MessageIds(); len(sourceErrors) != 0 {
+		test.Fatalf("the advised assignment carries %v, want one that compiles", sourceErrors)
+	}
+	rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, typed))
+	mistyped := root + "export const header: string = Root.Header;"
+	rule_testing.ExpectFindings(test, runAdamic(test, predicateCompileProbe, mistyped), "TS2322")
+	// A class's type is its declaration's, so the advice for one is a `static` field.
+	class := "class Box {}\nBox.label = 'box';"
+	rule_testing.ExpectFindings(test, runAdamic(test, predicateCompileProbe, class), "TS2339")
+	declared := "class Box {\n    static label = '';\n}\nBox.label = 'box';"
+	if sourceErrors := runAdamic(test, predicateCompileProbe, declared).MessageIds(); len(sourceErrors) != 0 {
+		test.Fatalf("the static field carries %v, want one that compiles", sourceErrors)
 	}
 }
 

@@ -4304,7 +4304,7 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["hiddenKey", "unknownKey"],
+            "messageIds": ["hiddenKey", "hiddenKeyOnFunction", "unknownKey"],
             "sets": [
                 {
                     "set": "cohere:adamic",

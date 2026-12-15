@@ -10,11 +10,12 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// hiddenKeyText and unknownKeyText are the rule's messages, whose wording lives in
+// hiddenKeyText, hiddenKeyOnFunctionText and unknownKeyText are the rule's messages, whose wording lives in
 // `policy/messages/no-hidden-key-write.json`.
 var (
-	hiddenKeyText  = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
-	unknownKeyText = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+	hiddenKeyText           = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
+	hiddenKeyOnFunctionText = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnFunction")
+	unknownKeyText          = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
 )
 
 // hiddenKeyWriteNames are the default library's functions that write keys the rule asks libraryFunction about, and
@@ -76,6 +77,10 @@ var (
  * it, and a key that can be any key needs both a string and a symbol index signature. A target typed `any` names
  * every key. The first key that isn't declared is reported at the call:
  *   - `hiddenKey`: a key the rule can name, named in the message.
+ *   - `hiddenKeyOnFunction`: the same onto a function, whose type has a call or construct signature. A spread of a
+ *     function loses its call, so the message advises a direct property assignment, `Root.Header = Header`, which
+ *     tsc adds to the type of a function declared in the same file, or declaring the key in the function's type, as
+ *     a `static` field for a class, whose type a direct assignment doesn't change.
  *   - `unknownKey`: a key it can't, with the expression it comes from.
  *
  * # What it doesn't see
@@ -135,6 +140,16 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				for _, key := range keys {
 					if writes.declares(targetType, key) {
 						continue
+					}
+					if key.named && writes.callable(targetType) {
+						ruleContext.ReportNode(node, rule.Message{
+							Id: "hiddenKeyOnFunction",
+							Description: hiddenKeyOnFunctionText.Render(map[string]string{
+								"key":    type_checking.StablePropertyName(key.name),
+								"target": ruleContext.NodeText(target),
+							}),
+						})
+						return
 					}
 					if key.named {
 						ruleContext.ReportNode(node, rule.Message{
@@ -385,6 +400,24 @@ func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey
 		}
 	}
 	return true
+}
+
+// callable reports whether the target is a function: a member of its type, `null` and `undefined` passed over, has a
+// call or construct signature on its apparent type. A spread of a function copies its keys and loses its call, so
+// such a target is told to declare the key instead of being rebuilt as an object.
+func (writes noHiddenKeyWrite) callable(targetType *checker.Type) bool {
+	typeChecker := writes.ruleContext.TypeChecker
+	for part := range type_checking.UnionTypePartsSequence(targetType) {
+		if part.Flags()&checker.TypeFlagsNullable != 0 {
+			continue
+		}
+		apparent := checker.CheckerGetApparentType(typeChecker, part)
+		if len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindCall)) > 0 ||
+			len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindConstruct)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // hiddenKeyOnPrototype reports whether a property lives on a class's prototype or is the class's own `prototype`,
