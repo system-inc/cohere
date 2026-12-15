@@ -140,7 +140,7 @@ func nestedFormatRecord(invocation *cohereInvocation, repositoryRoot string) *fo
 		return formatRecordOff(invocation, "the cache is off (--no-cache)")
 	}
 	if information, statError := os.Stat(
-		cache_directory.For(repositoryRoot, "."),
+		invocation.cacheDirectory(repositoryRoot),
 	); statError != nil || !information.IsDir() {
 		return formatRecordOff(invocation, "no cohere cache is kept in "+repositoryRoot)
 	}
@@ -161,7 +161,7 @@ func nestedFormatRecord(invocation *cohereInvocation, repositoryRoot string) *fo
 // ignored itself (#6vhp0vd) only a library whose rules ignored `.cache` got one. A directory that is there already is
 // left as it is. The record in it is the library's own, the one a run inside the library reads and writes, and an
 // entry still skips only bytes it proved are a fixed point, so drift in a library is reported as before.
-func prepareNestedCacheDirectories(root string) {
+func prepareNestedCacheDirectories(invocation *cohereInvocation, root string) {
 	pending, declaredBelowError := declaredBelow(root, "")
 	if declaredBelowError != nil {
 		return
@@ -177,7 +177,7 @@ func prepareNestedCacheDirectories(root string) {
 			pending = append(pending, inner...)
 		}
 		// Ignored: a directory that could not be made costs this library what it cost before, a whole check.
-		_ = cache_directory.Make(cache_directory.For(repositoryRoot, "."))
+		_ = cache_directory.Make(invocation.cacheDirectory(repositoryRoot))
 	}
 }
 

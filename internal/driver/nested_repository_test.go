@@ -509,7 +509,7 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 		return format_files.Enumerate(walkRoot, formatter.Handles)
 	}
 
-	prepareNestedCacheDirectories(root)
+	prepareNestedCacheDirectories(ownInvocation, root)
 	if information, statError := os.Stat(cache_directory.For(library, ".")); statError != nil || !information.IsDir() {
 		test.Fatalf("the library, whose .gitignore ignores .cache, has no cache after the run's start (%v)", statError)
 	}
@@ -542,7 +542,7 @@ func TestAFreshClonesLibrariesGetTheirCacheAtStartup(test *testing.T) {
 	}
 
 	// Run again, the start leaves an existing cache as it is.
-	prepareNestedCacheDirectories(root)
+	prepareNestedCacheDirectories(ownInvocation, root)
 	if got := checked("the third check"); got != 2 {
 		test.Fatalf("after a second start the check formatted %d files, want 2", got)
 	}

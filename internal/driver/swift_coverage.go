@@ -182,7 +182,7 @@ func querySwiftCoverage(
 	// Each query describes its package into the scratch its run keeps, in the project's folder below the run root's,
 	// so it is handed that folder as the run is (cohere_invocation_handed_cache_directory.go).
 	if !invocation.cacheOff {
-		makeRunRootCacheDirectory(root, projects)
+		makeRunRootCacheDirectory(invocation, root, projects)
 	}
 	var lock sync.Mutex
 	var group sync.WaitGroup
@@ -197,7 +197,7 @@ func querySwiftCoverage(
 				directories[index],
 				invocation.cacheOff,
 				append(withoutVariable(invocation.childEnvironment(), cache_directory.Variable),
-					cache_directory.Variable+"="+cache_directory.For(root, project.Directory)),
+					cache_directory.Variable+"="+invocation.projectCacheDirectory(root, project.Directory)),
 			)
 			<-querying
 			answer := coverageAnswer{queryError: queryCoveredPackagesError}

@@ -131,6 +131,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// incremental build info.
 	noCache := commandLine.Bool("no-cache", false,
 		"read nothing from and write nothing to this project's caches (the cache table and the tsconfig's incremental build info), so every phase computes from source")
+	// For a judge step beside others, which may write nothing into the tree it judges (#hc8kmzc).
+	cacheDirectory := commandLine.String("cache-directory", "",
+		"keep every cache of the run in this absolute folder in place of <root>/.cache/cohere, each project's "+
+			"below it as there, so nothing cohere keeps lands in the tree; every key is proven by content, so a "+
+			"folder shared across trees replays only what its keys match; --no-cache still reads and writes nothing")
 	// Go's alone for now, forwarded to the child (goFlags), and accepted by the others, which keep no system cache:
 	// Swift's run answers it at the driver and forwards nothing (swiftFlags), and TypeScript's reads nothing of it.
 	commandLine.Bool("no-system-cache", false,
@@ -262,6 +267,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		dropVerdict(invocation)
 	}
 	invocation.cacheOff = *noCache
+	takeGivenCacheDirectoryError := takeGivenCacheDirectory(invocation, *cacheDirectory)
+	if takeGivenCacheDirectoryError != nil {
+		return runEnd{}, takeGivenCacheDirectoryError
+	}
 	if *verbose && *jsonOutput {
 		return runEnd{}, fmt.Errorf(
 			"--verbose and --json contradict each other: --verbose prints the human account in full, --json prints JSON for a program",

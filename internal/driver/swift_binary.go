@@ -30,7 +30,7 @@ var swiftFlags = contractFlags{
 	},
 	DriverFlags: []string{
 		"directory", "lint-configuration", "fix-passes", "verbose", "json", "phases", "coverage", "profile", "open",
-		"duplicates", "no-system-cache", "languages", "formats",
+		"duplicates", "no-system-cache", "languages", "formats", "cache-directory",
 	},
 }
 

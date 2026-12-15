@@ -139,6 +139,10 @@ type cohereInvocation struct {
 	// run that is its own run root. See cohere_invocation_handed_cache_directory.go.
 	handedCacheDirectory string
 	handedCacheRoot      string
+	// cacheOutsideTree is set when the run's folder came from `--cache-directory`, given to this run or to the run that
+	// discovered it (cache_directory.OutsideTreeVariable): every cache it keeps lives under that folder, none in the
+	// tree.
+	cacheOutsideTree bool
 	// earlyTypeCheckReleased is closed once the fix phase and any rebuild are over, for COHERE_TEST_HOLD_EARLY_CHECK,
 	// and releaseEarlyTypeCheckOnce closes it once (releaseEarlyTypeCheck).
 	earlyTypeCheckReleased    chan struct{}

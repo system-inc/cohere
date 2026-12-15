@@ -387,7 +387,7 @@ func startRunCacheClock(
 	}
 	// Any run that checks and keeps a cache may read the libraries' records, eligible for replay or not.
 	if locateError == nil && !invocation.cacheOff && !answersOnly(given) {
-		prepareNestedCacheDirectories(runWriteRepositoryRoot(invocation, location))
+		prepareNestedCacheDirectories(invocation, runWriteRepositoryRoot(invocation, location))
 	}
 	invocation.runCacheClock = time.Now()
 	if !eligible {

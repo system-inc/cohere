@@ -37,6 +37,7 @@ type packageState struct {
 	untracedWorkers            []string
 	handedCacheDirectory       string
 	handedCacheRoot            string
+	cacheOutsideTree           bool
 	adamicReadinessRequested   bool
 	summaryWritten             bool
 	verdictSent                bool
@@ -96,6 +97,7 @@ func capturePackageState() packageState {
 		untracedWorkers:            testInvocation.untracedWorkers,
 		handedCacheDirectory:       testInvocation.handedCacheDirectory,
 		handedCacheRoot:            testInvocation.handedCacheRoot,
+		cacheOutsideTree:           testInvocation.cacheOutsideTree,
 		adamicReadinessRequested:   testInvocation.adamicReadinessRequested,
 		summaryWritten:             testInvocation.summaryWritten,
 		verdictSent:                testInvocation.verdictSent,
@@ -142,6 +144,7 @@ func (state packageState) restore() {
 	testInvocation.untracedWorkers = state.untracedWorkers
 	testInvocation.handedCacheDirectory = state.handedCacheDirectory
 	testInvocation.handedCacheRoot = state.handedCacheRoot
+	testInvocation.cacheOutsideTree = state.cacheOutsideTree
 	testInvocation.adamicReadinessRequested = state.adamicReadinessRequested
 	testInvocation.summaryWritten = state.summaryWritten
 	testInvocation.verdictSent = state.verdictSent
