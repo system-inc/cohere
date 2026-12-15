@@ -521,15 +521,9 @@ func withoutReportFlag(arguments []string) ([]string, bool) {
 func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*integrateJobRun, int) {
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
-	git, integrateJobGitError := integrateJobGit()
+	git, integrateJobGitError := integrateJobGitFirst()
 	if integrateJobGitError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", integrateJobGitError)
-		return nil, 1
-	}
-	path := filepath.Dir(git) + string(os.PathListSeparator) + os.Getenv("PATH")
-	if setError := os.Setenv("PATH", path); setError != nil {
-		fmt.Fprintf(streams.Errors, "steward: putting %s first on the integrate job's path: %v\n", filepath.Dir(git),
-			setError)
 		return nil, 1
 	}
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
@@ -658,14 +652,9 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	// commands read that set with the proxy and the checksum database off, as its scripts do: the test listing, go vet,
 	// the rule CPU budget, the unit isolation, the documentation, cohere's build and cohere's own go children. Each
 	// then fails naming a module the set lacks, never waiting on a network it can't reach (#5wj23dd).
-	if strings.TrimSpace(os.Getenv("GOMODCACHE")) != "" {
-		for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
-			if setError := os.Setenv(setting[0], setting[1]); setError != nil {
-				fmt.Fprintf(streams.Errors, "steward: setting %s=%s for the integrate job's installed modules: %v\n",
-					setting[0], setting[1], setError)
-				return nil, 1
-			}
-		}
+	if offlineError := offlineWithInstalledModules(); offlineError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", offlineError)
+		return nil, 1
 	}
 	job.scratch = filepath.Join(home, integrateJobScratch)
 	job.mirrors = filepath.Join(job.scratch, "mirrors")
@@ -685,6 +674,22 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	}()
 	job.sayDisk("before")
 	return job, 0
+}
+
+// offlineWithInstalledModules sets `GOPROXY` and `GOSUMDB` off in this process when `GOMODCACHE` names an installed
+// module set, as Loom hands an integrate job one, so every go command the process starts outside its scripts reads
+// that set offline and fails naming a module it lacks, never waiting on a network it can't reach (#5wj23dd).
+func offlineWithInstalledModules() error {
+	if strings.TrimSpace(os.Getenv("GOMODCACHE")) == "" {
+		return nil
+	}
+	for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
+		if setError := os.Setenv(setting[0], setting[1]); setError != nil {
+			return fmt.Errorf("setting %s=%s for the integrate job's installed modules: %w", setting[0], setting[1],
+				setError)
+		}
+	}
+	return nil
 }
 
 // newWholeTreeStage is the job's whole tree readers' stage, handed what the job knows of them: its tree, scratch and
@@ -1383,68 +1388,85 @@ type gatedPackages struct {
 	listing gateListing
 }
 
-// gatePackages reads gatedPackages of the copied tree, go listing them in environment. The build and the tests each
-// read them from the one tree the copy wrote, so the build compiles the packages the tests run. When it can't, it says
-// why, ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
+// gatePackages reads gatedPackages of the copied tree, go listing them in environment (gatePackagesOf). The build and
+// the tests each read them from the one tree the copy wrote, so the build compiles the packages the tests run. When it
+// can't, it says why, ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
 func (job *integrateJobRun) gatePackages(environment []string, nothing string) (gatedPackages, int) {
-	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
-	if readGatedWorkspaceError != nil {
-		fmt.Fprintf(job.errorStream, "steward: reading the modules to gate: %v\n", readGatedWorkspaceError)
+	gated, gatedError := gatePackagesOf(job.tree, environment, nothing)
+	if gatedError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v\n", gatedError)
 		return gatedPackages{}, 1
 	}
-	races := racePatterns(job.tree)
-	listing, listError := listGatePackages(job.tree, covered.Patterns(), races, environment)
+	return gated, 0
+}
+
+// gatePackagesOf is gatedPackages of tree, go listing them in environment, or why they can't be read, ending on
+// nothing, what that leaves undone: the integrate job's and steward whole-tree's one reading of what the gate tests.
+func gatePackagesOf(tree string, environment []string, nothing string) (gatedPackages, error) {
+	covered, readGatedWorkspaceError := readGatedWorkspace(tree)
+	if readGatedWorkspaceError != nil {
+		return gatedPackages{}, fmt.Errorf("reading the modules to gate: %w", readGatedWorkspaceError)
+	}
+	races := racePatterns(tree)
+	listing, listError := listGatePackages(tree, covered.Patterns(), races, environment)
 	if listError != nil {
-		fmt.Fprintf(job.errorStream, "steward: the gate's packages couldn't be listed, %s: %v\n", nothing,
-			listError)
-		return gatedPackages{}, 1
+		return gatedPackages{}, fmt.Errorf("the gate's packages couldn't be listed, %s: %w", nothing, listError)
 	}
 	if len(listing.packages) == 0 {
-		fmt.Fprintf(job.errorStream, "steward: the gate's patterns list no package, %s\n", nothing)
-		return gatedPackages{}, 1
+		return gatedPackages{}, fmt.Errorf("the gate's patterns list no package, %s", nothing)
 	}
-	return gatedPackages{covered: covered, races: races, listing: listing}, 0
+	return gatedPackages{covered: covered, races: races, listing: listing}, nil
 }
 
 // testWork is the folder each go test of the tests' script keeps its work directory in, its test log among it, emptied
 // before and after the tests (gotest.TestReads).
 func (job *integrateJobRun) testWork() string {
-	return filepath.Join(job.scratch, "test-work")
+	return testWorkIn(job.scratch)
 }
 
-// gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
-// keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the copy stamped, each go test's
-// work directory kept in testWork, the integrate job's own setting, the tests' Go cache in the runner's steward folder
-// when one is declared, the integrate job's git first on its path, and, when the job hands one, the recorded runs
-// through the runner's go-test verb (throughGoTestVerb).
+// testWorkIn is the tests' work folder (macBoxTestWorkLine) of a run whose scratch is scratch.
+func testWorkIn(scratch string) string {
+	return filepath.Join(scratch, "test-work")
+}
+
+// gateScript is macBoxScript as the integrate job runs it, its build and its tests alike (gateScriptOf), with the
+// job's tree, scratch, steward folder, git and go-test verb.
 func (job *integrateJobRun) gateScript() (string, error) {
+	return gateScriptOf(job.tree, job.scratch, job.steward, job.git, job.goTestRunner)
+}
+
+// gateScriptOf is macBoxScript as the integrate job and steward whole-tree run it, its build and its tests alike, so
+// the build's compiles are keyed in the tests' own environment and the tests find them (#kyrtfvq): tree, the tree the
+// copy stamped, scratch its base, each go test's work directory kept in scratch's testWorkIn, the integrate job's own
+// setting, the tests' Go cache in steward, the runner's steward folder, when one is declared, git first on its path,
+// and, when goTestRunner names one, the recorded runs through the runner's go-test verb (throughGoTestVerb).
+func gateScriptOf(tree string, scratch string, steward string, git string, goTestRunner string) (string, error) {
 	// The tree the copy stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
-	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
+	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(tree))
 	if scriptError == nil {
 		// The job's own scratch, so the tests' temporary directory is as shallow as the tree (macBoxBaseLine).
-		script, scriptError = replacedOnce(script, macBoxBaseLine, "base="+shellQuoted(job.scratch))
+		script, scriptError = replacedOnce(script, macBoxBaseLine, "base="+shellQuoted(scratch))
 	}
 	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
+		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(testWorkIn(scratch)))
 	}
 	if scriptError == nil {
 		// The integrate job's own setting, so the gate reads the module set Loom installed for the job offline, and the
 		// runner's Go cache.
 		script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
 	}
-	if scriptError == nil && job.steward != "" {
+	if scriptError == nil && steward != "" {
 		// The tests' Go cache in the folder the runner keeps, never the scratch it empties
 		// (macBoxTestsGoCacheHomeLine).
-		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine,
-			"testsGoCacheHome="+shellQuoted(job.steward))
+		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine, "testsGoCacheHome="+shellQuoted(steward))
 	}
 	if scriptError == nil {
-		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
+		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, git)
 	}
-	if scriptError == nil && job.goTestRunner != "" {
+	if scriptError == nil && goTestRunner != "" {
 		// The recorded runs through the runner's go-test verb, once the preflight held the verb's tree to the merge
 		// (treeHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
-		script, scriptError = throughGoTestVerb(script, job.goTestRunner)
+		script, scriptError = throughGoTestVerb(script, goTestRunner)
 	}
 	return script, scriptError
 }
@@ -1466,8 +1488,13 @@ func (job *integrateJobRun) typeScriptPin() string {
 	if job.typeScript == "" {
 		return ""
 	}
+	return typeScriptPinAt(job.repository, job.merge, job.typeScript)
+}
+
+// typeScriptPinAt is the pin merge records at typeScript in repository, empty when it records none there.
+func typeScriptPinAt(repository string, merge string, typeScript string) string {
 	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
-	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":"+job.typeScript)
+	pin, _ := gitOutput(repository, "rev-parse", "--verify", "--quiet", merge+":"+typeScript)
 	return pin
 }
 

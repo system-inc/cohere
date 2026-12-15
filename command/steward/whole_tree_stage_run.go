@@ -231,14 +231,15 @@ type wholeTreeBuilt struct {
 // (#zwaj870), but a gated one (whole_tree_readers.Reader.Gate), whose package stays and is noted in
 // stage.gating, and one whose gate is misdeclared (GateMisdeclared), which stays as an unkeyed one does. Each
 // one's test binary is built first, by build, which returns each one's sha256 by import path (wholeTreeBuilt). Then
-// each whose key matches a pass the store keeps is skipped, said on the account with its key and its record, and each
-// other is due, run in a go test of its own (macBoxWholeTreeLine), its wrappers and the files beside its binary written
-// for it. It returns the packages left, the due readers, and each keyed run it left in packages with why
-// (wholeTreeFallback). It fails closed: a tree that can't be listed, a copied tree that isn't its `HEAD`, a build that
-// fails, a reader declaring a variable no key can read, or a judges pattern matching nothing leaves that reader in
-// packages, run as before, says why, and returns it among the fallbacks; a tree that can't be listed names every keyed
-// reader of readers, since which the gate lists can't be told. A go.work above the binaries folder refuses the job
-// before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches for its absence.
+// each whose key matches a pass the store keeps is skipped, said on the account with its key and its record and noted
+// in stage.skips (skipped), and each other is due, run in a go test of its own (macBoxWholeTreeLine), its wrappers and
+// the files beside its binary written for it. It returns the packages left, the due readers, and each keyed run it
+// left in packages with why (wholeTreeFallback). It fails closed: a tree that can't be listed, a copied tree that
+// isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges pattern matching
+// nothing leaves that reader in packages, run as before, says why, and returns it among the fallbacks; a tree that
+// can't be listed names every keyed reader of readers, since which the gate lists can't be told. A go.work above the
+// binaries folder refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof
+// vouches for its absence.
 //
 // A keyed reader that is also race-gated has a race token in races, racePatterns' tokens, and its -race run is keyed
 // the same way (#24pasb6): build also builds its -race binary, and its key holds that binary and how it is run
@@ -416,8 +417,8 @@ func (stage *wholeTreeStage) plan(
 		}
 		stage.getWholeTreePass(passes, store, reader.Directory, false, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			stage.say("skipped %s: unchanged since %s, key %s (%s)", reader.Directory, strings.TrimPrefix(by,
-				"recorded by "), key, store.recordPath(wholeTreeStep, key))
+			stage.skipped(reader.Directory, false, fmt.Sprintf("unchanged since %s, key %s (%s)",
+				strings.TrimPrefix(by, "recorded by "), key, store.recordPath(wholeTreeStep, key)))
 			continue
 		}
 		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,
@@ -459,8 +460,8 @@ func (stage *wholeTreeStage) plan(
 		stage.racesTaken = append(stage.racesTaken, token)
 		stage.getWholeTreePass(passes, store, reader.Directory, true, key)
 		if _, by, found := store.recorded(wholeTreeStep, key); found {
-			stage.say("skipped %s -race: unchanged since %s, key %s (%s)", reader.Directory, strings.TrimPrefix(by,
-				"recorded by "), key, store.recordPath(wholeTreeStep, key))
+			stage.skipped(reader.Directory, true, fmt.Sprintf("unchanged since %s, key %s (%s)",
+				strings.TrimPrefix(by, "recorded by "), key, store.recordPath(wholeTreeStep, key)))
 			continue
 		}
 		due = append(due, dueWholeTreeReader{reader: reader, importPath: importPath, key: key, inputs: inputs,

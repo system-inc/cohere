@@ -38,6 +38,20 @@ func integrateJobGit() (string, error) {
 	return git, nil
 }
 
+// integrateJobGitFirst is integrateJobGit with its directory put first on this process's path, so every git the
+// process starts, its own, its packages' and its children's, is that one, and the path is otherwise as it was.
+func integrateJobGitFirst() (string, error) {
+	git, gitError := integrateJobGit()
+	if gitError != nil {
+		return "", gitError
+	}
+	path := filepath.Dir(git) + string(os.PathListSeparator) + os.Getenv("PATH")
+	if setError := os.Setenv("PATH", path); setError != nil {
+		return "", fmt.Errorf("putting %s first on the integrate job's path: %w", filepath.Dir(git), setError)
+	}
+	return git, nil
+}
+
 // realGit is the real git on operatingSystem: on darwin the git in the developer directory developerDirectory names
 // (`xcode-select -p`, the system's own answer), and when that names none or holds no real git, the Command Line
 // Tools' (commandLineToolsGit), each under root, `/` but for a test, and never shimGit; anywhere else the git lookPath

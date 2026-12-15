@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
@@ -28,6 +29,9 @@ type wholeTreeStage struct {
 	// word, such as a broker that runs it as another account and its verb (wholeTreeExecAt); empty, the binary runs
 	// itself. Its wrappers and its runners read it, so every key holds it.
 	execPrefix []string
+	// testExecEnd is the end of the runner's test-exec that the exec prefix runs each binary through, handed to the run
+	// of the due readers alone at testExecEndInScript (testExecHanded), nil when the prefix names no runner's verb.
+	testExecEnd *os.File
 	// account prints one line of the run's account, which say formats.
 	account func(line string)
 	// builtBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said, which
@@ -36,6 +40,8 @@ type wholeTreeStage struct {
 	// passes is each due whole tree reader whose test passed with its log proven, kept in the replay store only once
 	// the job has passed (keepWholeTreePasses).
 	passes []dueWholeTreeReader
+	// skips is each keyed run plan skipped, its key matching a kept pass, in the order plan said them.
+	skips []wholeTreeSkip
 	// unproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass proves
 	// (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
 	unproven []string
@@ -75,4 +81,10 @@ type wholeTreeStage struct {
 // say prints one line of the run's account, format and what follows as fmt.Sprintf makes them.
 func (stage *wholeTreeStage) say(format string, arguments ...any) {
 	stage.account(fmt.Sprintf(format, arguments...))
+}
+
+// skipped notes that plan skipped directory's run, its -race run when race, and why, and says it on the account.
+func (stage *wholeTreeStage) skipped(directory string, race bool, why string) {
+	stage.skips = append(stage.skips, wholeTreeSkip{directory: directory, race: race, why: why})
+	stage.say("skipped %s%s: %s", directory, raceSaid(race), why)
 }

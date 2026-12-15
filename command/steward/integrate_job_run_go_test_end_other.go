@@ -4,8 +4,8 @@ package main
 
 import "os"
 
-// takeGoTestEnd is the verb's end at number as a file, marking nothing: the runner's go-test verb is a Unix runner's
-// alone, and a descriptor here is no handle to mark.
-func takeGoTestEnd(number int) *os.File {
-	return os.NewFile(uintptr(number), "the runner's go-test verb's end")
+// takeRunnerEnd is an end of the runner's at number as a file named name, marking nothing: the runner's ends are a
+// Unix runner's alone, and a descriptor here is no handle to mark.
+func takeRunnerEnd(number int, name string) *os.File {
+	return os.NewFile(uintptr(number), name)
 }

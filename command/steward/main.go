@@ -22,14 +22,16 @@
 //	go run ./command/steward worktree remove <x>   retire one, refusing as a move does
 //	go run ./command/steward swift-toolchain       the Swift toolchain, as the Swift-building tests are keyed on it
 //	go run ./command/steward copy-paths            what an integrate job's runner copies for steward (copy_paths.go)
+//	go run ./command/steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]
+//	                                               the whole tree readers' stage alone on a checkout of the merge
 //	go run ./command/steward global-update install|uninstall
 //	                                               the agent keeping the npm global cohere new (global_update.go)
 //
-// Every one of them but explain, release, status, quiet, worktree, swift-toolchain and copy-paths takes a token from
-// the machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go). A dozen
-// members each running go on all sixteen cores held the machine at load 110 to 180, and made every run slower, not only
-// later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the pool held
-// (cache.go).
+// Every one of them but explain, release, status, quiet, worktree, swift-toolchain, copy-paths and whole-tree takes a
+// token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go).
+// A dozen members each running go on all sixteen cores held the machine at load 110 to 180, and made every run
+// slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the
+// pool held (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test
@@ -124,6 +126,10 @@ func runCommandLine() int {
 		return runRelease(os.Args[1:])
 	case "submit":
 		return submit(os.Args[2:])
+	case wholeTreeVerb:
+		// The whole tree readers' stage alone, on a checkout of a merge, as the job account runs it
+		// (whole_tree_command.go). It takes no token: the runner holds the machine for its job.
+		return wholeTreeCommand(os.Args[2:])
 	case "test", "build", "vet", "exec":
 		// --fast is verify's. Handed to go test, it reads as the test binary's flag, and go test tests the working
 		// directory's package instead of the ones named, green over nothing at the root.
@@ -151,6 +157,8 @@ func usage() int {
 		"       steward global-update install|uninstall   the launchd agent that keeps the npm global cohere on the "+
 		"newest release\n"+
 		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
+		"       steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]\n"+
+		"         the whole tree readers' stage alone, run at the top of a checkout of the merge\n"+
 		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
 		"       steward verify --fill --task <id>   main's tip judged as copied, filling the cache, measuring "+
 		"nothing\n"+

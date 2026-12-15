@@ -460,7 +460,7 @@ func TestTheVerbsEndIsADescriptorsNumberOrTheJobRefuses(test *testing.T) {
 		named  string
 		number int
 	}{{named: "7", number: 7}, {named: " 12 ", number: 12}, {named: "2"}, {named: "-1"}, {named: "seven"}} {
-		number, numberError := goTestEndNumber(row.named)
+		number, numberError := runnerEndNumber(goTestFileVariable, row.named)
 		if number != row.number || (numberError != nil) != (row.number == 0) {
 			test.Errorf("%q read as %d (%v), want %d", row.named, number, numberError, row.number)
 		}

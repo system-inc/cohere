@@ -162,7 +162,7 @@ func TestTheVerbsEndStewardTakesReachesNoChildItStarts(test *testing.T) {
 	number, duplicateError := syscall.Dup(int(writer.Fd()))
 	var taken *os.File
 	if duplicateError == nil {
-		taken = takeGoTestEnd(number)
+		taken = takeRunnerEnd(number, "the runner's go-test verb's end")
 	}
 	syscall.ForkLock.Unlock()
 	if duplicateError != nil {
