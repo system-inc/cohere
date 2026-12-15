@@ -20,9 +20,10 @@ import (
 // tablesStore is where the fake `tables` package's files sit in the store.
 const tablesStore = "node_modules/.pnpm/tables@1.0.0/node_modules/tables"
 
-// tablesDeclarations is the fake package's one file: a builder class's method, a namespace's class's method,
-// and the functions that hand each out.
-const tablesDeclarations = `export declare class Column<Data> {
+// tablesDeclarations is the fake package's main file: a builder class's method, a namespace's class's method,
+// and the functions that hand each out, with a reference that brings tablesAmbient into the program.
+const tablesDeclarations = `/// <reference path="./ambient.d.ts" />
+export declare class Column<Data> {
 	readonly name: string;
 	readonly sample: Data;
 }
@@ -41,6 +42,19 @@ export declare namespace builders {
 export declare function unique(): builders.UniqueOn;
 `
 
+// tablesAmbient is the fake package's second file, a script declaring the module `fake-orm` by name, as a
+// package can declare a module it ships no folder for. Its declarations sit in the package's file, so the package
+// they answer for is `tables`, read from the file's path, and their names start inside the module's body:
+// `Builder.on`, with no `fake-orm` in it.
+const tablesAmbient = `declare module 'fake-orm' {
+	import type { Column } from 'tables';
+	export class Builder {
+		on(...columns: Column<unknown>[]): void;
+	}
+	export function builder(): Builder;
+}
+`
+
 // lookAlike is tablesDeclarations' builder as another file declares it, with the same names.
 const lookAlike = `import type { Column, Index } from 'tables';
 export declare class IndexBuilderOn {
@@ -54,6 +68,7 @@ export declare function index(name: string): IndexBuilderOn;
 var tablesFiles = map[string]string{
 	tablesStore + "/package.json":            `{ "name": "tables", "type": "module", "types": "index.d.ts" }`,
 	tablesStore + "/index.d.ts":              tablesDeclarations,
+	tablesStore + "/ambient.d.ts":            tablesAmbient,
 	"node_modules/other-tables/package.json": `{ "name": "other-tables", "type": "module", "types": "index.d.ts" }`,
 	"node_modules/other-tables/index.d.ts":   lookAlike,
 	"LocalTables.ts":                         lookAlike,
@@ -65,11 +80,18 @@ declare const name: Column<string>;
 declare const age: Column<number>;
 `
 
-// tablesOptions names the fake package's two `on()` declarations.
+// tablesOptions names the fake package's three `on()` declarations.
 var tablesOptions = NominalClassOptions{UncheckedCalls: []NominalClassUncheckedCall{
 	{Package: "tables", Declaration: "IndexBuilderOn.on"},
 	{Package: "tables", Declaration: "builders.UniqueOn.on"},
+	{Package: "tables", Declaration: "Builder.on"},
 }}
+
+// ambientCaller hands a column to the builder tablesAmbient's module declares.
+const ambientCaller = `import type { Column } from 'tables';
+import { builder } from 'fake-orm';
+declare const name: Column<string>;
+export const byName = builder().on(name);`
 
 // writeTables is writeAdamicSupport, then the link pnpm makes from node_modules/tables to the store.
 func writeTables(test *testing.T) func(directory string) {
@@ -121,6 +143,14 @@ func TestNominalClassLeavesANamedDependencysArgumentsAlone(test *testing.T) {
 declare const name: Column<string>;
 export const byName = makeIndex('by_name').on(name);`,
 			configured: true,
+		},
+		"the package's on() in a module it declares by name": {
+			source:     ambientCaller,
+			configured: true,
+		},
+		"the package's on() in a module it declares by name with the option unset": {
+			source: ambientCaller,
+			spans:  []string{"name"},
 		},
 		"the package's on() with the option unset": {
 			source: tablesCaller + `export const byName = index('by_name').on(name, age);
