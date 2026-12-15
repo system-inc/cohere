@@ -39,8 +39,9 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 // holds no letter: it stands for an absent value, and its fix is a named member such as `'None'`.
 //
 // A literal containing whitespace is text a person reads, not the name of a value, so PascalCase has nothing
-// to hold and it is left alone. So is a literal with no letter, as `'1.0'`, `'404'` or `'*'`, which has no
-// casing to judge, while `'v1'` and `'1a'` hold a letter and are judged. So is every literal type in a
+// to hold and it is left alone. So is a literal with no cased letter, as `'1.0'`, `'404'`, `'*'` or `'日本'`,
+// which has no casing to judge: a caseless script has no PascalCase spelling, so reporting it would leave only
+// a disable as its fix. `'v1'`, `'1a'` and `'日本a'` hold a cased letter and are judged. So is every literal type in a
 // JavaScript file: the house declares its types in TypeScript, and a JSDoc type in a `.js` file is a vendored
 // loader's or generated code's. A `.d.ts` of ours beside such a file is TypeScript and is judged.
 //
@@ -92,9 +93,9 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 					ast.IsInJSFile(node) {
 					return
 				}
-				// A literal with no letter, as `'1.0'`, `'404'` or `'*'`, has no casing to judge. The empty string
-				// has none either and is still reported, since it stands for an absent value and has a named fix.
-				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), unicode.IsLetter) {
+				// A literal with no cased letter, as `'1.0'`, `'*'` or `'日本'`, has no casing to judge. The empty
+				// string has none either and is still reported, since it stands for an absent value and has a named fix.
+				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), isCasedLetter) {
 					return
 				}
 				declaresValues, property := pascalCaseLiteralDeclaresValues(node)
@@ -106,6 +107,13 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// isCasedLetter reports whether character has a capital and a lowercase form that differ, so a word holding it
+// can be spelled in PascalCase. Digits, punctuation and the letters of a caseless script, such as Han, Arabic
+// or Devanagari, have none.
+func isCasedLetter(character rune) bool {
+	return unicode.ToUpper(character) != unicode.ToLower(character)
 }
 
 // isPascalCaseValue reports whether text is PascalCase: an ASCII capital, then ASCII letters and digits.

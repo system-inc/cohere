@@ -130,6 +130,8 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 		// A letter makes a literal judged, digits or not: neither of these opens with a capital.
 		{"a version opening lowercase", pascalLiteralFile, "export type VersionType = 'v1' | '1.0';\n", 1},
 		{"a letter after a digit", pascalLiteralFile, "export type GradeType = '1a' | '2';\n", 1},
+		// A caseless script beside a cased letter is judged: the cased letter gives the literal a casing.
+		{"a cased letter after a caseless script", pascalLiteralFile, "export type PlaceType = '日本a' | '日本';\n", 1},
 		{"kebab-case", pascalLiteralFile, "export type StatusType = 'in-progress';\n", 1},
 		{"snake_case", pascalLiteralFile, "export type StatusType = 'in_progress';\n", 1},
 		{"camelCase", pascalLiteralFile, "export type StatusType = 'inProgress';\n", 1},
@@ -184,6 +186,8 @@ func TestConsistencyRequirePascalCaseStringLiteralStaysSilent(test *testing.T) {
 		{"a dotted version with no letters", "export type ReleaseType = '2.5.1' | 'Latest';\n"},
 		{"a status code", "export interface ResponseInterface {\n    readonly status: '404';\n}\n"},
 		{"a wildcard", "export function match(pattern: '*'): string {\n    return pattern;\n}\n"},
+		// A caseless script has no PascalCase spelling, so there is nothing to judge.
+		{"a caseless script", "export type PlaceType = '日本' | 'مرحبا' | 'नमस्ते';\n"},
 		{
 			"an indexed access's index",
 			"interface ButtonInterface {\n    'on-click': () => void;\n}\nexport type HandlerType = ButtonInterface['on-click'];\n",
