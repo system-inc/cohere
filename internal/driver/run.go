@@ -1298,12 +1298,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		filesChanged := fixSummary.FilesChanged
 		if mutate && nestedPass {
 			nestedStart := time.Now()
-			_, nestedWritten := takeNestedCheck(
+			nestedFindings, nestedWritten := takeNestedCheck(
 				invocation,
 				<-startNestedCheck(invocation, formatter, repositoryRoot, *formatAll, &writeRoot),
 				location.Root,
 				nil,
 			)
+			findings += nestedFindings
 			fixDuration += time.Since(nestedStart)
 			filesChanged += nestedWritten
 			streams.Show(invocation.streams.output)

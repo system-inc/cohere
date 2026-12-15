@@ -114,6 +114,11 @@ type nestedDriftCheck struct {
 	// not parse, so it was neither found to drift nor found clean.
 	Unchecked []nestedDrift
 
+	// Ignores is each format-ignore directive the pass found without a reason or over a node the formatter prints
+	// the same, in the files it formatted, reported as the project's own are (format_ignores.go). Such a file is never
+	// put on its repository's record as formatted, so the library's own run finds it again.
+	Ignores []runFinding
+
 	// Checked is how many of those files went through the formatter: under `--format-all` every one, and
 	// otherwise the ones not on their repository's record as formatted at their current bytes. The rest
 	// were taken on the record's word, and the summary says so rather than counting them as read.
@@ -261,7 +266,15 @@ func checkNestedRepositories(
 		// formatted at its current bytes is not formatted again here. An entry proves its bytes are a fixed
 		// point of this formatter under these options, so skipping it cannot hide drift.
 		record := nestedFormatRecord(invocation, repositoryRoot)
-		transform := record.observe(formatTransform(formatter), formatter.OptionsFingerprint, nil)
+		// Judged as the project's own files are, so a file with a format-ignore finding is never on the library's
+		// record as formatted, which a run inside the library would trust. The pass takes no directive out, even on a
+		// run that writes: it only formats, and the library's own run is the one that fixes.
+		ignores := newFormatIgnores(false)
+		transform := record.observe(
+			ignores.judging(formatTransform(formatter), formatter),
+			formatter.OptionsFingerprint,
+			ignores,
+		)
 		// `--format-all` is every file, nested ones included: the record says nothing about which files it
 		// reads, and only learns from what the formatter sees, as at the top level.
 		unformatted := enumeration.Files
@@ -291,6 +304,7 @@ func checkNestedRepositories(
 					nestedDrift{Repository: relative, FileName: unformatted[index], Reason: outcome.unchecked},
 				)
 			}
+			check.Ignores = append(check.Ignores, ignores.findingsOf(unformatted[index], outcome.text)...)
 		}
 
 		// Not writing it costs the next check a format of files already formatted, never a skip.
@@ -308,6 +322,9 @@ func checkNestedRepositories(
 	})
 	sort.Slice(check.Unchecked, func(first, second int) bool {
 		return check.Unchecked[first].FileName < check.Unchecked[second].FileName
+	})
+	sort.SliceStable(check.Ignores, func(first, second int) bool {
+		return check.Ignores[first].Path < check.Ignores[second].Path
 	})
 	return check, nil
 }
@@ -374,6 +391,15 @@ func takeNestedCheck(
 		invocation.summary.NestedWouldChange += len(unreported.Drift)
 		invocation.summary.NestedWouldChangeConsidered += nested.Checked
 	}
+	// A format-ignore finding in a nested file is a finding in every mode, as the project's own are, but for one the
+	// fix phase already reported, having formatted the same file.
+	var ignores []runFinding
+	for _, finding := range nested.Ignores {
+		if !invocation.formatIgnores.reported(finding) {
+			ignores = append(ignores, finding)
+		}
+	}
+	findings += reportFormatIgnoreFindings(invocation, invocation.streams.output, ignores)
 	// A nested file the formatter could not check is named in every mode and counted as a gap, as a file of the
 	// project's own is outside --format-only (#zmt3tv5).
 	for _, file := range nestedUnchecked(nested) {
@@ -422,6 +448,9 @@ func startNestedCheck(
 type nestedOutcome struct {
 	drifted   bool
 	fileError error
+
+	// text is the file's text as the pass left it, formatted, for its format-ignore findings to be looked up by.
+	text string
 
 	// unchecked is why the formatter declined the file, which for a file the walk offered it means the file
 	// could not be read as its language (see unparseableSkipReason), or why its formatted text was refused.
@@ -490,9 +519,9 @@ func nestedOutcomeOf(result edit.FileResult, fileError error) nestedOutcome {
 	case len(result.Rejected) > 0:
 		return nestedOutcome{unchecked: result.Rejected[0].Reason}
 	case result.NotWritten != "":
-		return nestedOutcome{drifted: true, notWritten: result.NotWritten}
+		return nestedOutcome{drifted: true, notWritten: result.NotWritten, text: result.Text}
 	default:
-		return nestedOutcome{drifted: result.Changed}
+		return nestedOutcome{drifted: result.Changed, text: result.Text}
 	}
 }
 
