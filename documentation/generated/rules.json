@@ -4547,6 +4547,9 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["notAnInstance", "typeArgumentsDiffer"],
             "sets": [
                 {

@@ -58,7 +58,7 @@ func TestTheRulesSharingAWalkerReportWhatEachReportsAlone(test *testing.T) {
 	); writeError != nil {
 		test.Fatal(writeError)
 	}
-	walk := func(rules ...rule.Rule[rule.NoOptions]) []string {
+	walk := func(entries ...rule.Entry) []string {
 		test.Helper()
 		graph, buildError := program.Build(
 			program.Options{
@@ -75,7 +75,7 @@ func TestTheRulesSharingAWalkerReportWhatEachReportsAlone(test *testing.T) {
 		result, walkError := graph.Walk(
 			context.Background(),
 			graph.ProjectFiles(),
-			rule_testing.EntriesOf(test, rules...),
+			entries,
 		)
 		if walkError != nil {
 			test.Fatalf("walking: %v", walkError)
@@ -98,16 +98,21 @@ func TestTheRulesSharingAWalkerReportWhatEachReportsAlone(test *testing.T) {
 		return findings
 	}
 
+	entries := []rule.Entry{
+		rule_testing.EntryOf(test, InvariantMutable),
+		rule_testing.EntryOf(test, NominalClass),
+		rule_testing.EntryOf(test, NoOptionalWidening),
+	}
 	alone := []string{}
-	for _, subject := range []rule.Rule[rule.NoOptions]{InvariantMutable, NominalClass, NoOptionalWidening} {
-		found := walk(subject)
+	for _, entry := range entries {
+		found := walk(entry)
 		if len(found) == 0 {
-			test.Fatalf("%s found nothing walked alone, so sharing is untested for it", subject.Name)
+			test.Fatalf("%s found nothing walked alone, so sharing is untested for it", entry.Name)
 		}
 		alone = append(alone, found...)
 	}
 	sort.Strings(alone)
-	together := walk(InvariantMutable, NominalClass, NoOptionalWidening)
+	together := walk(entries...)
 	if !reflect.DeepEqual(together, alone) {
 		test.Errorf("walked together the rules report\n  %q\nand walked alone\n  %q", together, alone)
 	}
