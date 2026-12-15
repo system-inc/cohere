@@ -6,11 +6,13 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
@@ -267,5 +269,40 @@ func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 		steps[stopped+1] != preludeLintAbandoned {
 		test.Errorf("the run told %v, want the pass stopped on the load's diagnosis just before it was abandoned",
 			steps)
+	}
+}
+
+// A pass beside the load stopped on a diagnosis the load then never returns is never read: the run lints after the
+// load, as one that never overlapped does, and writes what that run writes, record for record. The load closes
+// Diagnosed only for what its Diagnostics hold, so this can't happen by that argument; a stand-in closes it at the
+// load's start over a clean tree with findings, so the pass starts nothing, and a run that read it would write no
+// finding (#krm9dza).
+func TestALintPassStoppedOnADiagnosisTheLoadNeverReturnsIsNotRead(test *testing.T) {
+	test.Parallel()
+	run := func(overlaps bool) (string, []preludeStep) {
+		root := copyFixture(test, filepath.Join("testdata", "vet-finding"))
+		watch := &preludeWatch{}
+		var standardOutput bytes.Buffer
+		pipeline := watchedPipelineAt(test, root, []string{"--no-fix"}, watch, &standardOutput)
+		pipeline.overlaps = overlaps
+		diagnosed := make(chan struct{})
+		close(diagnosed)
+		pipeline.diagnosedOf = func(*load.Overlap) <-chan struct{} { return diagnosed }
+		pipeline.run()
+		return normalize(standardOutput.String(), root), watch.toldSteps()
+	}
+	stopped, steps := run(true)
+	sequential, _ := run(false)
+	if !slices.Contains(steps, preludeLintStoppedOnDiagnosis) {
+		test.Errorf("the run told %v, want the pass beside the load stopped on the stand-in's diagnosis", steps)
+	}
+	if len(recordsOfKind(test, sequential, "finding")) == 0 {
+		test.Fatal("the run after the load wrote no finding, so the two runs can't tell a partial pass apart")
+	}
+	stoppedLines, sequentialLines := strings.Split(stopped, "\n"), strings.Split(sequential, "\n")
+	for index := range max(len(stoppedLines), len(sequentialLines)) {
+		if beside, after := lineAt(stoppedLines, index), lineAt(sequentialLines, index); beside != after {
+			test.Errorf("line %d:\nthe stopped pass's run %s\nafter the load        %s", index+1, beside, after)
+		}
 	}
 }

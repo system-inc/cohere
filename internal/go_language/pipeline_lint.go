@@ -70,7 +70,7 @@ func (pipeline *pipeline) runLint(loaded *load.Loaded, loadError error, earlier 
 	started := time.Now()
 	pass := earlier
 	if pass == nil && pipeline.speculation != nil {
-		ran := pipeline.speculativePass()
+		ran := pipeline.speculativePass(loaded)
 		pass = &ran
 	}
 	if pass == nil {
@@ -446,7 +446,7 @@ func (pipeline *pipeline) reloadedPass(pass lintPass, loaded *load.Loaded) (lint
 			current = lintPass{checkError: fmt.Errorf("loading again to check %s from source found %d type errors "+
 				"the first load did not", reloads, len(currentLoad.Diagnostics))}
 		case pipeline.speculation != nil:
-			current = pipeline.speculativePass()
+			current = pipeline.speculativePass(currentLoad)
 		default:
 			current = pipeline.lint(currentLoad)
 		}

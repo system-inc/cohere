@@ -384,6 +384,10 @@ type pipeline struct {
 	// does it (see pipeline_load_beside_fix.go).
 	watchPrelude func(step preludeStep)
 
+	// diagnosedOf, nil outside a test, stands in for the load's Overlap.Diagnosed in the pass beside the load
+	// (beginSpeculativeLint), so a test can stop the pass on a diagnosis the load then never returns.
+	diagnosedOf func(overlap *load.Overlap) <-chan struct{}
+
 	// watchJoin is a test's look at the run's join of the go commands it started before its first load, nil outside a
 	// test: told as the join begins (joinChildren).
 	watchJoin func()

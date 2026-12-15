@@ -66,11 +66,15 @@ func (pipeline *pipeline) beginSpeculativeLint(overlap *load.Overlap) {
 	speculation := &speculativeLint{abandon: make(chan struct{}), finished: make(chan struct{}),
 		stopped: make(chan struct{})}
 	pipeline.speculation = speculation
+	diagnosed := overlap.Diagnosed()
+	if pipeline.diagnosedOf != nil {
+		diagnosed = pipeline.diagnosedOf(overlap)
+	}
 	go func() {
 		defer close(speculation.stopped)
 		select {
 		case <-speculation.abandon:
-		case <-overlap.Diagnosed():
+		case <-diagnosed:
 			speculation.onDiagnosis = true
 		case <-speculation.finished:
 		}
@@ -106,9 +110,21 @@ func (pipeline *pipeline) abandonSpeculation() {
 // speculativePass is the pass beside the load, once it has finished, for a clean load, whose lint phase is that
 // pass. Its own time ran beside the types phase, so it counts for nothing here; the lint phase's time is what the run
 // spent in it after the load.
-func (pipeline *pipeline) speculativePass() lintPass {
+//
+// A pass stopped on the load's diagnosis is partial, so it is never read: a load that returns no diagnostic after it
+// lints after the load instead, as a run that never overlapped does, inside the time the caller counts as this
+// phase's, so it too counts for nothing of its own. The load closes
+// Diagnosed only for what Loaded.Diagnostics holds (load.Overlap.Diagnosed), so this never runs by that argument; it
+// is here so that if the argument ever breaks, the run still writes every finding rather than a partial pass's.
+func (pipeline *pipeline) speculativePass(loaded *load.Loaded) lintPass {
 	<-pipeline.speculation.finished
 	<-pipeline.speculation.stopped
+	if pipeline.speculation.onDiagnosis {
+		pipeline.abandonSpeculation()
+		ran := pipeline.lint(loaded)
+		ran.elapsed = 0
+		return ran
+	}
 	if pipeline.speculation.panicked != nil {
 		// Invariant: the pass panicked over a clean load, where main's pass, run on this goroutine, would have ended
 		// the process with the same panic, so this one ends it too.
