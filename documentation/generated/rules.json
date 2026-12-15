@@ -17528,7 +17528,7 @@
             "namespace": "structure",
             "origin": "house",
             "category": "network",
-            "typeAware": false,
+            "typeAware": true,
             "messageIds": [
                 "incorrectOptionsParameterType",
                 "missingOptionsParameter",
