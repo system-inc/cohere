@@ -147,7 +147,7 @@ func RunTypedVerbatimGiven[Options any](
 	test.Helper()
 	files := map[string]string{fileName: sourceText}
 	bindAt := givenAt(subject, fileName, 0, fixedOptions(options))
-	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true})
+	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true}, nil)
 }
 
 // RunTypedFiles runs a rule against one file of a multi-file program.
@@ -222,7 +222,7 @@ func RunTypedFilesWithSetupGiven[Options any](
 ) Result {
 	test.Helper()
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, fixedOptions(options))
-	return runTypedFiles(test, bindAt, files, subjectFileName, setup, fixtureForm{})
+	return runTypedFiles(test, bindAt, files, subjectFileName, setup, fixtureForm{}, nil)
 }
 
 // RunTypedFilesWithOptionsFor is RunTypedFilesWithSetup for a rule whose options name the fixture's
@@ -261,7 +261,7 @@ func RunTypedFilesGivenFor[Options any](
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, optionsFor)
 	return runTypedFiles(test, bindAt, files, subjectFileName, func(string) {
 		// It writes nothing: a setup at all is what builds the fixture uncached, keeping its own tsconfig.
-	}, fixtureForm{})
+	}, fixtureForm{}, nil)
 }
 
 // fixedOptions is options that do not depend on where the fixture was written.
@@ -295,7 +295,7 @@ func RunTypedFilesGiven[Options any](
 ) Result {
 	test.Helper()
 	bindAt := givenAt(subject, subjectFileName, len(files)-1, fixedOptions(options))
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{})
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{}, nil)
 }
 
 // RunTypedBound is RunTyped for a rule already bound to its options, as the registry holds it (an Entry's
@@ -304,7 +304,8 @@ func RunTypedFilesGiven[Options any](
 func RunTypedBound(test *testing.T, subject rule.Bound, fileName string, sourceText string) Result {
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, map[string]string{fileName: sourceText}, fileName, nil, fixtureForm{})
+	files := map[string]string{fileName: sourceText}
+	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{}, nil)
 }
 
 // RunTypedVerbatimBound is RunTypedBound writing the source exactly as given, with no trim, for an upstream
@@ -319,6 +320,7 @@ func RunTypedVerbatimBound(test *testing.T, subject rule.Bound, fileName string,
 		fileName,
 		nil,
 		fixtureForm{verbatim: true},
+		nil,
 	)
 }
 
@@ -333,7 +335,7 @@ func RunTypedVerbatimFilesBound(
 ) Result {
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true})
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{verbatim: true}, nil)
 }
 
 // RunTypedScript is RunTyped for a file TypeScript reads as a script, not a module.
@@ -361,6 +363,7 @@ func RunTypedScript[Options any](
 		fileName,
 		nil,
 		fixtureForm{script: true},
+		nil,
 	)
 }
 
@@ -370,7 +373,7 @@ func RunTypedVerbatimScriptBound(test *testing.T, subject rule.Bound, fileName s
 	test.Helper()
 	bindAt := func(string) (rule.Bound, *capturedRun) { return subject, nil }
 	files := map[string]string{fileName: sourceText}
-	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true, script: true})
+	return runTypedFiles(test, bindAt, files, fileName, nil, fixtureForm{verbatim: true, script: true}, nil)
 }
 
 // givenAt binds subject to the options optionsFor gives for the fixture's directory, and starts the docs
@@ -389,7 +392,8 @@ func givenAt[Options any](
 }
 
 // runTypedFiles is the body every public form shares. bindAt is the rule bound to its options, and the case's
-// docs capture, once the fixture's directory is known.
+// docs capture, once the fixture's directory is known. ruleSettings is what the rule is told about other rules, nil
+// for every rule off, as a Context built by hand reads (see Guards).
 func runTypedFiles(
 	test *testing.T,
 	bindAt func(directory string) (rule.Bound, *capturedRun),
@@ -397,6 +401,7 @@ func runTypedFiles(
 	subjectFileName string,
 	setup func(directory string),
 	form fixtureForm,
+	ruleSettings rule.RuleSettings,
 ) Result {
 	test.Helper()
 
@@ -502,7 +507,8 @@ func runTypedFiles(
 			}
 			diagnostics = append(diagnostics, diagnostic)
 		},
-		RecordNote: func(key string) { notes[key]++ },
+		RecordNote:   func(key string) { notes[key]++ },
+		RuleSettings: ruleSettings,
 	}
 
 	listeners := bound.Run(ruleContext)
