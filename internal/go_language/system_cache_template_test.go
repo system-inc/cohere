@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/go_language/contract"
+	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
@@ -84,14 +85,20 @@ import (
 
 // filledSystemCacheTemplate is the template, filled the first time a run needs it, under the system cache TestMain
 // gave this test binary (testsSystemCache), apart from its store, so the directory TestMain removes takes it, and no
-// run reading that system cache reads or trims it.
-var filledSystemCacheTemplate = sync.OnceValues(fillSystemCacheTemplate)
+// run reading that system cache reads or trims it. It reads the Go installation through the process's reads of it
+// (testsToolchainReads), so the runs after it read none of the installation's files the fill read.
+var filledSystemCacheTemplate = sync.OnceValues(func() (systemCacheTemplate, error) {
+	return fillSystemCacheTemplate(testsSystemCache, testsToolchainReads)
+})
 
-// fillSystemCacheTemplate fills the template by one run under `--no-cache` over templateModule, with every rule and
-// the executable's own identity, as a plain run keys the standard library, and makes each entry read-only, so a write
-// in place through any run's link fails rather than reach every run, with its times templateTime.
-func fillSystemCacheTemplate() (systemCacheTemplate, error) {
-	base, resolveError := filepath.EvalSymlinks(testsSystemCache)
+// fillSystemCacheTemplate fills the template below systemCache by one run under `--no-cache` over templateModule, with
+// every rule and the executable's own identity, as a plain run keys the standard library, and makes each entry
+// read-only, so a write in place through any run's link fails rather than reach every run, with its times
+// templateTime. The run reads the Go installation through toolchain under TestMain's environment alone, as
+// isolatedSource hands the process's reads: under another, the go command may name another installation, or other
+// files below the same paths.
+func fillSystemCacheTemplate(systemCache string, toolchain *load.ToolchainReads) (systemCacheTemplate, error) {
+	base, resolveError := filepath.EvalSymlinks(systemCache)
 	if resolveError != nil {
 		return systemCacheTemplate{}, resolveError
 	}
@@ -109,10 +116,14 @@ func fillSystemCacheTemplate() (systemCacheTemplate, error) {
 	if writeError := written_repository.Write(project); writeError != nil {
 		return systemCacheTemplate{}, writeError
 	}
+	source := standardLibrarySource{systemCacheRoot: root}
+	if slices.Equal(slices.Sorted(slices.Values(os.Environ())), testsEnvironment) {
+		source.toolchainReads = toolchain
+	}
 	var standardError bytes.Buffer
 	exitCode := runWithStandardLibrary(
 		[]string{"--contract", fmt.Sprint(contract.Version), "--root", project, "--no-cache", "--no-fix"},
-		io.Discard, &standardError, rules.All(), nil, standardLibrarySource{systemCacheRoot: root})
+		io.Discard, &standardError, rules.All(), nil, source)
 	if exitCode != exitClean && exitCode != exitFindings {
 		return systemCacheTemplate{}, fmt.Errorf("the filling run exited %d: %s", exitCode, standardError.String())
 	}
@@ -258,6 +269,50 @@ func TestASeededRunRestoresFromTheTemplateAndLeavesItAsItWas(test *testing.T) {
 		if !information.ModTime().Equal(templateTime) || information.Mode().Perm() != 0o444 {
 			test.Errorf("%s is %s at %s, want %s at %s", relative, information.Mode().Perm(), information.ModTime(),
 				os.FileMode(0o444), templateTime)
+		}
+	}
+}
+
+// The template's fill reads the Go installation through the reads it is handed, the process's for the template every
+// run seeds from (#4qdm8tr): the fill reads each Go file it parses, each file it hashes for a key and each directory
+// it lists through those reads, which count each read of the disk, and a run after it through the same reads, over
+// the same module and cold so it parses and keys the standard library again, reads none of them from the disk again.
+// A fill reading the installation from the disk would leave the process's reads empty, and every run after it would
+// read again what the fill read.
+func TestTheTemplateFillReadsTheGoInstallationThroughTheReadsItIsHanded(test *testing.T) {
+	test.Parallel()
+	// Reads of this test's own, at the process's root, so no other test's run reads through them between the fill
+	// and the run after it, and a template of its own, so the process's stays the one fill's.
+	toolchain := load.NewToolchainReads(testsToolchainReads.Root())
+	base, resolveError := filepath.EvalSymlinks(test.TempDir())
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	if _, fillError := fillSystemCacheTemplate(base, toolchain); fillError != nil {
+		test.Fatalf("filling a template of the test's own: %v", fillError)
+	}
+	filled := toolchain.DiskReads()
+	counted := map[load.ToolchainReadKind]int{}
+	for read := range filled {
+		counted[read.Kind]++
+	}
+	for _, kind := range []load.ToolchainReadKind{load.FileRead, load.DigestRead, load.DirectoryRead} {
+		if counted[kind] == 0 {
+			test.Errorf("the fill read no %s of the Go installation through the reads it was handed", kind)
+		}
+	}
+	runWith(test, filepath.Join(base, "template", "project"),
+		standardLibrarySource{systemCacheRoot: test.TempDir(), toolchainReads: toolchain}, rules.All(), "--no-cache")
+	after := toolchain.DiskReads()
+	for read, count := range filled {
+		// A path's links and kind are left out: a path the installation lacks, which go/build asks after, is no read
+		// that succeeded, so it is asked again (TestTwoRunsReadTheGoInstallationOnce).
+		if read.Kind == load.LinksRead || read.Kind == load.KindRead {
+			continue
+		}
+		if after[read] != count {
+			test.Errorf("the run after the fill read %s's %s from the disk %d times after the fill's %d", read.Path,
+				read.Kind, after[read]-count, count)
 		}
 	}
 }
