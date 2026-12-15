@@ -279,7 +279,8 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 		},
 		{
 			"a screaming word, which listed initialisms can't spell whole",
-			"export const PORT = 1;\nexport interface Settings { IMAGEURL: string; RED: number }\n" +
+			"export const PORT = 1;\n" +
+				"export interface Settings { IMAGEURL: string; RED: number; TTS: string; DOS: string }\n" +
 				"export enum Level { DEBUG }\n",
 			nil,
 		},

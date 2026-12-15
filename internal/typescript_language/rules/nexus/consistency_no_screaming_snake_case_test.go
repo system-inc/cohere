@@ -37,6 +37,8 @@ func TestConsistencyNoScreamingSnakeCaseFires(test *testing.T) {
 		{"single all-caps word", "const RED = '#ff0000';\n", "noScreamingWordLocal"},
 		{"single all-caps export", "export const RED = '#ff0000';\n", "noScreamingWordExported"},
 		{"an env-looking word from a literal", "const PORT = 8080;\n", "noScreamingWordLocal"},
+		// One capital before a listed initialism is no listed spelling, so TTS is a word in capitals, never TTs.
+		{"one capital before a listed initialism", "const TTS = 'x';\n", "noScreamingWordLocal"},
 		{"a word whose split is a guess", "export const IMAGEURL = 'x';\n", "noScreamingWordUnspelled"},
 		{"a word with digits", "const AES256 = 'x';\n", "noScreamingWordUnspelled"},
 		{"an HTTP method outside a route", "export const POST = async () => 1;\n", "noScreamingWordExported"},
@@ -63,7 +65,7 @@ func TestConsistencyNoScreamingSnakeCaseStaysSilent(test *testing.T) {
 		// nexus/consistency-no-uppercase-initialism judges.
 		{"a listed initialism", "const JSON = 1;\nexport const APIURL = 'x';\n"},
 		{"a run of two", "const DB = 1;\n"},
-		{"a one-letter word and a listed initialism", "const IOS = 1;\nexport const APIOS = 2;\n"},
+		{"a listed spelling and listed initialisms", "const IOS = 1;\nexport const APIOS = 2;\n"},
 		{"a listed spelling", "const OKLCH = 'oklch';\n"},
 		{"a word read from process.env", "const PORT = process.env.PORT;\n"},
 		{"a word with a nullish fallback", "const PORT = process.env.PORT ?? '8080';\n"},

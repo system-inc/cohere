@@ -27,7 +27,10 @@ import (
 //
 // A word Initialisms.json spells is spelled as listed wherever a name writes it, Kirk's Sqlite and OkLch, and a name
 // already spelling it so is left, the X and OAuth of XOAuth1Credentials among them; a listed word followed by more of
-// its letters is another word and folds as any run does (SqLiteral).
+// its letters is another word and folds as any run does (SqLiteral). `IOS` is listed as IOs, so one capital before a
+// listed initialism is no rule of its own (`TTS` is Tts, `DOS` Dos), and a form in capitals opens only where its run
+// does, so `BIOS` and GPIOs fold whole (BiosVersion, Gpios) while a form turning to lower case opens anywhere
+// (MySqlite).
 func TestWordCased(test *testing.T) {
 	test.Parallel()
 	cases := map[string]string{
@@ -65,6 +68,12 @@ func TestWordCased(test *testing.T) {
 		"APIOS":                     "ApiOs",
 		"IOS":                       "IOs",
 		"IOSVersion":                "IOsVersion",
+		"TTS":                       "Tts",
+		"DOS":                       "Dos",
+		"BIOSVersion":               "BiosVersion",
+		"readBIOS":                  "readBios",
+		"GPIOs":                     "Gpios",
+		"MYSQLite":                  "MySqlite",
 		"XYOs":                      "Xyos",
 		"ABOs":                      "Abos",
 		"APIDs":                     "Apids",
@@ -148,6 +157,12 @@ func TestSuggestedName(test *testing.T) {
 		{"HTTPv2", "HttpV2", true},
 		{"UUIDv4", "UuidV4", true},
 		{"APIOs", "ApiOs", true},
+		// `IOS` is a listed spelling, the ruling's IOs, and so certain; `TTS`, one capital before the listed TS, is no
+		// listed spelling, so it folds to one word and is never TTs.
+		{"IOS", "IOs", true},
+		{"IOSVersion", "IOsVersion", true},
+		{"APIOS", "ApiOs", true},
+		{"TTS", "Tts", true},
 		// Only a v opens a version. Another lower-case letter and digits after a run of two or more are no word
 		// anyone gives the run's last capital to, so the split is a guess and gets no spelling: never HttpX2, and
 		// never HttPx2 though the dictionary knows px.
@@ -181,6 +196,9 @@ func TestIsScreamingWord(test *testing.T) {
 		"QUEUEID":    true,
 		"IOS":        false,
 		"APIOS":      false,
+		"TTS":        true,
+		"DOS":        true,
+		"QOS":        true,
 		"AES256":     true,
 		"JSONQZX":    true,
 		"JSON":       false,
