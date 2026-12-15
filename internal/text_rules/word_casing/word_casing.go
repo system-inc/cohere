@@ -154,32 +154,28 @@ func lowerWords(runes []rune, start int, end int) {
 }
 
 // spellingInRun is where the first listed spelling opening inside the run of capitals from start to end begins, and
-// its house spelling, written or already spelled so in the name, the longest that fits at each place. A spelling
-// fits where the name holds it whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in
-// SQLiteral. A spelling opens after capitals of the same run only where its form marks its own edge
-// (marksItsOwnEdge), so the X of XOAuth1Credentials is a word of its own while `BIOS` is no B and `IOS`, nor `APIOS`
-// an AP and `IOS`.
+// its house spelling, the longest written form that fits at each place. A spelling fits where the name holds its
+// written form whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in SQLiteral. A name
+// already holding the house spelling, Sqlite or IOs, needs no match here, since the fold leaves it as it is. A
+// spelling opens after capitals of the same run only where its written form marks its own edge (marksItsOwnEdge), so
+// the X of XOAuth1Credentials is a word of its own while `BIOS` is no B and `IOS`, nor `APIOS` an AP and `IOS`.
 func spellingInRun(runes []rune, start int, end int) (int, []rune, bool) {
 	for at := start; at < end; at++ {
 		for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
-			for _, form := range []string{spelling.Written, spelling.Spelled} {
-				if holdsWordAt(runes, at, form) && (at == start || marksItsOwnEdge(form)) {
-					return at, []rune(spelling.Spelled), true
-				}
+			if holdsWordAt(runes, at, spelling.Written) && (at == start || marksItsOwnEdge(spelling.Written)) {
+				return at, []rune(spelling.Spelled), true
 			}
 		}
 	}
 	return 0, nil, false
 }
 
-// marksItsOwnEdge reports whether a spelling's form holds a lower-case letter before its last, as OAuth's uth and
-// SQLite's ite: the turn from capitals to lower case shows where the form's words lie, so capitals before it in the
-// run can only be words of their own. A form in capitals alone, `IOS` or `OKLCH`, or one whose only lower-case letter
-// ends it as a plural's s would, IOs, may as well be the tail of a longer initialism, `BIOS` or GPIOs, and opens only
-// where the run does.
-func marksItsOwnEdge(form string) bool {
-	characters := []rune(form)
-	for _, character := range characters[:len(characters)-1] {
+// marksItsOwnEdge reports whether a spelling's written form holds a lower-case letter, as OAuth's uth and SQLite's
+// ite: the turn from capitals to lower case shows where the form's words lie, so capitals before it in the run can
+// only be words of their own. A form in capitals alone, `IOS` or `OKLCH`, may as well be the tail of a longer
+// initialism, `BIOS` or GPIOs, and opens only where the run does.
+func marksItsOwnEdge(written string) bool {
+	for _, character := range written {
 		if unicode.IsLower(character) {
 			return true
 		}
