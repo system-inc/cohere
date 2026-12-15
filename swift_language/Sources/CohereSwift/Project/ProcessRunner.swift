@@ -38,12 +38,22 @@ public struct ProcessRunner: Sendable {
         public var description: String { "could not run \(command): \(underlying)" }
     }
 
-    public init() {}
+    /*
+     The folder the tools this runner starts are handed as `TMPDIR`, which its own output files and a planning run's
+     folder (`runInOwnTemporaryDirectory`) go under too. Nil, the tools inherit this process's, and those files go in
+     it. A test hands a folder it owns, to read what a run left there.
+     */
+    public var temporaryDirectory: URL?
+
+    public init(temporaryDirectory: URL? = nil) {
+        self.temporaryDirectory = temporaryDirectory
+    }
 
     /*
      `environment` is added to the environment this process passes on, a name it holds already taking the value given,
      and never replaces it: a tool run without the `PATH` or `DEVELOPER_DIR` it was started with finds another
-     toolchain, or none. Empty, the tool inherits this process's environment as it is.
+     toolchain, or none. Empty, and with no `temporaryDirectory`, the tool inherits this process's environment as it is.
+     A `TMPDIR` in `environment` is taken over the runner's `temporaryDirectory`.
      */
     public func run(
         _ executable: String,
@@ -51,23 +61,25 @@ public struct ProcessRunner: Sendable {
         in directory: URL,
         adding environment: [String: String] = [:],
     ) throws -> Result {
-        let temporaryDirectory = FileManager.default.temporaryDirectory
+        let filesDirectory = temporaryDirectory ?? FileManager.default.temporaryDirectory
         let identifier = UUID().uuidString
-        let outputFile = temporaryDirectory.appendingPathComponent("cohere-swift-\(identifier).out")
-        let errorFile = temporaryDirectory.appendingPathComponent("cohere-swift-\(identifier).err")
+        let outputFile = filesDirectory.appendingPathComponent("cohere-swift-\(identifier).out")
+        let errorFile = filesDirectory.appendingPathComponent("cohere-swift-\(identifier).err")
         FileManager.default.createFile(atPath: outputFile.path, contents: nil)
         FileManager.default.createFile(atPath: errorFile.path, contents: nil)
         defer {
-            removeTemporaryFile(outputFile)
-            removeTemporaryFile(errorFile)
+            removeTemporaryItem(outputFile)
+            removeTemporaryItem(errorFile)
         }
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [executable] + arguments
         process.currentDirectoryURL = directory
-        if !environment.isEmpty {
-            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, added in added }
+        let handed = temporaryDirectory.map { ["TMPDIR": $0.path] } ?? [:]
+        let added = handed.merging(environment) { _, given in given }
+        if !added.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(added) { _, added in added }
         }
         let launched = Date()
         do {
@@ -98,14 +110,42 @@ public struct ProcessRunner: Sendable {
         )
     }
 
-    private func removeTemporaryFile(_ url: URL) {
+    /*
+     Runs the Swift driver with a `TMPDIR` of its own: a fresh `cohere-swift-plan-` folder under `temporaryDirectory`,
+     removed by a `defer` when the run ends, so also when it fails or throws. The driver makes a
+     `TemporaryDirectory.XXXXXX` in its `TMPDIR` and never removes it when it plans (`-driver-print-jobs`) or answers
+     `swift --version`, where a plain `-typecheck` and the frontend jobs it plans leave nothing (measured 2026-12-15
+     with Swift 6.4.4). The check plans on every run, and about 424,000 of those folders piled up on one Mac, some
+     7,000 an hour (#m3rm9ze).
+     */
+    public func runInOwnTemporaryDirectory(
+        _ executable: String,
+        _ arguments: [String],
+        in directory: URL,
+    ) throws -> Result {
+        let own = (temporaryDirectory ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("cohere-swift-plan-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        }
+        catch {
+            throw LaunchFailure(
+                command: ([executable] + arguments).joined(separator: " "),
+                underlying: "its temporary folder could not be made: \(error)",
+            )
+        }
+        defer { removeTemporaryItem(own) }
+        return try run(executable, arguments, in: directory, adding: ["TMPDIR": own.path])
+    }
+
+    private func removeTemporaryItem(_ url: URL) {
         do {
             try FileManager.default.removeItem(at: url)
         }
         catch {
             /*
-             Ignored on purpose. A leftover file costs a few bytes in a directory the system sweeps, and
-             failing a finished run over it would trade a real answer for tidiness.
+             Ignored on purpose. A leftover file or planning folder costs a few bytes in a directory the system
+             sweeps, and failing a finished run over it would trade a real answer for tidiness.
              */
         }
     }

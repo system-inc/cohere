@@ -203,7 +203,8 @@ struct FrontendCheck {
             ]
         let result: ProcessRunner.Result
         do {
-            result = try runner.run(swiftc, arguments, in: workingDirectory)
+            /* In a `TMPDIR` of its own, which goes with the run: a planning driver leaves its own behind (#m3rm9ze). */
+            result = try runner.runInOwnTemporaryDirectory(swiftc, arguments, in: workingDirectory)
         }
         catch {
             throw Failure(module: module.name, detail: "the driver could not be started: \(error)")
