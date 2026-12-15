@@ -272,37 +272,40 @@ func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 	}
 }
 
-// A pass beside the load stopped on a diagnosis the load then never returns is never read: the run lints after the
-// load, as one that never overlapped does, and writes what that run writes, record for record. The load closes
-// Diagnosed only for what its Diagnostics hold, so this can't happen by that argument; a stand-in closes it at the
-// load's start over a clean tree with findings, so the pass starts nothing, and a run that read it would write no
-// finding (#krm9dza).
+// A pass beside the load stopped on a diagnosis the load then never returns is never read, and nothing lints the load
+// again: the lint phase is not reached, saying why, and the run writes no finding and no lint record, so neither a
+// partial pass's findings nor the crashes of rules run over packages the stopped pass let go of reach the stream
+// (#krm9dza). The load closes Diagnosed only for what its Diagnostics hold, so this can't happen by that argument; a
+// stand-in closes it at the load's start over a clean tree with a finding. However far the pass got before it
+// stopped, the run's records are the same.
 func TestALintPassStoppedOnADiagnosisTheLoadNeverReturnsIsNotRead(test *testing.T) {
 	test.Parallel()
-	run := func(overlaps bool) (string, []preludeStep) {
-		root := copyFixture(test, filepath.Join("testdata", "vet-finding"))
-		watch := &preludeWatch{}
-		var standardOutput bytes.Buffer
-		pipeline := watchedPipelineAt(test, root, []string{"--no-fix"}, watch, &standardOutput)
-		pipeline.overlaps = overlaps
-		diagnosed := make(chan struct{})
-		close(diagnosed)
-		pipeline.diagnosedOf = func(*load.Overlap) <-chan struct{} { return diagnosed }
-		pipeline.run()
-		return normalize(standardOutput.String(), root), watch.toldSteps()
-	}
-	stopped, steps := run(true)
-	sequential, _ := run(false)
-	if !slices.Contains(steps, preludeLintStoppedOnDiagnosis) {
+	root := copyFixture(test, filepath.Join("testdata", "vet-finding"))
+	watch := &preludeWatch{}
+	var standardOutput bytes.Buffer
+	pipeline := watchedPipelineAt(test, root, []string{"--no-fix"}, watch, &standardOutput)
+	diagnosed := make(chan struct{})
+	close(diagnosed)
+	pipeline.diagnosedOf = func(*load.Overlap) <-chan struct{} { return diagnosed }
+	pipeline.run()
+	stream := standardOutput.String()
+	if steps := watch.toldSteps(); !slices.Contains(steps, preludeLintStoppedOnDiagnosis) {
 		test.Errorf("the run told %v, want the pass beside the load stopped on the stand-in's diagnosis", steps)
 	}
-	if len(recordsOfKind(test, sequential, "finding")) == 0 {
-		test.Fatal("the run after the load wrote no finding, so the two runs can't tell a partial pass apart")
+	if findings := recordsOfKind(test, stream, "finding"); len(findings) > 0 {
+		test.Errorf("want no finding from a pass stopped on a diagnosis, got %+v", findings)
 	}
-	stoppedLines, sequentialLines := strings.Split(stopped, "\n"), strings.Split(sequential, "\n")
-	for index := range max(len(stoppedLines), len(sequentialLines)) {
-		if beside, after := lineAt(stoppedLines, index), lineAt(sequentialLines, index); beside != after {
-			test.Errorf("line %d:\nthe stopped pass's run %s\nafter the load        %s", index+1, beside, after)
+	if lintRecords := recordsOfKind(test, stream, "lint"); len(lintRecords) > 0 {
+		test.Errorf("want no lint record from a pass stopped on a diagnosis, got %+v", lintRecords)
+	}
+	var lintPhase streamRecord
+	for _, phase := range recordsOfKind(test, stream, "phase") {
+		if phase.Name == string(contract.PhaseLint) {
+			lintPhase = phase
 		}
+	}
+	if lintPhase.Outcome != string(contract.OutcomeNotReached) ||
+		!strings.Contains(lintPhase.Detail, errorStoppedOnDiagnosis.Error()) {
+		test.Errorf("want the lint phase not reached for the stopped pass, got %+v", lintPhase)
 	}
 }

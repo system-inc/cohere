@@ -135,7 +135,7 @@ func (pipeline *pipeline) runRename(loaded *load.Loaded, loadError error) (*load
 	if pipeline.speculation != nil {
 		// The pass beside the load is the lint over this load. Its own time ran beside the types; what the run waits
 		// for it here is the lint phase's, as runLint counts it.
-		first = pipeline.speculativePass(loaded)
+		first = pipeline.speculativePass()
 		first.elapsed = time.Since(started)
 	} else {
 		first = pipeline.lint(loaded)
