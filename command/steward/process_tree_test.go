@@ -34,7 +34,9 @@ var swiftTreeHeading = regexp.MustCompile(`(?m)^steward: the processes under swi
 	`process table \d+ times 250ms apart: `)
 
 // A refused run writes the processes under swift after swift's own lines (#e0nbrqs): swift, the child it started and
-// the grandchild the child started, each with its parent, so the chain from swift down reads from the rows.
+// the grandchild the child started, each with its parent, so the chain from swift down reads from the rows. A process
+// seen between its fork and its exec shows its parent's command line, so the test finds each program by the chain from
+// swift's pid, never by its command line alone (#0mnepcv).
 func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -62,28 +64,76 @@ func TestARefusedSwiftRunWritesEveryProcessUnderSwiftWithItsParent(test *testing
 	if strings.Index(ran.errors, heading[0]) < strings.Index(ran.errors, " Its last 60 lines, of `swift test") {
 		test.Errorf("the table comes before swift's own lines:\n%s", ran.errors)
 	}
-	parents := map[string]string{}
-	pids := map[string]string{}
-	for _, row := range swiftTreeRow.FindAllStringSubmatch(ran.errors[strings.Index(ran.errors, heading[0]):], -1) {
-		for _, program := range []string{"/swift test ", "/tree-child", "/tree-grandchild"} {
-			if strings.Contains(row[3], program) {
-				pids[program], parents[program] = row[1], row[2]
+	rows := swiftTreeRow.FindAllStringSubmatch(ran.errors[strings.Index(ran.errors, heading[0]):], -1)
+	swiftCommand := ""
+	for _, row := range rows {
+		if row[1] == heading[1] {
+			swiftCommand = row[3]
+		}
+	}
+	if !strings.Contains(swiftCommand, "/swift test ") {
+		test.Errorf("the row for the heading's pid %s reads %q, want swift test's:\n%s", heading[1], swiftCommand,
+			ran.errors)
+	}
+	chain := map[string]bool{heading[1]: true}
+	for _, program := range []string{"/tree-child", "/tree-grandchild"} {
+		under := map[string]bool{}
+		for _, row := range rows {
+			if strings.Contains(row[3], program) && chain[row[2]] {
+				under[row[1]] = true
 			}
 		}
-	}
-	for program, wantParent := range map[string]string{"/swift test ": "", "/tree-child": heading[1],
-		"/tree-grandchild": pids["/tree-child"]} {
-		if pids[program] == "" {
-			test.Errorf("the table has no row for %s:\n%s", program, ran.errors)
-			continue
+		if len(under) == 0 {
+			test.Errorf("the table has no row for %s whose parent is the row before it in the chain from swift:\n%s",
+				program, ran.errors)
+			return
 		}
-		if wantParent != "" && parents[program] != wantParent {
-			test.Errorf("%s's row names parent %s, want %s:\n%s", program, parents[program], wantParent, ran.errors)
+		chain = under
+	}
+}
+
+// A row's command line is read at every sighting, so a process seen between its fork and its exec, showing its
+// parent's command line, and a shell that execs a shell script, whose name stays `sh`, each read as the program they
+// went on to run; a process first read without a command line reads as its name until one can be read, and one that
+// can no longer be read, as an exited process's can't, keeps the last read (#0mnepcv).
+func TestARowReadsItsCommandLineAtEverySighting(test *testing.T) {
+	test.Parallel()
+	began := time.Unix(1_000, 0)
+	commands := map[int]string{10: "/bin/sh swift test", 11: "/bin/sh swift test"}
+	tree := &processTree{root: 10, bound: swiftTreeKept, rows: map[processKey]*processRow{},
+		readCommand: func(pid int) string { return commands[pid] }}
+	read := []processSighting{
+		{pid: 10, parent: 1, started: began, name: "sh"},
+		{pid: 11, parent: 10, started: began.Add(time.Millisecond), name: "sh"},
+		{pid: 12, parent: 11, started: began.Add(2 * time.Millisecond), name: "sh"},
+	}
+	commandOf := func(sighting processSighting) string {
+		row := tree.rows[processKey{pid: sighting.pid, started: sighting.started.UnixNano()}]
+		if row == nil {
+			return ""
+		}
+		return row.command
+	}
+	tree.take(read, 0)
+	if got := commandOf(read[2]); got != "sh" {
+		test.Errorf("a process whose command line can't be read reads %q, want its name, sh", got)
+	}
+	commands[11], commands[12] = "/bin/sh tree-child", "/bin/sh tree-grandchild"
+	tree.take(read, time.Second)
+	for _, want := range []struct {
+		sighting processSighting
+		command  string
+	}{{read[1], "/bin/sh tree-child"}, {read[2], "/bin/sh tree-grandchild"}} {
+		if got := commandOf(want.sighting); got != want.command {
+			test.Errorf("pid %d, read again under the same name, reads %q, want %q", want.sighting.pid, got,
+				want.command)
 		}
 	}
-	if pids["/swift test "] != heading[1] {
-		test.Errorf("swift's row is pid %s, and the heading names pid %s:\n%s", pids["/swift test "], heading[1],
-			ran.errors)
+	delete(commands, 12)
+	read[2].ended = true
+	tree.take(read, 2*time.Second)
+	if got := commandOf(read[2]); got != "/bin/sh tree-grandchild" {
+		test.Errorf("pid 12, exited and no longer read, reads %q, want the last command line read", got)
 	}
 }
 

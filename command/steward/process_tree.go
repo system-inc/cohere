@@ -51,12 +51,11 @@ type processKey struct {
 }
 
 // processRow is one distinct process the sampler saw under the tree's root: its pid, the parent it had when first
-// seen, its start, its name and command line, and when it was first and last seen, as offsets into the run.
+// seen, its start, its command line as last read, and when it was first and last seen, as offsets into the run.
 type processRow struct {
 	pid       int
 	parent    int
 	started   time.Time
-	name      string
 	command   string
 	firstSeen time.Duration
 	lastSeen  time.Duration
@@ -64,16 +63,18 @@ type processRow struct {
 
 // processTree is what the sampler kept of the processes under root, the process it started at began: a row for each
 // distinct process, at most bound, with dropped the sightings of processes past it, how many reads it took and
-// interval apart, and why it stopped reading the table, empty when it never failed to.
+// interval apart, and why it stopped reading the table, empty when it never failed to. readCommand reads a process's
+// command line, empty when it can't.
 type processTree struct {
-	root     int
-	began    time.Time
-	interval time.Duration
-	bound    int
-	rows     map[processKey]*processRow
-	dropped  int
-	samples  int
-	unread   string
+	root        int
+	began       time.Time
+	interval    time.Duration
+	bound       int
+	rows        map[processKey]*processRow
+	dropped     int
+	samples     int
+	unread      string
+	readCommand func(pid int) string
 }
 
 // runSampled starts command and reads the process table every interval until a read shows it exited, or stopping
@@ -81,7 +82,8 @@ type processTree struct {
 // A table that can't be read stops the sampling, saying why in the tree, and the wait goes on without it.
 func runSampled(stopping context.Context, command *exec.Cmd, interval time.Duration, bound int) (*processTree,
 	error) {
-	tree := &processTree{began: time.Now(), interval: interval, bound: bound, rows: map[processKey]*processRow{}}
+	tree := &processTree{began: time.Now(), interval: interval, bound: bound, rows: map[processKey]*processRow{},
+		readCommand: processCommand}
 	if startError := command.Start(); startError != nil {
 		return tree, startError
 	}
@@ -143,14 +145,18 @@ func (tree *processTree) holds(sighting processSighting, byPid map[int]processSi
 	return false
 }
 
-// see keeps sighting at, a row of its own the first time and its last sighting after, reading its command line again
-// when its name says it has exec'd another program since. Past the tree's bound a new process is counted, not kept.
+// see keeps sighting at, a row of its own the first time and its last sighting after, reading its command line at
+// every sighting: a process seen between its fork and its exec shows its parent's command line, and its name can't
+// tell when it execs, since a shell running a shell script is `sh` before and after. A command line that can't be
+// read, as an exited process's can't, leaves the last one read, or the name when none was. Past the tree's bound a new
+// process is counted, not kept.
 func (tree *processTree) see(sighting processSighting, at time.Duration) {
 	key := processKey{pid: sighting.pid, started: sighting.started.UnixNano()}
+	command := tree.commandOf(sighting.pid)
 	if row, kept := tree.rows[key]; kept {
 		row.lastSeen = at
-		if row.name != sighting.name {
-			row.name, row.command = sighting.name, processCommandOr(sighting)
+		if command != "" {
+			row.command = command
 		}
 		return
 	}
@@ -158,17 +164,17 @@ func (tree *processTree) see(sighting processSighting, at time.Duration) {
 		tree.dropped++
 		return
 	}
+	if command == "" {
+		command = sighting.name
+	}
 	tree.rows[key] = &processRow{pid: sighting.pid, parent: sighting.parent, started: sighting.started,
-		name: sighting.name, command: processCommandOr(sighting), firstSeen: at, lastSeen: at}
+		command: command, firstSeen: at, lastSeen: at}
 }
 
-// processCommandOr is sighting's command line, at most processCommandShown bytes, or its name when the command line
-// can't be read, as an exited process's can't.
-func processCommandOr(sighting processSighting) string {
-	command := processCommand(sighting.pid)
-	if command == "" {
-		return sighting.name
-	}
+// commandOf is pid's command line as the tree reads it, at most processCommandShown bytes, empty when it can't be
+// read.
+func (tree *processTree) commandOf(pid int) string {
+	command := tree.readCommand(pid)
 	if len(command) > processCommandShown {
 		return command[:processCommandShown] + "..."
 	}
