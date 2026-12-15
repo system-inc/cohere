@@ -19,11 +19,10 @@ import (
 
 // wholeTreeGating is what an integrate job holds of its gated whole tree readers: each one plan keyed, skipped or
 // due, by import path (keyed), whose package stays in the module's go test with its gate unset and whose gated tests
-// alone are keyed, and the tests' output's account of each package's two runs (runs), read before the logs are proven.
-// A gated reader that failed closed is none of keyed, and runs in Tests with its gate open (testsGatesOpened).
+// alone are keyed. A gated reader that failed closed is none of keyed, and runs in Tests with its gate open
+// (testsGatesOpened).
 type wholeTreeGating struct {
 	keyed map[string]whole_tree_readers.Reader
-	runs  gatedRuns
 }
 
 // gatedRuns is what the tests' output says of each package's two runs: its test log from the plain run's parts but the
@@ -92,18 +91,18 @@ func gatedResults(stream []byte) map[string]map[string]string {
 	return results
 }
 
-// readWholeTreeGatedRuns keeps what parts, the tests' go tests in order on either road (testParts, libraryTestParts),
+// readWholeTreeGatedRuns is what parts, the tests' go tests in order on either road (testParts, libraryTestParts),
 // read only in part when partsError says why, say of each package's Tests run and keyed run apart (gatedRunsOf), from
 // reads, gotest.TestReads of the tests' work folder. Output read only in part was refused before this when a reader
 // was due; with none due only the walkers read it, and an account unread holds no gated reader's Tests log to them,
 // which is said.
 func (job *integrateJobRun) readWholeTreeGatedRuns(parts []testPart, partsError error,
-	reads map[string]map[string][]string) {
+	reads map[string]map[string][]string) gatedRuns {
 	runs, runsError := gatedRunsOf(parts, partsError, reads)
 	if runsError != nil {
 		job.say("whole tree gated runs unread: %v", runsError)
 	}
-	job.readers.gating.runs = runs
+	return runs
 }
 
 // testsGated is script, the tests' script, with wholeTreeLine for its whole tree line and the gates of readers' gated

@@ -98,15 +98,18 @@ func (fixture *wholeTreeJobFixture) walked() map[string][]string {
 func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	notFailed := func(string) bool { return false }
 	first := fixture.job(test)
-	kept, due, line, wholeTreeError := first.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
+	kept, due, fallbacks, wholeTreeError := first.readers.plan(fixture.readers, fixture.packages(), nil,
+		fixture.build)
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
 	}
+	line, lineError := wholeTreeScriptLine(first.readers, kept, due)
 	if !slices.Equal(kept, []string{fixture.census, fixture.other}) || len(due) != 1 || due[0].importPath !=
-		fixture.corpus || !strings.Contains(line, "wholeTreeDue='"+fixture.corpus+"'") {
-		test.Fatalf("the first job kept %q, ran %v apart, and said %q", kept, due, line)
+		fixture.corpus || len(fallbacks) != 0 || lineError != nil ||
+		!strings.Contains(line, "wholeTreeDue='"+fixture.corpus+"'") {
+		test.Fatalf("the first job kept %q, ran %v apart, fell back on %v, and said %q (%v)", kept, due, fallbacks,
+			line, lineError)
 	}
 	// The keyed reader is the one the Tests step counts (writeUncontrolledCounts), and the one kept in Tests isn't.
 	if keyed := slices.Sorted(maps.Keys(first.readers.keyed)); !slices.Equal(keyed, []string{fixture.corpus}) {
@@ -121,18 +124,18 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	refused := fixture.job(test)
 	readingADocument := fixture.walked()
 	readingADocument[fixture.corpus] = append(readingADocument[fixture.corpus], "open ../../documentation/guide.md")
-	if proveError := refused.proveWholeTree(fixture.readers, due, readingADocument, nil,
-		notFailed); proveError == nil ||
-		len(refused.readers.passes) != 0 {
+	if proveError := refused.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: readingADocument}); proveError == nil || len(refused.readers.passes) != 0 {
 		test.Fatalf("a log reading a document it doesn't judge was proven (%v), keeping %d passes", proveError,
 			len(refused.readers.passes))
 	}
 	failing := fixture.job(test)
-	if proveError := failing.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		func(string) bool { return true }); proveError != nil || len(failing.readers.passes) != 0 {
+	if proveError := failing.proveWholeTree(fixture.readers, due, wholeTreeRunsRead{reads: fixture.walked(),
+		failed: []string{fixture.corpus}}); proveError != nil || len(failing.readers.passes) != 0 {
 		test.Fatalf("a reader whose test failed was kept: %v, %d passes", proveError, len(failing.readers.passes))
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil, notFailed); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	// The job hasn't passed yet, so the next one still finds no pass.
@@ -142,10 +145,11 @@ func TestAKeyedReaderRunsApartUntilItsPassIsKept(test *testing.T) {
 	}
 	first.readers.keepWholeTreePasses()
 
-	kept, due, line, wholeTreeError = fixture.job(test).readers.plan(fixture.readers, fixture.packages(), nil,
-		fixture.build)
+	skipping := fixture.job(test)
+	kept, due, _, wholeTreeError = skipping.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
+	line, lineError = wholeTreeScriptLine(skipping.readers, kept, due)
 	if wholeTreeError != nil || !slices.Equal(kept, []string{fixture.census, fixture.other}) || len(due) != 0 ||
-		line != macBoxWholeTreeLine {
+		lineError != nil || line != macBoxWholeTreeLine {
 		test.Fatalf("the next job kept %q, ran %v apart and said %q (%v), want the reader skipped", kept, due, line,
 			wholeTreeError)
 	}
@@ -167,17 +171,19 @@ func TestADirtyCopiedTreeBlocksASkip(test *testing.T) {
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		func(string) bool { return false }); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()
 	writeFixtureFile(test, filepath.Join(fixture.root, "internal", "corpus", "untracked.go"), "package corpus\n")
-	kept, due, line, wholeTreeError := fixture.job(test).readers.plan(fixture.readers, fixture.packages(), nil,
+	kept, due, fallbacks, wholeTreeError := fixture.job(test).readers.plan(fixture.readers, fixture.packages(), nil,
 		fixture.build)
-	if wholeTreeError != nil || !slices.Contains(kept, fixture.corpus) || len(due) != 0 || line != macBoxWholeTreeLine {
-		test.Fatalf("over a dirty tree the job kept %q, ran %v apart, said %q (%v), want the reader in Tests", kept,
-			due, line, wholeTreeError)
+	if wholeTreeError != nil || !slices.Contains(kept, fixture.corpus) || len(due) != 0 || len(fallbacks) != 1 ||
+		fallbacks[0].directory != "internal/corpus" || fallbacks[0].token != "" ||
+		!strings.HasPrefix(fallbacks[0].why, "the copy isn't its `HEAD` alone") {
+		test.Fatalf("over a dirty tree the job kept %q, ran %v apart, fell back on %v (%v), want the reader in Tests",
+			kept, due, fallbacks, wholeTreeError)
 	}
 }
 
@@ -195,28 +201,44 @@ func TestTheWholeTreeListFailsClosed(test *testing.T) {
 	}) {
 		test.Errorf("an entry the gate lists no package for was keyed: %v, %v", staleDue, staleError)
 	}
-	if _, _, _, aloneError := fixture.job(test).readers.plan(fixture.readers[:1], []string{fixture.corpus}, nil,
-		fixture.build); aloneError == nil {
+	alone := fixture.job(test)
+	aloneKept, aloneDue, _, aloneError := alone.readers.plan(fixture.readers[:1], []string{fixture.corpus}, nil,
+		fixture.build)
+	if aloneError != nil || len(aloneDue) != 1 {
+		test.Fatalf("a gate of a due reader alone ran %v apart (%v), want the reader due", aloneDue, aloneError)
+	}
+	if _, lineError := wholeTreeScriptLine(alone.readers, aloneKept, aloneDue); lineError == nil {
 		test.Error("a gate of due readers alone handed the module's go test no package")
 	}
 	declaring := slices.Clone(fixture.readers)
 	declaring[0].Environment = []string{"PWD", "HOME"}
 	matchingNothing := slices.Clone(fixture.readers)
 	matchingNothing[0].Judges = []string{"**/*.go", "nowhere/**"}
+	// Each case's reader falls back for its plain run and for its one race token, each named with the same reason.
+	token := "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
 	for name, case_ := range map[string]struct {
 		readers []whole_tree_readers.Reader
 		build   func([]string, []string) (wholeTreeBuilt, error)
+		why     string
 	}{
-		"a variable no key reads": {declaring, fixture.build},
-		"judges matching nothing": {matchingNothing, fixture.build},
+		"a variable no key reads": {declaring, fixture.build, "it starts go or reads a variable of the build's " +
+			"environment"},
+		"judges matching nothing": {matchingNothing, fixture.build, "nowhere/**"},
 		"a build that failed": {fixture.readers, func([]string, []string) (wholeTreeBuilt, error) {
 			return wholeTreeBuilt{}, errors.New("the build failed")
-		}},
+		}, "their binaries didn't build: the build failed"},
 	} {
-		kept, due, _, keptError := fixture.job(test).readers.plan(case_.readers, fixture.packages(), nil, case_.build)
+		kept, due, fallbacks, keptError := fixture.job(test).readers.plan(case_.readers, fixture.packages(),
+			[]string{token}, case_.build)
 		if keptError != nil || !slices.Contains(kept, fixture.corpus) || len(due) != 0 {
 			test.Errorf("%s: kept %q, ran %v apart (%v), want the reader in the module's go test", name, kept, due,
 				keptError)
+		}
+		if len(fallbacks) != 2 || fallbacks[0].directory != "internal/corpus" || fallbacks[0].token != "" ||
+			fallbacks[1].directory != "internal/corpus" || fallbacks[1].token != token ||
+			!strings.Contains(fallbacks[0].why, case_.why) || fallbacks[1].why != fallbacks[0].why {
+			test.Errorf("%s: fell back on %v, want the corpus's plain run and its -race run, each saying %q", name,
+				fallbacks, case_.why)
 		}
 	}
 }
@@ -287,8 +309,8 @@ func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
 	if !slices.Equal(first.readers.taken, []string{fixture.corpus}) {
 		test.Errorf("a reader run apart noted %q for the why record, want the corpus alone", first.readers.taken)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		func(string) bool { return false }); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()
@@ -309,13 +331,24 @@ func TestTheWhyRecordListsTheReadersTakenOutOfTheModulesRun(test *testing.T) {
 func TestAKeyedReadersRaceRunRunsApartUntilItsPassIsKept(test *testing.T) {
 	test.Parallel()
 	fixture := newWholeTreeJobFixture(test)
-	notFailed := func(string) bool { return false }
 	token := "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
 	races := []string{token, "./internal/other"}
+	// proveRaces is job's proof of due's -race runs alone, from raceReads, the -race parts' logs, with raceFailed the
+	// packages whose -race test failed: its plain runs left no log here, which refuses nothing.
+	proveRaces := func(job *integrateJobRun, due []dueWholeTreeReader, raceReads map[string][]string,
+		raceFailed []string) error {
+		_, raceRefusals, proveError := job.readers.prove(due, wholeTreeRunsRead{raceReads: raceReads,
+			raceFailed: raceFailed})
+		return errors.Join(proveError, refusalsError(raceRefusals))
+	}
 	first := fixture.job(test)
-	kept, due, line, wholeTreeError := first.readers.plan(fixture.readers, fixture.packages(), races, fixture.build)
+	kept, due, _, wholeTreeError := first.readers.plan(fixture.readers, fixture.packages(), races, fixture.build)
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
+	}
+	line, lineError := wholeTreeScriptLine(first.readers, kept, due)
+	if lineError != nil {
+		test.Fatal(lineError)
 	}
 	if !slices.Equal(kept, []string{fixture.census, fixture.other}) || len(due) != 2 || due[0].race ||
 		!due[1].race || due[1].token != token || due[1].importPath != fixture.corpus {
@@ -338,24 +371,23 @@ func TestAKeyedReadersRaceRunRunsApartUntilItsPassIsKept(test *testing.T) {
 	refused := fixture.job(test)
 	readingADocument := fixture.walked()
 	readingADocument[fixture.corpus] = append(readingADocument[fixture.corpus], "open ../../documentation/guide.md")
-	if proveError := refused.readers.proveWholeTreeRaces(due, readingADocument, notFailed); proveError == nil ||
+	if proveError := proveRaces(refused, due, readingADocument, nil); proveError == nil ||
 		len(refused.readers.passes) != 0 {
 		test.Fatalf("a -race log reading a document it doesn't judge was proven (%v), keeping %d passes", proveError,
 			len(refused.readers.passes))
 	}
 	failing := fixture.job(test)
-	if proveError := failing.readers.proveWholeTreeRaces(due, fixture.walked(),
-		func(string) bool { return true }); proveError != nil || len(failing.readers.passes) != 0 {
+	if proveError := proveRaces(failing, due, fixture.walked(), []string{fixture.corpus}); proveError != nil ||
+		len(failing.readers.passes) != 0 {
 		test.Fatalf("a reader whose -race test failed was kept: %v, %d passes", proveError,
 			len(failing.readers.passes))
 	}
 	silent := fixture.job(test)
-	if proveError := silent.readers.proveWholeTreeRaces(due, nil, notFailed); proveError != nil ||
-		len(silent.readers.passes) != 0 {
+	if proveError := proveRaces(silent, due, nil, nil); proveError != nil || len(silent.readers.passes) != 0 {
 		test.Fatalf("a reader whose -race run left no log was kept: %v, %d passes", proveError,
 			len(silent.readers.passes))
 	}
-	if proveError := first.readers.proveWholeTreeRaces(due, fixture.walked(), notFailed); proveError != nil {
+	if proveError := proveRaces(first, due, fixture.walked(), nil); proveError != nil {
 		test.Fatal(proveError)
 	}
 	if len(first.readers.passes) != 1 || !first.readers.passes[0].race {

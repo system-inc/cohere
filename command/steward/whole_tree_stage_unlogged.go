@@ -12,11 +12,11 @@ import (
 // pass of that same binary, whose key held it, which then proves the replay (the Go Square's ruling on #kew2qrw).
 
 // unloggedRefusal is the refusal of each, a due run that left no test log, naming its reader: empty when go replayed
-// it and the replay store keeps a pass of its run whose key held the same binary (passKeptOfBinary), which it says
-// proves the replay.
-func (stage *wholeTreeStage) unloggedRefusal(each dueWholeTreeReader) string {
+// it, as replays says, and the replay store keeps a pass of its run whose key held the same binary (passKeptOfBinary),
+// which it says proves the replay.
+func (stage *wholeTreeStage) unloggedRefusal(each dueWholeTreeReader, replays wholeTreeReplays) string {
 	named := each.reader.Directory + raceSaid(each.race)
-	if !stage.replays.of(each) {
+	if !replays.of(each) {
 		return named + " left no test log, so nothing proves what it read"
 	}
 	store := integrateJobReplay{directory: stage.replay, by: stage.merge}

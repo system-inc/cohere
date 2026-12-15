@@ -178,7 +178,7 @@ func racePackages(races []string) []string {
 // libraryTestParts), its -race parts when race is set and its plain ones otherwise, each package's lines from all of
 // its parts joined in the order they ran, read from reads by each part's work directory (gotest.JoinedLogs): the shape
 // proveWholeTree holds a whole tree reader's reads to (#39hqrxk). A reader's plain run is proven by the plain parts'
-// logs and its keyed -race run by the -race parts' (proveWholeTreeRaces). Parts read only in part, partsError saying
+// logs and its keyed -race run by the -race parts' (wholeTreeStage.prove). Parts read only in part, partsError saying
 // why, are no log of every part, so it returns none and why.
 func logsOfRunParts(parts []testPart, partsError error, reads map[string]map[string][]string,
 	race bool) (map[string][]string, error) {

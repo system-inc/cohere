@@ -42,27 +42,29 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	if wholeTreeError != nil || len(due) != 2 || due[0].race || !due[1].race {
 		test.Fatalf("the job ran %v apart (%v), want the corpus's plain run and its -race run", due, wholeTreeError)
 	}
-	notFailed := func(string) bool { return false }
 	// proving is a job over the fixture's store with the go the build said, as the job that ran the tests has.
 	proving := func() *integrateJobRun {
 		proof := fixture.job(test)
 		proof.readers.goTool = child
 		return proof
 	}
-	if proveError := proving().proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		notFailed); proveError != nil {
+	if proveError := proving().proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Errorf("the plain run's read of a Go file was refused: %v", proveError)
 	}
-	proveError := proving().readers.proveWholeTreeRaces(due, fixture.walked(), notFailed)
-	if proveError == nil || !strings.Contains(proveError.Error(), "open ../../top.go") {
-		test.Errorf("the -race run's read of a Go file was proven (%v), want it refused", proveError)
+	// The -race run's proof alone, its plain run having left no log here.
+	_, raceRefusals, proveError := proving().readers.prove(due, wholeTreeRunsRead{raceReads: fixture.walked()})
+	if proveError != nil || !strings.Contains(strings.Join(raceRefusals, "\n"), "open ../../top.go") {
+		test.Errorf("the -race run's read of a Go file was proven (%q, %v), want it refused", raceRefusals,
+			proveError)
 	}
 	listingAlone := fixture.walked()
 	listingAlone[fixture.corpus] = slices.DeleteFunc(listingAlone[fixture.corpus], func(line string) bool {
 		return line == "open ../../top.go"
 	})
-	if proveError := proving().readers.proveWholeTreeRaces(due, listingAlone, notFailed); proveError != nil {
-		test.Errorf("the -race run's read of the root's listing alone was refused: %v", proveError)
+	if _, raceRefusals, proveError := proving().readers.prove(due,
+		wholeTreeRunsRead{raceReads: listingAlone}); proveError != nil || len(raceRefusals) != 0 {
+		test.Errorf("the -race run's read of the root's listing alone was refused: %q, %v", raceRefusals, proveError)
 	}
 }
 
@@ -115,7 +117,6 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 		test.Errorf("a reader that keeps no verdicts was handed the folder %q and keyed on %q", plainDue[0].verdicts,
 			plainDue[0].inputs)
 	}
-	notFailed := func(string) bool { return false }
 	binary := fixture.built[fixture.corpus]
 	storeReads := []string{"getenv " + verdictStoreVariable, "getenv " + verdictPendingVariable,
 		"open " + filepath.Join(due[0].verdicts, binary+"-headers.verdicts"),
@@ -123,14 +124,14 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	reading := fixture.walked()
 	reading[fixture.corpus] = append(reading[fixture.corpus], storeReads...)
 	// The job that made the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
-	if proveError := job.proveWholeTree(keeping, due, reading, nil, notFailed); proveError != nil {
+	if proveError := job.proveWholeTree(keeping, due, wholeTreeRunsRead{reads: reading}); proveError != nil {
 		test.Errorf("the store's reads by a reader that keeps verdicts were refused: %v", proveError)
 	}
 	for _, read := range storeReads {
 		unkept := fixture.walked()
 		unkept[fixture.corpus] = append(unkept[fixture.corpus], read)
-		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue, unkept, nil,
-			notFailed); proveError == nil {
+		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue,
+			wholeTreeRunsRead{reads: unkept}); proveError == nil {
 			test.Errorf("%s by a reader that keeps no verdicts was proven", read)
 		}
 	}
@@ -212,7 +213,7 @@ func TestTheWrapperHandsAReaderItsVerdictStore(test *testing.T) {
 	}
 	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
-	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
+	writeFixtureFile(test, wrapper, strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
 	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
 		test.Fatal(chmodError)
 	}

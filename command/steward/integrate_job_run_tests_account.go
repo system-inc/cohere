@@ -126,10 +126,6 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 		)
 		return "", 1
 	}
-	failed := func(importPath string) bool { return slices.Contains(verdict.packagesFailed, importPath) }
-	raceFailed := func(importPath string) bool {
-		return verdict.race != nil && slices.Contains(verdict.race.packagesFailed, importPath)
-	}
 	logs, logsError := logsOfRunParts(tests.parts, tests.unread, reads, false)
 	raceLogsRead, raceLogsError := logsOfRunParts(tests.parts, tests.unread, reads, true)
 	logsError = errors.Join(logsError, raceLogsError)
@@ -143,11 +139,14 @@ func (job *integrateJobRun) testsAccount(tests testsRun, verdict boxVerdict, una
 		}
 	}
 	// A due reader's go test that replayed from go's cache started no wrapper, so left no log (#kew2qrw).
-	job.readers.replays = wholeTreeGoReplaysOf(tests.parts)
-	job.readWholeTreeGatedRuns(tests.parts, tests.unread, reads)
+	runs := wholeTreeRunsRead{reads: logs, raceReads: raceLogsRead, failed: verdict.packagesFailed,
+		replays: wholeTreeGoReplaysOf(tests.parts)}
+	if verdict.race != nil {
+		runs.raceFailed = verdict.race.packagesFailed
+	}
+	runs.gated = job.readWholeTreeGatedRuns(tests.parts, tests.unread, reads)
 	phases.enter("proof")
-	proveError := errors.Join(job.proveWholeTree(whole_tree_readers.Readers, dueReaders, logs, raceLogsRead, failed),
-		job.readers.proveWholeTreeRaces(dueReaders, raceLogsRead, raceFailed))
+	proveError := job.proveWholeTree(whole_tree_readers.Readers, dueReaders, runs)
 	phases.enter(testsRestPhase)
 	verdict.skipped = gatedSkipsDropped(verdict.skipped, job.readers.gating.keyed)
 	if proveError != nil {

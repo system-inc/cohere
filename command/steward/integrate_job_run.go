@@ -1568,7 +1568,9 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	phases.enter("whole tree keys")
-	packages, dueReaders, wholeTreeLine, wholeTreeError := job.readers.plan(
+	// A keyed run plan left in packages runs there with the module's, as plan said of it, so its fallback asks nothing
+	// more of the job.
+	packages, dueReaders, _, wholeTreeError := job.readers.plan(
 		whole_tree_readers.Readers,
 		gated.listing.packages,
 		gated.races,
@@ -1579,6 +1581,10 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 				job.errorStream)
 		},
 	)
+	wholeTreeLine := ""
+	if wholeTreeError == nil {
+		wholeTreeLine, wholeTreeError = wholeTreeScriptLine(job.readers, packages, dueReaders)
+	}
 	phases.enter(testsRestPhase)
 	if wholeTreeError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)

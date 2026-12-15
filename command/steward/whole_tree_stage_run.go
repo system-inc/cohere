@@ -109,12 +109,34 @@ const (
 	wholeTreeRaceBinarySuffix = ".race.test"
 )
 
+// wholeTreeExecAt is where the last command of wholeTreeWrapperTemplate runs the keyed binary, after the gate it sets:
+// a stage's exec prefix goes between the two (wholeTreeStage.execPrefix).
+const wholeTreeExecAt = `${gate:+"$gate"} "$keyed"`
+
 // wholeTreeWrapper runs a reader's plain binary (wholeTreeBinarySuffix), wholeTreeRaceWrapper its -race one
-// (wholeTreeRaceBinarySuffix), each as wholeTreeWrapperTemplate says.
-var (
-	wholeTreeWrapper     = strings.ReplaceAll(wholeTreeWrapperTemplate, "SUFFIX", wholeTreeBinarySuffix)
-	wholeTreeRaceWrapper = strings.ReplaceAll(wholeTreeWrapperTemplate, "SUFFIX", wholeTreeRaceBinarySuffix)
-)
+// (wholeTreeRaceBinarySuffix), each as wholeTreeWrapperTemplate says, behind the stage's exec prefix.
+func (stage *wholeTreeStage) wholeTreeWrapper() string {
+	return stage.wholeTreeWrapperOf(wholeTreeBinarySuffix)
+}
+
+func (stage *wholeTreeStage) wholeTreeRaceWrapper() string {
+	return stage.wholeTreeWrapperOf(wholeTreeRaceBinarySuffix)
+}
+
+// wholeTreeWrapperOf is wholeTreeWrapperTemplate for the binary ending in suffix, each word of the exec prefix
+// shell-quoted and set just before the binary it runs (wholeTreeExecAt). An empty prefix leaves the wrapper as the
+// template says, so a pass kept before the prefix was read still replays.
+func (stage *wholeTreeStage) wholeTreeWrapperOf(suffix string) string {
+	wrapper := strings.ReplaceAll(wholeTreeWrapperTemplate, "SUFFIX", suffix)
+	if len(stage.execPrefix) == 0 {
+		return wrapper
+	}
+	words := []string{}
+	for _, word := range stage.execPrefix {
+		words = append(words, shellQuoted(word))
+	}
+	return strings.Replace(wrapper, wholeTreeExecAt, `${gate:+"$gate"} `+strings.Join(words, " ")+` "$keyed"`, 1)
+}
 
 // wholeTreePathName, wholeTreeCgoName, wholeTreeVerdictsName and wholeTreeTemporaryName are what follow a keyed
 // binary's name for the `PATH` its wrapper gives a reader that starts a child, for the `CGO_ENABLED` it gives a reader
@@ -161,21 +183,24 @@ func (stage *wholeTreeStage) keyedBinaryOf(reader whole_tree_readers.Reader, rac
 }
 
 // wholeTreeRunner is how a due reader's binary is run, which its key holds (wholeTreeKey), so a change to the line
-// that runs it or to the wrapper reruns it rather than replaying a pass of the old way. wholeTreeRaceRunner is how its
-// -race binary is run under run, the token's run pattern, which a change to reruns it.
-var wholeTreeRunner = wholeTreeTestLine + "\n" + wholeTreeWrapper
+// that runs it, to the wrapper or to the exec prefix the wrapper runs it behind reruns it rather than replaying a pass
+// of the old way. wholeTreeRaceRunner is how its -race binary is run under run, the token's run pattern, which a
+// change to reruns it.
+func (stage *wholeTreeStage) wholeTreeRunner() string {
+	return wholeTreeTestLine + "\n" + stage.wholeTreeWrapper()
+}
 
 // wholeTreeRunnerOf is how reader's plain binary is run: wholeTreeRunner, and for a gated reader its gate set to 1 and
 // the anchored run of its gated tests, which its wrapper adds (wholeTreeWrapper), so a change to either reruns it.
-func wholeTreeRunnerOf(reader whole_tree_readers.Reader) string {
+func (stage *wholeTreeStage) wholeTreeRunnerOf(reader whole_tree_readers.Reader) string {
 	if reader.Gate == "" {
-		return wholeTreeRunner
+		return stage.wholeTreeRunner()
 	}
-	return wholeTreeRunner + "\n" + reader.Gate + "=1 -test.run=" + reader.GatedRun()
+	return stage.wholeTreeRunner() + "\n" + reader.Gate + "=1 -test.run=" + reader.GatedRun()
 }
 
-func wholeTreeRaceRunner(run string) string {
-	return wholeTreeRaceTestLine + "\n" + run + "\n" + wholeTreeRaceWrapper
+func (stage *wholeTreeStage) wholeTreeRaceRunner(run string) string {
+	return wholeTreeRaceTestLine + "\n" + run + "\n" + stage.wholeTreeRaceWrapper()
 }
 
 // dueWholeTreeReader is a keyed reader whose key matched no pass, so it runs, with what its key read. A reader whose
@@ -207,33 +232,38 @@ type wholeTreeBuilt struct {
 // stage.gating, and one whose gate is misdeclared (GateMisdeclared), which stays as an unkeyed one does. Each
 // one's test binary is built first, by build, which returns each one's sha256 by import path (wholeTreeBuilt). Then
 // each whose key matches a pass the store keeps is skipped, said on the account with its key and its record, and each
-// other is due, run in a go test of its own (macBoxWholeTreeLine). It returns the packages left, the due readers, and
-// the script's line naming them, the line as it was when none is due. It fails closed: a tree that can't be listed, a
-// copied tree that isn't its `HEAD`, a build that fails, a reader declaring a variable no key can read, or a judges
-// pattern matching nothing leaves that reader in packages, run as before, and says why. A go.work above the binaries
-// folder refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches
-// for its absence.
+// other is due, run in a go test of its own (macBoxWholeTreeLine), its wrappers and the files beside its binary written
+// for it. It returns the packages left, the due readers, and each keyed run it left in packages with why
+// (wholeTreeFallback). It fails closed: a tree that can't be listed, a copied tree that isn't its `HEAD`, a build that
+// fails, a reader declaring a variable no key can read, or a judges pattern matching nothing leaves that reader in
+// packages, run as before, says why, and returns it among the fallbacks; a tree that can't be listed names every keyed
+// reader of readers, since which the gate lists can't be told. A go.work above the binaries folder refuses the job
+// before any reader is judged to replay or runs (goWorkAboveReaders), since the proof vouches for its absence.
 //
 // A keyed reader that is also race-gated has a race token in races, racePatterns' tokens, and its -race run is keyed
 // the same way (#24pasb6): build also builds its -race binary, and its key holds that binary and how it is run
 // (wholeTreeRaceRunner). A token whose key matches a pass is skipped, and each other is due, in a job of its own
 // (wholeTreeRaceTestLine). Either way the token is noted in stage.racesTaken, for the caller to take out of the
 // -race run's tokens, and the due ones come back among the due readers with race set. A token left in the -race run
-// is one whose reader failed closed, for any of the reasons above, and says why.
+// is one whose reader failed closed, for any of the reasons above, and says why, and is among the fallbacks.
 func (stage *wholeTreeStage) plan(
 	readers []whole_tree_readers.Reader,
 	packages []string,
 	races []string,
 	build func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error),
-) ([]string, []dueWholeTreeReader, string, error) {
+) ([]string, []dueWholeTreeReader, []wholeTreeFallback, error) {
 	listing, listError := readTreeListing(stage.tree, "HEAD")
 	var modules map[string]string
 	if listError == nil {
 		modules, listError = listing.modules(stage.tree)
 	}
 	if listError != nil {
-		stage.say("whole tree readers not keyed, so each runs in Tests: %v", listError)
-		return packages, nil, macBoxWholeTreeLine, nil
+		why := listError.Error()
+		stage.say("whole tree readers not keyed, so each runs in Tests: %s", why)
+		keyed := slices.DeleteFunc(slices.Clone(readers), func(reader whole_tree_readers.Reader) bool {
+			return !reader.Keyed
+		})
+		return packages, nil, wholeTreeFallbacks(keyed, races, why), nil
 	}
 	listed := map[string]string{}
 	for _, importPath := range packages {
@@ -241,6 +271,7 @@ func (stage *wholeTreeStage) plan(
 			listed[directory] = importPath
 		}
 	}
+	fallbacks := []wholeTreeFallback{}
 	candidates := map[string]whole_tree_readers.Reader{}
 	for _, reader := range readers {
 		// An entry the gate lists no package for is cohere's own test's to refuse in cohere's tree
@@ -251,24 +282,33 @@ func (stage *wholeTreeStage) plan(
 		}
 		if why := reader.GateMisdeclared(); why != "" {
 			stage.say("whole tree %s runs in Tests: %s", reader.Directory, why)
+			fallbacks = append(fallbacks, wholeTreeFallbacks([]whole_tree_readers.Reader{reader}, races, why)...)
 			continue
 		}
 		candidates[importPath] = reader
 	}
 	if len(candidates) == 0 {
-		return packages, nil, macBoxWholeTreeLine, nil
+		return packages, nil, fallbacks, nil
+	}
+	// Every candidate, by import path, for a fallback that leaves each of them in packages.
+	everyCandidate := func() []whole_tree_readers.Reader {
+		every := []whole_tree_readers.Reader{}
+		for _, importPath := range slices.Sorted(maps.Keys(candidates)) {
+			every = append(every, candidates[importPath])
+		}
+		return every
 	}
 	// A key reads the tree from git, so it vouches for a copied tree only when the tree is its `HEAD` and holds nothing
 	// else: the copy's own proof and the tests' read-only hold keep it so, and this checks it where a skip is decided.
 	dirty, statusError := gitOutput(stage.tree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if statusError != nil || strings.TrimSpace(dirty) != "" {
-		stage.say("whole tree readers not keyed, so each runs in Tests: the copy isn't its `HEAD` alone (%v): %s",
-			statusError, firstLine(dirty))
-		return packages, nil, macBoxWholeTreeLine, nil
+		why := fmt.Sprintf("the copy isn't its `HEAD` alone (%v): %s", statusError, firstLine(dirty))
+		stage.say("whole tree readers not keyed, so each runs in Tests: %s", why)
+		return packages, nil, append(fallbacks, wholeTreeFallbacks(everyCandidate(), races, why)...), nil
 	}
 	if why := submodulesNotClean(gitOutput, stage.tree, listing); why != "" {
 		stage.say("whole tree readers not keyed, so each runs in Tests: %s", why)
-		return packages, nil, macBoxWholeTreeLine, nil
+		return packages, nil, append(fallbacks, wholeTreeFallbacks(everyCandidate(), races, why)...), nil
 	}
 	// Each race token whose package is a candidate, by token, with that package's import path: a reader whose -race run
 	// is keyed. A token is `./<directory>` or `./<directory>@<run>`, its directory the reader's, from the tree's root.
@@ -284,14 +324,17 @@ func (stage *wholeTreeStage) plan(
 		slices.Compact(slices.Sorted(maps.Values(raceCandidates))))
 	binaries := built.plain
 	if buildError != nil {
-		stage.say("whole tree readers not keyed, so each runs in Tests: their binaries didn't build: %v", buildError)
-		return packages, nil, macBoxWholeTreeLine, nil
+		why := fmt.Sprintf("their binaries didn't build: %v", buildError)
+		stage.say("whole tree readers not keyed, so each runs in Tests: %s", why)
+		return packages, nil, append(fallbacks, wholeTreeFallbacks(everyCandidate(), races, why)...), nil
 	}
 	stage.builtBinaries = slices.Concat(slices.Collect(maps.Values(built.plain)),
 		slices.Collect(maps.Values(built.race)))
-	for importPath, reader := range candidates {
+	for _, importPath := range slices.Sorted(maps.Keys(candidates)) {
+		reader := candidates[importPath]
 		if why := stage.wholeTreeEnvironmentUnknown(reader); why != "" {
 			stage.say("whole tree %s runs in Tests: %s", reader.Directory, why)
+			fallbacks = append(fallbacks, wholeTreeFallbacks([]whole_tree_readers.Reader{reader}, races, why)...)
 			delete(candidates, importPath)
 		}
 	}
@@ -317,7 +360,7 @@ func (stage *wholeTreeStage) plan(
 	// Before any reader is judged to replay or runs: the proof vouches for go.work above each temporary root as an
 	// absence (wholeTreeOutside), which this makes so.
 	if workspaceError := stage.goWorkAboveReaders(); workspaceError != nil {
-		return nil, nil, "", workspaceError
+		return nil, nil, nil, workspaceError
 	}
 	store := integrateJobReplay{directory: stage.replay, by: stage.merge}
 	// Each reader's temporary root lies in the binaries folder, and a test reads its whole path through t.TempDir with
@@ -340,15 +383,19 @@ func (stage *wholeTreeStage) plan(
 			continue
 		}
 		if temporaryRefusal != "" && readsTemporary(reader) {
-			stage.say("whole tree %s runs in Tests: its temporary root: %s", reader.Directory, temporaryRefusal)
+			why := "its temporary root: " + temporaryRefusal
+			stage.say("whole tree %s runs in Tests: %s", reader.Directory, why)
+			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, why: why})
 			kept = append(kept, importPath)
 			continue
 		}
 		key, inputs, keyError := wholeTreeKey(stage.tree, listing, reader, func(name string) string {
 			return stage.wholeTreeValue(reader, name, false)
-		}, binary, wholeTreeRunnerOf(reader), stage.goTool, stage.git, stage.cc, repository, childReads, stage.host)
+		}, binary, stage.wholeTreeRunnerOf(reader), stage.goTool, stage.git, stage.cc, repository, childReads,
+			stage.host)
 		if keyError != nil {
 			stage.say("whole tree %s runs in Tests: %v", reader.Directory, keyError)
+			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, why: keyError.Error()})
 			kept = append(kept, importPath)
 			continue
 		}
@@ -387,20 +434,26 @@ func (stage *wholeTreeStage) plan(
 		reader := candidates[importPath].ForRace()
 		binary := built.race[importPath]
 		if binary == "" {
-			stage.say("whole tree %s -race runs in Tests: its -race binary was not built", reader.Directory)
+			why := "its -race binary was not built"
+			stage.say("whole tree %s -race runs in Tests: %s", reader.Directory, why)
+			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, token: token, why: why})
 			continue
 		}
 		_, run, _ := strings.Cut(token, raceRunSeparator)
 		if temporaryRefusal != "" && readsTemporary(reader) {
-			stage.say("whole tree %s -race runs in Tests: its temporary root: %s", reader.Directory, temporaryRefusal)
+			why := "its temporary root: " + temporaryRefusal
+			stage.say("whole tree %s -race runs in Tests: %s", reader.Directory, why)
+			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, token: token, why: why})
 			continue
 		}
 		key, inputs, keyError := wholeTreeKey(stage.tree, listing, reader, func(name string) string {
 			return stage.wholeTreeValue(reader, name, true)
-		}, binary, wholeTreeRaceRunner(run), stage.goTool, stage.git, stage.cc, repository,
+		}, binary, stage.wholeTreeRaceRunner(run), stage.goTool, stage.git, stage.cc, repository,
 			raceChildReads(reader, childReads), stage.host)
 		if keyError != nil {
 			stage.say("whole tree %s -race runs in Tests: %v", reader.Directory, keyError)
+			fallbacks = append(fallbacks, wholeTreeFallback{directory: reader.Directory, token: token,
+				why: keyError.Error()})
 			continue
 		}
 		stage.racesTaken = append(stage.racesTaken, token)
@@ -415,26 +468,20 @@ func (stage *wholeTreeStage) plan(
 	}
 	passes.stop(stage.account, "the whole tree passes were got")
 	if len(due) == 0 {
-		return kept, nil, macBoxWholeTreeLine, nil
+		return kept, nil, fallbacks, nil
 	}
-	if len(kept) == 0 {
-		return nil, nil, "", fmt.Errorf("every package the gate lists is a whole tree reader, which leaves its own " +
-			"go test nothing to test")
-	}
-	wrapper, raceWrapper := stage.wholeTreeWrapperPath(false), stage.wholeTreeWrapperPath(true)
-	for place, text := range map[string]string{wrapper: wholeTreeWrapper, raceWrapper: wholeTreeRaceWrapper} {
-		if writeError := os.WriteFile(place, []byte(strings.ReplaceAll(text, "BINARIES", stage.wholeTreeBinaries())),
+	// The wrapper written is the one each key's runner holds, its folder named: the template's one `BINARIES`, which
+	// comes before the exec prefix, so a prefix word spelling it stays as it is.
+	for place, text := range map[string]string{stage.wholeTreeWrapperPath(false): stage.wholeTreeWrapper(),
+		stage.wholeTreeWrapperPath(true): stage.wholeTreeRaceWrapper()} {
+		if writeError := os.WriteFile(place, []byte(strings.Replace(text, "BINARIES", stage.wholeTreeBinaries(), 1)),
 			0o755); writeError != nil {
-			return nil, nil, "", fmt.Errorf("writing the whole tree readers' wrapper: %w", writeError)
+			return nil, nil, nil, fmt.Errorf("writing the whole tree readers' wrapper: %w", writeError)
 		}
 	}
-	paths := []string{}
 	for _, each := range due {
-		if !each.race {
-			paths = append(paths, each.importPath)
-		}
 		if childrenError := stage.writeWholeTreeChildren(each.reader, each.race, each.verdicts); childrenError != nil {
-			return nil, nil, "", fmt.Errorf("writing %s's children: %w", each.reader.Directory, childrenError)
+			return nil, nil, nil, fmt.Errorf("writing %s's children: %w", each.reader.Directory, childrenError)
 		}
 		missed := store.wholeTreeMissed(each)
 		stage.say("whole tree %s%s runs apart: no pass at key %s%s", each.reader.Directory, raceSaid(each.race),
@@ -445,9 +492,7 @@ func (stage *wholeTreeStage) plan(
 		stage.ranApart[each.importPath+raceSaid(each.race)] = "no pass at key " + each.key[:min(12, len(each.key))] +
 			missed
 	}
-	return kept, due, "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
-		shellQuoted(wrapper) + `; wholeTreeBuild=""; wholeTreeRaceDue=` + shellQuoted(strings.Join(
-		dueRaceTokens(due), ",")) + "; wholeTreeRaceExec=" + shellQuoted(raceWrapper) + `; wholeTreeRaceBuild=""`, nil
+	return kept, due, fallbacks, nil
 }
 
 // wholeTreeWrapperPath is where the job writes the wrapper a due reader's test runs through, in its scratch: the -race
@@ -886,71 +931,58 @@ func firstLine(text string) string {
 	return line
 }
 
-// proveDue holds the log of each reader of due due for its plain run to its key, from reads, the plain parts' logs,
-// failed saying whether its test failed there, listing being the copied tree's `HEAD`: the refusals, or an error when
-// what a proof reads of the tree can't be read. A due reader whose test passed and whose log is proven is kept to be
-// recorded once the job passes (keepWholeTreePasses); one that left no log is said and never recorded.
+// prove holds the log of each of due, the readers that ran, to its key, from runs, what their run said of them: the
+// refusals of the plain runs, then those of the -race runs, or an error when what a proof reads of the tree can't be
+// read. It reads nothing but due, runs and the copied tree's `HEAD`. A due reader whose test passed and whose log is
+// proven is kept to be recorded once the job passes (keepWholeTreePasses); one that left no log is said and never
+// recorded (unloggedRefusal).
 //
-// A gated reader's log is its keyed run's, from gating.runs, held to read the root (rootReads) too, since a gate that
-// reads nothing of it lists a reader that isn't one. It keeps its pass only when each gated test passed by name in its
-// keyed run (gatedTestsUnpassed), and each that didn't refuses the job.
-func (stage *wholeTreeStage) proveDue(
-	listing *treeListing,
-	due []dueWholeTreeReader,
-	reads map[string][]string,
-	failed func(importPath string) bool,
-) ([]string, error) {
+// A reader's plain run is held to its plain key by the plain parts' log, and its pass kept only if its test passed
+// there. A gated reader's log is its keyed run's (gatedRuns.keyed), held to read the root (rootReads) too, since a gate
+// that reads nothing of it lists a reader that isn't one. It keeps its pass only when each gated test passed by name in
+// its keyed run (gatedTestsUnpassed), and each that didn't is refused. Then each reader due for its -race run is held
+// to its -race key by the -race parts' log, and its pass kept only if its -race test passed.
+func (stage *wholeTreeStage) prove(due []dueWholeTreeReader, runs wholeTreeRunsRead) ([]string, []string, error) {
+	listing, listError := readTreeListing(stage.tree, "HEAD")
+	if listError != nil {
+		return nil, nil, fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' reads: %w",
+			listError)
+	}
 	refusals := []string{}
 	for _, each := range due {
 		if each.race {
 			continue
 		}
-		log, failedHere := reads[each.importPath], failed(each.importPath)
+		log, failed := runs.reads[each.importPath], slices.Contains(runs.failed, each.importPath)
 		if each.reader.Gate != "" {
-			log = stage.gating.runs.keyed[each.importPath]
-			unpassed := gatedTestsUnpassed(each.reader, stage.gating.runs.results[each.importPath])
+			log = runs.gated.keyed[each.importPath]
+			unpassed := gatedTestsUnpassed(each.reader, runs.gated.results[each.importPath])
 			refusals = append(refusals, unpassed...)
-			failedHere = failedHere || len(unpassed) > 0
+			failed = failed || len(unpassed) > 0
 			if len(log) > 0 && len(rootReads(stage.tree, each.reader.Directory, log, rootTargets(stage.tree))) == 0 {
 				refusals = append(refusals, noLongerWalks(each.reader.Directory))
-				failedHere = true
+				failed = true
 			}
 		}
-		reasons, proveError := stage.proveDueReader(listing, each, log, failedHere)
+		reasons, proveError := stage.proveDueReader(listing, each, log, failed, runs.replays)
 		if proveError != nil {
-			return nil, proveError
+			return nil, nil, proveError
 		}
 		refusals = append(refusals, reasons...)
 	}
-	return refusals, nil
-}
-
-// proveWholeTreeRaces is proveDue for the readers due for their -race run: each one's log, from the -race parts of the
-// tests' go tests (logsOfRunParts), is held to its -race key by the same reads, and its pass kept only if its -race
-// test passed. The list holds the -race parts' logs in proveWholeTree, beside the plain ones
-// (wholeTreeWalkersUnlisted).
-func (stage *wholeTreeStage) proveWholeTreeRaces(
-	due []dueWholeTreeReader,
-	reads map[string][]string,
-	failed func(importPath string) bool,
-) error {
-	listing, listError := readTreeListing(stage.tree, "HEAD")
-	if listError != nil {
-		return fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' -race reads: %w",
-			listError)
-	}
-	refusals := []string{}
+	raceRefusals := []string{}
 	for _, each := range due {
 		if !each.race {
 			continue
 		}
-		reasons, proveError := stage.proveDueReader(listing, each, reads[each.importPath], failed(each.importPath))
+		reasons, proveError := stage.proveDueReader(listing, each, runs.raceReads[each.importPath],
+			slices.Contains(runs.raceFailed, each.importPath), runs.replays)
 		if proveError != nil {
-			return proveError
+			return nil, nil, proveError
 		}
-		refusals = append(refusals, reasons...)
+		raceRefusals = append(raceRefusals, reasons...)
 	}
-	return refusalsError(refusals)
+	return refusals, raceRefusals, nil
 }
 
 // refusalsError is the error a job's refusals make, nil when there are none.
@@ -965,14 +997,14 @@ func refusalsError(refusals []string) error {
 // proveDueReader holds log, a due reader's test log, to its key: the reads outside what the key vouches for, each as a
 // refusal, and an error when what a proof reads of the tree can't be. A log read whole and clean of a test that
 // passed keeps the reader's pass for the job's end (keepWholeTreePasses). An empty log keeps none, and is held apart
-// (unloggedRefusal): unless a pass kept of the same binary proves the result go replayed, it refuses the job once the
-// tests' verdict is green (wholeTreeUnprovenError).
+// (unloggedRefusal, by replays): unless a pass kept of the same binary proves the result go replayed, it refuses the
+// job once the tests' verdict is green (wholeTreeUnprovenError).
 func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeTreeReader, log []string,
-	failed bool) ([]string, error) {
+	failed bool, replays wholeTreeReplays) ([]string, error) {
 	if len(log) == 0 {
 		stage.say("whole tree %s%s left no test log, so no pass of it is kept", each.reader.Directory,
 			raceSaid(each.race))
-		if refusal := stage.unloggedRefusal(each); refusal != "" {
+		if refusal := stage.unloggedRefusal(each, replays); refusal != "" {
 			stage.unproven = append(stage.unproven, refusal)
 		}
 		return nil, nil

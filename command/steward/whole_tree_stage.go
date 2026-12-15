@@ -7,8 +7,8 @@ import (
 )
 
 // wholeTreeStage is the whole tree readers' stage of a run (#zwaj870): it plans which keyed readers replay and which
-// run apart (plan), builds their binaries (buildWholeTreeReaders), proves each due run's log against its key
-// (proveDue, proveWholeTreeRaces) and keeps the passes once the run has passed (keepWholeTreePasses). Its inputs are
+// run apart (plan), builds their binaries (buildWholeTreeReaders), proves each due run's log against its key (prove)
+// and keeps the passes once the run has passed (keepWholeTreePasses). Its inputs are
 // copied in once, where the run learns them (newWholeTreeStage), and never change after; its state is what those
 // methods learn of the readers as the run goes.
 type wholeTreeStage struct {
@@ -24,6 +24,10 @@ type wholeTreeStage struct {
 	verdictProgram string
 	// verdictWaits are the bounds on each session with that program, each 0 for its default, which a test shortens.
 	verdictWaits verdictCacheWaits
+	// execPrefix is the words a due reader's keyed binary runs behind in its wrapper, each an absolute path or a plain
+	// word, such as a broker that runs it as another account and its verb (wholeTreeExecAt); empty, the binary runs
+	// itself. Its wrappers and its runners read it, so every key holds it.
+	execPrefix []string
 	// account prints one line of the run's account, which say formats.
 	account func(line string)
 	// builtBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said, which
@@ -32,9 +36,6 @@ type wholeTreeStage struct {
 	// passes is each due whole tree reader whose test passed with its log proven, kept in the replay store only once
 	// the job has passed (keepWholeTreePasses).
 	passes []dueWholeTreeReader
-	// replays is each due whole tree reader whose go test said `(cached)`, read from the tests' output before their
-	// logs are proven (wholeTreeGoReplaysOf).
-	replays wholeTreeReplays
 	// unproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass proves
 	// (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
 	unproven []string

@@ -175,8 +175,8 @@ func TestAWholeTreeReaderThatRanApartSaysItsKeyMissed(test *testing.T) {
 	if firstError != nil || len(firstDue) != 1 {
 		test.Fatalf("the first job ran %v apart (%v), want the corpus", firstDue, firstError)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, firstDue, fixture.walked(), nil,
-		func(string) bool { return false }); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, firstDue,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Fatal(proveError)
 	}
 	first.readers.keepWholeTreePasses()

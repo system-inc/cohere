@@ -1,25 +1,25 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
-// proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), reads the
-// plain parts' and raceReads the -race parts', once the tests ran: a read its key can't vouch for refuses the job, and
-// so does a package the list doesn't name that read the root, or a keyed reader that no longer did
-// (wholeTreeWalkersUnlisted). Each due reader's plain run is proven by the readers' stage (proveDue), after the list.
-// A reader due for its -race run only (dueWholeTreeReader.race) is proven by proveWholeTreeRaces.
+// proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), from runs,
+// what the tests' run said of the readers, its plain parts' logs and its -race parts', once the tests ran: a read its
+// key can't vouch for refuses the job, and so does a package the list doesn't name that read the root, or a keyed
+// reader that no longer did (wholeTreeWalkersUnlisted). Each due reader's run is proven by the readers' stage (prove),
+// after the list, whose plain refusals are said with the list's and its -race refusals apart.
 //
-// A gated reader keyed this job (wholeTreeGating.keyed) has two logs, which wholeTreeGating.runs holds apart: its Tests
-// run's is held to the list (gatedWalkers), and its keyed run's to its key (proveDue).
+// A gated reader keyed this job (wholeTreeGating.keyed) has two logs, which gatedRuns holds apart: its Tests run's is
+// held to the list (gatedWalkers), and its keyed run's to its key (prove).
 func (job *integrateJobRun) proveWholeTree(
 	readers []whole_tree_readers.Reader,
 	due []dueWholeTreeReader,
-	reads map[string][]string,
-	raceReads map[string][]string,
-	failed func(importPath string) bool,
+	runs wholeTreeRunsRead,
 ) error {
 	listing, listError := readTreeListing(job.tree, "HEAD")
 	if listError != nil {
@@ -30,12 +30,36 @@ func (job *integrateJobRun) proveWholeTree(
 		return fmt.Errorf("the copied tree's modules couldn't be read to prove the whole tree readers' reads: %w",
 			modulesError)
 	}
-	walkerReaders, walkerReads := gatedWalkers(readers, reads, job.readers.gating.keyed, job.readers.gating.runs)
-	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, raceReads, walkerReaders,
+	walkerReaders, walkerReads := gatedWalkers(readers, runs.reads, job.readers.gating.keyed, runs.gated)
+	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, runs.raceReads, walkerReaders,
 		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) })
-	dueRefusals, proveError := job.readers.proveDue(listing, due, reads, failed)
+	dueRefusals, raceRefusals, proveError := job.readers.prove(due, runs)
 	if proveError != nil {
 		return proveError
 	}
-	return refusalsError(append(refusals, dueRefusals...))
+	return errors.Join(refusalsError(append(refusals, dueRefusals...)), refusalsError(raceRefusals))
+}
+
+// wholeTreeScriptLine is the tests' script's whole tree line (macBoxWholeTreeLine) for due, the readers stage found
+// due, kept being the packages it left to the module's go test: the line as it is when none is due, and otherwise the
+// line naming each due reader's plain run and each due race token, with the wrappers stage wrote for them. Due readers
+// beside no package left are refused, since the module's go test would have nothing to test.
+func wholeTreeScriptLine(stage *wholeTreeStage, kept []string, due []dueWholeTreeReader) (string, error) {
+	if len(due) == 0 {
+		return macBoxWholeTreeLine, nil
+	}
+	if len(kept) == 0 {
+		return "", fmt.Errorf("every package the gate lists is a whole tree reader, which leaves its own go test " +
+			"nothing to test")
+	}
+	paths := []string{}
+	for _, each := range due {
+		if !each.race {
+			paths = append(paths, each.importPath)
+		}
+	}
+	return "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
+		shellQuoted(stage.wholeTreeWrapperPath(false)) + `; wholeTreeBuild=""; wholeTreeRaceDue=` +
+		shellQuoted(strings.Join(dueRaceTokens(due), ",")) + "; wholeTreeRaceExec=" +
+		shellQuoted(stage.wholeTreeWrapperPath(true)) + `; wholeTreeRaceBuild=""`, nil
 }
