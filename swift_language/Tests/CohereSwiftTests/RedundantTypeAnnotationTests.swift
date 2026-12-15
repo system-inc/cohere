@@ -634,10 +634,11 @@ struct RedundantTypeAnnotationTests {
         """
 
     @Test func aRepeatedTypeIsFlaggedAndASubclassIsNot() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-typed-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try PipelineControlTests.manifest.write(

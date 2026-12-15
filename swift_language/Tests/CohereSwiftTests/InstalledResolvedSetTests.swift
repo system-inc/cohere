@@ -13,9 +13,12 @@ import Testing
 struct InstalledResolvedSetTests {
     static let resolved = #"{ "originHash" : "installed", "pins" : [ ], "version" : 3 }"#
 
-    /* A folder of this test's own, resolved, so the paths compared are the ones the code is handed. */
+    /*
+     A folder of this test's own, resolved, so the paths compared are the ones the code is handed. The test removes it
+     with `TemporaryFolder.remove`, which reaches the read-only parts too.
+     */
     static func folder(_ name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let folder = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-installed-set-\(name)-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -155,7 +158,9 @@ struct InstalledResolvedSetTests {
     /* Unset, or set to nothing, every call is the one it was before the set existed, and nothing is written. */
     @Test func unsetLeavesBothCallsAsTheyWere() throws {
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         for environment in [["PATH": "/usr/bin"], [InstalledResolvedSet.variable: ""]] {
             let installedResolvedSet = InstalledResolvedSet(environment: environment)
             #expect(
@@ -186,10 +191,14 @@ struct InstalledResolvedSetTests {
      pins. A root pinning other versions, or none, takes nothing else: no `--skip-update` and nothing seeded.
      */
     @Test func setButNotMatchingDisablesTheSandboxAndSeedsNothing() throws {
-        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: try Self.installedSet()))
+        let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         for rootResolved in [#"{ "originHash" : "other", "pins" : [ ], "version" : 3 }"#, nil] {
             let root = try Self.root(resolved: rootResolved)
+            defer { TemporaryFolder.remove(root) }
             let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+            defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
             #expect(
                 try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
                     "package", "--scratch-path", scratch.path, "--disable-sandbox", "describe", "--type", "json",
@@ -212,9 +221,12 @@ struct InstalledResolvedSetTests {
      */
     @Test func setAndMatchingSeedsTheScratchOnceAndSkipsUpdating() throws {
         let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
         let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         try Self.write(#"{ "version" : 7, "earlier" : true }"#, "workspace-state.json", under: scratch)
 
         #expect(
@@ -266,9 +278,12 @@ struct InstalledResolvedSetTests {
      */
     @Test func aCheckoutGoneBetweenCallsIsSeededAgain() throws {
         let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
         let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         _ = try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet)
         let gone = scratch.appendingPathComponent("checkouts/swift-example", isDirectory: true)
         try FileManager.default.removeItem(at: gone)
@@ -306,9 +321,12 @@ struct InstalledResolvedSetTests {
      */
     @Test func emptyCheckoutFoldersAreSeededAgain() throws {
         let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
         let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         for package in ["swift-example", "swift-other"] {
             try FileManager.default.createDirectory(
                 at: scratch.appendingPathComponent("checkouts/\(package)/.git/objects/pack", isDirectory: true),
@@ -324,9 +342,13 @@ struct InstalledResolvedSetTests {
 
     /* Calls racing on one empty scratch, as a run's describe and build server can, seed it whole once, leaving nothing staged. */
     @Test func racingCallsSeedTheScratchOnce() throws {
-        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: try Self.installedSet()))
+        let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
+        let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set))
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         let failures = Mutex<[String]>([])
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             do {
@@ -352,6 +374,7 @@ struct InstalledResolvedSetTests {
      */
     @Test func aRefusedCloneThatLeavesAPartialTargetStillSeedsTheScratch() throws {
         let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
         let clones = Clones()
         let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set)) { source, target in
             clones.record(source)
@@ -364,7 +387,9 @@ struct InstalledResolvedSetTests {
             return EPERM
         }
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
 
         #expect(
             try Self.describeArguments(root: root, scratch: scratch, installedResolvedSet) == [
@@ -388,6 +413,7 @@ struct InstalledResolvedSetTests {
     @Test func aCloneThatSucceedsIsUsedAndNothingIsCopied() throws {
         let clones = Clones()
         let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
         let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: set)) { source, target in
             clones.record(source)
             do {
@@ -404,7 +430,9 @@ struct InstalledResolvedSetTests {
             return 0
         }
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
 
         _ = try Self.serverArguments(root: root, scratch: scratch, installedResolvedSet)
         #expect(clones.sources.withLock { $0 } == ["repositories", "workspace-state.json", "checkouts"])
@@ -426,9 +454,13 @@ struct InstalledResolvedSetTests {
      */
     @Test func aMissingSetFailsNamingItsPath() throws {
         let missing = try Self.folder("parent").appendingPathComponent("not-installed", isDirectory: true)
+        defer { TemporaryFolder.remove(missing.deletingLastPathComponent()) }
         let empty = try Self.folder("empty")
+        defer { TemporaryFolder.remove(empty) }
         let root = try Self.root(resolved: Self.resolved)
+        defer { TemporaryFolder.remove(root) }
         let scratch = try Self.folder("scratch").appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         for named in [missing, empty] {
             let installedResolvedSet = InstalledResolvedSet(environment: Self.environment(naming: named))
             do {
@@ -473,11 +505,14 @@ struct InstalledResolvedSetTests {
      */
     @Test func aNamedSetTurnsOffEverySandboxAndNoneOtherwise() throws {
         let missing = try Self.folder("parent").appendingPathComponent("not-installed", isDirectory: true)
+        defer { TemporaryFolder.remove(missing.deletingLastPathComponent()) }
         let home = URL(fileURLWithPath: "/scratch/xcode-home", isDirectory: true)
         let unset = [["PATH": "/usr/bin"], [InstalledResolvedSet.variable: ""]].map {
             InstalledResolvedSet(environment: $0)
         }
-        let named = [try Self.installedSet(), missing].map {
+        let set = try Self.installedSet()
+        defer { TemporaryFolder.remove(set) }
+        let named = [set, missing].map {
             InstalledResolvedSet(environment: Self.environment(naming: $0))
         }
         for installedResolvedSet in unset {
@@ -500,6 +535,7 @@ struct InstalledResolvedSetTests {
         }
 
         let root = try Self.folder("module")
+        defer { TemporaryFolder.remove(root) }
         try Self.write("let answer = 42\n", "Answer.swift", under: root)
         let swiftc = try FrontendCheck.toolchainExecutable(named: "swiftc")
         let arguments = ["-module-name", "Answer", root.appendingPathComponent("Answer.swift").path]

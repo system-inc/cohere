@@ -18,9 +18,9 @@ struct LinkedFileWriteTests {
     static let needsFixAndFormat = "fileprivate  let limit = 3\n"
     static let fixedAndFormatted = "private let limit = 3\n"
 
-    /* A folder beside the package's, outside its root, holding these files by their paths from it. */
+    /* A folder beside the package's, outside its root, holding these files by their paths; the test removes it. */
     static func outside(_ files: [String: String]) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory
+        let folder = TemporaryFolder.base
             .appendingPathComponent("cohere-swift-link-outside-\(UUID().uuidString)", isDirectory: true)
             .resolvingSymlinksInPath()
         for (path, text) in files {
@@ -75,9 +75,11 @@ struct LinkedFileWriteTests {
      */
     @Test func aLinkedDirectoryPointingOutsideIsCheckedAndNeverWritten() async throws {
         let outside = try Self.outside(["Outside.swift": Self.needsFixAndFormat])
+        defer { TemporaryFolder.remove(outside) }
         let package = try LintVerdictCacheTests.Package(files: [
             "Sources/Control/Inside.swift": "fileprivate  let inside = 3\n"
         ])
+        defer { TemporaryFolder.remove(package.root) }
         try Self.link("Sources/Control/Linked", in: package.root, to: outside.path)
         let run = try await package.run(["--fix", "--lint"])
 
@@ -113,6 +115,7 @@ struct LinkedFileWriteTests {
      */
     @Test func aLinkedFileInsideTheRootIsWrittenThroughAndStaysALink() async throws {
         let package = try LintVerdictCacheTests.Package(files: ["Shared/Shared.swift": Self.needsFixAndFormat])
+        defer { TemporaryFolder.remove(package.root) }
         let destination = "../../Shared/Shared.swift"
         try Self.link("Sources/Control/Linked.swift", in: package.root, to: destination)
         let run = try await package.run(["--fix"])
@@ -133,7 +136,9 @@ struct LinkedFileWriteTests {
      */
     @Test func aLinkedFilePointingOutsideIsNeverWrittenAndStaysALink() async throws {
         let outside = try Self.outside(["OutsideFile.swift": Self.needsFixAndFormat])
+        defer { TemporaryFolder.remove(outside) }
         let package = try LintVerdictCacheTests.Package(files: [:])
+        defer { TemporaryFolder.remove(package.root) }
         let destination = outside.appendingPathComponent("OutsideFile.swift").path
         try Self.link("Sources/Control/LinkedFile.swift", in: package.root, to: destination)
         let run = try await package.run(["--fix"])
@@ -152,6 +157,7 @@ struct LinkedFileWriteTests {
     @Test func aPlainFileIsWrittenWithItsPermissionsKept() async throws {
         let path = "Sources/Control/Plain.swift"
         let package = try LintVerdictCacheTests.Package(files: [path: Self.needsFixAndFormat])
+        defer { TemporaryFolder.remove(package.root) }
         let file = package.root.appendingPathComponent(path)
         try FileManager.default.setAttributes([.posixPermissions: 0o640], ofItemAtPath: file.path)
         let run = try await package.run(["--fix"])

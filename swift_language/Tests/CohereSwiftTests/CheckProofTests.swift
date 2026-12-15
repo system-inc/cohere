@@ -17,7 +17,9 @@ struct CheckProofTests {
      */
     @Test func theWalkFindsCompiledFilesByTheirBytes() throws {
         let folder = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { TemporaryFolder.remove(folder) }
         func clang(_ arguments: [String]) throws {
             let result = try ProcessRunner().run("xcrun", ["clang"] + arguments, in: folder)
             try #require(result.succeeded, "clang could not write the control: \(result.standardError)")
@@ -55,7 +57,9 @@ struct CheckProofTests {
      */
     @Test func aCheckBuildsNothing() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let checked = try CheckFixture.check(root, scratch: scratch)
 
         let walk = CheckFixture.walk([scratch, root])
@@ -83,7 +87,7 @@ struct CheckProofTests {
      */
     @Test func aRunsTypesPhaseBuildsNothing() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--unused"])
 
         #expect(run.typesBuild.hasPrefix("checked without building"), "\(run.typesBuild)")
@@ -108,7 +112,7 @@ struct CheckProofTests {
      */
     @Test func aCheckAfterAnInterfaceEditLooksAgainAtEveryModuleItCouldChange() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
 
@@ -144,7 +148,7 @@ struct CheckProofTests {
      */
     @Test func aCheckAfterAnErrorOrAFileAddedLooksOnlyAtWhatChanged() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         _ = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         let plant = try #require(CheckFixture.swiftPlants.first)
         try CheckFixture.write(plant.text, to: plant.path, in: root)
@@ -166,7 +170,7 @@ struct CheckProofTests {
      */
     @Test func aHeaderEditLooksAgainAtEverySwiftModuleImportingItsTarget() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
 
@@ -201,7 +205,7 @@ struct CheckProofTests {
      */
     @Test func anImporterSeesTheInterfaceTheCheckEmitted() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
         let preparedCore = try #require(Self.prepared("Core", root: root))
@@ -239,7 +243,7 @@ struct CheckProofTests {
      */
     @Test func aHeaderEditPreparesWhatANarrowedPrepareLeft() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         _ = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         let greeting = try #require(CheckFixture.files["Sources/Core/Greeting.swift"])
         try CheckFixture.write(
@@ -286,9 +290,9 @@ struct CheckProofTests {
         "Sources/Feature/Feature.swift": "import Core\n\nfunc feature() -> Int {\n    core()\n}\n",
     ]
 
-    /* A package of these files in a fresh temporary folder, its root resolved. */
+    /* A package of these files in a fresh temporary folder, its root resolved; the caller removes it. */
     static func package(_ files: [String: String], named name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-\(name)-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -312,7 +316,7 @@ struct CheckProofTests {
      */
     @Test func aModuleNothingImportedIsNotReadStaleOnTheEarlyPath() async throws {
         let root = try Self.package(Self.staleFiles, named: "stale-early")
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await Self.types(root)
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
         try CheckFixture.write(
@@ -340,7 +344,7 @@ struct CheckProofTests {
      */
     @Test func aModuleNothingImportedIsNotReadStaleWhenSomethingDoes() async throws {
         let root = try Self.package(Self.staleFiles, named: "stale")
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await Self.types(root)
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
         try CheckFixture.write(
@@ -397,7 +401,7 @@ struct CheckProofTests {
             ],
             named: "inferred",
         )
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let first = try await Self.types(root)
         #expect(first.compilerFindings.isEmpty, "\(first.of("finding"))")
         try CheckFixture.write("public func make() -> String { \"one\" }\n", to: "Sources/Core/Core.swift", in: root)
@@ -458,7 +462,7 @@ struct CheckProofTests {
             ],
             named: "two-runs",
         )
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         _ = try await Self.types(root)
         let newer = "public func core() -> Int { 1 }\n\npublic func newer() -> Int { 2 }\n"
         try CheckFixture.write(newer, to: "Sources/Core/Core.swift", in: root)
@@ -521,7 +525,7 @@ struct CheckProofTests {
      */
     @Test func aFailedEmitMakesTheNextCheckPrepareEverything() async throws {
         let root = try CheckFixture.package()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         _ = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--types"])
         let greeting = try #require(CheckFixture.files["Sources/Core/Greeting.swift"])
         try CheckFixture.write(
@@ -621,12 +625,12 @@ struct CheckProofTests {
      and ShapesTests' SquareTests.swift, neither edited since the last check, each report it.
      */
     @Test func aLocalPackageSessionIsSkippedOnlyWhenNoEditCouldChangeIt() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-local-\(UUID().uuidString)",
             isDirectory: true,
         )
         .resolvingSymlinksInPath()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         for (path, text) in Self.localPackageFiles {
             try CheckFixture.write(text, to: path, in: root)
         }
@@ -677,6 +681,7 @@ struct CheckProofTests {
     /* The plugins SwiftPM compiled this run are named by the executables it left in the plugin cache since the run began. */
     @Test func thePluginsCompiledAreReadFromThePluginCache() throws {
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let cache = scratch.appendingPathComponent("plugins/cache", isDirectory: true)
         try FileManager.default.createDirectory(
             at: cache.appendingPathComponent("CudaBuild.dSYM"),
@@ -706,12 +711,17 @@ struct CheckProofTests {
     @Test func everyDiagnosticKindMatchesTheBuild() throws {
         let plants = CheckFixture.swiftPlants + [CheckFixture.cPlant]
         let checkedRoot = try CheckFixture.package(plants: plants)
-        let checked = try CheckFixture.check(checkedRoot, scratch: CheckFixture.scratch())
+        defer { TemporaryFolder.remove(checkedRoot) }
+        let checkedScratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(checkedScratch) }
+        let checked = try CheckFixture.check(checkedRoot, scratch: checkedScratch)
         #expect(checked.swift.crashes.isEmpty)
         let fromCheck = try CheckFixture.diagnostics(checkedRoot, directories: checked.targetDirectories).byFile
 
         let builtRoot = try CheckFixture.package()
+        defer { TemporaryFolder.remove(builtRoot) }
         let buildScratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(buildScratch) }
         let clean = try CheckFixture.build(builtRoot, scratch: buildScratch)
         try #require(clean.succeeded, "the clean fixture does not build: \(clean.standardError)")
         var fromBuild = try CheckFixture.diagnostics(

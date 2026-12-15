@@ -16,8 +16,9 @@ import Testing
 struct PackageDescriptionCacheTests {
     static let toolchain = "swiftlang-test.1"
 
+    /* A package in a fresh temporary folder, its scratch inside it, so removing the root removes both. */
     static func package() throws -> (root: URL, scratch: URL) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-describe-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -63,6 +64,7 @@ struct PackageDescriptionCacheTests {
 
     @Test func aWarmRunReadsTheCache() throws {
         let (root, scratch) = try Self.package()
+        defer { TemporaryFolder.remove(root) }
         #expect(try Self.targetNames(root, scratch) == ["Control"])
         try Self.doctor(scratch: scratch)
         #expect(try Self.targetNames(root, scratch).contains("FromTheCache"), "the second run described cold")
@@ -71,6 +73,7 @@ struct PackageDescriptionCacheTests {
     @Test(arguments: ["file added", "file removed", "manifest edited", "toolchain changed"])
     func aChangeSwiftPMWouldSeeIsNotAnsweredFromTheCache(change: String) throws {
         let (root, scratch) = try Self.package()
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
         try "struct Second {}\n".write(
             to: sources.appendingPathComponent("Second.swift"),
@@ -126,6 +129,7 @@ struct PackageDescriptionCacheTests {
     /* An edit inside a file changes nothing SwiftPM answers, so it must not cost a cold description. */
     @Test func editingAFileKeepsTheCache() throws {
         let (root, scratch) = try Self.package()
+        defer { TemporaryFolder.remove(root) }
         _ = try Self.targetNames(root, scratch)
         try Self.doctor(scratch: scratch)
         try "struct Control { let edited = 1 }\n".write(
@@ -142,10 +146,12 @@ struct PackageDescriptionCacheTests {
      */
     @Test func aPathDependencyOutsideTheRootIsDescribedForItsInputs() throws {
         let (root, scratch) = try Self.package()
+        defer { TemporaryFolder.remove(root) }
         let shared = root.deletingLastPathComponent().appendingPathComponent(
             "\(root.lastPathComponent)-Shared",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(shared) }
         try FileManager.default.createDirectory(
             at: shared.appendingPathComponent("Sources/Shared"),
             withIntermediateDirectories: true,
@@ -178,6 +184,7 @@ struct PackageDescriptionCacheTests {
     /* Without a known toolchain nothing is cached, so nothing can outlive a toolchain change. */
     @Test func anUnknownToolchainNeverCaches() throws {
         let (root, scratch) = try Self.package()
+        defer { TemporaryFolder.remove(root) }
         _ = try Self.targetNames(root, scratch, toolchain: "unknown (no swift)")
         #expect(!FileManager.default.fileExists(atPath: PackageDescriptionCache(scratchPath: scratch).file.path))
     }

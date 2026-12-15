@@ -110,11 +110,12 @@ struct BodiesOnlyAnswersTests {
      must not be replayed.
      */
     @Test func aSiblingsChangedDeclarationAsksAgain() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-answers-\(UUID().uuidString)",
             isDirectory: true,
         ).resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { TemporaryFolder.remove(directory) }
         let make = directory.appendingPathComponent("Make.swift")
         let use = directory.appendingPathComponent("Use.swift")
         let built = "func make() -> Int {\n    1\n}\n"

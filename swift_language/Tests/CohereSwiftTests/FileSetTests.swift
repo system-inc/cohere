@@ -9,8 +9,9 @@ import Testing
  is its interface, imports AppKit to drive text views and was read as an app, 635 false prints).
  */
 struct FileSetTests {
+    /* A target of these files in a fresh temporary folder, its `directory`, which the caller removes. */
     static func target(kind: String, files: [String: String]) throws -> PackageModel.Target {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-target-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -36,14 +37,7 @@ struct FileSetTests {
      */
     static func reportedPrints(_ files: [String: String]) async throws -> [String] {
         let target = try Self.target(kind: "executable", files: files)
-        defer {
-            do {
-                try FileManager.default.removeItem(at: target.directory)
-            }
-            catch {
-                /* A fixture left in the temporary directory changes no later test's answer, since each takes a directory of its own. */
-            }
-        }
+        defer { TemporaryFolder.remove(target.directory) }
         let package = PackageModel(name: "Subject", root: target.directory, toolsVersion: "6.0", targets: [target])
         let parsed = await SourceParser().parse(try FileSet.build(package: package).owned)
         return parsed.files.filter { ConsistencyNoPrint().applies(to: $0) }
@@ -134,15 +128,18 @@ struct FileSetTests {
     /* An entry that cannot be read fails toward a finding, never toward silence. */
     @Test func anEntryThatCannotBeReadKeepsTheTargetAnApp() throws {
         let unreadable = try Self.target(kind: "executable", files: ["main.swift": "print(\"ok\")\n"])
+        defer { TemporaryFolder.remove(unreadable.directory) }
         try Data([0x70, 0xff, 0xfe, 0x0a]).write(to: unreadable.directory.appendingPathComponent("Broken.swift"))
         var withUnreadable = unreadable
         withUnreadable.sources.append(unreadable.directory.appendingPathComponent("Broken.swift"))
         #expect(FileSet.isApplication(withUnreadable), "a file that is no UTF-8 could hold the entry")
 
         let broken = try Self.target(kind: "executable", files: ["main.swift": "print(\"ok\")\nstruct {\n"])
+        defer { TemporaryFolder.remove(broken.directory) }
         #expect(FileSet.isApplication(broken), "a file the parser could not read whole could hold the entry")
 
         let entryless = try Self.target(kind: "executable", files: ["Model.swift": Self.model])
+        defer { TemporaryFolder.remove(entryless.directory) }
         #expect(FileSet.isApplication(entryless), "a target whose entry was not found was not read")
     }
 
@@ -155,6 +152,7 @@ struct FileSetTests {
                 "Command.swift": "@preconcurrency import AppKit\n\nstruct Command {\n    func run() {}\n}\n",
             ],
         )
+        defer { TemporaryFolder.remove(tool.directory) }
         #expect(!FileSet.isApplication(tool))
         let entry = try Self.target(
             kind: "executable",
@@ -162,11 +160,13 @@ struct FileSetTests {
                 "Tool.swift": "import AppKit\n\n@main\nstruct Tool {\n    static func main() { print(\"ok\") }\n}\n"
             ],
         )
+        defer { TemporaryFolder.remove(entry.directory) }
         #expect(!FileSet.isApplication(entry), "a @main type that runs no app is a tool's entry")
     }
 
     @Test func aLibraryIsNeverAnApp() throws {
         let library = try Self.target(kind: "library", files: ["View.swift": "import SwiftUI\n"])
+        defer { TemporaryFolder.remove(library.directory) }
         #expect(!FileSet.isApplication(library))
     }
 }

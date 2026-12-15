@@ -274,10 +274,11 @@ struct UnusedDeclarationsTests {
 
     /* One `--no-fix --unused` run: each unused-declaration record as `file:line subject`, its coverage record, the phase, and how many findings carried the rule. */
     static func run() async throws -> (items: [String], coverage: [String: Any], phase: String, findings: Int) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-unused-declarations-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         for (path, source) in files {

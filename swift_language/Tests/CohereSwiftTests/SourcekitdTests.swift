@@ -15,9 +15,12 @@ import Testing
  */
 @Suite(.serialized)
 struct SourcekitdTests {
-    /* A two-file module on disk: `Shape.swift` declares a type and `Use.swift` uses it. */
-    static func module(use: String) throws -> (use: String, arguments: [String]) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+    /*
+     A two-file module on disk: `Shape.swift` declares a type and `Use.swift` uses it, in `directory`, which the test
+     removes.
+     */
+    static func module(use: String) throws -> (directory: URL, use: String, arguments: [String]) {
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-sourcekitd-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -34,7 +37,7 @@ struct SourcekitdTests {
             "-module-name", "Subject", "-parse-as-library", "-swift-version", "6", "-sdk", sdkPath,
             shape.resolvingSymlinksInPath().path, useFile.resolvingSymlinksInPath().path,
         ]
-        return (useFile.resolvingSymlinksInPath().path, arguments)
+        return (directory, useFile.resolvingSymlinksInPath().path, arguments)
     }
 
     static func session() throws -> Sourcekitd {
@@ -43,11 +46,13 @@ struct SourcekitdTests {
 
     @Test func aCleanFileThatUsesItsModuleIsEmpty() throws {
         let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
+        defer { TemporaryFolder.remove(module.directory) }
         #expect(try Self.session().diagnostics(file: module.use, arguments: module.arguments).isEmpty)
     }
 
     @Test func anInjectedErrorComesBackAtItsLine() throws {
         let module = try Self.module(use: "func triangle() -> Shape {\n    Shape(sides: 3)\n}\n")
+        defer { TemporaryFolder.remove(module.directory) }
         let injected = "func triangle() -> Shape {\n    Shape(sides: 3)\n}\nlet broken: Int = \"nope\"\n"
         let diagnostics = try Self.session().diagnostics(file: module.use, arguments: module.arguments, text: injected)
         #expect(diagnostics.map(\.findingSeverity) == [.error])
@@ -60,6 +65,7 @@ struct SourcekitdTests {
         let module = try Self.module(
             use: "func subject() -> Int {\n    var neverMutated = 3\n    return neverMutated\n}\n"
         )
+        defer { TemporaryFolder.remove(module.directory) }
         let diagnostics = try Self.session().diagnostics(file: module.use, arguments: module.arguments)
         #expect(diagnostics.map(\.findingSeverity) == [.warning])
         #expect(diagnostics.first?.line == 2)
@@ -70,6 +76,7 @@ struct SourcekitdTests {
     /* Without the module's other file, `Shape` would not resolve: the session must check a file in its module. */
     @Test func aNameFromAnotherFileOfTheModuleResolves() throws {
         let module = try Self.module(use: "let square = Shape(sides: 4)\n")
+        defer { TemporaryFolder.remove(module.directory) }
         let alone = module.arguments.filter { !$0.hasSuffix("Shape.swift") }
         #expect(try Self.session().diagnostics(file: module.use, arguments: module.arguments).isEmpty)
         #expect(
@@ -80,6 +87,7 @@ struct SourcekitdTests {
     @Test func expressionTypesAreTheCompilersTypes() throws {
         let source = "let names = [\"a\", \"b\"]\nlet total = names.count\n"
         let module = try Self.module(use: source)
+        defer { TemporaryFolder.remove(module.directory) }
         let types = try Self.session().expressionTypes(file: module.use, arguments: module.arguments)
         let utf8 = Array(source.utf8)
         func type(of spelled: String) -> String? {
@@ -98,7 +106,9 @@ struct SourcekitdTests {
      */
     @Test func aRecordFromTheDiagnosticsCheckIsTheChecksOwnRecord() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let checked = try CheckFixture.check(root, scratch: scratch)
         try #require(checked.swift.failedJobs.isEmpty, "the fixture must check: \(checked.swift.failedJobs)")
         let library = try IndexStore.toolchainLibraryPath()

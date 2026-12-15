@@ -12,8 +12,9 @@ import Testing
  */
 @Suite(.serialized)
 struct ScratchPruneTests {
+    /* A fresh folder named for its test, which the test removes. */
     static func makeDirectory(_ name: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-prune-\(name)-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -30,6 +31,7 @@ struct ScratchPruneTests {
 
     @Test func onlyAnUnlistedLocalScratchUnusedForAnHourGoes() throws {
         let scratch = try Self.makeDirectory("local")
+        defer { TemporaryFolder.remove(scratch) }
         let local = scratch.appendingPathComponent("local", isDirectory: true)
         for name in ["Listed", "Fresh", "Gone"] {
             let nested = local.appendingPathComponent("\(name)/out/debug", isDirectory: true)
@@ -58,6 +60,7 @@ struct ScratchPruneTests {
     /* The prune runs at most once an hour per scratch: a stale scratch waits while the stamp is fresh, and goes once it is not. */
     @Test func thePruneRunsAtMostOnceAnHour() throws {
         let scratch = try Self.makeDirectory("stamp")
+        defer { TemporaryFolder.remove(scratch) }
         let gone = scratch.appendingPathComponent("local/Gone", isDirectory: true)
         try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
         try Self.age(gone, by: 7_200)
@@ -82,6 +85,7 @@ struct ScratchPruneTests {
     /* A scratch used between the plan and the removal stays: its time is asked again first. */
     @Test func aLocalScratchUsedAfterThePlanStays() throws {
         let scratch = try Self.makeDirectory("used")
+        defer { TemporaryFolder.remove(scratch) }
         let gone = scratch.appendingPathComponent("local/Gone", isDirectory: true)
         try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
         try Self.age(gone, by: 7_200)
@@ -99,9 +103,9 @@ struct ScratchPruneTests {
     /*
      A package built, edited so its file declares something new, and built again, with SwiftPM's sandbox off inside a
      job's (`InstalledResolvedSet.swiftPackageSandboxOptions`). It has no dependencies, so nothing of an installed set
-     applies to it but that.
+     applies to it but that. The test removes `root`, which holds the scratch.
      */
-    static func editedBuild() throws -> (scratch: URL, store: IndexStore, storePath: URL) {
+    static func editedBuild() throws -> (root: URL, scratch: URL, store: IndexStore, storePath: URL) {
         let root = try makeDirectory("records")
         let manifest =
             "// swift-tools-version:6.0\nimport PackageDescription\nlet package = Package(name: \"Gauge\", targets: [.target(name: \"Gauge\")])\n"
@@ -121,12 +125,17 @@ struct ScratchPruneTests {
                     + InstalledResolvedSet.process.swiftPackageSandboxOptions,
                 in: root,
             )
+            if !built.succeeded {
+                /* The test never learns the folder's path when this throws, so it goes here. */
+                TemporaryFolder.remove(root)
+            }
             try #require(built.succeeded, "the fixture package must build: \(built.standardError)")
         }
         /* A real build's store, `<scratch>/out`: the prune reads any store it is handed, a check's or a build's. */
         let storePath = scratch.appendingPathComponent("out", isDirectory: true)
         return (
-            scratch, try IndexStore(libraryPath: IndexStore.toolchainLibraryPath(), storePath: storePath), storePath,
+            root, scratch, try IndexStore(libraryPath: IndexStore.toolchainLibraryPath(), storePath: storePath),
+            storePath,
         )
     }
 
@@ -142,7 +151,8 @@ struct ScratchPruneTests {
     }
 
     @Test func aRecordNoUnitNamesGoesOnceAnHourOld() throws {
-        let (scratch, store, storePath) = try Self.editedBuild()
+        let (root, scratch, store, storePath) = try Self.editedBuild()
+        defer { TemporaryFolder.remove(root) }
         let named = Set(store.units().flatMap(\.allRecords))
         let orphans = Self.allRecords(storePath).filter { !named.contains($0.lastPathComponent) }
         try #require(!orphans.isEmpty, "the edit must leave the first record behind, or this test checks nothing")
@@ -174,7 +184,8 @@ struct ScratchPruneTests {
 
     /* A unit written after the plan means a build is writing into the store: nothing goes. */
     @Test func nothingGoesWhenAUnitIsWrittenAfterThePlan() throws {
-        let (_, store, storePath) = try Self.editedBuild()
+        let (root, _, store, storePath) = try Self.editedBuild()
+        defer { TemporaryFolder.remove(root) }
         for record in Self.allRecords(storePath) {
             try Self.age(record, by: 7_200)
         }

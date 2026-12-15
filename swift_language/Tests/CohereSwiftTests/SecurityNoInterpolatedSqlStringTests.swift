@@ -797,10 +797,11 @@ struct SecurityNoInterpolatedSqlStringTests {
 
     /* Built once, then each file read back with the symbols the build's index gives it. */
     static func reportedLines() async throws -> [String: [Int]] {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-sql-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)

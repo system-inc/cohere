@@ -37,7 +37,7 @@ struct StandaloneScriptTests {
 
     /* A package with one clean target, in a repository, with these files beside it, its root resolved. */
     static func package(files: [String: String], inRepository: Bool = true) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-script-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -130,7 +130,7 @@ struct StandaloneScriptTests {
             "Share/project.yml": "name: Share\n",
             "Share/Art/Badge.swift": "print(4)\n",
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let describe =
             #"{"name":"Control","targets":[{"name":"Control","type":"library","path":"Sources/Control","sources":["Control.swift"]}]}"#
         let dump = #"{"toolsVersion":{"_version":"6.2.0"},"swiftLanguageVersions":null,"targets":[]}"#
@@ -154,7 +154,7 @@ struct StandaloneScriptTests {
     /* A clean AppKit script is checked and reads 0: a file of ours with a target of its own, counted in the types record. */
     @Test func aCleanAppKitScriptReadsZero() async throws {
         let root = try Self.package(files: ["Art/Badge.swift": Self.appKitScript])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -189,7 +189,7 @@ struct StandaloneScriptTests {
 
             """,
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -212,7 +212,7 @@ struct StandaloneScriptTests {
                 with: "    print(\"the image is smaller than its canvas\")\n    exit(1)",
             )
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -223,7 +223,7 @@ struct StandaloneScriptTests {
     /* A file rule judges a script as it judges any file of ours. */
     @Test func aScriptThatBreaksAFileRuleIsReportedAtItsLine() async throws {
         let root = try Self.package(files: ["Scripts/Parse.swift": "let parsed = Int(\"2\")!\nprint(parsed)\n"])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -236,7 +236,7 @@ struct StandaloneScriptTests {
     @Test func aUIKitScriptIsCheckedForIOS() async throws {
         try PlatformPackagePipelineTests.requireIosSdk()
         let root = try Self.package(files: ["Watch/Frame.swift": Self.uiKitScript])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -247,7 +247,7 @@ struct StandaloneScriptTests {
 
     /* ahra's shape in a fresh repository with no project at its root: a script, a file of declarations, a dependency's Swift and a nested package's. */
     static func scriptsOnlyRoot() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-scripts-root-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -279,7 +279,7 @@ struct StandaloneScriptTests {
      */
     @Test func aRootHoldingNoProjectChecksItsScriptsAlone() async throws {
         let root = try Self.scriptsOnlyRoot()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -314,7 +314,7 @@ struct StandaloneScriptTests {
      */
     @Test func aScriptTheRootsIgnorePatternsMatchIsNeitherCheckedNorNamed() async throws {
         let root = try Self.scriptsOnlyRoot()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let skipped = root.appendingPathComponent("data/Skip.swift")
         try FileManager.default.createDirectory(
             at: skipped.deletingLastPathComponent(),
@@ -356,7 +356,7 @@ struct StandaloneScriptTests {
      */
     @Test func aRootHoldingNoProjectOutsideAnyRepositoryChecksItsScriptsAlone() async throws {
         let root = try Self.scriptsOnlyRoot()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let git = root.appendingPathComponent(".git", isDirectory: true)
         try FileManager.default.removeItem(at: git.appendingPathComponent("info/exclude"))
         try FileManager.default.removeItem(at: git.appendingPathComponent("info", isDirectory: true))
@@ -387,7 +387,7 @@ struct StandaloneScriptTests {
      */
     @Test func aScriptsOnlyRootsRecordNamesWhatDecidesItsVerdict() async throws {
         let root = try Self.scriptsOnlyRoot()
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -427,7 +427,7 @@ struct StandaloneScriptTests {
             ],
             inRepository: false,
         )
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         #expect(
             IgnoreRules.Repository.containing(root) == nil,
             "the temporary directory sits inside a repository, so this test proves nothing",
@@ -450,7 +450,7 @@ struct StandaloneScriptTests {
     /* A file of declarations no target compiles is no script: it stays a named gap, with the reason saying why. */
     @Test func aFileOfDeclarationsOnlyStaysANamedGap() async throws {
         let root = try Self.package(files: ["Stray/Leftover.swift": "struct Leftover {\n    let value: Int\n}\n"])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -470,7 +470,7 @@ struct StandaloneScriptTests {
             "Tools/Greet.swift": "print(companionGreeting())\n",
             "Tools/Companion.swift": "func companionGreeting() -> String {\n    \"hello\"\n}\n",
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -492,7 +492,7 @@ struct StandaloneScriptTests {
      */
     @Test func noCacheAndAWarmRunAgree() async throws {
         let root = try Self.package(files: ["Art/Badge.swift": Self.appKitScript])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let script = root.appendingPathComponent("Art/Badge.swift")
 
         let first = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix"])

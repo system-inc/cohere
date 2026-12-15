@@ -94,12 +94,15 @@ struct BuildServerClientTests {
      */
     @Test func aDescriptionReadFromDiskIsThereWhenTheServerNamesIt() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
         var inherited = ProcessInfo.processInfo.environment
         inherited["BuildDescriptionInMemoryCacheSize"] = "0"
         for _ in 0..<3 {
+            let scratch = CheckFixture.scratch()
+            defer { TemporaryFolder.remove(scratch) }
             var configuration = BuildServerClient.Configuration(
                 packageRoot: root,
-                scratchPath: CheckFixture.scratch(),
+                scratchPath: scratch,
                 resolutionAllowed: false,
             )
             configuration.inherited = inherited
@@ -125,7 +128,9 @@ struct BuildServerClientTests {
      */
     @Test func aSessionDescribesAndPreparesIntoTheScratchOnly() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
         let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let description = try BuildServerClient.describe(
             configuration: .init(packageRoot: root, scratchPath: scratch, resolutionAllowed: false)
         )
@@ -161,8 +166,11 @@ struct BuildServerClientTests {
     /* A request the server answers with an error fails as its step, with the server's code and words. */
     @Test func aServerErrorNamesItsStep() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let client = try BuildServerClient(
-            configuration: .init(packageRoot: root, scratchPath: CheckFixture.scratch(), resolutionAllowed: false)
+            configuration: .init(packageRoot: root, scratchPath: scratch, resolutionAllowed: false)
         )
         _ = try client.initialize()
         try client.waitForUpdates()
@@ -187,9 +195,12 @@ struct BuildServerClientTests {
     /* A server that says nothing in time fails as the step it was asked. */
     @Test func aTimeoutNamesItsStep() throws {
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         var configuration = BuildServerClient.Configuration(
             packageRoot: root,
-            scratchPath: CheckFixture.scratch(),
+            scratchPath: scratch,
             resolutionAllowed: false,
         )
         configuration.timeouts.request = 0.001
@@ -201,13 +212,16 @@ struct BuildServerClientTests {
 
     /* A server that exits before answering fails as the step it was asked, with what it said on its way out. */
     @Test func aServerThatExitsNamesItsStep() throws {
-        let missing = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let missing = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-no-package-\(UUID().uuidString)",
             isDirectory: true,
         )
         try FileManager.default.createDirectory(at: missing, withIntermediateDirectories: true)
+        defer { TemporaryFolder.remove(missing) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let client = try BuildServerClient(
-            configuration: .init(packageRoot: missing, scratchPath: CheckFixture.scratch(), resolutionAllowed: false)
+            configuration: .init(packageRoot: missing, scratchPath: scratch, resolutionAllowed: false)
         )
         let failure = try #require(throws: BuildServerClient.Failure.self) { try client.initialize() }
         #expect(failure.step == .initialize)
@@ -232,10 +246,13 @@ struct BuildServerClientTests {
         )
         .trimmingCharacters(in: .whitespacesAndNewlines)
         let root = try CheckFixture.package()
+        defer { TemporaryFolder.remove(root) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
         let client = try BuildServerClient(
             configuration: .init(
                 packageRoot: root,
-                scratchPath: CheckFixture.scratch(),
+                scratchPath: scratch,
                 triple: "arm64-apple-ios18.0",
                 sdk: sdk,
                 resolutionAllowed: false,

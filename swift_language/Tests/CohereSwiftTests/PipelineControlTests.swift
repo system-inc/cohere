@@ -79,24 +79,17 @@ struct PipelineControlTests {
         mutating: Bool = false,
         sink: ((Data) -> Void)? = nil,
     ) async throws -> Run {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-control-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         let sources = root.appendingPathComponent("Sources/Control", isDirectory: true)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
         try manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         try source.write(to: sources.appendingPathComponent("Control.swift"), atomically: true, encoding: .utf8)
         for (name, contents) in otherFiles {
             try contents.write(to: sources.appendingPathComponent(name))
-        }
-        defer {
-            do {
-                try FileManager.default.removeItem(at: root)
-            }
-            catch {
-                /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
-            }
         }
 
         let options = try CommandOptions.parse(

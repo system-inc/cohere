@@ -12,9 +12,9 @@ import Testing
  */
 @Suite
 struct ScratchRelocationTests {
-    /* A fresh folder for one test's package, by a name of its own. */
+    /* A fresh folder for one test's package, by a name of its own, which the test removes. */
     static func makeBase() throws -> URL {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let base = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-moved-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -74,6 +74,7 @@ struct ScratchRelocationTests {
      */
     @Test func aMovedPackageStartsItsScratchCleanAndReadsNoFalseError() async throws {
         let base = try Self.makeBase()
+        defer { TemporaryFolder.remove(base) }
         let before = base.appendingPathComponent("before", isDirectory: true)
         try Self.writePackage(at: before)
         let first = try await Self.run(before)
@@ -97,6 +98,7 @@ struct ScratchRelocationTests {
     /* An unmoved package's second run keeps its scratch, and reads its last check's records. */
     @Test func anUnmovedPackageKeepsItsScratch() async throws {
         let root = try Self.makeBase().appendingPathComponent("package", isDirectory: true)
+        defer { TemporaryFolder.remove(root.deletingLastPathComponent()) }
         try Self.writePackage(at: root)
         let first = try await Self.run(root)
         #expect(first.errors.isEmpty, "\(first.errors)")
@@ -112,6 +114,7 @@ struct ScratchRelocationTests {
      */
     @Test func aResetTakesWhatRecordsAbsolutePathsAndKeepsTheRest() throws {
         let scratch = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         let reset = [
             "out/ModuleCache.noindex/SwiftShims.pcm", "check/Control.build/Control.dia", "index-store/v5/units/unit",
             "plugins/cache/Tool", "check-commands.json", "scripts/check-commands.json",
@@ -155,12 +158,14 @@ struct ScratchRelocationTests {
     /* A scratch with no stamp starts clean only when it holds something to reset: a new one is only stamped. */
     @Test func anUnstampedScratchStartsCleanOnlyWhenItHoldsABuild() throws {
         let fresh = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(fresh.deletingLastPathComponent()) }
         try FileManager.default.createDirectory(at: fresh, withIntermediateDirectories: true)
         try Data("{}".utf8).write(to: fresh.appendingPathComponent("lint-verdicts.json"))
         #expect(ScratchRelocation(scratchPath: fresh)?.recordWords == nil)
         #expect(ScratchRelocation.stamp(in: fresh) == fresh.path)
 
         let built = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(built.deletingLastPathComponent()) }
         let module = built.appendingPathComponent("out/ModuleCache.noindex/SwiftShims.pcm")
         try FileManager.default.createDirectory(
             at: module.deletingLastPathComponent(),
@@ -197,6 +202,7 @@ struct ScratchRelocationTests {
      */
     @Test func aResetThatLeavesAnEntryWritesNoStampAndTheNextRunResets() throws {
         let (scratch, module, record) = try Self.scratchBuiltElsewhere()
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         do {
             let claim = try #require(
                 ScratchRelocation(
@@ -232,6 +238,7 @@ struct ScratchRelocationTests {
      */
     @Test func aLockThatCannotBeTakenExclusiveIsSaid() throws {
         let (scratch, module, record) = try Self.scratchBuiltElsewhere()
+        defer { TemporaryFolder.remove(scratch.deletingLastPathComponent()) }
         let claim = try #require(ScratchRelocation(scratchPath: scratch, lockExclusive: { _ in "Resource busy" }))
         #expect(
             claim.recordWords
@@ -242,6 +249,7 @@ struct ScratchRelocationTests {
         #expect(FileManager.default.fileExists(atPath: record.path))
 
         let empty = try Self.makeBase().appendingPathComponent("swift", isDirectory: true)
+        defer { TemporaryFolder.remove(empty.deletingLastPathComponent()) }
         #expect(ScratchRelocation(scratchPath: empty, lockExclusive: { _ in "Resource busy" })?.recordWords == nil)
     }
 
@@ -254,6 +262,7 @@ struct ScratchRelocationTests {
      */
     @Test func aTreeReachedThroughALinkIsResetOnEachSwitch() async throws {
         let base = try Self.makeBase()
+        defer { TemporaryFolder.remove(base) }
         let folder = base.appendingPathComponent("folder", isDirectory: true)
         let link = base.appendingPathComponent("link", isDirectory: true)
         try Self.writePackage(at: folder)

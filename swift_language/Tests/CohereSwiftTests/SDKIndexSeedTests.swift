@@ -9,9 +9,9 @@ import Testing
  */
 @Suite(.serialized)
 struct SDKIndexSeedTests {
-    /* A folder of this test's own, resolved. */
+    /* A folder of this test's own, resolved, which the test removes. */
     static func folder(_ name: String) throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let folder = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-sdk-seed-\(name)-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -28,12 +28,15 @@ struct SDKIndexSeedTests {
         return file
     }
 
-    /* The scripts checked into a fresh scratch against the seeds under `seeds`, with the store the check left. */
+    /*
+     The scripts checked into a fresh scratch against the seeds under `seeds`, with the store the check left in it. The
+     test removes the scratch.
+     */
     static func check(
         _ scripts: [FileSet.OwnedFile],
         root: URL,
         seeds: URL,
-    ) throws -> (result: ScriptTypesPhase.Result, store: URL, started: Date) {
+    ) throws -> (result: ScriptTypesPhase.Result, scratch: URL, store: URL, started: Date) {
         let scratch = try folder("scratch")
         var phase = ScriptTypesPhase(
             scripts: scripts,
@@ -43,9 +46,17 @@ struct SDKIndexSeedTests {
         )
         phase.sdkIndexSeedRoot = seeds
         let started = Date()
-        let result = try phase.run()
+        let result: ScriptTypesPhase.Result
+        do {
+            result = try phase.run()
+        }
+        catch {
+            /* The test never learns the scratch's path when this throws, so it goes here. */
+            TemporaryFolder.remove(scratch)
+            throw error
+        }
         let store = IndexStore.storePath(layout: .check(scratchPath: ScriptTypesPhase.scratchPath(in: scratch)))
-        return (result, store, started)
+        return (result, scratch, store, started)
     }
 
     static func store(_ path: URL) throws -> IndexStore {
@@ -77,10 +88,13 @@ struct SDKIndexSeedTests {
      */
     @Test func aSeededStoreIsWhatFreshIndexingMakes() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
 
         let fresh = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(fresh.scratch) }
         let missed = try #require(fresh.result.sdkIndexSeed)
         #expect(!missed.hit)
         let seed = Self.current(missed.key, seeds: seeds)
@@ -91,6 +105,7 @@ struct SDKIndexSeedTests {
         #expect(!seedUnits.contains { $0.mainFile.hasPrefix(root.path) })
 
         let seeded = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(seeded.scratch) }
         let hit = try #require(seeded.result.sdkIndexSeed)
         #expect(hit.hit && hit.key == missed.key && hit.unitsSetAside == 0)
         #expect(try Self.sdkRecords(seeded.store) == (try Self.sdkRecords(fresh.store)))
@@ -116,9 +131,13 @@ struct SDKIndexSeedTests {
      */
     @Test func anImportTheSeedLacksIsIndexedThenSeeded() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let clock = try Self.script(Self.foundationScript, named: "Clock.swift", in: root)
-        let first = try #require(try Self.check([clock], root: root, seeds: seeds).result.sdkIndexSeed)
+        let firstCheck = try Self.check([clock], root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(firstCheck.scratch) }
+        let first = try #require(firstCheck.result.sdkIndexSeed)
         #expect(!first.hit)
         let located = try Self.script(
             "import CoreLocation\nimport Foundation\n\nprint(CLLocation(latitude: 0, longitude: 0).coordinate.latitude, Date())\n",
@@ -127,6 +146,7 @@ struct SDKIndexSeedTests {
         )
 
         let gained = try Self.check([located], root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(gained.scratch) }
         let missed = try #require(gained.result.sdkIndexSeed)
         #expect(!missed.hit && missed.key != first.key && missed.key.imports == ["CoreLocation", "Foundation"])
         let units = try Self.store(gained.store).units().filter(\.isSystem)
@@ -139,6 +159,7 @@ struct SDKIndexSeedTests {
         )
 
         let next = try Self.check([located], root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(next.scratch) }
         let hit = try #require(next.result.sdkIndexSeed)
         #expect(hit.hit && hit.key == missed.key && hit.unitsSetAside == 0)
         #expect(try Self.sdkRecords(next.store) == (try Self.sdkRecords(gained.store)))
@@ -155,9 +176,13 @@ struct SDKIndexSeedTests {
      */
     @Test func aUnitTheSeedCannotVouchForIsIndexed() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
-        let first = try #require(try Self.check(scripts, root: root, seeds: seeds).result.sdkIndexSeed)
+        let firstCheck = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(firstCheck.scratch) }
+        let first = try #require(firstCheck.result.sdkIndexSeed)
         let seed = Self.current(first.key, seeds: seeds)
         let manifest = try JSONDecoder().decode(
             SDKIndexSeed.Manifest.self,
@@ -173,9 +198,13 @@ struct SDKIndexSeedTests {
         try corrupt.write(to: seed.appendingPathComponent("v5/units/\(other.name)"))
 
         let checked = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(checked.scratch) }
         let use = try #require(checked.result.sdkIndexSeed)
         #expect(use.hit && use.unitsSetAside >= 2)
-        let fresh = try Self.check(scripts, root: root, seeds: try Self.folder("empty"))
+        let empty = try Self.folder("empty")
+        defer { TemporaryFolder.remove(empty) }
+        let fresh = try Self.check(scripts, root: root, seeds: empty)
+        defer { TemporaryFolder.remove(fresh.scratch) }
         #expect(try Self.sdkUnits(checked.store) == (try Self.sdkUnits(fresh.store)))
         let units = Dictionary(
             try Self.store(checked.store).units().map { ($0.name, $0) },
@@ -197,9 +226,12 @@ struct SDKIndexSeedTests {
      */
     @Test func aTruncatedRecordSetsAsideTheUnitsNamingIt() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
         let fresh = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(fresh.scratch) }
         let key = try #require(fresh.result.sdkIndexSeed).key
         let seed = Self.current(key, seeds: seeds)
         let manifest = try JSONDecoder().decode(
@@ -213,6 +245,7 @@ struct SDKIndexSeedTests {
         #expect(!naming.isEmpty)
 
         let checked = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(checked.scratch) }
         let use = try #require(checked.result.sdkIndexSeed)
         #expect(use.hit && use.unitsSetAside >= naming.count)
         let units = Dictionary(
@@ -237,9 +270,12 @@ struct SDKIndexSeedTests {
      */
     @Test func staleKeysGoAndHeldOnesStay() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
         let made = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(made.scratch) }
         let key = try #require(made.result.sdkIndexSeed).key
         let seed = SDKIndexSeed(root: seeds, swiftVersion: key.swiftVersion)
         let old = Date().addingTimeInterval(-15 * 24 * 60 * 60)
@@ -256,6 +292,7 @@ struct SDKIndexSeedTests {
         try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: seed.directory(of: key).path)
 
         let hit = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(hit.scratch) }
         #expect(hit.result.sdkIndexSeed?.hit == true)
         let touched =
             try seed.directory(of: key).resourceValues(forKeys: [.contentModificationDateKey])
@@ -282,12 +319,17 @@ struct SDKIndexSeedTests {
      */
     @Test func aRefusedCloneCopiesTheSeedIn() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
-        let key = try #require(try Self.check(scripts, root: root, seeds: seeds).result.sdkIndexSeed).key
+        let made = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(made.scratch) }
+        let key = try #require(made.result.sdkIndexSeed).key
         var seed = SDKIndexSeed(root: seeds, swiftVersion: key.swiftVersion)
         seed.cloning = { _, _ in EPERM }
         let store = try Self.folder("store").appendingPathComponent("index-store")
+        defer { TemporaryFolder.remove(store.deletingLastPathComponent()) }
         let use = seed.seed(store: store, key: key)
         #expect(use.hit && use.unitsSetAside == 0)
         #expect(try Self.sdkUnits(store) == (try Self.sdkUnits(Self.current(key, seeds: seeds))))
@@ -297,14 +339,18 @@ struct SDKIndexSeedTests {
     /* A seed whose manifest cannot be read is a miss: the check indexes everything, and finds what it found before. */
     @Test func aCorruptSeedIsAMiss() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
         let fresh = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(fresh.scratch) }
         let key = try #require(fresh.result.sdkIndexSeed).key
         try Data("not a manifest".utf8).write(
             to: Self.current(key, seeds: seeds).appendingPathComponent(SDKIndexSeed.manifestName)
         )
         let checked = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(checked.scratch) }
         #expect(checked.result.sdkIndexSeed?.hit == false)
         #expect(try Self.sdkRecords(checked.store) == (try Self.sdkRecords(fresh.store)))
         #expect(checked.result.findings == fresh.result.findings)
@@ -316,11 +362,17 @@ struct SDKIndexSeedTests {
      */
     @Test func aKeyDifferingInAnyPartMisses() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
-        let key = try #require(try Self.check(scripts, root: root, seeds: seeds).result.sdkIndexSeed).key
+        let made = try Self.check(scripts, root: root, seeds: seeds)
+        defer { TemporaryFolder.remove(made.scratch) }
+        let key = try #require(made.result.sdkIndexSeed).key
         let seed = SDKIndexSeed(root: seeds, swiftVersion: key.swiftVersion)
-        #expect(seed.seed(store: try Self.folder("store").appendingPathComponent("index-store"), key: key).hit)
+        let seededStore = try Self.folder("store").appendingPathComponent("index-store")
+        defer { TemporaryFolder.remove(seededStore.deletingLastPathComponent()) }
+        #expect(seed.seed(store: seededStore, key: key).hit)
 
         var changed: [String: SDKIndexSeed.Key] = [:]
         changed["format"] = {
@@ -370,12 +422,14 @@ struct SDKIndexSeedTests {
         }()
         for (part, other) in changed.sorted(by: { $0.key < $1.key }) {
             let store = try Self.folder("store").appendingPathComponent("index-store")
+            defer { TemporaryFolder.remove(store.deletingLastPathComponent()) }
             #expect(!seed.seed(store: store, key: other).hit, "a key differing in \(part) took the seed")
             #expect(!FileManager.default.fileExists(atPath: store.appendingPathComponent("v5").path))
 
             /* The same seed under the other key's folder, as a hand's copy or a collision would put it: still a miss. */
             try FileManager.default.copyItem(at: seed.directory(of: key), to: seed.directory(of: other))
             let planted = try Self.folder("store").appendingPathComponent("index-store")
+            defer { TemporaryFolder.remove(planted.deletingLastPathComponent()) }
             #expect(
                 !seed.seed(store: planted, key: other).hit,
                 "a seed of another \(part) under this key's folder was taken",
@@ -449,15 +503,22 @@ struct SDKIndexSeedTests {
     /* Two runs making the same seed at once each finish a whole one, and a reader takes whichever was named last. */
     @Test func twoRunsMakingASeedAtOnceLeaveAWholeOne() throws {
         let root = try Self.folder("root")
+        defer { TemporaryFolder.remove(root) }
         let seeds = try Self.folder("seeds")
+        defer { TemporaryFolder.remove(seeds) }
         let scripts = [try Self.script(Self.foundationScript, named: "Clock.swift", in: root)]
-        let made = try Self.check(scripts, root: root, seeds: try Self.folder("elsewhere"))
+        let elsewhere = try Self.folder("elsewhere")
+        defer { TemporaryFolder.remove(elsewhere) }
+        let made = try Self.check(scripts, root: root, seeds: elsewhere)
+        defer { TemporaryFolder.remove(made.scratch) }
         let key = try #require(made.result.sdkIndexSeed).key
         let seed = SDKIndexSeed(root: seeds, swiftVersion: key.swiftVersion)
         DispatchQueue.concurrentPerform(iterations: 4) { _ in
             seed.publish(from: made.store, key: key)
         }
-        let use = seed.seed(store: try Self.folder("store").appendingPathComponent("index-store"), key: key)
+        let store = try Self.folder("store").appendingPathComponent("index-store")
+        defer { TemporaryFolder.remove(store.deletingLastPathComponent()) }
+        let use = seed.seed(store: store, key: key)
         #expect(use.hit && use.unitsSetAside == 0)
         let versions = try FileManager.default.contentsOfDirectory(
             atPath: seed.directory(of: key).appendingPathComponent("versions").path

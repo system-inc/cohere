@@ -92,6 +92,7 @@ struct FrontendCheckTests {
      */
     @Test func aSignalCrashNamesTheFileAndModule() throws {
         let root = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(root) }
         var crashing = Self.batch
         crashing.executable = "/bin/sh"
         crashing.plannedArguments = ["-c", "kill -SEGV $$"] + crashing.plannedArguments
@@ -115,7 +116,9 @@ struct FrontendCheckTests {
         var failing = Self.batch.narrowed(to: "/package/Count.swift")
         failing.executable = "/bin/sh"
         failing.plannedArguments = ["-c", "exit 11"] + failing.plannedArguments
-        let outcome = try Self.check(root: CheckFixture.scratch()).run([failing])
+        let root = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(root) }
+        let outcome = try Self.check(root: root).run([failing])
         #expect(outcome.crashes.isEmpty)
         #expect(outcome.rerunPrimaries.isEmpty)
         #expect(outcome.failedJobs.map(\.exitCode) == [11])
@@ -128,7 +131,10 @@ struct FrontendCheckTests {
      */
     @Test func aFailedBatchRerunsItsMatesOnePrimaryAtATime() throws {
         let root = try CheckFixture.package(plants: CheckFixture.swiftPlants)
-        let checked = try CheckFixture.check(root, scratch: CheckFixture.scratch(), batchSize: 100, parallelism: 1)
+        defer { TemporaryFolder.remove(root) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
+        let checked = try CheckFixture.check(root, scratch: scratch, batchSize: 100, parallelism: 1)
         let testJobs = checked.swift.records.filter { $0.module == "FeatureTests" }
         #expect(testJobs.count == 9, "the test target's nine files, the generated entry point among them")
         #expect(Set(checked.swift.rerunPrimaries) == Set(testJobs.map(\.file)))
@@ -149,8 +155,12 @@ struct FrontendCheckTests {
      */
     @Test func theIndexHoldsWhatABuildsHolds() throws {
         let root = try CheckFixture.package()
-        let checked = try CheckFixture.check(root, scratch: CheckFixture.scratch())
+        defer { TemporaryFolder.remove(root) }
+        let scratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(scratch) }
+        let checked = try CheckFixture.check(root, scratch: scratch)
         let buildScratch = CheckFixture.scratch()
+        defer { TemporaryFolder.remove(buildScratch) }
         let build = try CheckFixture.build(root, scratch: buildScratch)
         try #require(build.succeeded, "the fixture does not build: \(build.standardError)")
 

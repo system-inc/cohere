@@ -121,10 +121,11 @@ struct UnusedImportsTests {
     static func run() async throws -> (
         items: [String], messages: [String: String], coverage: [String: Any], phase: String, findings: Int
     ) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-unused-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try manifest.write(to: root.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
         for (path, source) in files {

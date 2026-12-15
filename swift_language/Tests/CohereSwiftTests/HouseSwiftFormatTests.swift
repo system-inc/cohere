@@ -55,9 +55,9 @@ struct HouseSwiftFormatTests {
         #expect(Set(rules.filter(\.value).keys) == on)
     }
 
-    /* A throwaway directory, with `.git` at its top when it stands for a repository. */
+    /* A throwaway directory, with `.git` at its top when it stands for a repository; the caller removes it. */
     static func directory(repository: Bool) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-house-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -81,6 +81,7 @@ struct HouseSwiftFormatTests {
 
     @Test func aSwiftFormatAtOrAboveAFileUpToTheBoundaryIsFound() throws {
         let repository = try Self.directory(repository: true)
+        defer { TemporaryFolder.remove(repository) }
         let package = repository.appendingPathComponent("Apps/Tool", isDirectory: true)
         let files = [
             package.appendingPathComponent("Sources/Tool/A.swift"),
@@ -100,6 +101,7 @@ struct HouseSwiftFormatTests {
 
     @Test func aSwiftFormatAboveTheBoundaryIsNotOursToRefuse() throws {
         let outer = try Self.directory(repository: false)
+        defer { TemporaryFolder.remove(outer) }
         try Self.write("{}", to: outer.appendingPathComponent(".swift-format"))
         let repository = outer.appendingPathComponent("Repository", isDirectory: true)
         let file = repository.appendingPathComponent("Sources/A.swift")
@@ -124,14 +126,7 @@ struct HouseSwiftFormatTests {
         arguments: [String] = ["--no-fix"],
     ) async throws -> (run: PipelineControlTests.Run, root: URL, onDisk: String) {
         let root = try Self.directory(repository: true)
-        defer {
-            do {
-                try FileManager.default.removeItem(at: root)
-            }
-            catch {
-                /* Ignored on purpose: a leftover fixture in the temporary directory costs nothing, and failing a test that already answered would hide its answer. */
-            }
-        }
+        defer { TemporaryFolder.remove(root) }
         try Self.write(PipelineControlTests.manifest, to: root.appendingPathComponent("Package.swift"))
         let file = root.appendingPathComponent("Sources/Control/Control.swift")
         try Self.write(source, to: file)

@@ -15,9 +15,12 @@ struct SymbolProviderTests {
     static let leftSpareSource = "public func leftSpare() -> Int { 2 }\n"
     static let rightSource = "public func rightReading() -> Int { 3 }\n"
 
-    /* Both packages checked, each into its own scratch, and their three files as a run hands them over. */
-    static func checkedPackages() async throws -> (layouts: [BuildLayout], files: [ParsedFile]) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+    /*
+     Both packages checked, each into its own scratch, and their three files as a run hands them over, all in
+     `directory`, which the test removes.
+     */
+    static func checkedPackages() async throws -> (directory: URL, layouts: [BuildLayout], files: [ParsedFile]) {
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-symbol-provider-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -40,13 +43,17 @@ struct SymbolProviderTests {
             }
             let scratch = root.appendingPathComponent(".cache/cohere/swift", isDirectory: true)
             let checked = try CheckFixture.check(root, scratch: scratch)
+            if !checked.swift.failedJobs.isEmpty {
+                /* The test never learns the folder's path when this throws, so it goes here. */
+                TemporaryFolder.remove(directory)
+            }
             try #require(
                 checked.swift.failedJobs.isEmpty,
                 "the fixture package \(name) must check: \(checked.swift.failedJobs)",
             )
             layouts.append(.check(scratchPath: scratch))
         }
-        return (layouts, await SourceParser().parse(owned).files)
+        return (directory, layouts, await SourceParser().parse(owned).files)
     }
 
     /* The names a file's symbols hold at the start of its first line, where each fixture declares its function. */
@@ -64,7 +71,8 @@ struct SymbolProviderTests {
      symbols: the two files of one store are told apart by path, though the store's lookup is built once for both.
      */
     @Test func everyLayoutsStoreDescribesItsOwnFiles() async throws {
-        let (layouts, files) = try await Self.checkedPackages()
+        let (directory, layouts, files) = try await Self.checkedPackages()
+        defer { TemporaryFolder.remove(directory) }
         try #require(files.count == 3)
 
         let result = SymbolProvider(layouts: layouts, runner: ProcessRunner()).symbols(for: files)
@@ -82,7 +90,8 @@ struct SymbolProviderTests {
      beside it, untouched, is still described. Through the provider, the touched file leaves the index's count.
      */
     @Test func aFileTouchedSinceItsUnitIsNotDescribedByIt() async throws {
-        let (layouts, files) = try await Self.checkedPackages()
+        let (directory, layouts, files) = try await Self.checkedPackages()
+        defer { TemporaryFolder.remove(directory) }
         let left = try #require(files.first { $0.url.lastPathComponent == "Left.swift" })
         let spare = try #require(files.first { $0.url.lastPathComponent == "LeftSpare.swift" })
         let firstLayout = try #require(layouts.first)
@@ -117,7 +126,8 @@ struct SymbolProviderTests {
      judged with the standard library told from ours by nobody (#awb2ykk). Red under a provider that judges without it.
      */
     @Test func aDemanglerThatCannotLoadLeavesEveryFileUnchecked() async throws {
-        let (layouts, files) = try await Self.checkedPackages()
+        let (directory, layouts, files) = try await Self.checkedPackages()
+        defer { TemporaryFolder.remove(directory) }
         struct Refused: Error, CustomStringConvertible {
             var description: String { "no demangler for this test" }
         }

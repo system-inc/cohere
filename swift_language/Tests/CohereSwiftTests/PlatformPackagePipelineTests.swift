@@ -64,9 +64,9 @@ struct PlatformPackagePipelineTests {
 
         """
 
-    /* A package in a fresh temporary folder, its files by path. */
+    /* A package in a fresh temporary folder, its files by path, which the test removes. */
     static func fixture(files: [String: String]) throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let root = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-platform-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -160,7 +160,7 @@ struct PlatformPackagePipelineTests {
             "Package.swift": Self.manifest(platforms: ".iOS(.v18)"),
             "Sources/Control/Pause.swift": Self.durationSource,
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -186,7 +186,7 @@ struct PlatformPackagePipelineTests {
             "Sources/Control/Pause.swift": Self.durationSource,
             "Tests/ControlTests/ControlTests.swift": Self.typeErrorTestSource,
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -205,7 +205,7 @@ struct PlatformPackagePipelineTests {
             "Package.swift": Self.manifest(platforms: ".macOS(.v12), .iOS(.v18)"),
             "Sources/Control/Pause.swift": Self.durationSource,
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -221,7 +221,7 @@ struct PlatformPackagePipelineTests {
             "Package.swift": Self.manifest(platforms: ".macCatalyst(.v18)"),
             "Sources/Control/Pause.swift": Self.durationSource,
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
 
         let run = try await XcodeProjectPipelineTests.run(root: root, arguments: ["--no-fix", "--no-cache"])
 
@@ -249,7 +249,7 @@ struct PlatformPackagePipelineTests {
                 with: "let wrong = 1",
             ),
         ])
-        defer { XcodeProjectPipelineTests.remove(root) }
+        defer { TemporaryFolder.remove(root) }
         let before = try XcodeProjectPipelineTests.snapshot(of: root)
         let derivedDataBefore = try XcodeProjectPipelineTests.derivedDataFolders(named: name)
 

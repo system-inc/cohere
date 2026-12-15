@@ -48,11 +48,12 @@ struct CompileCommandsTests {
     }
 
     @Test func dropsTheDriversFlagsAndReadsTheFileList() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-commands-\(UUID().uuidString)",
             isDirectory: true,
         )
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { TemporaryFolder.remove(directory) }
         let source = directory.appendingPathComponent("Shape.swift").resolvingSymlinksInPath()
         try "".write(to: source, atomically: true, encoding: .utf8)
         let list = directory.appendingPathComponent("Subject.SwiftFileList")
@@ -124,10 +125,11 @@ struct CompileCommandsTests {
 
     /* A scratch no check kept commands in, and a derived data with no build description, are failures, never empty tables. */
     @Test func aLayoutWithNothingRecordedIsAFailure() {
-        let empty = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let empty = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-no-build-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(empty) }
         #expect(throws: CompileCommands.ReadFailure.self) {
             try CompileCommands.read(layout: .check(scratchPath: empty))
         }
@@ -157,11 +159,12 @@ struct CompileCommandsTests {
      store `Index.noindex/DataStore`.
      */
     @Test func eachLayoutResolvesItsCommandsAndIndexStore() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-layouts-\(UUID().uuidString)",
             isDirectory: true,
         ).resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { TemporaryFolder.remove(directory) }
         let source = directory.appendingPathComponent("Shape.swift")
         try "".write(to: source, atomically: true, encoding: .utf8)
         let list = directory.appendingPathComponent("Shape.SwiftFileList")
@@ -205,10 +208,13 @@ struct CompileCommandsTests {
 
     /*
      A compile directory as an explicit-module build leaves it: an SDK whose settings name its version, a module the
-     map names, and the map beside the output file map. `missing` names a module that is gone instead.
+     map names, and the map beside the output file map. `missing` names a module that is gone instead. The caller
+     removes `directory`.
      */
-    static func explicitBuild(missing: Bool = false) throws -> (driver: [String], objects: URL, sdk: URL) {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+    static func explicitBuild(
+        missing: Bool = false
+    ) throws -> (directory: URL, driver: [String], objects: URL, sdk: URL) {
+        let directory = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-explicit-\(UUID().uuidString)",
             isDirectory: true,
         )
@@ -233,7 +239,7 @@ struct CompileCommandsTests {
             "-module-name", "Subject", "-sdk", sdk.path, "-target", "arm64-apple-macos15.0", "-explicit-module-build",
             "-output-file-map", objects.appendingPathComponent("Subject-OutputFileMap.json").path,
         ]
-        return (driver, objects, sdk)
+        return (directory, driver, objects, sdk)
     }
 
     static func explicitArguments(map: URL, clangTarget: String) -> [String] {
@@ -247,6 +253,7 @@ struct CompileCommandsTests {
     /* The build's own modules, handed over: its map, implicit modules off, and the Clang target its PCMs were compiled for. */
     @Test func anExplicitModuleBuildIsGivenTheModulesItCompiled() throws {
         let build = try Self.explicitBuild()
+        defer { TemporaryFolder.remove(build.directory) }
         let command = try CompileCommands.command(from: build.driver)
         #expect(
             command.arguments
@@ -261,15 +268,18 @@ struct CompileCommandsTests {
     /* A compile the build did not plan explicitly, or one whose map names a module that is gone, keeps building its modules implicitly. */
     @Test func aMapThatCannotBeTrustedKeepsImplicitModules() throws {
         let implicit = try Self.explicitBuild()
+        defer { TemporaryFolder.remove(implicit.directory) }
         let notExplicit = try CompileCommands.command(from: implicit.driver.filter { $0 != "-explicit-module-build" })
         #expect(!notExplicit.arguments.contains("-explicit-swift-module-map-file"))
         let gone = try Self.explicitBuild(missing: true)
+        defer { TemporaryFolder.remove(gone.directory) }
         #expect(!(try CompileCommands.command(from: gone.driver).arguments.contains("-explicit-swift-module-map-file")))
     }
 
     /* The numbered maps are not in build order, so the one the last build wrote, the newest, is the one taken. */
     @Test func theNewestMapIsTheOneTaken() throws {
         let build = try Self.explicitBuild()
+        defer { TemporaryFolder.remove(build.directory) }
         let older = build.objects.appendingPathComponent("Subject-dependencies-1.json")
         let newer = build.objects.appendingPathComponent("Subject-dependencies-2.json")
         try FileManager.default.copyItem(at: older, to: newer)
@@ -285,6 +295,7 @@ struct CompileCommandsTests {
     /* The SDK's version replaces macOS's deployment target, `DefaultDeploymentTarget` first; any other platform is left implicit. */
     @Test func onlyAMacOSTargetIsAlignedToItsSDK() throws {
         let build = try Self.explicitBuild()
+        defer { TemporaryFolder.remove(build.directory) }
         func aligned(_ target: String) -> String? {
             CompileCommands.sdkAlignedClangTarget(arguments: ["-target", target, "-sdk", build.sdk.path])
         }
@@ -303,10 +314,11 @@ struct CompileCommandsTests {
 
     /* A task store with no Swift compile in it means the format moved, and must say so rather than read as no files. */
     @Test func aStoreWithNoCompileIsAFailure() throws {
-        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(
+        let scratch = TemporaryFolder.base.appendingPathComponent(
             "cohere-swift-empty-store-\(UUID().uuidString)",
             isDirectory: true,
         )
+        defer { TemporaryFolder.remove(scratch) }
         try Self.writeBuildDescription(Self.array(["something", "else"]), named: "abc", derivedData: scratch)
         #expect(throws: CompileCommands.ReadFailure.self) {
             try CompileCommands.read(layout: .xcode(derivedData: scratch))
