@@ -1,6 +1,7 @@
 package load
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,10 +18,10 @@ import (
 // makes hundreds of runs, and every listing of every run reads about half of the standard library, so each path of the
 // installation was read about 535 times a test process, 64% of go_language's test log (#s3c3fwf).
 //
-// Nothing a run does reaches these reads. Only a path in the installation is read here, never a file the run holds,
-// and what the disk says there does not change while the tests run: no test writes there, and a test that changes a
-// Go installation changes a copy of its own under its temporary directory, which is no path here. Only a read that
-// succeeded is kept. No real run has one: each reads through its own reads alone (NewSharedReads).
+// Nothing a run does reaches these reads. Only a path in the installation is read here (covers), never a file the run
+// holds, and what the disk says there does not change while the tests run: no test writes there, and a test that
+// changes a Go installation changes a copy of its own under its temporary directory, which is no path here. Only a read
+// that succeeded is kept. No real run has one: each reads through its own reads alone (NewSharedReads).
 type ToolchainReads struct {
 	// root is the installation's directory, cleaned, as `go env GOROOT` spells it, and reads the reads of every path
 	// at or below it, which count each read of the disk in diskReads, a *atomic.Int64 by ToolchainRead.
@@ -39,8 +40,16 @@ type ToolchainReads struct {
 	// process says so rather than read it once a run unseen.
 	otherRoot atomic.Pointer[string]
 
-	// digests are the sha256 of each file of the installation a key hashed, once for the process (FileDigest).
-	digests toolchainDigests
+	// digests are the sha256 of each file of the installation a key hashed, once for the process, a *toolchainDigest
+	// by path (FileDigest).
+	digests sync.Map
+
+	// resolved is each path below root as written with its links resolved, empty where they could not be, a
+	// string by path, and rootResolved root's, resolved once (resolveRoot): what covers decides a path is the
+	// installation's by, once for the process (resolvedPath).
+	resolved     sync.Map
+	resolveRoot  sync.Once
+	rootResolved string
 }
 
 // ToolchainRead is one read of the disk the reads of the Go installation made: what was read, of which path.
@@ -114,9 +123,57 @@ func newToolchainOnlyReads(toolchain *ToolchainReads) *SharedReads {
 	return &SharedReads{toolchain: toolchain, passesThrough: true}
 }
 
-// covers reports whether path is the installation's directory or below it.
+// covers reports whether path is the installation's, the one test every read these reads serve asks: the root or
+// below it as written, clean, and still the root or below it with both their links resolved, so no `..` element, no
+// link out of the installation and no directory beside it whose name starts with the root's ever reaches a file that
+// can change while the tests run. A path that is not is read from the disk at every ask, as a run reads any path of
+// its own.
 func (toolchain *ToolchainReads) covers(path string) bool {
-	return path == toolchain.root || inside(toolchain.root, path)
+	if path != toolchain.root && !inside(toolchain.root, path) || filepath.Clean(path) != path {
+		return false
+	}
+	resolved, rootResolved := toolchain.resolvedPath(path), toolchain.resolvedRoot()
+	return resolved != "" && rootResolved != "" && (resolved == rootResolved || inside(rootResolved, resolved))
+}
+
+// resolvedPath is path, clean and at or below the root as written, with its links resolved, empty where they cannot
+// be, kept for the process whether or not they could: a path kept unresolved is read at every ask, which costs a read
+// and never serves bytes that changed. Each path below the root is resolved from its directory's resolved path, kept
+// too, and one lstat of its own, resolving the whole path with filepath.EvalSymlinks only where it is a link, so the
+// files of one directory resolve the directories above them once between them rather than once a file.
+func (toolchain *ToolchainReads) resolvedPath(path string) string {
+	if path == toolchain.root {
+		return toolchain.resolvedRoot()
+	}
+	if stored, found := toolchain.resolved.Load(path); found {
+		// Only resolvedPath stores here, and only strings, so a value of another type is never met.
+		if resolved, isString := stored.(string); isString {
+			return resolved
+		}
+	}
+	resolved := ""
+	if directory := toolchain.resolvedPath(filepath.Dir(path)); directory != "" {
+		if info, statError := os.Lstat(path); statError == nil && info.Mode()&fs.ModeSymlink != 0 {
+			// Ignored: a link that cannot be resolved leaves the path unresolved, as a path that is not there.
+			resolved, _ = filepath.EvalSymlinks(path)
+		} else if statError == nil {
+			resolved = filepath.Join(directory, filepath.Base(path))
+		}
+	}
+	// Resolved before it is stored, so no read waits on another's system calls: two asking at once both resolve it, to
+	// the same answer, since nothing in the tests moves a link of the installation.
+	toolchain.resolved.Store(path, resolved)
+	return resolved
+}
+
+// resolvedRoot is the installation's root with its links resolved, read once, and empty when they cannot be, which no
+// path is below.
+func (toolchain *ToolchainReads) resolvedRoot() string {
+	toolchain.resolveRoot.Do(func() {
+		// Ignored: a root whose links cannot be resolved leaves rootResolved empty, so covers holds no path.
+		toolchain.rootResolved, _ = filepath.EvalSymlinks(toolchain.root)
+	})
+	return toolchain.rootResolved
 }
 
 // counted adds one read of the disk of kind at path, for nil reads none: only the toolchain's reads count theirs.
@@ -148,9 +205,10 @@ func (toolchain *ToolchainReads) DiskReads() map[ToolchainRead]int64 {
 }
 
 // walked is the directories the standard library's prefetch starts a read of below source, in the order its walk
-// starts them, as a whole walk of the disk found them, and whether a walk was kept, never for nil reads (keepWalk).
+// starts them, as a whole walk of the disk found them, and whether a walk was kept, never for nil reads or a source
+// that is not the installation's (keepWalk).
 func (toolchain *ToolchainReads) walked(source string) ([]string, bool) {
-	if toolchain == nil {
+	if toolchain == nil || !toolchain.covers(source) {
 		return nil, false
 	}
 	stored, found := toolchain.walks.Load(source)
