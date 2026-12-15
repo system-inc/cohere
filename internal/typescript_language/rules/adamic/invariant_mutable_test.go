@@ -793,6 +793,18 @@ walk(document.createElement('div'));`, ""},
 		"an element a Node is asked about": {`/// <reference lib="dom" />
 declare const parent: Node;
 parent.contains(document.createElement('div'));`, ""},
+		// `window` is Window & typeof globalThis, whose location the checker builds from Window's pair and the global
+		// `var location: Location`, no accessor of its own and taking only Location; the one host attribute behind both
+		// takes a string, so the wider view's `string | Location` lands in the platform's setter (loom, #sjmasfj).
+		"the window seen as an interface extending Window": {`/// <reference lib="dom" />
+interface Bridged extends Window { bridge?: { post(message: string): void } }
+const bridged = window as Bridged;
+bridged.bridge?.post('ready');`, ""},
+		// The same property built with a program's field beside the library's pair: no platform contract covers the
+		// field, so the property is one type both ways and the wider view's string is no Location.
+		"a window joined to a field seen as a Window": {`/// <reference lib="dom" />
+declare const shown: Window & { location: Location };
+const view: Window = shown;`, "shown"},
 		// The probe's shape in program code: the write through the wider view lands in the class's own setter.
 		"a class's accessor pair seen through a field": {label + `
 function clear(view: { text: string | null }): void { view.text = null; }
