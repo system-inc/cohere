@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/printing"
+	ecmascripttext "github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -307,7 +308,7 @@ func removalSpan(text string, directive printing.IgnoreComment, jsxBraces bool) 
 		lineEnd = end + newline
 	}
 	leading, trailing := text[lineStart:start], text[end:lineEnd]
-	if strings.TrimSpace(leading) == "" && strings.TrimSpace(trailing) == "" {
+	if ecmascripttext.TrimWhitespace(leading) == "" && ecmascripttext.TrimWhitespace(trailing) == "" {
 		span := textSpan{Start: lineStart, End: min(lineEnd+1, len(text))}
 		// A line between two blank lines takes one of them with it, so the blocks around it stay one blank line
 		// apart rather than two, and so does a last line after a blank one.
@@ -325,7 +326,7 @@ func removalSpan(text string, directive printing.IgnoreComment, jsxBraces bool) 
 		}
 		return span
 	}
-	if strings.TrimSpace(trailing) == "" {
+	if ecmascripttext.TrimWhitespace(trailing) == "" {
 		// A CRLF line keeps its carriage return.
 		return textSpan{Start: lineStart + len(strings.TrimRight(leading, " \t")), End: end + len(trailing) -
 			len(strings.TrimLeft(trailing, " \t"))}
