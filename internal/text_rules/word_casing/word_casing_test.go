@@ -15,8 +15,15 @@ import (
 // (HttpApiKey), and a run they don't spell whole stays one word (QzxapiKey, Md5, XmlhttpxKey).
 //
 // A listed initialism's capital and s after one capital are that initialism after a one-letter word, Kirk's IOs, so
-// IOs and IOsDevice are left; a plural of two capitals stays a plural where the capital and the s are no listed
-// initialism (Ids, Prs), and where the run before them is more than one capital (Apios).
+// IOs and IOsDevice are left, and after listed initialisms they are that initialism after those, so `APIOs` and
+// `APIOS`, an API operating system, are both ApiOs. A plural stays a plural where the capital and the s are no listed
+// initialism (Ids, Prs, Apids), and where the run before them is neither one capital nor listed initialisms (Xyos,
+// Abos), so the reading stops at one capital.
+//
+// A version, a v and digits after a run, is a word of its own with one capital, so IPv4 is IpV4 and UUIDv4 is UuidV4,
+// while a run of two before any other word gives its last capital to that word, Kirk's IPhone, left with MacOs and
+// YouTube, and IPAddress is IpAddress. A v that opens no version is that word's (XYvalue), and a lone capital before
+// a version is left as a name whose capitals all stand alone leaves it (Av1).
 //
 // A word Initialisms.json spells is spelled as listed wherever a name writes it, Kirk's Sqlite and OkLch, and a name
 // already spelling it so is left, the X and OAuth of XOAuth1Credentials among them; a listed word followed by more of
@@ -54,7 +61,18 @@ func TestWordCased(test *testing.T) {
 		"XMLHTTPXKey":               "XmlhttpxKey",
 		"IDs":                       "Ids",
 		"PRs":                       "Prs",
-		"APIOs":                     "Apios",
+		"APIOs":                     "ApiOs",
+		"APIOS":                     "ApiOs",
+		"XYOs":                      "Xyos",
+		"ABOs":                      "Abos",
+		"APIDs":                     "Apids",
+		"IPv4":                      "IpV4",
+		"IPv6":                      "IpV6",
+		"HTTPv2":                    "HttpV2",
+		"UUIDv4":                    "UuidV4",
+		"IPv4Address":               "IpV4Address",
+		"IPAddress":                 "IpAddress",
+		"JSONToAv1":                 "JsonToAv1",
 		"SQLite":                    "Sqlite",
 		"betterSQLiteAdapter":       "betterSqliteAdapter",
 		"SQLiteral":                 "SqLiteral",
@@ -68,7 +86,11 @@ func TestWordCased(test *testing.T) {
 		"OAuth2Client":       "OAuth2Client",
 		"Sqlite":             "Sqlite",
 		"OkLch":              "OkLch",
-		"IPv4":               "IPv4",
+		"IPhone":             "IPhone",
+		"MacOs":              "MacOs",
+		"YouTube":            "YouTube",
+		"IpV4":               "IpV4",
+		"XYvalue":            "XYvalue",
 		"TKey":               "TKey",
 		"AValue":             "AValue",
 		"Id":                 "Id",
@@ -86,7 +108,8 @@ func TestWordCased(test *testing.T) {
 // names a spelling only where it can be right. The run before a lower-case word gives its last capital to that word,
 // which is certain when the part before is one capital or listed initialisms, or when the dictionary knows the word
 // with the capital and not without it (DoProvider, IocContainer, QzxapiKey), and a guess when it knows both, ABCart's
-// Cart and art, or neither, HTTPv2's pv and v. A run read whole, a plural and a listed spelling are certain.
+// Cart and art, or neither, IDXfrob's xfrob and frob. A run read whole, a plural, a listed spelling and a version
+// (HttpV2) are certain.
 func TestSuggestedName(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -105,8 +128,10 @@ func TestSuggestedName(test *testing.T) {
 		{"OKLCHColor", "OkLchColor", true},
 		{"IOs", "IOs", true},
 		{"ABCart", "AbCart", false},
-		{"HTTPv2", "HttPv2", false},
-		{"UUIDv4", "UuiDv4", false},
+		{"IDXfrob", "IdXfrob", false},
+		{"HTTPv2", "HttpV2", true},
+		{"UUIDv4", "UuidV4", true},
+		{"APIOs", "ApiOs", true},
 	}
 	for _, testCase := range cases {
 		suggested, isCertain := word_casing.SuggestedName(testCase.name)

@@ -124,3 +124,20 @@ var SQLiteAdapter = "" // want `"SQLiteAdapter" .* Use "SqliteAdapter"`
 
 // Where the split is a guess, ABCart's Cart or art, no spelling is suggested and no rename offered.
 var ABCart = "" // want `"ABCart" spells an initialism in capitals. Spell each of its words with one capital`
+
+// A listed initialism's capital and s after listed initialisms are that initialism, API and OS of an API operating
+// system, and a run before them that is neither one capital nor listed initialisms is a plural read whole.
+var APIOs, APIOS = 0, 0 // want `"APIOs" .* Use "ApiOs"` `"APIOS" .* Use "ApiOs"`
+
+var XYOs, ABOs = 0, 0 // want `"XYOs" .* Use "Xyos"` `"ABOs" .* Use "Abos"`
+
+// A capital and s that are no listed initialism end a plural: DS and RS are none.
+var IDs, PRs, APIDs = 0, 0, 0 // want `"IDs" .* Use "Ids"` `"PRs" .* Use "Prs"` `"APIDs" .* Use "Apids"`
+
+// A version is a word of its own with one capital, IP and v4, and the run before it is words of their own too.
+var IPv4, IPv6, HTTPv2, UUIDv4 = "", "", "", "" // want `"IPv4" .* Use "IpV4"` `"IPv6" .* Use "IpV6"` `"HTTPv2" .* Use "HttpV2"` `"UUIDv4" .* Use "UuidV4"`
+
+var IPAddress = "" // want `"IPAddress" .* Use "IpAddress"`
+
+// A lone capital before a version is left, as in a name whose capitals all stand alone: Av1.
+var JSONToAv1 = "" // want `"JSONToAv1" .* Use "JsonToAv1"`
