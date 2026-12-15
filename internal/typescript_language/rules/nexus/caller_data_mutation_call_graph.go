@@ -38,6 +38,15 @@ func callerDataMutationIsNamedFunction(node *ast.Node) bool {
 		node.Body() != nil
 }
 
+// callerDataMutationIsReferenceName says whether a node is a name a function of the file can be declared and
+// reached under: an identifier, or a private name, `#subquery` in `this.#subquery(...)`, which is the same method
+// as a TypeScript-private `subquery` and is followed the same way. The name's text, `#` and all, only narrows which
+// references are asked of the checker; the symbol the checker answers decides which function a call reaches, so
+// `#visit` and a public `visit` stay two functions.
+func callerDataMutationIsReferenceName(node *ast.Node) bool {
+	return node.Kind == ast.KindIdentifier || node.Kind == ast.KindPrivateIdentifier
+}
+
 // callerDataMutationBuildCallGraph walks the file once. Only a name some function of the file is declared under
 // is asked of the checker, so most identifiers cost a map lookup.
 func callerDataMutationBuildCallGraph(ruleContext rule.Context) *callerDataMutationCallGraph {
@@ -51,7 +60,8 @@ func callerDataMutationBuildCallGraph(ruleContext rule.Context) *callerDataMutat
 	names := map[string]bool{}
 	var collect func(node *ast.Node) bool
 	collect = func(node *ast.Node) bool {
-		if callerDataMutationIsNamedFunction(node) && node.Name() != nil && node.Name().Kind == ast.KindIdentifier {
+		if callerDataMutationIsNamedFunction(node) && node.Name() != nil &&
+			callerDataMutationIsReferenceName(node.Name()) {
 			names[node.Name().Text()] = true
 		}
 		node.ForEachChild(collect)
@@ -68,7 +78,7 @@ func callerDataMutationBuildCallGraph(ruleContext rule.Context) *callerDataMutat
 		if callerDataMutationIsNamedFunction(node) {
 			inside = node
 		}
-		if node.Kind == ast.KindIdentifier && names[node.Text()] {
+		if callerDataMutationIsReferenceName(node) && names[node.Text()] {
 			graph.record(ruleContext, node, inside)
 		}
 		node.ForEachChild(func(child *ast.Node) bool {

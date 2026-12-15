@@ -139,8 +139,10 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     of calls passes on, unchanged, to every call on the cycle, made fresh where the cycle is entered
 //     (correctnessNoCallerDataMutationAccumulatorOf). `function walk(node, seen = new Set()) {
 //     seen.add(node); for (const child of node.children) walk(child, seen); }` is the walk's own
-//     bookkeeping. A cycle through a callback the checker can't resolve, a call on the cycle that passes
-//     another value, and a caller outside the cycle that passes a value it shares each keep it reported.
+//     bookkeeping. A `#` method is a function of the cycle as its TypeScript-private twin is, its calls
+//     resolved by symbol. A cycle through a callback the checker can't resolve, a call on the cycle that
+//     passes another value, and a caller outside the cycle that passes a value it shares each keep it
+//     reported.
 //
 // # Process state: `@processState <why>`
 //
