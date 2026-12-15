@@ -1,10 +1,14 @@
 package adamic
 
 import (
+	"fmt"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
@@ -15,6 +19,106 @@ var (
 	nominalClassNotAnInstanceText       = policy.MessageOf("adamic/nominal-class", "notAnInstance")
 	nominalClassTypeArgumentsDifferText = policy.MessageOf("adamic/nominal-class", "typeArgumentsDiffer")
 )
+
+// NominalClassOptions are the dependency declarations whose arguments the rule leaves unjudged.
+type NominalClassOptions struct {
+	// UncheckedCalls names each declaration, the reason for it written beside the option where it is set.
+	UncheckedCalls []NominalClassUncheckedCall `json:"uncheckedCalls"`
+}
+
+// NominalClassUncheckedCall names one declaration of an installed package, as rule.PackageDeclarationOf
+// names a signature's.
+type NominalClassUncheckedCall struct {
+	// Package is the installed package's name, `drizzle-orm` or `@scope/name`.
+	Package string `json:"package"`
+
+	// Declaration is the declaration's name after the classes, interfaces and namespaces holding it, joined by
+	// dots: `IndexBuilderOn.on`.
+	Declaration string `json:"declaration"`
+}
+
+// DecodeNominalClassOptions reads the rule's one option element, refusing an unknown key and an entry that does
+// not name both a package and a declaration, since an entry naming nothing would silently match nothing.
+func DecodeNominalClassOptions(raw []byte) (NominalClassOptions, error) {
+	var options NominalClassOptions
+	if len(raw) == 0 {
+		return options, nil
+	}
+	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &options); unmarshalOptionsError != nil {
+		return options, unmarshalOptionsError
+	}
+	for index, call := range options.UncheckedCalls {
+		if !isPackageName(call.Package) {
+			return options, fmt.Errorf(
+				"uncheckedCalls[%d]: package %q is not a package name, such as `drizzle-orm` or `@scope/name`",
+				index,
+				call.Package,
+			)
+		}
+		for part := range strings.SplitSeq(call.Declaration, ".") {
+			if !isIdentifierText(part) {
+				return options, fmt.Errorf(
+					"uncheckedCalls[%d]: declaration %q is not a dotted name, such as `IndexBuilderOn.on`",
+					index,
+					call.Declaration,
+				)
+			}
+		}
+	}
+	return options, nil
+}
+
+// isPackageName is a name an installed package's directory can have: one segment, or a scope and a name, with no
+// space, and not a path's `.` or `..`.
+func isPackageName(name string) bool {
+	segments := strings.Split(name, "/")
+	if strings.HasPrefix(name, "@") != (len(segments) == 2) || len(segments) > 2 {
+		return false
+	}
+	for _, segment := range segments {
+		if segment == "" || segment == "@" || segment == "." || segment == ".." ||
+			strings.ContainsFunc(segment, text.IsWhitespace) {
+			return false
+		}
+	}
+	return true
+}
+
+// isIdentifierText is a name written as an identifier: a letter, `_` or `$`, then those or digits.
+func isIdentifierText(name string) bool {
+	if name == "" {
+		return false
+	}
+	for index, character := range name {
+		switch {
+		case character == '_' || character == '$' || unicode.IsLetter(character):
+		case index > 0 && unicode.IsDigit(character):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// isArgumentOfUncheckedCall reports whether node is an argument of a call whose resolved signature is declared
+// where one of calls names (rule.PackageDeclarationOf).
+func isArgumentOfUncheckedCall(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	node *ast.Node,
+	calls []NominalClassUncheckedCall,
+) bool {
+	call := node.Parent
+	if call == nil || (call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression) ||
+		!slices.Contains(call.Arguments(), node) {
+		return false
+	}
+	declared, found := rule.PackageDeclarationOf(program, typeChecker.GetResolvedSignature(call))
+	if !found {
+		return false
+	}
+	return slices.Contains(calls, NominalClassUncheckedCall{Package: declared.Package, Declaration: declared.Name})
+}
 
 type nominal int
 
@@ -61,20 +165,36 @@ const (
  * slot holding it: `Dog[]` seen as `Animal[]` is invariant-mutable's, which judges the slot and leaves a pair
  * this rule reports (nominalReports).
  *
+ * # uncheckedCalls
+ *
+ * A dependency can declare a parameter as a class at its widest type arguments and read nothing the
+ * arguments could break: drizzle-orm 0.45.4's `on()` of `index()`, `uniqueIndex()` and `unique()` takes each
+ * column as a MySqlColumn or SQLiteColumn and reads only its name, so a column with its own type arguments is
+ * reported, and no spelling with the same meaning passes. The option names such a declaration by its package
+ * and its dotted name in that package's files, `{ "package": "drizzle-orm", "declaration":
+ * "IndexBuilderOn.on" }`, and the rule leaves a call's arguments unjudged when the call's resolved signature is
+ * declared there (rule.PackageDeclarationOf). The checker decides which declaration a call reaches, and the
+ * compiler which files are a package's, so a function of the program's own spelled the same way, or a callee
+ * renamed at its import, is judged as before. Only the arguments are left: every other site in the file is
+ * judged.
+ *
  * # No fix
  *
  * The repair is a different type or a different value, and only the author can pick it.
  */
-var NominalClass = rule.Rule[rule.NoOptions]{
+var NominalClass = rule.Rule[NominalClassOptions]{
 	Name:             "adamic/nominal-class",
 	NeedsTypeChecker: true,
+	// rule.PackageDeclarationOf asks whether the compiler found a callee's file by searching node_modules.
+	ProgramReads: rule.ReadsModuleResolution,
 
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NominalClassOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
 		typeChecker := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
+		settings, _ := options.Read()
 		// The judge and the message it picks are made once per file and set at each site, not a closure per
 		// site (#m6tyg79).
 		var handle policy.MessageHandle
@@ -104,6 +224,10 @@ var NominalClass = rule.Rule[rule.NoOptions]{
 		return walker.Listeners(func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
+				return
+			}
+			if len(settings.UncheckedCalls) != 0 &&
+				isArgumentOfUncheckedCall(ruleContext.Program, typeChecker, site.Node, settings.UncheckedCalls) {
 				return
 			}
 			handle = policy.MessageHandle{}

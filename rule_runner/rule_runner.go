@@ -34,8 +34,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
 
-// allowed is every rule another program may run, by its registered name, each bound with no options, since none
-// of them takes any. See the package comment.
+// allowed is every rule another program may run, by its registered name, each bound with no options. Only
+// nominal-class takes one, uncheckedCalls, which names a linted project's dependencies to leave unjudged, and a
+// compiler deciding what it accepts leaves none. See the package comment.
 var allowed = map[string]rule.Bound{
 	// For Adamic's stage 3, which accepts import cycles in module order and refuses only a read at load.
 	nexus.CorrectnessNoImportCycleLoadTimeRead.Name: rule.Bind(
@@ -45,7 +46,7 @@ var allowed = map[string]rule.Bound{
 	// For Adamic's lowering, which refused these holes in a copy of its own until cohere's rules took every one
 	// that is real (#xjdce2d step 4, ruled by @system_cohere). What Adamic can't represent stays its own refusal.
 	adamic.InvariantMutable.Name: rule.Bind(adamic.InvariantMutable, rule.Given[rule.NoOptions]{}),
-	adamic.NominalClass.Name:     rule.Bind(adamic.NominalClass, rule.Given[rule.NoOptions]{}),
+	adamic.NominalClass.Name:     rule.Bind(adamic.NominalClass, rule.Given[adamic.NominalClassOptions]{}),
 }
 
 // Finding is one finding, named as cohere's own `--json` output names it: the rule, the file, the 1-based

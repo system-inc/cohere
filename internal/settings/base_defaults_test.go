@@ -95,6 +95,40 @@ func TestBaseHoldsItsLayersAndItsCommandLinesImportBans(test *testing.T) {
 	}
 }
 
+// baseNominalClassOptions is the option element the set gives adamic/nominal-class, compacted: drizzle-orm's two
+// on() declarations, whose columns Base's generated schemas hand over at their own type arguments (#48t0sas).
+const baseNominalClassOptions = `{"uncheckedCalls":[` +
+	`{"package":"drizzle-orm","declaration":"IndexBuilderOn.on"},` +
+	`{"package":"drizzle-orm","declaration":"UniqueOnConstraintBuilder.on"}]}`
+
+// Base's generator writes each database's drizzle schema to databases/<folder>/<Identifier>Schema.generated.ts, and
+// drizzle-orm types the columns its index builders take at their widest type arguments, so the set names those
+// builders' on() to adamic/nominal-class (#48t0sas). The option names declarations, not paths, so every file gets
+// the rule at error with the same option: the generated schemas, the files beside them, and the project's own code.
+func TestBaseLeavesDrizzlesOnArgumentsToNominalClassByDeclaration(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+	for _, file := range []string{
+		"databases/phi-planetscale/PhiPlanetScaleSchema.generated.ts",
+		"workers/chat/databases/chat-storage/ChatStorageSchema.generated.ts",
+		"databases/phi-planetscale/PhiPlanetScaleDrizzleConfiguration.generated.ts",
+		"source/modules/commerce/entities/CommerceOrder.ts",
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, file))
+		status, setting := resolved.StatusOf("adamic/nominal-class")
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("adamic/nominal-class is status %d at severity %v on %s, want enabled at error from the set",
+				status, setting.Severity, file)
+			continue
+		}
+		elements := resolved.RawOptionsFor("adamic/nominal-class")
+		if len(elements) != 1 || compactJson(elements[0]) != baseNominalClassOptions {
+			test.Errorf("adamic/nominal-class's options on %s are %s, want the set's %s", file, elements,
+				baseNominalClassOptions)
+		}
+	}
+}
+
 // api-phi-health wrote its own alias table before the set carried one. A project that keeps a table of its own
 // names it under `departures`, as any departure inside our tiers does, and an unreasoned one is refused, so a
 // project bumping to the release that carries the set's line drops its table or says why it differs.

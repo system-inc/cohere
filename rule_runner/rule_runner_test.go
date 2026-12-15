@@ -56,11 +56,11 @@ func buildProject(test *testing.T, files map[string]string) *program.Graph {
 func walkAndRun(
 	test *testing.T,
 	files map[string]string,
-	subject rule.Rule[rule.NoOptions],
+	subject rule.Entry,
 ) (walked []rule_runner.Finding, ran []rule_runner.Finding) {
 	test.Helper()
 	graph := buildProject(test, files)
-	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test, subject))
+	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), []rule.Entry{subject})
 	if walkError != nil {
 		test.Fatalf("walking: %v", walkError)
 	}
@@ -98,7 +98,11 @@ func walkAndRun(
 // the file, the line, the column and the message, each compared whole.
 func TestRunRuleFindsWhatTheWalkFinds(test *testing.T) {
 	test.Parallel()
-	want, got := walkAndRun(test, cycleProject, nexus.CorrectnessNoImportCycleLoadTimeRead)
+	want, got := walkAndRun(
+		test,
+		cycleProject,
+		rule_testing.EntryOf(test, nexus.CorrectnessNoImportCycleLoadTimeRead),
+	)
 
 	// The fixture is built to fire, so an empty pair can't pass as agreement: both cycle files read the other's
 	// binding at load, and the consumer, in no cycle, reads nothing early.
@@ -121,12 +125,12 @@ func TestRunRuleFindsWhatTheWalkFindsForTheRelationRules(test *testing.T) {
 	test.Parallel()
 	const configuration = `{"compilerOptions":{"strict":true,"exactOptionalPropertyTypes":true,"module":"esnext","target":"esnext","moduleResolution":"bundler"},"include":["*.ts"]}`
 	for _, testCase := range []struct {
-		subject rule.Rule[rule.NoOptions]
+		subject rule.Entry
 		source  string
 	}{
 		{
 			// A Dog[] seen as an Animal[] lets a Cat be pushed into the dogs. The readonly view beside it is sound.
-			subject: adamic.InvariantMutable,
+			subject: rule_testing.EntryOf(test, adamic.InvariantMutable),
 			source: "interface Animal { name: string }\n" +
 				"interface Dog extends Animal { bark(): void }\n" +
 				"export function pen(dogs: Dog[]): void {\n" +
@@ -137,7 +141,7 @@ func TestRunRuleFindsWhatTheWalkFindsForTheRelationRules(test *testing.T) {
 		},
 		{
 			// A DogBox is a Box<Dog>, so seen as a Box<Animal> it takes a Cat. A Box<Dog> seen as itself is sound.
-			subject: adamic.NominalClass,
+			subject: rule_testing.EntryOf(test, adamic.NominalClass),
 			source: "class Animal { name = '' }\n" +
 				"class Dog extends Animal { bark(): void {} }\n" +
 				"class Box<T> { constructor(public item: T) {} }\n" +
