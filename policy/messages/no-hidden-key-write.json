@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-hidden-key-write"
+    },
+    "messages": {
+        "hiddenKey": {
+            "text": "This writes `{{key}}` onto `{{target}}`, whose type does not name it, so the value carries a key its type hides, and a spread of it copies that key over a declared one. Build a new object ({ ...{{target}}, {{key}}: value }) or declare the key in the type."
+        },
+        "unknownKey": {
+            "text": "This writes a key from `{{key}}` onto `{{target}}`, and that key can be one the type of `{{target}}` does not name, so the value can carry a key its type hides, and a spread of it copies that key over a declared one. Build a new object from `{{target}}` with the keys you name, give the key a literal type the type declares, or declare an index signature the key fits."
+        }
+    }
+}

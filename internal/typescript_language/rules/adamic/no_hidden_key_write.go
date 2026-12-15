@@ -1,0 +1,411 @@
+package adamic
+
+import (
+	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
+	"github.com/system-inc/cohere/policy"
+)
+
+// hiddenKeyText and unknownKeyText are the rule's messages, whose wording lives in
+// `policy/messages/no-hidden-key-write.json`.
+var (
+	hiddenKeyText  = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
+	unknownKeyText = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+)
+
+// hiddenKeyWriteNames are the default library's functions that write keys the rule asks libraryFunction about, and
+// freshTargetNames the one that makes a fresh target, by name.
+var (
+	hiddenKeyWriteNames = []string{"assign", "defineProperty", "defineProperties", "set"}
+	freshTargetNames    = []string{"create"}
+)
+
+/*
+ * NoHiddenKeyWrite reports a call that writes a key onto an object that already exists when the object's type
+ * doesn't name that key (#m9vy9pw).
+ *
+ *     invalid: const First = { a: 1 };  Object.assign(First, { b: 2 });
+ *     invalid: Reflect.set(First, 'b', 2);     and `Object.defineProperties(First, { b: { value: 2 } })`
+ *     invalid: Object.defineProperty(First, key, { value: 2 });     key a `string`, which can be any key
+ *     invalid: Object.assign(target, source);     source typed `any`, `unknown` or with an index signature
+ *     valid:   Object.assign(this, props);     the class declares every key props' type names
+ *     valid:   Object.assign({}, defaults, overrides);     a fresh object has no type to hide a key from
+ *     valid:   Object.assign((value: string) => rule(value), { check });     a fresh function too
+ *     valid:   Object.defineProperty(record, 'a', { value: 1 });     record's type names `a`
+ *     valid:   Object.assign(registry, { b: 2 });     registry typed `Record<string, number>`
+ *
+ * # Why it exists
+ *
+ * adamic/single-spread trusts a spread of an exact const, `{ ...First, b: 2 }` after `const First = { a: 1 }`,
+ * because that object carries exactly the keys its type names. A call that adds a key to it later breaks the
+ * trust with no write tsc sees as one: `Object.assign(First, { b: 'x' })` leaves First typed `{ a: number }` and
+ * holding a `b`, and a later `{ c: 1, ...First }` copies that `b` over whatever a declared `b` held. The same goes
+ * for any value whose type a spread relies on, so the rule asks it of every target, not only exact consts.
+ *
+ * # What it reports
+ *
+ * The default library's own `Object.assign`, `Object.defineProperty`, `Object.defineProperties`, `Reflect.set` and
+ * `Reflect.defineProperty`, resolved through the checker (libraryFunction), so a program's own `assign` is none of
+ * them. The target is the first argument, or `Reflect.set`'s receiver, its fourth, when one is given, since that
+ * is where the write lands. A fresh target is never reported: past parentheses and type assertions, an object or
+ * array literal, a function, arrow function or class expression, a `new` expression or a call of lib's
+ * `Object.create`, which no other code holds yet, so only the call's result, typed with every key it writes, reaches
+ * anything.
+ *
+ * The keys a call writes:
+ *   - `Object.assign`: every key of each source after the target. `Object.defineProperties`: every key of its map.
+ *     An object literal is read member by member: a name as written, a computed name by its key's type, and a
+ *     spread by its value's type. Any other object is read by its type: each of its properties, through a union's
+ *     every member and a type parameter's constraint, and each index signature as a key it can't name. A class's
+ *     methods and accessors live on its prototype, which neither call copies, so they write nothing. A source
+ *     typed `any`, `unknown`, `object` or a type parameter with no constraint can write any key, and a spread
+ *     argument writes the keys of its elements' type.
+ *   - `Object.defineProperty`, `Reflect.defineProperty` and `Reflect.set`: the key argument, by its type. A string,
+ *     number or `unique symbol` literal is the key it names, a union of them is each, and anything wider, `string`,
+ *     `symbol`, a template literal type or `PropertyKey`, is a key the rule can't name. A generic `keyof T`, or a
+ *     type parameter constrained to it, `Name extends keyof Target`, names a key of T, so it is declared on a
+ *     target of type T.
+ *
+ * A key is declared when the target's type, in every member of a union (`null` and `undefined` passed over), has a
+ * property of that name, through its apparent type so a type parameter's constraint and `this`'s class count, or
+ * an index signature the key fits. A key the rule can't name is declared only by an index signature that covers
+ * it, and a key that can be any key needs both a string and a symbol index signature. A target typed `any` names
+ * every key. The first key that isn't declared is reported at the call:
+ *   - `hiddenKey`: a key the rule can name, named in the message.
+ *   - `unknownKey`: a key it can't, with the expression it comes from.
+ *
+ * # What it doesn't see
+ *
+ * A key carried by a source but hidden by its type: the rule reads a non-literal source by what its type
+ * declares, and a value that already hides a key is the hole the adamic set closes where the key was added. A
+ * target spread into the arguments, `Object.assign(...parts)`, whose target the rule can't read. A library
+ * function called by a key held in a binding (`Object[how](...)`), or passed around and called later.
+ *
+ * # No fix
+ *
+ * Whether the value should be a new object or its type should declare the key is the author's to choose.
+ */
+var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
+	Name: "adamic/no-hidden-key-write",
+	// The checker resolves each callee to the default library's own function, and the compiler options' `lib`
+	// with the library read answer whether a declaration is lib's.
+	NeedsTypeChecker: true,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// Everything the rule reads past its own file is a type, a property or an index signature, which a shape
+	// covers.
+	TypeReach: rule.TypeReachShapes,
+
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
+			return rule.Listeners{}
+		}
+		writes := noHiddenKeyWrite{ruleContext: ruleContext}
+		return rule.Listeners{
+			ast.KindCallExpression: func(node *ast.Node) {
+				call := node.AsCallExpression()
+				arguments := call.Arguments.Nodes
+				written := libraryFunction(ruleContext.TypeChecker, ruleContext.Program, call.Expression,
+					hiddenKeyWriteNames)
+				if written == "" || len(arguments) < 2 {
+					return
+				}
+				target := arguments[0]
+				if written == "Reflect.set" && len(arguments) > 3 {
+					target = arguments[3]
+				}
+				if target.Kind == ast.KindSpreadElement || writes.fresh(target) {
+					return
+				}
+				var keys []writtenKey
+				switch written {
+				case "ObjectConstructor.assign":
+					for _, source := range arguments[1:] {
+						keys = append(keys, writes.objectKeys(source)...)
+					}
+				case "ObjectConstructor.defineProperties":
+					keys = writes.objectKeys(arguments[1])
+				case "ObjectConstructor.defineProperty", "Reflect.defineProperty", "Reflect.set":
+					keys = writes.keyArgument(arguments[1])
+				}
+				targetType := ruleContext.TypeChecker.GetTypeAtLocation(target)
+				for _, key := range keys {
+					if writes.declares(targetType, key) {
+						continue
+					}
+					if key.named {
+						ruleContext.ReportNode(node, rule.Message{
+							Id: "hiddenKey",
+							Description: hiddenKeyText.Render(map[string]string{
+								"key":    type_checking.StablePropertyName(key.name),
+								"target": ruleContext.NodeText(target),
+							}),
+						})
+						return
+					}
+					ruleContext.ReportNode(node, rule.Message{
+						Id: "unknownKey",
+						Description: unknownKeyText.Render(map[string]string{
+							"key":    ruleContext.NodeText(key.from),
+							"target": ruleContext.NodeText(target),
+						}),
+					})
+					return
+				}
+			},
+		}
+	},
+}
+
+// noHiddenKeyWrite answers the rule's questions of one file.
+type noHiddenKeyWrite struct {
+	ruleContext rule.Context
+}
+
+// writtenKey is one key a call can write.
+type writtenKey struct {
+	// named is whether the rule knows the key, name, the property name as the checker spells it (a `unique
+	// symbol`'s late-bound name among them).
+	named bool
+	name  string
+
+	// keyType is the key's type, a literal's own when named, and otherwise what the key can be, `string`,
+	// `number`, `symbol`, a template literal type or a generic `keyof T`, which only an index signature, or T
+	// itself, can declare.
+	keyType *checker.Type
+
+	// from is the expression the key is read from, which unknownKey quotes.
+	from *ast.Node
+}
+
+// fresh reports whether a target, past parentheses and type assertions, is an object no other code holds yet: an
+// object or array literal, a function, arrow function or class expression, a `new` expression, or a call of the
+// default library's `Object.create`.
+func (writes noHiddenKeyWrite) fresh(target *ast.Node) bool {
+	value := ast.SkipOuterExpressions(target, ast.OEKParentheses|ast.OEKAssertions)
+	switch value.Kind {
+	case ast.KindObjectLiteralExpression,
+		ast.KindArrayLiteralExpression,
+		ast.KindFunctionExpression,
+		ast.KindArrowFunction,
+		ast.KindClassExpression,
+		ast.KindNewExpression:
+		return true
+	case ast.KindCallExpression:
+		return libraryFunction(
+			writes.ruleContext.TypeChecker,
+			writes.ruleContext.Program,
+			value.AsCallExpression().Expression,
+			freshTargetNames,
+		) == "ObjectConstructor.create"
+	}
+	return false
+}
+
+// objectKeys is the keys an object gives a call that copies or defines its properties, `Object.assign`'s source or
+// `Object.defineProperties`' map: an object literal past parentheses and type assertions member by member, a
+// spread argument by its elements' type, and anything else by its type (typeKeys).
+func (writes noHiddenKeyWrite) objectKeys(object *ast.Node) []writtenKey {
+	typeChecker := writes.ruleContext.TypeChecker
+	if object.Kind == ast.KindSpreadElement {
+		elements := typeChecker.GetTypeAtLocation(object.Expression())
+		element := checker.CheckerGetIndexTypeOfType(typeChecker, elements, typeChecker.GetNumberType())
+		if element == nil {
+			return writes.anyKey(object)
+		}
+		return writes.typeKeys(element, object)
+	}
+	literal := ast.SkipOuterExpressions(object, ast.OEKParentheses|ast.OEKAssertions)
+	if literal.Kind != ast.KindObjectLiteralExpression {
+		return writes.typeKeys(typeChecker.GetTypeAtLocation(object), object)
+	}
+	var keys []writtenKey
+	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind == ast.KindSpreadAssignment {
+			keys = append(keys,
+				writes.typeKeys(typeChecker.GetTypeAtLocation(member.Expression()), member.Expression())...)
+			continue
+		}
+		name := member.Name()
+		if name.Kind == ast.KindComputedPropertyName {
+			keys = append(keys,
+				writes.keyTypeKeys(typeChecker.GetTypeAtLocation(name.Expression()), name.Expression())...)
+			continue
+		}
+		written := ast.GetPropertyNameForPropertyNameNode(name)
+		keys = append(keys, writtenKey{
+			named:   true,
+			name:    written,
+			keyType: typeChecker.GetStringLiteralType(written),
+			from:    name,
+		})
+	}
+	return keys
+}
+
+// keyArgument is the key a defineProperty or a `Reflect.set` names, by its type (keyTypeKeys). A spread argument
+// in its place can be any key. A name declared as a generic `keyof T`, or as a type parameter constrained to it,
+// `name: Name` with `Name extends keyof Target`, is that `keyof T`, which declares compares with the target's type.
+// It is read off the name's declared type, since an argument's own type is its constraint's constraint wherever
+// the parameter it is passed to isn't generic: `string | number | symbol`.
+func (writes noHiddenKeyWrite) keyArgument(key *ast.Node) []writtenKey {
+	if key.Kind == ast.KindSpreadElement {
+		return writes.anyKey(key)
+	}
+	typeChecker := writes.ruleContext.TypeChecker
+	if name := ast.SkipParentheses(key); name.Kind == ast.KindIdentifier {
+		if symbol := typeChecker.GetSymbolAtLocation(name); symbol != nil {
+			if keyOf := writes.keyOf(typeChecker.GetTypeOfSymbol(symbol)); keyOf != nil {
+				return []writtenKey{{keyType: keyOf, from: key}}
+			}
+		}
+	}
+	return writes.keyTypeKeys(typeChecker.GetTypeAtLocation(key), key)
+}
+
+// keyTypeKeys is the keys a key of keyType, read from from, can be: each string, number or `unique symbol` literal
+// in it by name, a type parameter as its constraint, `any` and `unknown` as any key, and anything else, `string`
+// or `symbol` or a template literal type, as a key the rule can't name.
+func (writes noHiddenKeyWrite) keyTypeKeys(keyType *checker.Type, from *ast.Node) []writtenKey {
+	var keys []writtenKey
+	for part := range type_checking.UnionTypePartsSequence(keyType) {
+		switch {
+		case part.Flags()&checker.TypeFlagsStringOrNumberLiteralOrUnique != 0:
+			keys = append(keys, writtenKey{
+				named:   true,
+				name:    checker.GetPropertyNameFromType(part),
+				keyType: part,
+				from:    from,
+			})
+		case part.Flags()&checker.TypeFlagsAnyOrUnknown != 0:
+			keys = append(keys, writes.anyKey(from)...)
+		case part.Flags()&checker.TypeFlagsInstantiable != 0:
+			constraint := checker.CheckerGetBaseConstraintOfType(writes.ruleContext.TypeChecker, part)
+			if constraint == nil || constraint == part {
+				keys = append(keys, writes.anyKey(from)...)
+				continue
+			}
+			keys = append(keys, writes.keyTypeKeys(constraint, from)...)
+		default:
+			keys = append(keys, writtenKey{keyType: part, from: from})
+		}
+	}
+	return keys
+}
+
+// keyOf is the generic `keyof T` a type is, or a type parameter is constrained to, through a chain of type
+// parameters each constrained to the next, as `Name extends keyof Target`, and nil for any other type.
+func (writes noHiddenKeyWrite) keyOf(subjectType *checker.Type) *checker.Type {
+	seen := map[*checker.Type]bool{}
+	for current := subjectType; current != nil && !seen[current]; {
+		seen[current] = true
+		if current.Flags()&checker.TypeFlagsIndex != 0 {
+			return current
+		}
+		if current.Flags()&checker.TypeFlagsTypeParameter == 0 {
+			return nil
+		}
+		current = writes.ruleContext.TypeChecker.GetConstraintOfTypeParameter(current)
+	}
+	return nil
+}
+
+// typeKeys is the keys a value of objectType, read from from, gives `Object.assign` or `Object.defineProperties`:
+// through every member of a union, each property a copy can find on the value, and each index signature as a key
+// the rule can't name. A type parameter is read as its constraint. `any`, `unknown`, `object` and a type parameter
+// with no constraint can be any key. A string copies its indexes, a key typed `number`, and every other primitive,
+// `null` and `undefined` among them, copies nothing.
+func (writes noHiddenKeyWrite) typeKeys(objectType *checker.Type, from *ast.Node) []writtenKey {
+	typeChecker := writes.ruleContext.TypeChecker
+	var keys []writtenKey
+	for part := range type_checking.UnionTypePartsSequence(objectType) {
+		switch {
+		case part.Flags()&(checker.TypeFlagsAnyOrUnknown|checker.TypeFlagsNonPrimitive) != 0:
+			keys = append(keys, writes.anyKey(from)...)
+		case part.Flags()&checker.TypeFlagsInstantiable != 0:
+			constraint := checker.CheckerGetBaseConstraintOfType(typeChecker, part)
+			if constraint == nil || constraint == part {
+				keys = append(keys, writes.anyKey(from)...)
+				continue
+			}
+			keys = append(keys, writes.typeKeys(constraint, from)...)
+		case part.Flags()&checker.TypeFlagsStringLike != 0:
+			keys = append(keys, writtenKey{keyType: typeChecker.GetNumberType(), from: from})
+		case part.Flags()&checker.TypeFlagsPrimitive != 0:
+		default:
+			for _, property := range typeChecker.GetPropertiesOfType(part) {
+				if hiddenKeyOnPrototype(property) {
+					continue
+				}
+				keyType := typeChecker.GetStringLiteralType(property.Name())
+				if strings.HasPrefix(property.Name(), ast.InternalSymbolNamePrefix+"@") {
+					keyType = typeChecker.GetESSymbolType()
+				}
+				keys = append(keys, writtenKey{named: true, name: property.Name(), keyType: keyType, from: from})
+			}
+			for _, index := range typeChecker.GetIndexInfosOfType(part) {
+				keys = append(keys, writtenKey{keyType: index.KeyType(), from: from})
+			}
+		}
+	}
+	return keys
+}
+
+// anyKey is a key that can be any key, read from from: a string one and a symbol one, which only a target with an
+// index signature for each declares. A number key is a string one to an index signature.
+func (writes noHiddenKeyWrite) anyKey(from *ast.Node) []writtenKey {
+	typeChecker := writes.ruleContext.TypeChecker
+	return []writtenKey{
+		{keyType: typeChecker.GetStringType(), from: from},
+		{keyType: typeChecker.GetESSymbolType(), from: from},
+	}
+}
+
+// declares reports whether every member of the target's type, `null` and `undefined` passed over, declares key: a
+// property of its name on the member's apparent type, or an index signature the key's type fits. `any` declares
+// every key, and a generic `keyof T` key declares itself on T.
+func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey) bool {
+	typeChecker := writes.ruleContext.TypeChecker
+	for part := range type_checking.UnionTypePartsSequence(targetType) {
+		if part.Flags()&(checker.TypeFlagsNullable|checker.TypeFlagsAny) != 0 {
+			continue
+		}
+		if key.keyType.Flags()&checker.TypeFlagsIndex != 0 && key.keyType.AsIndexType().Target() == part {
+			continue
+		}
+		apparent := checker.CheckerGetApparentType(typeChecker, part)
+		if key.named && typeChecker.GetPropertyOfType(apparent, key.name) != nil {
+			continue
+		}
+		if checker.CheckerGetApplicableIndexInfo(typeChecker, apparent, key.keyType) == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// hiddenKeyOnPrototype reports whether a property lives on a class's prototype or is the class's own `prototype`,
+// which `Object.assign` and `Object.defineProperties` never copy, since neither is an own enumerable property: every
+// declaration is a method or an accessor of a class.
+func hiddenKeyOnPrototype(property *ast.Symbol) bool {
+	if property.Flags()&ast.SymbolFlagsPrototype != 0 {
+		return true
+	}
+	if len(property.Declarations()) == 0 {
+		return false
+	}
+	for _, declaration := range property.Declarations() {
+		switch declaration.Kind {
+		case ast.KindMethodDeclaration, ast.KindGetAccessor, ast.KindSetAccessor:
+			if declaration.Parent == nil || !ast.IsClassLike(declaration.Parent) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}

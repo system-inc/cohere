@@ -134,6 +134,7 @@ var names = []string{
 	"adamic/no-ambient-declarations",
 	"adamic/no-cross-enum-narrowing",
 	"adamic/no-definite-assignment",
+	"adamic/no-hidden-key-write",
 	"adamic/no-indexed-access-write",
 	"adamic/no-instanceof-redefinition",
 	"adamic/no-optional-widening",

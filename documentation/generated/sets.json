@@ -1,7 +1,7 @@
 [
     {
         "name": "cohere:adamic",
-        "rulesOn": 41,
+        "rulesOn": 42,
         "rules": [
             {
                 "name": "@typescript-eslint/ban-ts-comment",
@@ -74,6 +74,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -182,7 +186,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 316,
+        "rulesOn": 317,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -720,6 +724,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -1771,7 +1779,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 381,
+        "rulesOn": 382,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2221,6 +2229,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -4417,7 +4429,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 339,
+        "rulesOn": 340,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4970,6 +4982,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -6488,7 +6504,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 340,
+        "rulesOn": 341,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6943,6 +6959,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -8438,7 +8458,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 305,
+        "rulesOn": 306,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8888,6 +8908,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
@@ -9982,7 +10006,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 293,
+        "rulesOn": 294,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10432,6 +10456,10 @@
             },
             {
                 "name": "adamic/no-definite-assignment",
+                "severity": "error"
+            },
+            {
+                "name": "adamic/no-hidden-key-write",
                 "severity": "error"
             },
             {
