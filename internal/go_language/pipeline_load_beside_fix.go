@@ -15,6 +15,16 @@ const (
 	// preludeLintAbandoned is the lint pass beside a load abandoned (abandonSpeculation), told on the pipeline's
 	// goroutine.
 	preludeLintAbandoned preludeStep = "LintAbandoned"
+	// preludeLoadReturned is the run's first load beside gofmt's check returning (loadBesideFix), told on the
+	// pipeline's goroutine.
+	preludeLoadReturned preludeStep = "LoadReturned"
+	// preludeLintReturned is the lint pass beside a load returning, finished or stopped, told on its own goroutine
+	// before the pass is read or abandoned.
+	preludeLintReturned preludeStep = "LintReturned"
+	// preludeLintStoppedOnDiagnosis is the lint pass beside a load having started nothing more once the load met a
+	// diagnostic (beginSpeculativeLint), told on the pipeline's goroutine as the pass is abandoned, before
+	// preludeLintAbandoned.
+	preludeLintStoppedOnDiagnosis preludeStep = "LintStoppedOnDiagnosis"
 )
 
 // loadsBesideFix is whether the run's first load runs beside the fix phase's gofmt rather than after it: only under
@@ -52,6 +62,7 @@ func (pipeline *pipeline) loadBesideFix(wraps bool, typesRead bool) (*load.Loade
 		pipeline.runFix(wraps)
 	}()
 	loaded, loadError := pipeline.loadWorkspacePackages()
+	pipeline.watch(preludeLoadReturned)
 	if loadError != nil || len(loaded.Diagnostics) > 0 {
 		pipeline.abandonSpeculation()
 	}

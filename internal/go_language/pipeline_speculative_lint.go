@@ -1,10 +1,17 @@
 package go_language
 
 import (
+	"errors"
+
 	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 )
+
+// errorStoppedOnDiagnosis is the lint phase's reason for a pass beside the load that stopped on a diagnosis the load
+// then didn't return (speculativePass).
+var errorStoppedOnDiagnosis = errors.New("the rules beside the load stopped on a diagnosis the load then didn't " +
+	"return, so they have no verdict over it")
 
 // speculativeLint is the lint phase's pass started beside the load, on a run whose findings cache has no store, so
 // each package's rules start once the load has made it and its imports final rather than once every package is
@@ -34,6 +41,11 @@ type speculativeLint struct {
 	finished chan struct{}
 	pass     lintPass
 	panicked any
+
+	// stopped is closed once the pass has been told to start nothing more, by abandon, by the load's first diagnostic
+	// or by its own end, after which onDiagnosis says whether the load's diagnostic did it, having come first.
+	stopped     chan struct{}
+	onDiagnosis bool
 }
 
 // lintOverlaps is whether this run's lint phase starts beside its load: only on a run that lints without the
@@ -50,17 +62,39 @@ func (pipeline *pipeline) lintOverlaps() bool {
 
 // beginSpeculativeLint starts the lint pass over overlap's packages, each once the load has made it final, as the
 // load's begin hook, which it calls on the pipeline's goroutine before the first type check.
+//
+// The pass starts nothing more once the run abandons it, or as soon as the load meets its first diagnostic
+// (Overlap.Diagnosed), whichever comes first: a load with any diagnostic has the pass abandoned when it returns, and an
+// action the pass has started runs to its end, since none is stopped part way. Waiting for the load's end let a large
+// package made final last, after an early diagnostic, start its rules, and abandoning the pass then waited for them:
+// TestATestFunctionGoTestRefusesStopsTheLintBesideTheLoad's 200,000-statement package held it about 22 minutes under
+// `-race` in about one integration in seven (#krm9dza).
 func (pipeline *pipeline) beginSpeculativeLint(overlap *load.Overlap) {
-	speculation := &speculativeLint{abandon: make(chan struct{}), finished: make(chan struct{})}
+	speculation := &speculativeLint{abandon: make(chan struct{}), finished: make(chan struct{}),
+		stopped: make(chan struct{})}
 	pipeline.speculation = speculation
+	diagnosed := overlap.Diagnosed()
+	if pipeline.diagnosedOf != nil {
+		diagnosed = pipeline.diagnosedOf(overlap)
+	}
+	go func() {
+		defer close(speculation.stopped)
+		select {
+		case <-speculation.abandon:
+		case <-diagnosed:
+			speculation.onDiagnosis = true
+		case <-speculation.finished:
+		}
+	}()
 	go func() {
 		defer close(speculation.finished)
 		// A panic is held, not raised here: main would never have run the rules over a load with diagnostics, so
 		// only a clean load's pass may end the process, on the pipeline's goroutine, as main's would.
 		defer func() { speculation.panicked = recover() }()
 		speculation.pass = pipeline.lintPackages(overlap.Packages, overlap.Rewritten, overlap.Withheld,
-			check.Options{Ready: overlap.Ready, Abandon: speculation.abandon, Reads: overlap.Reads,
+			check.Options{Ready: overlap.Ready, Abandon: speculation.stopped, Reads: overlap.Reads,
 				Bodiless: overlap.Bodiless, WalkSlots: overlap.WalkSlots, FolderPackages: overlap.FolderPackages})
+		pipeline.watch(preludeLintReturned)
 	}()
 }
 
@@ -72,6 +106,10 @@ func (pipeline *pipeline) abandonSpeculation() {
 	}
 	close(pipeline.speculation.abandon)
 	<-pipeline.speculation.finished
+	<-pipeline.speculation.stopped
+	if pipeline.speculation.onDiagnosis {
+		pipeline.watch(preludeLintStoppedOnDiagnosis)
+	}
 	pipeline.speculation = nil
 	pipeline.watch(preludeLintAbandoned)
 }
@@ -79,8 +117,20 @@ func (pipeline *pipeline) abandonSpeculation() {
 // speculativePass is the pass beside the load, once it has finished, for a clean load, whose lint phase is that
 // pass. Its own time ran beside the types phase, so it counts for nothing here; the lint phase's time is what the run
 // spent in it after the load.
+//
+// A pass stopped on the load's diagnosis is partial, so it is never read, and the rules have no verdict over the
+// load: its pass is abandoned and the lint phase is not reached, saying why, with no finding or crash written. Linting
+// the load again here would read packages the stopped pass may already have let go of, since an action clears its
+// package's syntax and type information once it has finished (letGoOfSyntax). The load closes Diagnosed only for
+// what Loaded.Diagnostics holds (load.Overlap.Diagnosed), so a clean load never comes here by that argument; this is so
+// that if the argument ever breaks, the run says so rather than writing a partial pass's findings.
 func (pipeline *pipeline) speculativePass() lintPass {
 	<-pipeline.speculation.finished
+	<-pipeline.speculation.stopped
+	if pipeline.speculation.onDiagnosis {
+		pipeline.abandonSpeculation()
+		return lintPass{checkError: errorStoppedOnDiagnosis}
+	}
 	if pipeline.speculation.panicked != nil {
 		// Invariant: the pass panicked over a clean load, where main's pass, run on this goroutine, would have ended
 		// the process with the same panic, so this one ends it too.

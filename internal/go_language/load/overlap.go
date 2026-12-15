@@ -38,9 +38,22 @@ type Overlap struct {
 	// ended is closed when the load returns, whatever it returns.
 	ended <-chan struct{}
 
+	// diagnosed is closed once the load has met what makes its Diagnostics non-empty (Diagnosed).
+	diagnosed <-chan struct{}
+
 	// withheld points at the positions of what the load withheld of each package that withholds
 	// (withholdCgoDeclarations), set once every package is checked and before ended closes (Withheld).
 	withheld *map[*packages.Package][]string
+}
+
+// Diagnosed is closed the first time the load meets a parse or type error in a package it checks, or a test function
+// go test refuses in a package to analyze: each makes Loaded.Diagnostics non-empty when the load returns. It is never
+// closed for a load that ends with none, and a listing's errors, known before any check, don't close it. A load with
+// any diagnostic runs no rule over its packages, so a run beside the load may stop starting rules from here rather
+// than from the load's end, which for a load whose last package checked is large is the difference between the rules
+// starting on it and never starting.
+func (overlap *Overlap) Diagnosed() <-chan struct{} {
+	return overlap.diagnosed
 }
 
 // Ready is closed once analyzed is final for analysis: its syntax, types, errors and IllTyped set, none of them
