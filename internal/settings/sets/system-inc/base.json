@@ -303,6 +303,13 @@
     },
     "overrides": [
         {
+            "files": ["**/databases/*/*Schema.generated.ts"],
+            "rules": {
+                "adamic/nominal-class": "off"
+            },
+            "reason": "Base's `steward generate orm schema` writes each database's drizzle schema to databases/<folder>/<Identifier>Schema.generated.ts, under the project for a shared database and under its worker for a worker's own storage. drizzle-orm 0.45.4 declares the on() of index(), uniqueIndex() and unique() as taking each column only as MySqlColumn or SQLiteColumn at their widest type arguments, and reads only the column's name, so every column a generated schema hands them is a different class to this rule and no spelling with the same meaning passes. An exception for a named third party, shared by every Base project's generated schemas (#835xbe4)."
+        },
+        {
             "files": ["**/*.cjs"],
             "rules": {
                 "@typescript-eslint/no-require-imports": "off"

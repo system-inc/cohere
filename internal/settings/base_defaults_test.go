@@ -107,3 +107,28 @@ func TestABaseProjectsOwnAliasTableIsADeparture(test *testing.T) {
 	}`)})
 	refusedWith(test, filepath.Join(unreasoned, "Cohere.ts"), "differently from the file it extends")
 }
+
+// Base's generator writes each database's drizzle schema to databases/<folder>/<Identifier>Schema.generated.ts, and
+// drizzle-orm types the columns its index builders take at their widest type arguments, so the set turns
+// adamic/nominal-class off on exactly those files (#835xbe4): both places the generator writes one, and nothing
+// beside them.
+func TestBaseLeavesNominalClassToDrizzleOnlyInGeneratedSchemas(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+	for _, check := range []struct {
+		file    string
+		enabled bool
+	}{
+		{"databases/phi-planetscale/PhiPlanetScaleSchema.generated.ts", false},
+		{"workers/chat/databases/chat-storage/ChatStorageSchema.generated.ts", false},
+		{"databases/phi-planetscale/PhiPlanetScaleDrizzleConfiguration.generated.ts", true},
+		{"databases/phi-planetscale/PhiPlanetScaleLockedMigrations.ts", true},
+		{"databases/PhiPlanetScaleSchema.generated.ts", true},
+		{"source/modules/commerce/entities/CommerceOrder.ts", true},
+	} {
+		got := loaded.Resolve(filepath.Join(directory, check.file)).Enabled("adamic/nominal-class")
+		if got != check.enabled {
+			test.Errorf("adamic/nominal-class enabled is %v on %s, want %v", got, check.file, check.enabled)
+		}
+	}
+}
