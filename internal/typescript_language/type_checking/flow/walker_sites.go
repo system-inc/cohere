@@ -54,6 +54,10 @@ type Site struct {
 	// nominal-class read a target's properties whole, past Overridden, and whether a spread is a hole of theirs
 	// is not measured yet, so they pass it by.
 	Spread bool
+
+	// Awaited is a return in an async function (offerAwaited), handed only to a rule that asks for it
+	// (ListenOptions.AwaitedReturns).
+	Awaited bool
 }
 
 // siteFinders is, by node kind, what offers the sites at a node of that kind into the walker's sites.
@@ -151,8 +155,10 @@ var siteFinders = map[ast.Kind]func(walker *Walker, node *ast.Node){
 //	class { p: T = e }        the annotation
 //	f(x: T = e)               the annotation, and a defaulted binding element likewise
 //	f(e), new C(e)            the argument's contextual type: the resolved parameter, instantiated
-//	return e, (): T => e      the function's annotated return type; an unannotated, async or
-//	                          generator function has no slot to compare against
+//	return e, (): T => e      the function's annotated return type; an unannotated or generator
+//	                          function has no slot to compare against, and an async one's is the
+//	                          awaited type of its annotation, handed only to a rule that asks
+//	                          (ListenOptions.AwaitedReturns)
 //	{ p: e }, { p }, [e]      the contextual type of the property or element
 //	{ ...e }, [...e]          the literal's contextual type, as a new container: the literal's own slots are
 //	                          new, and what they hold is e's
@@ -167,6 +173,20 @@ var siteFinders = map[ast.Kind]func(walker *Walker, node *ast.Node){
 // rule finding them again asked the checker for every source three times, and an object literal's type is
 // built anew on every ask (#m6tyg79). One listener serves every kind, so a rule costs a file one closure.
 func (walker *Walker) Listeners(visit func(Site)) rule.Listeners {
+	return walker.ListenersWith(ListenOptions{}, visit)
+}
+
+// ListenOptions widens the sites one rule is handed past what every rule's listeners hand.
+type ListenOptions struct {
+	// AwaitedReturns hands over a return in an async function, against the awaited type of the function's
+	// annotated return (offerAwaited): `async (): Promise<Result> => ({ success: true })` puts a plain object
+	// where a Result is promised, as the sync form does (#smy9zjy). nominal-class asks for it. The other rules
+	// don't yet: whether their holes reach a caller through the promise is not measured.
+	AwaitedReturns bool
+}
+
+// ListenersWith is Listeners with options.
+func (walker *Walker) ListenersWith(options ListenOptions, visit func(Site)) rule.Listeners {
 	if walker.typeChecker == nil {
 		return nil
 	}
@@ -177,6 +197,9 @@ func (walker *Walker) Listeners(visit func(Site)) rule.Listeners {
 			walker.sitesNode = node
 		}
 		for _, site := range walker.sites {
+			if site.Awaited && !options.AwaitedReturns {
+				continue
+			}
 			visit(site)
 		}
 	}
@@ -328,10 +351,51 @@ func (walker *Walker) returned(function *ast.Node, expression *ast.Node) {
 	if function == nil || function.Type() == nil {
 		return
 	}
-	if ast.GetFunctionFlags(function)&(ast.FunctionFlagsAsync|ast.FunctionFlagsGenerator) != 0 {
+	flags := ast.GetFunctionFlags(function)
+	// A generator's return is an iteration type of its annotation, which no site reads yet.
+	if flags&ast.FunctionFlagsGenerator != 0 {
 		return
 	}
-	walker.offer(expression, checker.CheckerGetReturnTypeFromAnnotation(walker.typeChecker, function))
+	annotated := checker.CheckerGetReturnTypeFromAnnotation(walker.typeChecker, function)
+	if flags&ast.FunctionFlagsAsync != 0 {
+		walker.offerAwaited(expression, annotated)
+		return
+	}
+	walker.offer(expression, annotated)
+}
+
+/*
+ * offerAwaited adds the site of a return in an async function, as tsc checks it: the awaited type of the returned
+ * value put into the awaited type of the annotated return (unwrapReturnType), each the checker's own awaited type, so
+ * a `Promise<Result>` is a Result slot however the promise is spelled or aliased, and `return await value` and
+ * `return value` are the same site. A value's awaited type is the value's own when it is no thenable, and `await` of
+ * a literal is as fresh as the literal. A target the checker can't await, a thenable whose `then` takes no callback,
+ * is no site.
+ */
+func (walker *Walker) offerAwaited(expression *ast.Node, annotated *checker.Type) {
+	if expression == nil || annotated == nil {
+		return
+	}
+	target := checker.CheckerGetAwaitedType(walker.typeChecker, annotated)
+	if target == nil || !walker.hasObjectPart(target) {
+		return
+	}
+	source := walker.typeChecker.GetTypeAtLocation(expression)
+	if source != nil {
+		source = checker.CheckerGetAwaitedType(walker.typeChecker, source)
+	}
+	if source == nil || source == target {
+		return
+	}
+	operand := ast.SkipParentheses(expression)
+	if operand.Kind == ast.KindAwaitExpression {
+		operand = operand.Expression()
+	}
+	walker.sites = append(
+		walker.sites,
+		Site{Node: expression, Source: source, Target: target, Fresh: isFresh(operand),
+			NewContainer: isNewContainer(operand), Awaited: true},
+	)
 }
 
 func (walker *Walker) arguments(call *ast.Node) {

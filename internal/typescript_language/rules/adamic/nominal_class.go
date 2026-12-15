@@ -165,6 +165,14 @@ const (
  * slot holding it: `Dog[]` seen as `Animal[]` is invariant-mutable's, which judges the slot and leaves a pair
  * this rule reports (nominalReports).
  *
+ * # An async function's return (#smy9zjy)
+ *
+ * `async function load(): Promise<Result> { return { success: true }; }` hands its caller a plain object where a
+ * Result is promised, as the sync form does. So a return in an async function, an async arrow's expression body
+ * included, is a site against the awaited type of the annotated return, and the returned value's awaited type is
+ * its source: the checker's own awaited types, as tsc checks the return (flow.ListenOptions.AwaitedReturns), never
+ * a match on the name `Promise`. A generator's return, async or not, is no site yet.
+ *
  * # uncheckedCalls
  *
  * A dependency can declare a parameter as a class at its widest type arguments and read nothing the
@@ -221,7 +229,7 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 			}
 			return false, false
 		}
-		return walker.Listeners(func(site flow.Site) {
+		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
 				return
