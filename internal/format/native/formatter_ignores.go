@@ -58,11 +58,16 @@ const (
 )
 
 // IgnoreFinding is one format-ignore directive the format phase reports: what is wrong with it, and where its
-// comment starts in the text judged, a line and a byte column counted from 1.
+// comment starts in the text judged, a line and a byte column counted from 1 (or in the text the formatter was
+// handed, once PlacedInSource has placed it there).
 type IgnoreFinding struct {
 	Kind   IgnoreFindingKind
 	Line   int
 	Column int
+
+	// directive is the directive's place among the text's directives, in the order of the text, which the same
+	// directive keeps in the text the formatter was handed.
+	directive int
 
 	// removal is the bytes `--fix` takes out for a directive over a formatted node, sorted and apart.
 	removal []textSpan
@@ -80,9 +85,58 @@ var directiveWords = []string{"cohere-format-ignore", "prettier-ignore"}
 
 // IgnoreFindings judges each format-ignore directive in text, a file's text as the formatter leaves it, which
 // formats to itself: a directive without a reason, and a directive over a node the formatter prints the same.
-// A range's end is judged with its start and needs no reason of its own. A file of a type with no reader, or a
-// text that does not parse, has none.
+// A range's end is judged with its start and needs no reason of its own. A directive inside a node or range another
+// directive keeps as written is part of what that one keeps, and is neither judged nor ever taken out. A file of a
+// type with no reader, or a text that does not parse, has none. A text with CRLF line endings is judged as the
+// formatter reads it, its line endings LF.
+//
+// Each directive costs two formats of the whole file, one to ask whether another directive keeps it and one without
+// it, and WithoutDeadIgnores judges the file again after each removal. That is acceptable for the handful of
+// directives a repository holds today, and is where to look if a file ever holds many.
 func (formatter Formatter) IgnoreFindings(fileName string, text string) ([]IgnoreFinding, error) {
+	directives, readError := readDirectives(fileName, text)
+	if readError != nil || len(directives) == 0 {
+		return nil, readError
+	}
+
+	jsxBraces := javaScriptFamily(fileName)
+	pairedStarts := pairedStartOf(directives)
+	var findings []IgnoreFinding
+	for index, directive := range directives {
+		if pairedStarts[index] >= 0 || formatter.keptByAnother(fileName, text, directive) {
+			continue
+		}
+		line, column := lineAndColumn(text, directive.Start)
+		if directive.Reason == "" && directive.Scope != printing.FormatIgnoreEnd {
+			findings = append(findings, IgnoreFinding{
+				Kind:      IgnoreWithoutReason,
+				Line:      line,
+				Column:    column,
+				directive: index,
+			})
+		}
+		removal := []textSpan{removalSpan(text, directive, jsxBraces)}
+		if directive.Scope == printing.FormatIgnoreStart {
+			if end := pairedEnd(pairedStarts, index); end >= 0 {
+				removal = append(removal, removalSpan(text, directives[end], jsxBraces))
+			}
+		}
+		if formatsToItself(formatter, fileName, withoutSpans(text, removal)) {
+			findings = append(findings, IgnoreFinding{
+				Kind:      IgnoreOverFormattedNode,
+				Line:      line,
+				Column:    column,
+				directive: index,
+				removal:   removal,
+			})
+		}
+	}
+	return findings, nil
+}
+
+// readDirectives is the format-ignore directives in text as its printer's reader finds them, at their offsets in
+// text, or none for a file of a type with no reader or a text holding neither spelling's words.
+func readDirectives(fileName string, text string) ([]printing.IgnoreComment, error) {
 	read, present := lookupIgnoreReader(fileName)
 	if !present || !holdsDirectiveWords(text) {
 		return nil, nil
@@ -98,36 +152,58 @@ func (formatter Formatter) IgnoreFindings(fileName string, text string) ([]Ignor
 		directives[index].Start += offset
 		directives[index].End += offset
 	}
+	return directives, nil
+}
 
-	jsxBraces := javaScriptFamily(fileName)
-	pairedStarts := pairedStartOf(directives)
-	var findings []IgnoreFinding
-	for index, directive := range directives {
-		if pairedStarts[index] >= 0 {
-			continue
-		}
-		line, column := lineAndColumn(text, directive.Start)
-		if directive.Reason == "" && directive.Scope != printing.FormatIgnoreEnd {
-			findings = append(findings, IgnoreFinding{Kind: IgnoreWithoutReason, Line: line, Column: column})
-		}
-		removal := []textSpan{removalSpan(text, directive, jsxBraces)}
-		if directive.Scope == printing.FormatIgnoreStart {
-			if end := pairedEnd(pairedStarts, index); end >= 0 {
-				removal = append(removal, removalSpan(text, directives[end], jsxBraces))
-			}
-		}
-		without := withoutSpans(text, removal)
-		formatted, formatError := formatter.Format(fileName, without)
-		if formatError == nil && formatted == without {
-			findings = append(findings, IgnoreFinding{
-				Kind:    IgnoreOverFormattedNode,
-				Line:    line,
-				Column:  column,
-				removal: removal,
-			})
+// formatsToItself is whether text formats to itself, its line endings taken as the formatter reads them, LF.
+func formatsToItself(formatter Formatter, fileName string, text string) bool {
+	formatted, formatError := formatter.Format(fileName, text)
+	return formatError == nil && formatted == strings.ReplaceAll(text, "\r\n", "\n")
+}
+
+// keptByAnother is whether directive sits inside a node or range another directive keeps as written. Two blank lines
+// go in before its line, with the directive itself spoiled so it keeps nothing, and the printer is asked: a printer
+// keeps every blank line inside what it prints as written and leaves at most one anywhere else, so the two survive
+// only inside another directive's keeping. Spoiling the directive matters where it sits inside its own node, as one
+// moved onto a mapped type does.
+func (formatter Formatter) keptByAnother(fileName string, text string, directive printing.IgnoreComment) bool {
+	comment := text[directive.Start:directive.End]
+	spoiled := comment
+	for _, words := range directiveWords {
+		if at := strings.Index(comment, words); at >= 0 {
+			// The last letter capitalized keeps every offset and is no directive's words.
+			spoiled = comment[:at+len(words)-1] + "E" + comment[at+len(words):]
+			break
 		}
 	}
-	return findings, nil
+	lineStart := strings.LastIndexByte(text[:directive.Start], '\n') + 1
+	newline := "\n"
+	if strings.HasSuffix(text[:lineStart], "\r\n") {
+		newline = "\r\n"
+	}
+	probe := text[:lineStart] + newline + newline + text[lineStart:directive.Start] + spoiled + text[directive.End:]
+	return formatsToItself(formatter, fileName, probe)
+}
+
+// PlacedInSource is findings, judged in formatted, the text the formatter returned for source, each placed at its
+// directive in source instead: a check that writes nothing reports a directive where the file on disk holds it. The
+// formatter keeps every comment and its order, so the same directive is at the same place among each text's
+// directives. Where the two texts do not hold the same number, findings come back as judged.
+func PlacedInSource(fileName string, source string, formatted string, findings []IgnoreFinding) []IgnoreFinding {
+	if source == formatted || len(findings) == 0 {
+		return findings
+	}
+	inSource, sourceError := readDirectives(fileName, source)
+	inFormatted, formattedError := readDirectives(fileName, formatted)
+	if sourceError != nil || formattedError != nil || len(inSource) != len(inFormatted) {
+		return findings
+	}
+	placed := make([]IgnoreFinding, len(findings))
+	for index, finding := range findings {
+		placed[index] = finding
+		placed[index].Line, placed[index].Column = lineAndColumn(source, inSource[finding.directive].Start)
+	}
+	return placed
 }
 
 // WithoutDeadIgnores is text, which formats to itself, with every directive over a node the formatter prints the
@@ -215,7 +291,7 @@ func pairedStartOf(directives []printing.IgnoreComment) []int {
 
 // removalSpan is the bytes that take a directive out of text: the comment, and the braces around it when it is a
 // JSX child's, `{/* cohere-format-ignore */}`; then its whole line when nothing else is on it, with a blank line
-// beside it when it stood between two, or else the blanks between it and what it trails.
+// beside it when it stood between two, LF or CRLF, or else the blanks between it and what it trails.
 func removalSpan(text string, directive printing.IgnoreComment, jsxBraces bool) textSpan {
 	start, end := directive.Start, directive.End
 	if jsxBraces {
@@ -235,17 +311,24 @@ func removalSpan(text string, directive printing.IgnoreComment, jsxBraces bool) 
 		span := textSpan{Start: lineStart, End: min(lineEnd+1, len(text))}
 		// A line between two blank lines takes one of them with it, so the blocks around it stay one blank line
 		// apart rather than two, and so does a last line after a blank one.
-		blankBefore := lineStart == 0 || strings.HasSuffix(text[:lineStart], "\n\n")
+		before := text[:lineStart]
+		blankBefore := lineStart == 0 || strings.HasSuffix(before, "\n\n") || strings.HasSuffix(before, "\n\r\n")
 		switch {
 		case blankBefore && strings.HasPrefix(text[span.End:], "\n"):
 			span.End++
-		case span.End == len(text) && lineStart > 0 && strings.HasSuffix(text[:lineStart], "\n\n"):
+		case blankBefore && strings.HasPrefix(text[span.End:], "\r\n"):
+			span.End += 2
+		case span.End == len(text) && lineStart > 0 && strings.HasSuffix(before, "\n\r\n"):
+			span.Start -= 2
+		case span.End == len(text) && lineStart > 0 && strings.HasSuffix(before, "\n\n"):
 			span.Start--
 		}
 		return span
 	}
 	if strings.TrimSpace(trailing) == "" {
-		return textSpan{Start: lineStart + len(strings.TrimRight(leading, " \t")), End: lineEnd}
+		// A CRLF line keeps its carriage return.
+		return textSpan{Start: lineStart + len(strings.TrimRight(leading, " \t")), End: end + len(trailing) -
+			len(strings.TrimLeft(trailing, " \t"))}
 	}
 	return textSpan{Start: start, End: end + len(trailing) - len(strings.TrimLeft(trailing, " \t"))}
 }
