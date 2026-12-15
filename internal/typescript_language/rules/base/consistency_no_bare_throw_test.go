@@ -58,6 +58,13 @@ func TestNoBareThrowFires(test *testing.T) {
 			reason:     "base's own lint tooling is not below the vocabulary; only nexus's is",
 		},
 		{
+			fileName:   "/repository/libraries/base/command-line/commands/Run.ts",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			wantSpans:  []string{"new Error('x')"},
+			wantNames:  []string{"Error"},
+			reason:     "a command-line path is held like any other: Kirk ruled out the exemption (#7jkvv9e)",
+		},
+		{
 			fileName:   "/repository/source/modules/thing/Service.ts",
 			sourceText: "export function f(): void { throw new TypeError('x'); }",
 			wantSpans:  []string{"new TypeError('x')"},
@@ -295,11 +302,6 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 			fileName:   "/repository/source/modules/thing/Service.ts",
 			sourceText: "export function f(): void { const e = new Error('x'); return; }",
 			reason:     "constructing without throwing is not this rule",
-		},
-		{
-			fileName:   "/repository/libraries/base/command-line/commands/Run.ts",
-			sourceText: "export function f(): void { throw new Error('x'); }",
-			reason:     "declaration time: the command-line tree",
 		},
 		{
 			fileName:   "/repository/libraries/base/source/foundation/orm/schema/Build.ts",

@@ -77,7 +77,6 @@ var consistencyNoBareThrowCapturePathFiles = []string{
 // inside request handling, so everything it validates surfaces on the first request a deployed
 // worker takes.
 var consistencyNoBareThrowDeclarationTimePaths = []string{
-	"/command-line/",
 	"/foundation/orm/schema/",
 	"/foundation/orm/metadata/",
 	"/foundation/internal/metadata/",
