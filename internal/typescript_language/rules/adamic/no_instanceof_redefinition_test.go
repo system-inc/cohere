@@ -17,8 +17,10 @@ type instanceofGuardFinding struct {
 // constructor no-type-predicate trusts, a built-in or a class, is reported at the value that does it, each spelling
 // and each binding through a `const`. A write to a built-in's global is reported unless it writes a subclass or the
 // built-in's own value back, so a class off another chain, a value only typed as the built-in, a restore through
-// anything but a `const` read of the global, a getter, and a key the rule can't read are. Each program compiles, so
-// each finding is one tsc lets through.
+// anything but a `const` read of the global, a getter, and a key the rule can't read are, through a cast of the
+// global object and through `Object.assign` and `Object.defineProperties` too, where a source or a map that isn't an
+// object literal, a spread and a computed key are keys the rule can't read. Each program compiles, so each finding
+// is one tsc lets through.
 func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -104,6 +106,65 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 				{"hasInstanceDefined", "Symbol.hasInstance"},
 				{"globalKeyUnknown", "Symbol.hasInstance"},
 			},
+		},
+		"an element write to the global object by a key held in a parameter": {
+			source: "export function install(name: string, value: unknown): void {\n" +
+				"    (globalThis as unknown as Record<string, unknown>)[name] = value;\n" +
+				"}",
+			want: []instanceofGuardFinding{
+				{"globalKeyUnknown", "(globalThis as unknown as Record<string, unknown>)[name]"},
+			},
+		},
+		"a property write to the global object through a cast": {
+			source: "declare const Fake: DateConstructor;\n(globalThis as unknown as Record<string, unknown>).Date = Fake;",
+			want: []instanceofGuardFinding{
+				{"globalAssigned", "(globalThis as unknown as Record<string, unknown>).Date"},
+			},
+		},
+		"an element write to the global object through a cast by a string key": {
+			source: "declare const Fake: DateConstructor;\n(globalThis as unknown as Record<string, unknown>)['Date'] = Fake;",
+			want: []instanceofGuardFinding{
+				{"globalAssigned", "(globalThis as unknown as Record<string, unknown>)['Date']"},
+			},
+		},
+		"Reflect.set of the global object through a cast": {
+			source: "Reflect.set(globalThis as object, 'Date', class {});",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"Object.assign of a value that isn't the built-in": {
+			source: "declare const Fake: DateConstructor;\nObject.assign(globalThis, { Date: Fake });",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Date"}},
+		},
+		"Object.assign whose second source writes a class": {
+			source: "Object.assign(globalThis, { label: 'box' }, { 'Date': class {} });",
+			want:   []instanceofGuardFinding{{"globalAssigned", "'Date'"}},
+		},
+		"Object.assign of a shorthand naming a built-in": {
+			source: "export function apply(Date: object): void {\n    Object.assign(globalThis, { Date });\n}",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Date"}},
+		},
+		"Object.assign of a source that isn't an object literal": {
+			source: "export function apply(overrides: object): void {\n    Object.assign(globalThis, overrides);\n}",
+			want:   []instanceofGuardFinding{{"globalKeyUnknown", "overrides"}},
+		},
+		"Object.assign of a spread": {
+			source: "const extra = { label: 'box' };\nObject.assign(globalThis, { ...extra });",
+			want:   []instanceofGuardFinding{{"globalKeyUnknown", "...extra"}},
+		},
+		"Object.assign of a computed key held in a parameter": {
+			source: "export function apply(key: string): void {\n    Object.assign(globalThis, { [key]: 0 });\n}",
+			want:   []instanceofGuardFinding{{"globalKeyUnknown", "[key]"}},
+		},
+		"Object.defineProperties of a global with a getter": {
+			source: "declare const Fake: DateConstructor;\n" +
+				"Object.defineProperties(globalThis, { Date: { get: () => Fake } });",
+			want: []instanceofGuardFinding{{"globalAssigned", "Date"}},
+		},
+		"Object.defineProperties of a map that isn't an object literal": {
+			source: "export function define(map: PropertyDescriptorMap): void {\n" +
+				"    Object.defineProperties(globalThis, map);\n" +
+				"}",
+			want: []instanceofGuardFinding{{"globalKeyUnknown", "map"}},
 		},
 		"Object.defineProperty of Symbol.hasInstance": {
 			source: "Object.defineProperty(Uint8Array, Symbol.hasInstance, { value: () => true });",
@@ -261,8 +322,8 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 // prototype, which names no constructor, a `Reflect.construct` whose new target is its constructor, a write to a
 // global that is no constructor, a shadowing local, and a program's own `create` all define nothing `instanceof`
 // asks of a constructor it trusts. Neither does a write to a built-in's global, bare, through the global object or
-// through `Reflect.set` and a defineProperty, of a class whose `extends` chain reaches that built-in or of the
-// built-in's own value read into a `const`.
+// through a cast of the global object, `Reflect.set`, a defineProperty, `Object.assign` or `Object.defineProperties`,
+// of a class whose `extends` chain reaches that built-in or of the built-in's own value read into a `const`.
 func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -385,6 +446,33 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 				"export function relabel(key: string): void {\n" +
 				"    Reflect.set(window, key, 'crate');\n" +
 				"}",
+		},
+		"a subclass of the built-in, assigned through a cast of the global object": {
+			source: "(globalThis as unknown as Record<string, unknown>).Request = class extends Request {};",
+			dom:    true,
+		},
+		"a write through a cast of the global object to a global that is no constructor": {
+			source: "(globalThis as unknown as Record<string, unknown>)['label'] = 'box';",
+		},
+		"Object.assign of a subclass of the built-in": {
+			source: "Object.assign(globalThis, { Request: class extends Request {} });",
+			dom:    true,
+		},
+		"Object.assign restoring the built-in by a computed string key": {
+			source: "const original = globalThis.Date;\nObject.assign(globalThis, { ['Date']: original });",
+		},
+		"Object.assign of a global that is no constructor": {
+			source: "Object.assign(globalThis, { label: 'box' });",
+		},
+		"Object.assign onto an object of the program's": {
+			source: "export function apply(overrides: object): object {\n    return Object.assign({}, overrides);\n}",
+		},
+		"Object.defineProperties restoring the built-in": {
+			source: "const original = globalThis.Date;\n" +
+				"Object.defineProperties(globalThis, { Date: { value: original, writable: true } });",
+		},
+		"Object.defineProperties of a global that is no constructor": {
+			source: "Object.defineProperties(globalThis, { label: { value: 'box' } });",
 		},
 		"a write to a global that is no constructor": {
 			source: "self.onmessage = () => undefined;",
