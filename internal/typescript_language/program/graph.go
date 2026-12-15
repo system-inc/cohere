@@ -139,6 +139,9 @@ type Graph struct {
 	// and the types phase read the result rather than check the program itself. Nil walks without checking.
 	FusedCheck *FusedCheck
 
+	// ruleSettings is what the answers RuleSettingsFor hands a rule read once per graph. See ruleSettingsMemo.
+	ruleSettings ruleSettingsMemo
+
 	// retired is set when the graph has been replaced, by Retire. See there.
 	retired atomic.Bool
 }

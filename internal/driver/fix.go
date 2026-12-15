@@ -834,13 +834,18 @@ func proposalsForText(
 	 */
 	fileCache := rule.NewFileCache()
 
+	// What a rule may ask about other rules, answered from this file's resolution as the walk answers it, so a rule
+	// whose trust hangs on a guard judges the rewritten text as it judged the text before.
+	ruleSettings := graph.RuleSettingsFor(resolution)
+
 	var diagnostics []rule.Diagnostic
 	for _, subject := range applicable {
 		currentRule := subject
 		context := rule.Context{
-			SourceFile: sourceFile,
-			Program:    rule.ViewProgram(graph.Program, sourceFile, currentRule.Traits),
-			FileCache:  fileCache,
+			SourceFile:   sourceFile,
+			Program:      rule.ViewProgram(graph.Program, sourceFile, currentRule.Traits),
+			FileCache:    fileCache,
+			RuleSettings: ruleSettings,
 			Report: func(diagnostic rule.Diagnostic) {
 				diagnostic.RuleName = currentRule.Name
 				if diagnostic.SourceFile == nil {

@@ -1,0 +1,90 @@
+package driver
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+)
+
+// A rule may ask whether another rule is on for its file or for every linted file (rule.Context.RuleOnFor and
+// RuleOnEverywhere), so its cached verdict must not replay once the answer changes. The answers are carried by the
+// findings cache's key, and these hold the command's key to it. program's
+// TestAMovedKeyReRunsARuleWhoseGuardWasTurnedOff holds that a moved key gives the asking rule the new answer on a
+// warm run.
+
+// ruleSettingsCacheFindings is the findings of a `--json` run, one per line, so a warm run and a cold one can be
+// compared without what describes the invocation.
+func ruleSettingsCacheFindings(output string) string {
+	finding := regexp.MustCompile(`"path":"[^"]*","line":\d+,"column":\d+,"severity":"\w+","rule":"[^"]+"`)
+	return strings.Join(finding.FindAllString(output, -1), "\n")
+}
+
+// ruleSettingsCacheRecord runs until an unchanged tree replays, so the findings are on record: a run over files
+// written this second is not recorded.
+func ruleSettingsCacheRecord(fixture *runCacheFixture) {
+	fixture.test.Helper()
+	fixture.run(true, "--no-fix")
+	fixture.run(true, "--no-fix")
+	if output, _ := fixture.run(true, "--no-fix"); !isRunCacheReplay(output) {
+		fixture.test.Fatalf(
+			"an unchanged tree did not replay, so the findings may never have been recorded:\n%s",
+			output,
+		)
+	}
+}
+
+// ruleSettingsCacheHoldWarmToCold runs warm and cold, requires the warm run to say the findings key moved, and holds
+// its findings and exit to the cold run's.
+func ruleSettingsCacheHoldWarmToCold(fixture *runCacheFixture, change string) {
+	fixture.test.Helper()
+	warm, warmExit := fixture.run(true, "--no-fix", "--json")
+	cold, coldExit := fixture.run(false, "--no-fix", "--json")
+	if want := `"findingsMissReason":"the findings on record were taken under another key: the configuration`; !strings.
+		Contains(warm, want) {
+		fixture.test.Errorf("after %s the findings key did not move (%s), so a rule asking about another "+
+			"rule's settings would replay its old verdict:\n%s", change, want, warm)
+	}
+	if ruleSettingsCacheFindings(warm) != ruleSettingsCacheFindings(cold) || warmExit != coldExit {
+		fixture.test.Errorf("after %s the warm run differs from a cold one (exit %d against %d):\n--- warm\n%s\n"+
+			"--- cold\n%s", change, warmExit, coldExit, warm, cold)
+	}
+}
+
+// Toggling one rule's override for one file moves the key, so every rule runs again on every file: a rule that asked
+// RuleOnFor about it there is never replayed under the old answer. no-var is the guard here, turned off for a.ts and
+// then on again; nothing else in the settings changes.
+func TestTogglingOneRulesOverrideForOneFileMovesTheFindingsCacheKey(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	settingsWith := func(severity string) string {
+		return settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], "overrides": [` +
+			`{"files": ["source/a.ts"], "rules": {"no-var": "` + severity + `"}}]}`)
+	}
+	fixture.write("Cohere.ts", settingsWith("off"))
+	fixture.write("source/a.ts", "export const a = 1;\n")
+	fixture.commit()
+	ruleSettingsCacheRecord(fixture)
+
+	fixture.write("Cohere.ts", settingsWith("error"))
+	ruleSettingsCacheHoldWarmToCold(fixture, "no-var's override for a.ts turned it on")
+}
+
+// A file added where an override turns a rule off moves the key with no settings file changing, since RuleOnEverywhere
+// answers from every linted file. no-var is off under source/ and on again for a.ts and b.ts, so it is on for every
+// linted file until c.ts is added, and then off for one.
+func TestAFileAddedWhereARuleIsOffMovesTheFindingsCacheKey(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(`{"extends": ["cohere:typescript"], "overrides": [`+
+		`{"files": ["source/**"], "rules": {"no-var": "off"}}, `+
+		`{"files": ["source/a.ts", "source/nested/b.ts"], "rules": {"no-var": "error"}}]}`))
+	fixture.write("source/a.ts", "export const a = 1;\n")
+	fixture.commit()
+	ruleSettingsCacheRecord(fixture)
+
+	fixture.write("source/c.ts", "export const c = 1;\n")
+	fixture.commit()
+	ruleSettingsCacheHoldWarmToCold(fixture, "c.ts was added where no-var is off")
+}
