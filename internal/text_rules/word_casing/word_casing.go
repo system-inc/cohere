@@ -19,7 +19,8 @@ import (
 // When the run is followed by a lower-case letter, its last capital opens that next word and stays, so JSONEncoder
 // becomes JsonEncoder and a run of two before a word, IPv4 or TKey, is one capital and a word and stays as it is. A
 // run followed by a lone s that ends the word is a plural initialism, so IDs becomes Ids, unless the run's last capital
-// and the s spell a short word after an initialism, so JSONIs becomes JsonIs (isPluralEnding). What is left of a run
+// and the s spell a word of their own, a short word after an initialism, so JSONIs becomes JsonIs, or a listed
+// initialism after a one-letter word, so IOs stays as it is (isPluralEnding). What is left of a run
 // is split into the initialisms policy/Initialisms.json lists when they spell it whole, so HTTPAPIKey becomes
 // HttpApiKey, and is one word when they don't. A name with no initialism comes back unchanged, which is how the rule
 // knows there is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod
@@ -107,14 +108,25 @@ func hasLoneCapitalsOnly(name string) bool {
 
 // isPluralEnding is whether the lower-case letter at end, right after the run of capitals from start, is an s that
 // makes the run a plural initialism: an s that ends its word, at the end of the name or before a rune that is no
-// lower-case letter, as URLsToFetch's s is. It is not one where the run's last capital and the s spell a short word
-// the shouting vocabulary names, the run before that capital is listed initialisms and the whole run is not, as in
-// JSONIs, where Is is the word after JSON. Where both readings fit, APIs or UIs, the run is the plural.
+// lower-case letter, as URLsToFetch's s is. The run's last capital and the s are a word of their own instead, so the
+// run is no plural, in two shapes, each only where the whole run is no listed initialism:
+//
+//   - a short word the shouting vocabulary names, after a run of listed initialisms, as in JSONIs, where Is is the
+//     word after JSON;
+//   - a listed initialism after one capital, which is a one-letter word, as in IOs, where I and OS are the words of
+//     iOS (Kirk's ruling on #npb05mq: each word takes one capital, so two capitals touch only after a one-letter
+//     word).
+//
+// Where both readings fit, APIs or UIs, the run is the plural, and IDs is one, since DS is no listed initialism.
 func isPluralEnding(runes []rune, start int, end int) bool {
 	if runes[end] != 's' || (end+1 < len(runes) && unicode.IsLower(runes[end+1])) {
 		return false
 	}
+	if initialismsOf(runes[start:end]) != nil {
+		return true
+	}
 	shortWord := string([]rune{runes[end-1], unicode.ToUpper(runes[end])})
-	return !shouting.IsShoutedTwoLetterWord(shortWord) || initialismsOf(runes[start:end-1]) == nil ||
-		initialismsOf(runes[start:end]) != nil
+	isWordAfterInitialisms := shouting.IsShoutedTwoLetterWord(shortWord) && initialismsOf(runes[start:end-1]) != nil
+	isInitialismAfterOneLetterWord := policy.Initialisms.Has(shortWord) && end-1-start == 1
+	return !isWordAfterInitialisms && !isInitialismAfterOneLetterWord
 }

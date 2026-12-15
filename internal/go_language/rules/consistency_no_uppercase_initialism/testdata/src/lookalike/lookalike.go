@@ -9,6 +9,12 @@ type TKey struct{}
 
 var AValue = 1
 
+// One capital before a listed initialism's capital and s is a one-letter word and that initialism, the I and OS of
+// iOS, not a plural of IO.
+var IOs = "17"
+
+type IOsDevice struct{}
+
 // A screaming snake case name is consistency-no-screaming-snake-case's to report, so this rule leaves it.
 const MAX_RETRIES = 3
 
