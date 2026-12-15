@@ -137,6 +137,7 @@ func TestSuggestedName(test *testing.T) {
 		// never HttPx2 though the dictionary knows px.
 		{"HTTPx2", "HttPx2", false},
 		{"AESx4", "AeSx4", false},
+		{"ABx2", "ABx2", false},
 	}
 	for _, testCase := range cases {
 		suggested, isCertain := word_casing.SuggestedName(testCase.name)
