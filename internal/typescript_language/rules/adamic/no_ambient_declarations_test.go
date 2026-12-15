@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
@@ -193,6 +194,15 @@ func TestNoAmbientDeclarationsFileScope(test *testing.T) {
 
 func ambientCheckTypes(test *testing.T, files map[string]string) {
 	test.Helper()
+	if diagnostics := ambientSemanticDiagnostics(test, files); len(diagnostics) != 0 {
+		test.Fatalf("semantic diagnostics: %d, want 0: %v", len(diagnostics), diagnostics)
+	}
+}
+
+// ambientSemanticDiagnostics is what strict tsc says of a fixture under Adamic's
+// options, after refusing any syntax error.
+func ambientSemanticDiagnostics(test *testing.T, files map[string]string) []*ast.Diagnostic {
+	test.Helper()
 	directory := test.TempDir()
 	ambientSetup(test, files)(directory)
 	for name, source := range files {
@@ -213,8 +223,67 @@ func ambientCheckTypes(test *testing.T, files map[string]string) {
 	if diagnostics := graph.Program.GetSyntacticDiagnostics(context.Background(), nil); len(diagnostics) != 0 {
 		test.Fatalf("syntactic diagnostics: %d, want 0", len(diagnostics))
 	}
-	if diagnostics := graph.Program.GetSemanticDiagnostics(context.Background(), nil); len(diagnostics) != 0 {
-		test.Fatalf("semantic diagnostics: %d, want 0: %v", len(diagnostics), diagnostics)
+	return graph.Program.GetSemanticDiagnostics(context.Background(), nil)
+}
+
+// An augmentation of interfaces alone is sound where tsc holds every value to
+// the merged interface: the interface is declared in checked source, so a
+// construction lacking an added member fails to compile, or every added member
+// is optional, so every read must test for it. The rest are reported at the
+// module name. augment-declaration-required is the probe strict tsc accepts and
+// Node fails: library.js returns no extra, and make().extra.length throws.
+func TestNoAmbientDeclarationInterfaceAugmentations(test *testing.T) {
+	test.Parallel()
+	for name, reported := range map[string]bool{
+		"augment-declaration-required":      true,
+		"augment-declaration-mixed-members": true,
+		"augment-declaration-heritage":      true,
+		"augment-declaration-twice":         true,
+		"augment-source-nocheck":            true,
+		"augment-mixed-value":               true,
+		"augment-source-class":              true,
+		"module":                            true,
+		"augment-source-required":           false,
+		"augment-declaration-optional":      false,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := ambientFixture(test, name)
+			if name == "augment-source-required" {
+				// The twin's library is checked source, so tsc refuses make's return,
+				// and only there, rather than trusting the augmentation.
+				diagnostics := ambientSemanticDiagnostics(test, files)
+				if len(diagnostics) == 0 {
+					test.Fatal("tsc accepted a construction lacking the augmented member")
+				}
+				for _, diagnostic := range diagnostics {
+					if diagnostic.File() == nil ||
+						filepath.Base(diagnostic.File().FileName().AsString()) != "library.ts" {
+						test.Errorf("diagnostic outside library.ts: %v", diagnostic)
+					}
+				}
+			} else {
+				ambientCheckTypes(test, files)
+			}
+			result := rule_testing.RunTypedFilesWithSetup(
+				test,
+				NoAmbientDeclarations,
+				files,
+				"Case.ts",
+				ambientSetup(test, files),
+			)
+			if !reported {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "ambientDeclaration")
+			// module merges its interface into a source class, which tsc never checks against it.
+			span := `"./library.js"`
+			if name == "module" {
+				span = `"./value.js"`
+			}
+			expectSpans(test, files["Case.ts"], result, span)
+		})
 	}
 }
 
