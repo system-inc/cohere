@@ -29,6 +29,8 @@ import (
 //   - the pass loop, format.go in internal/driver, in internal/front_door in a tree from before that rename
 //     (#sbty59e), or in command/cohere in a tree from before the run moved out of the binary's package
 //     (FormatterPassLoops, #kvxzwaa), which decides what "formatted" means;
+//   - the format phase's check of format-ignore directives, format_ignores.go in internal/driver, which decides
+//     whether a formatted text is recorded at all (FormatterIgnoreCheck, #ft27ahs);
 //   - the toolchain.
 //
 // Each file is named by its import path and its own name rather than by where it sits on disk, so a
@@ -47,6 +49,24 @@ const formatterPackage = "./internal/format/native"
 // launchers are rebuilt from it, before the move that needs it does.
 func FormatterPassLoops() []string {
 	return []string{"internal/driver/format.go", "internal/front_door/format.go", "command/cohere/format.go"}
+}
+
+// FormatterIgnoreCheck is the format phase's check of format-ignore directives (#ft27ahs): a text it finds a reason
+// missing in, or a directive over a node the formatter prints the same, is never recorded as formatted, so an edit to
+// it alone changes which texts the record may hold. A tree from before the check holds no such file, and its identity
+// is the one it had.
+const FormatterIgnoreCheck = "internal/driver/format_ignores.go"
+
+// formatterIgnoreCheckIn is the ignore check's input in moduleDirectory, and false for a tree from before it.
+func formatterIgnoreCheckIn(moduleDirectory string) (FormatterInput, bool, error) {
+	sum, fileSumError := fileSum(filepath.Join(moduleDirectory, filepath.FromSlash(FormatterIgnoreCheck)))
+	if errors.Is(fileSumError, os.ErrNotExist) {
+		return FormatterInput{}, false, nil
+	}
+	if fileSumError != nil {
+		return FormatterInput{}, false, fileSumError
+	}
+	return FormatterInput{Name: FormatterIgnoreCheck, Sum: sum}, true, nil
 }
 
 // formatterPassLoopIn is the pass loop's input in moduleDirectory: the first of FormatterPassLoops the tree holds,
@@ -169,7 +189,15 @@ func FormatterInputs(runEnvironment []string, moduleDirectory string, environmen
 	if passLoopError != nil {
 		return nil, passLoopError
 	}
-	return append(inputs, passLoop), nil
+	inputs = append(inputs, passLoop)
+	ignoreCheck, holdsIgnoreCheck, ignoreCheckError := formatterIgnoreCheckIn(moduleDirectory)
+	if ignoreCheckError != nil {
+		return nil, ignoreCheckError
+	}
+	if holdsIgnoreCheck {
+		inputs = append(inputs, ignoreCheck)
+	}
+	return inputs, nil
 }
 
 // hashFormatterInputs is the identity of a set of inputs under a toolchain, whatever order they came in.
