@@ -38,8 +38,8 @@ var mdastPrinter = &printing.Printer[*Node, *settings, printing.NoArguments]{
 		options.NodeCount = settingsOf(options).nodes.Len()
 		return preprocessed
 	},
-	HasPrettierIgnore:    hasPrettierIgnore,
-	PrintPrettierIgnored: printPrettierIgnored,
+	HasFormatIgnore:    hasFormatIgnore,
+	PrintFormatIgnored: printFormatIgnored,
 }
 
 // nodeArenas hold the node memory of formats that have finished, for the next to reuse (#93dpede). A pool,

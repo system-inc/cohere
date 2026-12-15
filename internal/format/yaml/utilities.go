@@ -106,24 +106,23 @@ func getLastDescendantNode(node *unist.Node) *unist.Node {
 	return node
 }
 
-// isPrettierIgnore is upstream's isPrettierIgnore, reading cohere-format-ignore beside prettier-ignore
-// (printing.IsFormatIgnore).
-func isPrettierIgnore(comment *unist.Node) bool {
+// isFormatIgnore is upstream's isPrettierIgnore, reading cohere-format-ignore (printing.IsFormatIgnore).
+func isFormatIgnore(comment *unist.Node) bool {
 	return printing.IsFormatIgnore(comment.Value)
 }
 
-// hasPrettierIgnore is upstream's hasPrettierIgnore: the last leading comment, or for a document body,
+// hasFormatIgnore is upstream's hasPrettierIgnore: the last leading comment, or for a document body,
 // the document head's last end comment, is an ignore directive.
-func hasPrettierIgnore(path *astPath) bool {
+func hasFormatIgnore(path *astPath) bool {
 	node := currentNode(path)
 
 	if node.NodeType == "documentBody" {
 		documentHead := childAt(parentNode(path), 0)
 		return hasEndComments(documentHead) &&
-			isPrettierIgnore(documentHead.EndComments[len(documentHead.EndComments)-1])
+			isFormatIgnore(documentHead.EndComments[len(documentHead.EndComments)-1])
 	}
 
-	return hasLeadingComments(node) && isPrettierIgnore(node.LeadingComments[len(node.LeadingComments)-1])
+	return hasLeadingComments(node) && isFormatIgnore(node.LeadingComments[len(node.LeadingComments)-1])
 }
 
 // isEmptyNode is upstream's isEmptyNode.

@@ -8,14 +8,14 @@ import "github.com/system-inc/cohere/internal/format/printing"
 type commentCheckFlags int
 
 const (
-	commentLeading        commentCheckFlags = 1 << 1
-	commentTrailing       commentCheckFlags = 1 << 2
-	commentDangling       commentCheckFlags = 1 << 3
-	commentBlock          commentCheckFlags = 1 << 4
-	commentLine           commentCheckFlags = 1 << 5
-	commentPrettierIgnore commentCheckFlags = 1 << 6
-	commentFirst          commentCheckFlags = 1 << 7
-	commentLast           commentCheckFlags = 1 << 8
+	commentLeading      commentCheckFlags = 1 << 1
+	commentTrailing     commentCheckFlags = 1 << 2
+	commentDangling     commentCheckFlags = 1 << 3
+	commentBlock        commentCheckFlags = 1 << 4
+	commentLine         commentCheckFlags = 1 << 5
+	commentFormatIgnore commentCheckFlags = 1 << 6
+	commentFirst        commentCheckFlags = 1 << 7
+	commentLast         commentCheckFlags = 1 << 8
 )
 
 // commentsOf is node.comments.
@@ -43,7 +43,7 @@ func commentTest(
 			flags&commentLine != 0 && !isLineComment(comment) ||
 			flags&commentFirst != 0 && index != 0 ||
 			flags&commentLast != 0 && index != len(comments)-1 ||
-			flags&commentPrettierIgnore != 0 && !isPrettierIgnoreComment(comment) ||
+			flags&commentFormatIgnore != 0 && !isFormatIgnoreComment(comment) ||
 			predicate != nil && !predicate(comment))
 	}
 }
@@ -94,9 +94,9 @@ func isLineComment(comment Node) bool {
 		"InterpreterDirective")
 }
 
-// isPrettierIgnoreComment is upstream's isPrettierIgnoreComment, reading cohere-format-ignore beside
-// prettier-ignore (printing.IsFormatIgnore). `unignore` is set by comments/handle-comments.js when it moves an
-// ignore onto a union member or a mapped type.
-func isPrettierIgnoreComment(comment Node) bool {
+// isFormatIgnoreComment is upstream's isPrettierIgnoreComment, reading cohere-format-ignore
+// (printing.IsFormatIgnore). `unignore` is set by comments/handle-comments.js when it moves an ignore onto a union
+// member or a mapped type.
+func isFormatIgnoreComment(comment Node) bool {
 	return printing.IsFormatIgnore(comment.String("value")) && !comment.Bool("unignore")
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/differential"
+	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/testing/recorded"
 )
@@ -56,22 +57,70 @@ func (answer Answer) IsTree(tree string) bool {
 	return treeError == nil && recorded == tree
 }
 
-// InCohereWords is the answer as our printers print it where its output holds a prettier-ignore: the fork printed
-// the directive as written, and ours prints it in cohere's words (#ft27ahs), so here every prettier-ignore of the
-// output, its -start and -end among them, is spelled cohere-format-ignore. A test compares a case against it only
-// where it lists the case by name, so no other difference hides behind the rewrite, and the key stays the fork's,
-// so a failure still names the recorded answer. A listed case whose answer holds no prettier-ignore, a refusal or a
-// tree among them, is an error, so the lists only shrink.
-func (answer Answer) InCohereWords() (Answer, error) {
-	if answer.Output == nil || !strings.Contains(*answer.Output, "prettier-ignore") {
+// KeptNode is a node the fork printed as written because a prettier-ignore came before it, which ours formats, since
+// cohere reads prettier-ignore as an ordinary comment (#ft27ahs). Kept is the text the fork printed there, and
+// Formatted the text ours prints in its place.
+type KeptNode struct {
+	Kept      string
+	Formatted string
+}
+
+// Indentation is one level of indentation as a printer writes it under options, a tab or tabWidth spaces, for a
+// KeptNode's Formatted text that holds a nested line.
+func Indentation(options format_options.Options) string {
+	if options.UseTabs {
+		return "\t"
+	}
+	return strings.Repeat(" ", options.TabWidth)
+}
+
+// prettierIgnoreWords is the comment the fork honored before each node it kept as written.
+const prettierIgnoreWords = "prettier-ignore"
+
+// WithKeptNodesFormatted is the answer as ours prints it where the fork kept nodes as written after a prettier-ignore:
+// each node's Kept replaced by its Formatted, the nodes in the order of the output. Each Kept is the first found
+// after a prettier-ignore that follows the node before it, so every node a test names is one the fork kept after a
+// prettier-ignore of its own, and everything else in the answer is compared as the fork printed it. A test lists a
+// case's nodes by name, so no other difference hides behind them, and the key stays the fork's, so a failure still
+// names the recorded answer. A node not found so, or an answer with no output, is an error, so a list naming a node
+// the fork never kept fails.
+func (answer Answer) WithKeptNodesFormatted(nodes []KeptNode) (Answer, error) {
+	if answer.Output == nil {
 		return answer, fmt.Errorf(
-			"is listed as printing the fork's prettier-ignore as cohere-format-ignore (#ft27ahs), and the fork's "+
-				"answer, %s, holds none, so take it off the list",
+			"is listed as keeping nodes after a prettier-ignore (#ft27ahs), and the fork's answer is %s",
 			answer,
 		)
 	}
-	rewritten := strings.ReplaceAll(*answer.Output, "prettier-ignore", "cohere-format-ignore")
-	return Answer{Output: &rewritten, key: answer.key}, nil
+	output := *answer.Output
+	var builder strings.Builder
+	cursor := 0
+	for _, node := range nodes {
+		ignoreAt := strings.Index(output[cursor:], prettierIgnoreWords)
+		if ignoreAt < 0 {
+			return answer, fmt.Errorf(
+				"is listed as keeping %q after a prettier-ignore (#ft27ahs), and the fork's answer, %s, holds no "+
+					"prettier-ignore after the node before it",
+				node.Kept,
+				answer,
+			)
+		}
+		searchFrom := cursor + ignoreAt + len(prettierIgnoreWords)
+		keptAt := strings.Index(output[searchFrom:], node.Kept)
+		if node.Kept == "" || keptAt < 0 {
+			return answer, fmt.Errorf(
+				"is listed as keeping %q after a prettier-ignore (#ft27ahs), and the fork's answer, %s, holds no "+
+					"such text after it",
+				node.Kept,
+				answer,
+			)
+		}
+		builder.WriteString(output[cursor : searchFrom+keptAt])
+		builder.WriteString(node.Formatted)
+		cursor = searchFrom + keptAt + len(node.Kept)
+	}
+	builder.WriteString(output[cursor:])
+	formatted := builder.String()
+	return Answer{Output: &formatted, key: answer.key}, nil
 }
 
 // String is the answer as a failure names it: what kind of answer, and its text, an output's or a tree's cut

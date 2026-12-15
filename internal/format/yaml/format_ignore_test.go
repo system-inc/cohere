@@ -34,23 +34,24 @@ var formatIgnoreCases = []formatIgnoreCase{
 	},
 }
 
-// prettierIgnoreCases are prettier-ignore comments printed in cohere's words, any text after the directive kept as
-// its reason, while the node after each still prints as written, the document head's form among them.
+// prettierIgnoreCases are prettier-ignore comments, which are ordinary comments: each prints as written and the
+// node after it is formatted like any other, a mapping entry after one with text after it, a document body after
+// one as the document head's last comment, and an entry after one spaced on both sides.
 var prettierIgnoreCases = []formatIgnoreCase{
 	{
-		name:   "a directive with text after it before a mapping entry",
+		name:   "a comment with text after it before a mapping entry",
 		source: "a:   [1,   2]\n# prettier-ignore keep\nb:   [1,  2]\nc:   [1,  2]\n",
-		want:   "a: [1, 2]\n# cohere-format-ignore: keep\nb:   [1,  2]\nc: [1, 2]\n",
+		want:   "a: [1, 2]\n# prettier-ignore keep\nb: [1, 2]\nc: [1, 2]\n",
 	},
 	{
-		name:   "a bare directive in the document head",
+		name:   "a bare comment in the document head",
 		source: "# prettier-ignore\n---\na:   [b,   c]\n",
-		want:   "# cohere-format-ignore\n---\na:   [b,   c]\n",
+		want:   "# prettier-ignore\n---\na: [b, c]\n",
 	},
 	{
-		name:   "a directive spaced on both sides",
+		name:   "a comment spaced on both sides",
 		source: "#  prettier-ignore  \nkey  :  value\n",
-		want:   "#  cohere-format-ignore\nkey  :  value\n",
+		want:   "#  prettier-ignore\nkey: value\n",
 	},
 }
 
@@ -59,7 +60,7 @@ func TestCohereFormatIgnoreKeepsTheNextNodeAsWritten(test *testing.T) {
 	checkFormatIgnoreCases(test, formatIgnoreCases)
 }
 
-func TestPrettierIgnoreIsRewrittenToCohereFormatIgnore(test *testing.T) {
+func TestPrettierIgnoreIsAnOrdinaryComment(test *testing.T) {
 	test.Parallel()
 	checkFormatIgnoreCases(test, prettierIgnoreCases)
 }

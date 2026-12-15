@@ -29,13 +29,13 @@ func locEnd(nodeOrToken *estree.Node) int   { return nodeOrToken.Range[1] }
 // graphqlPrinter is printer-graphql.js's printer object. massageAstNode is test-only upstream and
 // insertPragma runs only under insertPragma, which cohere never sets, so neither is here.
 var graphqlPrinter = &printing.Printer[*estree.Node, format_options.Options, printing.NoArguments]{
-	Print:             genericPrint,
-	LocStart:          locStart,
-	LocEnd:            locEnd,
-	VisitorKeys:       getVisitorKeys,
-	HasPrettierIgnore: hasPrettierIgnore,
-	PrintComment:      printComment,
-	CanAttachComment:  canAttachComment,
+	Print:            genericPrint,
+	LocStart:         locStart,
+	LocEnd:           locEnd,
+	VisitorKeys:      getVisitorKeys,
+	HasFormatIgnore:  hasFormatIgnore,
+	PrintComment:     printComment,
+	CanAttachComment: canAttachComment,
 }
 
 // settingsOf is the resolved Prettier options a format carries in options.Settings. The printer reads

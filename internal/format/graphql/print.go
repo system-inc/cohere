@@ -431,12 +431,10 @@ func canAttachComment(node *estree.Node, _ []*estree.Node) bool {
 	return !node.Is("Comment")
 }
 
-// printComment is upstream's printComment, with a prettier-ignore spelled cohere-format-ignore, as
-// hasPrettierIgnore honors either (printing.RewritePrettierIgnore).
 func printComment(path *astPath, _ *printerOptions) doc.Doc {
 	comment := currentNode(path)
 	if comment.Is("Comment") {
-		return text("#" + trimEnd(printing.RewritePrettierIgnore(comment.String("value"), printing.FormatIgnoreNext)))
+		return text("#" + trimEnd(comment.String("value")))
 	}
 
 	/* c8 ignore next */
@@ -447,9 +445,9 @@ func printComment(path *astPath, _ *printerOptions) doc.Doc {
 	panic("Not a comment: " + string(encoded))
 }
 
-// hasPrettierIgnore is upstream's hasPrettierIgnore: any comment attached to the node is an ignore directive,
-// cohere-format-ignore or prettier-ignore (printing.IsFormatIgnore).
-func hasPrettierIgnore(path *astPath) bool {
+// hasFormatIgnore is upstream's hasPrettierIgnore: any comment attached to the node is a cohere-format-ignore
+// (printing.IsFormatIgnore).
+func hasFormatIgnore(path *astPath) bool {
 	node := currentNode(path)
 	if node == nil {
 		return false

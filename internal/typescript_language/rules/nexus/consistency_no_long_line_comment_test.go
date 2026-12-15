@@ -40,6 +40,11 @@ func TestConsistencyNoLongLineCommentFires(test *testing.T) {
 			"a blank comment line does not break the run",
 			"// one\n// two\n//\n// four\n// five\nexport const value = 1;\n",
 		},
+		// cohere's formatter reads a prettier-ignore as an ordinary comment, so it is a fifth line of the run.
+		{
+			"a prettier-ignore is a line of the run",
+			"// one\n// two\n// three\n// four\n// prettier-ignore\nexport const value = 1;\n",
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -98,7 +103,7 @@ func TestConsistencyNoLongLineCommentStaysSilent(test *testing.T) {
 			"directives are never folded",
 			longCommentFile,
 			"// eslint-disable-next-line no-console\n// eslint-disable-next-line no-alert\n" +
-				"// @ts-expect-error one\n// @ts-expect-error two\n// prettier-ignore\nexport const value = 1;\n",
+				"// @ts-expect-error one\n// @ts-expect-error two\n// cohere-format-ignore\nexport const value = 1;\n",
 		},
 		// A run of four lines of prose ends at the format ignore under it, bare or with its reason, which a
 		// fifth line of prose would have made too long.

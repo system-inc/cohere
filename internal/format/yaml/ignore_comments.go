@@ -4,9 +4,9 @@ import (
 	"github.com/system-inc/cohere/internal/format/printing"
 )
 
-// IgnoreComments is every format-ignore directive among a YAML file's comments: each comment hasPrettierIgnore
-// would honor as a node's last leading comment or a document head's last end comment, a next-node directive in
-// either words, in the order of the text. A file that does not parse fails as Format fails on it.
+// IgnoreComments is every format-ignore directive among a YAML file's comments: each comment hasFormatIgnore
+// would honor as a node's last leading comment or a document head's last end comment, a next-node directive, in
+// the order of the text. A file that does not parse fails as Format fails on it.
 func IgnoreComments(text string) ([]printing.IgnoreComment, error) {
 	if trim(text) == "" {
 		return nil, nil

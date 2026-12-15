@@ -47,8 +47,9 @@ func (oracle *proseWrapOracle) format(
 }
 
 // proseWrapFixtures are prose the always and never branches print differently from preserve: long
-// lines to wrap, breaks to join, and the CJK, Korean and punctuation rules between them. The last is the one
-// whose output the fork rewrites on a second pass (see unsettledProseWrapFixtures).
+// lines to wrap, breaks to join, and the CJK, Korean and punctuation rules between them. The last is a list the fork
+// keeps as written after a prettier-ignore and ours formats, whose output the fork rewrites on a second pass (see
+// proseWrapSecondPassesKeptByTheFork).
 var proseWrapFixtures = []string{
 	"a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d e f g h i j k l m n o p q r s t u v w x y z",
 	"a\nb\nc", "a  \nb", "# a\nb", "a\n=\nb", "- a\n  b\n- c", "> a\n> b", "[a\nb](c)", "[[a\nb]]",
@@ -63,15 +64,6 @@ var proseWrapFixtures = []string{
 	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c",
 }
 
-// unsettledProseWrapFixtures are the inputs whose fork output the fork itself rewrites, so the port, which prints as
-// the fork does, rewrites it on a second pass too. Their second pass is held to the fork's own, recorded beside the
-// first in <test>SecondPass.json, so a change to it in either direction fails, settling included. One whose
-// recorded second pass settles everywhere fails too, so the list only shrinks.
-var unsettledProseWrapFixtures = map[string]bool{
-	// Under proseWrap always, the blank quoted line after the ignored list prints twice, so each pass adds one.
-	"> <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": true,
-}
-
 // proseWrapFixturesKeepingMarkers are the fixtures, by proseWrap, whose emphasis markers the fork rewrites and
 // ours keeps as written (#ztfxyw0): each differs from the fork's answer by markers alone, and keeps the input's
 // (see markdown_testing.Compare).
@@ -84,20 +76,36 @@ var proseWrapFixturesKeepingMarkers = map[string]bool{
 	"never, a\n*b*":  true,
 }
 
-// proseWrapFixturesInCohereWords are the fixtures, by proseWrap, whose fork answer holds a prettier-ignore, which ours
-// prints as cohere-format-ignore (#ft27ahs) and otherwise as the fork does (see markdown_testing.Compare). An
-// unsettled one's second pass was recorded for the fork's first output, so it is asked for under that text and
-// compared so spelled too.
-var proseWrapFixturesInCohereWords = map[string]bool{
-	"always, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": true,
-	"never, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c":  true,
+// proseWrapFixturesKeptByTheFork are the fixtures, by proseWrap, whose fork answer keeps blocks as written after a
+// prettier-ignore, which cohere reads as ordinary html and so formats (#ft27ahs): each is compared with the fork's
+// answer with the text named here put as ours prints it, and otherwise as the fork prints it (see
+// markdown_testing.Compare). Under always the fork prints the quoted blank line after the list it keeps twice, so
+// that line is part of what it names.
+var proseWrapFixturesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"always, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": {
+		{Kept: "\n> - a\n>   - b\n>\n>", Formatted: "\n>\n> - a\n>     - b\n>"},
+	},
+	"never, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": {
+		{Kept: "\n> - a\n>   - b", Formatted: "\n>\n> - a\n>     - b"},
+	},
+}
+
+// proseWrapSecondPassesKeptByTheFork are the same fixtures' second passes: the fork's was recorded for its own first
+// output, where it keeps the list again, and under always prints the quoted blank line after it once more, so it
+// never settles. With what it keeps put as ours prints it, it is ours, which formats to itself (#ft27ahs).
+var proseWrapSecondPassesKeptByTheFork = map[string][]oracle_testing.KeptNode{
+	"always, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": {
+		{Kept: "\n> - a\n>   - b\n>\n>\n>", Formatted: "\n>\n> - a\n>     - b\n>"},
+	},
+	"never, > <!-- prettier-ignore -->\n> - a\n>   - b\n>\n> c": {
+		{Kept: "\n> - a\n>   - b", Formatted: "\n>\n> - a\n>     - b"},
+	},
 }
 
 func TestProseWrapFixturesMatchOracle(test *testing.T) {
 	test.Parallel()
 	oracle := newProseWrapOracle(test)
 	forkAgain := &proseWrapOracle{golden: oracle_testing.Open(test, test.Name()+"SecondPass")}
-	unsettled := map[string]bool{}
 	options := format_options.Default()
 	for _, proseWrap := range []string{"always", "never"} {
 		for _, input := range proseWrapFixtures {
@@ -111,8 +119,8 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 				continue
 			}
 			departures := markdown_testing.Departures{
-				KeepsMarkers:  proseWrapFixturesKeepingMarkers[proseWrap+", "+input],
-				InCohereWords: proseWrapFixturesInCohereWords[proseWrap+", "+input],
+				KeepsMarkers: proseWrapFixturesKeepingMarkers[proseWrap+", "+input],
+				KeptNodes:    proseWrapFixturesKeptByTheFork[proseWrap+", "+input],
 			}
 			if compareError := markdown_testing.Compare(expected, input, actual, departures); compareError != nil {
 				test.Errorf("%s, %q: %v", proseWrap, input, compareError)
@@ -120,37 +128,21 @@ func TestProseWrapFixturesMatchOracle(test *testing.T) {
 			}
 			// Formatted output formats to itself, or every run rewrites what the last one wrote.
 			again, againError := formatWithProseWrap(actual, options, proseWrap, nil)
-			if unsettledProseWrapFixtures[input] {
-				// Ours matched the fork's first output in cohere's words, so the fork's own is the text its second
-				// pass was recorded for.
-				recordedFor := actual
-				if departures.InCohereWords {
-					recordedFor = *expected.Output
-				}
-				want := forkAgain.format(recordedFor, options, proseWrap)
-				if departures.InCohereWords {
-					var wordsError error
-					if want, wordsError = want.InCohereWords(); wordsError != nil {
-						test.Errorf("%s, %q: formatted again: %v", proseWrap, input, wordsError)
-						continue
-					}
-				}
-				unsettled[input] = unsettled[input] || !want.Is(actual)
-				if (againError != nil) != want.Refused() || againError == nil && !want.Is(again) {
-					test.Errorf("%s, %q: formatted again (%v), not as the fork formats it again: %s",
+			if secondPassKept, isKept := proseWrapSecondPassesKeptByTheFork[proseWrap+", "+input]; isKept {
+				want, keptError := forkAgain.format(*expected.Output, options, proseWrap).WithKeptNodesFormatted(
+					secondPassKept,
+				)
+				switch {
+				case keptError != nil:
+					test.Errorf("%s, %q: formatted again: %v", proseWrap, input, keptError)
+				case !want.Is(actual) || againError != nil || again != actual:
+					test.Errorf("%s, %q: formatted again (%v), not to itself as the fork's second pass is ours: %s",
 						proseWrap, input, againError, want.Against(again))
 				}
 			} else if againError != nil || again != actual {
 				test.Errorf("%s, %q: formatted again (%v): %s", proseWrap, input, againError,
 					differential.FirstDifference(actual, again))
 			}
-		}
-	}
-	// Only a clean run judges the list: an input whose first pass differed never reached its second.
-	for input := range unsettledProseWrapFixtures {
-		if !test.Failed() && !unsettled[input] {
-			test.Errorf("the fork formats %q to itself on a second pass, so take it out of unsettledProseWrapFixtures",
-				input)
 		}
 	}
 }

@@ -415,18 +415,103 @@ func parseFixture(test testing.TB, text string) *unist.Node {
 	return root
 }
 
-// formatFixturesInCohereWords are the fixtures whose fork answer holds a prettier-ignore, which ours prints as
-// cohere-format-ignore (#ft27ahs): each is compared, under every variant, with the answer so spelled, and must
-// match it byte for byte (oracle_testing.Answer.InCohereWords). An unsettled one's second pass was recorded for the
-// fork's first output, so it is asked for under that text and compared so spelled too.
-var formatFixturesInCohereWords = map[string]bool{
-	"# prettier-ignore\na:   [1,   2]\nb:   [1,  2]":            true,
+// formatFixturesKeptByTheFork are the fixtures whose fork answer keeps a node as written after a prettier-ignore,
+// which cohere reads as an ordinary comment and so formats (#ft27ahs): each is compared, under every variant, with
+// the fork's answer with the nodes named here put as ours prints them (oracle_testing.Answer.WithKeptNodesFormatted),
+// and everything else must match it byte for byte. The fork keeps a mapping's entries from the one after the
+// comment to the mapping's end, so a kept text may hold more than one entry.
+var formatFixturesKeptByTheFork = map[string]func(options format_options.Options) []oracle_testing.KeptNode{
+	"# prettier-ignore\na:   [1,   2]\nb:   [1,  2]": func(options format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{
+			Kept:      withEndOfLine("a:   [1,   2]\nb:   [1,  2]", options),
+			Formatted: withEndOfLine("a: [1, 2]\nb: [1, 2]", options),
+		}}
+	},
+	"a:\n  # prettier-ignore\n  b:   {c:   d}\n  e:   {f:   g}": func(
+		options format_options.Options,
+	) []oracle_testing.KeptNode {
+		braces := func(inside string) string {
+			if options.BracketSpacing {
+				return "{ " + inside + " }"
+			}
+			return "{" + inside + "}"
+		}
+		return []oracle_testing.KeptNode{{
+			Kept: withEndOfLine("b:   {c:   d}\n  e:   {f:   g}", options),
+			Formatted: withEndOfLine(
+				"b: "+braces("c: d")+"\n"+strings.Repeat(" ", options.TabWidth)+"e: "+braces("f: g"),
+				options,
+			),
+		}}
+	},
+	"# prettier-ignore\n---\na:   [b,   c]": func(format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{Kept: "a:   [b,   c]", Formatted: "a: [b, c]"}}
+	},
+	"- # prettier-ignore\n  a:   [b,   c]": func(format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{Kept: "a:   [b,   c]", Formatted: "a: [b, c]"}}
+	},
+	"#  prettier-ignore  \nkey  :  value": func(format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{Kept: "key  :  value", Formatted: "key: value"}}
+	},
+	// The fork kept the block scalar's lines indented as written, which under a tab width of four is also how ours
+	// indents them.
+	"# prettier-ignore\na: |\n    x   \n": func(options format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{
+			Kept:      withEndOfLine("a: |\n    x", options),
+			Formatted: withEndOfLine("a: |\n"+strings.Repeat(" ", options.TabWidth)+"x", options),
+		}}
+	},
+	"a: 1\n# prettier-ignore\nb:    [1,   2]   \n\nc:   3": func(format_options.Options) []oracle_testing.KeptNode {
+		return []oracle_testing.KeptNode{{Kept: "b:    [1,   2]", Formatted: "b: [1, 2]"}}
+	},
+}
+
+// keptFixturesTheForkRewritesAgain are the fixtures of formatFixturesKeptByTheFork whose fork output the fork
+// rewrites on a second pass, recorded beside the first in <test>SecondPass.json for the fork's own first output. The
+// fork keeps the entries after the comment with the indentation of their source while the comment takes the new one,
+// so under a tab width other than the source's they no longer start at one column with the entry before them and
+// the output does not parse; under the source's own it keeps them again. Ours formats those entries and formats to
+// itself (#ft27ahs), and each is held to that (keptSecondPass).
+var keptFixturesTheForkRewritesAgain = map[string]bool{
 	"a:\n  # prettier-ignore\n  b:   {c:   d}\n  e:   {f:   g}": true,
-	"# prettier-ignore\n---\na:   [b,   c]":                     true,
-	"- # prettier-ignore\n  a:   [b,   c]":                      true,
-	"#  prettier-ignore  \nkey  :  value":                       true,
-	"# prettier-ignore\na: |\n    x   \n":                       true,
-	"a: 1\n# prettier-ignore\nb:    [1,   2]   \n\nc:   3":      true,
+}
+
+// keptSecondPass is what is wrong with ours, the port's output for a fixture of keptFixturesTheForkRewritesAgain,
+// formatted again under options, or "" when nothing is: ours formats to itself, and the fork's second pass of its
+// own first output, forkSecondPass, is a refusal, or with nodes put as ours prints them (KeptNode), ours.
+func keptSecondPass(
+	forkSecondPass oracle_testing.Answer,
+	ours string,
+	options format_options.Options,
+	nodes []oracle_testing.KeptNode,
+) string {
+	again, againError := formatFullStack("fixture.yaml", ours, options, "preserve", nil)
+	if againError != nil || again != ours {
+		return fmt.Sprintf("formatted again (%v): %s", againError, differential.FirstDifference(ours, again))
+	}
+	if forkSecondPass.Refused() {
+		return ""
+	}
+	withKeptNodesFormatted, keptError := forkSecondPass.WithKeptNodesFormatted(nodes)
+	if keptError != nil {
+		return fmt.Sprintf("the fork's second pass %v", keptError)
+	}
+	if !withKeptNodesFormatted.Is(ours) {
+		return "the fork's second pass, its kept nodes as ours prints them, is not ours: " +
+			withKeptNodesFormatted.Against(ours)
+	}
+	return ""
+}
+
+// withEndOfLine is text with each line break written as options' endOfLine, as Format writes every line break.
+func withEndOfLine(text string, options format_options.Options) string {
+	switch options.EndOfLine {
+	case "crlf":
+		return strings.ReplaceAll(text, "\n", "\r\n")
+	case "cr":
+		return strings.ReplaceAll(text, "\n", "\r")
+	}
+	return text
 }
 
 // unsettledFixtures are the inputs whose fork output the fork itself rewrites, so Format, which prints as the fork
@@ -437,9 +522,6 @@ var unsettledFixtures = map[string]bool{
 	// The mapping is indented anew but the block scalar keeps its indentation indicator, so its text no longer sits
 	// where `|2` says and the output does not parse.
 	"a:\n  b: |2\n     x\n    y": true,
-	// The ignored item keeps the indentation of its source and its sibling takes the new one, so the two no longer
-	// start at one column and the output does not parse.
-	"a:\n  # prettier-ignore\n  b:   {c:   d}\n  e:   {f:   g}": true,
 	// A comment alone in an empty flow sequence prints after a lone comma, which does not parse.
 	"a: [\n  # c\n]": true,
 	// A comment alone in an empty flow mapping prints after a lone comma, which does not parse.
@@ -542,11 +624,11 @@ func compareFormat(
 			compared++
 			// The fork's first output, which its second pass was recorded for.
 			recordedFor := expected.Output
-			if formatFixturesInCohereWords[input] {
-				var wordsError error
-				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+			if keptNodes, isKept := formatFixturesKeptByTheFork[input]; isKept {
+				var keptError error
+				if expected, keptError = expected.WithKeptNodesFormatted(keptNodes(options)); keptError != nil {
 					failures++
-					test.Errorf("variant %d, %q: %v", variantIndex, input, wordsError)
+					test.Errorf("variant %d, %q: %v", variantIndex, input, keptError)
 					continue
 				}
 			}
@@ -556,21 +638,20 @@ func compareFormat(
 			} else if !expected.Is(fullStack) {
 				failures++
 				test.Errorf("variant %d, %q: Format: %s", variantIndex, input, expected.Against(fullStack))
+			} else if keptFixturesTheForkRewritesAgain[input] {
+				forkSecondPass := forkAgain.Format("fixture.yaml", *recordedFor)
+				keptNodes := formatFixturesKeptByTheFork[input](options)
+				if wrong := keptSecondPass(forkSecondPass, fullStack, options, keptNodes); wrong != "" {
+					failures++
+					test.Errorf("variant %d, %q: %s", variantIndex, input, wrong)
+				}
 			} else if wrong, unsettledAsListed := secondPass(
 				unsettledFixtures,
 				input,
 				fullStack,
 				options,
 				"preserve",
-				func() oracle_testing.Answer {
-					want := forkAgain.Format("fixture.yaml", *recordedFor)
-					if formatFixturesInCohereWords[input] && !want.Refused() {
-						// Ignored: a second pass that holds no prettier-ignore stays as recorded, and the comparison
-						// that follows says so if ours does not.
-						want, _ = want.InCohereWords()
-					}
-					return want
-				},
+				func() oracle_testing.Answer { return forkAgain.Format("fixture.yaml", *recordedFor) },
 			); wrong != "" {
 				failures++
 				test.Errorf("variant %d, %q: %s", variantIndex, input, wrong)

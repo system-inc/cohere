@@ -8,9 +8,9 @@ import (
 )
 
 // IgnoreComments is every format-ignore directive among a file's comments, as the parser named reads them: the
-// comments isPrettierIgnoreComment honors, a next-node directive in either words, in the order of the text. parser
-// is the one Format, FormatJavaScript or FormatJson would pick, "typescript", "babel", "json", "jsonc" or
-// "json-stringify", whose JSON holds no comment.
+// comments isFormatIgnoreComment honors, a next-node directive, in the order of the text. parser is the one
+// Format, FormatJavaScript or FormatJson would pick, "typescript", "babel", "json", "jsonc" or "json-stringify",
+// whose JSON holds no comment.
 func IgnoreComments(
 	fileName string,
 	text string,

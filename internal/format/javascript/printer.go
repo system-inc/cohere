@@ -18,8 +18,8 @@ var estreePrinter = &printing.Printer[*estree.Node, *settings, printArguments]{
 	LocStart:             estree.LocStart,
 	LocEnd:               estree.LocEnd,
 	VisitorKeys:          estree.VisitorKeys,
-	HasPrettierIgnore:    hasPrettierIgnore,
-	PrintPrettierIgnored: printEstree,
+	HasFormatIgnore:      hasFormatIgnore,
+	PrintFormatIgnored:   printEstree,
 	WillPrintOwnComments: willPrintOwnComments,
 	CanAttachComment:     canAttachComment,
 	IsBlockComment:       isBlockComment,
@@ -210,7 +210,7 @@ func printToDoc(
 	return printing.PrintAstToDoc(root, comments, printOptions)
 }
 
-// hasPrettierIgnore is upstream's hasPrettierIgnore, utilities/is-ignored.js through printers.js.
-func hasPrettierIgnore(path *Path) bool {
+// hasFormatIgnore is upstream's hasPrettierIgnore, utilities/is-ignored.js through printers.js.
+func hasFormatIgnore(path *Path) bool {
 	return isIgnored(path)
 }

@@ -24,7 +24,7 @@ type Options[N Node[N], S any, A any] struct {
 	NodeCount int
 
 	// printedComments is upstream's options[Symbol.for("printedComments")]: comments printed by a
-	// printer directly or covered by a prettier-ignore, which ensureAllCommentsPrinted must not flag.
+	// printer directly or covered by a cohere-format-ignore, which ensureAllCommentsPrinted must not flag.
 	printedComments map[N]bool
 }
 
