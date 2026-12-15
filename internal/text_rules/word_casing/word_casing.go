@@ -1,10 +1,10 @@
 // Package word_casing spells a name's initialisms as words: each run of capitals in a name is cut into words, and
 // each word keeps its first capital and lowers the rest, so userID reads userId and JSONEncoder reads JsonEncoder.
 //
-// cohere-go/consistency-no-uppercase-initialism reports a name word casing changes and suggests the name it gives,
-// and cohere's initialisms codemod writes that same name, so the rename the codemod makes is the one the rule asks
-// for. It lives in its own package, importing nothing heavier than policy and internal/text_rules/shouting, so a rule
-// of either language reads it without linking the other's checker.
+// cohere-go/consistency-no-uppercase-initialism reports a name word casing changes and suggests the name it gives where
+// its words are certain, and cohere's initialisms codemod writes that same name, so the rename the codemod makes is the
+// one the rule asks for. It lives in its own package, importing nothing heavier than policy and
+// internal/text_rules/shouting, so a rule of either language reads it without linking the other's checker.
 package word_casing
 
 import (
@@ -20,19 +20,40 @@ import (
 // becomes JsonEncoder and a run of two before a word, IPv4 or TKey, is one capital and a word and stays as it is. A
 // run followed by a lone s that ends the word is a plural initialism, so IDs becomes Ids, unless the run's last capital
 // and the s spell a word of their own, a short word after an initialism, so JSONIs becomes JsonIs, or a listed
-// initialism after a one-letter word, so IOs stays as it is (isPluralEnding). What is left of a run
-// is split into the initialisms policy/Initialisms.json lists when they spell it whole, so HTTPAPIKey becomes
-// HttpApiKey, and is one word when they don't. A name with no initialism comes back unchanged, which is how the rule
-// knows there is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod
-// writes is the one the rule suggests.
+// initialism after a one-letter word, so IOs stays as it is (isPluralEnding). What is left of a run is split into the
+// initialisms policy/Initialisms.json lists when they spell it whole, so HTTPAPIKey becomes HttpApiKey, and is one word
+// when they don't. A word Initialisms.json's spellings list is spelled as listed wherever the name writes it, so
+// SQLite becomes Sqlite, and a capital before it is a word of its own, so XOAuth1 stays as it is. A name with no
+// initialism comes back unchanged, which is how the rule knows there is nothing to report. cohere's initialisms codemod
+// spells names with it, so the rename the codemod writes is the one the rule suggests.
 func WordCased(name string) string {
+	wordCasedName, _ := wordCase(name)
+	return wordCasedName
+}
+
+// SuggestedName is WordCased's name, and whether its words are certain, so a rule suggests it and a codemod writes it
+// only when they are. One step of the fold is a guess: a run of capitals before a lower-case letter gives its last
+// capital to the next word, `DOProvider` reading `DO` and Provider, and the run before it could as well end with that
+// capital, `DOP` and rovider. The split is certain where it is no guess: the part before the last capital is one
+// capital or listed initialisms spelled whole (JSONEncoder), or the dictionary, policy/Words.txt, knows the next word
+// with that capital and not without it (Provider and not rovider, Of and not a lone f). Where it knows both, ABCart's
+// Cart and art, or neither, HTTPv2's pv and v, the name word casing gives is a guess, and a finding names none rather
+// than a wrong one. A listed spelling is certain, so SQLite, whose fold alone would be SqLite, is Sqlite.
+func SuggestedName(name string) (string, bool) {
+	return wordCase(name)
+}
+
+// wordCase is WordCased's walk, and whether every split it made is certain (SuggestedName).
+func wordCase(name string) (string, bool) {
 	// A run of one capital lowers nothing, since the walk lowers from the run's second capital on, so a name whose
 	// capitals all stand alone comes back as it is. Nearly every name is one, and this answers it without the rune
-	// copy and the string built back from it.
+	// copy and the string built back from it. A listed spelling's written form holds two capitals side by side, so no
+	// such name holds one.
 	if hasLoneCapitalsOnly(name) {
-		return name
+		return name, true
 	}
 	runes := []rune(name)
+	isCertain := true
 	start := 0
 	for start < len(runes) {
 		if !unicode.IsUpper(runes[start]) {
@@ -43,21 +64,83 @@ func WordCased(name string) string {
 		for end < len(runes) && unicode.IsUpper(runes[end]) {
 			end++
 		}
+		// A listed spelling that opens inside the run ends the run there: what is before it is a run followed by a
+		// capital, and the spelling is written as listed.
+		if at, spelled, found := spellingInRun(runes, start, end); found {
+			lowerWords(runes, start, at)
+			copy(runes[at:], spelled)
+			start = at + len(spelled)
+			continue
+		}
 		lowered := end
 		if end < len(runes) && unicode.IsLower(runes[end]) && !isPluralEnding(runes, start, end) {
 			lowered = end - 1
+			isCertain = isCertain && opensNextWordCertainly(runes, start, end)
 		}
-		// Each word of the run keeps its first capital and lowers the rest.
-		wordStart := start
-		for _, length := range wordLengths(runes[start:lowered]) {
-			for index := wordStart + 1; index < wordStart+length; index++ {
-				runes[index] = unicode.ToLower(runes[index])
-			}
-			wordStart += length
-		}
+		lowerWords(runes, start, lowered)
 		start = end
 	}
-	return string(runes)
+	return string(runes), isCertain
+}
+
+// lowerWords spells the capitals from start to end as words: each word keeps its first capital and lowers the rest.
+//
+// Mutates: runes the capitals from start to end are lowered in place, the walk spelling the caller's copy.
+func lowerWords(runes []rune, start int, end int) {
+	wordStart := start
+	for _, length := range wordLengths(runes[start:end]) {
+		for index := wordStart + 1; index < wordStart+length; index++ {
+			runes[index] = unicode.ToLower(runes[index])
+		}
+		wordStart += length
+	}
+}
+
+// spellingInRun is where the first listed spelling opening inside the run of capitals from start to end begins, and
+// its house spelling, written or already spelled so in the name, the longest that fits at each place. A spelling
+// fits where the name holds it whole and nothing lower-case follows, so SQLite is read in SQLiteAdapter and not in
+// SQLiteral.
+func spellingInRun(runes []rune, start int, end int) (int, []rune, bool) {
+	for at := start; at < end; at++ {
+		for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
+			if holdsWordAt(runes, at, spelling.Written) || holdsWordAt(runes, at, spelling.Spelled) {
+				return at, []rune(spelling.Spelled), true
+			}
+		}
+	}
+	return 0, nil, false
+}
+
+// holdsWordAt reports whether runes hold word from at, followed by the end of the name or by no lower-case letter.
+func holdsWordAt(runes []rune, at int, word string) bool {
+	index := at
+	for _, character := range word {
+		if index >= len(runes) || runes[index] != character {
+			return false
+		}
+		index++
+	}
+	return index == len(runes) || !unicode.IsLower(runes[index])
+}
+
+// opensNextWordCertainly reports whether giving the last capital of the run from start to end to the lower-case word
+// after it is certain (SuggestedName): the part before that capital is one capital, or listed initialisms spelled
+// whole, or the dictionary knows the next word with the capital and not without it.
+func opensNextWordCertainly(runes []rune, start int, end int) bool {
+	part := runes[start : end-1]
+	if len(part) < 2 || initialismsOf(part) != nil {
+		return true
+	}
+	wordEnd := end
+	for wordEnd < len(runes) && unicode.IsLower(runes[wordEnd]) {
+		wordEnd++
+	}
+	rest := string(runes[end:wordEnd])
+	opening := string(unicode.ToLower(runes[end-1])) + rest
+	words := policy.KnownWords()
+	// The dictionary lists every letter as a word, so a rest of one letter, IDOf's f, would always read as one, and the
+	// run before it would always read whole. One letter after a run is no word of its own in a name.
+	return words.Has(opening) && (len(rest) < 2 || !words.Has(rest))
 }
 
 // wordLengths is the lengths of run's words: the listed initialisms it splits into, or the whole run as one word when

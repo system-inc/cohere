@@ -95,8 +95,8 @@ func TestFileSystemIsSpelledOut(test *testing.T) {
 		"Fsync":  "Fsync",
 		"offset": "offset",
 	} {
-		if got := houseName(name); got != want {
-			test.Errorf("houseName(%q) = %q, want %q", name, got, want)
+		if got, isCertain := houseName(name); got != want || !isCertain {
+			test.Errorf("houseName(%q) = %q, %t, want %q, true", name, got, isCertain, want)
 		}
 	}
 	for name, want := range map[string]bool{
@@ -109,5 +109,13 @@ func TestFileSystemIsSpelledOut(test *testing.T) {
 		if got := holdsFileSystemWord(name); got != want {
 			test.Errorf("holdsFileSystemWord(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// A name whose words split at a guess gets no house name, as the rule suggests none, so the pass renames it to nothing.
+func TestAGuessedSplitHasNoHouseName(test *testing.T) {
+	test.Parallel()
+	if newName, isCertain := houseName("ABCart"); isCertain {
+		test.Errorf("houseName(%q) = %q, certain, want it uncertain: Cart and art are both words", "ABCart", newName)
 	}
 }
