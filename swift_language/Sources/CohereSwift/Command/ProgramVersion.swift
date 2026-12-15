@@ -109,7 +109,9 @@ public enum ProgramVersion {
     static func askVersionOutput(runner: ProcessRunner) -> String {
         do {
             /* In a `TMPDIR` of its own, which goes with the run: the driver leaves its own behind (#m3rm9ze). */
-            let result = try runner.runInOwnTemporaryDirectory("swift", ["--version"], in: URL(fileURLWithPath: "/"))
+            let own = try runner.ownTemporaryDirectory()
+            defer { own.remove() }
+            let result = try own.runner.run("swift", ["--version"], in: URL(fileURLWithPath: "/"))
             let printed = String(decoding: result.standardOutput, as: UTF8.self)
             return toolchainNamed(in: printed) == nil ? printed + result.standardError : printed
         }

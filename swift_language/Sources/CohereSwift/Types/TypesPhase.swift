@@ -476,7 +476,23 @@ struct TypesPhase {
                 sessionIndex == 0 && ledger == nil ? [] : (scope?.independent ?? []).intersection(recorded)
             let alreadyChecked = checkedTargets
             let held = Set(ledger?.targets ?? [])
-            let interfaces = InterfaceEmit(swiftc: swiftc, workingDirectory: session.root, runner: runner)
+            /*
+             The emits' `TMPDIR`, of their own, kept from their plans to their runs and removed after the plans' group
+             is waited for, since the `defer`s below run first.
+             */
+            let emitsTemporaryDirectory: ProcessRunner.OwnTemporaryDirectory
+            do {
+                emitsTemporaryDirectory = try runner.ownTemporaryDirectory()
+            }
+            catch {
+                throw TypesFailure(description: "\(error)")
+            }
+            defer { emitsTemporaryDirectory.remove() }
+            let interfaces = InterfaceEmit(
+                swiftc: swiftc,
+                workingDirectory: session.root,
+                runner: emitsTemporaryDirectory.runner,
+            )
             /* The emits a narrowed prepare leaves the check, planned while prepare runs. */
             let emits = PlannedEmits()
             let planGroup = DispatchGroup()

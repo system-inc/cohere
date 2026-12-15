@@ -157,8 +157,26 @@ struct FrontendCheck {
         case indexDeclarations
     }
 
-    /* Plans every module, side by side, then runs every job in one pool. */
+    /*
+     Plans every module, side by side, then runs every job in one pool, all in one `TMPDIR` of the check's own, which
+     goes when the last job has run: the planning driver leaves its own folder behind (#m3rm9ze), and a job may name a
+     file its plan put there (#mhb1zrj).
+     */
     func check(_ modules: [Module]) throws(Failure) -> Outcome {
+        let own: ProcessRunner.OwnTemporaryDirectory
+        do {
+            own = try runner.ownTemporaryDirectory()
+        }
+        catch {
+            throw Failure(module: modules.first?.name ?? "", detail: "\(error)")
+        }
+        defer { own.remove() }
+        var held = self
+        held.runner = own.runner
+        return try held.checkInRunnersTemporaryDirectory(modules)
+    }
+
+    private func checkInRunnersTemporaryDirectory(_ modules: [Module]) throws(Failure) -> Outcome {
         let files = modules.reduce(0) { $0 + $1.sources.count }
         let planned = Self.pooled(modules, width: parallelism) { module in
             Swift.Result { () throws(Failure) -> [Job] in try plan(module, ofFiles: files) }
@@ -203,8 +221,8 @@ struct FrontendCheck {
             ]
         let result: ProcessRunner.Result
         do {
-            /* In a `TMPDIR` of its own, which goes with the run: a planning driver leaves its own behind (#m3rm9ze). */
-            result = try runner.runInOwnTemporaryDirectory(swiftc, arguments, in: workingDirectory)
+            /* In the runner's `TMPDIR`, which `check` makes its own and keeps until every job it planned has run. */
+            result = try runner.run(swiftc, arguments, in: workingDirectory)
         }
         catch {
             throw Failure(module: module.name, detail: "the driver could not be started: \(error)")
