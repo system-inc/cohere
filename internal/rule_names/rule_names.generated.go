@@ -518,6 +518,7 @@ var names = []string{
 	"nexus/consistency-no-shouting",
 	"nexus/consistency-no-single-line-jsdoc",
 	"nexus/consistency-no-stuttering-name",
+	"nexus/consistency-no-uppercase-initialism",
 	"nexus/consistency-no-utils-file-name",
 	"nexus/consistency-no-utils-folder",
 	"nexus/consistency-no-warning-comment",

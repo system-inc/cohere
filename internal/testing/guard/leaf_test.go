@@ -81,6 +81,11 @@ var allowedRuleImports = map[string]bool{
 	// -v` names it as the only package rebuilt each time, and the build itself took 0.49s to under a second once
 	// steward's queue for a token was taken out.
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words": true,
+	// The word-casing judgment nexus/consistency-no-uppercase-initialism and its cohere-go twin share: how a run of
+	// capitals in a name is spelled as words, and whether that spelling is certain (#asg9zrq). It imports only the
+	// standard library, policy and internal/text_rules/shouting, both on this list, so it is a leaf by its imports, and
+	// it changes only when the shared judgment does.
+	"github.com/system-inc/cohere/internal/text_rules/word_casing": true,
 	// What a directory below a Go module's own is to the module, and which files go reads as source, as go's walk of
 	// ./... decides them: the Go side's census and nexus/consistency-require-separated-folder-words read one decision,
 	// so the TypeScript rule leaves a Go package's folders to its cohere-go twin by the walk the census takes
