@@ -1816,6 +1816,12 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			`type ctxExternalType = { maxResults: number };`,
 			[]string{"ctxExternalType"},
 		},
+		// The suffix is the house's and the name before it the house's choice, so `Impl` in it is judged (#ftpcgxt).
+		{
+			"an External interface's own name holding Impl is judged",
+			`interface FooImplExternalInterface { maxResults: number }`,
+			[]string{"FooImplExternalInterface"},
+		},
 		{
 			"a read through an External interface",
 			`interface SearchExternalInterface { maxResults: number } ` +
@@ -1910,6 +1916,75 @@ func TestConsistencyNoAbbreviatedIdentifierLeavesExternalContractMembersAlone(te
 			covered := []string{}
 			for _, diagnostic := range result.Diagnostics {
 				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if strings.Join(covered, ",") != strings.Join(testCase.want, ",") {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}
+
+// abbreviatedImplementationFiles is a typed program around one subject file, with an installed package that declares
+// a class whose name holds `Impl`, so a subject can extend a name a dependency chose.
+func abbreviatedImplementationFiles(source string) map[string]string {
+	return map[string]string{
+		"subject.ts": source,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": [] }, "include": ["subject.ts"] }`,
+		"node_modules/orm-kit/index.d.ts": "export declare class SomethingImpl {\n    run(): void;\n}\n",
+	}
+}
+
+// `impl` is short for implementation, and the house names an interface with the `Interface` suffix so the class
+// implementing it takes the plain name, so a name holding it is told to drop it, with no fix and no spelling to rename
+// to, since `OrmDatabaseImplementation` would be as wrong (#ftpcgxt). The words that only hold its letters read clean,
+// as does a dependency's name this file only reads. Each row names the text every finding covers, in order.
+func TestConsistencyNoAbbreviatedIdentifierAsksAClassForItsPlainName(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name, source string
+		want         []string
+	}{
+		{
+			"a class ending in Impl",
+			"interface OrmDatabaseInterface { run(): void }\n" +
+				"export class OrmDatabaseImpl implements OrmDatabaseInterface { run() {} }\n",
+			[]string{"OrmDatabaseImpl"},
+		},
+		{"Impl inside a name", "export class OrmDatabaseImplLookup {}\n", []string{"OrmDatabaseImplLookup"}},
+		{"impl as a prefix", "export function implFor(name: string) { return name; }\n", []string{"implFor"}},
+		{"impl as the whole name", "const impl = 1;\nexport { impl as value };\n", []string{"impl"}},
+		{
+			"words that only hold its letters",
+			"export const implicit = 1;\nexport const simple = 2;\nexport class OrmSimpleArrayTransformer {}\n" +
+				"export const implementationDetails = 3;\nexport class ImplementationNotes {}\n" +
+				"export function swap(nextImplementation: () => void) { return nextImplementation; }\n",
+			nil,
+		},
+		{
+			"extending a dependency's class whose name holds Impl",
+			"import { SomethingImpl } from 'orm-kit';\nexport class Something extends SomethingImpl {}\n",
+			nil,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFiles(
+				test,
+				ConsistencyNoAbbreviatedIdentifier,
+				abbreviatedImplementationFiles(testCase.source),
+				"subject.ts",
+			)
+			covered := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+				if !strings.Contains(diagnostic.Message.Description, `takes the plain name`) {
+					test.Errorf("message %q does not ask for the plain name", diagnostic.Message.Description)
+				}
+				if len(diagnostic.Fixes) != 0 {
+					test.Errorf("a fix for %q, though no spelling is right", testCase.source)
+				}
 			}
 			if strings.Join(covered, ",") != strings.Join(testCase.want, ",") {
 				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)

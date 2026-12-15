@@ -2,21 +2,21 @@
     "rule": "nexus/consistency-require-type-suffix",
     "firing": {
         "file": "/repository/source/Thing.ts",
-        "source": "export type Order = { id: string };\n",
+        "source": "export class StoreImplementation {}\n",
         "findings": [
             {
                 "line": 1,
-                "column": 13,
+                "column": 14,
                 "endLine": 1,
-                "endColumn": 18,
-                "messageId": "noTypeAliasSuffix",
-                "message": "Type alias \"Order\" should end in \"Type\", \"Properties\", \"Interface\", or \"Options\". Rename to \"OrderType\", \"OrderProperties\" if it shapes React component props, \"OrderOptions\" if it is an options or config bag, or convert it to an interface and use \"OrderInterface\"."
+                "endColumn": 33,
+                "messageId": "noImplementationSuffix",
+                "message": "Class \"StoreImplementation\" should not end in \"Implementation\". Rename it to \"Store\": its interface carries the \"Interface\" suffix, \"StoreInterface\", so that the class implementing it can take the plain name."
             }
         ]
     },
     "clean": {
         "file": "/repository/source/Thing.ts",
-        "source": "export const maximumRetries = 3;\n"
+        "source": "export class Implementation {}\n"
     },
-    "assertedMessageIds": ["noConstEnumSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"]
+    "assertedMessageIds": ["noConstEnumSuffix", "noImplementationSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"]
 }

@@ -25,6 +25,17 @@ func TestConsistencyRequireTypeSuffixFires(test *testing.T) {
 		// purpose, so a rule that shared one list would let this through.
 		{"interface ending in Type", "export interface OrderType {\n    id: string;\n}\n", "noInterfaceSuffix"},
 		{"single-property const enum", "export const Operator = { Add: 'Add' } as const;\n", "noConstEnumSuffix"},
+		// A class takes the plain name, since its interface carries the Interface suffix (#ftpcgxt).
+		{
+			"class ending in Implementation",
+			"interface StoreInterface {}\nexport class StoreImplementation implements StoreInterface {}\n",
+			"noImplementationSuffix",
+		},
+		{
+			"named class expression ending in Implementation",
+			"export const store = class StoreImplementation {};\n",
+			"noImplementationSuffix",
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -70,6 +81,16 @@ func TestConsistencyRequireTypeSuffixStaysSilent(test *testing.T) {
 		{"object without as const", "export const Operator = { Add: 'Add' };\n"},
 		{"ordinary constant", "export const maximumRetries = 3;\n"},
 		{"no declarations", "export function run() {\n    return 1;\n}\n"},
+
+		// Implementation is judged as a class's last word only, and only after another word (#ftpcgxt).
+		{"class with the plain name", "interface StoreInterface {}\nexport class Store implements StoreInterface {}\n"},
+		{"class opening with Implementation", "export class ImplementationNotes {}\n"},
+		{"class with Implementation inside", "export class StoreImplementationFactory {}\n"},
+		{"class named Implementation alone", "export class Implementation {}\n"},
+		{"anonymous class expression", "export const store = class {};\n"},
+		{"variable ending in Implementation", "export const nextImplementation = () => 1;\n"},
+		{"function ending in Implementation", "export function readImplementation() {\n    return 1;\n}\n"},
+		{"type alias with Implementation inside", "export type TestFakeImplementationType = () => void;\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -78,6 +99,54 @@ func TestConsistencyRequireTypeSuffixStaysSilent(test *testing.T) {
 			rule_testing.ExpectClean(test, result)
 		})
 	}
+}
+
+// The message names the plain name the class takes and the interface that carries the suffix, so the rename it asks
+// for is spelled out rather than left to the reader.
+func TestConsistencyRequireTypeSuffixNamesThePlainName(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, ConsistencyRequireTypeSuffix, suffixFile,
+		"export class StoreImplementation {}\n")
+	rule_testing.ExpectFindings(test, result, "noImplementationSuffix")
+	want := `Class "StoreImplementation" should not end in "Implementation". Rename it to "Store": its interface ` +
+		`carries the "Interface" suffix, "StoreInterface", so that the class implementing it can take the plain name.`
+	if got := result.Diagnostics[0].Message.Description; got != want {
+		test.Errorf("message = %q, want %q", got, want)
+	}
+	text := result.SourceFile.Text()[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
+	if text != "StoreImplementation" {
+		test.Errorf("finding at %q, want the class's name", text)
+	}
+}
+
+// suffixClassMergeFiles is the program a class-merge row runs in: a global class written at source/Globals.ts, and an
+// installed package's global interface of the same name when withLibrary, which the class merges with.
+func suffixClassMergeFiles(withLibrary bool) map[string]string {
+	files := map[string]string{
+		"source/Globals.ts": "export {};\n\ndeclare global {\n    class WidgetImplementation {\n" +
+			"        size: number;\n    }\n}\n",
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"moduleDetection": "force", "types": ["widget"] }, "include": ["source/**/*.ts"] }`,
+		"node_modules/@types/widget/index.d.ts": "declare function widget(): void;\n",
+	}
+	if withLibrary {
+		files["node_modules/@types/widget/index.d.ts"] = "interface WidgetImplementation {\n    size: number;\n}\n"
+	}
+	return files
+}
+
+// A class merging with a library's declaration of its name carries the library's name, which a rename would end the
+// merge with, so it is silent, and the same class with no library declaration to merge with reports.
+func TestConsistencyRequireTypeSuffixLeavesAClassMergingWithALibraryAlone(test *testing.T) {
+	test.Parallel()
+
+	merged := rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix, suffixClassMergeFiles(true),
+		"source/Globals.ts")
+	rule_testing.ExpectClean(test, merged)
+	alone := rule_testing.RunTypedFiles(test, ConsistencyRequireTypeSuffix, suffixClassMergeFiles(false),
+		"source/Globals.ts")
+	rule_testing.ExpectFindings(test, alone, "noImplementationSuffix")
 }
 
 // suffixMergeFile is where a library-merge row's source is written, under the fixture's root.
@@ -305,6 +374,18 @@ func TestConsistencyRequireTypeSuffixLeavesAModuleImplementedElsewhereAlone(test
 			"source/Augment.ts",
 			"export {};\n\ndeclare module './Store' {\n    export interface Shelf {\n        readonly id: string;\n    }\n}\n",
 			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"a class a runtime-provided module exports",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    export class HttpImplementation {\n        readonly url: string;\n    }\n}\n",
+			nil,
+		},
+		{
+			"an ordinary module's exported class",
+			"source/Shop.ts",
+			"export class HttpImplementation {\n    readonly url = '';\n}\n",
+			[]string{"noImplementationSuffix"},
 		},
 	}
 	for _, testCase := range cases {

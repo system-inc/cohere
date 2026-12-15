@@ -42,8 +42,8 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 	}{
 		// The switch (13), the early group (7), exactAbbreviations (10), the thirteen Go words @system_cohere
 		// added for every language on #ec8mvbg, the twenty-three go/ast, go/types and go/ir taught (#r0fa8pa),
-		// `vars` (#1ykwdb9), and `auth`, `authn` and `authz` (#3yv60pn). Whole-word matches cannot overlap, so this one
-		// is compared as a set.
+		// `vars` (#1ykwdb9), `auth`, `authn` and `authz` (#3yv60pn), and `impl` (#ftpcgxt). Whole-word matches cannot
+		// overlap, so this one is compared as a set.
 		{"whole", wholeWords, sortedCopy([]string{
 			"prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "acc", "char", "fn", "str",
 			"ctx", "db", "tx", "opts", "cur", "pct", "prev",
@@ -51,22 +51,22 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz",
+			"auth", "authn", "authz", "impl",
 		})},
 		// The early group's loop, in its order.
 		{"early prefix", abbreviationsOf(vocabulary.EarlyPrefixes), []string{
 			"ctx", "db", "tx", "opts", "cur", "pct", "prev",
 		}},
 		// The late group (9), the role prefixes (3), prefixAbbreviations (10), `vars`, the thirteen Go words, the
-		// syntax tree's twenty-three and the three auth words. No two of these can match one name, so their relative
-		// order was never observable; the file's order is pinned.
+		// syntax tree's twenty-three, the three auth words and `impl`. No two of these can match one name, so their
+		// relative order was never observable; the file's order is pinned.
 		{"late prefix", abbreviationsOf(vocabulary.LatePrefixes), []string{
 			"prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "char", "fn", "str",
 			"val", "arr", "obj", "num", "res", "err", "req", "msg", "min", "max", "vars",
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz",
+			"auth", "authn", "authz", "impl",
 		}},
 		// The hand-written suffix chain (12), the millisecond check where it ran, and
 		// suffixAbbreviations (10), in the chain's order.
@@ -75,14 +75,14 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 			"val", "arr", "obj", "num", "res", "err", "req", "msg", "min", "max",
 		}},
 		// wordSegmentAbbreviations (10), in order, then the thirteen Go words @system_cohere added for every language
-		// on #ec8mvbg, the syntax tree's twenty-three (#r0fa8pa) and the three auth words (#3yv60pn), each after the
-		// last so no earlier entry's order moves.
+		// on #ec8mvbg, the syntax tree's twenty-three (#r0fa8pa), the three auth words (#3yv60pn) and `impl`
+		// (#ftpcgxt), each after the last so no earlier entry's order moves.
 		{"segment", abbreviationsOf(vocabulary.Segments), []string{
 			"cwd", "dir", "env", "cli", "len", "seq", "db", "tx", "vars", "var",
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz",
+			"auth", "authn", "authz", "impl",
 		}},
 		{"allowed segment", vocabulary.AllowedSegments, []string{"InnoDb", "oAuth"}},
 	}
@@ -152,9 +152,9 @@ func TestAbbreviationVocabularyJudgesEveryForm(test *testing.T) {
 		}
 		judged++
 	}
-	// 70 whole, 69 prefix, 23 suffix, 49 segment: the counts the table above pins.
-	if judged != 211 {
-		test.Errorf("judged %d forms, want 211", judged)
+	// 71 whole, 70 prefix, 23 suffix, 50 segment: the counts the table above pins.
+	if judged != 214 {
+		test.Errorf("judged %d forms, want 214", judged)
 	}
 }
 
@@ -163,7 +163,8 @@ func TestAbbreviationVocabularyJudgesEveryForm(test *testing.T) {
 // read `Posix`, nor `buf` read `Buffer`. The words go/ast, go/types and go/ir taught are held the same way, since
 // each opens real words: `Cond` must never read `Condition`, `Chan` `Change`, `Op` `Open` or `Optional`, `Func`
 // `Function`, `Prog` `Progress`, `Sel` `Select` or `Self`, nor `Typ` `Type` or `Typical`. `Auth` must never read
-// `Author`, `Authority`, `Authorization` or `Authenticated`, nor OAuth's `OAuth` (#3yv60pn).
+// `Author`, `Authority`, `Authorization` or `Authenticated`, nor OAuth's `OAuth` (#3yv60pn). `Impl` must never read
+// `Implementation`, `Implicit`, `Implies` or `Implements`, nor the `impl` inside `simple` (#ftpcgxt).
 func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
@@ -175,6 +176,8 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"isDereferenced", "ExpressionText", "StatementList", "PointerEvent", "ReceiverName",
 		"authorName", "AuthorName", "authority", "Authorization", "isAuthenticated", "googleOAuthToken",
 		"OAuthProvider", "isOAuth", "oAuthHeader",
+		"implicit", "isImplicit", "simple", "Simple", "OrmSimpleArrayTransformer", "implementationDetails",
+		"nextImplementation", "ImplementationNotes", "implies", "implode", "Implements", "NotImplemented",
 	} {
 		if finding, found := findAbbreviation(name, true); found {
 			test.Errorf("%q reads as an abbreviation: %+v", name, finding)
@@ -185,6 +188,7 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"cond", "nextCond", "CondList", "isFunc", "funcName", "exprText", "BinOp", "opCount", "readChan", "TypName",
 		"selIndex", "recvType", "matchOp",
 		"authHeader", "isAuth", "userAuthToken", "AuthHeader", "isAuthn", "authzPolicy",
+		"impl", "implFor", "OrmDatabaseImpl", "OrmDatabaseImplLookup", "ImplFor", "storeImpl2",
 	} {
 		if _, found := findAbbreviation(name, true); !found {
 			test.Errorf("%q holds a whole abbreviated word and was not judged", name)

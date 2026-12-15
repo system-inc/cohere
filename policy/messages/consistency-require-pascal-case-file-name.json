@@ -11,6 +11,9 @@
         },
         "fileNotPascalCaseUnspelled": {
             "text": "File name \"{{fileName}}\" is not PascalCase, and its name opens on no letter to capitalize. Name it for what it holds, a capital first and then letters and digits. <<reasoning>>"
+        },
+        "implementationFileName": {
+            "text": "File name \"{{fileName}}\" ends in \"Implementation\". Name it \"{{replacement}}\", for the class it holds: an interface carries the \"Interface\" suffix so that the class implementing it can take the plain name, and the file takes the class's."
         }
     }
 }

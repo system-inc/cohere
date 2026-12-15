@@ -19,6 +19,11 @@ var (
 	interfaceSuffixes = []string{"Interface", "Properties", "Options"}
 )
 
+// implementationSuffix is the last word a class may not end in. The interface carries the `Interface` suffix so that
+// the class implementing it can take the plain name: `OrmDatabase` implements `OrmDatabaseInterface`, and
+// `OrmDatabaseImplementation` spends a word saying what the suffix convention already says (#ftpcgxt).
+const implementationSuffix = "Implementation"
+
 // The rule's messages, one handle per id, whose wording lives in
 // `policy/messages/consistency-require-type-suffix.json`.
 var (
@@ -33,6 +38,10 @@ var (
 	consistencyRequireTypeSuffixNoConstEnumSuffixText = policy.MessageOf(
 		"nexus/consistency-require-type-suffix",
 		"noConstEnumSuffix",
+	)
+	consistencyRequireTypeSuffixNoImplementationSuffixText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"noImplementationSuffix",
 	)
 )
 
@@ -57,6 +66,15 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 	}
 }
 
+func messageNoImplementationSuffix(name string, plainName string) rule.Message {
+	return rule.Message{
+		Id: "noImplementationSuffix",
+		Description: consistencyRequireTypeSuffixNoImplementationSuffixText.Render(
+			map[string]string{"name": name, "plainName": plainName},
+		),
+	}
+}
+
 // ConsistencyRequireTypeSuffix enforces the role-suffix convention on declarations.
 //
 //	valid:   type OrderType = { id: string }
@@ -65,9 +83,18 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 //	invalid: type Order = { id: string }
 //	invalid: interface Order { id: string }
 //	invalid: const Operator = { Add: 'Add' } as const
+//	invalid: class OrderImplementation implements OrderInterface {}
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
+//
+// The convention has a mirror on the class side: an interface carries `Interface` so that the class
+// implementing it takes the plain name, so a class, declared or a named class expression, whose last
+// word is `Implementation` is told to drop it (#ftpcgxt). Only the last word, since `ImplementationNotes`
+// names notes about an implementation, and only after some other word, since a class named
+// `Implementation` alone has no plainer name to take. A type alias or an interface already ends in one of
+// the suffixes above, so it cannot end in the word without reporting. `Impl` is an abbreviation, and
+// nexus/consistency-no-abbreviated-identifier refuses it through policy/Abbreviations.json.
 //
 // An interface merging with a library's is left alone: one at a script's top level or inside
 // `declare global` that adds members to lib's `ArrayConstructor`, or to @types/node's
@@ -84,10 +111,11 @@ func messageNoConstEnumSuffix(name string) rule.Message {
 // (rule.RestatesBundledLibraryInterface), so a program's own global that only shares lib's name, or
 // adds a member of its own, still reports.
 //
-// So is a type or interface exported from `declare module 'shop/http' { ... }` when the program does not
-// implement that module: a runtime, a host or a package does, and programs import the name from it, so
-// the name is the module's API (rule.IsExportOfModuleImplementedElsewhere). A helper the module does not
-// export, and an export of a module whose file is the program's own, are still judged.
+// So is a type, interface or class exported from `declare module 'shop/http' { ... }` when the program
+// does not implement that module: a runtime, a host or a package does, and programs import the name from
+// it, so the name is the module's API (rule.IsExportOfModuleImplementedElsewhere). A helper the module
+// does not export, and an export of a module whose file is the program's own, are still judged. A class
+// merging with a library's declaration of its name carries the library's name too.
 var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-type-suffix",
 	// The checker and the library reads answer one question, whether a name is someone else's: an
@@ -96,7 +124,22 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		judgeClass := func(node *ast.Node) {
+			name := node.Name()
+			if name == nil || name.Text() == implementationSuffix ||
+				!strings.HasSuffix(name.Text(), implementationSuffix) ||
+				rule.MergesWithLibrary(ruleContext, node) ||
+				rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
+				return
+			}
+			ruleContext.ReportNode(name, messageNoImplementationSuffix(
+				name.Text(),
+				strings.TrimSuffix(name.Text(), implementationSuffix),
+			))
+		}
 		return rule.Listeners{
+			ast.KindClassDeclaration: judgeClass,
+			ast.KindClassExpression:  judgeClass,
 			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
 				name := node.AsTypeAliasDeclaration().Name()
 				if name == nil || hasAnySuffix(name.Text(), typeAliasSuffixes) ||
