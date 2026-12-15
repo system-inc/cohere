@@ -769,7 +769,8 @@ func (proof *noTypePredicateFlowProof) builtinReading(proven *checker.Type) *che
 // mayHold reports whether a claim the false side narrowed still holds a value. Never holds none, and neither does a
 // member the checker made by intersecting a primitive with a trusted built-in predicate's claim, `string & any[]`,
 // since an array and a buffer view are objects and never a primitive: the checker keeps such an intersection where
-// the runtime test rules it out.
+// the runtime test rules it out. An object with the claim, `{ tag: string } & any[]`, still holds an array that carries
+// the field.
 func (proof *noTypePredicateFlowProof) mayHold(proven *checker.Type) bool {
 	if proven.Flags()&checker.TypeFlagsNever != 0 {
 		return false

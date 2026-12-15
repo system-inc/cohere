@@ -250,8 +250,8 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 // `globalThis`, negated for the rest of a union, joined with `typeof` by `||`, in an assertion the flow proof walks and
 // in an `asserts value` only the cell verifier proves. Each of these stays reported: a program's own `Array` shadowing
 // the global, a `const` bound to the global, an overload the program merges into `ArrayConstructor`, a library
-// forwarder whose claim is its callback's, a call on another binding than the parameter, and a claim narrower than
-// what the call proves.
+// forwarder whose claim is its callback's, a call on another binding than the parameter, a claim narrower than what
+// the call proves, and a negated call under an object an array can also be, since an array may carry its fields.
 func TestNoTypePredicateTrustsTheListedBuiltinPredicates(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -333,6 +333,12 @@ func TestNoTypePredicateTrustsTheListedBuiltinPredicates(test *testing.T) {
 		"a claim narrower than Array.isArray proves": {
 			source: "export function isTexts(value: unknown): value is string[] { return Array.isArray(value); }",
 			want:   []string{"unprovenPredicate"},
+		},
+		"Array.isArray negated, under an object an array can also be": {
+			source: "export function isTagged(value: { tag: string } | unknown[]): value is { tag: string } {\n" +
+				"    return !Array.isArray(value);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
 		},
 		"a claim narrower than ArrayBuffer.isView proves": {
 			source: "export function isBytes(value: unknown): value is Uint8Array { return ArrayBuffer.isView(value); }",
