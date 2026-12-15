@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/system-inc/cohere/internal/format/printing"
 	"github.com/system-inc/cohere/internal/format/yaml/unist"
 	ecmascripttext "github.com/system-inc/cohere/internal/text"
 )
@@ -105,13 +106,14 @@ func getLastDescendantNode(node *unist.Node) *unist.Node {
 	return node
 }
 
-// isPrettierIgnore is upstream's isPrettierIgnore.
+// isPrettierIgnore is upstream's isPrettierIgnore, reading cohere-format-ignore beside prettier-ignore
+// (printing.IsFormatIgnore).
 func isPrettierIgnore(comment *unist.Node) bool {
-	return trim(comment.Value) == "prettier-ignore"
+	return printing.IsFormatIgnore(comment.Value)
 }
 
 // hasPrettierIgnore is upstream's hasPrettierIgnore: the last leading comment, or for a document body,
-// the document head's last end comment, is prettier-ignore.
+// the document head's last end comment, is an ignore directive.
 func hasPrettierIgnore(path *astPath) bool {
 	node := currentNode(path)
 

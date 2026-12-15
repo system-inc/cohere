@@ -11,6 +11,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/format/arena"
 	"github.com/system-inc/cohere/internal/format/markdown/mdast"
+	"github.com/system-inc/cohere/internal/format/printing"
 )
 
 // src/language-markdown/utilities.js.
@@ -320,23 +321,29 @@ func mapAst(ast *Node, handler func(node *Node, index int, parentStack []*Node) 
 	return preorder(ast, -1, nil)
 }
 
-var prettierIgnorePattern = regexp.MustCompile(
-	`(?s)^<!--[` + javaScriptSpace + `]*prettier-ignore(?:-(start|end))?[` + javaScriptSpace + `]*-->$`,
-)
+// isPrettierIgnore is what node, when it is one html comment holding an ignore directive, covers, or "" for any
+// other node. The directive is cohere-format-ignore or prettier-ignore, either with -start or -end
+// (printing.ParseFormatIgnore). esComment is MDX's and never occurs here.
+func isPrettierIgnore(node *Node) printing.FormatIgnoreScope {
+	ignore, isIgnore := htmlCommentIgnore(node)
+	if !isIgnore {
+		return ""
+	}
+	return ignore.Scope
+}
 
-// isPrettierIgnore returns "", "next", "start" or "end". esComment is MDX's and never occurs here.
-func isPrettierIgnore(node *Node) string {
+// htmlCommentIgnore reads node as an html node whose whole text is one comment, `<!--`, a directive, `-->`.
+// A text holding a second `-->` is two comments, or a comment and more, and no directive.
+func htmlCommentIgnore(node *Node) (printing.FormatIgnore, bool) {
 	if node == nil || node.NodeType != "html" {
-		return ""
+		return printing.FormatIgnore{}, false
 	}
-	match := prettierIgnorePattern.FindStringSubmatch(node.Value)
-	if match == nil {
-		return ""
+	inside, isComment := strings.CutPrefix(node.Value, "<!--")
+	inside, isClosed := strings.CutSuffix(inside, "-->")
+	if !isComment || !isClosed || strings.Contains(inside, "-->") {
+		return printing.FormatIgnore{}, false
 	}
-	if match[1] != "" {
-		return match[1]
-	}
-	return "next"
+	return printing.ParseFormatIgnore(inside)
 }
 
 func getNthListSiblingIndex(node *Node, parentNode *Node) int {

@@ -531,11 +531,11 @@ func printRoot(path *astPath, options *options, print printFunction) doc.Doc {
 	children := currentNode(path).Children
 	for index, childNode := range children {
 		switch isPrettierIgnore(childNode) {
-		case "start":
+		case printing.FormatIgnoreStart:
 			if ignoreStart == nil {
 				ignoreStart = &ignorePosition{index: index, offset: childNode.Position.End.Offset}
 			}
-		case "end":
+		case printing.FormatIgnoreEnd:
 			if ignoreStart != nil {
 				ignoreRanges = append(ignoreRanges, ignoreRange{
 					start: *ignoreStart,
