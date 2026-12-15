@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
-	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 )
 
 // Screaming snake case and the blank identifier are left, as the analyzer leaves them; how a name is word-cased
-// is the analyzer's own WordCased, tested there.
+// is internal/text_rules/word_casing's WordCased, tested there.
 func TestScreamingSnakeCaseIsLeft(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{"MAX_RETRIES", "HTTP_STATUS_OK", "_"} {
@@ -66,7 +66,7 @@ func TestNameOverridesAreNamesTheRuleLeaves(test *testing.T) {
 	for declaration, newName := range nameOverrides {
 		if flagged(newName) {
 			test.Errorf("%s: %s is itself flagged; the rule suggests %s", declaration, newName,
-				consistency_no_uppercase_initialism.WordCased(newName))
+				word_casing.WordCased(newName))
 		}
 	}
 }

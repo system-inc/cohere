@@ -22,7 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/rename/global_rename"
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
-	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -202,14 +202,14 @@ func findCandidates(loaded *workspace.Workspace) ([]global_rename.Proposal, []gu
 
 // flagged is the analyzer's judge: not blank, not screaming snake case, and changed by word casing.
 func flagged(name string) bool {
-	return name != "_" && !isScreamingSnakeCase(name) && consistency_no_uppercase_initialism.WordCased(name) != name
+	return name != "_" && !isScreamingSnakeCase(name) && word_casing.WordCased(name) != name
 }
 
 // houseName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
 // (NodeFileSystem, countingFileSystem), as receivernames names an FS receiver fileSystem, so FS reads FileSystem
 // and not Fs, which is only the abbreviation cased as a word.
 func houseName(name string) string {
-	return spelledFileSystem(consistency_no_uppercase_initialism.WordCased(name))
+	return spelledFileSystem(word_casing.WordCased(name))
 }
 
 // holdsFileSystemWord is whether a name already spells FS as the word Fs, as a tree word-cased before FileSystem
