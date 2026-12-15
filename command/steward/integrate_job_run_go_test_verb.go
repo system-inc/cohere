@@ -114,9 +114,9 @@ func goTestVerbRunner(lookup func(string) string) (string, error) {
 
 // treeHeldToMerge is the preflight's last part when the job hands the tests the runner's go-test verb
 // (goTestVerbRunner, read from lookup), and nothing otherwise: the verb's end read as a descriptor's number
-// (goTestEndNumber), the commit the verb tests (goTestTreeVariable) held to the one the job judges (treeHeld), and
+// (runnerEndNumber), the commit the verb tests (goTestTreeVariable) held to the one the job judges (treeHeld), and
 // then the runner kept as the one the tests run through (gateScript) and the end taken as the file their script is
-// handed (takeGoTestEnd, goTestHanded). The commit the job judges is job.merge on every road: an integration's merge,
+// handed (takeRunnerEnd, goTestHanded). The commit the job judges is job.merge on every road: an integration's merge,
 // a proof's test merge, a fill's own commit. The job's work is never read here: the verb tests the tree root lays at
 // the named commit, whatever the work holds, so a work at the base can't vouch for the merge's verdicts, nor a work at
 // the merge for a tree laid at the base. A runner that isn't there, an end that isn't a descriptor's number, or a
@@ -130,7 +130,7 @@ func (job *integrateJobRun) treeHeldToMerge(lookup func(string) string) (string,
 	if runner == "" {
 		return "", 0
 	}
-	number, numberError := goTestEndNumber(lookup(goTestFileVariable))
+	number, numberError := runnerEndNumber(goTestFileVariable, lookup(goTestFileVariable))
 	if numberError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test runs\n", numberError)
 		return "", 1
@@ -139,7 +139,7 @@ func (job *integrateJobRun) treeHeldToMerge(lookup func(string) string) (string,
 		fmt.Fprintf(job.errorStream, "steward: %s, so no test runs\n", refusal)
 		return "", 1
 	}
-	job.goTestRunner, job.goTestEnd = runner, takeGoTestEnd(number)
+	job.goTestRunner, job.goTestEnd = runner, takeRunnerEnd(number, "the runner's go-test verb's end")
 	return "the tests through " + runner + "'s go-test verb, which tests the merge " + shortCommit(job.merge) +
 		", as " + goTestTreeVariable + " names it", 0
 }
@@ -294,30 +294,35 @@ func throughGoTestVerb(script string, runner string) (string, error) {
 	return verbScript, nil
 }
 
-// goTestEndNumber is the descriptor named, goTestFileVariable's value in steward's own process, as a number: one of 3
-// or more, since 0 to 2 are steward's standard streams, or why named isn't one, quoting it.
-func goTestEndNumber(named string) (int, error) {
+// runnerEndNumber is the descriptor named, the value of variable, a runner's end, in steward's own process, as a
+// number: one of 3 or more, since 0 to 2 are steward's standard streams, or why named isn't one, naming variable and
+// quoting named.
+func runnerEndNumber(variable string, named string) (int, error) {
 	number, numberError := strconv.Atoi(strings.TrimSpace(named))
 	if numberError != nil || number < 3 {
-		return 0, fmt.Errorf("%s is %q, and the runner's go-test verb's end is a descriptor's number of 3 or more",
-			goTestFileVariable, named)
+		return 0, fmt.Errorf("%s is %q, and the runner's end it names is a descriptor's number of 3 or more",
+			variable, named)
 	}
 	return number, nil
 }
 
 // goTestHanded is the environment and the files the tests' script starts with: environment as it is and none with no
-// verb, and with the verb its end handed at goTestEndInScript, every descriptor between 3 and it closed, and
-// goTestFileVariable naming that number in place of the one steward holds it at. os/exec hands a child its standard
-// streams and its handed files alone, each at 3 and on by its place, so an end that is only named never reaches the
-// script.
+// verb, and with the verb its end handed at goTestEndInScript, named in goTestFileVariable (handedEnd).
 func (job *integrateJobRun) goTestHanded(environment []string) ([]string, []*os.File) {
-	if job.goTestEnd == nil {
+	return handedEnd(environment, job.goTestEnd, goTestFileVariable, goTestEndInScript)
+}
+
+// handedEnd is the environment and the files a script starts with when it is handed end, a runner's end: environment
+// as it is and none when end is nil, and otherwise end handed at inScript, every descriptor between 3 and it closed,
+// and variable naming that number in place of the one steward holds it at. os/exec hands a child its standard streams
+// and its handed files alone, each at 3 and on by its place, so an end that is only named never reaches the script.
+func handedEnd(environment []string, end *os.File, variable string, inScript int) ([]string, []*os.File) {
+	if end == nil {
 		return environment, nil
 	}
-	handed := make([]*os.File, goTestEndInScript-3+1)
-	handed[len(handed)-1] = job.goTestEnd
-	return append(release.WithoutVariable(environment, goTestFileVariable),
-		goTestFileVariable+"="+strconv.Itoa(goTestEndInScript)), handed
+	handed := make([]*os.File, inScript-3+1)
+	handed[len(handed)-1] = end
+	return append(release.WithoutVariable(environment, variable), variable+"="+strconv.Itoa(inScript)), handed
 }
 
 // goTestVerbRefusedMarker opens the line the client of the runner's go-test verb says on its standard error when the

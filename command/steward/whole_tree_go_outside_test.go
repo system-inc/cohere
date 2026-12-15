@@ -112,16 +112,18 @@ func TestARacedApartReaderFindsGoAsItsWitness(test *testing.T) {
 			test.Errorf("%s's key holds %q %t, want %t: %q", row.name, held, holds, row.holds, inputs)
 		}
 	}
-	job := &integrateJobRun{tree: root, scratch: resolvedTemporary(test), wholeTreeGo: child, errorStream: discarded()}
-	witness := job.keyedBinaryOf(raced, true) + wholeTreeGoOutsideName
-	if racePath := job.wholeTreePath(raced, true); racePath != witness {
+	job := &integrateJobRun{tree: root, scratch: resolvedTemporary(test), errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
+	job.readers.goTool = child
+	witness := job.readers.keyedBinaryOf(raced, true) + wholeTreeGoOutsideName
+	if racePath := job.readers.wholeTreePath(raced, true); racePath != witness {
 		test.Errorf("its -race run's PATH is %q, want the witness's folder %s alone", racePath, witness)
 	}
-	if script := job.wholeTreeTools(raced, true)[filepath.Join(witness, "go")]; script !=
+	if script := job.readers.wholeTreeTools(raced, true)[filepath.Join(witness, "go")]; script !=
 		wholeTreeGoOutside(root, child.root) {
 		test.Errorf("its witness reads\n%s\nwant the one made for the copied tree and its go", script)
 	}
-	if plainPath := job.wholeTreePath(reader, false); plainPath != filepath.Join(child.root, "bin") {
+	if plainPath := job.readers.wholeTreePath(reader, false); plainPath != filepath.Join(child.root, "bin") {
 		test.Errorf("its plain run's PATH is %q, want the real go's bin", plainPath)
 	}
 }

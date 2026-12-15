@@ -489,6 +489,72 @@ func testsNamed(tests map[string][]string) []string {
 // readBoxRun reads what box's run of commit printed, output, ended as runError says, its module's run and then its
 // -race run, asked for races, and returns its verdict, or why it is no verdict, which refuses the landing.
 func readBoxRun(output []byte, runError error, box string, commit string, races []string) (boxVerdict, string) {
+	verdict, refusal, decided := readBoxHalves(output, runError, box, commit)
+	if decided {
+		return verdict, refusal
+	}
+	raceFailed := verdict.race != nil && verdict.race.failed()
+	switch {
+	// A module half whose every job was stopped at a red in the -race half passed nothing, and is that red's.
+	case verdict.packagesPassed == 0 && !verdict.failed() && !raceFailed:
+		return boxVerdict{}, box + "'s run passed no package"
+	// A module run that passed is followed by the -race run, so one that passed with no -race run after it was cut
+	// short, and says nothing of the races it was asked about.
+	case len(races) > 0 && !verdict.failed() && verdict.race == nil:
+		return boxVerdict{}, box + "'s run said nothing of its -race run"
+	case verdict.race != nil && verdict.race.packagesPassed == 0 && !raceFailed:
+		return boxVerdict{}, box + "'s -race run passed no package"
+	}
+	return verdict, ""
+}
+
+// readWholeTreeOnlyRun reads what box's run of commit printed, output, ended as runError says, in the mode that runs
+// the due whole tree readers alone (macBoxWholeTreeOnlyLine), plain being the import paths of the readers due for
+// their plain run and race those due for their -race run, and returns its verdict, or why it is no verdict. It holds
+// the run to what readBoxRun does but the packages each half passed: a module half holding the whole-tree job alone,
+// or nothing when only -race runs are due, is that run's. A run that failed is its verdict, the failure read as it is.
+// A run that passed must say every due reader in its half, plain or -race, and nothing else, since a package no due
+// reader is says the run tested more than the readers, and a reader it never said is one nothing proves.
+func readWholeTreeOnlyRun(output []byte, runError error, box string, commit string, plain []string,
+	race []string) (boxVerdict, string) {
+	verdict, refusal, decided := readBoxHalves(output, runError, box, commit)
+	if decided {
+		return verdict, refusal
+	}
+	raceReported := []string{}
+	if verdict.race != nil {
+		raceReported = verdict.race.packagesReported
+	}
+	if verdict.failed() || (verdict.race != nil && verdict.race.failed()) {
+		return verdict, ""
+	}
+	for _, half := range []struct {
+		due, reported []string
+		said          string
+	}{{due: plain, reported: verdict.packagesReported}, {due: race, reported: raceReported, said: " -race"}} {
+		for _, importPath := range half.reported {
+			if !slices.Contains(half.due, importPath) {
+				return boxVerdict{}, fmt.Sprintf("%s's run ran %s%s, which no due whole tree reader is", box,
+					importPath, half.said)
+			}
+		}
+		for _, importPath := range half.due {
+			if !slices.Contains(half.reported, importPath) {
+				return boxVerdict{}, fmt.Sprintf("%s's run said nothing of the due whole tree reader %s%s", box,
+					importPath, half.said)
+			}
+		}
+	}
+	return verdict, ""
+}
+
+// readBoxHalves reads what box's run of commit printed, output, ended as runError says, into its verdict, its module
+// half and its -race half after boxRaceMarker, and decides what any reading of a run decides: a run read only in part,
+// one that never said the commit or the platform it tested, or tested another commit, one stopped at a red that
+// printed no failure, and one that ended in an error with no test failing are no verdict, refusal saying why, and a
+// box's refusal is the verdict. decided is false when none of those holds, the verdict then the caller's to judge by
+// what each half passed.
+func readBoxHalves(output []byte, runError error, box string, commit string) (boxVerdict, string, bool) {
 	moduleOutput, raceOutput, raced := bytes.Cut(output, []byte("\n"+boxRaceMarker+"\n"))
 	verdict := readTestJson(moduleOutput)
 	verdict.box = box
@@ -522,37 +588,28 @@ func readBoxRun(output []byte, runError error, box string, commit string, races 
 	}
 	switch {
 	case unread != nil:
-		return boxVerdict{}, fmt.Sprintf("%s's run couldn't be read whole: %v", box, unread)
+		return boxVerdict{}, fmt.Sprintf("%s's run couldn't be read whole: %v", box, unread), true
 	// A refusal is the box declining to vouch for this landing: a mirror that doesn't hold the commit, a toolchain
 	// that isn't the pinned one, or a module cache that doesn't match go.sum.
 	case verdict.refused != "":
-		return verdict, ""
+		return verdict, "", true
 	case verdict.commit == "":
 		return boxVerdict{}, fmt.Sprintf("%s's run never said what it tested (%s)", box,
-			lastWords(output, describeEnd(runError)))
+			lastWords(output, describeEnd(runError))), true
 	case verdict.commit != commit:
 		return boxVerdict{}, fmt.Sprintf("%s tested %s, not %s", box, shortCommit(verdict.commit),
-			shortCommit(commit))
+			shortCommit(commit)), true
 	case verdict.operatingSystem == "" || verdict.architecture == "":
-		return boxVerdict{}, box + "'s run never said which platform it tested on"
+		return boxVerdict{}, box + "'s run never said which platform it tested on", true
 	// A stop is only ever for a red, so one with no failure printed is a run that can't be read, never a green.
 	case len(stopped) > 0 && !verdict.failed() && !raceFailed:
 		return boxVerdict{}, fmt.Sprintf("%s's run stopped %s at a red, and printed no failure", box,
-			strings.Join(stopped, "; "))
+			strings.Join(stopped, "; ")), true
 	case runError != nil && !verdict.failed() && !raceFailed:
 		return boxVerdict{}, fmt.Sprintf("%s's run ended %s with no test failing (%s)", box,
-			describeEnd(runError), lastWords(output, describeEnd(runError)))
-	// A module half whose every job was stopped at a red in the -race half passed nothing, and is that red's.
-	case verdict.packagesPassed == 0 && !verdict.failed() && !raceFailed:
-		return boxVerdict{}, box + "'s run passed no package"
-	// A module run that passed is followed by the -race run, so one that passed with no -race run after it was cut
-	// short, and says nothing of the races it was asked about.
-	case len(races) > 0 && !verdict.failed() && verdict.race == nil:
-		return boxVerdict{}, box + "'s run said nothing of its -race run"
-	case verdict.race != nil && verdict.race.packagesPassed == 0 && !raceFailed:
-		return boxVerdict{}, box + "'s -race run passed no package"
+			describeEnd(runError), lastWords(output, describeEnd(runError))), true
 	}
-	return verdict, ""
+	return verdict, "", false
 }
 
 // gapRefusedExitCode is gap's exit when it refused the command, so it never ran (LoomGapCommandLineInterface.ts).

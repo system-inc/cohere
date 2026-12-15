@@ -386,8 +386,6 @@ type integrateJobRun struct {
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
 	verdictProgram string
-	// verdictWaits are the bounds on each session with that program, each 0 for its default, which a test shortens.
-	verdictWaits verdictCacheWaits
 	// verdictCounts are the tests' test-result cache gets by where they were answered, read after the tests when the
 	// verdicts line says them (sayVerdicts), and nil when it says them unread or there was no snapshot to count.
 	verdictCounts *gotest.VerdictCounts
@@ -434,49 +432,9 @@ type integrateJobRun struct {
 	// nothing of it could be read. machineRead brings it from the read beside the steps until machineOf has taken it.
 	machine     *reportMachine
 	machineRead <-chan *reportMachine
-	// wholeTreeBuiltBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said,
-	// which the sweep of the verdict store keeps the files of (sweepVerdictStore).
-	wholeTreeBuiltBinaries []string
-	// wholeTreePasses is each due whole tree reader whose test passed with its log proven, kept in the replay store
-	// only once the job has passed (keepWholeTreePasses).
-	wholeTreePasses []dueWholeTreeReader
-	// wholeTreeReplays is each due whole tree reader whose go test said `(cached)`, read from the tests' output before
-	// their logs are proven (wholeTreeGoReplaysOf).
-	wholeTreeReplays wholeTreeReplays
-	// wholeTreeUnproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass
-	// proves (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
-	wholeTreeUnproven []string
-	// wholeTreeGating is what the job holds of its gated whole tree readers (#unexpl1).
-	wholeTreeGating wholeTreeGating
-	// wholeTreeTaken is each keyed whole tree reader wholeTree took out of the module's go test, by import path, the
-	// ones it skipped and the ones it ran apart, which the why record lists beside the module's packages (#24pasb6):
-	// without them a reader that ran apart was never in the last job's record, and read as new on every job.
-	wholeTreeTaken []string
-	// wholeTreeKeyed is each whole tree reader wholeTree keyed for its plain run, by import path, gated or not, skipped
-	// or due, whose patterns taken on trust the Tests step counts (writeUncontrolledCounts).
-	wholeTreeKeyed map[string]whole_tree_readers.Reader
-	// wholeTreeRacesTaken is each race token (racePatterns) whose reader's -race run wholeTree keyed, skipped or due,
-	// so the job takes it out of the -race run's tokens, and which the why record lists beside them (#24pasb6).
-	wholeTreeRacesTaken []string
-	// wholeTreeRanApart is why each keyed whole tree reader wholeTree found due runs apart, by its import path and
-	// raceSaid of its run, as the line saying it runs apart puts it: `no pass at key <key>` and what moved since its
-	// last pass (wholeTreeMissed). It is the whole of why that run ran (rerunCauseOf), since go never replays a run
-	// through the wrapper (wholeTreeTestLogName).
-	wholeTreeRanApart map[string]string
-	// wholeTreeHost is the system build the readers' build said (boxWholeTreeHostMarker), in every key; empty, none.
-	wholeTreeHost string
-	// wholeTreeTemporaryShape is the shape of the whole tree readers' binaries folder, which every reader's temporary
-	// root lies in, as a key names it beside keyedTemporaryRoot (wholeTreeRootShape), read as the job keys them.
-	wholeTreeTemporaryShape string
-	// wholeTreeGo is the go the build of the whole tree readers said (readWholeTreeGo), nil when it said none: what a
-	// reader that starts go is keyed by, runs, and may read under.
-	wholeTreeGo *wholeTreeGo
-	// wholeTreeGit is the git the build of the whole tree readers said (readWholeTreeGit), nil when it said none: what
-	// a reader that starts git is keyed by and runs.
-	wholeTreeGit *wholeTreeGit
-	// wholeTreeCc is the cc the build of the whole tree readers said (readWholeTreeCc), nil when it said none: what a
-	// reader whose go child runs cc is keyed by and runs.
-	wholeTreeCc *wholeTreeCc
+	// readers is the job's whole tree readers' stage, made once the job's tree, scratch and merge are set
+	// (newWholeTreeStage), its own copies of them never changed after, so it reaches nothing of the job.
+	readers *wholeTreeStage
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -563,15 +521,9 @@ func withoutReportFlag(arguments []string) ([]string, bool) {
 func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*integrateJobRun, int) {
 	// The git is found before anything runs one, and its directory goes first on the job's own path, so every git it
 	// starts, its own, its packages' and its children's, is that one, and the account's path is otherwise as it was.
-	git, integrateJobGitError := integrateJobGit()
+	git, integrateJobGitError := integrateJobGitFirst()
 	if integrateJobGitError != nil {
 		fmt.Fprintf(streams.Errors, "steward: %v\n", integrateJobGitError)
-		return nil, 1
-	}
-	path := filepath.Dir(git) + string(os.PathListSeparator) + os.Getenv("PATH")
-	if setError := os.Setenv("PATH", path); setError != nil {
-		fmt.Fprintf(streams.Errors, "steward: putting %s first on the integrate job's path: %v\n", filepath.Dir(git),
-			setError)
 		return nil, 1
 	}
 	fmt.Fprintf(streams.Errors, "steward: verify runs the git at %s\n", git)
@@ -700,19 +652,15 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	// commands read that set with the proxy and the checksum database off, as its scripts do: the test listing, go vet,
 	// the rule CPU budget, the unit isolation, the documentation, cohere's build and cohere's own go children. Each
 	// then fails naming a module the set lacks, never waiting on a network it can't reach (#5wj23dd).
-	if strings.TrimSpace(os.Getenv("GOMODCACHE")) != "" {
-		for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
-			if setError := os.Setenv(setting[0], setting[1]); setError != nil {
-				fmt.Fprintf(streams.Errors, "steward: setting %s=%s for the integrate job's installed modules: %v\n",
-					setting[0], setting[1], setError)
-				return nil, 1
-			}
-		}
+	if offlineError := offlineWithInstalledModules(); offlineError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", offlineError)
+		return nil, 1
 	}
 	job.scratch = filepath.Join(home, integrateJobScratch)
 	job.mirrors = filepath.Join(job.scratch, "mirrors")
 	job.repository = filepath.Join(job.mirrors, "cohere.git")
 	job.tree = filepath.Join(job.scratch, "tree")
+	job.readers = job.newWholeTreeStage()
 	if makeError := os.MkdirAll(job.scratch, 0o755); makeError != nil {
 		fmt.Fprintf(streams.Errors, "steward: making the integrate job's scratch: %v\n", makeError)
 		return nil, 1
@@ -726,6 +674,31 @@ func startIntegrateJob(options integrateJobOptions, inputs stewardInputs) (*inte
 	}()
 	job.sayDisk("before")
 	return job, 0
+}
+
+// offlineWithInstalledModules sets `GOPROXY` and `GOSUMDB` off in this process when `GOMODCACHE` names an installed
+// module set, as Loom hands an integrate job one, so every go command the process starts outside its scripts reads
+// that set offline and fails naming a module it lacks, never waiting on a network it can't reach (#5wj23dd).
+func offlineWithInstalledModules() error {
+	if strings.TrimSpace(os.Getenv("GOMODCACHE")) == "" {
+		return nil
+	}
+	for _, setting := range [][2]string{{"GOPROXY", "off"}, {"GOSUMDB", "off"}} {
+		if setError := os.Setenv(setting[0], setting[1]); setError != nil {
+			return fmt.Errorf("setting %s=%s for the integrate job's installed modules: %w", setting[0], setting[1],
+				setError)
+		}
+	}
+	return nil
+}
+
+// newWholeTreeStage is the job's whole tree readers' stage, handed what the job knows of them: its tree, scratch and
+// merge, its replay store's directory, its verdict-cache program, that its module's go test runs beside the due
+// readers, and its account to say lines on. startIntegrateJob
+// makes it once all of those are set, and none of them changes after.
+func (job *integrateJobRun) newWholeTreeStage() *wholeTreeStage {
+	return &wholeTreeStage{tree: job.tree, merge: job.merge, scratch: job.scratch, replay: job.replayDirectory(),
+		verdictProgram: job.verdictProgram, moduleRun: true, account: func(line string) { job.say("%s", line) }}
 }
 
 // integrateJobMachineRunner runs the integrate job's reads of its machine, each bounded by machineReadBound: through
@@ -1416,68 +1389,85 @@ type gatedPackages struct {
 	listing gateListing
 }
 
-// gatePackages reads gatedPackages of the copied tree, go listing them in environment. The build and the tests each
-// read them from the one tree the copy wrote, so the build compiles the packages the tests run. When it can't, it says
-// why, ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
+// gatePackages reads gatedPackages of the copied tree, go listing them in environment (gatePackagesOf). The build and
+// the tests each read them from the one tree the copy wrote, so the build compiles the packages the tests run. When it
+// can't, it says why, ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
 func (job *integrateJobRun) gatePackages(environment []string, nothing string) (gatedPackages, int) {
-	covered, readGatedWorkspaceError := readGatedWorkspace(job.tree)
-	if readGatedWorkspaceError != nil {
-		fmt.Fprintf(job.errorStream, "steward: reading the modules to gate: %v\n", readGatedWorkspaceError)
+	gated, gatedError := gatePackagesOf(job.tree, environment, nothing)
+	if gatedError != nil {
+		fmt.Fprintf(job.errorStream, "steward: %v\n", gatedError)
 		return gatedPackages{}, 1
 	}
-	races := racePatterns(job.tree)
-	listing, listError := listGatePackages(job.tree, covered.Patterns(), races, environment)
+	return gated, 0
+}
+
+// gatePackagesOf is gatedPackages of tree, go listing them in environment, or why they can't be read, ending on
+// nothing, what that leaves undone: the integrate job's and steward whole-tree's one reading of what the gate tests.
+func gatePackagesOf(tree string, environment []string, nothing string) (gatedPackages, error) {
+	covered, readGatedWorkspaceError := readGatedWorkspace(tree)
+	if readGatedWorkspaceError != nil {
+		return gatedPackages{}, fmt.Errorf("reading the modules to gate: %w", readGatedWorkspaceError)
+	}
+	races := racePatterns(tree)
+	listing, listError := listGatePackages(tree, covered.Patterns(), races, environment)
 	if listError != nil {
-		fmt.Fprintf(job.errorStream, "steward: the gate's packages couldn't be listed, %s: %v\n", nothing,
-			listError)
-		return gatedPackages{}, 1
+		return gatedPackages{}, fmt.Errorf("the gate's packages couldn't be listed, %s: %w", nothing, listError)
 	}
 	if len(listing.packages) == 0 {
-		fmt.Fprintf(job.errorStream, "steward: the gate's patterns list no package, %s\n", nothing)
-		return gatedPackages{}, 1
+		return gatedPackages{}, fmt.Errorf("the gate's patterns list no package, %s", nothing)
 	}
-	return gatedPackages{covered: covered, races: races, listing: listing}, 0
+	return gatedPackages{covered: covered, races: races, listing: listing}, nil
 }
 
 // testWork is the folder each go test of the tests' script keeps its work directory in, its test log among it, emptied
 // before and after the tests (gotest.TestReads).
 func (job *integrateJobRun) testWork() string {
-	return filepath.Join(job.scratch, "test-work")
+	return testWorkIn(job.scratch)
 }
 
-// gateScript is macBoxScript as the integrate job runs it, its build and its tests alike, so the build's compiles are
-// keyed in the tests' own environment and the tests find them (#kyrtfvq): the tree the copy stamped, each go test's
-// work directory kept in testWork, the integrate job's own setting, the tests' Go cache in the runner's steward folder
-// when one is declared, the integrate job's git first on its path, and, when the job hands one, the recorded runs
-// through the runner's go-test verb (throughGoTestVerb).
+// testWorkIn is the tests' work folder (macBoxTestWorkLine) of a run whose scratch is scratch.
+func testWorkIn(scratch string) string {
+	return filepath.Join(scratch, "test-work")
+}
+
+// gateScript is macBoxScript as the integrate job runs it, its build and its tests alike (gateScriptOf), with the
+// job's tree, scratch, steward folder, git and go-test verb.
 func (job *integrateJobRun) gateScript() (string, error) {
+	return gateScriptOf(job.tree, job.scratch, job.steward, job.git, job.goTestRunner)
+}
+
+// gateScriptOf is macBoxScript as the integrate job and steward whole-tree run it, its build and its tests alike, so
+// the build's compiles are keyed in the tests' own environment and the tests find them (#kyrtfvq): tree, the tree the
+// copy stamped, scratch its base, each go test's work directory kept in scratch's testWorkIn, the integrate job's own
+// setting, the tests' Go cache in steward, the runner's steward folder, when one is declared, git first on its path,
+// and, when goTestRunner names one, the recorded runs through the runner's go-test verb (throughGoTestVerb).
+func gateScriptOf(tree string, scratch string, steward string, git string, goTestRunner string) (string, error) {
 	// The tree the copy stamped by content, so the tests read the times the cache keyed them on (#ntrewm3).
-	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(job.tree))
+	script, scriptError := replacedOnce(macBoxScript, macBoxCopiedTreeLine, "copiedTree="+shellQuoted(tree))
 	if scriptError == nil {
 		// The job's own scratch, so the tests' temporary directory is as shallow as the tree (macBoxBaseLine).
-		script, scriptError = replacedOnce(script, macBoxBaseLine, "base="+shellQuoted(job.scratch))
+		script, scriptError = replacedOnce(script, macBoxBaseLine, "base="+shellQuoted(scratch))
 	}
 	if scriptError == nil {
-		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(job.testWork()))
+		script, scriptError = replacedOnce(script, macBoxTestWorkLine, "testWork="+shellQuoted(testWorkIn(scratch)))
 	}
 	if scriptError == nil {
 		// The integrate job's own setting, so the gate reads the module set Loom installed for the job offline, and the
 		// runner's Go cache.
 		script, scriptError = replacedOnce(script, integrateJobLine, integrateJobSetting)
 	}
-	if scriptError == nil && job.steward != "" {
+	if scriptError == nil && steward != "" {
 		// The tests' Go cache in the folder the runner keeps, never the scratch it empties
 		// (macBoxTestsGoCacheHomeLine).
-		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine,
-			"testsGoCacheHome="+shellQuoted(job.steward))
+		script, scriptError = replacedOnce(script, macBoxTestsGoCacheHomeLine, "testsGoCacheHome="+shellQuoted(steward))
 	}
 	if scriptError == nil {
-		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, job.git)
+		script, scriptError = withIntegrateJobGit(script, sharedBoxPathLine, git)
 	}
-	if scriptError == nil && job.goTestRunner != "" {
+	if scriptError == nil && goTestRunner != "" {
 		// The recorded runs through the runner's go-test verb, once the preflight held the verb's tree to the merge
 		// (treeHeldToMerge); with no verb the script is the one every other road runs, byte for byte.
-		script, scriptError = throughGoTestVerb(script, job.goTestRunner)
+		script, scriptError = throughGoTestVerb(script, goTestRunner)
 	}
 	return script, scriptError
 }
@@ -1499,8 +1489,13 @@ func (job *integrateJobRun) typeScriptPin() string {
 	if job.typeScript == "" {
 		return ""
 	}
+	return typeScriptPinAt(job.repository, job.merge, job.typeScript)
+}
+
+// typeScriptPinAt is the pin merge records at typeScript in repository, empty when it records none there.
+func typeScriptPinAt(repository string, merge string, typeScript string) string {
 	// Ignored: a tree with no TypeScript gitlink needs no pin, and the script skips an empty one.
-	pin, _ := gitOutput(job.repository, "rev-parse", "--verify", "--quiet", job.merge+":"+job.typeScript)
+	pin, _ := gitOutput(repository, "rev-parse", "--verify", "--quiet", merge+":"+typeScript)
 	return pin
 }
 
@@ -1601,14 +1596,17 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
 	// and each other runs in a go test of its own, its reads held to its key once it ran.
 	phases.enter("whole tree keys")
-	packages, dueReaders, wholeTreeLine, wholeTreeError := job.wholeTree(
+	// A keyed run plan left in packages runs there with the module's, as plan said of it, so its fallback asks nothing
+	// more of the job.
+	packages, dueReaders, _, wholeTreeError := job.readers.plan(
 		whole_tree_readers.Readers,
 		gated.listing.packages,
 		gated.races,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
 			phases.enter("whole tree build")
 			defer phases.enter("whole tree keys")
-			return job.buildWholeTreeReaders(script, pin, importPaths, raceImportPaths)
+			return job.readers.buildWholeTreeReaders(script, pin, job.typeScript, importPaths, raceImportPaths,
+				job.errorStream)
 		},
 	)
 	phases.enter(testsRestPhase)
@@ -1616,14 +1614,15 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
 		return "", 1
 	}
+	wholeTreeLine := wholeTreeScriptLine(job.readers, dueReaders)
 	gated.listing.packages = packages
-	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.wholeTree).
-	gated.races = racesLeft(gated.races, job.wholeTreeRacesTaken)
+	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.readers.plan).
+	gated.races = racesLeft(gated.races, job.readers.racesTaken)
 	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
 	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
 	if job.goTestRunner != "" {
 		if named := wholeTreeReadersInRecordedRuns(whole_tree_readers.Readers, gated.listing.packages, gated.races,
-			job.wholeTreeGating.keyed); len(named) > 0 {
+			job.readers.gating.keyed); len(named) > 0 {
 			fmt.Fprintf(job.errorStream, "steward: under the runner's go-test verb these whole tree readers' tests "+
 				"would run in the recorded runs, so no test ran: %s\n", strings.Join(named, "; "))
 			return "", 1
@@ -1704,7 +1703,7 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	if job.testsThroughLibrary {
 		phases.enter("library")
 		return job.testsOnLibrary(stepContext, forecast,
-			testsGatesListed(whole_tree_readers.Readers, job.wholeTreeGating.keyed, gated.listing.packages),
+			testsGatesListed(whole_tree_readers.Readers, job.readers.gating.keyed, gated.listing.packages),
 			withTestsSwiftToolchain(testsEnvironment, job.testsSwiftToolchain()), releaseTree, after)
 	}
 	// The verb's end handed to the script when the tests run through it (goTestHanded), and nothing else.

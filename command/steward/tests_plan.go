@@ -45,11 +45,11 @@ type testsPlanInputs struct {
 	// goTestFileVariable names it in steward's process, both empty with no verb.
 	goTestRunner string
 	goTestEnd    string
-	// dueReaders are the whole tree readers whose runs are due (wholeTree), in its order, and wholeTreeWrapper and
-	// wholeTreeRaceWrapper the wrappers their plain and -race tests run through (wholeTreeWrapperPath).
-	dueReaders           []dueWholeTreeReader
-	wholeTreeWrapper     string
-	wholeTreeRaceWrapper string
+	// dueReaders are the whole tree readers whose runs are due (wholeTreeStage.plan), in its order, and readers the
+	// stage that found them due, which wrote the wrappers their plain and -race tests run through
+	// (wholeTreeWrapperPath) as its runners say (wholeTreeRunner).
+	dueReaders []dueWholeTreeReader
+	readers    *wholeTreeStage
 	// gatesOpened is the gate the script's module run opens for each gated reader whose package that run holds, by the
 	// package's import path (testsGatesListed).
 	gatesOpened map[string]string
@@ -171,8 +171,9 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 // load's and check's do, and a gated reader's wrapper names its gated tests last, which would stand in for each
 // shard's own -run. A job's step in the script is its name up to its first space: `tests`, the module's run, whose
 // shards the library says apart, and the readers' wholeTreeJobStep and wholeTreeRaceJobStep. Each keyed binary its
-// wrapper runs is the one buildWholeTreeReaders built and keyed, and its key holds the script's lines and the wrapper
-// (wholeTreeRunner), which these jobs leave as they are.
+// wrapper runs is the one buildWholeTreeReaders built and keyed, and its key holds the script's lines and the wrapper,
+// exec prefix and all, as the stage's runner says (wholeTreeStage.wholeTreeRunner): each job runs the wrapper the
+// stage wrote by that runner's text, named by the stage itself, so the run and the key can't name two wrappers.
 func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
 	packages := slices.DeleteFunc(slices.Clone(inputs.packages), func(importPath string) bool {
 		_, gated := inputs.gatesOpened[importPath]
@@ -196,11 +197,11 @@ func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
 		_, run, _ := strings.Cut(due.token, raceRunSeparator)
 		races = append(races, gotest.TestJob{Name: wholeTreeRaceJobStep + " " + due.reader.Directory,
 			Packages: []string{due.importPath}, Race: true, Run: run, Flags: []string{"-exec",
-				inputs.wholeTreeRaceWrapper}, Unsharded: true})
+				inputs.readers.wholeTreeWrapperPath(true)}, Unsharded: true})
 	}
 	if len(plain) > 0 {
 		jobs = append(jobs, gotest.TestJob{Name: wholeTreeJobStep, Packages: plain,
-			Flags: []string{"-exec", inputs.wholeTreeWrapper}, Unsharded: true})
+			Flags: []string{"-exec", inputs.readers.wholeTreeWrapperPath(false)}, Unsharded: true})
 	}
 	return packages, append(jobs, races...)
 }

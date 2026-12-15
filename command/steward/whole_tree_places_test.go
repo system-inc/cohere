@@ -111,12 +111,12 @@ func (layout pathFreeLayout) keyed(test *testing.T, threads string) (string, str
 		test.Fatal(ccError)
 	}
 	job := layout.fixture.job(test)
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	_, due, _, wholeTreeError := job.wholeTree(layout.fixture.readers, layout.fixture.packages(), nil,
+	_, due, _, wholeTreeError := job.readers.plan(layout.fixture.readers, layout.fixture.packages(), nil,
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			job.wholeTreeGo, job.wholeTreeGit, job.wholeTreeCc = child, git, cc
+			job.readers.goTool, job.readers.git, job.readers.cc = child, git, cc
 			return layout.fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 1 || due[0].verdicts == "" {
@@ -288,12 +288,14 @@ func TestATemporaryRootAKeyCantNameKeysNoReaderThatReadsIt(test *testing.T) {
 	fixture.readers = append(fixture.readers, whole_tree_readers.Reader{Directory: "internal/other", Keyed: true,
 		Judges: []string{"**/*.go"}, Environment: []string{"PWD", "TMPDIR"}, Reason: "a fixture that reads TMPDIR"})
 	job := fixture.job(test)
-	job.scratch = filepath.Join(resolvedTemporary(test), "a scratch")
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	job.readers.scratch = filepath.Join(resolvedTemporary(test), "a scratch")
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, func(importPaths []string,
-		raceImportPaths []string) (wholeTreeBuilt, error) {
+	kept, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, func(
+		importPaths []string,
+		raceImportPaths []string,
+	) (wholeTreeBuilt, error) {
 		built := wholeTreeBuilt{plain: map[string]string{}}
 		for _, importPath := range importPaths {
 			built.plain[importPath] = strings.Repeat("b", 64)
@@ -312,13 +314,13 @@ func TestATemporaryRootAKeyCantNameKeysNoReaderThatReadsIt(test *testing.T) {
 	temporaryValue := func(scratch string) string {
 		test.Helper()
 		reading := fixture.job(test)
-		reading.scratch = scratch
-		_, refusal := wholeTreeRootShape(reading.wholeTreeBinaries())
+		reading.readers.scratch = scratch
+		_, refusal := wholeTreeRootShape(reading.readers.wholeTreeBinaries())
 		if refusal != "" {
 			test.Fatal(refusal)
 		}
-		reading.wholeTreeTemporaryShape, _ = wholeTreeRootShape(reading.wholeTreeBinaries())
-		return reading.wholeTreeValue(fixture.readers[1], "TMPDIR", false)
+		reading.readers.temporaryShape, _ = wholeTreeRootShape(reading.readers.wholeTreeBinaries())
+		return reading.readers.wholeTreeValue(fixture.readers[1], "TMPDIR", false)
 	}
 	if direct, behind := temporaryValue(resolvedTemporary(test)), temporaryValue(linkedScratch); direct == behind {
 		test.Errorf("a temporary root reached directly and through a link both read %q", direct)
@@ -445,8 +447,8 @@ func TestTheJobDigestsAGoThatIsntPinned(test *testing.T) {
 		test.Fatal(wantError)
 	}
 	job := newWholeTreeJobFixture(test).job(test)
-	unpinned := job.wholeTreeToolchain(&wholeTreeGo{root: root})
-	pinned := job.wholeTreeToolchain(&wholeTreeGo{root: root, toolchain: "pinned"})
+	unpinned := job.readers.wholeTreeToolchain(&wholeTreeGo{root: root})
+	pinned := job.readers.wholeTreeToolchain(&wholeTreeGo{root: root, toolchain: "pinned"})
 	if unpinned != want || pinned != "pinned" {
 		test.Errorf("an unpinned go read as %q, want %q, and a pinned one as %q", unpinned, want, pinned)
 	}
@@ -454,7 +456,7 @@ func TestTheJobDigestsAGoThatIsntPinned(test *testing.T) {
 		nil {
 		test.Fatal(linkError)
 	}
-	if linked := job.wholeTreeToolchain(&wholeTreeGo{root: root}); linked != "" {
+	if linked := job.readers.wholeTreeToolchain(&wholeTreeGo{root: root}); linked != "" {
 		test.Errorf("a go root holding a link read as toolchain %q", linked)
 	}
 }

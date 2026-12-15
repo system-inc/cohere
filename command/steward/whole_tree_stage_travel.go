@@ -15,7 +15,7 @@ import (
 // job kept replays on a fresh layer as Go's own test results do, skipping the reader's run whole, rather than living
 // only in the one runner's replay store: load's package reran 4m50s on #710 for want of one. A pass is one body
 // (wholeTreePassHeader), put once its record is kept (keepWholeTreePasses) and got before the reader's record is looked
-// for (wholeTree), under an action ID derived from the body's own first line (wholeTreePassAction), which Loom's
+// for (plan), under an action ID derived from the body's own first line (wholeTreePassAction), which Loom's
 // runner recomputes to tell a pass's body from a Go test's.
 //
 // Only the runner's own program over the shared folder carries them (verdictCacheProgram): with any other program, or
@@ -106,8 +106,8 @@ func readWholeTreePass(body []byte, directory string, race bool, key string) (st
 // runner had kept the pass. A record store already holds is never replaced, by its own check first and by
 // writeNewFile against one written in between. A body that isn't the pass asked for is refused whole and filed
 // nowhere, and every failure is said and leaves the store as it was.
-func (job *integrateJobRun) getWholeTreePass(session *verdictCacheSession, store integrateJobReplay, directory string,
-	race bool, key string) {
+func (stage *wholeTreeStage) getWholeTreePass(session *verdictCacheSession, store integrateJobReplay,
+	directory string, race bool, key string) {
 	if session.program == "" || store.directory == "" {
 		return
 	}
@@ -116,27 +116,27 @@ func (job *integrateJobRun) getWholeTreePass(session *verdictCacheSession, store
 	}
 	said := directory + raceSaid(race)
 	if _, headerError := wholeTreePassHeader(directory, race, key); headerError != nil {
-		job.say("whole tree %s: its pass isn't asked of the runner's verdict-cache program, since %v", said,
+		stage.say("whole tree %s: its pass isn't asked of the runner's verdict-cache program, since %v", said,
 			headerError)
 		return
 	}
-	client := session.started(job)
+	client := session.started(stage.account)
 	if client == nil {
 		return
 	}
 	body, found, getError := client.get(wholeTreePassAction(directory, race, key), wholeTreePassMost)
 	if getError != nil {
-		job.say("whole tree %s: its pass wasn't got from the runner's verdict-cache program: %v", said, getError)
+		stage.say("whole tree %s: its pass wasn't got from the runner's verdict-cache program: %v", said, getError)
 		return
 	}
 	if !found {
-		job.say("whole tree %s: the runner's verdict-cache program keeps no pass of it at key %s", said,
+		stage.say("whole tree %s: the runner's verdict-cache program keeps no pass of it at key %s", said,
 			key[:min(12, len(key))])
 		return
 	}
 	record, readError := readWholeTreePass(body, directory, race, key)
 	if readError != nil {
-		job.say("whole tree %s: the pass the runner's verdict-cache program answered is refused, since %v", said,
+		stage.say("whole tree %s: the pass the runner's verdict-cache program answered is refused, since %v", said,
 			readError)
 		return
 	}
@@ -147,10 +147,10 @@ func (job *integrateJobRun) getWholeTreePass(session *verdictCacheSession, store
 	}
 	switch {
 	case writeError != nil:
-		job.say("whole tree %s: its pass from the runner's verdict-cache program couldn't be filed: %v", said,
+		stage.say("whole tree %s: its pass from the runner's verdict-cache program couldn't be filed: %v", said,
 			writeError)
 	case wrote:
-		job.say("whole tree %s: its pass at key %s came from the runner's verdict-cache program", said,
+		stage.say("whole tree %s: its pass at key %s came from the runner's verdict-cache program", said,
 			key[:min(12, len(key))])
 	}
 }
@@ -158,8 +158,8 @@ func (job *integrateJobRun) getWholeTreePass(session *verdictCacheSession, store
 // putWholeTreePass hands session's program the pass of the reader of directory, its -race run when race is set, at
 // key, record as the replay store kept it, called only once that record is kept (keepWholeTreePasses), so a refused or
 // failed run, whose pass is never kept, puts nothing. Every failure is said.
-func (job *integrateJobRun) putWholeTreePass(session *verdictCacheSession, store integrateJobReplay, directory string,
-	race bool, key string, record string) {
+func (stage *wholeTreeStage) putWholeTreePass(session *verdictCacheSession, store integrateJobReplay,
+	directory string, race bool, key string, record string) {
 	if session.program == "" || store.directory == "" {
 		return
 	}
@@ -170,19 +170,19 @@ func (job *integrateJobRun) putWholeTreePass(session *verdictCacheSession, store
 			wholeTreePassMost)
 	}
 	if headerError != nil {
-		job.say("whole tree %s: its pass wasn't put to the runner's verdict-cache program, since %v", said,
+		stage.say("whole tree %s: its pass wasn't put to the runner's verdict-cache program, since %v", said,
 			headerError)
 		return
 	}
-	client := session.started(job)
+	client := session.started(stage.account)
 	if client == nil {
 		return
 	}
 	if putError := client.put(wholeTreePassAction(directory, race, key), []byte(header+record)); putError != nil {
-		job.say("whole tree %s: its pass wasn't put to the runner's verdict-cache program: %v", said, putError)
+		stage.say("whole tree %s: its pass wasn't put to the runner's verdict-cache program: %v", said, putError)
 		return
 	}
-	job.say("whole tree %s: its pass at key %s was put to the runner's verdict-cache program", said,
+	stage.say("whole tree %s: its pass at key %s was put to the runner's verdict-cache program", said,
 		key[:min(12, len(key))])
 }
 

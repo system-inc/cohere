@@ -139,7 +139,7 @@ func TestAGoWorkAboveTheReadersRefusesTheJob(test *testing.T) {
 			return workspace
 		},
 		"a directory": func(job *integrateJobRun) string {
-			workspace := filepath.Join(job.wholeTreeBinaries(), "go.work")
+			workspace := filepath.Join(job.readers.wholeTreeBinaries(), "go.work")
 			if makeError := os.MkdirAll(workspace, 0o755); makeError != nil {
 				test.Fatal(makeError)
 			}
@@ -160,12 +160,13 @@ func TestAGoWorkAboveTheReadersRefusesTheJob(test *testing.T) {
 		for name, planted := range plant {
 			job := fixture.job(test)
 			workspace := planted(job)
-			kept, due, line, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+			kept, due, fallbacks, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil,
+				fixture.build)
 			if wholeTreeError == nil || !strings.Contains(wholeTreeError.Error(), workspace) || len(due) != 0 ||
-				kept != nil || line != "" || len(job.wholeTreeTaken) != 0 {
-				test.Errorf("%s, %s as go.work above the readers: kept %q, ran %v apart, took %q, said %q (%v), "+
-					"want the job refused naming %s", stage, name, kept, due, job.wholeTreeTaken, line, wholeTreeError,
-					workspace)
+				kept != nil || fallbacks != nil || len(job.readers.taken) != 0 {
+				test.Errorf("%s, %s as go.work above the readers: kept %q, ran %v apart, took %q, fell back on %v "+
+					"(%v), want the job refused naming %s", stage, name, kept, due, job.readers.taken, fallbacks,
+					wholeTreeError, workspace)
 			}
 			if _, statError := os.Stat(filepath.Join(job.scratch, wholeTreeWrapperName)); statError == nil {
 				test.Errorf("%s, %s as go.work above the readers: the wrapper was written", stage, name)
@@ -174,14 +175,14 @@ func TestAGoWorkAboveTheReadersRefusesTheJob(test *testing.T) {
 	}
 	refuses("with no pass kept")
 	first := fixture.job(test)
-	_, due, _, wholeTreeError := first.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	_, due, _, wholeTreeError := first.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 	if wholeTreeError != nil || len(due) != 1 {
 		test.Fatalf("with no go.work above it the first job ran %v apart (%v), want the corpus", due, wholeTreeError)
 	}
-	if proveError := first.proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		func(string) bool { return false }); proveError != nil {
+	if proveError := first.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Fatal(proveError)
 	}
-	first.keepWholeTreePasses()
+	first.readers.keepWholeTreePasses()
 	refuses("with a pass kept")
 }

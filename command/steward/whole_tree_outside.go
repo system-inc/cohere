@@ -14,7 +14,7 @@ import (
 // own reads, the ones its log shows: a pin names what the test may read in the module cache, and can't limit what its
 // go child reads there, which no log shows and the go.sum it judges pins by hash. For a reader that starts git or runs
 // cc, it allows each script the job wrote for it, by name, and a stat of any name in a directory the job made for one,
-// which is finding a tool on `PATH` walking each directory in turn (integrateJobRun.wholeTreeTools), and never the real
+// which is finding a tool on `PATH` walking each directory in turn (wholeTreeStage.wholeTreeTools), and never the real
 // tool beside its neighbors.
 //
 // Three more are allowed by name, since none is an input a key could miss (#a7n5308): the null device, which os/exec
@@ -29,7 +29,7 @@ import (
 // And one name is allowed above the temporary root: go.work, opened or stated in any directory strictly above it, which
 // go's workspace lookup tries from a fixture under the root, and load's lister after it (#1sj7d01). Each is an absence,
 // since the job refuses to run or replay any reader while a directory from its binaries folder up holds one
-// (integrateJobRun.goWorkAboveReaders), so every run a key replays read none there too.
+// (wholeTreeStage.goWorkAboveReaders), so every run a key replays read none there too.
 type wholeTreeOutside struct {
 	temporary string
 	// binary is the reader's keyed binary (keyedBinary), empty when it has none.
@@ -76,7 +76,7 @@ func (outside wholeTreeOutside) vouched(absolute string, stat bool) string {
 	if stat && outside.temporary != "" && outside.resolutions.onTheWayTo(absolute, outside.temporary) {
 		return ""
 	}
-	// An absence the job's guard makes a fact before any reader runs or replays (integrateJobRun.goWorkAboveReaders):
+	// An absence the job's guard makes a fact before any reader runs or replays (wholeTreeStage.goWorkAboveReaders):
 	// go.work by that name alone, so a go.mod or any other file above the temporary root stays refused.
 	if outside.temporary != "" && filepath.Base(absolute) == "go.work" &&
 		outside.resolutions.onTheWayTo(filepath.Dir(absolute), outside.temporary) {

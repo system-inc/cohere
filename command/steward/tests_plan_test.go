@@ -192,7 +192,7 @@ func TestUnderTheVerbTheTestJobsRunOnTheAccountsOwnGo(test *testing.T) {
 		{reader: reader, importPath: "example.com/m/internal/alpha_reader", race: true,
 			token: "./internal/alpha_reader@^TestRace$"},
 	}
-	inputs.wholeTreeWrapper, inputs.wholeTreeRaceWrapper = "/scratch/whole-tree-run", "/scratch/whole-tree-race-run"
+	inputs.readers = &wholeTreeStage{scratch: "/scratch"}
 	plan, planError := testsPlan(inputs)
 	if planError != nil {
 		test.Fatal(planError)
@@ -251,7 +251,7 @@ func TestTheTestsPlanRunsTheDueReadersAsTheScriptRunsThem(test *testing.T) {
 		{reader: delta, importPath: "example.com/m/internal/delta_reader", race: true,
 			token: "./internal/delta_reader"},
 	}
-	inputs.wholeTreeWrapper, inputs.wholeTreeRaceWrapper = "/scratch/whole-tree-run", "/scratch/whole-tree-race-run"
+	inputs.readers = &wholeTreeStage{scratch: "/scratch"}
 	plan, planError := testsPlan(inputs)
 	if planError != nil {
 		test.Fatal(planError)
@@ -301,7 +301,7 @@ func TestTheTestsPlanRunsADueReaderOfAShardedPackageWhole(test *testing.T) {
 		{reader: reader, importPath: load},
 		{reader: reader, importPath: load, race: true, token: "./internal/go_language/load@^TestLoadRace$"},
 	}
-	inputs.wholeTreeWrapper, inputs.wholeTreeRaceWrapper = "/scratch/whole-tree-run", "/scratch/whole-tree-race-run"
+	inputs.readers = &wholeTreeStage{scratch: "/scratch"}
 	plan, planError := testsPlan(inputs)
 	if planError != nil {
 		test.Fatal(planError)

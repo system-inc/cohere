@@ -346,7 +346,8 @@ func TestTheWrapperGivesAReaderItsGoAndATemporaryRootOfItsOwn(test *testing.T) {
 	}
 	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
-	writeExecutableFixture(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
+	writeExecutableFixture(test, wrapper, strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES",
+		binaries))
 	for _, row := range []struct {
 		name, path, cgo string
 	}{
@@ -425,15 +426,15 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{"GOFLAGS": "-trimpath"}}
 	withGo := func(job *integrateJobRun) func([]string, []string) (wholeTreeBuilt, error) {
 		return func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			job.wholeTreeGo = child
+			job.readers.goTool = child
 			return fixture.build(importPaths, raceImportPaths)
 		}
 	}
 	job := fixture.job(test)
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	kept, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), nil, withGo(job))
+	kept, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), nil, withGo(job))
 	if wholeTreeError != nil || len(due) != 1 || slices.Contains(kept, fixture.corpus) {
 		test.Fatalf("with its go, the reader was kept %v, due %v (%v)", kept, due, wholeTreeError)
 	}
@@ -441,8 +442,10 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		"environment PATH="+keyedGoBin) || !slices.Contains(due[0].inputs, "go toolchain t") {
 		test.Errorf("the reader's key read %q", due[0].inputs)
 	}
-	pathFile, readError := os.ReadFile(keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(fixture.readers[0])) +
-		wholeTreePathName)
+	pathFile, readError := os.ReadFile(
+		keyedBinary(job.readers.wholeTreeBinaries(), job.readers.readerDirectory(fixture.readers[0])) +
+			wholeTreePathName,
+	)
 	if readError != nil || string(pathFile) != filepath.Join(child.root, "bin") {
 		test.Errorf("its wrapper's PATH file reads %q (%v), want %s", pathFile, readError,
 			filepath.Join(child.root, "bin"))
@@ -450,8 +453,8 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 	walked := fixture.walked()
 	walked[fixture.corpus] = append(walked[fixture.corpus], "open "+filepath.Join(child.root, "src", "fmt",
 		"print.go"), "getenv PATH", "getenv GOFLAGS")
-	if proveError := job.proveWholeTree(fixture.readers, due, walked, nil,
-		func(string) bool { return false }); proveError != nil {
+	if proveError := job.proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: walked}); proveError != nil {
 		test.Errorf("reads under its go were refused: %v", proveError)
 	}
 	// Each refusal with the go set, so the job's own root checks are what refuse it.
@@ -463,14 +466,14 @@ func TestAReaderThatStartsGoRunsApartWithItsGo(test *testing.T) {
 		elsewhere := fixture.walked()
 		elsewhere[fixture.corpus] = append(elsewhere[fixture.corpus], read)
 		refusing := fixture.job(test)
-		refusing.wholeTreeGo = child
-		if proveError := refusing.proveWholeTree(fixture.readers, due, elsewhere, nil,
-			func(string) bool { return false }); proveError == nil {
+		refusing.readers.goTool = child
+		if proveError := refusing.proveWholeTree(fixture.readers, due,
+			wholeTreeRunsRead{reads: elsewhere}); proveError == nil {
 			test.Errorf("a read %s was proven", name)
 		}
 	}
 	noGo := fixture.job(test)
-	kept, due, _, noGoError := noGo.wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	kept, due, _, noGoError := noGo.readers.plan(fixture.readers, fixture.packages(), nil, fixture.build)
 	if noGoError != nil ||
 		len(due) != 0 || !slices.Contains(kept, fixture.corpus) {
 		test.Errorf("with no go said, the reader was kept %v, due %v (%v), want it in the module's go test", kept, due,

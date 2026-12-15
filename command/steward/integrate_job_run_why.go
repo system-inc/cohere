@@ -71,8 +71,8 @@ func listingGo(environment []string) gotest.Go {
 // (gotest.CauseOfRerun). A gated reader's package runs in Tests too, its gate unset, under go's own key (#unexpl1),
 // so its run there is go's miss, never its key's: on J-n3txe9q load's Tests shards said its key had missed.
 func (job *integrateJobRun) rerunCauseOf(rerun gotest.Rerun, race bool, apart bool) string {
-	_, gated := job.wholeTreeGating.keyed[rerun.Package]
-	if missed, ranApart := job.wholeTreeRanApart[rerun.Package+raceSaid(race)]; ranApart && (apart || race || !gated) {
+	_, gated := job.readers.gating.keyed[rerun.Package]
+	if missed, ranApart := job.readers.ranApart[rerun.Package+raceSaid(race)]; ranApart && (apart || race || !gated) {
 		return wholeTreeRerunCause(missed, rerun.Changed)
 	}
 	return rerun.Cause
@@ -178,8 +178,8 @@ func racePackages(races []string) []string {
 // libraryTestParts), its -race parts when race is set and its plain ones otherwise, each package's lines from all of
 // its parts joined in the order they ran, read from reads by each part's work directory (gotest.JoinedLogs): the shape
 // proveWholeTree holds a whole tree reader's reads to (#39hqrxk). A reader's plain run is proven by the plain parts'
-// logs and its keyed -race run by the -race parts' (proveWholeTreeRaces). Parts read only in part, partsError saying
-// why, are no log of every part, so it returns none and why.
+// logs and its keyed -race run by the -race parts' (wholeTreeStage.provePlain, proveRaces). Parts read only in part,
+// partsError saying why, are no log of every part, so it returns none and why.
 func logsOfRunParts(parts []testPart, partsError error, reads map[string]map[string][]string,
 	race bool) (map[string][]string, error) {
 	if partsError != nil {

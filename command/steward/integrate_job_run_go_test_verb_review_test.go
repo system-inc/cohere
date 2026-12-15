@@ -55,6 +55,7 @@ func TestUnderTheVerbAGatedReaderNotKeyedRefusesTheTests(test *testing.T) {
 	}
 	job := &integrateJobRun{tree: "/scratch/tree", scratch: "/scratch", git: "/developer/usr/bin/git",
 		errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
 	script, scriptError := job.gateScript()
 	if scriptError != nil {
 		test.Fatal(scriptError)
@@ -161,7 +162,7 @@ func TestTheVerbsEndStewardTakesReachesNoChildItStarts(test *testing.T) {
 	number, duplicateError := syscall.Dup(int(writer.Fd()))
 	var taken *os.File
 	if duplicateError == nil {
-		taken = takeGoTestEnd(number)
+		taken = takeRunnerEnd(number, "the runner's go-test verb's end")
 	}
 	syscall.ForkLock.Unlock()
 	if duplicateError != nil {

@@ -30,46 +30,49 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		toolchain: "t", settingValues: map[string]string{}, variables: map[string]string{}}
 	job := fixture.job(test)
 	// The job makes the reader's `PATH` beside its keyed binary, in a folder the build of the readers would have made.
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
 	token := "./internal/corpus" + raceRunSeparator + "^TestAWalk$"
-	_, due, _, wholeTreeError := job.wholeTree(fixture.readers, fixture.packages(), []string{token},
+	_, due, _, wholeTreeError := job.readers.plan(fixture.readers, fixture.packages(), []string{token},
 		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			job.wholeTreeGo = child
+			job.readers.goTool = child
 			return fixture.build(importPaths, raceImportPaths)
 		})
 	if wholeTreeError != nil || len(due) != 2 || due[0].race || !due[1].race {
 		test.Fatalf("the job ran %v apart (%v), want the corpus's plain run and its -race run", due, wholeTreeError)
 	}
-	notFailed := func(string) bool { return false }
 	// proving is a job over the fixture's store with the go the build said, as the job that ran the tests has.
 	proving := func() *integrateJobRun {
 		proof := fixture.job(test)
-		proof.wholeTreeGo = child
+		proof.readers.goTool = child
 		return proof
 	}
-	if proveError := proving().proveWholeTree(fixture.readers, due, fixture.walked(), nil,
-		notFailed); proveError != nil {
+	if proveError := proving().proveWholeTree(fixture.readers, due,
+		wholeTreeRunsRead{reads: fixture.walked()}); proveError != nil {
 		test.Errorf("the plain run's read of a Go file was refused: %v", proveError)
 	}
-	proveError := proving().proveWholeTreeRaces(due, fixture.walked(), notFailed)
-	if proveError == nil || !strings.Contains(proveError.Error(), "open ../../top.go") {
-		test.Errorf("the -race run's read of a Go file was proven (%v), want it refused", proveError)
+	// The -race run's proof alone, its plain run having left no log here.
+	raceRefusals, proveError := proving().readers.proveRaces(due, wholeTreeRunsRead{raceReads: fixture.walked()})
+	if proveError != nil || !strings.Contains(strings.Join(raceRefusals, "\n"), "open ../../top.go") {
+		test.Errorf("the -race run's read of a Go file was proven (%q, %v), want it refused", raceRefusals,
+			proveError)
 	}
 	listingAlone := fixture.walked()
 	listingAlone[fixture.corpus] = slices.DeleteFunc(listingAlone[fixture.corpus], func(line string) bool {
 		return line == "open ../../top.go"
 	})
-	if proveError := proving().proveWholeTreeRaces(due, listingAlone, notFailed); proveError != nil {
-		test.Errorf("the -race run's read of the root's listing alone was refused: %v", proveError)
+	if raceRefusals, proveError := proving().readers.proveRaces(due,
+		wholeTreeRunsRead{raceReads: listingAlone}); proveError != nil || len(raceRefusals) != 0 {
+		test.Errorf("the -race run's read of the root's listing alone was refused: %q, %v", raceRefusals, proveError)
 	}
 }
 
 // A reader that keeps verdicts (VerdictStore) is keyed on keeping them and never on where (#8036dsv): its key holds
 // `verdict store kept` and no input naming the store, one that keeps none holds no such input and is handed no folder,
-// and its own store folder and a pending folder are made beside its keyed binary for its wrapper. Proven, its reads of
-// the two variables, of its binary's file in its folder and under its pending folder pass, and the same reads by a
+// and its own store folder is named and a pending folder made beside its keyed binary for its wrapper. Nothing is made
+// in the store before a pass is kept, not even the reader's empty folder. Proven, its reads of the two variables, of
+// its binary's file in its folder, which isn't there yet, and under its pending folder pass, and the same reads by a
 // reader that keeps none are each refused.
 func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	test.Parallel()
@@ -78,20 +81,20 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	keeping[0].VerdictStore = "a fixture that keeps a verdict per file"
 	job := fixture.job(test)
 	// The job makes the folders beside the keyed binary, in a folder the build of the readers would have made.
-	if makeError := os.MkdirAll(job.wholeTreeBinaries(), 0o755); makeError != nil {
+	if makeError := os.MkdirAll(job.readers.wholeTreeBinaries(), 0o755); makeError != nil {
 		test.Fatal(makeError)
 	}
-	_, due, _, wholeTreeError := job.wholeTree(keeping, fixture.packages(), nil, fixture.build)
-	if wholeTreeError != nil || len(due) != 1 || filepath.Dir(due[0].verdicts) != job.verdictStoreDirectory() {
+	_, due, _, wholeTreeError := job.readers.plan(keeping, fixture.packages(), nil, fixture.build)
+	if wholeTreeError != nil || len(due) != 1 || filepath.Dir(due[0].verdicts) != job.readers.verdictStoreDirectory() {
 		test.Fatalf("the job ran %v apart (%v), want the corpus with a folder of the store %s", due, wholeTreeError,
-			job.verdictStoreDirectory())
+			job.readers.verdictStoreDirectory())
 	}
 	if !slices.Contains(due[0].inputs, "verdict store kept") || slices.ContainsFunc(due[0].inputs,
 		func(input string) bool { return strings.Contains(input, verdictStoreName) }) {
 		test.Errorf("the key of a reader that keeps verdicts read %q, want that it keeps them and not where",
 			due[0].inputs)
 	}
-	keyed := keyedBinary(job.wholeTreeBinaries(), job.readerDirectory(keeping[0]))
+	keyed := keyedBinary(job.readers.wholeTreeBinaries(), job.readers.readerDirectory(keeping[0]))
 	handed, readError := os.ReadFile(keyed + wholeTreeVerdictsName)
 	if readError != nil || string(handed) != due[0].verdicts {
 		test.Errorf("the store written for its wrapper reads %q (%v), want %s", handed, readError, due[0].verdicts)
@@ -100,7 +103,16 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	if information, statError := os.Stat(pending); statError != nil || !information.IsDir() {
 		test.Errorf("no pending folder was made at %s: %v", pending, statError)
 	}
-	_, plainDue, _, plainError := fixture.job(test).wholeTree(fixture.readers, fixture.packages(), nil, fixture.build)
+	if _, statError := os.Stat(job.readers.verdictStoreDirectory()); !errors.Is(statError, os.ErrNotExist) {
+		test.Errorf("the verdict store %s was made before any pass was kept: %v", job.readers.verdictStoreDirectory(),
+			statError)
+	}
+	_, plainDue, _, plainError := fixture.job(test).readers.plan(
+		fixture.readers,
+		fixture.packages(),
+		nil,
+		fixture.build,
+	)
 	if plainError != nil || len(plainDue) != 1 {
 		test.Fatalf("the job ran %v apart (%v), want the corpus", plainDue, plainError)
 	}
@@ -110,7 +122,6 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 		test.Errorf("a reader that keeps no verdicts was handed the folder %q and keyed on %q", plainDue[0].verdicts,
 			plainDue[0].inputs)
 	}
-	notFailed := func(string) bool { return false }
 	binary := fixture.built[fixture.corpus]
 	storeReads := []string{"getenv " + verdictStoreVariable, "getenv " + verdictPendingVariable,
 		"open " + filepath.Join(due[0].verdicts, binary+"-headers.verdicts"),
@@ -118,14 +129,14 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	reading := fixture.walked()
 	reading[fixture.corpus] = append(reading[fixture.corpus], storeReads...)
 	// The job that made the pending folder proves it, as the job that ran the tests does: another job's lies elsewhere.
-	if proveError := job.proveWholeTree(keeping, due, reading, nil, notFailed); proveError != nil {
+	if proveError := job.proveWholeTree(keeping, due, wholeTreeRunsRead{reads: reading}); proveError != nil {
 		test.Errorf("the store's reads by a reader that keeps verdicts were refused: %v", proveError)
 	}
 	for _, read := range storeReads {
 		unkept := fixture.walked()
 		unkept[fixture.corpus] = append(unkept[fixture.corpus], read)
-		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue, unkept, nil,
-			notFailed); proveError == nil {
+		if proveError := fixture.job(test).proveWholeTree(fixture.readers, plainDue,
+			wholeTreeRunsRead{reads: unkept}); proveError == nil {
 			test.Errorf("%s by a reader that keeps no verdicts was proven", read)
 		}
 	}
@@ -138,6 +149,7 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 	test.Parallel()
 	job := &integrateJobRun{steward: resolvedTemporary(test), errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
 	keeping := whole_tree_readers.Reader{
 		Directory:    "internal/load",
 		VerdictStore: "a fixture that keeps a verdict per file",
@@ -156,9 +168,9 @@ func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 		replaced[index] = input
 		return replaced
 	}
-	folder := job.readerVerdictStore(keeping, base)
-	if filepath.Dir(folder) != job.verdictStoreDirectory() {
-		test.Fatalf("the reader's folder is %s, want one of the store %s", folder, job.verdictStoreDirectory())
+	folder := job.readers.readerVerdictStore(keeping, base)
+	if filepath.Dir(folder) != job.readers.verdictStoreDirectory() {
+		test.Fatalf("the reader's folder is %s, want one of the store %s", folder, job.readers.verdictStoreDirectory())
 	}
 	for _, row := range []struct {
 		name   string
@@ -173,11 +185,14 @@ func TestAReadersStoreFolderIsNamedByItsKeyButTheFiles(test *testing.T) {
 		{name: "other go settings", inputs: with("go settings ", "go settings s2")},
 		{name: "another variable's value", inputs: with("environment ", "environment PWD=/elsewhere")},
 	} {
-		if same := job.readerVerdictStore(keeping, row.inputs) == folder; same != row.same {
+		if same := job.readers.readerVerdictStore(keeping, row.inputs) == folder; same != row.same {
 			test.Errorf("%s named the same folder %t, want %t", row.name, same, row.same)
 		}
 	}
-	if unkept := job.readerVerdictStore(whole_tree_readers.Reader{Directory: "internal/load"}, base); unkept != "" {
+	if unkept := job.readers.readerVerdictStore(
+		whole_tree_readers.Reader{Directory: "internal/load"},
+		base,
+	); unkept != "" {
 		test.Errorf("a reader that keeps no verdicts was handed the folder %s", unkept)
 	}
 }
@@ -203,7 +218,7 @@ func TestTheWrapperHandsAReaderItsVerdictStore(test *testing.T) {
 	}
 	writeFixtureFile(test, keyed+".sum", strings.Fields(string(sum))[0]+"\n")
 	wrapper := filepath.Join(resolvedTemporary(test), "wrapper")
-	writeFixtureFile(test, wrapper, strings.ReplaceAll(wholeTreeWrapper, "BINARIES", binaries))
+	writeFixtureFile(test, wrapper, strings.ReplaceAll((&wholeTreeStage{}).wholeTreeWrapper(), "BINARIES", binaries))
 	if chmodError := os.Chmod(wrapper, 0o755); chmodError != nil {
 		test.Fatal(chmodError)
 	}
@@ -248,7 +263,8 @@ func TestTheVerdictStoreSweepKeepsWhatIsInUseOrYoung(test *testing.T) {
 	test.Parallel()
 	job := &integrateJobRun{steward: resolvedTemporary(test), account: bufio.NewWriter(io.Discard),
 		errorStream: discarded()}
-	store := job.verdictStoreDirectory()
+	job.readers = job.newWholeTreeStage()
+	store := job.readers.verdictStoreDirectory()
 	kept, emptied, young := filepath.Join(store, strings.Repeat("1", 64)), filepath.Join(store,
 		strings.Repeat("2", 64)), filepath.Join(store, strings.Repeat("3", 64))
 	now := time.Now()
@@ -282,7 +298,7 @@ func TestTheVerdictStoreSweepKeepsWhatIsInUseOrYoung(test *testing.T) {
 			test.Fatal(timesError)
 		}
 	}
-	job.sweepVerdictStore([]string{running}, now)
+	job.readers.sweepVerdictStore([]string{running}, now)
 	for _, entry := range entries {
 		_, statError := os.Lstat(entry.place)
 		if isKept := statError == nil; isKept != entry.kept {
@@ -305,14 +321,15 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 	var account bytes.Buffer
 	job := &integrateJobRun{tree: resolvedTemporary(test), scratch: resolvedTemporary(test),
 		account: bufio.NewWriter(&account), errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
 	keeping := whole_tree_readers.Reader{
 		Directory:    "internal/load",
 		VerdictStore: "a fixture that keeps a verdict per file",
 	}
 	folder := filepath.Join(resolvedTemporary(test), verdictStoreName, strings.Repeat("1", 64))
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
-	pending := job.keyedBinaryOf(keeping, false) + wholeTreeVerdictsPendingName
-	racePending := job.keyedBinaryOf(keeping, true) + wholeTreeVerdictsPendingName
+	pending := job.readers.keyedBinaryOf(keeping, false) + wholeTreeVerdictsPendingName
+	racePending := job.readers.keyedBinaryOf(keeping, true) + wholeTreeVerdictsPendingName
 	writeFixtureFile(test, filepath.Join(pending, binary+"-headers.count"), "judged 2 of 9 files, replayed 7\n")
 	writeFixtureFile(test, filepath.Join(pending, binary+"-directories.count"), "judged 1 of 3 directories\n")
 	writeFixtureFile(test, filepath.Join(pending, binary+"-headers.verdicts"), "verdicts\n")
@@ -321,7 +338,7 @@ func TestTheVerdictCountsAreSaidOnTheReadersLine(test *testing.T) {
 	writeFixtureFile(test, filepath.Join(folder, binary+"-kept.count"), "judged by a run kept before\n")
 	said := func(each dueWholeTreeReader) string {
 		account.Reset()
-		job.sayVerdictCounts(each)
+		job.readers.sayVerdictCounts(each)
 		if flushError := job.account.Flush(); flushError != nil {
 			test.Fatal(flushError)
 		}
@@ -356,17 +373,18 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 	job := &integrateJobRun{tree: resolvedTemporary(test), scratch: resolvedTemporary(test),
 		steward: resolvedTemporary(test), merge: strings.Repeat("1", 40), account: bufio.NewWriter(io.Discard),
 		errorStream: discarded()}
+	job.readers = job.newWholeTreeStage()
 	binary, other := strings.Repeat("a", 64), strings.Repeat("f", 64)
 	// verdictsOf is a due reader of directory under binary, its key and its store folder each named by digit.
 	verdictsOf := func(directory string, digit string) dueWholeTreeReader {
 		return dueWholeTreeReader{reader: whole_tree_readers.Reader{Directory: directory, VerdictStore: "a fixture"},
 			key: strings.Repeat(digit, 64), binary: binary,
-			verdicts: filepath.Join(job.verdictStoreDirectory(), strings.Repeat(digit, 64))}
+			verdicts: filepath.Join(job.readers.verdictStoreDirectory(), strings.Repeat(digit, 64))}
 	}
 	passed, unkept := verdictsOf("internal/one", "1"), verdictsOf("internal/two", "2")
-	job.wholeTreePasses = []dueWholeTreeReader{passed}
+	job.readers.passes = []dueWholeTreeReader{passed}
 	pendingOf := func(each dueWholeTreeReader) string {
-		return job.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
+		return job.readers.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	}
 	files := []struct {
 		name  string
@@ -386,7 +404,7 @@ func TestOnlyAPassedReadersOwnVerdictsAreKept(test *testing.T) {
 			test.Fatal(makeError)
 		}
 	}
-	job.keepWholeTreePasses()
+	job.readers.keepWholeTreePasses()
 	for _, each := range []dueWholeTreeReader{passed, unkept} {
 		isPassed := each.reader.Directory == passed.reader.Directory
 		for _, file := range files {

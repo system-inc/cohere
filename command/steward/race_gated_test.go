@@ -1251,9 +1251,10 @@ func TestANarrowedRaceRunIsRefusedForEachWayItFailsItsPackage(test *testing.T) {
 }
 
 // The race guard reads test files under the platform the gate's -race run compiles for, macBoxPlatform, and that is
-// the platform of the run only while the integrate job's tests step runs macBoxScript, through gateScript, which its
-// build step shares, and that script pins macBoxToolchainDigest, whose platform macBoxPlatform names (#f3m0x6j).
-// Moving the race run to another script or another toolchain reads red here until macBoxPlatform moves with it.
+// the platform of the run only while the integrate job's tests step runs macBoxScript, through gateScript and its
+// builder gateScriptOf, which its build step shares, and that script pins macBoxToolchainDigest, whose platform
+// macBoxPlatform names (#f3m0x6j). Moving the race run to another script or another toolchain reads red here until
+// macBoxPlatform moves with it.
 func TestTheRaceGuardsPlatformIsTheGateScriptsToolchain(test *testing.T) {
 	test.Parallel()
 	if !strings.Contains(macBoxScript, `digest="`+macBoxToolchainDigest+`"`) {
@@ -1264,18 +1265,19 @@ func TestTheRaceGuardsPlatformIsTheGateScriptsToolchain(test *testing.T) {
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	// method is the integrate job's method named name.
-	method := func(name string) ast.Decl {
+	// declared is integrate_job_run.go's function named name, the integrate job's method when method is set.
+	declared := func(name string, method bool) ast.Decl {
 		test.Helper()
 		index := slices.IndexFunc(parsed.Decls, func(declaration ast.Decl) bool {
 			function, isFunction := declaration.(*ast.FuncDecl)
-			return isFunction && function.Recv != nil && function.Name.Name == name
+			return isFunction && (function.Recv != nil) == method && function.Name.Name == name
 		})
 		if index < 0 {
-			test.Fatalf("integrate_job_run.go holds no %s method of the integrate job", name)
+			test.Fatalf("integrate_job_run.go holds no %s function, method %t", name, method)
 		}
 		return parsed.Decls[index]
 	}
+	method := func(name string) ast.Decl { return declared(name, true) }
 	scriptCalls := 0
 	ast.Inspect(method("tests"), func(node ast.Node) bool {
 		if call, isCall := node.(*ast.CallExpr); isCall && calleeName(call) == "gateScript" {
@@ -1286,10 +1288,20 @@ func TestTheRaceGuardsPlatformIsTheGateScriptsToolchain(test *testing.T) {
 	if scriptCalls != 1 {
 		test.Errorf("the integrate job's tests step calls gateScript %d times, want once", scriptCalls)
 	}
-	scripts := []string{}
-	// The tests' script's own method: the script it starts from is the one replacedOnce first reads, every later call
-	// reading the method's own `script`.
+	builds := 0
 	ast.Inspect(method("gateScript"), func(node ast.Node) bool {
+		if call, isCall := node.(*ast.CallExpr); isCall && calleeName(call) == "gateScriptOf" {
+			builds++
+		}
+		return true
+	})
+	if builds != 1 {
+		test.Errorf("the integrate job's gateScript calls gateScriptOf %d times, want once", builds)
+	}
+	scripts := []string{}
+	// The tests' script's own builder, which steward whole-tree shares: the script it starts from is the one
+	// replacedOnce first reads, every later call reading the function's own `script`.
+	ast.Inspect(declared("gateScriptOf", false), func(node ast.Node) bool {
 		if call, isCall := node.(*ast.CallExpr); isCall && calleeName(call) == "replacedOnce" && len(call.Args) > 0 {
 			script, isIdentifier := call.Args[0].(*ast.Ident)
 			switch {
