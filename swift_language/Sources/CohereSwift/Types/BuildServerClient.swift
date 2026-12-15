@@ -189,10 +189,9 @@ final class BuildServerClient {
         let inputPipe = Pipe()
         let outputPipe = Pipe()
         /* Standard error goes to a file, as `ProcessRunner`'s does: a pipe nobody reads fills at 64 KB and stalls the server. */
-        errorFile = FileManager.default.temporaryDirectory.appendingPathComponent(
+        errorFile = ProcessRunner.processTemporaryDirectory.appendingPathComponent(
             "cohere-swift-build-server-\(UUID().uuidString).err"
         )
-        FileManager.default.createFile(atPath: errorFile.path, contents: nil)
         process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = arguments
@@ -208,6 +207,7 @@ final class BuildServerClient {
         _ = fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1)
         inbox = Inbox()
         do {
+            try ProcessRunner.createEmptyFile(errorFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)
             try process.run()
         }

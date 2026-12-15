@@ -1355,7 +1355,7 @@ struct TypesPhase {
              Where this run's checks record the names they found, read back as each file is answered and removed when
              this path ends: what is kept is the names themselves, under the answer's key, never the store.
              */
-            let namesStore = FileManager.default.temporaryDirectory.appendingPathComponent(
+            let namesStore = ProcessRunner.processTemporaryDirectory.appendingPathComponent(
                 "cohere-swift-names-\(UUID().uuidString)",
                 isDirectory: true,
             )

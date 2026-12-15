@@ -41,7 +41,7 @@ public struct Pipeline {
         self.runner = runner
         freshScratch =
             options.noCache
-            ? FileManager.default.temporaryDirectory.appendingPathComponent(
+            ? ProcessRunner.processTemporaryDirectory.appendingPathComponent(
                 "cohere-swift-no-cache-\(UUID().uuidString)",
                 isDirectory: true,
             )
