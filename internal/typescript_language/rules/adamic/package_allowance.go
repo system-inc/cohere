@@ -19,8 +19,8 @@ import (
  * version, the allowance stops applying and the rule reports again, so an allowance is a decision about one
  * release, revisited at the next.
  *
- * A rule taking allowances declares ReadsModuleResolution and ReadsOtherFiles, and keys its findings on
- * packageAllowancesFingerprint, since a package.json is in no import closure.
+ * A rule taking allowances declares ReadsCompilerOptions, ReadsModuleResolution and ReadsOtherFiles, and keys its
+ * findings on packageAllowancesFingerprint, since a package.json is in no import closure.
  */
 
 // PackageAllowance names one declaration of an installed package at one version.

@@ -132,8 +132,9 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 	NeedsTypeChecker: true,
 	// rule.PackageDeclarationOf asks whether the compiler found a callee's file by searching node_modules, and the
 	// package's version is read from its package.json, which no import closure holds, so the findings are keyed on
-	// the versions (packageAllowancesFingerprint).
-	ProgramReads:       rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// each installed copy's directory and version (packageAllowancesFingerprint), the directory named against the
+	// program's directory.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: nominalClassFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NominalClassOptions]) rule.Listeners {

@@ -3,8 +3,8 @@ package rule
 import (
 	"crypto/sha256"
 	"encoding/json"
-	"maps"
 	"slices"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -161,35 +161,65 @@ func InstalledPackageVersion(program Program, directory string) string {
 	return manifest.Version
 }
 
-// InstalledPackageVersionsFingerprint hashes each package named with the version of every installed copy of it that
-// the program loaded a file from, so a rule whose verdict reads InstalledPackageVersion replays its findings only
-// while every version it could read is unchanged, and runs again when an install moves one. The copies are the
-// directories of the files the compiler found by searching node_modules whose package is named. Their directories
-// are not hashed: which copy a declaration comes from is in the import closure the findings cache keys on already,
-// and a pnpm store's directory, reached through a link, need not sit under the program's directory at all. The rule
-// declares ReadsModuleResolution and ReadsOtherFiles.
+// InstalledPackageVersionsFingerprint hashes every installed copy of each package named that the program loaded a
+// file from, each copy's directory beside the version its package.json declares, so a rule whose verdict reads
+// InstalledPackageVersion replays its findings only while every copy still has the version it had. The copies are
+// the directories of the files the compiler found by searching node_modules whose package is named.
+//
+// The directory is hashed with its version because which version a declaration answers to is the version of the copy
+// that holds it, and nothing else records the pairing: in a nested layout, as npm and yarn classic install one, two
+// copies can trade versions while each keeps its .d.ts byte for byte, so neither the import closure nor the set of
+// versions moves, and only the pairs do. A directory is named as FingerprintPath names a file, so the hash holds
+// when the tree is checked out somewhere else; one FingerprintPath places outside the program's directory, as the
+// compiler names a file it reached through a link by its real path, is named against the real path of the
+// program's directory instead, which places a pnpm store under it again. The rule declares ReadsCompilerOptions,
+// ReadsModuleResolution and ReadsOtherFiles.
 func InstalledPackageVersionsFingerprint(program Program, packageNames []string) [sha256.Size]byte {
 	hash := sha256.New()
 	if program != nil && len(packageNames) != 0 {
-		directories := map[string]string{}
+		directories := map[string]bool{}
 		for _, file := range program.SourceFiles() {
 			fileName := file.FileName().AsString()
-			packageName := packageOfFileName(fileName)
-			if slices.Contains(packageNames, packageName) && program.IsSourceFileFromExternalLibrary(file) {
-				directories[packageDirectoryOfFileName(fileName)] = packageName
+			if slices.Contains(packageNames, packageOfFileName(fileName)) &&
+				program.IsSourceFileFromExternalLibrary(file) {
+				directories[packageDirectoryOfFileName(fileName)] = true
 			}
 		}
-		installed := map[string]bool{}
-		for directory, packageName := range directories {
-			installed[packageName+"\x00"+InstalledPackageVersion(program, directory)] = true
+		installed := make([]string, 0, len(directories))
+		for directory := range directories {
+			installed = append(installed, installedPackagePath(program, directory)+"\x00"+
+				InstalledPackageVersion(program, directory))
 		}
-		for _, each := range slices.Sorted(maps.Keys(installed)) {
+		slices.Sort(installed)
+		for _, each := range installed {
 			hash.Write([]byte(each + "\x00"))
 		}
 	}
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
+}
+
+// installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint: as
+// FingerprintPath names it, or, when that places it outside the program's directory, against the real path of the
+// program's directory, when the directory sits under that.
+func installedPackagePath(program Program, directory string) string {
+	named := FingerprintPath(program, directory)
+	if !strings.HasPrefix(named, "..") {
+		return named
+	}
+	current, rooted := tspath.TryRootedPathFromAbsolute(program.GetCurrentDirectory())
+	if !rooted {
+		return named
+	}
+	// A file's name keeps its case where a path's canonical form is lowered, so the directory is compared as tspath
+	// compares two names, not by fingerprintPathUnder's bytes.
+	inside := tspath.GetRelativePathFromDirectory(program.FileSystem().Realpath(current).AsString(), directory,
+		caseSensitivity(program.UseCaseSensitiveFileNames()))
+	if strings.HasPrefix(inside, "..") {
+		return named
+	}
+	return inside
 }
 
 // declarationOwnName is the name a declaration is written with, when it is an identifier.

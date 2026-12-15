@@ -233,20 +233,93 @@ join(fragment);`,
 // given, read through a probe that runs the rule's own ProgramFingerprint with the view the walk hands it.
 func sqlishFingerprintOf(test *testing.T, source string, version string) [sha256.Size]byte {
 	test.Helper()
+	files := sqlishFiles(version)
+	files["Case.ts"] = source
+	return fingerprintOver(test, files, writeSqlish(test))
+}
+
+// fingerprintOver is the rule's program fingerprint over files, written and set up as given, under sqlishOptions.
+func fingerprintOver(test *testing.T, files map[string]string, setup func(directory string)) [sha256.Size]byte {
+	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := NoOptionalWidening
 	probe.Run = func(ruleContext rule.Context, given rule.Given[NoOptionalWideningOptions]) rule.Listeners {
 		fingerprint = NoOptionalWidening.ProgramFingerprint(ruleContext.Program, given)
 		return nil
 	}
-	files := sqlishFiles(version)
-	files["Case.ts"] = source
-	rule_testing.RunTypedFilesWithSetupGiven(test, probe, files, "Case.ts", rule.Configured(sqlishOptions),
-		writeSqlish(test))
+	rule_testing.RunTypedFilesWithSetupGiven(test, probe, files, "Case.ts", rule.Configured(sqlishOptions), setup)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}
 	return fingerprint
+}
+
+// nestedSqlishFiles is sqlish installed twice, as npm and yarn classic nest a second version: one copy at the top of
+// node_modules, which Case.ts imports, and one inside `consumer`, which consumer's own file imports. The two copies
+// declare the same bytes and differ only in their package.json's version.
+func nestedSqlishFiles(topVersion string, nestedVersion string) map[string]string {
+	manifest := func(version string) string {
+		return `{ "name": "sqlish", "version": "` + version + `", "type": "module", "types": "index.d.ts" }`
+	}
+	return map[string]string{
+		"node_modules/sqlish/package.json":                       manifest(topVersion),
+		"node_modules/sqlish/index.d.ts":                         sqlishDeclarations,
+		"node_modules/consumer/package.json":                     `{ "name": "consumer", "type": "module", "types": "index.d.ts" }`,
+		"node_modules/consumer/index.d.ts":                       "export { join as consumerJoin } from 'sqlish';\n",
+		"node_modules/consumer/node_modules/sqlish/package.json": manifest(nestedVersion),
+		"node_modules/consumer/node_modules/sqlish/index.d.ts":   sqlishDeclarations,
+		"Case.ts": sqlishCaller + `import { consumerJoin } from 'consumer';
+export const joined = join(fragment); export const nested = consumerJoin(fragment); void bare;`,
+	}
+}
+
+// TestNoOptionalWideningFingerprintsWhichCopyHasWhichVersion: two nested copies trading versions keep every byte of
+// every declaration file and the set of versions installed, so only the pairing of each copy's directory with its
+// version can move the fingerprint, and it must, since the allowed member now answers to the other version in each.
+func TestNoOptionalWideningFingerprintsWhichCopyHasWhichVersion(test *testing.T) {
+	test.Parallel()
+	before := fingerprintOver(test, nestedSqlishFiles("1.2.0", "1.3.0"), writeAdamicSupport(test))
+	if fingerprintOver(test, nestedSqlishFiles("1.3.0", "1.2.0"), writeAdamicSupport(test)) == before {
+		test.Error("the two copies of sqlish traded versions and the fingerprint held, so each verdict would replay " +
+			"against the copy that is now the other version")
+	}
+	if fingerprintOver(test, nestedSqlishFiles("1.2.0", "1.3.0"), writeAdamicSupport(test)) != before {
+		test.Error("the same install read twice gave two fingerprints, so the cache would never replay")
+	}
+}
+
+// TestNoOptionalWideningNeverMatchesAnUnreadableVersion: an entry names a version, which a package.json that is
+// missing, names none, or names it as anything but a string never matches, so the named member is reported. With no
+// package.json, Node resolves no bare `sqlish` for a module, so that case imports the file by its subpath, which the
+// compiler still finds by searching node_modules.
+func TestNoOptionalWideningNeverMatchesAnUnreadableVersion(test *testing.T) {
+	test.Parallel()
+	manifest := sqlishStore + "/package.json"
+	for name, contents := range map[string]string{
+		"a missing package.json":         "",
+		"a package.json with no version": `{ "name": "sqlish", "type": "module", "types": "index.d.ts" }`,
+		"a version that is no string":    `{ "name": "sqlish", "version": 120, "type": "module", "types": "index.d.ts" }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := sqlishCaller + `export const joined = join(fragment); void bare;`
+			files := sqlishFiles("1.2.0")
+			if contents == "" {
+				delete(files, manifest)
+				source = strings.Replace(source, "from 'sqlish'", "from 'sqlish/index.js'", 1)
+			} else {
+				files[manifest] = contents
+			}
+			files["Case.ts"] = source
+			result := rule_testing.RunTypedFilesWithSetupGiven(test, NoOptionalWidening, files, "Case.ts",
+				rule.Configured(sqlishOptions), writeSqlish(test))
+			rule_testing.ExpectFindings(test, result, "optionalWidening")
+			if description := result.Diagnostics[0].Message.Description; !strings.Contains(description,
+				"`omitParens`") {
+				test.Errorf("the finding names another property than `omitParens`: %s", description)
+			}
+		})
+	}
 }
 
 // TestNoOptionalWideningFingerprintsTheInstalledVersion: the findings cache keys the rule on its fingerprint beside
