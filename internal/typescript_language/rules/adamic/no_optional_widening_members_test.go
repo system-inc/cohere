@@ -168,6 +168,14 @@ func TestNoOptionalWideningLeavesANamedDependencyMemberAlone(test *testing.T) {
 			options:  configured,
 			property: "omitParens",
 		},
+		// A prerelease of the named version starts with it, and is another version all the same: the whole version
+		// is compared, for nominal-class's uncheckedCalls too, which match through the same allowsDeclaration.
+		"the named member at a version that starts with the named one": {
+			source:   sqlishCaller + `export const joined = join(fragment); void bare;`,
+			version:  "1.2.0-beta.1",
+			options:  configured,
+			property: "omitParens",
+		},
 		"the named member with the option unset": {
 			source:   sqlishCaller + `export const joined = join(fragment); void bare;`,
 			version:  "1.2.0",
