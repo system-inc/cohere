@@ -5,10 +5,11 @@ import (
 	"testing"
 )
 
-// A line opening with a command word is masked as a command unless it continues a sentence and what follows the word
-// is not shaped like arguments, so a command keeps its mask in every shape it is written in, and a sentence a
-// formatter wrapped onto `git` or `ahra` is read. Each masked case carries a shout inside the command, which is what
-// would report if the mask let go; each read case is prose whose shout the old mask hid (#tp7ahz0).
+// A line opening with a command word is masked as a command unless it continues a sentence, or opens the comment, and
+// what follows the word is not shaped like arguments, so a command keeps its mask in every shape it is written in, and
+// a sentence a formatter wrapped onto `git` or `ahra`, or one a comment opens on, is read. Each masked case carries a
+// shout inside the command, which is what would report if the mask let go; each read case is prose whose shout the old
+// mask hid (#tp7ahz0).
 func TestCommandLinesAreMaskedAndProseOnThemIsRead(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -47,7 +48,31 @@ func TestCommandLinesAreMaskedAndProseOnThemIsRead(test *testing.T) {
 				" *     ahra os skills catalog   every skill and a CHECK\n */",
 			nil,
 		},
-		{"a command first in a block comment", "/*\n * git and go are stand-ins: it marks HOME\n */", nil},
+		{"a command first in a block comment", "/*\n * git status NEVER\n */", nil},
+		{"a command first in a JSDoc comment", "*\n * curl -X POST NEVER\n ", nil},
+		{"a command first in a Go block comment", "/*\n * ahra tasks show <id> NEVER\n */", nil},
+		{"a command first on a line comment", "curl -X POST NEVER", nil},
+		{
+			"a command under a prompt line opening the comment holds its mask, though its words read like prose",
+			"$ npm ci\ngit and go are stand-ins: it marks HOME",
+			nil,
+		},
+		{
+			"a command under a blank line holds its mask, though its words read like prose",
+			"Check the tree first\n\ngit and go are stand-ins: it marks HOME",
+			nil,
+		},
+		{
+			"a sentence first in a block comment",
+			"/*\n * git and go are stand-ins: it marks HOME\n */",
+			[]string{"HOME"},
+		},
+		{
+			"the loom stand-in sentence first in a block comment",
+			"\n * curl stood in, on PATH ahead of the real one: it reads its arguments\n ",
+			[]string{"PATH"},
+		},
+		{"a sentence first on a line comment", "curl stood in, on PATH ahead of the real one", []string{"PATH"}},
 		{
 			"the wrapped loom sentence",
 			"the test runs\ngit and go are stand-ins: it marks HOME when it runs.",
