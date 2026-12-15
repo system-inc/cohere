@@ -12,6 +12,19 @@ const noDeprecatedSettingsDeclarations = "" +
 	"}\n" +
 	"declare function configure(settings: SettingsInterface): void;\n"
 
+// noDeprecatedShapeSource writes a literal to a union whose members disagree: only SquareInterface
+// declares `side`, and it deprecates it.
+const noDeprecatedShapeSource = "" +
+	"interface CircleInterface {\n" +
+	"  radius: number;\n" +
+	"}\n" +
+	"interface SquareInterface {\n" +
+	"  /** @deprecated Use width instead. */\n" +
+	"  side?: number;\n" +
+	"  width: number;\n" +
+	"}\n" +
+	"const square: CircleInterface | SquareInterface = { side: 1, width: 1 };\n"
+
 // TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType covers upstream's Property listener,
 // `checkObjectLiteralProperty` in typescript-eslint 8.73 (#6asy9e8).
 //
@@ -22,7 +35,7 @@ const noDeprecatedSettingsDeclarations = "" +
 // row is the shape typescript-eslint's own RuleCreator takes, `defaultOptions` beside `create`.
 //
 // Every expectation, place included, is what typescript-eslint 8.73.0 printed through ESLint 10.15
-// for the same text under the harness's compiler options, and the three rows on unions what 8.74.0
+// for the same text under the harness's compiler options, and the five rows on unions what 8.74.0
 // printed through ESLint 10.16.
 func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testing.T) {
 	test.Parallel()
@@ -35,6 +48,14 @@ func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testi
 			line:      line,
 			column:    column,
 		}
+	}
+
+	sideFinding := noDeprecatedFinding{
+		messageId: "deprecatedWithReason",
+		name:      "side",
+		reason:    "Use width instead.",
+		line:      9,
+		column:    53,
 	}
 
 	cases := []noDeprecatedCase{
@@ -173,24 +194,23 @@ func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testi
 			}},
 		},
 		{
-			name: "a key only one member of a union declares",
-			sourceText: "" +
-				"interface CircleInterface {\n" +
-				"  radius: number;\n" +
-				"}\n" +
-				"interface SquareInterface {\n" +
-				"  /** @deprecated Use width instead. */\n" +
-				"  side?: number;\n" +
-				"  width: number;\n" +
-				"}\n" +
-				"const square: CircleInterface | SquareInterface = { side: 1, width: 1 };\n",
-			expected: []noDeprecatedFinding{{
-				messageId: "deprecatedWithReason",
-				name:      "side",
-				reason:    "Use width instead.",
-				line:      9,
-				column:    53,
-			}},
+			name:       "a key only one member of a union declares",
+			sourceText: noDeprecatedShapeSource,
+			expected:   []noDeprecatedFinding{sideFinding},
+		},
+		{
+			name:       "a key on a union member the allowlist names",
+			sourceText: noDeprecatedShapeSource,
+			options:    `{"allow":[{"from":"file","name":"SquareInterface"}]}`,
+			// The allowlist is matched against the member that carried the tag. Matched against the
+			// whole union it would report, since a union matches only when every member does.
+			expected: nil,
+		},
+		{
+			name:       "a key on a union member beside the one the allowlist names",
+			sourceText: noDeprecatedShapeSource,
+			options:    `{"allow":[{"from":"file","name":"CircleInterface"}]}`,
+			expected:   []noDeprecatedFinding{sideFinding},
 		},
 		{
 			name: "a key in named values typed by a union holding string",
