@@ -132,6 +132,11 @@ func TestSuggestedName(test *testing.T) {
 		{"HTTPv2", "HttpV2", true},
 		{"UUIDv4", "UuidV4", true},
 		{"APIOs", "ApiOs", true},
+		// Only a v opens a version. Another lower-case letter and a digit after a run are no version, so the run gives
+		// its last capital to them as to any word, never HttpX2: certain where the dictionary knows the word with the
+		// capital (px), a guess where it doesn't (sx).
+		{"HTTPx2", "HttPx2", true},
+		{"AESx4", "AeSx4", false},
 	}
 	for _, testCase := range cases {
 		suggested, isCertain := word_casing.SuggestedName(testCase.name)
