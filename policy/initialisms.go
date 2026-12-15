@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 )
 
@@ -34,7 +35,8 @@ func mustLoadInitialisms(data []byte) InitialismVocabulary {
 
 // loadInitialisms reads the file, refusing an unknown key, trailing data, a file that does not state what it decides,
 // a group with no reason or no initialisms, an initialism that is not two or more capitals and digits opening with a
-// capital, which is all a run the rule splits can hold, and an initialism listed twice.
+// capital, which is all a run the rule splits can hold, an initialism listed twice, and a spelling spellingRefusal
+// refuses or one written twice.
 func loadInitialisms(data []byte) (InitialismVocabulary, error) {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -67,7 +69,71 @@ func loadInitialisms(data []byte) (InitialismVocabulary, error) {
 			vocabulary.listed[initialism] = true
 		}
 	}
+	written := map[string]bool{}
+	var spellings []Spelling
+	for index, group := range vocabulary.Spellings {
+		if strings.TrimSpace(group.Reason) == "" || len(group.Words) == 0 {
+			return InitialismVocabulary{}, fmt.Errorf("spelling group %d needs a reason and at least one word", index)
+		}
+		for _, spelling := range group.Words {
+			if refusal := spellingRefusal(spelling); refusal != "" {
+				return InitialismVocabulary{}, fmt.Errorf("spelling group %d: %q %s", index, spelling.Written, refusal)
+			}
+			if written[spelling.Written] {
+				return InitialismVocabulary{}, fmt.Errorf("%q is spelled twice", spelling.Written)
+			}
+			written[spelling.Written] = true
+			spellings = append(spellings, spelling)
+		}
+	}
+	sort.SliceStable(spellings, func(left int, right int) bool {
+		return len(spellings[left].Written) > len(spellings[right].Written)
+	})
+	vocabulary.spellingsLongestFirst = spellings
 	return vocabulary, nil
+}
+
+// spellingRefusal is why a spelling is refused, or empty when it is not. Its written form is ASCII letters and digits
+// opening with a capital and holding two capitals side by side, the only shape word casing would change, so a name
+// whose capitals all stand alone never needs the list; its house spelling differs from it only in case, so it
+// replaces the written form letter for letter, and opens with the same capital.
+func spellingRefusal(spelling Spelling) string {
+	if !isLettersAndDigits(spelling.Written) || spelling.Written[0] < 'A' || spelling.Written[0] > 'Z' {
+		return "is not letters and digits opening with a capital"
+	}
+	if !hasCapitalsSideBySide(spelling.Written) {
+		return "holds no two capitals side by side, so word casing never changes it and listing it says nothing"
+	}
+	if !strings.EqualFold(spelling.Written, spelling.Spelled) || spelling.Spelled[0] != spelling.Written[0] {
+		return "is spelled with other letters or another first capital, and a spelling changes only the case"
+	}
+	return ""
+}
+
+// isLettersAndDigits reports whether word is one or more `ASCII` letters and digits.
+func isLettersAndDigits(word string) bool {
+	if word == "" {
+		return false
+	}
+	for index := range len(word) {
+		character := word[index]
+		isLetterOrDigit := (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+			(character >= '0' && character <= '9')
+		if !isLetterOrDigit {
+			return false
+		}
+	}
+	return true
+}
+
+// hasCapitalsSideBySide reports whether word holds two `ASCII` capitals next to each other.
+func hasCapitalsSideBySide(word string) bool {
+	for index := 1; index < len(word); index++ {
+		if word[index-1] >= 'A' && word[index-1] <= 'Z' && word[index] >= 'A' && word[index] <= 'Z' {
+			return true
+		}
+	}
+	return false
 }
 
 // isInitialismSpelling reports whether word is two or more `ASCII` capitals and digits opening with a capital.

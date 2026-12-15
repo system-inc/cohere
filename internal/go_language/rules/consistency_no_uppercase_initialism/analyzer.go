@@ -50,11 +50,12 @@ const (
 	analyzerName = "consistency_no_uppercase_initialism"
 	doc          = "Flags a declared name holding an initialism of two or more capitals, userID, ParseURL, " +
 		"JSONEncoder or ID, and suggests it spelled as a word, userId, ParseUrl, JsonEncoder, Id, since the house " +
-		"capitalizes only an initialism's first letter. Uses, package names, methods an interface of another " +
+		"capitalizes only an initialism's first letter. Where the name's words split is a guess, ABCart's Cart or " +
+		"art, no spelling is suggested. Uses, package names, methods an interface of another " +
 		"package fixes, //go:linkname and cgo //export names, Example functions, screaming snake case, and a " +
 		"package-level alias, constant or variable re-exporting another package's object of the same name, " +
 		"judged where that object is declared, are left. " +
-		"The finding offers the suggested name as a rename, which cohere-go applies at every reference. The " +
+		"A finding with a suggested name offers it as a rename, which cohere-go applies at every reference. The " +
 		"renameExports option lets that rename reach an exported name of an importable package, and never changes " +
 		"a finding."
 )
@@ -82,7 +83,11 @@ var Rule = rule.Rule{Name: Name, Origin: rule.OriginHouse, TypeAware: true, Anal
 
 var uppercaseInitialismMessage = policy.MessageOf(Name, "uppercaseInitialism")
 
-// wordCasedRenameMessage is the rename every finding offers, to the name its message suggests.
+// uppercaseInitialismUnspelledMessage reports a name whose word-cased spelling is a guess (word_casing.SuggestedName),
+// naming no spelling and offering no rename.
+var uppercaseInitialismUnspelledMessage = policy.MessageOf(Name, "uppercaseInitialismUnspelled")
+
+// wordCasedRenameMessage is the rename a finding offers, to the name its message suggests.
 var wordCasedRenameMessage = policy.MessageOf(Name, "wordCasedRename")
 
 // packageState is what the rule reads once for its package and once for each file, held in its context's state.
@@ -215,15 +220,26 @@ func directedObjects(context *rule.Context) map[types.Object]bool {
 	return directed
 }
 
-// judge reports identifier when its name holds an initialism spelled in capitals, with the name it suggests.
+// judge reports identifier when its name holds an initialism spelled in capitals, with the name it suggests where its
+// words are certain and with none where they are a guess.
 func judge(context *rule.Context, identifier *ast.Ident) {
 	// The blank identifier is Go's grammar for no name, and a screaming snake case name, MAX_RETRIES, is
 	// consistency-no-screaming-snake-case's to report with its MixedCaps form, which this rule then reads.
 	if identifier.Name == "_" || isScreamingSnakeCase(identifier.Name) {
 		return
 	}
-	suggestedName := word_casing.WordCased(identifier.Name)
+	suggestedName, isCertain := word_casing.SuggestedName(identifier.Name)
 	if suggestedName == identifier.Name {
+		return
+	}
+	if !isCertain {
+		// Where the name's words split is a guess, so a suggestion could be a wrong rename made everywhere.
+		context.Report(analysis.Diagnostic{
+			Pos:      identifier.Pos(),
+			End:      identifier.End(),
+			Category: uppercaseInitialismUnspelledMessage.Id,
+			Message:  uppercaseInitialismUnspelledMessage.Render(map[string]string{"name": identifier.Name}),
+		})
 		return
 	}
 	values := map[string]string{"name": identifier.Name, "suggestedName": suggestedName}
