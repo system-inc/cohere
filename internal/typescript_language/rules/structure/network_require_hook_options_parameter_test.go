@@ -243,6 +243,12 @@ func hookOptionsHelperModuleReturning(returnType string) string {
 // hookOptionsHelperModule is Structure's helper as its contract reads: the options' own type comes back.
 var hookOptionsHelperModule = hookOptionsHelperModuleReturning("OptionsType")
 
+// hookOptionsHelperRestModule is a helper at Structure's module that gathers every argument into a rest parameter and
+// returns the array, so its declared return is assignable to the declared type of the parameter the options reach.
+const hookOptionsHelperRestModule = "export declare function optionsOverDefaults<OptionsType extends object>(\n" +
+	"    ...options: OptionsType[]\n" +
+	"): OptionsType[];\n"
+
 // hookOptionsHelperNetworkService is the NetworkService the hooks call.
 const hookOptionsHelperNetworkService = `
 export declare const networkService: {
@@ -390,6 +396,14 @@ func TestNetworkRequireHookOptionsParameterFollowsStructureOptionsOverDefaults(t
 		{
 			"Structure's helper returning nothing", hookOptionsHelperTsconfig, hookOptionsHelperModuleReturning("void"),
 			hookOptionsHelperImport + reportRequestLaidOverDefaults("optionsOverDefaults"),
+			nil, []string{"optionsParameterNotPassedThrough"},
+		},
+		// A rest parameter receives the options inside an array, so the array it returns is not the options, though
+		// its declared type matches the parameter's. The options go first, where the rest parameter is declared.
+		{
+			"Structure's helper taking the options in a rest parameter", hookOptionsHelperTsconfig,
+			hookOptionsHelperRestModule,
+			hookOptionsHelperImport + reportRequestForwarding("optionsOverDefaults(options)"),
 			nil, []string{"optionsParameterNotPassedThrough"},
 		},
 		// Only Structure's helper is followed. Any other call handed the options may drop them.

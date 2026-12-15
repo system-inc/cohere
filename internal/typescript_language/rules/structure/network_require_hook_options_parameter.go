@@ -98,6 +98,13 @@ var inferOptionsTypeNames = map[string]bool{
 // says. Any other call the options are handed to may drop them, which is what this rule exists to
 // catch, so it is not followed.
 //
+// The contract is judged at whichever parameter receives the options, not at a fixed position, so
+// the arguments swapped, `optionsOverDefaults(options, defaults)`, would read as carrying them: the
+// declared `defaults: NoInfer<OptionsType>` accepts the return too. That holds because such a call
+// doesn't compile. A hook's options parameter is optional, typed `OptionsType | undefined`, and
+// strict checking refuses undefined where `NoInfer<OptionsType>` is asked for, so tsc reports the
+// call before this rule reads it.
+//
 // The options-argument position is derived rather than fixed, and this is the fiddliest part of the
 // rule. A mutation takes options second. A query takes variables second and options third, except
 // that a query with no variables may pass options second directly. The original decides by looking
