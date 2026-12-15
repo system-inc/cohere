@@ -2,7 +2,8 @@
 # cohere's canary for a Loom job image (#zntvd7v, on Jobs' rule on #et36r38): before an image takes cohere's proofs,
 # it runs what cohere's minds run most and heaviest through Loom's intake, so a broken image meets this first and
 # not a mind's proof. Run it with no arguments from the root of a cohere tree copied at a commit, its TypeScript
-# submodule copied with it, after the job's opening; a sealed tree has no .git, and nothing here needs one.
+# submodule copied with it; it sources cohere's opening, ops/sandboxed-job.sh, itself. A sealed tree has no .git,
+# and nothing here needs one.
 #
 # Each step prints one line: PASS, FAIL, or GAP for a need the box can't meet (a tool, a module, a mirror), named,
 # never a quiet skip. It exits 0 only when every step passed, 1 when one failed, and 3 when none failed but one met a
@@ -41,6 +42,8 @@ if [ -f /opt/loom-proof/environment.sh ]; then
   # shellcheck source=/dev/null
   . /opt/loom-proof/environment.sh
 fi
+# shellcheck source=ops/sandboxed-job.sh
+. "$(dirname "$0")/sandboxed-job.sh"
 work=$(mktemp -d "${TMPDIR:-/tmp}/cohere-canary.XXXXXX")
 trap 'chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 # Offline, on a cache of its own, with no stamp from a .git the tree may not have.
