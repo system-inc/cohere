@@ -22,8 +22,12 @@ func init() {
 	) (doc.Doc, error) {
 		return graphql.PrintToDoc(text, options)
 	}
+	readIgnores := func(_ string, text string) ([]printing.IgnoreComment, error) {
+		return graphql.IgnoreComments(text)
+	}
 	for _, extension := range []string{".graphql", ".gql"} {
 		Register(extension, print)
 		RegisterDoc(extension, printDoc)
+		RegisterIgnoreComments(extension, readIgnores)
 	}
 }

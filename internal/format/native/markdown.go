@@ -7,6 +7,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/doc"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/markdown"
+	"github.com/system-inc/cohere/internal/format/printing"
 )
 
 // embedDocs hold the slabs markdown formats clean their embeds' docs into (#v6ksqg3): front matter's
@@ -25,6 +26,9 @@ func init() {
 	// TextToDoc. markdown's embed passes upstream's parser name, or for ts, typescript and tsx the file
 	// name upstream overrides the filepath with, because the trailing comma of type parameters depends
 	// on it.
+	RegisterIgnoreComments(".md", func(_ string, text string) ([]printing.IgnoreComment, error) {
+		return markdown.IgnoreComments(text)
+	})
 	Register(".md", func(_ string, text string, options format_options.Options) (string, error) {
 		docs, isSlab := embedDocs.Get().(*arena.Slab[doc.Doc])
 		if !isSlab {

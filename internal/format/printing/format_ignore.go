@@ -132,3 +132,13 @@ func RewritePrettierIgnoreInComment(source string) string {
 	}
 	return source
 }
+
+// IgnoreComment is a directive comment as its printer's parse found it: the bytes of the comment in the text the
+// printer was handed, and what it says. Each printer lists the directives it honors this way, in the order of the
+// text, so the format phase can judge each one (native.Formatter.IgnoreFindings): a reason it lacks, and whether
+// the node it covers prints the same without it.
+type IgnoreComment struct {
+	Start int
+	End   int
+	FormatIgnore
+}

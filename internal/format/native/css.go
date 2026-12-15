@@ -23,6 +23,9 @@ func init() {
 		return css.PrintToDocScss(text, options, textToDoc)
 	})
 	// yaml front matter is formatted by the native yaml printer, through TextToDoc, as markdown's is.
+	RegisterIgnoreComments(".css", func(_ string, text string) ([]printing.IgnoreComment, error) {
+		return css.IgnoreComments(text)
+	})
 	Register(".css", func(_ string, text string, options format_options.Options) (string, error) {
 		docs, isSlab := embedDocs.Get().(*arena.Slab[doc.Doc])
 		if !isSlab {

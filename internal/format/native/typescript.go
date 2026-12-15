@@ -4,6 +4,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/format/javascript"
+	"github.com/system-inc/cohere/internal/format/printing"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -31,8 +32,12 @@ func init() {
 	) (string, error) {
 		return javascript.FormatParsed(fileName, text, parsed, options, TextToDoc(options, nil))
 	}
+	readIgnores := func(fileName string, text string) ([]printing.IgnoreComment, error) {
+		return javascript.IgnoreComments(fileName, text, "typescript")
+	}
 	for _, extension := range []string{".ts", ".tsx", ".mts", ".cts", source_name.AdamicExtension} {
 		Register(extension, print)
 		RegisterParsed(extension, printParsed)
+		RegisterIgnoreComments(extension, readIgnores)
 	}
 }
