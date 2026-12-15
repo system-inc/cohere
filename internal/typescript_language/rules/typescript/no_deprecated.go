@@ -823,17 +823,47 @@ func checkDeprecatedObjectLiteralKey(
 	if contextualType == nil {
 		return
 	}
-	reason, found := deprecationOnSymbol(
-		ruleContext,
-		ruleContext.TypeChecker.GetPropertyOfType(contextualType, propertyName),
-	)
+	reason, owner, found := deprecationOnContextualProperty(ruleContext, contextualType, propertyName)
 	if !found {
 		return
 	}
-	if deprecationTypeIsAllowed(ruleContext, contextualType, settings) {
+	if deprecationTypeIsAllowed(ruleContext, owner, settings) {
 		return
 	}
 	report(reported, propertyName, reason)
+}
+
+// deprecationOnContextualProperty is upstream's `getPropertyDeprecation`: the tag on a key's property,
+// asked of each member of the contextual type in turn, with the member that carried it, which is what
+// the allowlist is matched against.
+//
+// One member at a time, because the checker's property of a whole union exists only where every member
+// has it. Motion's `transition?: Transition` reaches a literal as `Transition | undefined`, and
+// `undefined` has no `staggerChildren`, so asking the union is silent on the deprecated key that each
+// object member declares.
+//
+// A primitive member is skipped, where upstream asks it. Asking `string` for a property asks its
+// apparent type, `String`, and `String.prototype.anchor` is deprecated, so upstream reports `anchor` in
+// `{ anchor }` written to a parameter typed `string | Readonly<Record<string, string>>`. An object
+// literal is never a string, so the literal names a property of the members it can be, and those are
+// what is asked.
+func deprecationOnContextualProperty(
+	ruleContext rule.Context,
+	contextualType *checker.Type,
+	propertyName string,
+) (string, *checker.Type, bool) {
+	for member := range type_checking.UnionTypePartsSequence(contextualType) {
+		if type_checking.IsTypeFlagSet(member, checker.TypeFlagsPrimitive) {
+			continue
+		}
+		if reason, found := deprecationOnSymbol(
+			ruleContext,
+			ruleContext.TypeChecker.GetPropertyOfType(member, propertyName),
+		); found {
+			return reason, member, true
+		}
+	}
+	return "", nil, false
 }
 
 // deprecationTypeIsAllowed asks whether a type is on the allowlist.

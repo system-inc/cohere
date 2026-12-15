@@ -12,6 +12,19 @@ const noDeprecatedSettingsDeclarations = "" +
 	"}\n" +
 	"declare function configure(settings: SettingsInterface): void;\n"
 
+// noDeprecatedShapeSource writes a literal to a union whose members disagree: only SquareInterface
+// declares `side`, and it deprecates it.
+const noDeprecatedShapeSource = "" +
+	"interface CircleInterface {\n" +
+	"  radius: number;\n" +
+	"}\n" +
+	"interface SquareInterface {\n" +
+	"  /** @deprecated Use width instead. */\n" +
+	"  side?: number;\n" +
+	"  width: number;\n" +
+	"}\n" +
+	"const square: CircleInterface | SquareInterface = { side: 1, width: 1 };\n"
+
 // TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType covers upstream's Property listener,
 // `checkObjectLiteralProperty` in typescript-eslint 8.73 (#6asy9e8).
 //
@@ -22,7 +35,8 @@ const noDeprecatedSettingsDeclarations = "" +
 // row is the shape typescript-eslint's own RuleCreator takes, `defaultOptions` beside `create`.
 //
 // Every expectation, place included, is what typescript-eslint 8.73.0 printed through ESLint 10.15
-// for the same text under the harness's compiler options.
+// for the same text under the harness's compiler options, and the five rows on unions what 8.74.0
+// printed through ESLint 10.16.
 func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testing.T) {
 	test.Parallel()
 
@@ -34,6 +48,14 @@ func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testi
 			line:      line,
 			column:    column,
 		}
+	}
+
+	sideFinding := noDeprecatedFinding{
+		messageId: "deprecatedWithReason",
+		name:      "side",
+		reason:    "Use width instead.",
+		line:      9,
+		column:    53,
 	}
 
 	cases := []noDeprecatedCase{
@@ -138,6 +160,70 @@ func TestNoDeprecatedReadsAnObjectLiteralKeyAgainstItsContextualType(test *testi
 				"}\n" +
 				"const outer: OuterInterface = { settings: { timeout: 1 } };\n",
 			expected: []noDeprecatedFinding{timeoutFinding(10, 45)},
+		},
+		{
+			name: "a key in a literal written to a union, as motion's variants take a transition",
+			sourceText: "" +
+				"interface ValueTransitionInterface {\n" +
+				"  delayChildren?: number;\n" +
+				"  /** @deprecated Use delayChildren: stagger(interval) instead. */\n" +
+				"  staggerChildren?: number;\n" +
+				"}\n" +
+				"type TransitionType =\n" +
+				"  | ValueTransitionInterface\n" +
+				"  | (ValueTransitionInterface & { layout?: ValueTransitionInterface });\n" +
+				"type VariantType =\n" +
+				"  | { opacity?: number; transition?: TransitionType }\n" +
+				"  | ((custom: unknown) => string);\n" +
+				"interface VariantsInterface {\n" +
+				"  [key: string]: VariantType;\n" +
+				"}\n" +
+				"const variants: VariantsInterface = {\n" +
+				"  hidden: {},\n" +
+				"  visible: { transition: { staggerChildren: 0.1, delayChildren: 0 } },\n" +
+				"};\n",
+			// The transition literal's contextual type is a union the checker has no single
+			// `staggerChildren` for, since the optional property brings `undefined` into it, so the key
+			// is asked of each member.
+			expected: []noDeprecatedFinding{{
+				messageId: "deprecatedWithReason",
+				name:      "staggerChildren",
+				reason:    "Use delayChildren: stagger(interval) instead.",
+				line:      17,
+				column:    28,
+			}},
+		},
+		{
+			name:       "a key only one member of a union declares",
+			sourceText: noDeprecatedShapeSource,
+			expected:   []noDeprecatedFinding{sideFinding},
+		},
+		{
+			name:       "a key on a union member the allowlist names",
+			sourceText: noDeprecatedShapeSource,
+			options:    `{"allow":[{"from":"file","name":"SquareInterface"}]}`,
+			// The allowlist is matched against the member that carried the tag. Matched against the
+			// whole union it would report, since a union matches only when every member does.
+			expected: nil,
+		},
+		{
+			name:       "a key on a union member beside the one the allowlist names",
+			sourceText: noDeprecatedShapeSource,
+			options:    `{"allow":[{"from":"file","name":"CircleInterface"}]}`,
+			expected:   []noDeprecatedFinding{sideFinding},
+		},
+		{
+			name: "a key in named values typed by a union holding string",
+			sourceText: "" +
+				"type ValueType = null | number | string;\n" +
+				"type NamedValuesType = Readonly<Record<string, ValueType>>;\n" +
+				"declare function read(sql: string, ...values: (ValueType | NamedValuesType)[]): void;\n" +
+				"read('SELECT date(@anchor)', { anchor: '2026-12-15' });\n",
+			// Where cohere differs from upstream on purpose: typescript-eslint 8.74.0 reports `anchor`
+			// here, `A legacy feature for browser compatibility`, because it asks the union's `string`
+			// member, whose apparent type is `String`. An object literal is never a string, so the
+			// key names nothing on that member, and the record member it can be deprecates nothing.
+			expected: nil,
 		},
 		{
 			name: "the control, a read of the deprecated member",
