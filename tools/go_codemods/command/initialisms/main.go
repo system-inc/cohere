@@ -22,7 +22,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/go_language/rename/global_rename"
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
-	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 
 	"golang.org/x/tools/go/packages"
 )
@@ -169,11 +169,16 @@ func findCandidates(loaded *workspace.Workspace) ([]global_rename.Proposal, []gu
 						return true
 					}
 					seen[identity] = true
-					newName := houseName(declaring.Name)
+					newName, isCertain := houseName(declaring.Name)
 					if relative, inside := loaded.Relative(position.Filename); inside {
 						if chosen, overridden := nameOverrides[relative+":"+declaring.Name]; overridden {
-							newName = chosen
+							newName, isCertain = chosen, true
 						}
+					}
+					if !isCertain {
+						// Where the name's words split is a guess, the rule suggests no name, so no rename is
+						// written either.
+						return true
 					}
 					proposals = append(
 						proposals,
@@ -202,14 +207,16 @@ func findCandidates(loaded *workspace.Workspace) ([]global_rename.Proposal, []gu
 
 // flagged is the analyzer's judge: not blank, not screaming snake case, and changed by word casing.
 func flagged(name string) bool {
-	return name != "_" && !isScreamingSnakeCase(name) && consistency_no_uppercase_initialism.WordCased(name) != name
+	return name != "_" && !isScreamingSnakeCase(name) && word_casing.WordCased(name) != name
 }
 
 // houseName is a name word-cased, with the FS word spelled out: the house writes a file system as FileSystem
 // (NodeFileSystem, countingFileSystem), as receivernames names an FS receiver fileSystem, so FS reads FileSystem
-// and not Fs, which is only the abbreviation cased as a word.
-func houseName(name string) string {
-	return spelledFileSystem(consistency_no_uppercase_initialism.WordCased(name))
+// and not Fs, which is only the abbreviation cased as a word. It is false where the word-cased name is a guess
+// (word_casing.SuggestedName), where the rule suggests none.
+func houseName(name string) (string, bool) {
+	suggestedName, isCertain := word_casing.SuggestedName(name)
+	return spelledFileSystem(suggestedName), isCertain
 }
 
 // holdsFileSystemWord is whether a name already spells FS as the word Fs, as a tree word-cased before FileSystem
@@ -354,7 +361,11 @@ func report(loaded *workspace.Workspace, guards []guard, result *global_rename.R
 	}
 	fmt.Fprintln(streams.Output, "\ntype switch guards (refused, no renaming reaches them):")
 	for _, guard := range guards {
-		fmt.Fprintf(streams.Output, "  %s: %s -> %s\n", relative(guard.position), guard.name, houseName(guard.name))
+		newName, isCertain := houseName(guard.name)
+		if !isCertain {
+			newName = "(no certain spelling)"
+		}
+		fmt.Fprintf(streams.Output, "  %s: %s -> %s\n", relative(guard.position), guard.name, newName)
 	}
 	fmt.Fprintln(streams.Output, "\naccepted:")
 	for _, accepted := range result.Accepted {

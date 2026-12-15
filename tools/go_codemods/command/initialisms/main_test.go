@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/go_language/rename/workspace"
-	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_uppercase_initialism"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 )
 
 // Screaming snake case and the blank identifier are left, as the analyzer leaves them; how a name is word-cased
-// is the analyzer's own WordCased, tested there.
+// is internal/text_rules/word_casing's WordCased, tested there.
 func TestScreamingSnakeCaseIsLeft(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{"MAX_RETRIES", "HTTP_STATUS_OK", "_"} {
@@ -66,7 +66,7 @@ func TestNameOverridesAreNamesTheRuleLeaves(test *testing.T) {
 	for declaration, newName := range nameOverrides {
 		if flagged(newName) {
 			test.Errorf("%s: %s is itself flagged; the rule suggests %s", declaration, newName,
-				consistency_no_uppercase_initialism.WordCased(newName))
+				word_casing.WordCased(newName))
 		}
 	}
 }
@@ -95,8 +95,8 @@ func TestFileSystemIsSpelledOut(test *testing.T) {
 		"Fsync":  "Fsync",
 		"offset": "offset",
 	} {
-		if got := houseName(name); got != want {
-			test.Errorf("houseName(%q) = %q, want %q", name, got, want)
+		if got, isCertain := houseName(name); got != want || !isCertain {
+			test.Errorf("houseName(%q) = %q, %t, want %q, true", name, got, isCertain, want)
 		}
 	}
 	for name, want := range map[string]bool{
@@ -109,5 +109,13 @@ func TestFileSystemIsSpelledOut(test *testing.T) {
 		if got := holdsFileSystemWord(name); got != want {
 			test.Errorf("holdsFileSystemWord(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+// A name whose words split at a guess gets no house name, as the rule suggests none, so the pass renames it to nothing.
+func TestAGuessedSplitHasNoHouseName(test *testing.T) {
+	test.Parallel()
+	if newName, isCertain := houseName("ABCart"); isCertain {
+		test.Errorf("houseName(%q) = %q, certain, want it uncertain: Cart and art are both words", "ABCart", newName)
 	}
 }

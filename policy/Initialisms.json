@@ -1,5 +1,5 @@
 {
-    "about": "How cohere-go/consistency-no-uppercase-initialism splits a run of capitals in a name into words for the rename it suggests: HTTPAPIKey becomes HttpApiKey because `HTTP` and `API` are both listed, the longest listed initialism taken at each place, and a run the list cannot spell whole stays one word, QZXAPIKey becoming QzxapiKey. It decides only that split, never whether a name is reported and never what is shouting, which is policy/Shouting.json's. An initialism earns its place by a split the rule's fixtures pin or by a name cohere's own Go spells with it.",
+    "about": "How cohere-go/consistency-no-uppercase-initialism splits a run of capitals in a name into words for the rename it suggests: HTTPAPIKey becomes HttpApiKey because `HTTP` and `API` are both listed, the longest listed initialism taken at each place, and a run the list cannot spell whole stays one word, QZXAPIKey becoming QzxapiKey. It decides that split, and two readings besides, the only places it decides whether a name is reported: a listed initialism's capital and a lone s after one capital, or after listed initialisms, are that initialism after those words, so IOs is I and OS and no plural of IO, and APIOs is API and OS, ApiOs; and a word the spellings list is spelled as listed wherever a name writes it, SQLite as Sqlite and OKLCH as OkLch, so a name already spelling it so, as XOAuth1Credentials spells OAuth, is left. A spelling changes only the case of the letters it names. It never decides what is shouting, which is policy/Shouting.json's. An initialism earns its place by a split the rule's fixtures pin or by a name cohere's own Go spells with it.",
     "groups": [
         {
             "reason": "The splits the rule's fixtures pin (TestWordCased): HTTPAPIKey renames to HttpApiKey, HTTPSAPI to HttpsApi, XMLHTTPRequest to XmlHttpRequest, and TestJSONIsMachineReadable to TestJsonIsMachineReadable, where `JSON` must be known to tell its run from the word Is after it.",
@@ -55,6 +55,19 @@
                 "WASM",
                 "YAML"
             ]
+        }
+    ],
+    "spellings": [
+        {
+            "reason": "Kirk's ruling on #npb05mq (2026-12-15): a name is split into words, including where a brand's own casing changes, and each word takes one capital. SQLite is the one word Sqlite, and OKLCH is OK and LCH, OkLch. Word casing's own fold reads SQLite's L as opening a word and OKLCH as one word, SqLite and Oklch, so these name the fold.",
+            "words": [
+                { "written": "SQLite", "spelled": "Sqlite" },
+                { "written": "OKLCH", "spelled": "OkLch" }
+            ]
+        },
+        {
+            "reason": "OAuth is O and Auth by its own casing, as the ruling splits iPhone into i and Phone, so its two capitals are a one-letter word and a word, and a capital before it is a one-letter word too: XOAuth1Credentials, X's OAuth 1.0a credentials, is spelled as the ruling asks. Listing it is what lets word casing see that, where it would otherwise fold XOA into Xo.",
+            "words": [{ "written": "OAuth", "spelled": "OAuth" }]
         }
     ]
 }
