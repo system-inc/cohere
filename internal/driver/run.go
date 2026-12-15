@@ -751,6 +751,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		startFormatWalkAhead(invocation, formatter, repositoryRoot, listing)
 	}
 
+	// The format transform's findings about format-ignore directives, gathered for the fix phase to report, and on a
+	// run that writes, taken out where they cover a node the formatter prints the same.
+	invocation.formatIgnores = newFormatIgnores(mutate)
+
 	// A bare run's format pass begins now, on the cores the graph build leaves idle, rather than with the walk
 	// (#g3046x5). Only the default scope, the one a bare run takes below. See earlyFormat.
 	var early *earlyFormat
@@ -1239,10 +1243,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		formatPlan := func() (edit.Transform, []string) {
 			drawScope()
-			return formatting.timing(
-					scopedTransform(record.observe(formatTransform(formatter), optionsFingerprintOf(formatter)), scope),
-				),
-				scope.formatCandidates()
+			judged := record.observe(
+				invocation.formatIgnores.judging(formatTransform(formatter), formatter),
+				optionsFingerprintOf(formatter),
+				invocation.formatIgnores,
+			)
+			return formatting.timing(scopedTransform(judged, scope)), scope.formatCandidates()
 		}
 		fixSummary, fixWalk, lineEndings, applyProposedFixesError := applyProposedFixes(
 			invocation,
@@ -1331,6 +1337,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if *formatOnly {
 			findings += reportFormatOnly(invocation, invocation.streams.output, fixSummary, scope, recordUniverse)
 		}
+		// Each format-ignore directive without a reason, or over a node the formatter prints the same, is a finding on
+		// every run that formats, a run that writes included: it removed the second kind, and the first has no fix.
+		findings += invocation.formatIgnores.report(invocation, invocation.streams.output)
 		if mutate {
 			report.record(phaseFix, outcomeRan, fixDuration, "")
 		} else {

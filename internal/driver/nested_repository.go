@@ -261,7 +261,7 @@ func checkNestedRepositories(
 		// formatted at its current bytes is not formatted again here. An entry proves its bytes are a fixed
 		// point of this formatter under these options, so skipping it cannot hide drift.
 		record := nestedFormatRecord(invocation, repositoryRoot)
-		transform := record.observe(formatTransform(formatter), formatter.OptionsFingerprint)
+		transform := record.observe(formatTransform(formatter), formatter.OptionsFingerprint, nil)
 		// `--format-all` is every file, nested ones included: the record says nothing about which files it
 		// reads, and only learns from what the formatter sees, as at the top level.
 		unformatted := enumeration.Files

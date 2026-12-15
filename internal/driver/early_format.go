@@ -125,7 +125,14 @@ func (early *earlyFormat) speculationOf() *formatSpeculation {
 // transform is the fix phase's format transform over this pass's scope, built the same way.
 func (early *earlyFormat) transform(formatter fileFormatter) edit.Transform {
 	return early.formatting.timing(
-		scopedTransform(early.record.observe(formatTransform(formatter), optionsFingerprintOf(formatter)), early.scope),
+		scopedTransform(
+			early.record.observe(
+				early.invocation.formatIgnores.judging(formatTransform(formatter), formatter),
+				optionsFingerprintOf(formatter),
+				early.invocation.formatIgnores,
+			),
+			early.scope,
+		),
 	)
 }
 
