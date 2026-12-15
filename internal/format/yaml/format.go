@@ -99,6 +99,16 @@ func FormatFrontMatterDoc(text string, options format_options.Options, textToDoc
 // it does not expect), so both are marked as syntax errors and the format phase skips the file. A panic
 // in the port itself is a bug, not malformed input, and is returned unmarked.
 func parse(text string, nodes *arena.Arena[unist.Node]) (*unist.Node, error) {
+	root, parseError := parseKeepingComments(text, nodes)
+	if parseError != nil {
+		return nil, parseError
+	}
+	root.Comments = nil
+	return root, nil
+}
+
+// parseKeepingComments is parse with root.Comments kept, every comment in the file, for IgnoreComments to read.
+func parseKeepingComments(text string, nodes *arena.Arena[unist.Node]) (*unist.Node, error) {
 	root, parseError := unist.Parse(text, nodes)
 	if parseError != nil {
 		var syntaxError *unist.SyntaxError
@@ -108,6 +118,5 @@ func parse(text string, nodes *arena.Arena[unist.Node]) (*unist.Node, error) {
 		}
 		return nil, parseError
 	}
-	root.Comments = nil
 	return root, nil
 }

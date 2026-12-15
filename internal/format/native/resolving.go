@@ -67,6 +67,26 @@ func (resolving *Resolving) FormatParsed(fileName string, text string, parsed *a
 	return Formatter{Options: resolution.Options}.FormatParsed(fileName, text, parsed)
 }
 
+// IgnoreFindings judges each format-ignore directive in text with the options the file's own directory resolves to
+// (Formatter.IgnoreFindings).
+func (resolving *Resolving) IgnoreFindings(fileName string, text string) ([]IgnoreFinding, error) {
+	resolution, resolveError := resolving.resolver.Resolve(filepath.Dir(fileName))
+	if resolveError != nil {
+		return nil, fmt.Errorf("resolving the format options for %s: %w", fileName, resolveError)
+	}
+	return Formatter{Options: resolution.Options}.IgnoreFindings(fileName, text)
+}
+
+// WithoutDeadIgnores takes every directive over a node the formatter prints the same out of text, with the options
+// the file's own directory resolves to (Formatter.WithoutDeadIgnores).
+func (resolving *Resolving) WithoutDeadIgnores(fileName string, text string) (string, error) {
+	resolution, resolveError := resolving.resolver.Resolve(filepath.Dir(fileName))
+	if resolveError != nil {
+		return "", fmt.Errorf("resolving the format options for %s: %w", fileName, resolveError)
+	}
+	return Formatter{Options: resolution.Options}.WithoutDeadIgnores(fileName, text)
+}
+
 // OptionsFingerprint names the options a file formats with: every field, by name, so two resolutions
 // that differ anywhere print differently.
 func (resolving *Resolving) OptionsFingerprint(fileName string) (string, error) {
