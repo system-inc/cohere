@@ -1,9 +1,10 @@
+import CohereSwift
 import Foundation
 
 /* The incumbents' generated configurations, written to the temporary directory and removed after each run. */
 enum TemporaryFile {
     static func url(extension pathExtension: String) -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent(
+        ProcessRunner.processTemporaryDirectory.appendingPathComponent(
             "cohere-swift-parity-\(UUID().uuidString).\(pathExtension)"
         )
     }

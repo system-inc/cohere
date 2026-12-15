@@ -102,7 +102,7 @@ struct CompileCommands {
     func store(scratchPath: URL) {
         do {
             try FileManager.default.createDirectory(at: scratchPath, withIntermediateDirectories: true)
-            try JSONEncoder().encode(commands).write(to: Self.storeFile(scratchPath: scratchPath), options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(commands), to: Self.storeFile(scratchPath: scratchPath))
         }
         catch {
             /* Not kept, so the next run that needs them checks again: slower, and still right. */

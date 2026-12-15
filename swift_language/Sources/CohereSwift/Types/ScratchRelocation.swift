@@ -129,9 +129,9 @@ final class ScratchRelocation: Sendable {
                         words = "\(Self.startedCleanWords), since \(why): \(removed)"
                     }
                     do {
-                        try Data(scratchPath.path.utf8).write(
+                        try FileWrite.atomically(
+                            Data(scratchPath.path.utf8),
                             to: scratchPath.appendingPathComponent(Self.stampName),
-                            options: .atomic,
                         )
                     }
                     catch {

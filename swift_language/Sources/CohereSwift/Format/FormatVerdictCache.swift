@@ -79,7 +79,7 @@ struct FormatVerdictCache: Sendable {
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true,
             )
-            try JSONEncoder().encode(Entry(formatter: formatter, verdicts: kept)).write(to: file, options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(Entry(formatter: formatter, verdicts: kept)), to: file)
         }
         catch {
             /* Not stored, so the next run formats cold: slower, and still right. */

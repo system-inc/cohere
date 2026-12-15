@@ -210,9 +210,9 @@ struct BuildInputSnapshot: Equatable, Codable {
     func store(scratchPath: URL, kind: Kind = .lastSuccess) {
         do {
             try FileManager.default.createDirectory(at: scratchPath, withIntermediateDirectories: true)
-            try JSONEncoder().encode(self).write(
+            try FileWrite.atomically(
+                JSONEncoder().encode(self),
                 to: Self.storeFile(scratchPath: scratchPath, kind: kind),
-                options: .atomic,
             )
         }
         catch {
@@ -229,7 +229,7 @@ struct BuildInputSnapshot: Equatable, Codable {
         let file = storeFile(scratchPath: scratchPath, kind: kind)
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         do {
-            try Data().write(to: file, options: .atomic)
+            try FileWrite.atomically(Data(), to: file)
         }
         catch {
             /* Only an unwritable scratch reaches here, and then nothing can be stored either, so the next run builds. */

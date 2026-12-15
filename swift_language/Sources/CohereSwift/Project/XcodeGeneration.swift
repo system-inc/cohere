@@ -143,8 +143,10 @@ enum XcodeGeneration {
             of: "\"",
             with: "\\\"",
         )
-        try text.replacingOccurrences(of: empty, with: "projectDirPath = \"\(quoted)\";")
-            .write(to: projectFile, atomically: true, encoding: .utf8)
+        try FileWrite.atomically(
+            Data(text.replacingOccurrences(of: empty, with: "projectDirPath = \"\(quoted)\";").utf8),
+            to: projectFile,
+        )
     }
 
     /*

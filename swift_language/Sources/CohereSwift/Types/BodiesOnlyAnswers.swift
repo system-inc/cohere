@@ -130,7 +130,7 @@ struct BodiesOnlyAnswers: Codable, Equatable {
     func store(scratchPath: URL) {
         do {
             try FileManager.default.createDirectory(at: scratchPath, withIntermediateDirectories: true)
-            try JSONEncoder().encode(self).write(to: Self.storeFile(scratchPath: scratchPath), options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(self), to: Self.storeFile(scratchPath: scratchPath))
         }
         catch {
             /* Not kept, so the next run asks sourcekitd again: slower, and still right. */

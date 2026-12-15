@@ -98,8 +98,8 @@ public struct ProcessRunner: Sendable {
         }
         let launched = Date()
         do {
-            try Self.createEmptyFile(outputFile)
-            try Self.createEmptyFile(errorFile)
+            try FileWrite.empty(at: outputFile)
+            try FileWrite.empty(at: errorFile)
             process.standardOutput = try FileHandle(forWritingTo: outputFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)
             try process.run()
@@ -153,16 +153,6 @@ public struct ProcessRunner: Sendable {
         }
         defer { removeTemporaryItem(own) }
         return try run(executable, arguments, in: directory, adding: ["TMPDIR": own.path])
-    }
-
-    /*
-     An empty file at `url`, written in place. `FileManager.createFile` and every atomic write stage the file in the
-     user's `/var/folders/.../T/TemporaryItems` first, whatever folder it is for, and a sandbox that lets a run write
-     only in its own folder refuses that (ahra's commit verify does): measured 2026-12-15 under its profile, they failed
-     in the run's own `TMPDIR` where this succeeded (#mhb1zrj).
-     */
-    static func createEmptyFile(_ url: URL) throws {
-        try Data().write(to: url)
     }
 
     private func removeTemporaryItem(_ url: URL) {

@@ -43,10 +43,9 @@ struct SwiftLintRun {
         let thresholds =
             rules.contains("file_length")
             ? "file_length:\n  warning: \(FileLength.maximumLines)\n  error: \(FileLength.maximumLines)\n" : ""
-        try ("only_rules:\n" + rules.sorted().map { "  - \($0)\n" }.joined() + thresholds).write(
+        try FileWrite.atomically(
+            Data(("only_rules:\n" + rules.sorted().map { "  - \($0)\n" }.joined() + thresholds).utf8),
             to: configuration,
-            atomically: true,
-            encoding: .utf8,
         )
         defer { TemporaryFile.remove(configuration) }
 

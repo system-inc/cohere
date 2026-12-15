@@ -193,7 +193,12 @@ struct ScratchPrune {
         if let last = modificationDate(of: stamp), now.timeIntervalSince(last) < inUseWindow {
             return outcome
         }
-        FileManager.default.createFile(atPath: stamp.path, contents: nil)
+        do {
+            try FileWrite.empty(at: stamp)
+        }
+        catch {
+            /* Unstamped, so the next run prunes again: slower, and still right. */
+        }
         for (store, storePath) in stores {
             let removed = apply(planRecords(store: store, storePath: storePath, now: now), storePath: storePath)
             outcome.recordsRemoved += removed.count

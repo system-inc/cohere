@@ -95,7 +95,7 @@ struct PackageDescriptionCache {
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true,
             )
-            try JSONEncoder().encode(entry).write(to: file, options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(entry), to: file)
         }
         catch {
             /* Not written, so the next run describes cold: slower, and still right. Failing a run that already has its answer over a cache would trade the answer for speed. */
