@@ -744,6 +744,26 @@ func TestInvariantMutableStaysCleanWhereAReadOnlySlotStaysReadOnly(test *testing
 	}
 }
 
+// TestInvariantMutableLeavesAnAsyncReturnUnjudged: a return in an async function is a site only for a rule that
+// asks for it (flow.ListenOptions.AwaitedReturns), and this rule doesn't yet, since whether its hole reaches a caller
+// through the promise is not measured. The sync form stays reported.
+func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
+	test.Parallel()
+	const dogs = animals + "const dogs: Dog[] = [rex];\n"
+	test.Run("the sync form", func(test *testing.T) {
+		test.Parallel()
+		source := dogs + `function all(): Animal[] { return dogs; }`
+		result := runAdamic(test, InvariantMutable, source)
+		rule_testing.ExpectFindings(test, result, "mutableWidening")
+		expectSpans(test, source, result, "dogs")
+	})
+	test.Run("an async function, not measured yet", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test,
+			runAdamic(test, InvariantMutable, dogs+`async function all(): Promise<Animal[]> { return dogs; }`))
+	})
+}
+
 // TestInvariantMutableStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.
 func TestInvariantMutableStaysCleanOnAdamicsPrograms(test *testing.T) {
 	test.Parallel()

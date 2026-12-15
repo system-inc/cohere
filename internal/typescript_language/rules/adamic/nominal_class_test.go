@@ -224,6 +224,70 @@ func TestNominalClassStaysCleanOnInstancesAndInterfaces(test *testing.T) {
 	}
 }
 
+// resultClass is the class each async row promises: a field, so a literal with it is structurally a Result.
+const resultClass = "class Result { success: boolean = false; }\n"
+
+// TestNominalClassJudgesAnAsyncReturnAgainstTheAwaitedType: #smy9zjy. A return in an async function puts the
+// awaited type of the value into the awaited type of the annotation, so a literal returned where a Promise names a
+// class is the sync form's hole, in every async form, and however the promise is spelled.
+func TestNominalClassJudgesAnAsyncReturnAgainstTheAwaitedType(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"the sync form": {`function load(): Result { return { success: true }; }`, "{ success: true }"},
+		"an async function": {
+			`async function load(): Promise<Result> { return { success: true }; }`, "{ success: true }",
+		},
+		"an async arrow": {
+			`const load = async (): Promise<Result> => ({ success: true });`, "({ success: true })",
+		},
+		"an async method": {
+			`class Store { async load(): Promise<Result> { return { success: true }; } }`, "{ success: true }",
+		},
+		"return await of a literal": {
+			`async function load(): Promise<Result> { return await { success: true }; }`, "await { success: true }",
+		},
+		// `await` of a literal is as fresh as the literal: its parts are sites of their own, so the return is judged
+		// at its top only and the plain object inside is reported once, where it is written.
+		"return await of a literal holding one": {
+			`async function load(): Promise<{ readonly inner: Result }> { return await { inner: { success: true } }; }`,
+			"{ success: true }",
+		},
+		"a promise spelled through an alias": {
+			`type Pending<Value> = Promise<Value>;
+async function load(): Pending<Result> { return { success: true }; }`, "{ success: true }",
+		},
+		"a promise of a plain object": {
+			`declare const pending: Promise<{ success: boolean }>;
+async function load(): Promise<Result> { return pending; }`, "pending",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := resultClass + fixture.source
+			result := runAdamic(test, NominalClass, source)
+			rule_testing.ExpectFindings(test, result, "notAnInstance")
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
+	for name, source := range map[string]string{
+		"an instance":              `async function load(): Promise<Result> { return new Result(); }`,
+		"a promise of an instance": `declare const pending: Promise<Result>; async function load(): Promise<Result> { return pending; }`,
+		"an interface": `interface ResultInterface { success: boolean }
+async function load(): Promise<ResultInterface> { return { success: true }; }`,
+		// A generator's return is an iteration type of its annotation, which no site reads yet, async or not: the
+		// literal is not judged.
+		"an async generator, not a site yet": `async function* load(): AsyncGenerator<never, Result> { return { success: true }; }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NominalClass, resultClass+source))
+		})
+	}
+}
+
 // TestNominalClassStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten, the generic Stack among them.
 func TestNominalClassStaysCleanOnAdamicsPrograms(test *testing.T) {
 	test.Parallel()
