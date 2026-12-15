@@ -1,8 +1,6 @@
 package adamic
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -41,6 +39,19 @@ var (
  * A fresh literal carries exactly its keys, and nobody else holds it. A class instance target is
  * nominal-class's.
  *
+ * # A key the source's index signature types (#wpgc9jy)
+ *
+ * The hole is a value the source holds under a key its type doesn't name, read through the target's optional key
+ * at a type that misdescribes it. A source with an index signature names every key it applies to: `Record<string,
+ * string>` types whatever it holds under `'en-US'` as a string, so seen as Next's `Languages<string>`, whose
+ * `'en-US'?: string` it lacks, no hidden value can be read at another type. A missing optional key is skipped when
+ * the source's own index signature applies to the key's name, as the checker decides it (getApplicableIndexInfo,
+ * a symbol-named key asked as a symbol), and the signature's value type is assignable to the key's type
+ * (sourceIndexTypesKey). The source's signature, never the target's: the target's says what the view accepts, not
+ * what the value holds. A source with no signature for the name, `${number}` against `'en-US'`, or one whose value
+ * type the key does not accept, `Record<string, number>` or `Record<string, unknown>` against a string key, stays
+ * reported.
+ *
  * # An exact source (Adamic.md#shapes.optional-widening, amended on #m9vy9pw)
  *
  * An exact const, or a readonly member path into one (exactConst), also carries exactly the keys its type
@@ -70,18 +81,6 @@ var (
  * above, then reads as a string. There the readonly rule holds, `unknown` included. A key holding `any` stays
  * reported: a hidden value read as `any` flows unchecked wherever it is assigned, and a third party's `any`
  * is the consumer's to accept in its own settings.
- *
- * # A key the source's index signature types (#wpgc9jy)
- *
- * The hole is a value the source holds under a key its type doesn't name, read through the target's optional key
- * at a type that misdescribes it. A source with an index signature names every key it applies to: `Record<string,
- * string>` types whatever it holds under `'en-US'` as a string, so seen as Next's `Languages<string>`, whose
- * `'en-US'?: string` it lacks, no hidden value can be read at another type. A missing optional key is skipped when
- * the source's own index signature applies to the key's name, as the checker decides it (getApplicableIndexInfo,
- * a symbol-named key asked as a symbol), and the signature's value type is assignable to the key's type. The
- * source's signature, never the target's: the target's says what the view accepts, not what the value holds. A
- * source with no signature for the name, `${number}` against `'en-US'`, or one whose value type the key does not
- * accept, `Record<string, number>` or `Record<string, unknown>` against a string key, stays reported.
  *
  * # Noise, measured before it counts
  *
@@ -220,16 +219,4 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
-}
-
-// sourceIndexTypesKey reports whether source, a source's apparent type, has an index signature that applies to
-// property's name and whose value type property's type accepts (see "A key the source's index signature types").
-func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, property *ast.Symbol) bool {
-	keyType := typeChecker.GetStringLiteralType(property.Name())
-	if strings.HasPrefix(property.Name(), ast.InternalSymbolNamePrefix+"@") {
-		keyType = typeChecker.GetESSymbolType()
-	}
-	index := checker.CheckerGetApplicableIndexInfo(typeChecker, source, keyType)
-	return index != nil && checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(),
-		checker.CheckerGetTypeOfSymbol(typeChecker, property))
 }
