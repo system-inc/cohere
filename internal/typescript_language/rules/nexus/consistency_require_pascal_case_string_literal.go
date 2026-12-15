@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -34,13 +35,15 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 //	invalid: function open(format: 'table' | 'json'): void
 //
 // No fix. A rename crosses every call site and sometimes stored data, so the rule reports and a codemod or
-// the compiler does the rename. The empty string is not PascalCase and is reported like any other: its fix is
-// a named member such as `'None'`.
+// the compiler does the rename. The empty string is not PascalCase and is reported like any other, though it
+// holds no letter: it stands for an absent value, and its fix is a named member such as `'None'`.
 //
 // A literal containing whitespace is text a person reads, not the name of a value, so PascalCase has nothing
-// to hold and it is left alone. So is every literal type in a JavaScript file: the house declares its types
-// in TypeScript, and a JSDoc type in a `.js` file is a vendored loader's or generated code's. A `.d.ts` of
-// ours beside such a file is TypeScript and is judged.
+// to hold and it is left alone. So is a literal with no cased letter, as `'1.0'`, `'404'`, `'*'` or `'日本'`,
+// which has no casing to judge: a caseless script has no PascalCase spelling, so reporting it would leave only
+// a disable as its fix. `'v1'`, `'1a'` and `'日本a'` hold a cased letter and are judged. So is every literal type in a
+// JavaScript file: the house declares its types in TypeScript, and a JSDoc type in a `.js` file is a vendored
+// loader's or generated code's. A `.d.ts` of ours beside such a file is TypeScript and is judged.
 //
 // A union naming another type's properties or methods, as `property: 'name' | 'message'` does, is reported
 // like any other. Its truthful spelling ties it to the type it names, `Extract<keyof Error, 'name' |
@@ -90,6 +93,12 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 					ast.IsInJSFile(node) {
 					return
 				}
+				// A literal with no cased letter, as `'1.0'`, `'*'` or `'日本'`, has no casing to judge. The empty
+				// string has none either and is still reported, since it stands for an absent value and has a
+				// named fix.
+				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), isCasedLetter) {
+					return
+				}
 				declaresValues, property := pascalCaseLiteralDeclaresValues(node)
 				if !declaresValues || rule.IsInExternalContractType(node) ||
 					pascalCaseLiteralFixedByAContract(ruleContext, property) {
@@ -99,6 +108,13 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 			},
 		}
 	},
+}
+
+// isCasedLetter reports whether character has a capital and a lowercase form that differ, so a word holding it
+// can be spelled in PascalCase. Digits, punctuation and the letters of a caseless script, such as Han, Arabic
+// or Devanagari, have none.
+func isCasedLetter(character rune) bool {
+	return unicode.ToUpper(character) != unicode.ToLower(character)
 }
 
 // isPascalCaseValue reports whether text is PascalCase: an ASCII capital, then ASCII letters and digits.
