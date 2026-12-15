@@ -472,6 +472,27 @@ func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 	}
 }
 
+// TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst: a trusted exact const after the one spread after
+// fields keeps the literal that shape, as a literal's spread there does, so the spread is judged on its two
+// conditions and accepted. value declares `a`, and under exactOptionalPropertyTypes that is enough. A const that
+// isn't exact there is a second spread of a value, and both are reported.
+func TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst(test *testing.T) {
+	test.Parallel()
+	const value = "declare const value: { a?: number; y: number };\n"
+	test.Run("an exact const", func(test *testing.T) {
+		test.Parallel()
+		source := value + `const First = { b: 2 }; export const All = { a: 1, ...value, ...First };`
+		rule_testing.ExpectClean(test, runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn))
+	})
+	test.Run("a const that isn't exact", func(test *testing.T) {
+		test.Parallel()
+		source := value + `const First: { b: number } = { b: 2 }; export const All = { a: 1, ...value, ...First };`
+		result := runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
+		rule_testing.ExpectFindings(test, result, "laterSpread", "laterSpread")
+		expectSpans(test, source, result, "...value", "...First")
+	})
+}
+
 // TestSingleSpreadEndsACycleOfConsts: consts spreading each other, or one spreading itself, are not exact, and
 // judging them ends. tsc refuses both, and the rule still has to answer.
 func TestSingleSpreadEndsACycleOfConsts(test *testing.T) {
