@@ -24,7 +24,8 @@ type noTypePredicateInferredJudge struct {
 	describe      func(signature *checker.Signature) rule.SignatureDeclaration
 
 	// trustsBuiltin reads the same program for whether `instanceof` a symbol is a trusted built-in's
-	// (predicateBuiltinInstance).
+	// (predicateBuiltinInstance), and whether a call is to a trusted built-in predicate
+	// (predicateBuiltinPredicateCall).
 	trustsBuiltin predicateBuiltinTrust
 
 	// otherCells is the cell verifier's fixed point of each other file a callee is proven in, computed the first time
@@ -96,7 +97,7 @@ func (judge *noTypePredicateInferredJudge) cells(file *ast.SourceFile) func() *p
 		if proofs, known := judge.otherCells[file]; known {
 			return proofs
 		}
-		proofs := predicateCellFixedPoint(judge.frame(file))
+		proofs := predicateCellFixedPoint(judge.frame(file), judge.trustsBuiltin)
 		judge.otherCells[file] = proofs
 		return proofs
 	}

@@ -139,8 +139,10 @@ goes ahead of it: `stage 0 refuses the inferred claim, the gate proves it under 
 `stage 0 refuses the inferred claim, the gate proves it through a proven callee` and `stage 0 refuses the inferred
 claim, the gate proves it under narrowing.builtin-instanceof`, the last for a claim testing `instanceof` a built-in,
 where the program's own redefinition of `Symbol.hasInstance` is adamic/no-instanceof-redefinition's to report. A
-`(exit 70)` in the Node column is the failing program a real finding shows. forward-library's row comes from a second run, after its first program met an
-unrelated lowering gap.
+fourth, `stage 0 gives no verdict on the inferred claim, the gate proves it under narrowing.builtin-predicates`, is
+forward-library's, whose arrow calls `Array.isArray` on its parameter and where stage 0 stops on a lowering gap before
+it judges the claim. A `(exit 70)` in the Node column is the failing program a real finding shows. forward-library's
+row comes from a second run, after its first program met an unrelated lowering gap.
 
 - adamic: 411274998a0ef51f692cb2be67bc40f6859f4438
 - probe commits: 07f7dc6fda43814654abd1de2f41c5113d015dd8 (J-ct08zjv), 0c41c3b26c071fbd92c147f0a5fe4f71b69b2332 (J-xe44s8b)
@@ -162,7 +164,7 @@ unrelated lowering gap.
 | form-d-not-boolean.a | a (exit 0) | head | stops: adamic: probe/form-d-not-boolean.a:5:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argu | stops: adamic: probe/form-d-not-boolean.a:5:26: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argu | agrees |
 | form-d-truthiness.a | a (exit 0) | head | stops: adamic: probe/form-d-truthiness.a:5:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argum | stops: adamic: probe/form-d-truthiness.a:5:28: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argum | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
 | form-e-object-in.a | 1 (exit 0) | head | stops: adamic: probe/form-e-object-in.a:3:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | stops: adamic: probe/form-e-object-in.a:3:32: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argume | stage 0 refuses the inferred claim, the gate proves it under narrowing.inferred-predicate-forms |
-| forward-library.a | 1 (exit 0) | head | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | the gate is narrower |
+| forward-library.a | 1 (exit 0) | head | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | stops: adamic: probe/forward-library.a:3:15: stage 0 can't lower filter predicate element representation conversion from boxed  | stage 0 gives no verdict on the inferred claim, the gate proves it under narrowing.builtin-predicates |
 | forward-negated.a | a b (exit 0) | head | stops: adamic: probe/forward-negated.a:6:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argumen | stops: adamic: probe/forward-negated.a:6:31: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argumen | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
 | forward-proven-inferred.a | a b (exit 0) | head | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stops: adamic: probe/forward-proven-inferred.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate  | stage 0 refuses the inferred claim, the gate proves it through a proven callee |
 | forward-proven.a | a b (exit 0) | head | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stops: adamic: probe/forward-proven.a:6:29: Adamic 0.1 refuses an unproven predicate argument for parameter predicate (argument | stage 0 refuses the inferred claim, the gate proves it through a proven callee |

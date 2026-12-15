@@ -48,8 +48,9 @@ var (
  * and at each return the checker says what the parameter narrows to along the tests that path passed. A
  * predicate's true returns must make exactly its claim and its false returns none of it; an assertion's
  * every normal return must make exactly its claim. The tests that count are `typeof`, `===` and `!==`
- * against a literal, a literal discriminant and `instanceof` a class or a built-in, joined by `!`, `&&`
- * and `||`. A call, a property read or a write between a test and the return discards what it proved, and a written
+ * against a literal, a literal discriminant, `instanceof` a class or a built-in and a call to `Array.isArray` or
+ * `ArrayBuffer.isView`, joined by `!`, `&&` and `||`. A call, a property read or a write between a test and the
+ * return discards what it proved, and a written
  * parameter, a default, rest or pattern parameter, a loop, a `switch`, a `try` or an opaque helper refuses.
  *
  * Stage 0's second prover, its cell verifier, is ported too (no_type_predicate_cells.go), and a body either one
@@ -116,6 +117,25 @@ var (
  *
  *     valid:   const isDate = (value: unknown): value is Date => value instanceof Date;
  *     valid:   values.filter((value) => value instanceof Uint8Array)     narrowed to Uint8Array<ArrayBufferLike>
+ *
+ * # `Array.isArray` and `ArrayBuffer.isView`
+ *
+ * A call to one of these two on the unchanged parameter is a test, in both provers, as `instanceof` a built-in is
+ * (Adamic.md#narrowing.builtin-predicates): the engine answers each from the argument's own kind, so the call proves
+ * the claim lib declares for it both ways, true narrowing to what the checker narrows the argument to and false to
+ * the rest. The list is closed (predicateBuiltinPredicates), and the call counts when the checker resolves its
+ * receiver to the global every declaration of which is a default library's and its signature to lib's own
+ * declaration (predicateBuiltinPredicateCall), never by the text written. A program's own `Array`, an overload it
+ * merges into `ArrayConstructor`, a library forwarder whose claim is its callback's, `value.every(...)`, and a call on
+ * another binding than the parameter stay refused. Lib writes `arg is any[]`, which the proof reads as `unknown[]`, so
+ * `value is string[]` from `Array.isArray(value)` alone is refused and `value is unknown[]` proven; the `any` in a
+ * claim of `any[]` is the array rules' to report. Like `instanceof`, this is sound only beside
+ * adamic/no-instanceof-redefinition, which reports each write to either predicate, and stage 0 owes it as form (g) of
+ * #xwkxcwh.
+ *
+ *     valid:   function isList(value: unknown): value is unknown[] { return Array.isArray(value); }
+ *     valid:   function isText(value: string | unknown[]): value is string { return !Array.isArray(value); }
+ *     invalid: function isTexts(value: unknown): value is string[] { return Array.isArray(value); }
  *
  * # A claim in a type position makes none of its own
  *
@@ -191,16 +211,16 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 	TypeReach: rule.TypeReachContents,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, ruleContext.Program)
 		// The cell verifier's fixed point over this file's predicates, run the first time a predicate asks for it.
 		var cellProofs *predicateCellProofs
 		proofs := func() *predicateCellProofs {
 			if cellProofs == nil {
-				cellProofs = predicateCellFixedPoint(ruleContext)
+				cellProofs = predicateCellFixedPoint(ruleContext, trustsBuiltin)
 			}
 			return cellProofs
 		}
 		judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, proofs)
-		trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, ruleContext.Program)
 		inferred := func(node *ast.Node) {
 			// With no checker there is no inferred claim to ask for.
 			if ruleContext.TypeChecker == nil || !predicateInferenceCandidate(node) {
@@ -321,7 +341,7 @@ func predicateRefusal(
 	if flowRefusal == nil {
 		return nil
 	}
-	cellRefusal := predicateCellRefusal(ruleContext, node, proofs)
+	cellRefusal := predicateCellRefusal(ruleContext, trustsBuiltin, node, proofs)
 	if cellRefusal == nil {
 		return nil
 	}

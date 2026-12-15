@@ -20,7 +20,11 @@ type instanceofGuardFinding struct {
 // anything but a `const` read of the global, a getter, and a key the rule can't read are, through a cast of the
 // global object and through `Object.assign` and `Object.defineProperties` too, where a source or a map that isn't an
 // object literal, a spread and a computed key are keys the rule can't read, as is a key typed `string`,
-// `PropertyKey` or a union holding a string. Each program compiles, so each finding is one tsc lets through.
+// `PropertyKey` or a union holding a string. A write to `Array` or `ArrayBuffer` is a write to a built-in's global
+// too, and a write to `Array.isArray` or `ArrayBuffer.isView` is reported whatever it writes: as a property, through
+// `globalThis` or a `const` bound to the constructor, by a string key, and through `Object.defineProperty`,
+// `Reflect.defineProperty`, `Reflect.set` onto the constructor or as its receiver, `Object.assign` and
+// `Object.defineProperties`. Each program compiles, so each finding is one tsc lets through.
 func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -308,6 +312,60 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "export const fake: unknown = Reflect.construct(Uint16Array, [4], Uint8Array);",
 			want:   []instanceofGuardFinding{{"prototypeTaken", "Uint8Array"}},
 		},
+		"an assignment to Array": {
+			source: "Array = class {} as unknown as ArrayConstructor;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "Array"}},
+		},
+		"an assignment to ArrayBuffer through globalThis": {
+			source: "globalThis.ArrayBuffer = class {} as unknown as ArrayBufferConstructor;",
+			want:   []instanceofGuardFinding{{"globalAssigned", "globalThis.ArrayBuffer"}},
+		},
+		"an assignment to Array.isArray": {
+			source: "Array.isArray = (value: unknown): value is unknown[] => value !== undefined;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Array.isArray"}},
+		},
+		"an assignment to Array.isArray through globalThis": {
+			source: "declare const accept: ArrayConstructor['isArray'];\nglobalThis.Array.isArray = accept;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "globalThis.Array.isArray"}},
+		},
+		"an assignment to Array.isArray by a string key": {
+			source: "declare const accept: ArrayConstructor['isArray'];\nArray['isArray'] = accept;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Array['isArray']"}},
+		},
+		"an assignment to Array.isArray through a const bound to Array": {
+			source: "declare const accept: ArrayConstructor['isArray'];\nconst List = Array;\nList.isArray = accept;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "List.isArray"}},
+		},
+		"an assignment to ArrayBuffer.isView": {
+			source: "declare const accept: ArrayBufferConstructor['isView'];\nArrayBuffer.isView = accept;",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "ArrayBuffer.isView"}},
+		},
+		"Object.defineProperty of Array.isArray": {
+			source: "declare const value: ArrayConstructor['isArray'];\nObject.defineProperty(Array, 'isArray', { value });",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "'isArray'"}},
+		},
+		"Reflect.defineProperty of Array.isArray by a template key": {
+			source: "declare const accept: ArrayConstructor['isArray'];\n" +
+				"Reflect.defineProperty(Array, `isArray`, { value: accept });",
+			want: []instanceofGuardFinding{{"builtinPredicateAssigned", "`isArray`"}},
+		},
+		"Reflect.set of ArrayBuffer.isView": {
+			source: "declare const accept: ArrayBufferConstructor['isView'];\nReflect.set(ArrayBuffer, 'isView', accept);",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "'isView'"}},
+		},
+		"Reflect.set whose receiver is ArrayBuffer": {
+			source: "declare const accept: ArrayBufferConstructor['isView'];\nReflect.set({}, 'isView', accept, ArrayBuffer);",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "'isView'"}},
+		},
+		"Object.assign onto Array": {
+			source: "declare const accept: ArrayConstructor['isArray'];\nObject.assign(Array, { isArray: accept });",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "isArray"}},
+		},
+		"Object.defineProperties onto ArrayBuffer": {
+			source: "declare const accept: ArrayBufferConstructor['isView'];\n" +
+				"Object.defineProperties(ArrayBuffer, { isView: { value: accept } });",
+			want: []instanceofGuardFinding{{"builtinPredicateAssigned", "isView"}},
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -339,7 +397,9 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 // asks of a constructor it trusts. Neither does a write to a built-in's global, bare, through the global object or
 // through a cast of the global object, `Reflect.set`, a defineProperty, `Object.assign` or `Object.defineProperties`,
 // of a class whose `extends` chain reaches that built-in or of the built-in's own value read into a `const`, nor a
-// write to the global object by a key typed wholly as a symbol or a number, which no constructor's name is.
+// write to the global object by a key typed wholly as a symbol or a number, which no constructor's name is. Reading
+// `Array.isArray`, passing it or `ArrayBuffer.isView` as a callback, a write to a program's own `isArray` and another
+// property defined on `Array` leave the built-in predicates as they are.
 func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -530,6 +590,22 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		"a program's own create": {
 			source: "const factory = { create(prototype: object): object { return { prototype }; } };\n" +
 				"export const made = factory.create(Date.prototype);",
+		},
+		"reading Array.isArray": {
+			source: "export const check = Array.isArray;",
+		},
+		"passing Array.isArray and ArrayBuffer.isView as callbacks": {
+			source: "const values: readonly unknown[] = [[1], new Uint8Array(1)];\n" +
+				"export const lists = values.filter(Array.isArray);\n" +
+				"export const views = values.filter(ArrayBuffer.isView);",
+		},
+		"a program's own isArray": {
+			source: "const registry = { isArray: (value: unknown): boolean => value !== undefined };\n" +
+				"registry.isArray = (value: unknown): boolean => value === undefined;\n" +
+				"Reflect.set(registry, 'isArray', () => false);",
+		},
+		"another property of Array": {
+			source: "Object.defineProperty(Array, 'label', { value: 'list' });",
 		},
 	} {
 		test.Run(name, func(test *testing.T) {

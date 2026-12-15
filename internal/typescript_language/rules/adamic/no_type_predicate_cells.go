@@ -30,6 +30,11 @@ import (
  * empty and this file's predicates are verified pass after pass until a pass proves nothing new, so a cycle, a
  * recursive helper or one proven only by its annotation never gets one.
  *
+ * A call to `Array.isArray` or `ArrayBuffer.isView` on the parameter is allowed too, as the flow proof allows it
+ * (predicateBuiltinPredicateCall, Adamic.md#narrowing.builtin-predicates), and takes more than stage 0 does today.
+ * Each answers true only for an object, so it is false in every typeof cell but `object` and in the falsy cell, and
+ * either in those two.
+ *
  * Every place it differs from stage 0 accepts less:
  *
  *   - No kind mode. Stage 0 also partitions by the tags the program's predicates name, which asks whole-program
@@ -71,12 +76,13 @@ type predicateCellPath struct {
 
 // noTypePredicateCells is the cell verifier, which walks bodies cell by cell. summaries is each helper's proven
 // truths, by cell, keyed by its declaration, and is nil for a condition assertion, whose cells no helper's summary
-// is made over.
+// is made over. trustsBuiltin answers whether a call is to a built-in predicate Adamic trusts.
 type noTypePredicateCells struct {
-	ruleContext rule.Context
-	truthiness  bool
-	cells       []string
-	summaries   map[*ast.Node][]predicateTruth
+	ruleContext   rule.Context
+	trustsBuiltin predicateBuiltinTrust
+	truthiness    bool
+	cells         []string
+	summaries     map[*ast.Node][]predicateTruth
 }
 
 // predicateCellProofs is the typeof cells' fixed point over this file's predicates: each declaration's summary,
@@ -91,7 +97,7 @@ type predicateCellProofs struct {
 // until a pass proves nothing new. Only a body verified with the summaries already proven gets one, and a summary
 // is never dropped, so each pass but the last proves at least one more and the passes are at most the predicates
 // and one.
-func predicateCellFixedPoint(ruleContext rule.Context) *predicateCellProofs {
+func predicateCellFixedPoint(ruleContext rule.Context, trustsBuiltin predicateBuiltinTrust) *predicateCellProofs {
 	var declarations []*ast.Node
 	var visit ast.Visitor
 	visit = func(node *ast.Node) bool {
@@ -106,9 +112,10 @@ func predicateCellFixedPoint(ruleContext rule.Context) *predicateCellProofs {
 	}
 	ruleContext.SourceFile.AsNode().ForEachChild(visit)
 	verifier := &noTypePredicateCells{
-		ruleContext: ruleContext,
-		cells:       predicateTypeofCells,
-		summaries:   map[*ast.Node][]predicateTruth{},
+		ruleContext:   ruleContext,
+		trustsBuiltin: trustsBuiltin,
+		cells:         predicateTypeofCells,
+		summaries:     map[*ast.Node][]predicateTruth{},
 	}
 	proofs := &predicateCellProofs{summaries: verifier.summaries, failures: map[*ast.Node]error{}}
 	for {
@@ -135,11 +142,16 @@ func predicateCellFixedPoint(ruleContext rule.Context) *predicateCellProofs {
 
 // predicateCellRefusal is why the cell verifier doesn't prove a predicate predicateHasBodyToProve takes, or nil
 // when it does. proofs is this file's fixed point, run the first time a claimed type asks for it.
-func predicateCellRefusal(ruleContext rule.Context, node *ast.Node, proofs func() *predicateCellProofs) error {
+func predicateCellRefusal(
+	ruleContext rule.Context,
+	trustsBuiltin predicateBuiltinTrust,
+	node *ast.Node,
+	proofs func() *predicateCellProofs,
+) error {
 	annotation := node.AsTypePredicateNode()
 	if annotation.Type == nil {
 		if annotation.AssertsModifier != nil {
-			return predicateConditionAssertionRefusal(ruleContext, node)
+			return predicateConditionAssertionRefusal(ruleContext, trustsBuiltin, node)
 		}
 		return errors.New("an assertion without a target type is not proved")
 	}
@@ -159,9 +171,18 @@ func predicateCellRefusal(ruleContext rule.Context, node *ast.Node, proofs func(
 // predicateConditionAssertionRefusal proves `asserts condition` by truthiness: every possible input is truthy or
 // falsy, and a normal return must be reachable in the truthy cell alone. Neither the parameter's type nor the
 // annotation is trusted.
-func predicateConditionAssertionRefusal(ruleContext rule.Context, node *ast.Node) error {
+func predicateConditionAssertionRefusal(
+	ruleContext rule.Context,
+	trustsBuiltin predicateBuiltinTrust,
+	node *ast.Node,
+) error {
 	declaration := node.Parent
-	verifier := &noTypePredicateCells{ruleContext: ruleContext, truthiness: true, cells: predicateTruthinessCells}
+	verifier := &noTypePredicateCells{
+		ruleContext:   ruleContext,
+		trustsBuiltin: trustsBuiltin,
+		truthiness:    true,
+		cells:         predicateTruthinessCells,
+	}
 	parameter := verifier.parameter(declaration)
 	if parameter == nil || len(declaration.TypeParameters()) != 0 {
 		return errors.New("a non-parameter assertion has no truthiness proof")
@@ -332,7 +353,7 @@ func (verifier *noTypePredicateCells) verify(declaration *ast.Node) ([]predicate
 }
 
 // expression is the truths an expression takes in path's cell. Anything outside its grammar refuses: a write, a
-// function, a property read, and a call to anything but a proven helper.
+// function, a property read, and a call to anything but a proven helper or a trusted built-in predicate.
 func (verifier *noTypePredicateCells) expression(
 	node *ast.Node,
 	parameter *ast.Symbol,
@@ -410,6 +431,16 @@ func (verifier *noTypePredicateCells) expression(
 		}
 	case ast.KindCallExpression:
 		call := bare.AsCallExpression()
+		if len(call.Arguments.Nodes) == 1 &&
+			verifier.sameParameter(call.Arguments.Nodes[0], parameter) &&
+			verifier.trustsBuiltin.predicateCall != nil &&
+			verifier.trustsBuiltin.predicateCall(bare) {
+			// A built-in predicate answers true only for an object, which is truthy.
+			if cell := verifier.cells[path.cell]; cell == "object" || cell == "truthy" {
+				return predicateEither, nil
+			}
+			return predicateFalse, nil
+		}
 		if len(call.Arguments.Nodes) != 1 ||
 			!verifier.sameParameter(call.Arguments.Nodes[0], parameter) ||
 			!ast.IsIdentifier(call.Expression) {
