@@ -266,7 +266,9 @@ func checkDiscoveredProjects(
 // added after them (NamedPaths), and a flag's value is either joined to it with `=` or the next argument, since no
 // boolean flag takes a separate one.
 func childArguments(arguments []string, lintConfigFileName string, atNamedDirectory bool) []string {
-	dropped := []string{languagesFlagName, formatsFlagName}
+	// `--cache-directory` too, since each project's run is handed its folder below it (projectCacheDirectory), and
+	// the folder itself would make every project's run keep the run root's.
+	dropped := []string{languagesFlagName, formatsFlagName, "cache-directory"}
 	if lintConfigFileName != "" {
 		dropped = append(dropped, "lint-configuration")
 	}
@@ -824,13 +826,13 @@ func makeProjectCacheDirectories(invocation *cohereInvocation, root string, laun
 	for _, launch := range launches {
 		projects = append(projects, launch.project)
 	}
-	makeRunRootCacheDirectory(root, projects)
+	makeRunRootCacheDirectory(invocation, root, projects)
 	for _, launch := range launches {
 		if !runCacheAdmits(runCacheArguments(launch.arguments, true)) {
 			continue
 		}
 		// Ignored: the project's run makes it again as it starts, and says so when it can't.
-		_ = cache_directory.Make(cache_directory.For(root, launch.project.Directory))
+		_ = cache_directory.Make(invocation.projectCacheDirectory(root, launch.project.Directory))
 	}
 }
 
@@ -840,12 +842,12 @@ func makeProjectCacheDirectories(invocation *cohereInvocation, root string, laun
 // show as untracked in a repository whose rules say nothing of `.cache/`. Whatever a run's arguments, since a run no
 // run cache admits still keeps a content pack or a scratch there. The caller skips it under `--no-cache`, where no run
 // writes one.
-func makeRunRootCacheDirectory(root string, projects []discoveredProject) {
+func makeRunRootCacheDirectory(invocation *cohereInvocation, root string, projects []discoveredProject) {
 	if !slices.ContainsFunc(projects, func(project discoveredProject) bool { return project.Directory != "." }) {
 		return
 	}
 	// Ignored: a root's folder that can't be made is said by the first run that writes there.
-	_ = cache_directory.Make(cache_directory.For(root, "."))
+	_ = cache_directory.Make(invocation.projectCacheDirectory(root, "."))
 }
 
 // unfinishedSummaryJson is the summary `--json` says for checked, a project's run that never finished, unfinished
@@ -1022,7 +1024,7 @@ func runProject(
 	placeChild(
 		child,
 		projectChildEnvironment(environment, project, label, startedIn, yieldFile, openPath, summaryPath, memoryShare,
-			cache_directory.For(root, project.Directory)),
+			invocation.projectCacheDirectory(root, project.Directory)),
 		directory,
 	)
 	var output bytes.Buffer

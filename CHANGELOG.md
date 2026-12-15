@@ -19,6 +19,12 @@ Two flags spell their names out: `--lint-config` is now `--lint-configuration`, 
 with one dash or two, naming the new one, and the run exits 2 before it starts. Scripts, editor settings and CI that
 pass either need the new name (#g93b5p1).
 
+`--cache-directory <absolute path>` keeps every cache of a run in that folder in place of `<root>/.cache/cohere`,
+each project's below it as there and a nested repository's format record too, so nothing cohere keeps lands in the
+tree it judges, and a judge step can run beside others. A relative path is refused. `--no-cache` still reads and
+writes nothing, and every key is proven by content, so a folder shared across trees replays only what its keys
+match (#hc8kmzc).
+
 A run keeps every project's cache in one folder, its root's `.cache/cohere`: the root's own there, and each
 project below it under `projects/<its path>`, cohere-swift's build scratch included, so no project of a mixed
 repository writes a `.cache` of its own. A run started inside a project is that project's root and keeps its own.

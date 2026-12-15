@@ -29,6 +29,11 @@ import (
 // run is a process of its own started in its project, and cohere-go and cohere-swift under it read the same value.
 const Variable = "COHERE_CACHE_DIRECTORY"
 
+// OutsideTreeVariable, set to "1" beside Variable, tells a project's run that its folder came from `--cache-directory`,
+// so every cache it keeps lives under that folder, a nested repository's format record included (Under), and none in
+// the tree it judges (#hc8kmzc). Without it a nested repository's record is the repository's own, in its tree.
+const OutsideTreeVariable = "COHERE_CACHE_DIRECTORY_OUTSIDE_TREE"
+
 // IgnoreFileContents is what the ignore file holds: a comment saying whose it is, then `*`, which matches the file
 // itself too, so nothing under the directory shows as untracked.
 const IgnoreFileContents = "# cohere's cache, made by cohere and ignored whole, this file with it.\n*\n"
@@ -47,16 +52,26 @@ const ignoreFileName = ".gitignore"
 // A project that is absolute or would leave runRoot is no path discovery gives, so it panics rather than name a
 // directory outside the run's folder.
 func For(runRoot string, project string) string {
+	return Under(filepath.Join(runRoot, ".cache", "cohere"), project)
+}
+
+// Under is the cache directory of project, a path below the run root in slashes, inside folder, the run root's own
+// cache directory: folder itself for the root, ".", and `<folder>/projects/<project>` for any other, the layout For
+// spells under `<runRoot>/.cache/cohere`. A run given `--cache-directory` keeps its folder there instead (#hc8kmzc).
+//
+// A project that is absolute or would leave the run root is no path discovery gives, so it panics rather than name a
+// directory outside the run's folder.
+func Under(folder string, project string) string {
 	local := filepath.FromSlash(project)
 	if !filepath.IsLocal(local) {
 		// Invariant: every project is a directory discovery found below the run root, named by its path from there,
 		// or "." for the root itself, so none is absolute, empty or climbs out of it.
-		panic(fmt.Sprintf("cache_directory: the project %q is no path below the run root %s", project, runRoot))
+		panic(fmt.Sprintf("cache_directory: the project %q is no path below the run root of %s", project, folder))
 	}
 	if filepath.Clean(local) == "." {
-		return filepath.Join(runRoot, ".cache", "cohere")
+		return folder
 	}
-	return filepath.Join(runRoot, ".cache", "cohere", "projects", local)
+	return filepath.Join(folder, "projects", local)
 }
 
 // Handed is the cache directory a run at root keeps, given handed, Variable's value: handed itself when a parent run

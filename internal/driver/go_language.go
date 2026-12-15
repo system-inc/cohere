@@ -77,7 +77,7 @@ var goFlags = contractFlags{
 	},
 	DriverFlags: []string{
 		"directory", "lint-configuration", "verbose", "json", "phases", "coverage", "profile", "open", "stdin-filepath",
-		"languages", "formats",
+		"languages", "formats", "cache-directory",
 	},
 	ProfileName: "go",
 }
