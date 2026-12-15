@@ -43,7 +43,9 @@ var (
  * proved the other direction when it accepted the site, so together the slot is invariant. That catches a
  * literal widened in a mutable slot (`{ kind: 'Circle' }` into `{ kind: string }`) and a callback slot
  * narrowed the wrong way, and leaves alone a slot whose two types differ only where writing back is safe, as
- * a DOM event handler's `this` does on every element seen as `Element`.
+ * a DOM event handler's `this` does on every element seen as `Element`. An accessor pair a class's body or the
+ * default library keeps coherent is judged per direction instead (#sjmasfj, throughWiderType): an `HTMLElement` seen
+ * as a `Node` reads its textContent as string and takes string | null through either.
  *
  * A read-only source slot made writable is the same hole one step removed (#gvzdft9): `readonly pet: Animal`
  * is covariant, so it may hold a Dog, and `{ pet: Animal }` over it writes a Cat there. tsc accepts a read-only
@@ -113,9 +115,8 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			if pair.Narrowable {
 				return true, false
 			}
-			// Writing through the wider type stores a target value where the original reads a source
-			// value, so every target value must be a source value too.
-			wrong := readonlyMadeWritable(ruleContext.Program, pair) || !walker.IsAssignable(pair.Target, pair.Source)
+			wrong := readonlyMadeWritable(ruleContext.Program, pair) ||
+				!throughWiderType(ruleContext.Program, walker, pair)
 			if wrong && !descend && nominalReports(typeChecker, pair.Source, pair.Target) {
 				// Not an instance of the class, or one with other type arguments: nominal-class's finding, on
 				// this pair, and one hole is one finding.
@@ -125,7 +126,11 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 		}
 		return walker.Listeners(func(site flow.Site) {
 			// Object intersections are this rule's to pair, and no other's (#b9a0wgy).
-			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{ObjectIntersections: true, Methods: true})
+			found, wrong := walker.WalkWith(
+				site,
+				judge,
+				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
+			)
 			if !wrong {
 				return
 			}
@@ -148,6 +153,52 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
+}
+
+/*
+ * throughWiderType is a mutable slot that the wider type reads and writes soundly. A field is one storage, so
+ * writing through the wider type stores a target value where the original reads a source value: every value the
+ * target reads or writes must be a source value too, one type both ways. An accessor pair is not one storage
+ * (#sjmasfj, Adamic.md#classes.mutable-location-invariance): its getter says what a read gets and its setter what a
+ * write may send, so its getter is judged covariantly against the target's read type and its setter contravariantly
+ * against the target's write type. Element's textContent reads string and takes string | null, and seen as a Node's,
+ * string | null both ways, a read gets a string and a write sends what the element's own setter takes.
+ *
+ * Only where something keeps the pair coherent: a class's own get and set, whose body tsc checks, or the default
+ * library's declaration of a host object, the platform's contract. An interface's pair or an ambient class's may
+ * have a plain field behind it, since tsc relates a field to a split pair by its read type alone, so `{ text: 'a' }`
+ * passes as `{ get text(): string; set text(value: string | null) }` and then takes null.
+ */
+func throughWiderType(program rule.Program, walker *flow.Walker, pair flow.Pair) bool {
+	sourceWrite, targetWrite := pair.Source, pair.Target
+	if pair.SourceWrite != nil {
+		sourceWrite, targetWrite = pair.SourceWrite, pair.TargetWrite
+	}
+	if accessorPairKeptCoherent(program, pair.SourceProperty) {
+		return walker.IsAssignable(pair.Source, pair.Target) && walker.IsAssignable(targetWrite, sourceWrite)
+	}
+	return walker.IsAssignable(pair.Target, pair.Source) && walker.IsAssignable(targetWrite, pair.Source)
+}
+
+// accessorPairKeptCoherent is a property with a setter, each of whose declarations is a class's own accessor, outside
+// any ambient context, or the default library's.
+func accessorPairKeptCoherent(program rule.Program, property *ast.Symbol) bool {
+	if property == nil || property.Flags()&ast.SymbolFlagsSetAccessor == 0 {
+		return false
+	}
+	for _, declaration := range property.Declarations() {
+		file := ast.GetSourceFileOfNode(declaration)
+		if file != nil && program != nil && rule.IsSourceFileDefaultLibrary(program, file) {
+			continue
+		}
+		if (declaration.Kind != ast.KindGetAccessor && declaration.Kind != ast.KindSetAccessor) ||
+			declaration.Parent == nil ||
+			!ast.IsClassLike(declaration.Parent) ||
+			declaration.Flags&ast.NodeFlagsAmbient != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 /*

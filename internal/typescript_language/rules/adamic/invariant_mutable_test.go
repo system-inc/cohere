@@ -764,6 +764,113 @@ func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
 	})
 }
 
+// TestInvariantMutableJudgesAnAccessorPairPerDirection: #sjmasfj, Adamic's amendment to
+// classes.mutable-location-invariance. An accessor pair is no one storage: its getter says what a read gets and its
+// setter what a write may send, so where the source's member is a class's own get and set, or the default library's
+// declaration of a host object, the getter is judged covariantly against the target's read type and the setter
+// contravariantly against its write type. Any other source, a field or an accessor pair no body or platform stands
+// behind, is one type both ways, against the target's read and write types alike. Each row but the wider getter is
+// accepted by strict tsc; the class rows' reported shapes throw in Node, and the silent class row runs clean.
+func TestInvariantMutableJudgesAnAccessorPairPerDirection(test *testing.T) {
+	test.Parallel()
+	const label = `class Label {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string | null) { this.#text = value ?? ''; }
+}
+`
+	for name, fixture := range map[string]struct {
+		source string
+		// span is the finding's text, empty where the row is silent.
+		span string
+	}{
+		// The repro: Element narrows Node's textContent getter to string, its setter still taking string | null.
+		"an element seen as a Node": {`/// <reference lib="dom" />
+function walk(root: Node): void { root.textContent = null; }
+walk(document.createElement('div'));`, ""},
+		"an element a Node is asked about": {`/// <reference lib="dom" />
+declare const parent: Node;
+parent.contains(document.createElement('div'));`, ""},
+		// The probe's shape in program code: the write through the wider view lands in the class's own setter.
+		"a class's accessor pair seen through a field": {label + `
+function clear(view: { text: string | null }): void { view.text = null; }
+const shown = new Label();
+clear(shown);
+shown.text.toUpperCase();`, ""},
+		"a setter narrower than the target's write type": {`class Label {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string) { this.#text = value; }
+}
+function clear(view: { text: string | null }): void { view.text = null; }
+const shown = new Label();
+clear(shown);
+shown.text.toUpperCase();`, "shown"},
+		// tsc refuses this one too, relating the getter to the read type; the row pins the rule's own covariant check.
+		"a getter wider than the target's read type": {`class Label {
+	#text: string | null = '';
+	get text(): string | null { return this.#text; }
+	set text(value: string | null) { this.#text = value; }
+}
+declare const shown: Label;
+const view: { get text(): string; set text(value: string | null) } = shown;`, "shown"},
+		// The accessor pair is met first with the field's two read types, so it must not stand in for the field's pair.
+		"a field after an accessor pair of the same read types": {`class Note {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string | null) { this.#text = value ?? ''; }
+	note: string = '';
+}
+declare const shown: Note;
+const view: { text: string | null; note: string | null } = shown;`, "shown"},
+		"a field a subclass narrows": {`class Base { value: string | null = null; }
+class Narrowed extends Base { override value: string = ''; }
+declare const narrowed: Narrowed;
+const view: { value: string | null } = narrowed;`, "narrowed"},
+		// Adamic's row: tsc relates properties by read type alone, so a field taken as a split pair would take null.
+		"a field seen as a split accessor pair": {`
+interface Labelled { get text(): string; set text(value: string | null); }
+class Field { text = 'a'; }
+const seen: Labelled = new Field();
+seen.text = null;`, "new Field()"},
+		// An interface's pair and an ambient class's have no body that keeps them coherent: a plain object may stand
+		// behind either, so each is one type both ways.
+		"an interface's accessor pair": {`
+interface Labelled { get text(): string; set text(value: string | null); }
+declare const labelled: Labelled;
+const view: { text: string | null } = labelled;`, "labelled"},
+		"an ambient class's accessor pair": {`
+declare class Labelled { get text(): string; set text(value: string | null); }
+declare const labelled: Labelled;
+const view: { text: string | null } = labelled;`, "labelled"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": fixture.source}
+			if name == "a getter wider than the target's read type" {
+				if diagnostics := ambientSemanticDiagnostics(test, files); len(diagnostics) == 0 {
+					test.Error("tsc accepted a getter wider than the target's read type")
+				}
+			} else {
+				ambientCheckTypes(test, files)
+			}
+			result := rule_testing.RunTypedFilesWithSetup(
+				test,
+				InvariantMutable,
+				files,
+				"Case.ts",
+				ambientSetup(test, files),
+			)
+			if fixture.span == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "mutableWidening")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+}
+
 // TestInvariantMutableStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.
 func TestInvariantMutableStaysCleanOnAdamicsPrograms(test *testing.T) {
 	test.Parallel()
