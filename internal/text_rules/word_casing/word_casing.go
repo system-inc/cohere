@@ -143,13 +143,19 @@ func opensVersion(runes []rune, start int, end int) bool {
 // after it is certain (SuggestedName): the part before that capital is one capital, or listed initialisms spelled
 // whole, or the dictionary knows the next word with the capital and not without it.
 func opensNextWordCertainly(runes []rune, start int, end int) bool {
-	part := runes[start : end-1]
-	if len(part) < 2 || initialismsOf(part) != nil {
-		return true
-	}
 	wordEnd := end
 	for wordEnd < len(runes) && unicode.IsLower(runes[wordEnd]) {
 		wordEnd++
+	}
+	// One lower-case letter and digits after a run of two or more, as HTTPx2, are no word a person would give the
+	// run's last capital to: nobody reading the name cuts HTTP. Only a v opens a version (opensVersion), so any
+	// other such letter leaves the split a guess, and a guess gets no spelling.
+	if end-start >= 2 && wordEnd-end == 1 && wordEnd < len(runes) && unicode.IsDigit(runes[wordEnd]) {
+		return false
+	}
+	part := runes[start : end-1]
+	if len(part) < 2 || initialismsOf(part) != nil {
+		return true
 	}
 	rest := string(runes[end:wordEnd])
 	opening := string(unicode.ToLower(runes[end-1])) + rest

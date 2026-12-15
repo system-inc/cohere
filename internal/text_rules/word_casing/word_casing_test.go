@@ -132,10 +132,10 @@ func TestSuggestedName(test *testing.T) {
 		{"HTTPv2", "HttpV2", true},
 		{"UUIDv4", "UuidV4", true},
 		{"APIOs", "ApiOs", true},
-		// Only a v opens a version. Another lower-case letter and a digit after a run are no version, so the run gives
-		// its last capital to them as to any word, never HttpX2: certain where the dictionary knows the word with the
-		// capital (px), a guess where it doesn't (sx).
-		{"HTTPx2", "HttPx2", true},
+		// Only a v opens a version. Another lower-case letter and digits after a run of two or more are no word
+		// anyone gives the run's last capital to, so the split is a guess and gets no spelling: never HttpX2, and
+		// never HttPx2 though the dictionary knows px.
+		{"HTTPx2", "HttPx2", false},
 		{"AESx4", "AeSx4", false},
 	}
 	for _, testCase := range cases {
