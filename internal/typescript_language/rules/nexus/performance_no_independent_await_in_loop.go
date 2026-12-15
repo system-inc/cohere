@@ -156,6 +156,10 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // other way (a shared browser page, a migration runner executing statements in turn) is not seen
 // and reports. The rule doc carries the false positives that measured on ahra.
 //
+// A private name is matched without its `#`, here and on the sink and consuming lists, so a class
+// moving its TypeScript-private `write` to `#write` keeps every verdict: a callee recording through
+// `this.#write()` still makes its caller's loop ordered.
+//
 // # Why syntax rather than the control-flow graph
 //
 // The flow graph answers "does this block reach that one", and the questions here are narrower:
@@ -425,7 +429,7 @@ func independentAwaitLoopIsCalleeOrderedCall(callee *ast.Node) bool {
 	case ast.KindPropertyAccessExpression:
 		access := unwrapped.AsPropertyAccessExpression()
 		receiver := independentAwaitLoopSegments(access.Expression)
-		method := access.Name().Text()
+		method := independentAwaitLoopMemberName(access)
 		if len(receiver) > 0 && receiver[0] == "console" && independentAwaitLoopCalleeQuietConsoleMethods[method] {
 			return false
 		}
@@ -480,7 +484,7 @@ func independentAwaitLoopIsOrderedCall(callee *ast.Node) bool {
 		name = unwrapped.Text()
 	case ast.KindPropertyAccessExpression:
 		access := unwrapped.AsPropertyAccessExpression()
-		name = access.Name().Text()
+		name = independentAwaitLoopMemberName(access)
 		receiver = independentAwaitLoopSegments(access.Expression)
 	default:
 		return false
@@ -538,6 +542,15 @@ func independentAwaitLoopSkipWrappers(node *ast.Node) *ast.Node {
 		}
 	}
 	return current
+}
+
+// independentAwaitLoopMemberName answers the method a member access calls, spelled as the name lists
+// above and the sink and consuming lists below spell it. A private name's `#` is not part of it, so
+// `this.#write()` is the stream write `this.write()` is and a class's `#next()` consumes as its
+// TypeScript-private `next()` does: the rule matches names, not visibility. A property chain keeps the
+// `#`, since `this.#cache` and `this.cache` are two members and a write to one is no read of the other.
+func independentAwaitLoopMemberName(access *ast.PropertyAccessExpression) string {
+	return strings.TrimPrefix(access.Name().Text(), "#")
 }
 
 // independentAwaitLoopSegments spells a property chain as its names, `this.cache.entries` as

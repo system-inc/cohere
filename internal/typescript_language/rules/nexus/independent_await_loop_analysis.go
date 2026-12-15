@@ -507,7 +507,7 @@ func (analysis *independentAwaitLoopAnalysis) carriesState() bool {
 			callee := independentAwaitLoopSkipWrappers(call.Expression)
 			if callee.Kind == ast.KindPropertyAccessExpression {
 				access := callee.AsPropertyAccessExpression()
-				method := access.Name().Text()
+				method := independentAwaitLoopMemberName(access)
 				receiverRoot := independentAwaitLoopRoot(access.Expression)
 				if receiverRoot != nil && analysis.rootIsOuter(receiverRoot) {
 					if independentAwaitLoopConsumingMethods[method] {
