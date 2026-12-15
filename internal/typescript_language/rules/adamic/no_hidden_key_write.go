@@ -33,6 +33,7 @@ var (
  *     invalid: Reflect.set(First, 'b', 2);     and `Object.defineProperties(First, { b: { value: 2 } })`
  *     invalid: Object.defineProperty(First, key, { value: 2 });     key a `string`, which can be any key
  *     invalid: Object.assign(target, source);     source typed `any`, `unknown` or with an index signature
+ *     invalid: Object.assign(...parts);     the target is whatever the spread holds first
  *     valid:   Object.assign(this, props);     the class declares every key props' type names
  *     valid:   Object.assign({}, defaults, overrides);     a fresh object has no type to hide a key from
  *     valid:   Object.assign((value: string) => rule(value), { check });     a fresh function too
@@ -81,14 +82,15 @@ var (
  *     function loses its call, so the message advises a direct property assignment, `Root.Header = Header`, which
  *     tsc adds to the type of a function declared in the same file, or declaring the key in the function's type, as
  *     a `static` field for a class, whose type a direct assignment doesn't change.
- *   - `unknownKey`: a key it can't, with the expression it comes from.
+ *   - `unknownKey`: a key it can't, with the expression it comes from. A target spread into the arguments,
+ *     `Object.assign(...parts)` or `Reflect.set(First, 'b', ...rest)` with the receiver in rest, is one too, whatever
+ *     the keys: the rule can't read which object the write lands on, so any key may be one its type hides.
  *
  * # What it doesn't see
  *
  * A key carried by a source but hidden by its type: the rule reads a non-literal source by what its type
  * declares, and a value that already hides a key is the hole the adamic set closes where the key was added. A
- * target spread into the arguments, `Object.assign(...parts)`, whose target the rule can't read. A library
- * function called by a key held in a binding (`Object[how](...)`), or passed around and called later.
+ * library function called by a key held in a binding (`Object[how](...)`), or passed around and called later.
  *
  * # No fix
  *
@@ -115,14 +117,33 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				arguments := call.Arguments.Nodes
 				written := libraryFunction(ruleContext.TypeChecker, ruleContext.Program, call.Expression,
 					hiddenKeyWriteNames)
-				if written == "" || len(arguments) < 2 {
+				if written == "" {
+					return
+				}
+				if spread := spreadTarget(written, arguments); spread != nil {
+					// The key is the one named before the spread, `Reflect.set`'s second argument, or else the
+					// spread's own.
+					key := spread
+					if written == "Reflect.set" && len(arguments) > 1 && arguments[1] != spread {
+						key = arguments[1]
+					}
+					ruleContext.ReportNode(node, rule.Message{
+						Id: "unknownKey",
+						Description: unknownKeyText.Render(map[string]string{
+							"key":    ruleContext.NodeText(key),
+							"target": ruleContext.NodeText(spread),
+						}),
+					})
+					return
+				}
+				if len(arguments) < 2 {
 					return
 				}
 				target := arguments[0]
 				if written == "Reflect.set" && len(arguments) > 3 {
 					target = arguments[3]
 				}
-				if target.Kind == ast.KindSpreadElement || writes.fresh(target) {
+				if writes.fresh(target) {
 					return
 				}
 				var keys []writtenKey
@@ -194,6 +215,25 @@ type writtenKey struct {
 
 	// from is the expression the key is read from, which unknownKey quotes.
 	from *ast.Node
+}
+
+// spreadTarget is the spread argument a call's target can come from, and nil when none can: a spread first argument,
+// or for `Reflect.set` a spread at or before its receiver, the fourth, where the write lands. The rule can't read
+// which object such a target is, so the call is reported rather than passed over.
+func spreadTarget(written string, arguments []*ast.Node) *ast.Node {
+	last := 0
+	if written == "Reflect.set" {
+		last = 3
+	}
+	for index, argument := range arguments {
+		if index > last {
+			break
+		}
+		if argument.Kind == ast.KindSpreadElement {
+			return argument
+		}
+	}
+	return nil
 }
 
 // fresh reports whether a target, past parentheses and type assertions, is an object no other code holds yet: an

@@ -11,7 +11,8 @@ import (
 // that isn't fresh, reports at the call a key the target's type doesn't name: a literal key, a key typed `string`,
 // a source typed `any`, `unknown` or with an index signature, a spread inside a literal source, a later source, a
 // union key with one member undeclared, `Reflect.set`'s receiver, and a cast around the target, which changes its
-// type and not which object is written. Each program compiles, so each finding is one tsc lets through.
+// type and not which object is written. A target spread into the arguments is reported whatever its keys, since the
+// rule can't read which object it is. Each program compiles, so each finding is one tsc lets through.
 func TestNoHiddenKeyWriteReportsAKeyTheTargetsTypeDoesNotName(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -140,6 +141,21 @@ func TestNoHiddenKeyWriteReportsAKeyTheTargetsTypeDoesNotName(test *testing.T) {
 			id:     "hiddenKeyOnFunction",
 			span:   "Reflect.set(Box, 'label', 'box')",
 		},
+		"Object.assign onto a target spread into the arguments": {
+			source: "declare const parts: [{ a: number }, { b: number }];\nObject.assign(...parts);",
+			id:     "unknownKey",
+			span:   "Object.assign(...parts)",
+		},
+		"Reflect.set onto a target spread into the arguments, by a key its type names": {
+			source: "declare const args: [{ a: number }, 'a', number];\nReflect.set(...args);",
+			id:     "unknownKey",
+			span:   "Reflect.set(...args)",
+		},
+		"Reflect.set onto a receiver spread into the arguments": {
+			source: "const First = { a: 1 };\ndeclare const rest: [number, object];\nReflect.set(First, 'a', ...rest);",
+			id:     "unknownKey",
+			span:   "Reflect.set(First, 'a', ...rest)",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -178,6 +194,14 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 				"export const Compound = Object.assign(Root, { Header: 2 });",
 			want: "assign the key directly (Root.Header = value)",
 		},
+		"a target spread into the arguments": {
+			source: "declare const parts: [{ a: number }, { b: number }];\nObject.assign(...parts);",
+			want:   "This writes a key from `...parts` onto `...parts`",
+		},
+		"a receiver spread into the arguments, by the key named before it": {
+			source: "const First = { a: 1 };\ndeclare const rest: [number, object];\nReflect.set(First, 'a', ...rest);",
+			want:   "This writes a key from `'a'` onto `...rest`",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -197,7 +221,7 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 // constrained to the target type's `keyof`, writes no hidden key; neither does one onto a fresh target, an object or
 // array literal, a function, arrow function or class expression, `new` or `Object.create`, which nothing else
 // holds. A class instance's methods live on its prototype, which `Object.assign` never copies, and a program's
-// own `Object.assign` is none of lib's.
+// own `Object.assign` is none of lib's. Sources spread after a named target leave the target known.
 func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
@@ -276,6 +300,10 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			"    { then: 1 },\n" +
 			");",
 		"Object.assign onto a class expression": "export const Tagged = Object.assign(class {}, { tag: 'box' });",
+		"sources spread after a target that declares their keys": "const registry: Record<string, number> = {};\n" +
+			"export function merge(sources: Array<Record<string, number>>): void {\n" +
+			"    Object.assign(registry, ...sources);\n" +
+			"}",
 		"Reflect.defineProperty by a key constrained to the target's keyof": "export function standIn<\n" +
 			"    Target extends object,\n" +
 			"    Name extends keyof Target,\n" +
