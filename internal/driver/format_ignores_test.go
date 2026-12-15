@@ -132,3 +132,61 @@ func TestFixRemovesADirectiveOverAFormattedNodeAndKeepsOneWithoutAReason(test *t
 		test.Fatalf("the check after --fix reported the wrong findings (exit %d):\n%s", checkCode, check)
 	}
 }
+
+// TestANestedRepositorysFormatIgnoreFindingsOutliveAParentRun runs a check in a project whose submodule holds a
+// directive without a reason and one over a line the formatter prints the same, then a check inside the submodule.
+// The parent's nested pass reports both, and records neither file as formatted in the submodule's own record, which
+// the submodule's run trusts, so that run reports both again.
+func TestANestedRepositorysFormatIgnoreFindingsOutliveAParentRun(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeTree(test, root, map[string]string{
+		"tsconfig.json": strings.Replace(fixScopeTsconfig, `"**/*.ts"`, `"*.ts"`, 1),
+		// Formatted as a project that extends a file alone is: double quotes and two spaces, not the house's.
+		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
+			"\"@system-inc/cohere/CohereConfiguration\";\n\n" +
+			"export default {\n  extends: \"./NexusCohere.jsonc\",\n  rules: {},\n} " +
+			"satisfies CohereConfigurationInterface;\n",
+		"NexusCohere.jsonc":  "{ \"format\": { \"ignore\": [\"tsconfig.json\"] } }\n",
+		".gitignore":         ".cache/\n",
+		"Tidy.ts":            "export const tidy = 1;\n",
+		".gitmodules":        "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git":       "gitdir: ../.git/modules/library\n",
+		"library/Kept.ts":    "// cohere-format-ignore\nexport const kept   =   [1,0,0];\n",
+		"library/Dead.ts":    "// cohere-format-ignore: laid out by hand\nexport const dead = [1, 0, 0];\n",
+		"library/Tidy.ts":    "export const tidy = 2;\n",
+		"library/.gitignore": ".cache/\n",
+	})
+	for _, run := range []struct{ where, directory string }{
+		{"the parent", root},
+		{"the submodule after the parent", filepath.Join(root, "library")},
+	} {
+		output, code := runInProcess(test, run.directory, nil, "--verbose", "--no-fix", "--format")
+		if code == 0 {
+			test.Fatalf("%s: the run passed over two format-ignore findings:\n%s", run.where, output)
+		}
+		for _, line := range []string{
+			"library/Kept.ts:1:1 - format ignore without a reason [format/ignore-without-reason]",
+			"library/Dead.ts:1:1 - format ignore over a node the formatter prints the same " +
+				"[format/ignore-over-formatted-node]",
+		} {
+			if !strings.Contains(output, line) {
+				test.Fatalf("%s: the run did not report %q:\n%s", run.where, line, output)
+			}
+		}
+	}
+}
+
+// TestACheckReportsAFormatIgnoreWhereTheFileOnDiskHoldsIt runs a check over a CSS file whose directive is on its
+// third line, and on its fifth once formatted: the finding names the third, where a person opening the file finds it.
+func TestACheckReportsAFormatIgnoreWhereTheFileOnDiskHoldsIt(test *testing.T) {
+	test.Parallel()
+	root := formatIgnoreTree(test)
+	writeTree(test, root, map[string]string{
+		"Style.css": "a{color:red}\n\n/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\n",
+	})
+	output, code := runInProcess(test, root, nil, "--verbose", "--no-fix", "--no-cache")
+	if code == 0 || !strings.Contains(output, "Style.css:3:1 - format ignore without a reason") {
+		test.Fatalf("the check did not place the finding at the directive's own line (exit %d):\n%s", code, output)
+	}
+}

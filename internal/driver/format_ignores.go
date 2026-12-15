@@ -3,6 +3,7 @@ package driver
 import (
 	"bufio"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 
@@ -62,7 +63,9 @@ func newFormatIgnores(write bool) *formatIgnores {
 }
 
 // judging wraps a format transform so every text it returns is judged: on a run that writes, with each directive over
-// a formatted node taken out first. A nil collector, or a formatter that judges nothing, hands the transform back.
+// a formatted node taken out first. On a run that writes nothing, the text judged is not the one on disk, so each
+// finding is placed at its directive in the text the transform was handed (native.PlacedInSource). A nil collector,
+// or a formatter that judges nothing, hands the transform back.
 func (ignores *formatIgnores) judging(inner edit.Transform, formatter fileFormatter) edit.Transform {
 	judge, judges := formatter.(ignoreJudge)
 	if ignores == nil || inner == nil || !judges {
@@ -83,6 +86,9 @@ func (ignores *formatIgnores) judging(inner edit.Transform, formatter fileFormat
 		findings, findingsError := judge.IgnoreFindings(fileName, formatted)
 		if findingsError != nil {
 			return "", fmt.Errorf("judging the format ignores of %s: %w", fileName, findingsError)
+		}
+		if !ignores.write {
+			findings = native.PlacedInSource(fileName, text, formatted, findings)
 		}
 		if len(findings) > 0 {
 			ignores.mutex.Lock()
@@ -111,17 +117,42 @@ func (ignores *formatIgnores) settle(results []edit.FileResult) {
 	if ignores == nil {
 		return
 	}
+	var settled []runFinding
+	for _, result := range results {
+		settled = append(settled, ignores.findingsOf(result.FileName, result.Text)...)
+	}
+	sort.SliceStable(settled, func(left int, right int) bool {
+		return settled[left].Path < settled[right].Path
+	})
+	ignores.mutex.Lock()
+	ignores.settled = settled
+	ignores.mutex.Unlock()
+}
+
+// findingsOf is the findings of text, a file's text as a judged transform returned it, as a run reports them. A nil
+// collector, or a text with none, has none.
+func (ignores *formatIgnores) findingsOf(fileName string, text string) []runFinding {
+	if ignores == nil {
+		return nil
+	}
 	ignores.mutex.Lock()
 	defer ignores.mutex.Unlock()
-	ignores.settled = nil
-	for _, result := range results {
-		for _, finding := range ignores.found[formatIgnoreText{fileName: result.FileName, text: result.Text}] {
-			ignores.settled = append(ignores.settled, formatIgnoreFinding(result.FileName, finding))
-		}
+	var reported []runFinding
+	for _, finding := range ignores.found[formatIgnoreText{fileName: fileName, text: text}] {
+		reported = append(reported, formatIgnoreFinding(fileName, finding))
 	}
-	sort.SliceStable(ignores.settled, func(left int, right int) bool {
-		return ignores.settled[left].Path < ignores.settled[right].Path
-	})
+	return reported
+}
+
+// reported is whether this run's own fix phase already settled on finding, so a nested repository's pass, which may
+// format the same file, does not report it twice.
+func (ignores *formatIgnores) reported(finding runFinding) bool {
+	if ignores == nil {
+		return false
+	}
+	ignores.mutex.Lock()
+	defer ignores.mutex.Unlock()
+	return slices.Contains(ignores.settled, finding)
 }
 
 // formatIgnoreFinding is a directive finding as a run reports it.
@@ -149,11 +180,19 @@ func (ignores *formatIgnores) report(invocation *cohereInvocation, out *bufio.Wr
 	if ignores == nil {
 		return 0
 	}
-	for _, finding := range ignores.settled {
+	return reportFormatIgnoreFindings(invocation, out, ignores.settled)
+}
+
+// reportFormatIgnoreFindings prints each directive finding in the run's view and counts it in the summary, as a
+// finding and in the summary's own count of them, and returns how many there were.
+//
+// Mutates: invocation each finding is counted in the run's summary
+func reportFormatIgnoreFindings(invocation *cohereInvocation, out *bufio.Writer, findings []runFinding) int {
+	for _, finding := range findings {
 		printFinding(invocation, out, finding, fmt.Sprintf("%s:%d:%d - %s [%s/%s]\n",
 			finding.Path, finding.Line, finding.Column, finding.Message, finding.Rule, finding.MessageId))
 	}
-	invocation.summary.Findings += len(ignores.settled)
-	invocation.summary.FormatIgnores += len(ignores.settled)
-	return len(ignores.settled)
+	invocation.summary.Findings += len(findings)
+	invocation.summary.FormatIgnores += len(findings)
+	return len(findings)
 }
