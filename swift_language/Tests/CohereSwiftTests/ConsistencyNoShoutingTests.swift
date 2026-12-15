@@ -140,6 +140,63 @@ struct ConsistencyNoShoutingTests {
         )
     }
 
+    /*
+     A line opening with a command word is masked unless it continues a sentence, or opens the comment, and what follows
+     the word is not shaped like arguments, the shared Go package's `commandWordReadsAsProse` (#qw4pmc0), with the Go
+     package's own rows. Each masked row carries a shout inside the command, which is what would report if the mask let
+     go; each read row is prose whose shout a whole-line mask hid (the corpus's sh20, sh21 and sh52).
+     */
+    static let commandLineCases: [(text: String, flagged: [String])] = [
+        ("// Check the tree first\n//\n// git status --short NEVER\n", []),
+        ("// Check the tree first:\n// git status NEVER\n", []),
+        ("// the tree is read with\n// git status --porcelain NEVER\n", []),
+        (
+            "// Usage:\n// ahra os skills <username> --render <id>\n// ahra backup list NEVER\n// ahra run THE THING\n",
+            [],
+        ),
+        ("// Read the rows\n//\n// sqlite3 db SELECT * FROM users\n", []),
+        ("// read the rows with\n// sqlite3 db SELECT * FROM users\n", []),
+        (
+            "// Then land it\n//\n// git fetch origin +<sha>:refs/heads/main\n// git push --force-with-lease=main NEVER\n"
+                + "// git merge-base --is-ancestor <tip> <sha> ALWAYS\n",
+            [],
+        ),
+        ("// the skills render through\n// ahra os skills <username> NEVER\n", []),
+        ("// it uploads with\n// pnpm tsx PhiSocialUpload.ts --dry-run NEVER\n", []),
+        ("// the prose goes on\n// $ ahra run, which NEVER waits\n", []),
+        ("// the prose goes on\n// s c, which NEVER waits\n", []),
+        ("// the prose goes on\n// s   c --no-cache ALWAYS\n", []),
+        (
+            "/*\n *   Catalog family, read the catalog itself\n *     ahra os skills catalog   every skill and a CHECK\n */\n",
+            [],
+        ),
+        (
+            "// The catalog family reads the catalog itself\n//   ahra os skills catalog   every skill and a CHECK\n",
+            [],
+        ),
+        ("/*\n * git status NEVER\n */\n", []),
+        ("/**\n * curl -X POST NEVER\n */\n", []),
+        ("/* curl -X POST NEVER\n * sends the recording.\n */\n", []),
+        ("// curl -X POST NEVER\n", []),
+        ("// $ npm ci\n// git and go are stand-ins: it marks HOME\n", []),
+        ("// Check the tree first\n//\n// git and go are stand-ins: it marks HOME\n", []),
+        ("/*\n * git and go are stand-ins: it marks HOME\n */\n", ["2:HOME"]),
+        ("/**\n * curl stood in, on PATH ahead of the real one: it reads its arguments\n */\n", ["2:PATH"]),
+        ("/* curl stood in, on PATH ahead of the real one */\n", ["1:PATH"]),
+        ("// git and go are stand-ins: it marks HOME\n", ["1:HOME"]),
+        ("// curl stood in, on PATH ahead of the real one\n", ["1:PATH"]),
+        ("// the test runs\n// git and go are stand-ins: it marks HOME when it runs.\n", ["2:HOME"]),
+        ("/*\n * the test runs\n * git and go are stand-ins: it marks HOME\n */\n", ["3:HOME"]),
+        ("/* the test runs\n git and go are stand-ins: it marks HOME */\n", ["2:HOME"]),
+        ("// a rule that only needs a count calls\n// ahra run, which NEVER waits\n", ["2:NEVER"]),
+        ("// the toolchain is pinned, and\n// npm comes from the registry, ALWAYS held to it\n", ["2:ALWAYS"]),
+    ]
+
+    @Test(arguments: commandLineCases)
+    func aSentenceWrappedOntoACommandWordIsRead(text: String, flagged: [String]) throws {
+        #expect(try Self.flagged(text + "let value = 1\n") == flagged)
+    }
+
     /* The near misses beside each mask: what looks like code and is not, which is read. */
     @Test func whatOnlyLooksLikeCodeIsRead() throws {
         /* An indented line straight after prose continues the paragraph. */

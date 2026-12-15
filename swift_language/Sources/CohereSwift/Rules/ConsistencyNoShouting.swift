@@ -10,8 +10,9 @@ import SwiftSyntax
    - which words are acronyms is `policy/Shouting.json`, the one list every language reads (`ShoutingVocabulary`);
    - what counts as code is the TypeScript and Go rules' masks, ported here byte for byte: fences, indented code
      blocks, backticks, double-quoted and typographic quoted text and a quote that wraps a line, single-quoted tokens
-     and phrases, `@example` blocks, and command lines. Code wears backticks or quotes, and inside them nothing is
-     read. A parenthesized aside on one line is blanked last, since an aside is never a raised voice;
+     and phrases, `@example` blocks, and command lines, though a sentence wrapped onto a line opening with a command
+     word, or one a comment opens on, is still read. Code wears backticks or quotes, and inside them nothing is read. A
+     parenthesized aside on one line is blanked last, since an aside is never a raised voice;
    - an acronym the text spells out once, Retrieval Augmented Generation (`RAG`), passes everywhere in it, read as
      nexus's `findDefinedAcronyms` reads it (`ShoutingDefinitions`);
    - a run of `//` lines, each on the line after the last, is one text (`CommentText`), so a fence or a backtick span
@@ -319,18 +320,7 @@ public struct ConsistencyNoShouting: FileRule {
         var previousIsBlank = true
         var insideBlock = false
         for line in lines(of: text) {
-            var content = line.lowerBound
-            while content < line.upperBound, text[content] == space || text[content] == tab {
-                content += 1
-            }
-            if content < line.upperBound, text[content] == UInt8(ascii: "*"),
-                content + 1 == line.upperBound || text[content + 1] == space || text[content + 1] == tab
-            {
-                content = min(content + 2, line.upperBound)
-            }
-            else {
-                content = line.lowerBound
-            }
+            let content = pastBlockCommentGutter(text, line)
             if text[content..<line.upperBound].allSatisfy(isWhitespace) {
                 previousIsBlank = true
                 continue
@@ -343,6 +333,21 @@ public struct ConsistencyNoShouting: FileRule {
                 blank(&text, line)
             }
         }
+    }
+
+    /*
+     Where a line's text starts past a block comment's gutter alone, `^[ \t]*\*(?: |\t|$)`: leading spaces or tabs, the
+     star and one space or tab. A line with no star is left whole, so its indentation can be measured.
+     */
+    static func pastBlockCommentGutter(_ text: [UInt8], _ line: Range<Int>) -> Int {
+        var content = line.lowerBound
+        while content < line.upperBound, text[content] == space || text[content] == tab {
+            content += 1
+        }
+        guard content < line.upperBound, text[content] == UInt8(ascii: "*"),
+            content + 1 == line.upperBound || text[content + 1] == space || text[content + 1] == tab
+        else { return line.lowerBound }
+        return min(content + 2, line.upperBound)
     }
 
     /* Whitespace as a line's blankness is judged, the ASCII part of JavaScript's set. */
@@ -564,23 +569,164 @@ public struct ConsistencyNoShouting: FileRule {
     /* The commands a line can open with: `$`, or one of these and a space. */
     static let commandStarters = ["ahra", "git", "pnpm", "npm", "sqlite3", "curl"].map { Array($0.utf8) }
 
-    /* A line that is plainly a command to run, `^\s*(\$|ahra\s|git\s|pnpm\s|npm\s|sqlite3\s|curl\s|s\s+c\b)` past the gutter. */
+    /*
+     A line that is plainly a command to run, past the gutter: `^\s*(\$|s\s+c\b)` always, and
+     `^\s*(ahra|git|pnpm|npm|sqlite3|curl)\s` unless `commandWordReadsAsProse` reads it as a sentence that wrapped onto
+     the word or that opens the text. The shared Go package's `blankCommandLines`: each line is read in the state the
+     lines before it were left in, so a run of commands stays masked, each one following a blanked line.
+     */
     static func maskCommandLines(_ text: inout [UInt8]) {
-        for line in lines(of: text) {
+        let lines = lines(of: text)
+        for (lineIndex, line) in lines.enumerated() {
             var index = pastGutter(text, line)
             while index < line.upperBound, isRegexSpace(text[index]) {
                 index += 1
             }
             let rest = text[index..<line.upperBound]
-            let isCommand =
-                rest.first == UInt8(ascii: "$")
-                || commandStarters.contains { starter in
-                    rest.starts(with: starter) && rest.count > starter.count
-                        && isRegexSpace(rest[rest.startIndex + starter.count])
-                } || isStructureCommand(rest)
+            var isCommand = rest.first == UInt8(ascii: "$") || isStructureCommand(rest)
+            if let starter = commandStarters.first(where: { starter in
+                rest.starts(with: starter) && rest.count > starter.count
+                    && isRegexSpace(rest[rest.startIndex + starter.count])
+            }) {
+                let opensText = lineIndex == 0 || (lineIndex == 1 && isOpeningDelimiterLine(text[lines[0]]))
+                isCommand = !commandWordReadsAsProse(
+                    in: text,
+                    previousLine: opensText ? nil : lines[lineIndex - 1],
+                    line: line,
+                    afterWord: (index + starter.count + 1)..<line.upperBound,
+                )
+            }
             if isCommand {
                 blank(&text, line)
             }
+        }
+    }
+
+    /*
+     The first line of a text holding nothing but a block comment's opening, the shared Go package's
+     `openingDelimiterLine`, `^(?:(?:/\*+|\*+)[ \t]*)?$`: nothing, or a slash and its asterisks whole, as Go keeps a
+     block comment's opening, or the asterisks left once its slash and first asterisk are cut, then spaces or tabs. A
+     line a mask blanked is spaces, which this never matches, so code masked on the first line still reads as a blank
+     before the line under it.
+     */
+    static func isOpeningDelimiterLine(_ line: ArraySlice<UInt8>) -> Bool {
+        guard !line.isEmpty else { return true }
+        var index = line.startIndex
+        if line[index] == UInt8(ascii: "/") {
+            index += 1
+        }
+        let stars = line[index...].prefix { $0 == UInt8(ascii: "*") }.count
+        guard stars > 0 else { return false }
+        return line[(index + stars)...].allSatisfy { $0 == space || $0 == tab }
+    }
+
+    /*
+     The shared Go package's `commandWordReadsAsProse`, decision for decision: whether a line opening with a command
+     word is a sentence, given the line before it as masked so far, nil where the line opens the text with nothing but
+     a block comment's opening delimiter before it, the line, and what follows the word. The words are English too, so
+     a rewrapped comment puts "git and go are stand-ins" at a line's start, and only a line passing both halves is read:
+       - it continues a sentence: the line before it holds text that does not end in `.`, `:`, `!`, `?` or `;`, and the
+         line sits no deeper than it, so a command after `Usage:`, after a blank or masked line, or in a table set in
+         under a sentence stays masked;
+       - what follows the word is not shaped like a command's arguments (`isCommandShaped`), reached through at most two
+         lowercase words such as `git merge-base` takes as a subcommand. Prose reaches a capitalized word, a comma, or a
+         third plain word first.
+     The line that opens the text has no sentence before it to continue or to wrap out of, so the second half alone
+     decides it: "curl stood in, on PATH" opening a comment is prose, and "curl -X POST" opening one is a command.
+     */
+    static func commandWordReadsAsProse(
+        in text: [UInt8],
+        previousLine: Range<Int>?,
+        line: Range<Int>,
+        afterWord: Range<Int>,
+    ) -> Bool {
+        if let previousLine {
+            var previous = trimmingJavaScriptWhitespace(text[pastGutter(text, previousLine)..<previousLine.upperBound])
+            /* A block comment's opening delimiter is no part of the sentence on its line. */
+            if previous.starts(with: Array("/*".utf8)) {
+                previous.removeFirst(2)
+            }
+            previous = trimmingJavaScriptWhitespace(previous.drop { $0 == UInt8(ascii: "*") })
+            guard let last = previous.last, !Array(".:!?;".utf8).contains(last) else { return false }
+            /* A sentence wraps back to where it started, never further in. */
+            if indentation(text, line) > indentation(text, previousLine) {
+                return false
+            }
+        }
+        let words = fields(text[afterWord])
+        for index in 0..<3 {
+            if index == words.count || isCommandShaped(words[index]) {
+                return false
+            }
+            if !isLowercaseWord(words[index]) {
+                return true
+            }
+        }
+        return true
+    }
+
+    /* How many spaces or tabs a line's text sits in from its block comment gutter, the Go package's `indentation`. */
+    static func indentation(_ text: [UInt8], _ line: Range<Int>) -> Int {
+        text[pastBlockCommentGutter(text, line)..<line.upperBound].prefix { $0 == space || $0 == tab }.count
+    }
+
+    /*
+     Whether a word is shaped like a command's argument rather than prose: a flag, a path, a placeholder, a quoted or
+     signed word, an assignment, a file name, a label, or a word wholly in capitals, as an SQL keyword after
+     `sqlite3 db` is. A shout that early goes unread, the side to err on, since reading an argument as a shout is a
+     false finding.
+     */
+    static func isCommandShaped(_ word: [UInt8]) -> Bool {
+        guard let first = word.first else { return false }
+        return Array("-<[\"'`+/~.".utf8).contains(first) || word.contains(UInt8(ascii: "/"))
+            || word.contains(UInt8(ascii: "=")) || hasDotBetweenLetters(word) || word.last == UInt8(ascii: ":")
+            || isUppercaseWord(word[...])
+    }
+
+    /* `[A-Za-z]\.[A-Za-z]`: a dot between letters, as in a file name like `PhiSocialUpload.ts`. */
+    static func hasDotBetweenLetters(_ word: [UInt8]) -> Bool {
+        guard word.count >= 3 else { return false }
+        return (1..<(word.count - 1)).contains { index in
+            word[index] == UInt8(ascii: ".") && isAsciiLetter(word[index - 1]) && isAsciiLetter(word[index + 1])
+        }
+    }
+
+    /* `[A-Za-z]`. */
+    static func isAsciiLetter(_ byte: UInt8) -> Bool {
+        (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z"))
+            || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
+    }
+
+    /* `^[a-z][a-z-]*$`: a word an argument cannot be, a lowercase word, possibly hyphenated, as a subcommand is. */
+    static func isLowercaseWord(_ word: [UInt8]) -> Bool {
+        guard let first = word.first, first >= UInt8(ascii: "a"), first <= UInt8(ascii: "z") else { return false }
+        return word.allSatisfy { ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "z")) || $0 == UInt8(ascii: "-") }
+    }
+
+    /* Go's `strings.Fields`: the runs between Unicode whitespace, each as its bytes. */
+    static func fields(_ bytes: ArraySlice<UInt8>) -> [[UInt8]] {
+        String(decoding: bytes, as: UTF8.self).unicodeScalars.split(whereSeparator: \.properties.isWhitespace).map {
+            Array(String(String.UnicodeScalarView($0)).utf8)
+        }
+    }
+
+    /* Go's `text.TrimWhitespace`, JavaScript's `trim`: the bytes without JavaScript's whitespace at either end. */
+    static func trimmingJavaScriptWhitespace<Bytes: Collection<UInt8>>(_ bytes: Bytes) -> [UInt8] {
+        let scalars = String(decoding: bytes, as: UTF8.self).unicodeScalars
+        guard let first = scalars.firstIndex(where: { !isJavaScriptWhitespace($0) }),
+            let last = scalars.lastIndex(where: { !isJavaScriptWhitespace($0) })
+        else { return [] }
+        return Array(String(String.UnicodeScalarView(scalars[first...last])).utf8)
+    }
+
+    /* JavaScript's whitespace, what `\s` matches and `trim` removes: ECMAScript's WhiteSpace and LineTerminator. */
+    static func isJavaScriptWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+            case 0x09, 0x0B, 0x0C, 0x20, 0xA0, 0xFEFF, 0x1680, 0x2000...0x200A, 0x202F, 0x205F, 0x3000,
+                0x0A, 0x0D, 0x2028, 0x2029:
+                return true
+            default:
+                return false
         }
     }
 
