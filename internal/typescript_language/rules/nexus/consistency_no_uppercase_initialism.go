@@ -5,8 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -72,8 +70,10 @@ const jsonSerializationMethod = "toJSON"
 //   - `toJSON`, which JSON.stringify calls by name;
 //   - an import that keeps the imported name, which is the module's spelling, and a shorthand destructured name,
 //     which is the property's;
-//   - a screaming snake case name, which nexus/consistency-no-screaming-snake-case judges;
-//   - an export Next.js reads by name, a route's `GET` or `POST`;
+//   - a screaming snake case name, `MAX_RETRY_COUNT`, and a screaming word, `PORT` or `IMAGEURL`, a name in capitals
+//     that listed initialisms can't spell whole (word_casing.IsScreamingWord), which
+//     nexus/consistency-no-screaming-snake-case judges, while `JSON`, `DB` and `APIURL` spell initialisms; a
+//     route's `GET` and `POST`, the only exports Next.js reads by name in capitals, are screaming words too;
 //   - a file name a framework or a tool chooses, and a locale's translation table, `zh-TW.ts`, as
 //     nexus/consistency-require-pascal-case-file-name leaves them, and every file name when no project root is known.
 //
@@ -143,7 +143,7 @@ func judgeUppercaseInitialismName(ruleContext rule.Context, name *ast.Node, fixa
 	}
 	text := strings.TrimPrefix(name.Text(), "#")
 	suggestion, isCertain := word_casing.SuggestedName(text)
-	if suggestion == text || isScreamingSnakeCase(text) {
+	if suggestion == text || isScreamingSnakeCase(text) || word_casing.IsScreamingWord(text) {
 		return
 	}
 	if !isCertain {
@@ -184,7 +184,7 @@ func judgeUppercaseInitialismFileName(ruleContext rule.Context, options rule.Giv
 	}
 	stem, rest, _ := strings.Cut(fileName, ".")
 	suggestion, isCertain := word_casing.SuggestedName(stem)
-	if suggestion == stem || isScreamingSnakeCase(stem) {
+	if suggestion == stem || isScreamingSnakeCase(stem) || word_casing.IsScreamingWord(stem) {
 		return
 	}
 	start := ruleContext.SourceFile.AsNode().Loc
@@ -212,8 +212,7 @@ func judgeUppercaseInitialismParameter(ruleContext rule.Context, node *ast.Node)
 }
 
 // judgeUppercaseInitialismVariable judges a variable bound to a plain name, at any scope, a catch clause's binding
-// included. An exported one, or one Next.js reads by name, keeps its spelling for its importers or is the
-// framework's.
+// included. An exported one keeps its spelling for its importers, so no fix renames it.
 func judgeUppercaseInitialismVariable(ruleContext rule.Context, node *ast.Node) {
 	name := node.Name()
 	if name == nil || name.Kind != ast.KindIdentifier || isAmbientDeclaration(node) {
@@ -224,11 +223,7 @@ func judgeUppercaseInitialismVariable(ruleContext rule.Context, node *ast.Node) 
 		judgeUppercaseInitialismName(ruleContext, name, true)
 		return
 	}
-	exported := len(exportedNamesOf(ruleContext, list.Parent, name)) > 0
-	if exported && isUppercaseInitialismRouteContract(ruleContext, list.Parent, name) {
-		return
-	}
-	judgeUppercaseInitialismName(ruleContext, name, !exported)
+	judgeUppercaseInitialismName(ruleContext, name, len(exportedNamesOf(ruleContext, list.Parent, name)) == 0)
 }
 
 // judgeUppercaseInitialismBindingElement judges a destructured name the author chose: an array element, an object
@@ -266,17 +261,7 @@ func judgeUppercaseInitialismFunction(ruleContext rule.Context, node *ast.Node) 
 		!isFirstDeclaration(ruleContext, name, node) {
 		return
 	}
-	exported := len(exportedNamesOf(ruleContext, node, name)) > 0
-	if exported && isUppercaseInitialismRouteContract(ruleContext, node, name) {
-		return
-	}
-	judgeUppercaseInitialismName(ruleContext, name, !exported)
-}
-
-// isUppercaseInitialismRouteContract reports a top-level export Next.js reads by name from this file.
-func isUppercaseInitialismRouteContract(ruleContext rule.Context, statement *ast.Node, name *ast.Node) bool {
-	return statement != nil && statement.Parent != nil && statement.Parent.Kind == ast.KindSourceFile &&
-		next_js.IsRouteContractExport(imports.NormalizedFileName(ruleContext.SourceFile), name.Text())
+	judgeUppercaseInitialismName(ruleContext, name, len(exportedNamesOf(ruleContext, node, name)) == 0)
 }
 
 // judgeUppercaseInitialismMember judges a method, an accessor or a property of a class, an interface or a type

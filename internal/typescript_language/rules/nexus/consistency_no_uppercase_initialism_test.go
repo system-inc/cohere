@@ -65,18 +65,18 @@ func TestConsistencyNoUppercaseInitialismReadsTheRuling(test *testing.T) {
 	}
 
 	for name, suggestion := range map[string]string{
-		"IOS":            "Ios",
+		"IOSVersion":     "IosVersion",
 		"GraphQL":        "GraphQl",
 		"SQLite":         "Sqlite",
 		"XMLHttpRequest": "XmlHttpRequest",
 		"userID":         "userId",
 		"DB":             "Db",
 		"JSON":           "Json",
-		"RGB":            "Rgb",
+		"APIURL":         "ApiUrl",
+		"RGBColor":       "RgbColor",
 		"OKLCH":          "OkLch",
 		"IDs":            "Ids",
 		"MacOSVersion":   "MacOsVersion",
-		"IPHONE":         "Iphone",
 		"YOUTube":        "YouTube",
 		"IPv4":           "IpV4",
 		"IPAddress":      "IpAddress",
@@ -276,6 +276,17 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 			"export const MAX_URL_LENGTH = 1;\nexport function read() { const HTTP_STATUS_OK = 200; return HTTP_STATUS_OK; }\n",
 			nil,
 		},
+		{
+			"a screaming word, which listed initialisms can't spell whole",
+			"export const PORT = 1;\nexport interface Settings { IMAGEURL: string; IOS: boolean; RED: number }\n" +
+				"export enum Level { DEBUG }\n",
+			nil,
+		},
+		{
+			"control, capitals that spell initialisms",
+			"export const DB = 1;\nexport interface Settings { JSON: string; APIURL: string; OKLCH: string }\n",
+			[]string{"DB", "JSON", "APIURL", "OKLCH"},
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -288,18 +299,17 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 	}
 }
 
-// Next.js reads a route's exports by name, so a route's `GET` is the framework's spelling, and the same name outside a
-// route is judged.
+// Next.js reads a route's exports by name, and every one it reads in capitals, `GET`, `POST`, `DELETE` and the other
+// methods, is a screaming word, which nexus/consistency-no-screaming-snake-case judges, in a route or out of one.
 func TestConsistencyNoUppercaseInitialismLeavesNextRouteContractsAlone(test *testing.T) {
 	test.Parallel()
 
-	source := "export async function GET() { return 1; }\nexport const POST = async () => 1;\n"
-	if got := uppercaseInitialismFindings(test, "app/api/report/route.ts", source); len(got) > 0 {
-		test.Errorf("a route's exports were reported: %q", got)
-	}
-	got := uppercaseInitialismFindings(test, "source/Report.ts", source)
-	if !slices.Equal(got, []string{"GET", "POST"}) {
-		test.Errorf("GET and POST outside a route reported %q, want both", got)
+	source := "export async function GET() { return 1; }\nexport const POST = async () => 1;\n" +
+		"export function DELETE() { return 1; }\n"
+	for _, fileName := range []string{"app/api/report/route.ts", "source/Report.ts"} {
+		if got := uppercaseInitialismFindings(test, fileName, source); len(got) > 0 {
+			test.Errorf("%s: an HTTP method's name was reported: %q", fileName, got)
+		}
 	}
 }
 
@@ -433,6 +443,12 @@ func TestConsistencyNoUppercaseInitialismJudgesFileNames(test *testing.T) {
 		{"a stem spelling an initialism", "source/GraphQLClient.ts", []string{"uppercaseInitialismFileName"}},
 		{"a stem whose split is a guess", "source/ABCart.ts", []string{"uppercaseInitialismFileNameUnspelled"}},
 		{"a stem spelled as words", "source/GraphQlClient.ts", nil},
+		{"a stem that is a screaming word", "source/IMAGEURL.ts", nil},
+		{
+			"control, a stem in capitals that spells an initialism",
+			"source/APIURL.ts",
+			[]string{"uppercaseInitialismFileName"},
+		},
 		{"a locale table", "source/translations/zh-TW.ts", nil},
 		{"a tool's configuration", "source/SQL.config.ts", nil},
 	}

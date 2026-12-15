@@ -50,6 +50,48 @@ func SuggestedName(name string) (string, bool) {
 	return wordCase(name)
 }
 
+// IsScreamingWord reports a name in screaming case rather than spelling an initialism: capitals and digits, opening
+// with a capital, with no lower-case letter and no underscore, holding a run of three capitals or more that neither
+// listed initialisms nor a listed spelling's written form spell whole. `PORT`, `RED` and `IMAGEURL` are shouted
+// words. `JSON` and `APIURL` are listed initialisms and `OKLCH` a listed spelling, and `DB`, a run of two, is one
+// initialism or two one-letter words, never a shouted word, so each of those spells an initialism (the ruling on
+// #asg9zrq). nexus/consistency-no-uppercase-initialism leaves a screaming word to
+// nexus/consistency-no-screaming-snake-case as it leaves `MAX_RETRY_COUNT`, so no name is told its casing by both.
+func IsScreamingWord(name string) bool {
+	isScreaming := false
+	for start := 0; start < len(name); {
+		character := name[start]
+		switch {
+		case '0' <= character && character <= '9' && start > 0:
+			start++
+			continue
+		case character < 'A' || character > 'Z':
+			return false
+		}
+		end := start
+		for end < len(name) && 'A' <= name[end] && name[end] <= 'Z' {
+			end++
+		}
+		run := name[start:end]
+		if len(run) >= 3 && initialismsOf([]rune(run)) == nil && !isListedSpellingWritten(run) {
+			isScreaming = true
+		}
+		start = end
+	}
+	return isScreaming
+}
+
+// isListedSpellingWritten reports whether run is the written form of a spelling policy/Initialisms.json lists, as
+// `OKLCH` is.
+func isListedSpellingWritten(run string) bool {
+	for _, spelling := range policy.Initialisms.SpellingsLongestFirst() {
+		if spelling.Written == run {
+			return true
+		}
+	}
+	return false
+}
+
 // wordCase is WordCased's walk, and whether every split it made is certain (SuggestedName).
 func wordCase(name string) (string, bool) {
 	// A run of one capital lowers nothing, since the walk lowers from the run's second capital on, so a name whose

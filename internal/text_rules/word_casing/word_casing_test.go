@@ -166,6 +166,44 @@ func TestSuggestedName(test *testing.T) {
 	}
 }
 
+// A name in capitals with no lower-case letter is a shouted word where a run of three capitals or more in it is no
+// listed initialisms or listed spelling, and spells an initialism otherwise: a run of two, a listed run and a listed
+// spelling's written form, each beside digits too. A lower-case letter, an underscore, or a digit to open with makes
+// it no screaming word.
+func TestIsScreamingWord(test *testing.T) {
+	test.Parallel()
+	for name, want := range map[string]bool{
+		"PORT":       true,
+		"RED":        true,
+		"IMAGEURL":   true,
+		"QUEUEID":    true,
+		"IOS":        true,
+		"AES256":     true,
+		"JSONQZX":    true,
+		"JSON":       false,
+		"DB":         false,
+		"ID":         false,
+		"APIURL":     false,
+		"HTTPS":      false,
+		"OKLCH":      false,
+		"SHA256":     false,
+		"MD5":        false,
+		"X":          false,
+		"T1":         false,
+		"Port":       false,
+		"userID":     false,
+		"MAX_RETRY":  false,
+		"3DES":       false,
+		"IMAGEURLs":  false,
+		"":           false,
+		"PORTNUMBER": true,
+	} {
+		if got := word_casing.IsScreamingWord(name); got != want {
+			test.Errorf("IsScreamingWord(%q) = %t, want %t", name, got, want)
+		}
+	}
+}
+
 // Every listed spelling is what word casing writes for its written form, certainly, and a name spelling it so is
 // left, so the list can neither suggest a name the rule would report again nor report the house's own spelling.
 func TestEveryListedSpellingIsWordCasingsOwn(test *testing.T) {
