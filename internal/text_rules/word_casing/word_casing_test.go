@@ -147,6 +147,9 @@ func TestSuggestedName(test *testing.T) {
 		{"QUEUEID", "Queueid", false},
 		{"ALBUM", "Album", true},
 		{"OCSP", "Ocsp", true},
+		// The boundary: five capitals no list or dictionary knows, read whole before Key, which the dictionary knows,
+		// are a guess, where four (`OCSP`) are one initialism.
+		{"QZXWVKey", "QzxwvKey", false},
 		{"fAQs", "fAqs", false},
 		{"aURL", "aUrl", true},
 		{"SQLite", "Sqlite", true},
