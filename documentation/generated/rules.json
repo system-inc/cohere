@@ -4427,6 +4427,9 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["exactIndexWidening", "exactWidening", "optionalWidening"],
             "sets": [
                 {

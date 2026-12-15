@@ -24,6 +24,36 @@ const structureTailwindSettings = `{"entryPoint":"./app/_theme/styles/theme.css"
 	`"callees":[["mergeClassNames",[{"match":"strings"}]],["createVariantClassNames",[{"match":"strings"}]]],` +
 	`"variables":[[".*[Cc]lassName$",[{"match":"strings"}]],[".*[Cc]lassNames$",[{"match":"strings"}]]]}`
 
+// structureOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted:
+// @types/react's FunctionComponent.propTypes and displayName at the version Structure installs (#7eb8tyg).
+const structureOptionalWideningOptions = `{"uncheckedMembers":[` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.propTypes"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"}]}`
+
+// The set names @types/react's propTypes to adamic/no-optional-widening by declaration and version (#7eb8tyg), so
+// the library's files and the project's own get the rule at error with the same option.
+func TestStructureLeavesPropTypesToNoOptionalWideningByDeclaration(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadStructureProject(test, `{"extends": "cohere:system-inc/structure"}`)
+	for _, file := range []string{
+		"libraries/structure/source/components/notifications/Notification.tsx",
+		"app/_layout/providers/Providers.tsx",
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, file))
+		status, setting := resolved.StatusOf("adamic/no-optional-widening")
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("adamic/no-optional-widening is status %d at severity %v on %s, want enabled at error from "+
+				"the set", status, setting.Severity, file)
+			continue
+		}
+		elements := resolved.RawOptionsFor("adamic/no-optional-widening")
+		if len(elements) != 1 || compactJson(elements[0]) != structureOptionalWideningOptions {
+			test.Errorf("adamic/no-optional-widening's options on %s are %s, want the set's %s", file, elements,
+				structureOptionalWideningOptions)
+		}
+	}
+}
+
 // loadStructureProject loads a project whose own file is contents, beside nothing else, through the real set.
 func loadStructureProject(test *testing.T, contents string) (*Configuration, string) {
 	test.Helper()

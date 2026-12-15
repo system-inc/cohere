@@ -3,12 +3,9 @@ package adamic
 import (
 	"fmt"
 	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
@@ -55,49 +52,15 @@ func DecodeNominalClassOptions(raw []byte) (NominalClassOptions, error) {
 				call.Package,
 			)
 		}
-		for part := range strings.SplitSeq(call.Declaration, ".") {
-			if !isIdentifierText(part) {
-				return options, fmt.Errorf(
-					"uncheckedCalls[%d]: declaration %q is not a dotted name, such as `IndexBuilderOn.on`",
-					index,
-					call.Declaration,
-				)
-			}
+		if !isDottedName(call.Declaration) {
+			return options, fmt.Errorf(
+				"uncheckedCalls[%d]: declaration %q is not a dotted name, such as `IndexBuilderOn.on`",
+				index,
+				call.Declaration,
+			)
 		}
 	}
 	return options, nil
-}
-
-// isPackageName is a name an installed package's directory can have: one segment, or a scope and a name, with no
-// space, and not a path's `.` or `..`.
-func isPackageName(name string) bool {
-	segments := strings.Split(name, "/")
-	if strings.HasPrefix(name, "@") != (len(segments) == 2) || len(segments) > 2 {
-		return false
-	}
-	for _, segment := range segments {
-		if segment == "" || segment == "@" || segment == "." || segment == ".." ||
-			strings.ContainsFunc(segment, text.IsWhitespace) {
-			return false
-		}
-	}
-	return true
-}
-
-// isIdentifierText is a name written as an identifier: a letter, `_` or `$`, then those or digits.
-func isIdentifierText(name string) bool {
-	if name == "" {
-		return false
-	}
-	for index, character := range name {
-		switch {
-		case character == '_' || character == '$' || unicode.IsLetter(character):
-		case index > 0 && unicode.IsDigit(character):
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 // isArgumentOfUncheckedCall reports whether node is an argument of a call whose resolved signature is declared

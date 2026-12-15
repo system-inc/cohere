@@ -257,6 +257,18 @@ func packageOfFileName(fileName string) string {
 	return name + "/" + scope
 }
 
+// packageDirectoryOfFileName is the directory of the installed package a file belongs to, the one packageOfFileName
+// names: the path up to and including the package's name, `.../node_modules/@scope/name` for a scoped one. "" for a
+// file under no package.
+func packageDirectoryOfFileName(fileName string) string {
+	packageName := packageOfFileName(fileName)
+	if packageName == "" {
+		return ""
+	}
+	normalized := strings.ReplaceAll(fileName, "\\", "/")
+	return normalized[:strings.LastIndex(normalized, "/node_modules/")+len("/node_modules/")] + packageName
+}
+
 // HasDeclarations reports whether the checker supplied any declarations, without exposing syntax.
 func HasDeclarations(symbol *ast.Symbol) bool {
 	return symbol != nil && len(symbol.Declarations()) != 0

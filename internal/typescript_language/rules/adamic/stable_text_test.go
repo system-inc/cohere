@@ -10,6 +10,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -62,7 +63,7 @@ func relationMessages(test *testing.T, files map[string]string, anotherFirst boo
 	result, walkError := graph.Walk(
 		context.Background(),
 		[]*ast.SourceFile{caseFile},
-		rule_testing.EntriesOf(test, InvariantMutable, NoOptionalWidening),
+		[]rule.Entry{rule_testing.EntryOf(test, InvariantMutable), rule_testing.EntryOf(test, NoOptionalWidening)},
 	)
 	if walkError != nil {
 		test.Fatalf("walking: %v", walkError)

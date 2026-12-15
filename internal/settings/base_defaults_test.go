@@ -129,6 +129,39 @@ func TestBaseLeavesDrizzlesOnArgumentsToNominalClassByDeclaration(test *testing.
 	}
 }
 
+// baseOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted: drizzle-orm's
+// SQLWrapper.shouldOmitSQLParens and @types/react's FunctionComponent.propTypes and displayName, each at the version
+// Base installs (#7eb8tyg).
+const baseOptionalWideningOptions = `{"uncheckedMembers":[` +
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"SQLWrapper.shouldOmitSQLParens"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.propTypes"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"}]}`
+
+// The set names the two third-party members adamic/no-optional-widening leaves alone by declaration and version
+// (#7eb8tyg), so every file of a Base project gets the rule at error with the same option.
+func TestBaseLeavesTwoThirdPartyMembersToNoOptionalWideningByDeclaration(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+	for _, file := range []string{
+		"libraries/base/source/modules/database/drizzle/DrizzleAdapterBase.ts",
+		"workers/email/source/EmailTemplateSettings.tsx",
+		"source/modules/commerce/entities/CommerceOrder.ts",
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, file))
+		status, setting := resolved.StatusOf("adamic/no-optional-widening")
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("adamic/no-optional-widening is status %d at severity %v on %s, want enabled at error from "+
+				"the set", status, setting.Severity, file)
+			continue
+		}
+		elements := resolved.RawOptionsFor("adamic/no-optional-widening")
+		if len(elements) != 1 || compactJson(elements[0]) != baseOptionalWideningOptions {
+			test.Errorf("adamic/no-optional-widening's options on %s are %s, want the set's %s", file, elements,
+				baseOptionalWideningOptions)
+		}
+	}
+}
+
 // api-phi-health wrote its own alias table before the set carried one. A project that keeps a table of its own
 // names it under `departures`, as any departure inside our tiers does, and an unreasoned one is refused, so a
 // project bumping to the release that carries the set's line drops its table or says why it differs.
