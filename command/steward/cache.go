@@ -110,11 +110,13 @@ func claimCacheLook(poolDirectory string, now time.Time) bool {
 	return true
 }
 
-// outsideAToken is an environment with no token held and Go unbudgeted.
+// outsideAToken is an environment with no token held, in steward's words or the standard's, and Go unbudgeted.
 func outsideAToken(environment []string) []string {
 	kept := make([]string, 0, len(environment))
 	for _, variable := range environment {
-		if !strings.HasPrefix(variable, heldTokenVariable+"=") && !strings.HasPrefix(variable, "GOMAXPROCS=") {
+		if !strings.HasPrefix(variable, heldTokenVariable+"=") && !strings.HasPrefix(variable, "GOMAXPROCS=") &&
+			!strings.HasPrefix(variable, stewardPoolTokenHeldVariable+"=") &&
+			!strings.HasPrefix(variable, stewardPoolCoresVariable+"=") {
 			kept = append(kept, variable)
 		}
 	}

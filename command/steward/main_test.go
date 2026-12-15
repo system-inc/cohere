@@ -406,6 +406,8 @@ func outsideThePool(environment []string) []string {
 		if !strings.HasPrefix(variable, heldTokenVariable+"=") &&
 			!strings.HasPrefix(variable, "GOMAXPROCS=") &&
 			!strings.HasPrefix(variable, coresVariable+"=") &&
+			!strings.HasPrefix(variable, stewardPoolTokenHeldVariable+"=") &&
+			!strings.HasPrefix(variable, stewardPoolCoresVariable+"=") &&
 			!strings.HasPrefix(variable, "GOFLAGS=") &&
 			!strings.HasPrefix(variable, homeVariable+"=") &&
 			!strings.HasPrefix(variable, gateCohereVariable+"=") &&
@@ -422,14 +424,17 @@ func outsideThePool(environment []string) []string {
 
 // A token's run starts its commands with Go held to the token's threads, the token held, and the cores it is worth
 // for a runner that is not Go, replacing any -p, `GOMAXPROCS` and token the caller had and keeping its other `GOFLAGS`,
-// so every go command and test binary beneath it stays in its share (#qhg0ntb). Its packages go on each go command's
+// so every go command and test binary beneath it stays in its share (#qhg0ntb). The token and the cores are said in the
+// steward standard's variables too, any the caller had replaced, so a steward of the standard's runs inside the share
+// (#hznzrag). Its packages go on each go command's
 // own line, a caller's later -p standing, and nothing in the environment names the width but `GOMAXPROCS` and the
 // cores, which no test reads, nor the slot, so a run that borrowed tokens or held another slot moves no test's cached
 // result (#h99gvfj).
 func TestABudgetHoldsGoToTheTokensThreads(test *testing.T) {
 	test.Parallel()
 	environment := budgetEnvironment(
-		[]string{"HOME=/home", "GOMAXPROCS=16", "GOFLAGS=-trimpath -p=16 -buildvcs=false", heldTokenVariable + "=9"},
+		[]string{"HOME=/home", "GOMAXPROCS=16", "GOFLAGS=-trimpath -p=16 -buildvcs=false", heldTokenVariable + "=9",
+			stewardPoolTokenHeldVariable + "=Elsewhere", stewardPoolCoresVariable + "=64"},
 		poolShape{tokens: 4, packages: 3, threads: 5},
 	)
 	want := []string{
@@ -438,6 +443,8 @@ func TestABudgetHoldsGoToTheTokensThreads(test *testing.T) {
 		"GOMAXPROCS=5",
 		heldTokenVariable + "=" + heldTokenValue,
 		coresVariable + "=15",
+		stewardPoolTokenHeldVariable + "=Held",
+		stewardPoolCoresVariable + "=15",
 	}
 	if strings.Join(environment, "|") != strings.Join(want, "|") {
 		test.Errorf("the budget environment is %q, want %q", environment, want)
