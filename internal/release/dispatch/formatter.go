@@ -29,8 +29,9 @@ import (
 //   - the pass loop, format.go in internal/driver, in internal/front_door in a tree from before that rename
 //     (#sbty59e), or in command/cohere in a tree from before the run moved out of the binary's package
 //     (FormatterPassLoops, #kvxzwaa), which decides what "formatted" means;
-//   - the format phase's check of format-ignore directives, format_ignores.go in internal/driver, which decides
-//     whether a formatted text is recorded at all (FormatterIgnoreCheck, #ft27ahs);
+//   - the format phase's check of format-ignore directives, format_ignores.go in internal/driver, and the format
+//     record that skips a text the check finds against, format_record.go beside it, which together decide whether
+//     a formatted text is recorded at all (FormatterIgnoreCheck, FormatterRecord, #ft27ahs);
 //   - the toolchain.
 //
 // Each file is named by its import path and its own name rather than by where it sits on disk, so a
@@ -57,16 +58,27 @@ func FormatterPassLoops() []string {
 // is the one it had.
 const FormatterIgnoreCheck = "internal/driver/format_ignores.go"
 
-// formatterIgnoreCheckIn is the ignore check's input in moduleDirectory, and false for a tree from before it.
-func formatterIgnoreCheckIn(moduleDirectory string) (FormatterInput, bool, error) {
-	sum, fileSumError := fileSum(filepath.Join(moduleDirectory, filepath.FromSlash(FormatterIgnoreCheck)))
-	if errors.Is(fileSumError, os.ErrNotExist) {
-		return FormatterInput{}, false, nil
+// FormatterRecord is the format record, whose skip of a text the ignore check finds against decides what a record may
+// hold, so it belongs in the identity that proves a record as much as the check does: an edit to the skip alone would
+// otherwise replay old verdicts (#ft27ahs). It is named only beside the ignore check, so a tree from before the check
+// keeps the identity it had.
+const FormatterRecord = "internal/driver/format_record.go"
+
+// formatterIgnoreCheckIn is the ignore check's and the format record's inputs in moduleDirectory, and false for a
+// tree from before the check.
+func formatterIgnoreCheckIn(moduleDirectory string) ([]FormatterInput, bool, error) {
+	var inputs []FormatterInput
+	for _, name := range []string{FormatterIgnoreCheck, FormatterRecord} {
+		sum, fileSumError := fileSum(filepath.Join(moduleDirectory, filepath.FromSlash(name)))
+		if name == FormatterIgnoreCheck && errors.Is(fileSumError, os.ErrNotExist) {
+			return nil, false, nil
+		}
+		if fileSumError != nil {
+			return nil, false, fileSumError
+		}
+		inputs = append(inputs, FormatterInput{Name: name, Sum: sum})
 	}
-	if fileSumError != nil {
-		return FormatterInput{}, false, fileSumError
-	}
-	return FormatterInput{Name: FormatterIgnoreCheck, Sum: sum}, true, nil
+	return inputs, true, nil
 }
 
 // formatterPassLoopIn is the pass loop's input in moduleDirectory: the first of FormatterPassLoops the tree holds,
@@ -195,7 +207,7 @@ func FormatterInputs(runEnvironment []string, moduleDirectory string, environmen
 		return nil, ignoreCheckError
 	}
 	if holdsIgnoreCheck {
-		inputs = append(inputs, ignoreCheck)
+		inputs = append(inputs, ignoreCheck...)
 	}
 	return inputs, nil
 }

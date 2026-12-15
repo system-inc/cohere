@@ -84,23 +84,31 @@ func TestFormatterPassLoopIsFoundInATreeFromBeforeAndAfterTheMove(test *testing.
 	}
 }
 
-// The ignore check decides whether a formatted text is recorded at all (#ft27ahs), so a tree holding it names it as
-// an input, by its path, and a tree from before it has no such input and keeps the identity it had.
-func TestTheIgnoreCheckIsAnInputWhereTheTreeHoldsIt(test *testing.T) {
+// The ignore check and the format record's skip decide whether a formatted text is recorded at all (#ft27ahs), so
+// a tree holding the check names both as inputs, by their paths, and a tree from before it has no such input and
+// keeps the identity it had.
+func TestTheIgnoreCheckAndTheRecordAreInputsWhereTheTreeHoldsTheCheck(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
+	write := func(name string) {
+		fixture := filepath.Join(root, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(fixture), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(fixture, []byte("package driver\n"), 0o600); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	// A tree from before the check holds the format record but no check, and names neither.
+	write(FormatterRecord)
 	if _, holds, ignoreCheckError := formatterIgnoreCheckIn(root); holds || ignoreCheckError != nil {
 		test.Fatalf("a tree from before the ignore check named it (%v)", ignoreCheckError)
 	}
-	fixture := filepath.Join(root, filepath.FromSlash(FormatterIgnoreCheck))
-	if makeError := os.MkdirAll(filepath.Dir(fixture), 0o755); makeError != nil {
-		test.Fatal(makeError)
-	}
-	if writeError := os.WriteFile(fixture, []byte("package driver\n"), 0o600); writeError != nil {
-		test.Fatal(writeError)
-	}
-	input, holds, ignoreCheckError := formatterIgnoreCheckIn(root)
-	if !holds || ignoreCheckError != nil || input.Name != FormatterIgnoreCheck || len(input.Sum) != 64 {
-		test.Fatalf("a tree holding the ignore check gave %+v, %t, %v", input, holds, ignoreCheckError)
+	write(FormatterIgnoreCheck)
+	inputs, holds, ignoreCheckError := formatterIgnoreCheckIn(root)
+	if !holds || ignoreCheckError != nil || len(inputs) != 2 ||
+		inputs[0].Name != FormatterIgnoreCheck || inputs[1].Name != FormatterRecord ||
+		len(inputs[0].Sum) != 64 || len(inputs[1].Sum) != 64 {
+		test.Fatalf("a tree holding the ignore check gave %+v, %t, %v", inputs, holds, ignoreCheckError)
 	}
 }

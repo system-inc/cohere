@@ -59,9 +59,12 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 			test.Errorf("%s (%s) are not among the formatter's inputs", class.what, class.contains)
 		}
 	}
-	// The format phase's ignore check decides whether a formatted text is recorded at all (#ft27ahs).
-	if !names[dispatch.FormatterIgnoreCheck] {
-		test.Errorf("the ignore check, %s, is not among the formatter's inputs", dispatch.FormatterIgnoreCheck)
+	// The format phase's ignore check and the record's skip decide whether a formatted text is recorded at all
+	// (#ft27ahs).
+	for _, name := range []string{dispatch.FormatterIgnoreCheck, dispatch.FormatterRecord} {
+		if !names[name] {
+			test.Errorf("%s, which decides what a format record holds, is not among the formatter's inputs", name)
+		}
 	}
 	// The pass loop is whichever of its places this tree holds, on either side of the run's move (#kvxzwaa).
 	if !slices.ContainsFunc(dispatch.FormatterPassLoops(), func(passLoop string) bool { return names[passLoop] }) {
