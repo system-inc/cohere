@@ -41,9 +41,12 @@ import (
 //
 // Behind the watchdog stands the kernel's process limit, set wider, as a backstop for what the watchdog can't
 // see: a process that leaves the group, and the forks a storm makes between two of its looks. It is the
-// account's count when the run begins plus backstopFactor times the margin. The kernel counts every process
-// the account owns, so a fixed number is wrong (`ulimit -u 512` refused every fork on a Mac where the account
-// owned about 850), and Linux counts threads, so its factor is larger.
+// account's count when the run begins plus backstopFactor times the margin, or times backstopLeastMargin when the
+// margin is smaller. The kernel counts every process the account owns, so a fixed number is wrong (`ulimit -u 512`
+// refused every fork on a Mac where the account owned about 850), and Linux counts threads, so its factor is larger.
+// The same count holds what every other member starts while the run lasts, so the headroom has a floor: four times a
+// margin of 32 left 128, which other members' work used up in seconds at load 200, and the kernel refused the run's
+// forks before its watchdog could act (#gv5baxa).
 //
 // The deadline stops the whole process group, not only the command: the command runs in a group of its own,
 // its group is sent `SIGTERM` when the deadline passes and `SIGKILL` a few seconds later, and whatever is left
@@ -79,6 +82,13 @@ const defaultBoundedDeadline = 15 * time.Minute
 
 // boundedGrace is how long a group has between `SIGTERM` and `SIGKILL`, at the deadline or an interrupt.
 const boundedGrace = 5 * time.Second
+
+// backstopLeastMargin is the least margin the backstop's headroom is sized from: a run with a smaller margin gets
+// backstopFactor times this, 1,024 processes on macOS, so the account-wide count other members move can't reach the
+// backstop before the run's own group passes its margin. Seen on a Mac at load 97 to 204 on Dec 2, the account grew by
+// about 110 processes in the seconds a margin-of-32 run took; a floor of 1,024 is nine times that, and still a tenth of
+// the Mac's 10,666 a user may own.
+const backstopLeastMargin = 256
 
 // boundedPoll is how often the watchdog counts the group, at the least: a count that takes longer waits twice its
 // own time before the next, so the watchdog never takes more than a third of a core.
@@ -165,10 +175,10 @@ func withoutBoundedFlags(arguments []string, leading bool) ([]string, *bound, er
 	return kept, asked, nil
 }
 
-// begin holds this process, and so everything it starts, to the backstop, the account's process count now plus
-// backstopFactor times the margin, and starts the deadline. It says what it set, since the backstop depends on
-// the machine at that moment. The margin itself is held by run's watchdog, and on Linux by a user scope's task
-// limit too, which begin asks once whether it can make. A nil bound does nothing.
+// begin holds this process, and so everything it starts, to the backstop (backstopFor), and starts the deadline. It
+// says what it set, since the backstop depends on the machine at that moment. The margin itself is held by run's
+// watchdog, and on Linux by a user scope's task limit too, which begin asks once whether it can make. A nil bound does
+// nothing.
 func (limit *bound) begin() error {
 	if limit == nil {
 		return nil
@@ -186,7 +196,7 @@ func (limit *bound) begin() error {
 	if kernelScopes {
 		limit.askScope(os.Getenv("PATH"), streams.Errors)
 	}
-	backstop := count + backstopFactor*limit.margin
+	backstop := backstopFor(count, limit.margin)
 	if limitError := holdProcessLimit(backstop); limitError != nil {
 		return fmt.Errorf("setting a bounded run's backstop process limit to %d: %w", backstop, limitError)
 	}
@@ -201,6 +211,12 @@ func (limit *bound) begin() error {
 			"%d %s, and the backstop limit is %d\n",
 		limit.margin, held, limit.deadline, count, processNoun, backstop)
 	return nil
+}
+
+// backstopFor is the backstop process limit for a run with margin that begins when the account holds count: count
+// plus backstopFactor times the margin, or times backstopLeastMargin when the margin is smaller.
+func backstopFor(count int, margin int) int {
+	return count + backstopFactor*max(margin, backstopLeastMargin)
 }
 
 // runAttached runs a command with the caller's terminal in the environment given, in directory, the working

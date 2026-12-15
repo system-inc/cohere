@@ -613,3 +613,28 @@ func TestAZombieIsGoneAndARunningProcessIsNot(test *testing.T) {
 	_ = sleeper.Wait()
 	reaped = true
 }
+
+// The backstop's headroom over the account's count never falls below backstopFactor times backstopLeastMargin, so a
+// run with a small margin isn't refused its forks by other members' processes before its watchdog acts (#gv5baxa),
+// and a run with a larger margin keeps backstopFactor times its own.
+func TestTheBackstopLeavesAtLeastItsLeastHeadroomOverTheAccount(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		count, margin, want int
+	}{
+		{900, 32, 900 + backstopFactor*backstopLeastMargin},
+		{900, backstopLeastMargin, 900 + backstopFactor*backstopLeastMargin},
+		{900, 512, 900 + backstopFactor*512},
+	} {
+		if got := backstopFor(row.count, row.margin); got != row.want {
+			test.Errorf("the backstop for %d processes and a margin of %d is %d, want %d", row.count, row.margin, got,
+				row.want)
+		}
+	}
+	// The spawner's ceiling stays under the least headroom, so a run whose watchdog fails starts every sleep it asks
+	// for and is read as unbounded, rather than refused by the backstop first.
+	if spawnerCeiling >= backstopFactor*backstopLeastMargin {
+		test.Errorf("the spawner's ceiling of %d reaches the backstop's least headroom of %d", spawnerCeiling,
+			backstopFactor*backstopLeastMargin)
+	}
+}
