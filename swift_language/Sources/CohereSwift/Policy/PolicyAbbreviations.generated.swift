@@ -575,6 +575,14 @@ enum PolicyAbbreviations {
                     "whole": { "style": "orDescriptive" },
                     "prefix": { "phase": "late" },
                     "segment": {}
+                },
+                {
+                    "abbreviation": "impl",
+                    "advice": "Name it for what it is, without \"Impl\". Where its interface carries the \"Interface\" suffix, the class that implements it takes the plain name: \"OrmDatabase\" implements \"OrmDatabaseInterface\".",
+                    "reason": "Short for implementation, though no rename to that word would help: `OrmDatabaseImplementation` is as wrong as `OrmDatabaseImpl`, since the house names an interface with the `Interface` suffix so the class can own the plain name. So it has no `expansions`, every form gives advice and names no spelling, and the Go engine renames nothing. A class name ending in the whole word `Implementation` is nexus/consistency-require-type-suffix's to refuse, and a file name nexus/consistency-require-pascal-case-file-name's, since the word is no abbreviation. Each form needs a word boundary after it, so `Implementation`, `Implement`, `Implicit`, `Implies` and `simple` never read as it. A census of api, Base, Nexus, www, Structure and ahra found 3 names and 4 files, all Base's ORM classes (#ftpcgxt). Last in the file, after `authz`, so no earlier entry's finding moves.",
+                    "whole": { "style": "advice" },
+                    "prefix": { "phase": "late", "style": "advice" },
+                    "segment": { "style": "advice" }
                 }
             ],
             "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],

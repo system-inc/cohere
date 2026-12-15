@@ -96,6 +96,10 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"scrollSbOffset", nil},
 		{"fn", nil},
 		{"argCount", nil},
+		// `impl` would expand to `Implementation`, as wrong a name as the one it replaces, so it names none (#ftpcgxt).
+		{"impl", nil},
+		{"implFor", nil},
+		{"OrmDatabaseImpl", nil},
 		// A capitalized name's prefix is spelled in its case (#1t86wcj).
 		{"CharCodeAt", []string{"CharacterCodeAt"}},
 		{"ArgCount", nil},
@@ -370,6 +374,55 @@ func TestFindAsksWhatAnUnlistableWordHolds(test *testing.T) {
 				test.Errorf("%q still guesses a builder", got)
 			}
 		})
+	}
+}
+
+// plainNameAdvice is what every form of `impl` asks for, from policy/Abbreviations.json, written out so a rendered
+// text is compared whole.
+const plainNameAdvice = `Name it for what it is, without "Impl". Where its interface carries the "Interface" ` +
+	`suffix, the class that implements it takes the plain name: "OrmDatabase" implements "OrmDatabaseInterface".`
+
+// `impl` is short for implementation, and a rename to that word would be as wrong as the abbreviation: the house names
+// an interface with the `Interface` suffix so the class implementing it can own the plain name (#ftpcgxt). So every
+// form asks for the plain name and names no spelling, as the whole name, a prefix and a segment wherever it stands,
+// and the words that only hold its letters read clean.
+func TestFindAsksAClassForItsPlainName(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name string
+		form abbreviation.Form
+		want string
+	}{
+		{"impl", abbreviation.FormWhole, `Identifier "impl" should not be abbreviated. ` + plainNameAdvice},
+		// An advice-style prefix names the abbreviation rather than the name, as the role words always have.
+		{"implFor", abbreviation.FormPrefix, `Identifier "impl" should not be abbreviated. ` + plainNameAdvice},
+		{"OrmDatabaseImpl", abbreviation.FormSegment,
+			`Identifier "OrmDatabaseImpl" abbreviates "Impl". ` + plainNameAdvice},
+		{"OrmDatabaseImplLookup", abbreviation.FormSegment,
+			`Identifier "OrmDatabaseImplLookup" abbreviates "Impl". ` + plainNameAdvice},
+		// A file name rule reads `impl-for.ts` as this name.
+		{"ImplFor", abbreviation.FormSegment, `Identifier "ImplFor" abbreviates "Impl". ` + plainNameAdvice},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			finding, _ := abbreviation.Policy.Find(testCase.name)
+			if finding.Form != testCase.form || finding.Entry == nil || finding.Entry.Abbreviation != "impl" {
+				test.Errorf("form %q of %+v, want %q of impl", finding.Form, finding.Entry, testCase.form)
+			}
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"implicit", "Implicit", "implies", "implode", "simple", "Simple", "OrmSimpleArrayTransformer", "implementation",
+		"Implementation", "implementationDetails", "nextImplementation", "ImplementationNotes", "Implements",
+		"NotImplemented", "isImplemented",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
 	}
 }
 

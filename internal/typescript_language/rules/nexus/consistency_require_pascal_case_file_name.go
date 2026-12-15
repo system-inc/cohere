@@ -9,6 +9,7 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -16,15 +17,18 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// consistencyRequirePascalCaseFileNameText are the rule's two messages, whose wording lives in
-// `policy/messages/consistency-require-pascal-case-file-name.json`: one naming the PascalCase spelling, and one for a
-// name with no letter to capitalize first, where no spelling can be offered.
+// consistencyRequirePascalCaseFileNameText are the rule's three messages, whose wording lives in
+// `policy/messages/consistency-require-pascal-case-file-name.json`: one naming the PascalCase spelling, one for a
+// name with no letter to capitalize first, where no spelling can be offered, and one for a stem whose last word is
+// `Implementation`.
 var consistencyRequirePascalCaseFileNameText = struct {
-	spelled   policy.MessageHandle
-	unspelled policy.MessageHandle
+	spelled        policy.MessageHandle
+	unspelled      policy.MessageHandle
+	implementation policy.MessageHandle
 }{
-	spelled:   policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCase"),
-	unspelled: policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCaseUnspelled"),
+	spelled:        policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCase"),
+	unspelled:      policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCaseUnspelled"),
+	implementation: policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "implementationFileName"),
 }
 
 // pascalCaseFileExtensions are the TypeScript extensions whose files the rule judges, Adamic's `.a` among them, since
@@ -81,8 +85,15 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 //
 // An `index` file is the project's own name and judged: the census found no tool requiring one.
 //
+// A stem whose last word is `Implementation`, after some other word, is reported too, whatever its casing, naming the
+// stem without it (#ftpcgxt): an interface carries the `Interface` suffix so that the class implementing it takes the
+// plain name, and nexus/consistency-require-type-suffix tells the class so, while no rule ties a class's file to its
+// name. Only the last word, so `ImplementationNotes.ts` passes. It is judged apart from the casing, so a stem that is
+// neither PascalCase nor free of the word reports both, and a name a framework or a tool chooses is judged by neither.
+// `Impl` is an abbreviation, which nexus/consistency-no-abbreviated-file-name refuses.
+//
 // The rule decides on the path before any node is visited and declines most files there. Only a hook-shaped stem
-// listens, to read the file's exports. The finding sits at the file's start, once.
+// listens, to read the file's exports. Each finding sits at the file's start, once.
 var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 	Name:       "nexus/consistency-require-pascal-case-file-name",
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
@@ -107,7 +118,18 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		stem, rest, _ := strings.Cut(fileName, ".")
-		if isPascalCase(stem) || isTimestampedMigration(stem) || opensOnListedBrand(stem) {
+		var implementation *rule.Message
+		if plainStem, endsInImplementation := stemWithoutImplementation(stem); endsInImplementation {
+			implementation = &rule.Message{
+				Id: consistencyRequirePascalCaseFileNameText.implementation.Id,
+				Description: consistencyRequirePascalCaseFileNameText.implementation.Render(map[string]string{
+					"fileName":    fileName,
+					"replacement": plainStem + "." + rest,
+				}),
+			}
+		}
+		casing := !isPascalCase(stem) && !isTimestampedMigration(stem) && !opensOnListedBrand(stem)
+		if !casing && implementation == nil {
 			return nil
 		}
 		message := consistencyRequirePascalCaseFileNameText.unspelled
@@ -121,16 +143,37 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 		hook := isReactHookName(stem)
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
-				if hook && exportsFunctionNamed(ruleContext.SourceFile, stem) {
+				start := node.Loc.WithEnd(node.Loc.Pos())
+				if implementation != nil {
+					ruleContext.ReportRange(start, *implementation)
+				}
+				if !casing || (hook && exportsFunctionNamed(ruleContext.SourceFile, stem)) {
 					return
 				}
-				ruleContext.ReportRange(node.Loc.WithEnd(node.Loc.Pos()), rule.Message{
+				ruleContext.ReportRange(start, rule.Message{
 					Id:          message.Id,
 					Description: message.Render(values),
 				})
 			},
 		}
 	},
+}
+
+// stemWithoutImplementation is a file's stem with its last word removed, and whether that word is `Implementation`,
+// in any case, after some other word: `StoreImplementation` gives `Store`, and `store-implementation` gives `store`,
+// the separator before the word dropped with it. The words are cut as the file-name rules cut them
+// (file_name_words.Words), so `ImplementationNotes` and a stem that is the word alone give false.
+func stemWithoutImplementation(stem string) (string, bool) {
+	words, judged := file_name_words.Words(stem, file_name_words.LanguageTypeScript)
+	if !judged || len(words) < 2 || !strings.EqualFold(words[len(words)-1], implementationSuffix) {
+		return "", false
+	}
+	if !strings.HasSuffix(strings.ToLower(stem), strings.ToLower(implementationSuffix)) {
+		// The last word is followed by something no word holds, a digit or a separator, so it is not where the stem
+		// ends: `StoreImplementation2` is named for something else.
+		return "", false
+	}
+	return strings.TrimRight(stem[:len(stem)-len(implementationSuffix)], "-_"), true
 }
 
 // pascalCaseFileNameJudged is a file's own name, and false for a file the rule leaves alone: one the file-name rules

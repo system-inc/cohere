@@ -9614,7 +9614,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["fileNotPascalCase", "fileNotPascalCaseUnspelled"],
+            "messageIds": ["fileNotPascalCase", "fileNotPascalCaseUnspelled", "implementationFileName"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
@@ -9840,7 +9840,7 @@
             "origin": "house",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["noConstEnumSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"],
+            "messageIds": ["noConstEnumSuffix", "noImplementationSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"],
             "sets": [
                 {
                     "set": "cohere:next",

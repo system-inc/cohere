@@ -56,6 +56,21 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			"abbreviatedFileNameAdvice",
 			`File name "fn.ts" abbreviates "fn". Use "callback", "handler", "factory", or a more descriptive name.`,
 		},
+		// `impl` asks for the plain name and offers no spelling, since `Implementation` would be as wrong (#ftpcgxt).
+		{
+			"/project/source/OrmDatabaseImpl.ts",
+			"abbreviatedFileNameAdvice",
+			`File name "OrmDatabaseImpl.ts" abbreviates "impl". Name it for what it is, without "Impl". Where its ` +
+				`interface carries the "Interface" suffix, the class that implements it takes the plain name: ` +
+				`"OrmDatabase" implements "OrmDatabaseInterface".`,
+		},
+		{
+			"/project/source/OrmDatabaseImplLookup.test.ts",
+			"abbreviatedFileNameAdvice",
+			`File name "OrmDatabaseImplLookup.test.ts" abbreviates "impl". Name it for what it is, without "Impl". ` +
+				`Where its interface carries the "Interface" suffix, the class that implements it takes the plain ` +
+				`name: "OrmDatabase" implements "OrmDatabaseInterface".`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -87,6 +102,10 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 	cases := []string{
 		"/project/source/messagePrinter.ts",
 		"/project/source/configuration.ts",
+		// Words that only hold `impl`'s letters, and `Implementation`, which is no abbreviation (#ftpcgxt).
+		"/project/source/OrmSimpleArrayTransformer.ts",
+		"/project/source/ImplementationNotes.ts",
+		"/project/source/NoImplicitCoercionRule.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

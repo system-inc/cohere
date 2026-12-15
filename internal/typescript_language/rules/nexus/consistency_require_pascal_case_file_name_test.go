@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -178,6 +179,62 @@ func TestConsistencyRequirePascalCaseFileNameStaysSilent(test *testing.T) {
 				pascalCaseFileNameAtProject,
 			)
 			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// A stem whose last word is `Implementation` is told the name its class takes, the stem without the word, its dotted
+// suffixes kept (#ftpcgxt). It is judged apart from the casing, so a stem wrong both ways reports both, and the word
+// anywhere but last, or alone, passes.
+func TestConsistencyRequirePascalCaseFileNameRefusesAnImplementationStem(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		fileName    string
+		wantIds     []string
+		replacement string
+	}{
+		{"/project/source/StoreImplementation.ts", []string{"implementationFileName"}, "Store.ts"},
+		{"/project/source/StoreImplementation.test.ts", []string{"implementationFileName"}, "Store.test.ts"},
+		{"/project/source/OrmDatabaseImplementation.tsx", []string{"implementationFileName"}, "OrmDatabase.tsx"},
+		{
+			"/project/source/store-implementation.ts",
+			[]string{"implementationFileName", "fileNotPascalCase"},
+			"store.ts",
+		},
+		{"/project/source/ImplementationNotes.ts", nil, ""},
+		{"/project/source/StoreImplementationFactory.ts", nil, ""},
+		{"/project/source/Implementation.ts", nil, ""},
+		{"/project/source/Reimplementation.ts", nil, ""},
+		{"/project/source/OrmSimpleArrayTransformer.ts", nil, ""},
+		// A tool's configuration file is judged by neither check.
+		{"/project/storeImplementation.config.ts", nil, ""},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyRequirePascalCaseFileName,
+				testCase.fileName,
+				"export class Store {}\n",
+				pascalCaseFileNameAtProject,
+			)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+			fileName := testCase.fileName[strings.LastIndex(testCase.fileName, "/")+1:]
+			want := `File name "` + fileName + `" ends in "Implementation". Name it "` + testCase.replacement +
+				`", for the class it holds: an interface carries the "Interface" suffix so that the class ` +
+				`implementing it can take the plain name, and the file takes the class's.`
+			if got := result.Diagnostics[0].Message.Description; got != want {
+				test.Errorf("message = %q, want %q", got, want)
+			}
+			if position := result.Diagnostics[0].Range; position.Pos() != 0 || position.End() != 0 {
+				test.Errorf("finding at %d to %d, want zero width at the file's start", position.Pos(), position.End())
+			}
 		})
 	}
 }
