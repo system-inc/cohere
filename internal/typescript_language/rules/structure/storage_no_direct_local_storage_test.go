@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -9,6 +10,12 @@ import (
 const localStorageFile = "/repository/source/components/Panel.tsx"
 const localStorageServiceFile = "/repository/source/services/local-storage/LocalStorageService.ts"
 const localStorageInternalFile = "/repository/source/services/local-storage/internal/LocalStorageServiceUtilities.ts"
+
+// localStorageGetterReadingTheGlobal names an accessor localStorage and reads the global inside it, so
+// the name is skipped and the read is reported.
+const localStorageGetterReadingTheGlobal = "export const holder = {\n" +
+	"\tget localStorage(): unknown { return localStorage.getItem('k'); },\n" +
+	"};\n"
 
 func TestStorageNoDirectLocalStorageFires(test *testing.T) {
 	test.Parallel()
@@ -62,6 +69,19 @@ func TestStorageNoDirectLocalStorageFires(test *testing.T) {
 			"window.localStorage held in a variable",
 			"export function run() { const storage = window.localStorage; return storage; }\n",
 			"windowLocalStorage",
+		},
+		// Shorthand names the key and reads the global in one identifier, so it is a use.
+		{
+			"a shorthand property reading the global",
+			"export function run() { return { localStorage }; }\n",
+			"directLocalStorage",
+		},
+		// An accessor's own name is skipped and its body is not. Exactly one finding, which the test
+		// below pins to the read.
+		{
+			"a getter named localStorage that reads the global",
+			localStorageGetterReadingTheGlobal,
+			"directLocalStorage",
 		},
 	}
 	for _, testCase := range cases {
@@ -117,6 +137,29 @@ func TestStorageNoDirectLocalStorageStaysSilent(test *testing.T) {
 			localStorageFile,
 			"export function run(localStorage: unknown) { return 1; }\n",
 		},
+		{
+			"a getter named localStorage that throws",
+			localStorageFile,
+			"export const blockedWindow = {\n" +
+				"\taddEventListener: function(): void {},\n" +
+				"\tget localStorage(): Storage {\n" +
+				"\t\tthrow new DOMException('The operation is insecure.', 'SecurityError');\n" +
+				"\t},\n" +
+				"};\n",
+		},
+		{
+			"a setter named localStorage in an object literal",
+			localStorageFile,
+			"export const holder = { set localStorage(value: unknown) {} };\n",
+		},
+		{
+			"a getter and setter pair named localStorage in a class",
+			localStorageFile,
+			"export class Holder {\n" +
+				"\tget localStorage(): unknown { return 1; }\n" +
+				"\tset localStorage(value: unknown) {}\n" +
+				"}\n",
+		},
 		// A localStorage property on something that is not window is somebody's own field.
 		{
 			"a localStorage property on another object",
@@ -135,5 +178,22 @@ func TestStorageNoDirectLocalStorageStaysSilent(test *testing.T) {
 			rule_testing.ExpectClean(test, rule_testing.Run(test, StorageNoDirectLocalStorage, testCase.fileName,
 				testCase.sourceText))
 		})
+	}
+}
+
+// The getter row's one finding lands on the read inside the body, not on the accessor's name.
+func TestStorageNoDirectLocalStorageReportsTheReadInsideAGetter(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.Run(test, StorageNoDirectLocalStorage, localStorageFile, localStorageGetterReadingTheGlobal)
+	if len(result.Diagnostics) != 1 {
+		test.Fatalf("wanted 1 finding, got %d: %v", len(result.Diagnostics), result.MessageIds())
+	}
+	readPosition := strings.Index(localStorageGetterReadingTheGlobal, "localStorage.getItem")
+	if result.Diagnostics[0].Range.Pos() != readPosition ||
+		result.Diagnostics[0].Range.End() != readPosition+len("localStorage") {
+		test.Errorf("finding spans %d to %d, wanted the read at %d to %d",
+			result.Diagnostics[0].Range.Pos(), result.Diagnostics[0].Range.End(),
+			readPosition, readPosition+len("localStorage"))
 	}
 }

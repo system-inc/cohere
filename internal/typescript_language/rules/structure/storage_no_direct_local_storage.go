@@ -107,6 +107,7 @@ var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 					ruleContext.ReportNode(node, messageDirectLocalStorage())
 
 				case ast.KindPropertyDeclaration, ast.KindMethodDeclaration,
+					ast.KindGetAccessor, ast.KindSetAccessor,
 					ast.KindPropertySignature, ast.KindMethodSignature,
 					ast.KindBindingElement, ast.KindParameter, ast.KindVariableDeclaration,
 					ast.KindFunctionDeclaration, ast.KindClassDeclaration, ast.KindImportSpecifier:
@@ -149,6 +150,10 @@ func declaredName(node *ast.Node) *ast.Node {
 		return node.AsPropertySignatureDeclaration().Name()
 	case ast.KindMethodDeclaration:
 		return node.AsMethodDeclaration().Name()
+	case ast.KindGetAccessor:
+		return node.AsGetAccessorDeclaration().Name()
+	case ast.KindSetAccessor:
+		return node.AsSetAccessorDeclaration().Name()
 	case ast.KindMethodSignature:
 		return node.AsMethodSignatureDeclaration().Name()
 	case ast.KindFunctionDeclaration:

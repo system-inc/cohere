@@ -2,13 +2,13 @@
     "rule": "structure/storage-no-direct-local-storage",
     "firing": {
         "file": "/repository/source/components/Panel.tsx",
-        "source": "export function run() { return { storage: localStorage }; }\n",
+        "source": "export function run() { return { localStorage }; }\n",
         "findings": [
             {
                 "line": 1,
-                "column": 43,
+                "column": 34,
                 "endLine": 1,
-                "endColumn": 55,
+                "endColumn": 46,
                 "messageId": "directLocalStorage",
                 "message": "This reaches localStorage directly. LocalStorageService is what makes storage survive the places raw localStorage does not: it is absent during server rendering, it throws in private browsing on some browsers, and it holds strings, so every caller reinvents parsing and every one of them gets the quota error differently. Use localStorageService from @structure/source/services/local-storage/LocalStorageService instead."
             }
