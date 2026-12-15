@@ -41,9 +41,26 @@ public struct ProcessRunner: Sendable {
     /*
      The folder the tools this runner starts are handed as `TMPDIR`, which its own output files and a planning run's
      folder (`runInOwnTemporaryDirectory`) go under too. Nil, the tools inherit this process's, and those files go in
-     it. A test hands a folder it owns, to read what a run left there.
+     `processTemporaryDirectory`. A test hands a folder it owns, to read what a run left there.
      */
     public var temporaryDirectory: URL?
+
+    /*
+     This process's temporary folder: `TMPDIR` when it names one, else Foundation's. Foundation's ignores `TMPDIR` on
+     macOS and answers the user's `/var/folders/.../T` whatever it says, and a sandbox that lets a run write only in
+     its own folder and hands it that folder as `TMPDIR` (ahra's commit verify does) refuses every write there with
+     "Operation not permitted", so no tool's output file could be made and a loose script was never checked
+     (#mhb1zrj). Everything cohere-swift writes for a moment goes under this, never Foundation's.
+     */
+    public static let processTemporaryDirectory = temporaryDirectory(environment: ProcessInfo.processInfo.environment)
+
+    /* The temporary folder an environment names, as `processTemporaryDirectory` reads this process's. */
+    static func temporaryDirectory(environment: [String: String]) -> URL {
+        if let named = environment["TMPDIR"], !named.isEmpty {
+            return URL(fileURLWithPath: named, isDirectory: true)
+        }
+        return FileManager.default.temporaryDirectory
+    }
 
     public init(temporaryDirectory: URL? = nil) {
         self.temporaryDirectory = temporaryDirectory
@@ -61,12 +78,10 @@ public struct ProcessRunner: Sendable {
         in directory: URL,
         adding environment: [String: String] = [:],
     ) throws -> Result {
-        let filesDirectory = temporaryDirectory ?? FileManager.default.temporaryDirectory
+        let filesDirectory = temporaryDirectory ?? Self.processTemporaryDirectory
         let identifier = UUID().uuidString
         let outputFile = filesDirectory.appendingPathComponent("cohere-swift-\(identifier).out")
         let errorFile = filesDirectory.appendingPathComponent("cohere-swift-\(identifier).err")
-        FileManager.default.createFile(atPath: outputFile.path, contents: nil)
-        FileManager.default.createFile(atPath: errorFile.path, contents: nil)
         defer {
             removeTemporaryItem(outputFile)
             removeTemporaryItem(errorFile)
@@ -83,6 +98,8 @@ public struct ProcessRunner: Sendable {
         }
         let launched = Date()
         do {
+            try Self.createEmptyFile(outputFile)
+            try Self.createEmptyFile(errorFile)
             process.standardOutput = try FileHandle(forWritingTo: outputFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)
             try process.run()
@@ -123,7 +140,7 @@ public struct ProcessRunner: Sendable {
         _ arguments: [String],
         in directory: URL,
     ) throws -> Result {
-        let own = (temporaryDirectory ?? FileManager.default.temporaryDirectory)
+        let own = (temporaryDirectory ?? Self.processTemporaryDirectory)
             .appendingPathComponent("cohere-swift-plan-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
@@ -136,6 +153,16 @@ public struct ProcessRunner: Sendable {
         }
         defer { removeTemporaryItem(own) }
         return try run(executable, arguments, in: directory, adding: ["TMPDIR": own.path])
+    }
+
+    /*
+     An empty file at `url`, written in place. `FileManager.createFile` and every atomic write stage the file in the
+     user's `/var/folders/.../T/TemporaryItems` first, whatever folder it is for, and a sandbox that lets a run write
+     only in its own folder refuses that (ahra's commit verify does): measured 2026-12-15 under its profile, they failed
+     in the run's own `TMPDIR` where this succeeded (#mhb1zrj).
+     */
+    static func createEmptyFile(_ url: URL) throws {
+        try Data().write(to: url)
     }
 
     private func removeTemporaryItem(_ url: URL) {
