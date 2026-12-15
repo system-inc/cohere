@@ -49,7 +49,7 @@ func exactConst(typeChecker *checker.Checker, expression *ast.Node) bool {
 // declaration or a member's property assignment is added while its value is judged and taken back out
 // after, so a value two paths reach (a diamond) is judged twice and only a true cycle ends as not exact.
 //
-// Mutates: judging, restored before it returns
+// Mutates: judging gains a declaration while its value is judged, deleted again before it returns
 func exactValue(typeChecker *checker.Checker, expression *ast.Node, judging map[*ast.Node]bool) bool {
 	node := ast.SkipParentheses(expression)
 	switch node.Kind {
@@ -84,7 +84,7 @@ func exactValue(typeChecker *checker.Checker, expression *ast.Node, judging map[
 
 // exactBinding is a symbol, followed through any import or re-export, that is an exact const.
 //
-// Mutates: judging, restored before it returns
+// Mutates: judging gains a declaration while its value is judged, deleted again before it returns
 func exactBinding(typeChecker *checker.Checker, symbol *ast.Symbol, judging map[*ast.Node]bool) bool {
 	if symbol == nil {
 		return false
@@ -110,7 +110,7 @@ func exactBinding(typeChecker *checker.Checker, symbol *ast.Symbol, judging map[
 
 // exactLiteral is an object literal each of whose members writes a key its type names, and nothing else.
 //
-// Mutates: judging, restored before it returns
+// Mutates: judging gains a declaration while its value is judged, deleted again before it returns
 func exactLiteral(typeChecker *checker.Checker, literal *ast.Node, judging map[*ast.Node]bool) bool {
 	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
 		switch member.Kind {
