@@ -44,6 +44,17 @@ import Foundation
  that could not take the lock exclusive, leaves the stamp as it found it, so the next run resets again, and the types
  record says which entry stayed and why, so a false error that follows can be traced to it. A stamp written over a
  module cache that stayed would vouch for it to every later run, and the false error would never clear.
+
+ The scratch's `tmp` is the `TMPDIR` every SwiftPM process a run starts is handed (#m3rm9ze): `swift package
+ describe` and `dump-package` (`PackageModel`), the build server (`BuildServerClient`), and an Xcode root's xcodebuild
+ (`XcodeTypesPhase.runXcodebuild`). Each makes a `TemporaryDirectory.XXXXXX` in its `TMPDIR` that it never removes:
+ measured 2026-12-15 with Swift 6.4, a cold check of cohere-swift's own package left 8 such folders in the system's
+ temporary directory and an interface edit 5 more, which piled up by the hundred thousand on one Mac with the
+ driver's. The folder is one path per scratch, never a fresh one per run: SwiftPM keys each build-tool plugin's
+ compile and its manifest cache on its whole environment (`BuildServerClient.environment`), and xcodebuild its build
+ description, so a `TMPDIR` that moved every run would compile them again every run. The last run on the scratch to
+ end empties it (`endRun`). SwiftPM keeps its lock files in its `TMPDIR` too, so its locks on what every scratch
+ shares, `~/.swiftpm`, the manifest cache and the cache of cloned repositories, exclude only the runs on this scratch.
  */
 final class ScratchRelocation: Sendable {
     /* The file in the scratch that names the path it was built for. */
@@ -74,7 +85,11 @@ final class ScratchRelocation: Sendable {
      */
     static let attempts = 3
 
+    /* The folder in the scratch SwiftPM's processes and xcodebuild are handed as `TMPDIR`. */
+    static let temporaryName = "tmp"
+
     private let descriptor: Int32
+    private let scratchPath: URL
 
     /*
      What the claim did, in the types record's words: the reset, or why the scratch could not be reset. Nil when it was
@@ -151,12 +166,65 @@ final class ScratchRelocation: Sendable {
             guard flock(opened, LOCK_SH) == 0, !leftUnstamped else { break }
         }
         descriptor = opened
+        self.scratchPath = scratchPath
         recordWords = words
         Self.removeMovedAside(in: scratchPath)
     }
 
     deinit {
         close(descriptor)
+    }
+
+    /*
+     The run's last step on its scratch: the shared lock let go, then taken exclusive without waiting, and only when
+     that succeeds, no other run holding the scratch, the scratch's `tmp` emptied. A run still holding it keeps its
+     SwiftPM's folders and lock files, and empties them as it ends itself, so the last run out empties it. Held
+     exclusive, no run starts on the scratch while it empties, since each takes the lock shared before it starts
+     SwiftPM. Let go explicitly first, since a conversion that fails may keep the shared lock, and two runs ending
+     together would then each see the other's and neither would empty.
+     */
+    func endRun() {
+        guard flock(descriptor, LOCK_UN) == 0, flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return }
+        Self.emptyTemporaryDirectory(scratchPath: scratchPath)
+    }
+
+    /*
+     The scratch's `tmp`, SwiftPM's `TMPDIR`, made when missing; nil when it cannot be made, and SwiftPM is then handed
+     the `TMPDIR` it would have had.
+     */
+    static func madeTemporaryDirectory(scratchPath: URL) -> URL? {
+        let folder = scratchPath.appendingPathComponent(temporaryName, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        catch {
+            return nil
+        }
+        return folder
+    }
+
+    /*
+     Every entry in the scratch's `tmp` removed by name, the folder kept: a folder file by file
+     (`ScratchPrune.removeTree`), anything else, a lock file or a link, alone, never followed.
+     */
+    static func emptyTemporaryDirectory(scratchPath: URL) {
+        let folder = scratchPath.appendingPathComponent(temporaryName, isDirectory: true)
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        let entries =
+            (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys)) ?? []
+        for entry in entries {
+            let values = try? entry.resourceValues(forKeys: Set(keys))
+            if values?.isDirectory == true, values?.isSymbolicLink != true {
+                _ = ScratchPrune.removeTree(entry)
+                continue
+            }
+            do {
+                try FileManager.default.removeItem(at: entry)
+            }
+            catch {
+                /* Left for the next run to empty: a few bytes in cohere's own cache, never the run's answer. */
+            }
+        }
     }
 
     /* The path the scratch names, nil when it names none. */

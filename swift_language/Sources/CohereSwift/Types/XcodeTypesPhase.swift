@@ -97,12 +97,19 @@ struct XcodeTypesPhase {
 
     /*
      Runs one xcodebuild, a build or the settings asked of it (`XcodeBuildSettings`), in the project's folder with
-     `xcodebuildEnvironment`, the home it names made first.
+     `xcodebuildEnvironment`, the home it names made first, and the scratch's `tmp` as its `TMPDIR`
+     (`ScratchRelocation`, #m3rm9ze). A build makes a `TemporaryDirectory.XXXXXX` there each time it computes a build
+     description and never removes it, and keys that description on its environment, so the folder is one path every
+     run, which the run empties as it ends. Measured 2026-12-15 on Xcode 27.3: a build under one `TMPDIR` then another
+     computed its description again, under the same one emptied between it reused the description and built.
      */
     func runXcodebuild(_ arguments: [String]) throws -> ProcessRunner.Result {
-        let environment = xcodebuildEnvironment
+        var environment = xcodebuildEnvironment
         if !environment.isEmpty {
             try FileManager.default.createDirectory(at: xcodebuildHome, withIntermediateDirectories: true)
+        }
+        if let temporaryDirectory = ScratchRelocation.madeTemporaryDirectory(scratchPath: scratchPath) {
+            environment["TMPDIR"] = temporaryDirectory.path
         }
         return try runner.run("xcodebuild", arguments, in: package.root, adding: environment)
     }

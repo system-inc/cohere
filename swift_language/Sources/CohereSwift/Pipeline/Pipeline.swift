@@ -154,6 +154,16 @@ public struct Pipeline {
             throw RunFailure(description: ambiguous.description)
         }
 
+        /*
+         The project's scratch claimed for this run before anything reads or builds into it, SwiftPM's description of
+         the package included, and reset first when it was built for another path (`ScratchRelocation`). Held to the
+         run's end, so no run on another path resets it while this one builds, and ended there, however the run ends,
+         which empties the `TMPDIR` SwiftPM and xcodebuild were handed in it when no other run still holds it
+         (#m3rm9ze). A `--no-cache` scratch is this run's own and new, and removed whole.
+         */
+        let scratchClaim = freshScratch == nil ? ScratchRelocation(scratchPath: runScratch(for: root)) : nil
+        defer { scratchClaim?.endRun() }
+
         /* The packages a run here accounts for, from the same traversal the run uses: manifests only, no build. */
         if options.listCoveredPackages {
             let package = try loadProject(
@@ -269,14 +279,6 @@ public struct Pipeline {
             words: words,
             configuration: configuration,
         )
-
-        /*
-         The project's scratch claimed for this run before anything reads or builds into it, and reset first when it was
-         built for another path (`ScratchRelocation`). Held to the run's end, so no run on another path resets it while
-         this one builds. A `--no-cache` scratch is this run's own and new.
-         */
-        let scratchClaim = freshScratch == nil ? ScratchRelocation(scratchPath: runScratch(for: root)) : nil
-        defer { withExtendedLifetime(scratchClaim) {} }
 
         let describeStart = Date()
         let (package, xcodeProject) = try loadProject(

@@ -39,6 +39,11 @@ final class BuildServerClient {
         var sdk: String?
         /* False holds the server to the package's own Package.resolved (`--disable-automatic-resolution`), as `--no-fix` does. */
         var resolutionAllowed: Bool
+        /*
+         The server's `TMPDIR`: the run's scratch's `tmp` (`ScratchRelocation`), the same path every run, which the run
+         empties as it ends. Nil, the server keeps the one it inherits.
+         */
+        var temporaryDirectory: URL?
         var timeouts = Timeouts()
         /* The environment the server's is made from (`environment(inheriting:workingDirectory:)`): this process's, unless a test hands another. */
         var inherited = ProcessInfo.processInfo.environment
@@ -200,6 +205,7 @@ final class BuildServerClient {
         process.environment = Self.environment(
             inheriting: configuration.inherited,
             workingDirectory: configuration.packageRoot,
+            temporaryDirectory: configuration.temporaryDirectory,
         )
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
@@ -256,17 +262,35 @@ final class BuildServerClient {
      directory (2)" before anything compiles, or with "Deserialization failed" when the file is half written, and the
      retries below fail the same way while the write waits. Measured 2026-11-07 with the copy in memory turned off
      (`BuildDescriptionInMemoryCacheSize` 0): 34 of 36 sessions failed so, and with this variable set, none of 36.
+
+     A `temporaryDirectory` given is the server's `TMPDIR`, one path per scratch (`ScratchRelocation`), so it too is
+     the same every run.
      */
-    static func environment(inheriting inherited: [String: String], workingDirectory: URL) -> [String: String] {
+    static func environment(
+        inheriting inherited: [String: String],
+        workingDirectory: URL,
+        temporaryDirectory: URL? = nil,
+    ) -> [String: String] {
         var environment = inherited.filter { !$0.key.hasPrefix("COHERE_") && $0.key != "OLDPWD" }
         environment["PWD"] = workingDirectory.path
         environment["UseSynchronousBuildDescriptionSerialization"] = "YES"
+        if let temporaryDirectory {
+            environment["TMPDIR"] = temporaryDirectory.path
+        }
         return environment
     }
 
+    /*
+     A server still running, a session that failed before `shutdown`, is stopped and waited for, as long as `exit`
+     allows, so it has ended before the run that started it empties the `TMPDIR` it was using (#m3rm9ze).
+     */
     deinit {
         if process.isRunning {
             process.terminate()
+            let deadline = Date().addingTimeInterval(configuration.timeouts.exit)
+            while process.isRunning, Date() < deadline {
+                _ = inbox.wait(until: .now() + .milliseconds(100))
+            }
         }
         do {
             try FileManager.default.removeItem(at: errorFile)

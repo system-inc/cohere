@@ -229,6 +229,7 @@ public struct PackageModel: Equatable, Sendable {
                     ["describe", "--type", "json"],
                     root: packageRoot,
                     scratchPath: packageScratch,
+                    runScratchPath: scratchPath,
                     runner: runner,
                     installedResolvedSet: installedResolvedSet,
                 ),
@@ -236,6 +237,7 @@ public struct PackageModel: Equatable, Sendable {
                     ["dump-package"],
                     root: packageRoot,
                     scratchPath: packageScratch,
+                    runScratchPath: scratchPath,
                     runner: runner,
                     installedResolvedSet: installedResolvedSet,
                 ),
@@ -421,22 +423,32 @@ public struct PackageModel: Equatable, Sendable {
         return firstParts.lexicographicallyPrecedes(secondParts)
     }
 
+    /*
+     One `swift package` command into the package's `scratchPath`, its `TMPDIR` the `tmp` of `runScratchPath`, the
+     root's scratch, whichever package it describes: the one folder the run empties as it ends (`ScratchRelocation`,
+     #m3rm9ze). The folder is made only once the command is ready to start, so a call refused before then writes
+     nothing.
+     */
     private static func runPackageCommand(
         _ arguments: [String],
         root: URL,
         scratchPath: URL,
+        runScratchPath: URL,
         runner: ProcessRunner,
         installedResolvedSet: InstalledResolvedSet,
     ) throws -> Data {
+        let commandArguments = try packageCommandArguments(
+            arguments,
+            root: root,
+            scratchPath: scratchPath,
+            installedResolvedSet: installedResolvedSet,
+        )
+        let temporaryDirectory = ScratchRelocation.madeTemporaryDirectory(scratchPath: runScratchPath)
         let result = try runner.run(
             "swift",
-            packageCommandArguments(
-                arguments,
-                root: root,
-                scratchPath: scratchPath,
-                installedResolvedSet: installedResolvedSet,
-            ),
+            commandArguments,
             in: root,
+            adding: temporaryDirectory.map { ["TMPDIR": $0.path] } ?? [:],
         )
         guard result.succeeded else {
             throw DescriptionFailure(command: arguments.joined(separator: " "), standardError: result.standardError)

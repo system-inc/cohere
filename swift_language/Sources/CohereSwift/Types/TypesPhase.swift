@@ -514,6 +514,8 @@ struct TypesPhase {
                         triple: platform?.triple,
                         sdk: platform?.sdk,
                         resolutionAllowed: resolutionAllowed,
+                        /* The root scratch's, whichever package the session is of: the one the run empties. */
+                        temporaryDirectory: ScratchRelocation.madeTemporaryDirectory(scratchPath: scratchPath),
                     ),
                     prepare: { known in
                         guard narrowed, let scope else { return nil }
