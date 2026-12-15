@@ -38,6 +38,7 @@ var (
  *     valid:   const original = globalThis.Date; ... globalThis.Date = original;
  *     valid:   Reflect.set(globalThis, 'caches', store);     no constructor
  *     valid:   Object.assign(globalThis, { Request: class extends Request { ... } });
+ *     valid:   Reflect.set(globalThis, registrationKey, entry);     a symbol key names no constructor
  *     valid:   const time = Date.prototype.getTime.call(value);
  *     valid:   if (Object.getPrototypeOf(value) === Date.prototype) { ... }
  *     valid:   const bare = Object.create(null);
@@ -87,7 +88,11 @@ var (
  *     built-in: an element write or a call whose key is anything but a string or a template with no substitution
  *     (`globalThis[name] = ...`, `Reflect.set(globalThis, name, ...)`), and in `Object.assign` or
  *     `Object.defineProperties` a computed member name of any other kind, a spread, or a source or map that isn't
- *     an object literal.
+ *     an object literal. A key the checker types as wholly symbol-like or number-like, every member of a union so,
+ *     is silent: a constructor's global is keyed by its name, a string, so `realm[holdKey] = hold` with a
+ *     `Symbol.for(...)` key, or `Reflect.set(globalThis, slot, value)` with a number, names none. A key typed
+ *     `string`, `any`, `unknown` or `PropertyKey`, or a union holding a string, a union of string literals among
+ *     them, is reported, and its members aren't judged one by one.
  *   - `hasInstanceDefined`: `Symbol.hasInstance` where it defines a member: a computed member name in a class or
  *     an object literal (`Object.defineProperties`' descriptor keys among them), the key of an element access
  *     written to, or the property argument of `Object.defineProperty` or `Reflect.defineProperty`. It is found by
@@ -154,10 +159,14 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 			}
 		}
 		// reportGlobalKey judges a write of value to the global object's property name, reported at node: by what
-		// it writes when the key was read (readable) and names a library constructor, and always when it wasn't.
-		reportGlobalKey := func(node *ast.Node, name string, readable bool, value *ast.Node) {
+		// it writes when the key was read (readable) and names a library constructor. A key it couldn't read is
+		// reported, unless key, the expression that gives it when there is one, is typed so it can't name a
+		// constructor (keyNamesNoConstructor).
+		reportGlobalKey := func(node, key *ast.Node, name string, readable bool, value *ast.Node) {
 			if !readable {
-				report(node, "globalKeyUnknown", globalKeyUnknownText)
+				if key == nil || !guard.keyNamesNoConstructor(key) {
+					report(node, "globalKeyUnknown", globalKeyUnknownText)
+				}
 				return
 			}
 			builtin := guard.globalProperty(name)
@@ -172,7 +181,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				return
 			}
 			name, readable := instanceofLiteralKey(key)
-			reportGlobalKey(key, name, readable, value)
+			reportGlobalKey(key, key, name, readable, value)
 		}
 		// reportGlobalSources judges what `Object.assign` copies onto object from sources, or what
 		// `Object.defineProperties` defines on it from a map of descriptors, when object is the global object: each
@@ -202,7 +211,11 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 						}
 					}
 					name, readable := instanceofMemberKey(member.Name())
-					reportGlobalKey(member.Name(), name, readable, value)
+					var key *ast.Node
+					if member.Name() != nil && member.Name().Kind == ast.KindComputedPropertyName {
+						key = member.Name().Expression()
+					}
+					reportGlobalKey(member.Name(), key, name, readable, value)
 				}
 			}
 		}
@@ -225,7 +238,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 				// On the global object the key is the name as written, whatever type a cast gives the object.
 				if guard.globalObject(node.Expression(), map[*ast.Symbol]bool{}) {
-					reportGlobalKey(node, node.Name().Text(), true, instanceofAssignedValue(node))
+					reportGlobalKey(node, nil, node.Name().Text(), true, instanceofAssignedValue(node))
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(node.Name())
@@ -241,7 +254,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				reportHasInstance(argument)
 				if guard.globalObject(node.Expression(), map[*ast.Symbol]bool{}) {
 					name, readable := instanceofLiteralKey(argument)
-					reportGlobalKey(node, name, readable, instanceofAssignedValue(node))
+					reportGlobalKey(node, argument, name, readable, instanceofAssignedValue(node))
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(argument)
@@ -607,6 +620,27 @@ func (guard *noInstanceofRedefinition) globalObject(written *ast.Node, visiting 
 		return guard.globalObject(initializer, visiting)
 	}
 	return false
+}
+
+// keyNamesNoConstructor reports whether a key the rule can't read by its text is typed so it can't name a
+// constructor's global: every member of its type, through the checker, symbol-like (`unique symbol` included) or
+// number-like. A constructor's global is a property keyed by its name, a string, and no constructor's name is
+// numeric. A key that is or holds `string`, a string literal, `any` or `unknown`, `PropertyKey` among them, could.
+func (guard *noInstanceofRedefinition) keyNamesNoConstructor(key *ast.Node) bool {
+	keyType := guard.ruleContext.TypeChecker.GetTypeAtLocation(ast.SkipParentheses(key))
+	if keyType == nil {
+		return false
+	}
+	members := []*checker.Type{keyType}
+	if keyType.Flags()&checker.TypeFlagsUnion != 0 {
+		members = keyType.Types()
+	}
+	for _, member := range members {
+		if member.Flags()&(checker.TypeFlagsESSymbolLike|checker.TypeFlagsNumberLike) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // globalProperty is the global object's property named name, as `globalThis.name` resolves it, or nil.

@@ -19,8 +19,8 @@ type instanceofGuardFinding struct {
 // built-in's own value back, so a class off another chain, a value only typed as the built-in, a restore through
 // anything but a `const` read of the global, a getter, and a key the rule can't read are, through a cast of the
 // global object and through `Object.assign` and `Object.defineProperties` too, where a source or a map that isn't an
-// object literal, a spread and a computed key are keys the rule can't read. Each program compiles, so each finding
-// is one tsc lets through.
+// object literal, a spread and a computed key are keys the rule can't read, as is a key typed `string`,
+// `PropertyKey` or a union holding a string. Each program compiles, so each finding is one tsc lets through.
 func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -102,10 +102,25 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 		},
 		"Object.defineProperty of Symbol.hasInstance on the global object": {
 			source: "Object.defineProperty(globalThis, Symbol.hasInstance, { value: () => true });",
-			want: []instanceofGuardFinding{
-				{"hasInstanceDefined", "Symbol.hasInstance"},
-				{"globalKeyUnknown", "Symbol.hasInstance"},
-			},
+			want:   []instanceofGuardFinding{{"hasInstanceDefined", "Symbol.hasInstance"}},
+		},
+		"Reflect.set of the global object by a PropertyKey": {
+			source: "export function stash(key: PropertyKey, value: unknown): void {\n" +
+				"    Reflect.set(globalThis, key, value);\n" +
+				"}",
+			want: []instanceofGuardFinding{{"globalKeyUnknown", "key"}},
+		},
+		"Reflect.set of the global object by a union of string literals": {
+			source: "export function stash(key: 'Date' | 'label', value: unknown): void {\n" +
+				"    Reflect.set(globalThis, key, value);\n" +
+				"}",
+			want: []instanceofGuardFinding{{"globalKeyUnknown", "key"}},
+		},
+		"Reflect.set of the global object by a symbol or a string": {
+			source: "export function stash(key: symbol | string, value: unknown): void {\n" +
+				"    Reflect.set(globalThis, key, value);\n" +
+				"}",
+			want: []instanceofGuardFinding{{"globalKeyUnknown", "key"}},
 		},
 		"an element write to the global object by a key held in a parameter": {
 			source: "export function install(name: string, value: unknown): void {\n" +
@@ -323,7 +338,8 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 // global that is no constructor, a shadowing local, and a program's own `create` all define nothing `instanceof`
 // asks of a constructor it trusts. Neither does a write to a built-in's global, bare, through the global object or
 // through a cast of the global object, `Reflect.set`, a defineProperty, `Object.assign` or `Object.defineProperties`,
-// of a class whose `extends` chain reaches that built-in or of the built-in's own value read into a `const`.
+// of a class whose `extends` chain reaches that built-in or of the built-in's own value read into a `const`, nor a
+// write to the global object by a key typed wholly as a symbol or a number, which no constructor's name is.
 func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -473,6 +489,33 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 		},
 		"Object.defineProperties of a global that is no constructor": {
 			source: "Object.defineProperties(globalThis, { label: { value: 'box' } });",
+		},
+		"an element write by a unique symbol key through a const cast of the global object": {
+			source: "const holdKey: unique symbol = Symbol.for('fixture.hold');\n" +
+				"const realm = globalThis as typeof globalThis & { [holdKey]?: number };\n" +
+				"realm[holdKey] = 1;",
+		},
+		"Reflect.set of the global object by a symbol const": {
+			source: "const registrationKey = Symbol.for('fixture.registration');\n" +
+				"Reflect.set(globalThis, registrationKey, { ready: true });",
+		},
+		"an element write by a symbol key through a const typed as a record": {
+			source: "const warmerKey = Symbol.for('fixture.warmer');\n" +
+				"const holder: Record<symbol, unknown> = globalThis;\n" +
+				"holder[warmerKey] = 1;",
+		},
+		"Object.defineProperty of the global object by a symbol key": {
+			source: "const tag = Symbol('fixture.tag');\nObject.defineProperty(globalThis, tag, { value: 1 });",
+		},
+		"Object.assign and Object.defineProperties by a computed symbol key": {
+			source: "const tag = Symbol('fixture.tag');\n" +
+				"Object.assign(globalThis, { [tag]: 1 });\n" +
+				"Object.defineProperties(globalThis, { [tag]: { value: 2 } });",
+		},
+		"Reflect.set of the global object by a number": {
+			source: "export function stash(slot: number, value: unknown): void {\n" +
+				"    Reflect.set(globalThis, slot, value);\n" +
+				"}",
 		},
 		"a write to a global that is no constructor": {
 			source: "self.onmessage = () => undefined;",
