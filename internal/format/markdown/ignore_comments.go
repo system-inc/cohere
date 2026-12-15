@@ -10,7 +10,7 @@ import (
 
 // IgnoreComments is every format-ignore directive among a markdown file's html comments, in the order of the
 // text: a `<!-- cohere-format-ignore -->` before a block anywhere, and a range's start and end, which printRoot
-// honors among the root's children alone (isPrettierIgnore).
+// honors among the root's children alone (isFormatIgnore).
 func IgnoreComments(text string) (ignores []printing.IgnoreComment, parseError error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {

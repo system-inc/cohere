@@ -321,10 +321,10 @@ func mapAst(ast *Node, handler func(node *Node, index int, parentStack []*Node) 
 	return preorder(ast, -1, nil)
 }
 
-// isPrettierIgnore is what node, when it is one html comment holding an ignore directive, covers, or "" for any
+// isFormatIgnore is what node, when it is one html comment holding an ignore directive, covers, or "" for any
 // other node. The directive is cohere-format-ignore, bare or with -start or -end (printing.ParseFormatIgnore).
 // esComment is MDX's and never occurs here.
-func isPrettierIgnore(node *Node) printing.FormatIgnoreScope {
+func isFormatIgnore(node *Node) printing.FormatIgnoreScope {
 	ignore, isIgnore := htmlCommentIgnore(node)
 	if !isIgnore {
 		return ""

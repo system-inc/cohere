@@ -445,9 +445,9 @@ func printComment(path *astPath, _ *printerOptions) doc.Doc {
 	panic("Not a comment: " + string(encoded))
 }
 
-// hasPrettierIgnore is upstream's hasPrettierIgnore: any comment attached to the node is a cohere-format-ignore
+// hasFormatIgnore is upstream's hasPrettierIgnore: any comment attached to the node is a cohere-format-ignore
 // (printing.IsFormatIgnore).
-func hasPrettierIgnore(path *astPath) bool {
+func hasFormatIgnore(path *astPath) bool {
 	node := currentNode(path)
 	if node == nil {
 		return false

@@ -61,10 +61,10 @@ func handleTsFunctionTrailingComments(context *commentContext) bool {
 // handleIgnoreComments is upstream's handleIgnoreComments.
 func handleIgnoreComments(context *commentContext) bool {
 	comment, enclosingNode, followingNode := context.Comment, context.Enclosing, context.Following
-	if isPrettierIgnoreComment(comment) &&
+	if isFormatIgnoreComment(comment) &&
 		enclosingNode.Is("TSMappedType") &&
 		followingNode == enclosingNode.Child("key") {
-		enclosingNode.Set("prettierIgnore", estree.Boolean(true))
+		enclosingNode.Set("formatIgnore", estree.Boolean(true))
 		comment.Set("unignore", estree.Boolean(true))
 		return true
 	}

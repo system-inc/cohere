@@ -78,11 +78,11 @@ type Printer[N Node[N], S any, A any] struct {
 	// printer's allocations on ahra (#fyw36kf). It may answer true for a tree with none; never false for one.
 	MayHoldEmbed func(root N) bool
 
-	Embed                Embed[N, S, A]
-	EmbedVisitorKeys     func(node N) []string
-	Preprocess           func(ast N, options *Options[N, S, A]) N
-	HasPrettierIgnore    func(path *AstPath[N, S]) bool
-	PrintPrettierIgnored func(
+	Embed              Embed[N, S, A]
+	EmbedVisitorKeys   func(node N) []string
+	Preprocess         func(ast N, options *Options[N, S, A]) N
+	HasFormatIgnore    func(path *AstPath[N, S]) bool
+	PrintFormatIgnored func(
 		path *AstPath[N, S],
 		options *Options[N, S, A],
 		print PrintFunction[A],
@@ -180,7 +180,7 @@ func callPluginPrintFunction[N Node[N], S any, A any](
 
 	var printed doc.Doc
 	switch {
-	case printer.HasPrettierIgnore != nil && printer.HasPrettierIgnore(path):
+	case printer.HasFormatIgnore != nil && printer.HasFormatIgnore(path):
 		printed = printIgnored(path, options, print, arguments)
 	default:
 		if embedded, present := embeds[node]; present {
@@ -215,8 +215,8 @@ func printIgnored[N Node[N], S any, A any](
 			options.MarkPrinted(comment)
 		}
 	}
-	if options.Printer.PrintPrettierIgnored != nil {
-		return options.Printer.PrintPrettierIgnored(path, options, print, arguments)
+	if options.Printer.PrintFormatIgnored != nil {
+		return options.Printer.PrintFormatIgnored(path, options, print, arguments)
 	}
 	return doc.Text(options.OriginalText[start:end])
 }
@@ -286,7 +286,7 @@ func printEmbeddedLanguages[N Node[N], S any, A any](
 	recurse = func(current *AstPath[N, S], _ int) {
 		value := current.Value()
 		node, isNode := value.Node()
-		if value.IsNil() || !isNode || (printer.HasPrettierIgnore != nil && printer.HasPrettierIgnore(current)) {
+		if value.IsNil() || !isNode || (printer.HasFormatIgnore != nil && printer.HasFormatIgnore(current)) {
 			return
 		}
 		for _, key := range visitorKeys(node) {

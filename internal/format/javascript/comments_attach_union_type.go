@@ -9,7 +9,7 @@ func shouldAttachToUnionTypeFirstElement(node Node, context *commentContext) boo
 	comment, text, options := context.Comment, context.Text, context.Options
 	if isUnionType(node) &&
 		isSingleLineBlockComment(comment, text) &&
-		!isPrettierIgnoreComment(comment) {
+		!isFormatIgnoreComment(comment) {
 		text := stripComments(options)
 		// JavaScript's slice answers "" for a reversed range, where Go's would panic.
 		textBetween := ""

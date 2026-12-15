@@ -289,7 +289,7 @@ func genericPrint(path *astPath, options *options, print printFunction, _ *print
 		})
 	}
 
-	if hasPrettierIgnore(path) {
+	if hasFormatIgnore(path) {
 		parts = append(parts, doc.ReplaceEndOfLine(
 			doc.Text(trimEnd(options.OriginalText[node.Position.Start.Offset:node.Position.End.Offset])),
 			nil,

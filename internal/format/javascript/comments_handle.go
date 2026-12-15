@@ -569,16 +569,16 @@ func handleCallExpressionComments(context *commentContext) bool {
 	return false
 }
 
-// handleUnionTypeComments is upstream's handleUnionTypeComments. `node.prettierIgnore` and
-// `comment.unignore` are properties set on the nodes, read back by hasNodeIgnoreComment and
-// isPrettierIgnoreComment. Upstream throws when followingNode is undefined; Set on a nil node panics
+// handleUnionTypeComments is upstream's handleUnionTypeComments. `node.formatIgnore`, upstream's
+// node.prettierIgnore, and `comment.unignore` are properties set on the nodes, read back by hasNodeIgnoreComment
+// and isFormatIgnoreComment. Upstream throws when followingNode is undefined; Set on a nil node panics
 // the same way.
 func handleUnionTypeComments(context *commentContext) bool {
 	comment, precedingNode, enclosingNode, followingNode := context.Comment, context.Preceding, context.Enclosing,
 		context.Following
 	if isUnionType(enclosingNode) {
-		if isPrettierIgnoreComment(comment) {
-			followingNode.Set("prettierIgnore", estree.Boolean(true))
+		if isFormatIgnoreComment(comment) {
+			followingNode.Set("formatIgnore", estree.Boolean(true))
 			comment.Set("unignore", estree.Boolean(true))
 		}
 		if precedingNode != nil {
@@ -588,8 +588,8 @@ func handleUnionTypeComments(context *commentContext) bool {
 		return false
 	}
 
-	if isUnionType(followingNode) && isPrettierIgnoreComment(comment) {
-		followingNode.List("types")[0].Set("prettierIgnore", estree.Boolean(true))
+	if isUnionType(followingNode) && isFormatIgnoreComment(comment) {
+		followingNode.List("types")[0].Set("formatIgnore", estree.Boolean(true))
 		comment.Set("unignore", estree.Boolean(true))
 	}
 
@@ -602,8 +602,8 @@ func handleMatchOrPatternComments(context *commentContext) bool {
 	comment, precedingNode, enclosingNode, followingNode := context.Comment, context.Preceding, context.Enclosing,
 		context.Following
 	if enclosingNode != nil && enclosingNode.Is("MatchOrPattern") {
-		if isPrettierIgnoreComment(comment) {
-			followingNode.Set("prettierIgnore", estree.Boolean(true))
+		if isFormatIgnoreComment(comment) {
+			followingNode.Set("formatIgnore", estree.Boolean(true))
 			comment.Set("unignore", estree.Boolean(true))
 		}
 		if precedingNode != nil {
@@ -615,8 +615,8 @@ func handleMatchOrPatternComments(context *commentContext) bool {
 
 	if followingNode != nil &&
 		followingNode.Is("MatchOrPattern") &&
-		isPrettierIgnoreComment(comment) {
-		followingNode.List("types")[0].Set("prettierIgnore", estree.Boolean(true))
+		isFormatIgnoreComment(comment) {
+		followingNode.List("types")[0].Set("formatIgnore", estree.Boolean(true))
 		comment.Set("unignore", estree.Boolean(true))
 	}
 

@@ -11,7 +11,7 @@ import (
 
 var trailingBlockquoteMarkerPattern = regexp.MustCompile(`\n>[` + javaScriptSpace + `]*$`)
 
-func printPrettierIgnored(path *astPath, options *options, _ printFunction, _ *printing.NoArguments) doc.Doc {
+func printFormatIgnored(path *astPath, options *options, _ printFunction, _ *printing.NoArguments) doc.Doc {
 	node := currentNode(path)
 	originalText := options.OriginalText[node.Position.Start.Offset:node.Position.End.Offset]
 
@@ -25,8 +25,8 @@ func printPrettierIgnored(path *astPath, options *options, _ printFunction, _ *p
 	return doc.Text(originalText)
 }
 
-// hasPrettierIgnore is the printer's: the previous sibling is a `<!-- cohere-format-ignore -->`.
-func hasPrettierIgnore(path *astPath) bool {
+// hasFormatIgnore is the printer's: the previous sibling is a `<!-- cohere-format-ignore -->`.
+func hasFormatIgnore(path *astPath) bool {
 	index, present := path.Index()
-	return present && index > 0 && isPrettierIgnore(previousNode(path)) == printing.FormatIgnoreNext
+	return present && index > 0 && isFormatIgnore(previousNode(path)) == printing.FormatIgnoreNext
 }
