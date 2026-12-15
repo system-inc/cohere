@@ -67,6 +67,34 @@ var (
  * the keys its type names, so it overwrites nothing unexpected. It is not reported, and it counts as a
  * field: a spread after it can still overwrite what it wrote.
  *
+ * # A spread of an exact const (Adamic.md#shapes.exact-const-spread)
+ *
+ * An exact const, or a readonly member path into one (exactConst, which says what counts), carries exactly
+ * the keys its type names, as a literal does, so its spread is exempt and counts as a field the same way.
+ * Every spread after the first may then be a literal or an exact const, and the first may be whatever the
+ * rule accepts there without them: a leading spread of any value, or the one spread after fields that meets
+ * the two conditions above. `{ ...base, ...First, ...Second }` is accepted for any base; `{ ...base,
+ * ...other, ...First }` reports `...other` alone.
+ *
+ * That holds only while nothing gives the const a key its type hides, and two rules keep it so:
+ * adamic/no-optional-widening, which refuses an exact source a view through which a key it lacks can be
+ * written, and adamic/no-hidden-key-write, which refuses a library call that writes such a key. Any file that
+ * reaches the const can add one, so the trust is the whole program's: an exact const is trusted only where
+ * the configuration turns both rules on for every file the program lints (rule.Context.RuleOnEverywhere),
+ * and otherwise its spread is reported as any value's is. A repository that turns either rule off anywhere,
+ * by an override for some of its files, gets no trust in any file until that override goes.
+ *
+ * A disable directive on one of their findings doesn't take the trust back. The settings still say the rule
+ * is on, and a stated suppression is the consumer's call, as for the trust in `instanceof` (#k4q0q9b).
+ *
+ * The answer is read from the settings, never from the files a run walks, and the findings cache's key holds
+ * every settings file's bytes and the rules some linted file has off (findingsCacheKey in
+ * internal/driver/run_cache.go). So a change to either rule's setting anywhere, or a file added where one is
+ * off, runs this rule again on every file.
+ *
+ * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
+ * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
+ *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
  * # No fix
@@ -77,19 +105,32 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/single-spread",
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions,
+	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
+	// that declares it: an edit there alone can turn a spread's verdict here.
+	TypeReach: rule.TypeReachContents,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// With exactOptionalPropertyTypes an optional key is absent or holds its type, so no spread hides an
 		// `undefined` and condition 1 alone accepts a spread after fields.
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
+		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
+		trustsExactConsts := ruleContext.TypeChecker != nil &&
+			ruleContext.RuleOnEverywhere(NoOptionalWidening.Name) &&
+			ruleContext.RuleOnEverywhere(NoHiddenKeyWrite.Name)
+		// carriesExactKeys is a spread operand that carries exactly the keys its type names: a literal, or,
+		// where the trust holds, an exact const.
+		carriesExactKeys := func(expression *ast.Node) bool {
+			return spreadsALiteral(expression) ||
+				(trustsExactConsts && exactConst(ruleContext.TypeChecker, expression))
+		}
 		return rule.Listeners{
 			ast.KindObjectLiteralExpression: func(node *ast.Node) {
 				// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
 				if flow.IsDestructuringTarget(node) {
 					return
 				}
-				spread, keys := spreadAfterFields(node)
+				spread, keys := spreadAfterFields(node, carriesExactKeys)
 				// Without a checker neither condition can be shown, so the spread is reported as before.
 				spreadMessageId := "laterSpread"
 				if spread != nil && ruleContext.TypeChecker != nil {
@@ -107,6 +148,12 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 					if spreadsALiteral(member.Expression()) {
 						if before == "" {
 							before = "a spread object literal"
+						}
+						continue
+					}
+					if carriesExactKeys(member.Expression()) {
+						if before == "" {
+							before = "a spread of an exact const"
 						}
 						continue
 					}
@@ -149,9 +196,10 @@ func spreadsALiteral(expression *ast.Node) bool {
 
 // spreadAfterFields is the literal's spread after named fields, with the keys those fields write, or nil
 // when the literal is not that shape: one or more fields with names known without evaluating anything,
-// then the literal's only spread of a value, then anything but another such spread. A spread of a literal
-// before it is not a named field, so `{ ...{ x: 1 }, ...b }` is not the shape.
-func spreadAfterFields(literal *ast.Node) (*ast.Node, []string) {
+// then the literal's only spread of a value, then anything but another such spread. A spread that carries
+// exact keys (a literal, or a trusted exact const) before it is not a named field, so `{ ...{ x: 1 }, ...b }`
+// is not the shape.
+func spreadAfterFields(literal *ast.Node, carriesExactKeys func(expression *ast.Node) bool) (*ast.Node, []string) {
 	var spread *ast.Node
 	var keys []string
 	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
@@ -159,7 +207,7 @@ func spreadAfterFields(literal *ast.Node) (*ast.Node, []string) {
 			if spread == nil && len(keys) == 0 {
 				return nil, nil
 			}
-			if spreadsALiteral(member.Expression()) {
+			if carriesExactKeys(member.Expression()) {
 				if spread == nil {
 					return nil, nil
 				}
