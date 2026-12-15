@@ -41,12 +41,15 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
  *     prelude, so no `panic`.
  *
- * Two places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
+ * Three places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
  * `instanceof` to its runtime kind. A call to `Array.isArray` or `ArrayBuffer.isView` is trusted as a test of its
  * argument's kind (predicateBuiltinPredicateCall), by Adamic.md#narrowing.builtin-predicates, which stage 0 owes as
- * form (g).
+ * form (g). And a claim that differs from what the body proves only by readonly, on arrays, tuples and properties,
+ * is proven (sameWithoutReadonly), by Adamic's amendment of Adamic.md#narrowing.proven-predicates on #m9vy9pw:
+ * wherever a true return, the union of the true returns or an assertion's return is held to the claim, and the false
+ * side starts from the claim with a read-only array read as a mutable one, which holds the same values.
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -247,8 +250,7 @@ func (proof *noTypePredicateFlowProof) proveBody() error {
 	}
 	if !proof.assertion &&
 		len(proof.trueTypes) > 0 &&
-		!checker.CheckerIsTypeIdenticalTo(
-			proof.ruleContext.TypeChecker,
+		!proof.sameClaim(
 			proof.ruleContext.TypeChecker.GetUnionType(proof.trueTypes),
 			proof.builtinReading(proof.target),
 		) {
@@ -281,9 +283,9 @@ func predicateBranch(path predicateFlowPath, expression *ast.Node, truth bool) p
 func (proof *noTypePredicateFlowProof) normalReturn(path predicateFlowPath) error {
 	narrowed := proof.builtinReading(proof.narrowed(path, proof.declared))
 	target := proof.builtinReading(proof.target)
-	if !path.checked ||
-		!checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, target) ||
-		proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) != nil {
+	exact := checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, target) &&
+		proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) == nil
+	if !path.checked || !exact && !proof.sameWithoutReadonly(narrowed, target, map[[2]*checker.Type]bool{}) {
 		return errors.New("normal return has not narrowed " +
 			proof.parameter.Name().Text() +
 			" to " +
@@ -327,16 +329,14 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 			if truth {
 				narrowed := proof.builtinReading(proof.narrowed(branch, proof.declared))
 				target := proof.builtinReading(proof.target)
-				if !branch.checked ||
-					!typeChecker.IsTypeAssignableTo(narrowed, target) ||
-					proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) != nil {
+				if !branch.checked || !proof.withinClaim(narrowed, target) {
 					return errors.New("true return narrows to " +
 						typeChecker.TypeToString(narrowed) +
 						", not " +
 						typeChecker.TypeToString(proof.target))
 				}
 				proof.trueTypes = append(proof.trueTypes, narrowed)
-			} else if proof.mayHold(proof.narrowed(branch, proof.target)) {
+			} else if proof.mayHold(proof.narrowed(branch, proof.mutableArrays(proof.target))) {
 				return errors.New("false return can still contain " + typeChecker.TypeToString(proof.target))
 			}
 		}
@@ -1281,6 +1281,204 @@ func isClassInstance(proven *checker.Type) bool {
 	return proven.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
 		proven.Target() != nil &&
 		proven.Target().ObjectFlags()&checker.ObjectFlagsClass != 0
+}
+
+// sameClaim reports whether what the true returns narrow to, together, is the claim: identical to it, or identical
+// once readonly is erased on both sides (sameWithoutReadonly).
+func (proof *noTypePredicateFlowProof) sameClaim(proven, claimed *checker.Type) bool {
+	return checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, proven, claimed) ||
+		proof.sameWithoutReadonly(proven, claimed, map[[2]*checker.Type]bool{})
+}
+
+// withinClaim reports whether what one true return narrows to lies inside the claim: assignable to it with no
+// nominal mismatch, or, member by member, assignable so or identical to a member of the claim, or the claim itself,
+// once readonly is erased (sameWithoutReadonly).
+func (proof *noTypePredicateFlowProof) withinClaim(narrowed, claimed *checker.Type) bool {
+	typeChecker := proof.ruleContext.TypeChecker
+	inside := func(member *checker.Type) bool {
+		return typeChecker.IsTypeAssignableTo(member, claimed) &&
+			proof.nominalMismatch(member, claimed, map[[2]*checker.Type]bool{}) == nil
+	}
+	if inside(narrowed) {
+		return true
+	}
+	claims := []*checker.Type{claimed}
+	if claimed.Flags()&checker.TypeFlagsUnion != 0 {
+		claims = append(claims, claimed.Types()...)
+	}
+	members := []*checker.Type{narrowed}
+	if narrowed.Flags()&checker.TypeFlagsUnion != 0 {
+		members = narrowed.Types()
+	}
+	for _, member := range members {
+		if inside(member) {
+			continue
+		}
+		matched := false
+		for _, claim := range claims {
+			matched = matched || proof.sameWithoutReadonly(member, claim, map[[2]*checker.Type]bool{})
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
+// sameWithoutReadonly reports whether two types are identical once every readonly modifier on arrays, tuples and
+// properties is erased on both sides (Adamic.md#narrowing.proven-predicates, amended on #m9vy9pw). Readonly limits
+// what a holder may write, never which values belong, so `readonly unknown[]` and `unknown[]` hold the same values.
+// Nothing else erases: a wider element type, an optional property, an index signature's readonly and a class's
+// nominal identity stay exact, so a type this doesn't walk into, a union, an intersection, an array, a tuple or a
+// plain object type, must be identical with no nominal mismatch either way.
+//
+// Mutates: visiting holds the pairs under comparison, each marked going in and deleted coming out, so a recursive
+// type compared with itself is taken as the same where it comes back, and the caller's set comes back as it went in.
+func (proof *noTypePredicateFlowProof) sameWithoutReadonly(
+	left, right *checker.Type,
+	visiting map[[2]*checker.Type]bool,
+) bool {
+	if left == right {
+		return true
+	}
+	pair := [2]*checker.Type{left, right}
+	if visiting[pair] {
+		return true
+	}
+	visiting[pair] = true
+	defer delete(visiting, pair)
+	typeChecker := proof.ruleContext.TypeChecker
+	combined := checker.TypeFlagsUnion | checker.TypeFlagsIntersection
+	if left.Flags()&combined != 0 || right.Flags()&combined != 0 {
+		return left.Flags()&combined == right.Flags()&combined &&
+			proof.everyMemberMatches(left.Types(), right.Types(), visiting) &&
+			proof.everyMemberMatches(right.Types(), left.Types(), visiting)
+	}
+	if typeChecker.IsArrayType(left) && typeChecker.IsArrayType(right) {
+		return proof.sameWithoutReadonly(
+			typeChecker.GetTypeArguments(left)[0],
+			typeChecker.GetTypeArguments(right)[0],
+			visiting,
+		)
+	}
+	if checker.IsTupleType(left) && checker.IsTupleType(right) {
+		leftFlags := left.Target().AsTupleType().ElementFlags()
+		rightFlags := right.Target().AsTupleType().ElementFlags()
+		leftElements, rightElements := typeChecker.GetTypeArguments(left), typeChecker.GetTypeArguments(right)
+		if len(leftFlags) != len(rightFlags) ||
+			len(leftElements) < len(leftFlags) ||
+			len(rightElements) < len(rightFlags) {
+			return false
+		}
+		for index := range leftFlags {
+			if leftFlags[index] != rightFlags[index] ||
+				!proof.sameWithoutReadonly(leftElements[index], rightElements[index], visiting) {
+				return false
+			}
+		}
+		return true
+	}
+	if proof.plainObject(left) && proof.plainObject(right) {
+		leftProperties := typeChecker.GetPropertiesOfType(left)
+		if len(leftProperties) != len(typeChecker.GetPropertiesOfType(right)) {
+			return false
+		}
+		for _, property := range leftProperties {
+			other := typeChecker.GetPropertyOfType(right, property.Name())
+			if other == nil ||
+				property.Flags()&ast.SymbolFlagsOptional != other.Flags()&ast.SymbolFlagsOptional ||
+				!proof.sameWithoutReadonly(
+					typeChecker.GetTypeOfSymbol(property),
+					typeChecker.GetTypeOfSymbol(other),
+					visiting,
+				) {
+				return false
+			}
+		}
+		return true
+	}
+	return checker.CheckerIsTypeIdenticalTo(typeChecker, left, right) &&
+		proof.nominalMismatch(left, right, map[[2]*checker.Type]bool{}) == nil &&
+		proof.nominalMismatch(right, left, map[[2]*checker.Type]bool{}) == nil
+}
+
+// everyMemberMatches reports whether each of members is the same as one of others once readonly is erased
+// (sameWithoutReadonly).
+//
+// Mutates: visiting as sameWithoutReadonly's.
+func (proof *noTypePredicateFlowProof) everyMemberMatches(
+	members, others []*checker.Type,
+	visiting map[[2]*checker.Type]bool,
+) bool {
+	for _, member := range members {
+		matched := false
+		for _, other := range others {
+			if proof.sameWithoutReadonly(member, other, visiting) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return false
+		}
+	}
+	return true
+}
+
+// plainObject reports whether a type is an object type sameWithoutReadonly compares by its properties alone: not an
+// array, a tuple, a class instance or a generic interface's instantiation, with no call or construct signature and
+// no index signature.
+func (proof *noTypePredicateFlowProof) plainObject(proven *checker.Type) bool {
+	typeChecker := proof.ruleContext.TypeChecker
+	return proven.Flags()&checker.TypeFlagsObject != 0 &&
+		!typeChecker.IsArrayType(proven) &&
+		!checker.IsTupleType(proven) &&
+		!isClassInstance(proven) &&
+		!predicateGenericReference(typeChecker, proven) &&
+		len(typeChecker.GetSignaturesOfType(proven, checker.SignatureKindCall)) == 0 &&
+		len(typeChecker.GetSignaturesOfType(proven, checker.SignatureKindConstruct)) == 0 &&
+		len(typeChecker.GetIndexInfosOfType(proven)) == 0
+}
+
+// mutableArrays is a claim with each read-only array among its members, `readonly T[]`, read as `T[]`, which holds
+// the same values. The false side narrows the claim along the tests, and the checker never takes a read-only array
+// out by `Array.isArray`, whose `any[]` it is no subtype of, though the runtime answer rules it out as surely as a
+// mutable one.
+func (proof *noTypePredicateFlowProof) mutableArrays(claimed *checker.Type) *checker.Type {
+	typeChecker := proof.ruleContext.TypeChecker
+	globals := checker.GlobalsOfChecker(typeChecker)
+	array, readonlyArray := globals.Get("Array"), globals.Get("ReadonlyArray")
+	if array == nil || readonlyArray == nil {
+		return claimed
+	}
+	mutable := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, array)
+	readonly := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, readonlyArray)
+	if len(typeChecker.GetTypeArguments(mutable)) != 1 {
+		return claimed
+	}
+	members := []*checker.Type{claimed}
+	if claimed.Flags()&checker.TypeFlagsUnion != 0 {
+		members = claimed.Types()
+	}
+	read := make([]*checker.Type, len(members))
+	changed := false
+	for index, member := range members {
+		read[index] = member
+		if member.Flags()&checker.TypeFlagsObject != 0 &&
+			member.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
+			member.Target() == readonly &&
+			len(typeChecker.GetTypeArguments(member)) != 0 {
+			read[index] = checker.CheckerInstantiateType(typeChecker, mutable, checker.NewTypeMapper(
+				typeChecker.GetTypeArguments(mutable),
+				typeChecker.GetTypeArguments(member)[:1],
+			))
+			changed = true
+		}
+	}
+	if !changed {
+		return claimed
+	}
+	return typeChecker.GetUnionType(read)
 }
 
 // withoutNoInfer is T for a NoInfer<T>, and any other type as it is. The checker holds NoInfer<T> as a
