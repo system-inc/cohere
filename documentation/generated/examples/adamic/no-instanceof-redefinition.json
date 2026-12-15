@@ -1,0 +1,22 @@
+{
+    "rule": "adamic/no-instanceof-redefinition",
+    "firing": {
+        "file": "Case.ts",
+        "source": "Reflect.set(globalThis, 'Date', class {});\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 25,
+                "endLine": 1,
+                "endColumn": 31,
+                "messageId": "globalAssigned",
+                "message": "This writes over a built-in constructor's global binding. Every `instanceof` against that name afterwards asks whatever was written instead, while TypeScript still narrows to the built-in's type, so a value that passes is used as something it isn't. Give the replacement its own name, or write a class that extends the built-in, whose instances are the built-in's too, or put back the value a `const` read from the binding."
+            }
+        ]
+    },
+    "clean": {
+        "file": "Case.ts",
+        "source": "self.onmessage = () => undefined;\n"
+    },
+    "assertedMessageIds": ["globalAssigned", "globalKeyUnknown", "hasInstanceDefined", "prototypeTaken"]
+}

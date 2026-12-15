@@ -40,6 +40,11 @@ import (
  *   - A call that never returns ends a path only when its callee is this file's own function declaration
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule
  *     keeps TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
+ *
+ * One place takes more than stage 0 does today: `instanceof` against a default library's built-in, such as `Date`,
+ * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
+ * Adamic.md#narrowing.builtin-instanceof. Stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
+ * `instanceof` to its runtime kind.
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -64,6 +69,22 @@ type noTypePredicateFlowProof struct {
 	// trustsCallee answers, for an inferred claim's call that hands the parameter to a predicate, whether the
 	// callee's claim stands (noTypePredicateInferredJudge.trustsCallee), and is nil for a written claim.
 	trustsCallee func(call *ast.Node) bool
+
+	// trustsBuiltin answers whether `instanceof` against a symbol that isn't a class is a built-in's Adamic trusts
+	// (predicateBuiltinInstance), over the program the rule was handed.
+	trustsBuiltin predicateBuiltinTrust
+}
+
+// predicateBuiltinTrust answers whether `instanceof` against symbol is trusted as a built-in's, made by
+// newPredicateBuiltinTrust over the rule's program.
+type predicateBuiltinTrust func(symbol *ast.Symbol) bool
+
+// newPredicateBuiltinTrust is predicateBuiltinInstance asked over program, so the read shows at the rule's call
+// site as ctx.Program handed to it.
+func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program) predicateBuiltinTrust {
+	return func(symbol *ast.Symbol) bool {
+		return program != nil && predicateBuiltinInstance(typeChecker, program, symbol) != nil
+	}
 }
 
 // predicateFlowPath is one path through the body: the chain of trusted conditions reaching it, and whether
@@ -90,7 +111,7 @@ func predicateHasBodyToProve(node *ast.Node) bool {
 
 // predicateFlowRefusal is why a predicate predicateHasBodyToProve takes is not proven by its body, or nil
 // when it is.
-func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
+func predicateFlowRefusal(ruleContext rule.Context, trustsBuiltin predicateBuiltinTrust, node *ast.Node) error {
 	annotation := node.AsTypePredicateNode()
 	function := node.Parent
 	var parameter *ast.Node
@@ -101,10 +122,11 @@ func predicateFlowRefusal(ruleContext rule.Context, node *ast.Node) error {
 		}
 	}
 	proof := &noTypePredicateFlowProof{
-		ruleContext: ruleContext,
-		function:    function,
-		parameter:   parameter,
-		assertion:   annotation.AssertsModifier != nil,
+		ruleContext:   ruleContext,
+		function:      function,
+		parameter:     parameter,
+		assertion:     annotation.AssertsModifier != nil,
+		trustsBuiltin: trustsBuiltin,
 	}
 	if parameter == nil ||
 		parameter.AsParameterDeclaration().Initializer != nil ||
@@ -414,7 +436,8 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 			symbol = proof.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
 		}
-		if symbol == nil || symbol.Flags()&ast.SymbolFlagsClass == 0 {
+		if symbol == nil ||
+			symbol.Flags()&ast.SymbolFlagsClass == 0 && !proof.trustsBuiltin(symbol) {
 			return false
 		}
 		if proof.answersInstanceOf(symbol) {
@@ -444,9 +467,138 @@ func (proof *noTypePredicateFlowProof) comparison(value, far *ast.Node) bool {
 	return proof.checkedValue(value) || proof.optionalField(value) && !proof.mayBeUndefined(far)
 }
 
-// answersInstanceOf reports whether a class's static side has a `Symbol.hasInstance` of its own or an
-// ancestor's, rather than the one every function has from the global `Function`: Node runs that method for
-// `instanceof`, while TypeScript narrows by the class. `Function.prototype[Symbol.hasInstance]` can't be
+// predicateBuiltinInstance is the instance type `instanceof` against symbol narrows to when symbol is a built-in
+// Adamic trusts as it trusts a class (Adamic.md#narrowing.builtin-instanceof), and nil otherwise. The built-in is a
+// `var` with a construct signature beside an interface of the same name, as lib declares `Date`, `File` and
+// `Uint8Array`, and:
+//
+//   - every declaration of the name, the var's and the interface's, is in a default library, so a program's or a
+//     third party's `declare var`, or one merging into lib's, is a claim nobody checks and refuses;
+//   - `prototype` is typed as the interface (predicateWidestInstance), the type tsc narrows to: the interface itself,
+//     or for a generic one its widest instantiation, `Uint8Array<ArrayBufferLike>`, a type every runtime instance
+//     has. `Array`, whose `prototype` is `any[]`, and `Map<any, any>` refuse;
+//   - every construct signature returns that interface, with its own type parameters read at their constraints, and
+//     what it returns is assignable to the prototype's type, so whatever `new` makes is what the test claims. A
+//     program's own construct signature merged into the constructor's interface is held to it too. The second
+//     half matters for an instantiation narrower than the widest at a type parameter the interface takes
+//     contravariantly or invariantly: `new (): Cell<string>` beside a `Cell<unknown>` prototype, when `Cell` takes
+//     its value in a function-typed property. No bundled library declares one today, and any default library can.
+//
+// A claim narrower than the widest instantiation, `value is Uint8Array<ArrayBuffer>`, is the flow proof's to refuse,
+// since the narrowing is wider than the claim.
+//
+// Nothing here stops a program from rewriting what `instanceof` asks of a built-in: assigning the global,
+// defining its `Symbol.hasInstance`, or making an object from its prototype without its constructor.
+// adamic/no-instanceof-redefinition reports each, and the trust holds only beside it.
+func predicateBuiltinInstance(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) *checker.Type {
+	if symbol.Flags()&ast.SymbolFlagsVariable == 0 ||
+		symbol.Flags()&ast.SymbolFlagsInterface == 0 ||
+		!rule.HasDeclarations(symbol) ||
+		!rule.IsDeclaredOnlyInDefaultLibraries(program, symbol) {
+		return nil
+	}
+	declared := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
+	constructor := typeChecker.GetTypeOfSymbol(symbol)
+	prototype := typeChecker.GetPropertyOfType(constructor, "prototype")
+	if prototype == nil {
+		return nil
+	}
+	instance := typeChecker.GetTypeOfSymbol(prototype)
+	if !predicateWidestInstance(typeChecker, declared, instance) {
+		return nil
+	}
+	signatures := typeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)
+	if len(signatures) == 0 {
+		return nil
+	}
+	for _, signature := range signatures {
+		made := typeChecker.GetReturnTypeOfSignature(signature)
+		if parameters := signature.TypeParameters(); len(parameters) != 0 {
+			constraints := make([]*checker.Type, len(parameters))
+			for index, parameter := range parameters {
+				constraints[index] = predicateConstraint(typeChecker, parameter)
+			}
+			made = checker.CheckerInstantiateType(typeChecker, made, checker.NewTypeMapper(parameters, constraints))
+		}
+		if !predicateInstanceOf(made, declared) || !typeChecker.IsTypeAssignableTo(made, instance) {
+			return nil
+		}
+	}
+	return instance
+}
+
+// predicateInstanceOf reports whether a type is the interface declared, itself or, for a generic one, a reference to
+// it with any type arguments.
+func predicateInstanceOf(proven, declared *checker.Type) bool {
+	return proven == declared ||
+		proven.Flags()&checker.TypeFlagsObject != 0 &&
+			proven.ObjectFlags()&checker.ObjectFlagsReference != 0 &&
+			proven.Target() == declared
+}
+
+// predicateWidestInstance reports whether instance is the interface declared at its widest: the interface itself
+// when it isn't generic, and otherwise a reference to it whose every type argument is identical to its type
+// parameter's constraint (predicateConstraint), with no `any` anywhere in an argument.
+func predicateWidestInstance(typeChecker *checker.Checker, declared, instance *checker.Type) bool {
+	if !predicateGenericReference(typeChecker, declared) {
+		return instance == declared
+	}
+	if instance == declared || !predicateInstanceOf(instance, declared) {
+		return false
+	}
+	parameters := typeChecker.GetTypeArguments(declared)
+	arguments := typeChecker.GetTypeArguments(instance)
+	if len(arguments) != len(parameters) {
+		return false
+	}
+	for index, parameter := range parameters {
+		widest := predicateConstraint(typeChecker, parameter)
+		if !checker.CheckerIsTypeIdenticalTo(typeChecker, arguments[index], widest) ||
+			predicateHoldsAny(typeChecker, arguments[index], map[*checker.Type]bool{}) {
+			return false
+		}
+	}
+	return true
+}
+
+// predicateConstraint is a type parameter's constraint, and `unknown` for one with none, the widest type it can
+// stand for.
+func predicateConstraint(typeChecker *checker.Checker, parameter *checker.Type) *checker.Type {
+	if constraint := typeChecker.GetConstraintOfTypeParameter(parameter); constraint != nil {
+		return constraint
+	}
+	return typeChecker.GetUnknownType()
+}
+
+// predicateHoldsAny reports whether a type is `any` or holds it as a member of a union or an intersection or as a
+// type argument, at any depth.
+//
+// Mutates: seen holds the types already asked, so a recursive type is asked once.
+func predicateHoldsAny(typeChecker *checker.Checker, proven *checker.Type, seen map[*checker.Type]bool) bool {
+	if seen[proven] {
+		return false
+	}
+	seen[proven] = true
+	if proven.Flags()&checker.TypeFlagsAny != 0 {
+		return true
+	}
+	var inner []*checker.Type
+	if proven.Flags()&(checker.TypeFlagsUnion|checker.TypeFlagsIntersection) != 0 {
+		inner = proven.Types()
+	} else if proven.Flags()&checker.TypeFlagsObject != 0 && proven.ObjectFlags()&checker.ObjectFlagsReference != 0 {
+		inner = typeChecker.GetTypeArguments(proven)
+	}
+	for _, member := range inner {
+		if predicateHoldsAny(typeChecker, member, seen) {
+			return true
+		}
+	}
+	return false
+}
+
+// answersInstanceOf reports whether a class's static side, or a built-in constructor's, has a `Symbol.hasInstance`
+// of its own or an ancestor's, rather than the one every function has from the global `Function`: Node runs that
+// method for `instanceof`, while TypeScript narrows by the class. `Function.prototype[Symbol.hasInstance]` can't be
 // written or redefined, so the global's is the prototype walk whatever a program declares of it.
 func (proof *noTypePredicateFlowProof) answersInstanceOf(class *ast.Symbol) bool {
 	typeChecker := proof.ruleContext.TypeChecker

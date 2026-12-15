@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-instanceof-redefinition"
+    },
+    "messages": {
+        "globalAssigned": {
+            "text": "This writes over a built-in constructor's global binding. Every `instanceof` against that name afterwards asks whatever was written instead, while TypeScript still narrows to the built-in's type, so a value that passes is used as something it isn't. Give the replacement its own name, or write a class that extends the built-in, whose instances are the built-in's too, or put back the value a `const` read from the binding."
+        },
+        "globalKeyUnknown": {
+            "text": "This writes a property of the global object by a key that isn't written as text, so it could write over any built-in constructor, and every `instanceof` against that name afterwards would ask whatever was written instead. Write the key as a string, such as `'Request'`, so the write can be judged by what it writes."
+        },
+        "hasInstanceDefined": {
+            "text": "This defines `Symbol.hasInstance`, which answers `instanceof` in place of the prototype chain. TypeScript still narrows to the constructor's type on whatever the method answers, so a value it lets through is used as something it isn't. Test with a method of your own instead, such as `static isInstance(value: unknown): boolean`, and leave `instanceof` to ask the prototype chain."
+        },
+        "prototypeTaken": {
+            "text": "This makes an object from a constructor's prototype without running the constructor. The object passes `instanceof` with none of the state the constructor sets up, a built-in's internal slots or a class's fields, so TypeScript narrows it to a type it doesn't have, and the first read of that state is `undefined` or throws a `TypeError`. Make the object with `new`, or give it a class of its own."
+        }
+    }
+}
