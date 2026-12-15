@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
 // animals is the probes' shared vocabulary: a Dog is an Animal that barks, and a cat written through an
@@ -867,6 +869,64 @@ const view: { text: string | null } = labelled;`, "labelled"},
 			}
 			rule_testing.ExpectFindings(test, result, "mutableWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+}
+
+// writeTypedPairs is a rule that walks every site with options and reports each site whose walk offers its judge a
+// pair that is mutable or carries a write type, so a test can see which walks WalkOptions.WriteTypes reaches. No
+// other rule's judge reads either, so this stands in for one that would.
+func writeTypedPairs(options flow.WalkOptions) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:             "adamic/write-typed-pairs",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, given rule.Given[rule.NoOptions]) rule.Listeners {
+			if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
+				return nil
+			}
+			walker := flow.WalkerFor(ruleContext)
+			judge := func(pair flow.Pair) (bool, bool) {
+				return pair.Mutable || pair.SourceWrite != nil || pair.TargetWrite != nil, true
+			}
+			return walker.Listeners(func(site flow.Site) {
+				if _, wrong := walker.WalkWith(site, judge, options); wrong {
+					ruleContext.ReportNode(site.Node, rule.Message{Id: "writeTyped", Description: "write-typed"})
+				}
+			})
+		},
+	}
+}
+
+// TestOnlyAWalkAskingForWriteTypesSeesThem: the option is invariant-mutable's alone. Adamic's field built with `new`
+// and seen as a split pair offers no mutable pair and no write type to the plain walk, nor to no-indexed-access-write's
+// options; asked for write types, the walk offers the split pair, mutable, since its view reads back what it writes.
+func TestOnlyAWalkAskingForWriteTypesSeesThem(test *testing.T) {
+	test.Parallel()
+	source := `interface Labelled { get text(): string; set text(value: string | null); }
+class Field { text = 'a'; }
+const seen: Labelled = new Field();`
+	for name, fixture := range map[string]struct {
+		options flow.WalkOptions
+		seen    bool
+	}{
+		"the plain walk":                    {flow.WalkOptions{}, false},
+		"no-indexed-access-write's options": {flow.WalkOptions{Methods: true}, false},
+		"invariant-mutable's other options": {flow.WalkOptions{ObjectIntersections: true, Methods: true}, false},
+		"a walk asking for write types":     {flow.WalkOptions{WriteTypes: true}, true},
+		"invariant-mutable's own options": {
+			flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
+			true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, writeTypedPairs(fixture.options), source)
+			if !fixture.seen {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "writeTyped")
+			expectSpans(test, source, result, "new Field()")
 		})
 	}
 }

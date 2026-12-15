@@ -155,8 +155,10 @@ type WalkOptions struct {
 
 	// WriteTypes pairs a property's write types beside its read types, Pair.SourceWrite and Pair.TargetWrite, where an
 	// accessor pair splits them (#sjmasfj): Element's textContent reads string and takes string | null.
-	// invariant-mutable asks for it and judges each direction. The other rules judge what a slot holds, which is its
-	// read type.
+	// invariant-mutable asks for it and judges each direction. Such a pair is also judged where its read types are
+	// one type, stays mutable in a container just built, and is never recorded as met (see relate). The other rules
+	// judge what a slot holds, its read type, and none of their judges reads Mutable or a write type, so they don't
+	// ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
 	WriteTypes bool
 }
 
