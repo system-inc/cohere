@@ -69,7 +69,7 @@ func shouldPrePrintDoubleHardline(path *astPath, options *options) bool {
 	isSiblingNode := isSequence && siblingNodeTypes[node.NodeType]
 	isInTightListItem := parent.NodeType == "listItem" &&
 		(node.NodeType == "list" || !printing.CallParent(path, isLooseListItemAt, 0))
-	isPrevNodePrettierIgnore := isPrettierIgnore(previous) == "next"
+	isPrevNodePrettierIgnore := isPrettierIgnore(previous) == printing.FormatIgnoreNext
 	isBlockHtmlWithoutBlankLineBetweenPrevHtml := node.NodeType == "html" &&
 		previous.NodeType == "html" &&
 		previous.Position.End.Line+1 == node.Position.Start.Line

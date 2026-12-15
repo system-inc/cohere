@@ -445,13 +445,15 @@ func printComment(path *astPath, _ *printerOptions) doc.Doc {
 	panic("Not a comment: " + string(encoded))
 }
 
+// hasPrettierIgnore is upstream's hasPrettierIgnore: any comment attached to the node is an ignore directive,
+// cohere-format-ignore or prettier-ignore (printing.IsFormatIgnore).
 func hasPrettierIgnore(path *astPath) bool {
 	node := currentNode(path)
 	if node == nil {
 		return false
 	}
 	for _, comment := range node.Comments {
-		if trim(comment.String("value")) == "prettier-ignore" {
+		if printing.IsFormatIgnore(comment.String("value")) {
 			return true
 		}
 	}

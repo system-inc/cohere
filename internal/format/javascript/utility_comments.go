@@ -1,6 +1,6 @@
 package javascript
 
-import "github.com/system-inc/cohere/internal/format/estree"
+import "github.com/system-inc/cohere/internal/format/printing"
 
 // utilities/comments.js, utilities/comment-types.js, utilities/is-prettier-ignore-comment.js.
 
@@ -94,8 +94,9 @@ func isLineComment(comment Node) bool {
 		"InterpreterDirective")
 }
 
-// isPrettierIgnoreComment is upstream's isPrettierIgnoreComment. `unignore` is set by
-// comments/handle-comments.js when it moves a prettier-ignore onto a union member or a mapped type.
+// isPrettierIgnoreComment is upstream's isPrettierIgnoreComment, reading cohere-format-ignore beside
+// prettier-ignore (printing.IsFormatIgnore). `unignore` is set by comments/handle-comments.js when it moves an
+// ignore onto a union member or a mapped type.
 func isPrettierIgnoreComment(comment Node) bool {
-	return estree.TrimJavaScript(comment.String("value")) == "prettier-ignore" && !comment.Bool("unignore")
+	return printing.IsFormatIgnore(comment.String("value")) && !comment.Bool("unignore")
 }
