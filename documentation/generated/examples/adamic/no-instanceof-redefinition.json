@@ -18,5 +18,11 @@
         "file": "Case.ts",
         "source": "self.onmessage = () => undefined;\n"
     },
-    "assertedMessageIds": ["globalAssigned", "globalKeyUnknown", "hasInstanceDefined", "prototypeTaken"]
+    "assertedMessageIds": [
+        "builtinPredicateAssigned",
+        "globalAssigned",
+        "globalKeyUnknown",
+        "hasInstanceDefined",
+        "prototypeTaken"
+    ]
 }

@@ -38,13 +38,15 @@ import (
  *   - A discriminant is trusted only when the field's type in every object member of the parameter's type
  *     is made of string, boolean or non-enum number literals, where stage 0 asks its enum machinery.
  *   - A call that never returns ends a path only when its callee is this file's own function declaration
- *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read and the rule
- *     keeps TypeReachShapes. There is no prelude, so no `panic`, and no `Array.isArray`.
+ *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
+ *     prelude, so no `panic`.
  *
- * One place takes more than stage 0 does today: `instanceof` against a default library's built-in, such as `Date`,
+ * Two places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
- * Adamic.md#narrowing.builtin-instanceof. Stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
- * `instanceof` to its runtime kind.
+ * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
+ * `instanceof` to its runtime kind. A call to `Array.isArray` or `ArrayBuffer.isView` is trusted as a test of its
+ * argument's kind (predicateBuiltinPredicateCall), by Adamic.md#narrowing.builtin-predicates, which stage 0 owes as
+ * form (g).
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -71,19 +73,33 @@ type noTypePredicateFlowProof struct {
 	trustsCallee func(call *ast.Node) bool
 
 	// trustsBuiltin answers whether `instanceof` against a symbol that isn't a class is a built-in's Adamic trusts
-	// (predicateBuiltinInstance), over the program the rule was handed.
+	// (predicateBuiltinInstance), and whether a call is one of the built-in predicates Adamic trusts
+	// (predicateBuiltinPredicateCall), over the program the rule was handed.
 	trustsBuiltin predicateBuiltinTrust
+
+	// builtinClaims holds the claim of each built-in predicate a test this proof trusted calls, as its declaration
+	// in the default library writes it, `any[]` for `Array.isArray`. builtinReading reads each at `unknown`.
+	builtinClaims map[*checker.Type]bool
 }
 
-// predicateBuiltinTrust answers whether `instanceof` against symbol is trusted as a built-in's, made by
-// newPredicateBuiltinTrust over the rule's program.
-type predicateBuiltinTrust func(symbol *ast.Symbol) bool
+// predicateBuiltinTrust answers which built-ins the proofs trust, made by newPredicateBuiltinTrust over the rule's
+// program: instance, whether `instanceof` against a symbol is trusted as a built-in's (predicateBuiltinInstance), and
+// predicateCall, whether a call is to a built-in predicate Adamic trusts (predicateBuiltinPredicateCall).
+type predicateBuiltinTrust struct {
+	instance      func(symbol *ast.Symbol) bool
+	predicateCall func(call *ast.Node) bool
+}
 
-// newPredicateBuiltinTrust is predicateBuiltinInstance asked over program, so the read shows at the rule's call
-// site as ctx.Program handed to it.
+// newPredicateBuiltinTrust is predicateBuiltinInstance and predicateBuiltinPredicateCall asked over program, so the
+// read shows at the rule's call site as ctx.Program handed to it. Over no program it trusts nothing.
 func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program) predicateBuiltinTrust {
-	return func(symbol *ast.Symbol) bool {
-		return program != nil && predicateBuiltinInstance(typeChecker, program, symbol) != nil
+	return predicateBuiltinTrust{
+		instance: func(symbol *ast.Symbol) bool {
+			return program != nil && predicateBuiltinInstance(typeChecker, program, symbol) != nil
+		},
+		predicateCall: func(call *ast.Node) bool {
+			return program != nil && predicateBuiltinPredicateCall(typeChecker, program, call)
+		},
 	}
 }
 
@@ -234,7 +250,7 @@ func (proof *noTypePredicateFlowProof) proveBody() error {
 		!checker.CheckerIsTypeIdenticalTo(
 			proof.ruleContext.TypeChecker,
 			proof.ruleContext.TypeChecker.GetUnionType(proof.trueTypes),
-			proof.target,
+			proof.builtinReading(proof.target),
 		) {
 		return errors.New("the body's true narrowing does not match " +
 			proof.ruleContext.TypeChecker.TypeToString(proof.target))
@@ -263,10 +279,11 @@ func predicateBranch(path predicateFlowPath, expression *ast.Node, truth bool) p
 }
 
 func (proof *noTypePredicateFlowProof) normalReturn(path predicateFlowPath) error {
-	narrowed := proof.narrowed(path, proof.declared)
+	narrowed := proof.builtinReading(proof.narrowed(path, proof.declared))
+	target := proof.builtinReading(proof.target)
 	if !path.checked ||
-		!checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, proof.target) ||
-		proof.nominalMismatch(narrowed, proof.target, map[[2]*checker.Type]bool{}) != nil {
+		!checker.CheckerIsTypeIdenticalTo(proof.ruleContext.TypeChecker, narrowed, target) ||
+		proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) != nil {
 		return errors.New("normal return has not narrowed " +
 			proof.parameter.Name().Text() +
 			" to " +
@@ -308,17 +325,18 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 			// For a false path, an argument initially in the claimed type must be impossible, as for inferred
 			// predicates. That proves the caller's else narrowing independently of the true-return comparison.
 			if truth {
-				narrowed := proof.narrowed(branch, proof.declared)
+				narrowed := proof.builtinReading(proof.narrowed(branch, proof.declared))
+				target := proof.builtinReading(proof.target)
 				if !branch.checked ||
-					!typeChecker.IsTypeAssignableTo(narrowed, proof.target) ||
-					proof.nominalMismatch(narrowed, proof.target, map[[2]*checker.Type]bool{}) != nil {
+					!typeChecker.IsTypeAssignableTo(narrowed, target) ||
+					proof.nominalMismatch(narrowed, target, map[[2]*checker.Type]bool{}) != nil {
 					return errors.New("true return narrows to " +
 						typeChecker.TypeToString(narrowed) +
 						", not " +
 						typeChecker.TypeToString(proof.target))
 				}
 				proof.trueTypes = append(proof.trueTypes, narrowed)
-			} else if proof.narrowed(branch, proof.target).Flags()&checker.TypeFlagsNever == 0 {
+			} else if proof.mayHold(proof.narrowed(branch, proof.target)) {
 				return errors.New("false return can still contain " + typeChecker.TypeToString(proof.target))
 			}
 		}
@@ -419,6 +437,9 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 	if proof.inferred && (proof.provenCall(node) || proof.booleanTag(node)) {
 		return true
 	}
+	if proof.builtinPredicate(node) {
+		return true
+	}
 	if node.Kind != ast.KindBinaryExpression {
 		return false
 	}
@@ -437,7 +458,7 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 			symbol = proof.ruleContext.TypeChecker.GetAliasedSymbol(symbol)
 		}
 		if symbol == nil ||
-			symbol.Flags()&ast.SymbolFlagsClass == 0 && !proof.trustsBuiltin(symbol) {
+			symbol.Flags()&ast.SymbolFlagsClass == 0 && !proof.trustsBuiltin.instance(symbol) {
 			return false
 		}
 		if proof.answersInstanceOf(symbol) {
@@ -594,6 +615,216 @@ func predicateHoldsAny(typeChecker *checker.Checker, proven *checker.Type, seen 
 		}
 	}
 	return false
+}
+
+// predicateBuiltinPredicate is one entry of predicateBuiltinPredicates: the name of a global constructor the default
+// library declares, and of the static predicate on it.
+type predicateBuiltinPredicate struct {
+	global string
+	member string
+}
+
+// predicateBuiltinPredicates is Adamic.md#narrowing.builtin-predicates' closed list: the default library's intrinsics
+// whose answer the engine decides from the argument's own kind, both ways, so a call to one proves its declaration's
+// claim. `Array.isArray` is true exactly for an Array exotic object, another realm's included, and
+// `ArrayBuffer.isView` exactly for a typed array or a DataView. Only Adamic's ruling adds a name. A library function
+// whose claim is its callback's, such as `every`, `filter` or `find`, is a forwarder and never belongs here.
+// adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateBuiltinPredicateMember), and
+// the trust holds only beside it.
+var predicateBuiltinPredicates = []predicateBuiltinPredicate{
+	{global: "Array", member: "isArray"},
+	{global: "ArrayBuffer", member: "isView"},
+}
+
+// predicateBuiltinPredicateCall reports whether call, which isn't an optional call, calls a predicate of
+// predicateBuiltinPredicates on its global, `Array.isArray(...)` or `globalThis.Array.isArray(...)`, as the checker
+// resolves it: the receiver is the global by that name and the member the predicate by that name
+// (predicateBuiltinPredicateFromLibrary decides that each is the default library's own). A program's own `Array`, a
+// `const` bound to the global and a destructured `isArray` are refused. Which argument it tests is the caller's to
+// check.
+func predicateBuiltinPredicateCall(typeChecker *checker.Checker, program rule.Program, call *ast.Node) bool {
+	if call.Kind != ast.KindCallExpression || call.Flags&ast.NodeFlagsOptionalChain != 0 {
+		return false
+	}
+	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
+	if callee.Kind != ast.KindPropertyAccessExpression {
+		return false
+	}
+	owner := ast.SkipParentheses(callee.Expression())
+	if owner.Kind == ast.KindPropertyAccessExpression {
+		owner = owner.Name()
+	}
+	if owner.Kind != ast.KindIdentifier {
+		return false
+	}
+	receiver := typeChecker.GetSymbolAtLocation(owner)
+	member := typeChecker.GetSymbolAtLocation(callee.Name())
+	if receiver == nil || member == nil {
+		return false
+	}
+	listed := false
+	for _, predicate := range predicateBuiltinPredicates {
+		listed = listed || receiver.Name() == predicate.global && member.Name() == predicate.member
+	}
+	return listed &&
+		predicateBuiltinPredicateFromLibrary(program, receiver, member, typeChecker.GetResolvedSignature(call))
+}
+
+// predicateBuiltinPredicateFromLibrary reports whether a listed predicate's call reaches the default library's own
+// declaration: its receiver is a variable every declaration of which is a default library's, so neither a program's
+// shadowing binding nor one merging into lib's; its member has a default library's declaration; and the signature the
+// checker resolved the call to is declared in a default library, not an overload the program merges into lib's
+// interface, whose claim is the program's word.
+func predicateBuiltinPredicateFromLibrary(
+	program rule.Program,
+	receiver, member *ast.Symbol,
+	signature *checker.Signature,
+) bool {
+	if signature == nil || signature.Declaration() == nil {
+		return false
+	}
+	file := ast.GetSourceFileOfNode(signature.Declaration())
+	return receiver.Flags()&ast.SymbolFlagsVariable != 0 &&
+		rule.HasDeclarations(receiver) &&
+		rule.IsDeclaredOnlyInDefaultLibraries(program, receiver) &&
+		rule.IsSymbolFromDefaultLibrary(program, member) &&
+		file != nil &&
+		rule.IsSourceFileDefaultLibrary(program, file)
+}
+
+// predicateBuiltinPredicateMember reports whether symbol is a predicate of predicateBuiltinPredicates as the default
+// library declares it: the property of that name on the type of the global of that name, with a default library's
+// declaration. A write to it is a write to every call's answer, whatever object it is written through.
+func predicateBuiltinPredicateMember(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
+	if symbol == nil {
+		return false
+	}
+	for _, predicate := range predicateBuiltinPredicates {
+		global := checker.GlobalsOfChecker(typeChecker).Get(predicate.global)
+		if global != nil &&
+			typeChecker.GetPropertyOfType(typeChecker.GetTypeOfSymbol(global), predicate.member) == symbol {
+			return rule.IsSymbolFromDefaultLibrary(program, symbol)
+		}
+	}
+	return false
+}
+
+// builtinPredicate reports whether written, past parentheses, calls a built-in predicate Adamic trusts
+// (predicateBuiltinPredicateCall) with the unchanged parameter as its one argument, and keeps the claim lib declares
+// for it in builtinClaims. The checker narrows the parameter along the test by that claim, both ways.
+func (proof *noTypePredicateFlowProof) builtinPredicate(written *ast.Node) bool {
+	node := ast.SkipParentheses(written)
+	if node.Kind != ast.KindCallExpression {
+		return false
+	}
+	arguments := node.AsCallExpression().Arguments.Nodes
+	if len(arguments) != 1 ||
+		!proof.reference(ast.SkipParentheses(arguments[0])) ||
+		proof.trustsBuiltin.predicateCall == nil ||
+		!proof.trustsBuiltin.predicateCall(node) {
+		return false
+	}
+	claim := proof.ruleContext.TypeChecker.GetTypePredicateOfSignature(
+		proof.ruleContext.TypeChecker.GetResolvedSignature(node),
+	)
+	if claim == nil || claim.Kind() != checker.TypePredicateKindIdentifier || claim.Type() == nil {
+		return false
+	}
+	if proof.builtinClaims == nil {
+		proof.builtinClaims = map[*checker.Type]bool{}
+	}
+	proof.builtinClaims[claim.Type()] = true
+	return true
+}
+
+// builtinReading is a narrowed type, or a claim, with each member that is a trusted built-in predicate's claim as lib
+// writes it read at `unknown` (predicateClaimAtUnknown): lib's `arg is any[]` says only that the value is an array,
+// which is `unknown[]`. An `any` there would make the true side assignable to any claimed array, `string[]` too, so
+// the proof compares what the test proves. A claim of `any[]` reads the same, and its `any` is the array rules' to
+// report. A body that trusted no built-in predicate is read as it is.
+func (proof *noTypePredicateFlowProof) builtinReading(proven *checker.Type) *checker.Type {
+	if len(proof.builtinClaims) == 0 {
+		return proven
+	}
+	typeChecker := proof.ruleContext.TypeChecker
+	members := []*checker.Type{proven}
+	if proven.Flags()&checker.TypeFlagsUnion != 0 {
+		members = proven.Types()
+	}
+	read := make([]*checker.Type, len(members))
+	changed := false
+	for index, member := range members {
+		read[index] = member
+		if proof.builtinClaims[member] {
+			read[index] = predicateClaimAtUnknown(typeChecker, member)
+			changed = changed || read[index] != member
+		}
+	}
+	if !changed {
+		return proven
+	}
+	return typeChecker.GetUnionType(read)
+}
+
+// mayHold reports whether a claim the false side narrowed still holds a value. Never holds none, and neither does a
+// member the checker made by intersecting a primitive with a trusted built-in predicate's claim, `string & any[]`,
+// since an array and a buffer view are objects and never a primitive: the checker keeps such an intersection where
+// the runtime test rules it out. An object with the claim, `{ tag: string } & any[]`, still holds an array that carries
+// the field.
+func (proof *noTypePredicateFlowProof) mayHold(proven *checker.Type) bool {
+	if proven.Flags()&checker.TypeFlagsNever != 0 {
+		return false
+	}
+	if len(proof.builtinClaims) == 0 {
+		return true
+	}
+	members := []*checker.Type{proven}
+	if proven.Flags()&checker.TypeFlagsUnion != 0 {
+		members = proven.Types()
+	}
+	for _, member := range members {
+		if member.Flags()&checker.TypeFlagsIntersection == 0 {
+			return true
+		}
+		primitive, claimed := false, false
+		for _, part := range member.Types() {
+			primitive = primitive || part.Flags()&checker.TypeFlagsPrimitive != 0
+			claimed = claimed || proof.builtinClaims[part]
+		}
+		if !primitive || !claimed {
+			return true
+		}
+	}
+	return false
+}
+
+// predicateClaimAtUnknown is a generic built-in's instantiation with each `any` type argument read as `unknown`,
+// `unknown[]` for `any[]`, and any other type as it is.
+func predicateClaimAtUnknown(typeChecker *checker.Checker, claim *checker.Type) *checker.Type {
+	if claim.Flags()&checker.TypeFlagsObject == 0 ||
+		claim.ObjectFlags()&checker.ObjectFlagsReference == 0 ||
+		claim.Target() == nil ||
+		claim.Target() == claim {
+		return claim
+	}
+	parameters := typeChecker.GetTypeArguments(claim.Target())
+	arguments := typeChecker.GetTypeArguments(claim)
+	if len(parameters) != len(arguments) {
+		return claim
+	}
+	read := make([]*checker.Type, len(arguments))
+	changed := false
+	for index, argument := range arguments {
+		read[index] = argument
+		if argument.Flags()&checker.TypeFlagsAny != 0 {
+			read[index] = typeChecker.GetUnknownType()
+			changed = true
+		}
+	}
+	if !changed {
+		return claim
+	}
+	return checker.CheckerInstantiateType(typeChecker, claim.Target(), checker.NewTypeMapper(parameters, read))
 }
 
 // answersInstanceOf reports whether a class's static side, or a built-in constructor's, has a `Symbol.hasInstance`
