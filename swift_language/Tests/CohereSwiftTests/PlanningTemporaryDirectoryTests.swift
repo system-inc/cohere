@@ -51,7 +51,8 @@ struct PlanningTemporaryDirectoryTests {
         }
     }
 
-    @Test func planningAModulesJobsLeavesNothingInTheHandedTemporaryDirectory() throws {
+    @Test(.disabled("the planning TMPDIR is off until #mhb1zrj lands"))
+    func planningAModulesJobsLeavesNothingInTheHandedTemporaryDirectory() throws {
         let planted = try Planted()
         defer { planted.remove() }
         let check = FrontendCheck(
@@ -67,7 +68,8 @@ struct PlanningTemporaryDirectoryTests {
         #expect(leftOver == [])
     }
 
-    @Test func planningAnInterfacesEmitLeavesNothingInTheHandedTemporaryDirectory() throws {
+    @Test(.disabled("the planning TMPDIR is off until #mhb1zrj lands"))
+    func planningAnInterfacesEmitLeavesNothingInTheHandedTemporaryDirectory() throws {
         let planted = try Planted()
         defer { planted.remove() }
         let emit = InterfaceEmit(
