@@ -242,8 +242,13 @@ jobs:
     verified-as-the-readme-says:
         needs: publish-release-page
         runs-on: ubuntu-latest
-        timeout-minutes: 10
+        # The audit waits up to 10 minutes for npm to serve the key a fresh release's attestations name.
+        timeout-minutes: 20
         steps:
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
             - uses: actions/setup-node@v4
               with:
                   node-version: 22
@@ -258,15 +263,19 @@ jobs:
                   cd "$project"
                   printf '{ "name": "verified", "private": true }\n' > package.json
                   npm install --save-dev --no-audit --no-fund "@system-inc/cohere@$VERSION"
-                  npm audit signatures
+                  # The README's `npm audit signatures`, waiting while npm hasn't served the key the release's
+                  # attestations name, which 0.2.1115's read six minutes after publish (#s0vc0je).
+                  bash "$GITHUB_WORKSPACE/.github/scripts/audit-signatures.sh" check
+                  bash "$GITHUB_WORKSPACE/.github/scripts/audit-signatures.sh" run
 
                   cd "$(dirname "$(realpath node_modules/@system-inc/cohere)")"
                   gh release download "v$VERSION" --repo system-inc/cohere --pattern SHA256SUMS --output - | shasum -a 256 -c --ignore-missing
                   gh attestation verify cohere-linux-x64/bin/cohere --repo system-inc/cohere
 
     # An install that fails after the packages are on npm is said on the release itself, where a reader looks
-    # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A release whose
-    # installs pass is left as it was published.
+    # (#83nngqe): the notes gain a warning naming this run, and this job fails, so the run is red too. A run whose
+    # installs all pass takes off every warning an earlier run for its version put there, so a failure that was npm's
+    # and passed on a rerun never stands on the release (#s0vc0je). install-warning.sh writes and clears them.
     verdict:
         needs: [registry-serves, installed-from-npm, verified-as-the-readme-says]
         if: ${{ always() }}
@@ -275,7 +284,11 @@ jobs:
         permissions:
             contents: write
         steps:
-            - name: Say on the release when an install from npm failed
+            - uses: actions/checkout@v4
+              with:
+                  sparse-checkout: .github/scripts
+
+            - name: Say on the release whether every install from npm passed
               env:
                   GH_TOKEN: ${{ github.token }}
                   VERSION: ${{ inputs.version }}
@@ -284,17 +297,12 @@ jobs:
                   VERIFIED: ${{ needs.verified-as-the-readme-says.result }}
                   RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               run: |
+                  bash .github/scripts/install-warning.sh check
                   if [ "$SERVED" = "success" ] && [ "$INSTALLED" = "success" ] && [ "$VERIFIED" = "success" ]; then
                       echo "every install of $VERSION from npm passed"
+                      bash .github/scripts/install-warning.sh clear "$VERSION"
                       exit 0
                   fi
-                  notes=$(mktemp)
-                  {
-                      echo "> [!WARNING]"
-                      echo "> Installing $VERSION from npm and gating a project with it did not pass on every runner (registry $SERVED, installs $INSTALLED, verification $VERIFIED): $RUN"
-                      echo
-                      gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body
-                  } > "$notes"
-                  gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
+                  bash .github/scripts/install-warning.sh add "$VERSION" "$RUN" "$SERVED" "$INSTALLED" "$VERIFIED"
                   echo "the install check of $VERSION from npm did not pass, and the release says so"
                   exit 1
