@@ -364,8 +364,12 @@ func TestNoTypePredicateTrustsTheListedBuiltinPredicates(test *testing.T) {
 // TestNoTypePredicateProvesAClaimThatDiffersOnlyByReadonly holds Adamic's amendment of
 // Adamic.md#narrowing.proven-predicates on #m9vy9pw both ways: a claim identical to what the body proves once every
 // readonly on arrays, tuples and properties is erased on both sides is proven, by `Array.isArray` and by `typeof`,
-// the claim the read-only side or the proven type. Any other difference stays exact: a wider
-// element type, a tuple of another length beside the proven one, and a property the proven type lacks.
+// the claim the read-only side or the proven type. Any other difference stays exact: a wider element type, a tuple of
+// another length beside the proven one, a property the proven type lacks, and a property optional on the proven side
+// alone, whose type names `undefined` so that only the `?` differs, since under exactOptionalPropertyTypes a bare
+// optional `string` already reads as another type. A claim optional where the proven type is required has no row: the
+// compiler refuses it (TS2677), since a claim must fit the parameter and no trusted test makes an optional property
+// required.
 func TestNoTypePredicateProvesAClaimThatDiffersOnlyByReadonly(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
@@ -410,6 +414,22 @@ func TestNoTypePredicateProvesAClaimThatDiffersOnlyByReadonly(test *testing.T) {
 			source: "export function isNamed(\n" +
 				"    value: { name: string } | string,\n" +
 				"): value is { readonly name: string; readonly age: number } {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a required property claim over an optional one typeof proves": {
+			source: "export function isNamed(\n" +
+				"    value: { name?: string | undefined } | string,\n" +
+				"): value is { name: string | undefined } {\n" +
+				"    return typeof value !== 'string';\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a required property claim over an optional read-only one typeof proves": {
+			source: "export function isNamed(\n" +
+				"    value: { readonly name?: string | undefined } | string,\n" +
+				"): value is { name: string | undefined } {\n" +
 				"    return typeof value !== 'string';\n" +
 				"}",
 			want: []string{"unprovenPredicate"},
