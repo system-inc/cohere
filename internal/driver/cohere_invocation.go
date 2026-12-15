@@ -70,6 +70,10 @@ type cohereInvocation struct {
 	namedRunLeftOutExtensions []string
 	// aheadFormatWalk is the walk startFormatWalkAhead began, nil once taken or when none was.
 	aheadFormatWalk *formatWalkAhead
+
+	// formatIgnores gathers the format transform's findings about format-ignore directives, nil until the run
+	// decides whether it writes (see format_ignores.go).
+	formatIgnores *formatIgnores
 	// programBuilds are this invocation's builds, in the order they ran.
 	programBuilds struct {
 		lock   sync.Mutex

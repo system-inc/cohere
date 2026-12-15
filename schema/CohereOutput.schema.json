@@ -1005,6 +1005,10 @@
                     "type": "integer",
                     "description": "The nested repositories' files the formatter read, the scope nestedWouldChange was found in. Absent when zero."
                 },
+                "formatIgnores": {
+                    "type": "integer",
+                    "description": "The part of findings that are format-ignore directives the format phase reported, each a `finding` line of the rule `format`: a directive without a reason (`ignore-without-reason`), or over a node the formatter prints the same (`ignore-over-formatted-node`), which `--fix` removes. Absent when zero."
+                },
                 "cohered": {
                     "type": "integer",
                     "description": "The files the run rewrote, fixed or formatted: the `fixed` and `formatted` lines' files, each once."

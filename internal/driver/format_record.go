@@ -229,11 +229,13 @@ func (record *formatRecord) vouches(
 	return optionsForError == nil && options == entry.Options && formatRecordSum([]byte(text)) == entry.Sum
 }
 
-// observe wraps a format transform so every text it returns is recorded as formatted. A nil record or
-// transform is handed back unchanged.
+// observe wraps a format transform so every text it returns is recorded as formatted, but one ignores holds a
+// format-ignore finding for: that file is formatted again next run, so its finding is found again rather than
+// vouched away. A nil record or transform is handed back unchanged, and a nil ignores holds no finding.
 func (record *formatRecord) observe(
 	inner edit.Transform,
 	optionsFor func(fileName string) (string, error),
+	ignores *formatIgnores,
 ) edit.Transform {
 	if record == nil || inner == nil || record.key == "" {
 		return inner
@@ -242,6 +244,9 @@ func (record *formatRecord) observe(
 		formatted, innerError := inner(fileName, text, parsed)
 		if innerError != nil {
 			return formatted, innerError
+		}
+		if ignores.holds(fileName, formatted) {
+			return formatted, nil
 		}
 		if options, optionsError := optionsFor(fileName); optionsError == nil {
 			entry := program.FormatEntry{Sum: formatRecordSum([]byte(formatted)), Options: options}
