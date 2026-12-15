@@ -1,0 +1,16 @@
+{
+    "rules": {
+        "TypeScript": "adamic/no-hidden-key-write"
+    },
+    "messages": {
+        "hiddenKey": {
+            "text": "This writes `{{key}}` onto `{{target}}`, whose type does not name it, so the value carries a key its type hides, and a spread of it copies that key over a declared one. Build a new object ({ ...{{target}}, {{key}}: value }) or declare the key in the type."
+        },
+        "hiddenKeyOnFunction": {
+            "text": "This writes `{{key}}` onto the function `{{target}}`, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. A spread of a function also loses its call, so don't rebuild it as an object: assign the key directly ({{target}}.{{key}} = value), which TypeScript adds to the type of a function declared in the same file, or declare the key in the function's type, as a `static` field for a class."
+        },
+        "unknownKey": {
+            "text": "This writes a key from `{{key}}` onto `{{target}}`, and that key can be one the type of `{{target}}` does not name, so the value can carry a key its type hides, and a spread of it copies that key over a declared one. Build a new object from `{{target}}` with the keys you name, give the key a literal type the type declares, or declare an index signature the key fits."
+        }
+    }
+}

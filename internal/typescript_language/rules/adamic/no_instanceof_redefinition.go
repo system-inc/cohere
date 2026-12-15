@@ -21,6 +21,11 @@ var (
 	prototypeTakenText     = policy.MessageOf("adamic/no-instanceof-redefinition", "prototypeTaken")
 )
 
+// instanceofLibraryNames are the default library's functions the rule asks libraryFunction about, by name.
+var instanceofLibraryNames = []string{
+	"defineProperty", "create", "setPrototypeOf", "construct", "set", "assign", "defineProperties",
+}
+
 /*
  * NoInstanceofRedefinition reports each statement that changes what `instanceof` asks, wherever it is written
  * (#k4q0q9b).
@@ -346,7 +351,12 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 					}
 					return arguments[index]
 				}
-				switch guard.libraryFunction(node.AsCallExpression().Expression) {
+				switch libraryFunction(
+					ruleContext.TypeChecker,
+					ruleContext.Program,
+					node.AsCallExpression().Expression,
+					instanceofLibraryNames,
+				) {
 				case "ObjectConstructor.defineProperty", "Reflect.defineProperty":
 					if key := argument(1); key != nil {
 						reportHasInstance(key)
@@ -457,45 +467,6 @@ func (guard *noInstanceofRedefinition) propertyOn(object *ast.Node, name string)
 // makes.
 func (guard *noInstanceofRedefinition) libraryObject(symbol *ast.Symbol) bool {
 	return symbol.Name() == "Object" && guard.libraryConstructor(symbol)
-}
-
-// libraryFunction names the default library's function a callee is, as `ObjectConstructor.create` or
-// `Reflect.construct`, its owner's name and its own, and "" for anything else. The checker resolves the callee's
-// property, so `Object.create`, `globalThis.Object.create` and `Object['create']` are one function, and a
-// property of the program's own object named `create` is none.
-//
-// The callee's name is read first, and only the seven names the rule asks about reach the checker: every call in
-// the file comes through here, and resolving each callee's symbol cost the rule more than the rest of it together.
-// The gate is exact, since the checker resolves a property only by a name written as text, and a key held in a
-// binding resolves to the binding, which no library function is.
-func (guard *noInstanceofRedefinition) libraryFunction(written *ast.Node) string {
-	callee := ast.SkipParentheses(written)
-	var name *ast.Node
-	switch callee.Kind {
-	case ast.KindPropertyAccessExpression:
-		name = callee.Name()
-	case ast.KindElementAccessExpression:
-		name = callee.AsElementAccessExpression().ArgumentExpression
-	default:
-		return ""
-	}
-	switch name.Kind {
-	case ast.KindIdentifier, ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
-		switch name.Text() {
-		case "defineProperty", "create", "setPrototypeOf", "construct", "set", "assign", "defineProperties":
-		default:
-			return ""
-		}
-	default:
-		return ""
-	}
-	symbol := guard.ruleContext.TypeChecker.GetSymbolAtLocation(name)
-	if symbol == nil ||
-		symbol.Parent() == nil ||
-		!rule.IsSymbolFromDefaultLibrary(guard.ruleContext.Program, symbol) {
-		return ""
-	}
-	return symbol.Parent().Name() + "." + symbol.Name()
 }
 
 // hasInstance reports whether a key, past parentheses, is the default library's `Symbol.hasInstance`: by its type,
