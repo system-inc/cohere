@@ -128,6 +128,18 @@ func tokensLeftFree(commitGate bool, policy borrowPolicy) int {
 	return 1
 }
 
+// stewardPoolTokenHeldVariable and stewardPoolCoresVariable are the steward standard's own names for a held share
+// (Nexus's source/steward/contract/Commands.md, The held share), set beside heldTokenVariable and coresVariable in
+// everything a token's run starts: the first to stewardPoolTokenHeldValue, its one word, and the second to the cores
+// the share is worth, borrowed tokens included. A steward of the standard's own started beneath a token, a library's
+// verify run by a project's steward among them, then runs inside this share rather than waiting for a pool it can't
+// use and answering `NotNow` (#hznzrag). The spelling is the standard's, so it stays greppable across that boundary.
+const (
+	stewardPoolTokenHeldVariable = "STEWARD_POOL_TOKEN_HELD"
+	stewardPoolTokenHeldValue    = "Held"
+	stewardPoolCoresVariable     = "STEWARD_POOL_CORES"
+)
+
 // coresVariable is set, in the environment of everything a token's run starts, to the cores the token is
 // worth: its packages times its threads. A runner that is not Go (Jest's workers, node's test concurrency)
 // sizes itself by it, through `steward exec --`, without knowing Go's split (#wrawfdb). steward reads its packages
@@ -581,8 +593,9 @@ func printSwiftToolchain(path string, output io.Writer) int {
 // budgetEnvironment is the environment a token's run starts its commands in: Go held to the token's threads, the
 // cores it is worth, which name its packages too (goShareArguments), the caller's `GOFLAGS` kept less any -p,
 // -trimpath always, and the token held, so a command started beneath it runs in this share rather than taking another.
-// Nothing in it moves with the share but `GOMAXPROCS` and coresVariable, which no test reads: the packages go on each
-// go command's own line, so a run that borrowed tokens moves no test's cached result (#h99gvfj).
+// The token and the cores are said twice, in steward's own variables and in the standard's (stewardPoolCoresVariable).
+// Nothing in it moves with the share but `GOMAXPROCS` and the two cores variables, which no test reads: the packages go
+// on each go command's own line, so a run that borrowed tokens moves no test's cached result (#h99gvfj).
 //
 // -trimpath because without it Go keys every compile on the source's directory, so each member's worktree,
 // and each gate's, compiled cohere from nothing: a fresh worktree's first fast tier took 211s and 1,630s
@@ -601,12 +614,13 @@ func printSwiftToolchain(path string, output io.Writer) int {
 // first one's `//line` paths, which may name files that are gone. cohere has no cgo outside fixtures. A
 // package that adds some should be tested with -trimpath=false, as cohere-go's load does.
 func budgetEnvironment(base []string, shape poolShape) []string {
-	environment := make([]string, 0, len(base)+4)
+	environment := make([]string, 0, len(base)+7)
 	flags := []string{}
 	for _, variable := range base {
 		name, value, _ := strings.Cut(variable, "=")
 		switch name {
-		case "GOMAXPROCS", heldTokenVariable, coresVariable, needs.SwiftToolchainVariable:
+		case "GOMAXPROCS", heldTokenVariable, coresVariable, stewardPoolTokenHeldVariable, stewardPoolCoresVariable,
+			needs.SwiftToolchainVariable:
 			continue
 		case "GOFLAGS":
 			for _, flag := range strings.Fields(value) {
@@ -621,8 +635,10 @@ func budgetEnvironment(base []string, shape poolShape) []string {
 	if !slices.Contains(flags, trimpathFlag) {
 		flags = append(flags, trimpathFlag)
 	}
+	cores := strconv.Itoa(shape.packages * shape.threads)
 	environment = append(environment, "GOFLAGS="+strings.Join(flags, " "), "GOMAXPROCS="+strconv.Itoa(shape.threads),
-		heldTokenVariable+"="+heldTokenValue, coresVariable+"="+strconv.Itoa(shape.packages*shape.threads))
+		heldTokenVariable+"="+heldTokenValue, coresVariable+"="+cores,
+		stewardPoolTokenHeldVariable+"="+stewardPoolTokenHeldValue, stewardPoolCoresVariable+"="+cores)
 	if toolchain := testSwiftToolchain(); toolchain != "" {
 		environment = append(environment, needs.SwiftToolchainVariable+"="+toolchain)
 	}
