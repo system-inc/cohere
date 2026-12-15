@@ -53,7 +53,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 		test.Errorf("the plain run's read of a Go file was refused: %v", proveError)
 	}
 	// The -race run's proof alone, its plain run having left no log here.
-	_, raceRefusals, proveError := proving().readers.prove(due, wholeTreeRunsRead{raceReads: fixture.walked()})
+	raceRefusals, proveError := proving().readers.proveRaces(due, wholeTreeRunsRead{raceReads: fixture.walked()})
 	if proveError != nil || !strings.Contains(strings.Join(raceRefusals, "\n"), "open ../../top.go") {
 		test.Errorf("the -race run's read of a Go file was proven (%q, %v), want it refused", raceRefusals,
 			proveError)
@@ -62,7 +62,7 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 	listingAlone[fixture.corpus] = slices.DeleteFunc(listingAlone[fixture.corpus], func(line string) bool {
 		return line == "open ../../top.go"
 	})
-	if _, raceRefusals, proveError := proving().readers.prove(due,
+	if raceRefusals, proveError := proving().readers.proveRaces(due,
 		wholeTreeRunsRead{raceReads: listingAlone}); proveError != nil || len(raceRefusals) != 0 {
 		test.Errorf("the -race run's read of the root's listing alone was refused: %q, %v", raceRefusals, proveError)
 	}
@@ -70,8 +70,9 @@ func TestARaceTreeReadersRaceProofRefusesATreeRead(test *testing.T) {
 
 // A reader that keeps verdicts (VerdictStore) is keyed on keeping them and never on where (#8036dsv): its key holds
 // `verdict store kept` and no input naming the store, one that keeps none holds no such input and is handed no folder,
-// and its own store folder and a pending folder are made beside its keyed binary for its wrapper. Proven, its reads of
-// the two variables, of its binary's file in its folder and under its pending folder pass, and the same reads by a
+// and its own store folder is named and a pending folder made beside its keyed binary for its wrapper. Nothing is made
+// in the store before a pass is kept, not even the reader's empty folder. Proven, its reads of the two variables, of
+// its binary's file in its folder, which isn't there yet, and under its pending folder pass, and the same reads by a
 // reader that keeps none are each refused.
 func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	test.Parallel()
@@ -101,6 +102,10 @@ func TestAVerdictStoreReaderIsKeyedAndProvenWithItsStore(test *testing.T) {
 	pending := keyed + wholeTreeVerdictsPendingName
 	if information, statError := os.Stat(pending); statError != nil || !information.IsDir() {
 		test.Errorf("no pending folder was made at %s: %v", pending, statError)
+	}
+	if _, statError := os.Stat(job.readers.verdictStoreDirectory()); !errors.Is(statError, os.ErrNotExist) {
+		test.Errorf("the verdict store %s was made before any pass was kept: %v", job.readers.verdictStoreDirectory(),
+			statError)
 	}
 	_, plainDue, _, plainError := fixture.job(test).readers.plan(
 		fixture.readers,

@@ -11,12 +11,29 @@ import (
 // proveWholeTree holds each due reader's test log to its key, and every test log to the list (#zwaj870), from runs,
 // what the tests' run said of the readers, its plain parts' logs and its -race parts', once the tests ran: a read its
 // key can't vouch for refuses the job, and so does a package the list doesn't name that read the root, or a keyed
-// reader that no longer did (wholeTreeWalkersUnlisted). Each due reader's run is proven by the readers' stage (prove),
-// after the list, whose plain refusals are said with the list's and its -race refusals apart.
+// reader that no longer did (wholeTreeWalkersUnlisted). Each due reader's run is proven by the readers' stage, after
+// the list: its plain runs (provePlain), whose refusals are said with the list's, then its -race runs (proveRaces),
+// apart, proven whatever the plain half returned, so an error there leaves no -race run's line unsaid, and the two
+// halves' errors joined.
 //
 // A gated reader keyed this job (wholeTreeGating.keyed) has two logs, which gatedRuns holds apart: its Tests run's is
-// held to the list (gatedWalkers), and its keyed run's to its key (prove).
+// held to the list (gatedWalkers), and its keyed run's to its key (provePlain).
 func (job *integrateJobRun) proveWholeTree(
+	readers []whole_tree_readers.Reader,
+	due []dueWholeTreeReader,
+	runs wholeTreeRunsRead,
+) error {
+	plainError := job.proveWholeTreePlain(readers, due, runs)
+	raceRefusals, raceError := job.readers.proveRaces(due, runs)
+	if raceError == nil {
+		raceError = refusalsError(raceRefusals)
+	}
+	return errors.Join(plainError, raceError)
+}
+
+// proveWholeTreePlain is proveWholeTree's plain half: the list held to every log, and each due reader's plain run to
+// its key, their refusals joined.
+func (job *integrateJobRun) proveWholeTreePlain(
 	readers []whole_tree_readers.Reader,
 	due []dueWholeTreeReader,
 	runs wholeTreeRunsRead,
@@ -33,26 +50,21 @@ func (job *integrateJobRun) proveWholeTree(
 	walkerReaders, walkerReads := gatedWalkers(readers, runs.reads, job.readers.gating.keyed, runs.gated)
 	refusals := wholeTreeWalkersUnlisted(job.tree, walkerReads, runs.raceReads, walkerReaders,
 		func(importPath string) (string, bool) { return ourDirectory(modules, importPath) })
-	dueRefusals, raceRefusals, proveError := job.readers.prove(due, runs)
+	dueRefusals, proveError := job.readers.provePlain(due, runs)
 	if proveError != nil {
 		return proveError
 	}
-	return errors.Join(refusalsError(append(refusals, dueRefusals...)), refusalsError(raceRefusals))
+	return refusalsError(append(refusals, dueRefusals...))
 }
 
 // wholeTreeScriptLine is the tests' script's whole tree line (macBoxWholeTreeLine) for due, the readers stage found
-// due, kept being the packages it left to the module's go test: the line as it is when none is due, and otherwise the
-// line naming each due reader's plain run and each due race token, with the wrappers stage wrote for them. Due readers
-// beside no package left are refused, since the module's go test would have nothing to test.
-func wholeTreeScriptLine(stage *wholeTreeStage, kept []string, due []dueWholeTreeReader) (string, error) {
+// due: the line as it is when none is due, and otherwise the line naming each due reader's plain run and each due race
+// token, with the wrappers stage wrote for them. plan has refused due readers beside no package left already.
+func wholeTreeScriptLine(stage *wholeTreeStage, due []dueWholeTreeReader) string {
 	if len(due) == 0 {
-		return macBoxWholeTreeLine, nil
+		return macBoxWholeTreeLine
 	}
-	if len(kept) == 0 {
-		return "", fmt.Errorf("every package the gate lists is a whole tree reader, which leaves its own go test " +
-			"nothing to test")
-	}
-	return wholeTreeDueLine(stage, due), nil
+	return wholeTreeDueLine(stage, due)
 }
 
 // wholeTreeDueLine is the script's whole tree line (macBoxWholeTreeLine) naming each of due's plain runs and each of

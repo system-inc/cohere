@@ -73,7 +73,7 @@ func TestARunGoReplayedIsProvenOnlyByAPassKeptOfItsBinary(test *testing.T) {
 	// refusals as one, as the job says them.
 	proveRace := func(job *integrateJobRun, due []dueWholeTreeReader, raceReads map[string][]string,
 		replays wholeTreeReplays) error {
-		_, raceRefusals, proveError := job.readers.prove(due[1:], wholeTreeRunsRead{raceReads: raceReads,
+		raceRefusals, proveError := job.readers.proveRaces(due[1:], wholeTreeRunsRead{raceReads: raceReads,
 			replays: replays})
 		return errors.Join(proveError, refusalsError(raceRefusals))
 	}

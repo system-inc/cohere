@@ -128,22 +128,24 @@ func (stage *wholeTreeStage) sayVerdictCounts(each dueWholeTreeReader) {
 }
 
 // keepWholeTreeVerdicts moves the verdicts each's run left in its pending folder into its own store folder, called
-// only where its pass is kept, once its proof and the whole job have passed. A file that can't be moved is said and
-// left, which only means the next run judges its files afresh.
+// only where its pass is kept, once its proof and the whole job have passed. A file that can't be moved is said, noted
+// (notKept) and left, which only means the next run judges its files afresh.
 func (stage *wholeTreeStage) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 	if each.verdicts == "" {
 		return
 	}
+	unkept := func(why string) {
+		stage.say("whole tree %s%s: %s", each.reader.Directory, raceSaid(each.race), why)
+		stage.notKept(each, why)
+	}
 	pending := stage.keyedBinaryOf(each.reader, each.race) + wholeTreeVerdictsPendingName
 	entries, readError := os.ReadDir(pending)
 	if readError != nil {
-		stage.say("whole tree %s%s: its pending verdicts couldn't be read to keep: %v", each.reader.Directory,
-			raceSaid(each.race), readError)
+		unkept(fmt.Sprintf("its pending verdicts couldn't be read to keep: %v", readError))
 		return
 	}
 	if makeError := os.MkdirAll(each.verdicts, 0o755); makeError != nil {
-		stage.say("whole tree %s%s: its verdict store couldn't be made: %v", each.reader.Directory,
-			raceSaid(each.race), makeError)
+		unkept(fmt.Sprintf("its verdict store couldn't be made: %v", makeError))
 		return
 	}
 	for _, entry := range entries {
@@ -155,8 +157,7 @@ func (stage *wholeTreeStage) keepWholeTreeVerdicts(each dueWholeTreeReader) {
 		}
 		if moveError := moveFile(filepath.Join(pending, entry.Name()), filepath.Join(each.verdicts,
 			entry.Name())); moveError != nil {
-			stage.say("whole tree %s%s: its verdicts %s couldn't be kept: %v", each.reader.Directory,
-				raceSaid(each.race), entry.Name(), moveError)
+			unkept(fmt.Sprintf("its verdicts %s couldn't be kept: %v", entry.Name(), moveError))
 		}
 	}
 }

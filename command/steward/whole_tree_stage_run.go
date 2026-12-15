@@ -239,7 +239,9 @@ type wholeTreeBuilt struct {
 // nothing leaves that reader in packages, run as before, says why, and returns it among the fallbacks; a tree that
 // can't be listed names every keyed reader of readers, since which the gate lists can't be told. A go.work above the
 // binaries folder refuses the job before any reader is judged to replay or runs (goWorkAboveReaders), since the proof
-// vouches for its absence.
+// vouches for its absence. With the module's go test beside the due readers (moduleRun), a gate of due readers alone
+// is refused before any wrapper is written or any reader said to run apart, since that run would test nothing. Each
+// reader with no key is noted in stage.unkeyed, and each keyed one the gate lists no package of in stage.unlisted.
 //
 // A keyed reader that is also race-gated has a race token in races, racePatterns' tokens, and its -race run is keyed
 // the same way (#24pasb6): build also builds its -race binary, and its key holds that binary and how it is run
@@ -253,6 +255,11 @@ func (stage *wholeTreeStage) plan(
 	races []string,
 	build func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error),
 ) ([]string, []dueWholeTreeReader, []wholeTreeFallback, error) {
+	for _, reader := range readers {
+		if !reader.Keyed {
+			stage.unkeyed = append(stage.unkeyed, reader.Directory)
+		}
+	}
 	listing, listError := readTreeListing(stage.tree, "HEAD")
 	var modules map[string]string
 	if listError == nil {
@@ -278,6 +285,9 @@ func (stage *wholeTreeStage) plan(
 		// An entry the gate lists no package for is cohere's own test's to refuse in cohere's tree
 		// (TestEveryWholeTreeReaderIsATestPackageThatSaysWhy), since another repository's gate lists none of them.
 		importPath, isListed := listed[reader.Directory]
+		if !isListed && reader.Keyed {
+			stage.unlisted = append(stage.unlisted, reader.Directory)
+		}
 		if !isListed || !reader.Keyed {
 			continue
 		}
@@ -470,6 +480,10 @@ func (stage *wholeTreeStage) plan(
 	passes.stop(stage.account, "the whole tree passes were got")
 	if len(due) == 0 {
 		return kept, nil, fallbacks, nil
+	}
+	if stage.moduleRun && len(kept) == 0 {
+		return nil, nil, nil, errors.New("every package the gate lists is a whole tree reader, which leaves its own " +
+			"go test nothing to test")
 	}
 	// The wrapper written is the one each key's runner holds, its folder named: the template's one `BINARIES`, which
 	// comes before the exec prefix, so a prefix word spelling it stays as it is.
@@ -872,9 +886,11 @@ func (stage *wholeTreeStage) writeWholeTreeChildren(
 		}
 	}
 	if verdicts != "" {
-		// The pending folder is made beside the binary, in the job's binaries folder, which each job makes empty.
-		if writeError := errors.Join(os.MkdirAll(verdicts, 0o755), os.MkdirAll(keyed+wholeTreeVerdictsPendingName,
-			0o755), os.WriteFile(keyed+wholeTreeVerdictsName, []byte(verdicts), 0o644)); writeError != nil {
+		// The pending folder is made beside the binary, in the job's binaries folder, which each job makes empty. The
+		// reader's store folder is only named: keepWholeTreeVerdicts makes it once a pass is kept, so a run that keeps
+		// none writes nothing into the store, and verdict_store reads a folder that isn't there as holding no verdict.
+		if writeError := errors.Join(os.MkdirAll(keyed+wholeTreeVerdictsPendingName, 0o755),
+			os.WriteFile(keyed+wholeTreeVerdictsName, []byte(verdicts), 0o644)); writeError != nil {
 			return writeError
 		}
 	}
@@ -932,21 +948,22 @@ func firstLine(text string) string {
 	return line
 }
 
-// prove holds the log of each of due, the readers that ran, to its key, from runs, what their run said of them: the
-// refusals of the plain runs, then those of the -race runs, or an error when what a proof reads of the tree can't be
-// read. It reads nothing but due, runs and the copied tree's `HEAD`. A due reader whose test passed and whose log is
+// provePlain holds the log of each of due's plain runs, the readers that ran, to its key, from runs, what their run
+// said of them: its refusals, or an error when what a proof reads of the tree can't be read. proveRaces does the same
+// for due's -race runs, and is the caller's to run whatever this returned, so an error in one leaves the other's lines
+// said. Each reads nothing but due, runs and the copied tree's `HEAD`. A due reader whose test passed and whose log is
 // proven is kept to be recorded once the job passes (keepWholeTreePasses); one that left no log is said and never
 // recorded (unloggedRefusal).
 //
 // A reader's plain run is held to its plain key by the plain parts' log, and its pass kept only if its test passed
 // there. A gated reader's log is its keyed run's (gatedRuns.keyed), held to read the root (rootReads) too, since a gate
 // that reads nothing of it lists a reader that isn't one. It keeps its pass only when each gated test passed by name in
-// its keyed run (gatedTestsUnpassed), and each that didn't is refused. Then each reader due for its -race run is held
-// to its -race key by the -race parts' log, and its pass kept only if its -race test passed.
-func (stage *wholeTreeStage) prove(due []dueWholeTreeReader, runs wholeTreeRunsRead) ([]string, []string, error) {
+// its keyed run (gatedTestsUnpassed), and each that didn't is refused. A reader due for its -race run is held to its
+// -race key by the -race parts' log, and its pass kept only if its -race test passed.
+func (stage *wholeTreeStage) provePlain(due []dueWholeTreeReader, runs wholeTreeRunsRead) ([]string, error) {
 	listing, listError := readTreeListing(stage.tree, "HEAD")
 	if listError != nil {
-		return nil, nil, fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' reads: %w",
+		return nil, fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' reads: %w",
 			listError)
 	}
 	refusals := []string{}
@@ -967,11 +984,20 @@ func (stage *wholeTreeStage) prove(due []dueWholeTreeReader, runs wholeTreeRunsR
 		}
 		reasons, proveError := stage.proveDueReader(listing, each, log, failed, runs.replays)
 		if proveError != nil {
-			return nil, nil, proveError
+			return nil, proveError
 		}
 		refusals = append(refusals, reasons...)
 	}
-	raceRefusals := []string{}
+	return refusals, nil
+}
+
+func (stage *wholeTreeStage) proveRaces(due []dueWholeTreeReader, runs wholeTreeRunsRead) ([]string, error) {
+	listing, listError := readTreeListing(stage.tree, "HEAD")
+	if listError != nil {
+		return nil, fmt.Errorf("the copied tree couldn't be listed to prove the whole tree readers' -race reads: %w",
+			listError)
+	}
+	refusals := []string{}
 	for _, each := range due {
 		if !each.race {
 			continue
@@ -979,11 +1005,11 @@ func (stage *wholeTreeStage) prove(due []dueWholeTreeReader, runs wholeTreeRunsR
 		reasons, proveError := stage.proveDueReader(listing, each, runs.raceReads[each.importPath],
 			slices.Contains(runs.raceFailed, each.importPath), runs.replays)
 		if proveError != nil {
-			return nil, nil, proveError
+			return nil, proveError
 		}
-		raceRefusals = append(raceRefusals, reasons...)
+		refusals = append(refusals, reasons...)
 	}
-	return refusals, raceRefusals, nil
+	return refusals, nil
 }
 
 // refusalsError is the error a job's refusals make, nil when there are none.
@@ -1057,8 +1083,9 @@ func (stage *wholeTreeStage) proveDueReader(listing *treeListing, each dueWholeT
 }
 
 // keepWholeTreePasses files each proven pass in the replay store, once the job has passed, so a job that refuses
-// keeps none. A record left unwritten only means the next job runs that reader. Each record kept is put to the runner's
-// verdict-cache program too (putWholeTreePass, #treeshare), so no pass travels but one kept here.
+// keeps none. A record left unwritten only means the next job runs that reader, and is noted with any verdict left
+// unkept (notKept). Each record kept is put to the runner's verdict-cache program too (putWholeTreePass, #treeshare),
+// so no pass travels but one kept here.
 func (stage *wholeTreeStage) keepWholeTreePasses() {
 	store := integrateJobReplay{directory: stage.replay, by: stage.merge}
 	passes := &verdictCacheSession{program: stage.verdictProgram, waits: stage.verdictWaits}
@@ -1067,6 +1094,7 @@ func (stage *wholeTreeStage) keepWholeTreePasses() {
 		if recordError := store.record(wholeTreeStep, each.key, said, each.inputs); recordError != nil {
 			stage.say("whole tree %s%s passed, and its record couldn't be kept: %v", each.reader.Directory,
 				raceSaid(each.race), recordError)
+			stage.notKept(each, fmt.Sprintf("its record couldn't be kept: %v", recordError))
 			continue
 		}
 		// The record is the pass; a last name left unwritten only means the next miss can't say what moved.
@@ -1081,4 +1109,11 @@ func (stage *wholeTreeStage) keepWholeTreePasses() {
 	}
 	passes.stop(stage.account, "the whole tree passes were put")
 	stage.sweepVerdictStore(stage.builtBinaries, time.Now())
+}
+
+// notKept notes that what keepWholeTreePasses keeps of each's pass couldn't be kept, and why, as an outcome steward
+// whole-tree says beside the pass (wholeTreeUnkept), since the runner reads its output and never its account.
+func (stage *wholeTreeStage) notKept(each dueWholeTreeReader, why string) {
+	stage.unkept = append(stage.unkept, wholeTreeOutcome{directory: each.reader.Directory, race: each.race,
+		said: wholeTreeUnkept, why: why})
 }

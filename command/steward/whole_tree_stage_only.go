@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/system-inc/steward-go/source/gotest"
@@ -25,13 +26,60 @@ const sharedBoxTestsRunnerKept = `LOOM_*) case " ` + sharedBoxTestsRunnerVariabl
 // (sharedBoxRunnerVariablesBlock), so go test hands it to each reader's wrapper, whose exec prefix, the runner's
 // test-exec, reads it, or why it can't be: a script that lists the kept variables other than once. go test starts
 // the wrapper with every descriptor it was started with that isn't close-on-exec, as the script and the shell before
-// it do, and the script closes none on that road, so the end the variable names is open there too.
+// it do, and the script keeps the end open for the readers' go tests (withTestExecLent), so the end the variable names
+// is open there too.
 func withTestExecKept(script string) (string, error) {
 	if count := strings.Count(script, sharedBoxTestsRunnerKept); count != 1 {
 		return "", fmt.Errorf("the script lists the runner's variables its tests keep %d times, not once", count)
 	}
 	return strings.Replace(script, sharedBoxTestsRunnerKept, `LOOM_*) case " `+sharedBoxTestsRunnerVariables+" "+
 		testExecFdVariable+` " in`, 1), nil
+}
+
+// testExecLent is what withTestExecLent replaces in the script of the due readers' run alone behind test-exec, each
+// from with to, each standing there once. Every go the script starts closes test-exec's end (sharedBoxPinnedGo), but
+// the readers' two go tests, plain and -race, whose wrappers run test-exec, which start the pinned go by its path so it
+// holds the end, while the filter each one's output runs through closes it. Once the readers' jobs have started the
+// script closes the end itself, so nothing it starts after holds it.
+func testExecLent() []struct{ from, to string } {
+	closed := " " + strconv.Itoa(testExecEndInScript) + "<&-"
+	lent := func(line string, job string) struct{ from, to string } {
+		return struct{ from, to string }{
+			from: line + " | besideFiltered " + job + " || failed=1",
+			to: `"$goroot/bin/go"` + strings.TrimPrefix(line, "go") + " | besideFiltered " + job + closed +
+				" || failed=1",
+		}
+	}
+	return []struct{ from, to string }{
+		{from: sharedBoxPinnedGo, to: `go() { "$goroot/bin/go" "$@"` + closed + `; }`},
+		lent(wholeTreeTestLine, "whole-tree"),
+		lent(wholeTreeRaceTestLine, "whole-tree-race"),
+		{from: "  wholeTreeRaceJob=1\nfi\n", to: "  wholeTreeRaceJob=1\nfi\n# test-exec's end, lent to the readers' " +
+			"go tests alone, is closed for all that follows.\nexec" + closed + "\n"},
+	}
+}
+
+// withTestExecLent is script, the due readers' run alone behind test-exec, with test-exec's end lent to the readers'
+// go tests alone (testExecLent), or why it can't be: a script holding any part it replaces other than once. bash 3.2
+// can't mark a descriptor close-on-exec, so the end is closed command by command, as the go-test verb's is
+// (goTestVerbBlock): every go, the readers' output filters and all the script starts once their jobs have started.
+// What the script starts before the readers' go tests that isn't go, git, the system's tools and the jobs' own `date`,
+// still holds it; none of them is the merge's code.
+func withTestExecLent(script string) (string, error) {
+	held := []error{}
+	for _, part := range testExecLent() {
+		if count := strings.Count(script, part.from); count != 1 {
+			held = append(held, fmt.Errorf("the script holds %q %d times, not once", part.from, count))
+		}
+	}
+	if heldError := errors.Join(held...); heldError != nil {
+		return "", fmt.Errorf("test-exec's end can't be lent to the readers' go tests alone: %w", heldError)
+	}
+	lent := script
+	for _, part := range testExecLent() {
+		lent = strings.Replace(lent, part.from, part.to, 1)
+	}
+	return lent, nil
 }
 
 // testExecHanded is the environment and the files the run of the due readers alone starts with: environment as it is
@@ -46,7 +94,8 @@ func (stage *wholeTreeStage) testExecHanded(environment []string) ([]string, []*
 // (macBoxWholeTreeOnlySetting), the due readers' two jobs beside each other, since they share nothing and the stage's
 // wall is then the longer one's, and the line naming each due run with its wrapper (wholeTreeDueLine), the integrate
 // job's own, so a reader's key, which holds how it runs, is the same in either run. With an exec prefix, test-exec's
-// variable is kept for the wrappers too (withTestExecKept); with none, the script is set in those three lines alone.
+// variable is kept for the wrappers too (withTestExecKept) and its end lent to the readers' go tests alone
+// (withTestExecLent); with none, the script is set in those three lines alone.
 // Nothing due is an error, since the run would test nothing and prove nothing, and so is a script whose lines are
 // already set.
 func (stage *wholeTreeStage) wholeTreeOnlyScript(script string, due []dueWholeTreeReader) (string, error) {
@@ -63,6 +112,9 @@ func (stage *wholeTreeStage) wholeTreeOnlyScript(script string, due []dueWholeTr
 	if lineError == nil && len(stage.execPrefix) > 0 {
 		lined, lineError = withTestExecKept(lined)
 	}
+	if lineError == nil && len(stage.execPrefix) > 0 {
+		lined, lineError = withTestExecLent(lined)
+	}
 	return lined, lineError
 }
 
@@ -70,12 +122,12 @@ func (stage *wholeTreeStage) wholeTreeOnlyScript(script string, due []dueWholeTr
 // the merge, its TypeScript pin, pin, where the merge holds TypeScript, typeScript, and no race token or package, in
 // environment, what it prints of its own going to errorStream. testWork is the tests' work folder the script's
 // testWork line names, which it empties first and reads each go test's test log from once the run ends. It hands back
-// what prove holds each due run to (wholeTreeRunsRead): the plain run's logs and the -race run's by import path, the
-// readers whose test failed in each, each gated reader's keyed run and each run go replayed; and the run's verdict
-// (readWholeTreeOnlyRun), whose failures it says. A run that gave no verdict, or whose logs or output couldn't be read
-// whole, is an error, since nothing it ran is then proven. Behind an exec prefix the script is handed test-exec's end
-// (testExecHanded), and a prefix with no end to hand is an error before anything runs. The copied tree is the
-// caller's to hold still while it runs (holdTreeStill).
+// what provePlain and proveRaces hold each due run to (wholeTreeRunsRead): the plain run's logs and the -race run's by
+// import path, the readers whose test failed in each, each gated reader's keyed run and each run go replayed; and the
+// run's verdict (readWholeTreeOnlyRun), whose failures it says. A run that gave no verdict, or whose logs or output
+// couldn't be read whole, is an error, since nothing it ran is then proven. Behind an exec prefix the script is handed
+// test-exec's end (testExecHanded), and a prefix with no end to hand is an error before anything runs. The copied
+// tree is the caller's to hold still while it runs (holdTreeStill).
 func (stage *wholeTreeStage) runWholeTreeOnly(script string, pin string, typeScript string, testWork string,
 	due []dueWholeTreeReader, environment []string, errorStream *bufio.Writer) (wholeTreeRunsRead, boxVerdict, error) {
 	lined, scriptError := stage.wholeTreeOnlyScript(script, due)

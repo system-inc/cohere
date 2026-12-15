@@ -70,11 +70,11 @@ func TestAGatedReaderStaysInTestsAndIsKeyedByItsGateAndRun(test *testing.T) {
 	if wholeTreeError != nil {
 		test.Fatal(wholeTreeError)
 	}
-	line, lineError := wholeTreeScriptLine(job.readers, kept, due)
+	line := wholeTreeScriptLine(job.readers, due)
 	if !slices.Equal(kept, fixture.packages()) || len(due) != 1 || due[0].importPath != fixture.corpus ||
-		lineError != nil || !strings.Contains(line, "wholeTreeDue='"+fixture.corpus+"'") {
-		test.Fatalf("the job kept %q, ran %v apart and said %q (%v), want every package kept and the corpus run "+
-			"apart", kept, due, line, lineError)
+		!strings.Contains(line, "wholeTreeDue='"+fixture.corpus+"'") {
+		test.Fatalf("the job kept %q, ran %v apart and said %q, want every package kept and the corpus run apart",
+			kept, due, line)
 	}
 	if _, isGated := job.readers.gating.keyed[fixture.corpus]; !isGated || len(job.readers.taken) != 0 {
 		test.Errorf("the job noted %v gated and took %q out, want the corpus gated and nothing taken",

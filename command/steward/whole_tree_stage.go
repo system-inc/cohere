@@ -3,13 +3,14 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 )
 
 // wholeTreeStage is the whole tree readers' stage of a run (#zwaj870): it plans which keyed readers replay and which
-// run apart (plan), builds their binaries (buildWholeTreeReaders), proves each due run's log against its key (prove)
-// and keeps the passes once the run has passed (keepWholeTreePasses). Its inputs are
+// run apart (plan), builds their binaries (buildWholeTreeReaders), proves each due run's log against its key
+// (provePlain, proveRaces) and keeps the passes once the run has passed (keepWholeTreePasses). Its inputs are
 // copied in once, where the run learns them (newWholeTreeStage), and never change after; its state is what those
 // methods learn of the readers as the run goes.
 type wholeTreeStage struct {
@@ -32,6 +33,10 @@ type wholeTreeStage struct {
 	// testExecEnd is the end of the runner's test-exec that the exec prefix runs each binary through, handed to the run
 	// of the due readers alone at testExecEndInScript (testExecHanded), nil when the prefix names no runner's verb.
 	testExecEnd *os.File
+	// moduleRun is whether the module's go test runs the packages plan leaves beside the due readers, as the
+	// integrate job's tests do, so a gate of due readers alone, which would leave it nothing to test, is refused by
+	// plan before it writes or says anything of them. steward whole-tree runs no module, so its stage leaves it unset.
+	moduleRun bool
 	// account prints one line of the run's account, which say formats.
 	account func(line string)
 	// builtBinaries is the sha256 of every binary, plain and -race, the build of the whole tree readers said, which
@@ -42,6 +47,14 @@ type wholeTreeStage struct {
 	passes []dueWholeTreeReader
 	// skips is each keyed run plan skipped, its key matching a kept pass, in the order plan said them.
 	skips []wholeTreeSkip
+	// unkeyed is the directory of each reader plan was handed that has no key, which only a module run judges, and
+	// unlisted each keyed one whose package the gate doesn't list, which nothing runs: steward whole-tree says each
+	// (wholeTreeNotes).
+	unkeyed  []string
+	unlisted []string
+	// unkept is what keepWholeTreePasses couldn't keep of a pass, its record or its verdicts, each as an outcome saying
+	// why (wholeTreeUnkept), which steward whole-tree says beside the pass.
+	unkept []wholeTreeOutcome
 	// unproven is the refusal of each due whole tree reader's run that left no test log and that no kept pass proves
 	// (unloggedRefusal), which refuses the job once the tests' verdict is green (wholeTreeUnprovenError).
 	unproven []string
@@ -87,4 +100,30 @@ func (stage *wholeTreeStage) say(format string, arguments ...any) {
 func (stage *wholeTreeStage) skipped(directory string, race bool, why string) {
 	stage.skips = append(stage.skips, wholeTreeSkip{directory: directory, race: race, why: why})
 	stage.say("skipped %s%s: %s", directory, raceSaid(race), why)
+}
+
+// wholeTreeNotes are the lines steward whole-tree says after its outcomes of the readers it judged nothing of, so the
+// runner reading its output sees where each one's judging lies: each gated reader the stage keyed, of which only the
+// gated tests ran, each unkeyed reader, which only the integrate job's module run judges, and each keyed reader the
+// gate lists no package of, which nothing ran. Each kind is sorted by directory, each directory said once.
+func (stage *wholeTreeStage) wholeTreeNotes() []string {
+	gated := []string{}
+	for _, reader := range stage.gating.keyed {
+		gated = append(gated, reader.Directory)
+	}
+	notes := []string{}
+	for _, kind := range []struct {
+		directories []string
+		said        string
+	}{
+		{gated, "gated %s: only its gated tests ran here; the list check, whether a package outside the census walks " +
+			"the root, stays the integrate job's, since it needs every package's log"},
+		{stage.unkeyed, "unkeyed %s: it has no key, so only the integrate job's module run judges it"},
+		{stage.unlisted, "unlisted %s: the gate lists no package of it, so nothing here ran it"},
+	} {
+		for _, directory := range slices.Compact(slices.Sorted(slices.Values(kind.directories))) {
+			notes = append(notes, fmt.Sprintf(kind.said, directory))
+		}
+	}
+	return notes
 }

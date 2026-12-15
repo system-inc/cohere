@@ -14,6 +14,12 @@ import (
 // the whole tree readers alone (wholeTreeStage.testExecHanded). The file is kept for the run's whole life, so its
 // finalizer never closes the end while the script may be handed it.
 func takeRunnerEnd(number int, name string) *os.File {
-	syscall.CloseOnExec(number)
+	markRunnerEnd(number)
 	return os.NewFile(uintptr(number), name)
+}
+
+// markRunnerEnd marks the descriptor number close-on-exec, so no child steward starts holds the runner's end there,
+// and takes nothing: an end steward hands no script is only kept from its children (markUnhandedTestExecEnd).
+func markRunnerEnd(number int) {
+	syscall.CloseOnExec(number)
 }

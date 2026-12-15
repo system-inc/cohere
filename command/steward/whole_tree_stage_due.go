@@ -10,9 +10,9 @@ import (
 // outcome. The tree is held still while the run runs and given back its modes once it ends (holdTreeStill), as the
 // integrate job holds it while its tests run, so a reader writing into the tree fails, and the readers' build before
 // it runs as the integrate job's does. A tree that can't be held or given back, a run that gave no verdict, or one
-// that the box refused is red for every due reader, naming why. Each other is proven alone (prove), so each refusal is
-// its own reader's. Only when every due run passed and proved are the passes kept and their pending verdicts moved
-// into the store (keepWholeTreePasses).
+// that the box refused is red for every due reader, naming why. Each other is proven alone (provePlain, or proveRaces
+// for a -race run), so each refusal is its own reader's. Only when every due run passed and proved are the passes
+// kept and their pending verdicts moved into the store (keepWholeTreePasses).
 func (stage *wholeTreeStage) runDue(script string, pin string, typeScript string, due []dueWholeTreeReader,
 	environment []string, errorStream *bufio.Writer) []wholeTreeOutcome {
 	release, holdError := holdTreeStill(stage.tree)
@@ -33,7 +33,11 @@ func (stage *wholeTreeStage) runDue(script string, pin string, typeScript string
 	outcomes := []wholeTreeOutcome{}
 	for _, each := range due {
 		unprovenBefore := len(stage.unproven)
-		refusals, raceRefusals, proveError := stage.prove([]dueWholeTreeReader{each}, runs)
+		prove := stage.provePlain
+		if each.race {
+			prove = stage.proveRaces
+		}
+		refusals, proveError := prove([]dueWholeTreeReader{each}, runs)
 		if proveError != nil {
 			outcomes = append(outcomes, runRedOutcomes([]dueWholeTreeReader{each}, proveError.Error())...)
 			continue
@@ -45,8 +49,8 @@ func (stage *wholeTreeStage) runDue(script string, pin string, typeScript string
 				half = *verdict.race
 			}
 		}
-		outcomes = append(outcomes, dueOutcome(each, append(refusals, raceRefusals...), failed,
-			stage.unproven[unprovenBefore:], failuresOf(half, each.importPath)))
+		outcomes = append(outcomes, dueOutcome(each, refusals, failed, stage.unproven[unprovenBefore:],
+			failuresOf(half, each.importPath)))
 	}
 	if !slices.ContainsFunc(outcomes, func(outcome wholeTreeOutcome) bool { return outcome.said != wholeTreePassed }) {
 		stage.keepWholeTreePasses()

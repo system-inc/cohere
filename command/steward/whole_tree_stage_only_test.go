@@ -14,6 +14,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -217,6 +218,90 @@ func TestARunOfTheReadersAloneThroughTheRunnerHandsTheScriptTestExecsEnd(test *t
 	}
 	if _, _, endless := run(&wholeTreeStage{execPrefix: wholeTreeThroughRunner}); endless == nil {
 		test.Error("a run behind the runner's test-exec with no end to hand it ran")
+	}
+}
+
+// wholeTreeEndGo stands in for the pinned go in the due readers' run alone behind test-exec: each call records in
+// END_CALLS whether it holds test-exec's end at testExecEndInScript, and answers as the gate asks, a go test passing
+// the package it was handed last.
+const wholeTreeEndGo = `#!/bin/bash
+if { true >&8; } 2>/dev/null; then held=held; else held=closed; fi
+echo "$held: $*" >> "$END_CALLS"
+case "$1" in
+env) [ "$2" = GOOS ] && echo darwin; [ "$2" = GOARCH ] && echo arm64; exit 0 ;;
+mod) [ "$2" = verify ] && echo "all modules verified"; exit 0 ;;
+test) echo '{"Action":"pass","Package":"'"${!#}"'","Elapsed":0.1}'; exit 0 ;;
+esac
+exit 0
+`
+
+// In the due readers' run alone behind test-exec its end is lent to the readers' go tests alone, plain and -race,
+// whose wrappers run test-exec: the gate's script, run whole with a stand-in go, starts every other go, `go env`, `go
+// mod download` and `go mod verify` among them, with the end closed. Without the lending every go held it.
+func TestInTheReadersRunAloneOnlyTheirGoTestsHoldTestExecsEnd(test *testing.T) {
+	test.Parallel()
+	needs.Tool(test, "bash", "the gate is a bash script")
+	needs.Tool(test, "sha256sum", "the gate digests the toolchain with it, as the boxes do")
+	goroot := filepath.Join(test.TempDir(), "go")
+	writeFixtureFile(test, filepath.Join(goroot, "src", "fmt", "print.go"), "package fmt\n")
+	if makeError := os.MkdirAll(filepath.Join(goroot, "bin"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := executable_testing.WriteFile(filepath.Join(goroot, "bin", "go"), []byte(wholeTreeEndGo),
+		0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	digest := toolchainDigest(test, goroot)
+	tree := test.TempDir()
+	commitFixture(test, tree, map[string]string{"go.mod": "module example.com/module\n\ngo 1.27\n"})
+	installedNode, installedNodeDigest := standInNode(test)
+	stage := &wholeTreeStage{scratch: test.TempDir(), execPrefix: wholeTreeThroughRunner}
+	kept, keptError := withTestExecKept(sharedBoxGate)
+	gate, lentError := withTestExecLent(kept)
+	if failure := errors.Join(keptError, lentError); failure != nil {
+		test.Fatal(failure)
+	}
+	script := "set -euo pipefail\n" + `goroot="$1"; digest="$2"; node="$3"; nodeDigest="$4"; races=""; shift 4` +
+		"\n" + macBoxWholeTreeOnlySetting + "\n" + wholeTreeDueLine(stage, wholeTreeOnlyDue()) + "\n" + gate
+	calls := filepath.Join(test.TempDir(), "calls")
+	inherited := slices.DeleteFunc(withoutModuleCache(os.Environ()), func(variable string) bool {
+		return strings.HasPrefix(variable, "LOOM_")
+	})
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	defer reader.Close() // Ignored: the test reads nothing of it
+	defer writer.Close() // Ignored: closed already once the script ended, or the test failed before
+	handedEnvironment, handed := (&wholeTreeStage{testExecEnd: writer}).testExecHanded(append(
+		own_go_cache.Environment(inherited, test.TempDir()), "TMPDIR="+test.TempDir(), "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=/dev/null", "END_CALLS="+calls, boxBesideVariable+"=on"))
+	output, gateError := runIntegrateJobScriptHanding(tree, script, []string{goroot, digest, installedNode,
+		installedNodeDigest}, handedEnvironment, handed, discarded())
+	if gateError != nil {
+		test.Fatalf("the gate failed (%v):\n%s", gateError, output)
+	}
+	held, closed := []string{}, []string{}
+	for _, call := range strings.Split(strings.TrimSpace(string(readMaybeMissing(test, calls))), "\n") {
+		if said, isHeld := strings.CutPrefix(call, "held: "); isHeld {
+			held = append(held, said)
+		} else {
+			closed = append(closed, call)
+		}
+	}
+	// The two jobs run beside each other, so either may call first.
+	holds := func(part string) bool {
+		return slices.ContainsFunc(held, func(call string) bool { return strings.Contains(call, part) })
+	}
+	if len(held) != 2 || !holds(`-json -exec `+stage.wholeTreeWrapperPath(false)) ||
+		!holds(`-race -exec `+stage.wholeTreeWrapperPath(true)) {
+		test.Errorf("the go calls holding test-exec's end were\n%s\nwant the readers' two go tests alone",
+			strings.Join(held, "\n"))
+	}
+	for _, want := range []string{"closed: env", "closed: mod download", "closed: mod verify"} {
+		if !slices.ContainsFunc(closed, func(call string) bool { return strings.HasPrefix(call, want) }) {
+			test.Errorf("no go call read %q; the closed ones were\n%s", want, strings.Join(closed, "\n"))
+		}
 	}
 }
 

@@ -20,10 +20,13 @@ type wholeTreeOutcome struct {
 }
 
 // wholeTreeSkipped, wholeTreePassed and wholeTreeRed are what an outcome says of its run, the word its line opens with.
+// wholeTreeUnkept says of a run that passed what of its pass the store couldn't keep, with why: its record or its
+// verdicts. Its pass stands and moves no exit; the next run only judges it again.
 const (
 	wholeTreeSkipped = "skipped"
 	wholeTreePassed  = "passed"
 	wholeTreeRed     = "red"
+	wholeTreeUnkept  = "unkept"
 )
 
 // line is outcome's line of the command's output: `<said> <directory>[ -race]`, and `: <why>` after it when it has a
@@ -101,10 +104,9 @@ func failuresOf(verdict boxVerdict, importPath string) string {
 
 // sayWholeTreeOutcomes writes the command's output to output: the binaries folder the stage built its readers into,
 // which the runner reads, then each of outcomes' line by directory, a plain run before its -race run, each red's
-// failures after it, then a line for each of gated, the directory of a gated reader the stage keyed, saying only its
-// gated tests ran and the list check stays the integrate job's. It returns the exit code: 0 when every outcome was
-// skipped or passed, and 1 when any was red or the output couldn't be written, since the runner reads it.
-func sayWholeTreeOutcomes(output io.Writer, binaries string, outcomes []wholeTreeOutcome, gated []string) int {
+// failures after it, then each of notes as its own line (wholeTreeStage.wholeTreeNotes). It returns the exit code: 0
+// when no outcome was red, and 1 when any was or the output couldn't be written, since the runner reads it.
+func sayWholeTreeOutcomes(output io.Writer, binaries string, outcomes []wholeTreeOutcome, notes []string) int {
 	said := strings.Builder{}
 	fmt.Fprintf(&said, "binaries %s\n", binaries)
 	sorted := slices.SortedStableFunc(slices.Values(outcomes), func(left wholeTreeOutcome,
@@ -127,9 +129,8 @@ func sayWholeTreeOutcomes(output io.Writer, binaries string, outcomes []wholeTre
 			code = 1
 		}
 	}
-	for _, directory := range gated {
-		fmt.Fprintf(&said, "gated %s: only its gated tests ran here; the list check, whether a package outside the "+
-			"census walks the root, stays the integrate job's, since it needs every package's log\n", directory)
+	for _, note := range notes {
+		fmt.Fprintf(&said, "%s\n", note)
 	}
 	if _, writeError := io.WriteString(output, said.String()); writeError != nil {
 		return 1

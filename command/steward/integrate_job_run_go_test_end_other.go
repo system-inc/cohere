@@ -9,3 +9,8 @@ import "os"
 func takeRunnerEnd(number int, name string) *os.File {
 	return os.NewFile(uintptr(number), name)
 }
+
+// markRunnerEnd marks nothing, for the same reason.
+func markRunnerEnd(int) {
+	// The runner's ends are a Unix runner's alone, so there is no descriptor here to mark.
+}

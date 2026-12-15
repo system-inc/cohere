@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,7 +27,28 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 
 // wholeTreeThroughRunner is the exec prefix --through-runner sets (wholeTreeStage.execPrefix): the runner's test-exec,
 // at its fixed root-owned path, so it hashes the same on every machine, which runs a reader's keyed binary as another
-// account.
+// account. The flag rests on a contract with loom-node's test-exec, agreed with its owner on #stewverb, each side
+// holding its half.
+//
+// Steward's half: it hands each reader's wrapper test-exec's end at descriptor 8 (testExecEndInScript), named in
+// testExecFdVariable, and lends it to the readers' go tests alone (withTestExecLent). It writes each reader's keyed
+// binary into the stage's build folder, `whole-tree-binaries` in --work (wholeTreeBinaries), checked against the sum
+// its key holds. And it runs the binary from the reader's directory in the checkout, go test's working directory, with
+// the environment and the arguments the wrapper sets (wholeTreeWrapperTemplate): `PATH`, `TMPDIR` and `GOTMPDIR` at
+// the binary's temporary root, `CGO_ENABLED`, `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, a gated reader's
+// gate at 1, `-test.testlogfile` first and a gated reader's `-test.run` last. Every key holds those settings
+// (wholeTreeValue), so the binary must run with exactly them.
+//
+// loom-node's half, its test-exec: it takes a binary from the stage's build folder and a working directory inside the
+// checkout; it keeps that working directory, the wrapper's environment, the arguments in their order with `-test.run`
+// last, and the binary's exit; it copies the log the binary wrote back to the path `-test.testlogfile` asked for; and
+// it unsets testExecFdVariable and closes that descriptor before it starts the binary as the other account, so the
+// binary, the merge's own code, never holds the end.
+//
+// Until loom-node's half ships, every reader run through the flag is refused and comes out red, and the command exits
+// 1, never green: today's test-exec takes only a binary go built under its own gotmp/ and a directory inside the
+// go-test verb's copy, so it refuses each run, and a run it refused, or one whose log it left elsewhere, leaves no log
+// where the wrapper asked, which the proof holds unproven (unloggedRefusal).
 var wholeTreeThroughRunner = []string{"/usr/local/sbin/loom-job-runner", "test-exec"}
 
 // wholeCommit is a whole lowercase sha, of git's sha1 or sha256 form.
@@ -101,7 +123,9 @@ func parseWholeTreeCommand(arguments []string, lookup func(string) (string, bool
 // wholeTreePlaceRefusal is why steward whole-tree can't run with its working directory at checkout, read through git,
 // nil when it can: checkout must be the top of a checkout whose `HEAD` is the merge, and the work folder a whole path
 // outside it, reached directly, whose every segment a key can stand for (wholeTreeRootShape), since each reader's
-// temporary root lies in it.
+// temporary root lies in it. The store lies outside the checkout, whose status plan reads clean before it keys a
+// reader, outside the repository's git folder, which a reader of the repository reads, and apart from the work folder,
+// neither inside the other, since the stage empties folders of the work folder and the runner promotes the store whole.
 func wholeTreePlaceRefusal(options wholeTreeCommandOptions, checkout string, git gitReader) error {
 	top, topError := git(checkout, "rev-parse", "--show-toplevel")
 	if topError != nil {
@@ -131,6 +155,26 @@ func wholeTreePlaceRefusal(options wholeTreeCommandOptions, checkout string, git
 		return fmt.Errorf("--work %s is %s, at %s; name the folder itself", options.work, shape,
 			resolvedPath(options.work))
 	}
+	store := resolvedPath(options.store)
+	if isWithin(store, resolvedPath(checkout)) {
+		return fmt.Errorf("--store %s lies in the checkout, and it must lie outside it", options.store)
+	}
+	// A worktree's git folder lies outside it, in its repository's, which git names whole; a checkout's own is `.git`.
+	common, commonError := git(checkout, "rev-parse", "--git-common-dir")
+	if commonError != nil {
+		return fmt.Errorf("the checkout %s's git folder couldn't be read: %w", checkout, commonError)
+	}
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(checkout, common)
+	}
+	if isWithin(store, resolvedPath(common)) {
+		return fmt.Errorf("--store %s lies in the repository's git folder %s, and it must lie outside it",
+			options.store, common)
+	}
+	if work := resolvedPath(options.work); isWithin(store, work) || isWithin(work, store) {
+		return fmt.Errorf("--store %s and --work %s lie one inside the other, and each must lie apart",
+			options.store, options.work)
+	}
 	return nil
 }
 
@@ -142,6 +186,20 @@ func wholeTreeCommandStage(options wholeTreeCommandOptions, checkout string, acc
 		execPrefix: options.execPrefix, account: account}
 }
 
+// markUnhandedTestExecEnd marks close-on-exec the end lookup's testExecFdVariable names, when it names a descriptor
+// (runnerEndNumber), for a run without --through-runner, which hands that end to no script: the runner hands its ends
+// with close-on-exec clear, so unmarked it would reach every child steward starts, git, the build script, go and each
+// reader's binary among them. A value naming no descriptor is left alone, since then no end was handed.
+func markUnhandedTestExecEnd(lookup func(string) (string, bool)) {
+	named, set := lookup(testExecFdVariable)
+	if !set {
+		return
+	}
+	if number, numberError := runnerEndNumber(testExecFdVariable, named); numberError == nil {
+		markRunnerEnd(number)
+	}
+}
+
 // wholeTreeCommand runs steward whole-tree on arguments, its working directory the checkout, and returns its exit
 // code: 2 for a refusal of its own arguments or of where it runs, before anything runs, and otherwise
 // runWholeTreeCommand's.
@@ -151,9 +209,12 @@ func wholeTreeCommand(arguments []string) int {
 		fmt.Fprintf(streams.Errors, "steward %s: %v\n", wholeTreeVerb, parseError)
 		return 2
 	}
-	// Taken before any child starts, so only the run of the due readers is handed it (takeRunnerEnd).
+	// Taken before any child starts, so only the run of the due readers is handed it (takeRunnerEnd), and without
+	// --through-runner kept from every child all the same.
 	var testExecEnd *os.File
-	if options.testExecEnd != 0 {
+	if options.testExecEnd == 0 {
+		markUnhandedTestExecEnd(os.LookupEnv)
+	} else {
 		testExecEnd = takeRunnerEnd(options.testExecEnd, "the runner's test-exec's end")
 		if _, statError := testExecEnd.Stat(); statError != nil {
 			fmt.Fprintf(streams.Errors, "steward %s: %s names descriptor %d, which isn't open: %v\n", wholeTreeVerb,
@@ -184,8 +245,8 @@ func wholeTreeCommand(arguments []string) int {
 // and race tokens from the checkout (gatePackagesOf), the script from the shared builder (gateScriptOf), the readers
 // planned and built (plan), the due ones run alone with the tree held still and proven (runDue), and their passes
 // kept in the store only when every due run passed. It says a line for each keyed run on standard output
-// (sayWholeTreeOutcomes) and returns 0 when every one was skipped or passed and 1 when any was red, or when the stage
-// couldn't run at all, saying why.
+// (sayWholeTreeCommand) and returns 0 when none was red and 1 when any was, or when the stage couldn't run at all,
+// saying why.
 func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git string, testExecEnd *os.File) int {
 	failed := func(format string, arguments ...any) int {
 		fmt.Fprintf(streams.Errors, "steward %s: %s\n", wholeTreeVerb, fmt.Sprintf(format, arguments...))
@@ -230,15 +291,24 @@ func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git s
 	if planError != nil {
 		return failed("%v, so no reader ran", planError)
 	}
+	runDue := func(due []dueWholeTreeReader) []wholeTreeOutcome {
+		return stage.runDue(script, pin, typeScript, due, withoutWholeTreeGates(os.Environ(),
+			whole_tree_readers.Readers), streams.Errors)
+	}
+	return sayWholeTreeCommand(streams.Output, stage, due, fallbacks, runDue)
+}
+
+// sayWholeTreeCommand is steward whole-tree once plan found due and fallbacks on stage: it runs due through runDue,
+// only when any is due, and says its output on output (sayWholeTreeOutcomes), returning the exit code. The output
+// holds each run plan skipped, each it left to a module run, red, since none stands behind the command
+// (fallbackOutcomes), each due run's outcome, what keeping their passes couldn't keep (notKept), read once runDue has
+// kept them, and the stage's notes of the readers it judged nothing of (wholeTreeNotes).
+func sayWholeTreeCommand(output io.Writer, stage *wholeTreeStage, due []dueWholeTreeReader,
+	fallbacks []wholeTreeFallback, runDue func(due []dueWholeTreeReader) []wholeTreeOutcome) int {
 	outcomes := slices.Concat(skippedOutcomes(stage.skips), fallbackOutcomes(fallbacks))
 	if len(due) > 0 {
-		outcomes = append(outcomes, stage.runDue(script, pin, typeScript, due,
-			withoutWholeTreeGates(os.Environ(), whole_tree_readers.Readers), streams.Errors)...)
+		outcomes = append(outcomes, runDue(due)...)
 	}
-	gatedDirectories := []string{}
-	for _, reader := range stage.gating.keyed {
-		gatedDirectories = append(gatedDirectories, reader.Directory)
-	}
-	slices.Sort(gatedDirectories)
-	return sayWholeTreeOutcomes(streams.Output, stage.wholeTreeBinaries(), outcomes, slices.Compact(gatedDirectories))
+	return sayWholeTreeOutcomes(output, stage.wholeTreeBinaries(), append(outcomes, stage.unkept...),
+		stage.wholeTreeNotes())
 }

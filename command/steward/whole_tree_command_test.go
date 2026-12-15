@@ -9,7 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
@@ -36,8 +38,20 @@ func checkoutAt(top string, head string) gitReader {
 			return top, nil
 		case "rev-parse --verify HEAD^{commit}":
 			return head, nil
+		case "rev-parse --git-common-dir":
+			return ".git", nil
 		}
 		return "", os.ErrInvalid
+	}
+}
+
+// worktreeAt is checkoutAt for a worktree of a repository whose git folder is common, which git names whole.
+func worktreeAt(top string, head string, common string) gitReader {
+	return func(directory string, arguments ...string) (string, error) {
+		if strings.Join(arguments, " ") == "rev-parse --git-common-dir" {
+			return common, nil
+		}
+		return checkoutAt(top, head)(directory, arguments...)
 	}
 }
 
@@ -121,7 +135,8 @@ func TestStewardWholeTreeSetsTheExecPrefixFromItsFlag(test *testing.T) {
 }
 
 // steward whole-tree runs only at the top of a checkout whose `HEAD` is the merge, with a work folder that is a whole
-// path outside the checkout, reached directly, with no segment opening with a dot or an underscore.
+// path outside the checkout, reached directly, with no segment opening with a dot or an underscore, and a store outside
+// the checkout, outside the repository's git folder and apart from the work folder, neither inside the other.
 func TestStewardWholeTreeRefusesAPlaceItCantRunIn(test *testing.T) {
 	test.Parallel()
 	options := wholeTreeCommandOptions{merge: wholeTreeCommandMerge, store: "/store", work: wholeTreeCommandWork}
@@ -129,12 +144,27 @@ func TestStewardWholeTreeRefusesAPlaceItCantRunIn(test *testing.T) {
 		wholeTreeCommandMerge)); refusal != nil {
 		test.Fatalf("a checkout at the merge with its work folder outside was refused: %v", refusal)
 	}
+	repository := worktreeAt(wholeTreeCommandCheckout, wholeTreeCommandMerge, "/nowhere-steward/repository/.git")
 	for _, refused := range []struct {
-		name string
-		work string
-		git  gitReader
-		says string
+		name  string
+		work  string
+		store string
+		git   gitReader
+		says  string
 	}{
+		{name: "a store in the checkout", work: wholeTreeCommandWork, store: wholeTreeCommandCheckout + "/store",
+			says: "--store " + wholeTreeCommandCheckout + "/store lies in the checkout"},
+		{name: "a store in the checkout's .git", work: wholeTreeCommandWork,
+			store: wholeTreeCommandCheckout + "/.git/store", says: "lies in the checkout"},
+		{name: "a store in a worktree's repository's git folder", work: wholeTreeCommandWork,
+			store: "/nowhere-steward/repository/.git/store", git: repository,
+			says: "lies in the repository's git folder /nowhere-steward/repository/.git"},
+		{name: "a store in the work folder", work: wholeTreeCommandWork, store: wholeTreeCommandWork + "/store",
+			says: "lie one inside the other"},
+		{name: "a work folder in the store", work: "/nowhere-steward/store/work", store: "/nowhere-steward/store",
+			says: "lie one inside the other"},
+		{name: "the work folder as the store", work: wholeTreeCommandWork, store: wholeTreeCommandWork,
+			says: "lie one inside the other"},
 		{name: "another HEAD", work: wholeTreeCommandWork, git: checkoutAt(wholeTreeCommandCheckout,
 			strings.Repeat("b", 40)), says: "HEAD"},
 		{name: "a directory below the top", work: wholeTreeCommandWork, git: checkoutAt("/nowhere-steward",
@@ -154,6 +184,9 @@ func TestStewardWholeTreeRefusesAPlaceItCantRunIn(test *testing.T) {
 		}
 		place := options
 		place.work = refused.work
+		if refused.store != "" {
+			place.store = refused.store
+		}
 		refusal := wholeTreePlaceRefusal(place, wholeTreeCommandCheckout, git)
 		if refusal == nil || !strings.Contains(refusal.Error(), refused.says) {
 			test.Errorf("%s: the refusal is %v, want one saying %q", refused.name, refusal, refused.says)
@@ -194,6 +227,39 @@ func TestStewardWholeTreeExitsTwoOnARefusalOfItsOwnArguments(test *testing.T) {
 	}
 }
 
+// Without --through-runner an end the runner handed in `LOOM_TEST_EXEC_FD` is marked close-on-exec all the same, so no
+// child steward starts, a reader's binary among them, holds the runner's test-exec: the runner hands its ends with
+// close-on-exec clear.
+func TestTestExecsEndReachesNoChildWithoutTheFlag(test *testing.T) {
+	test.Parallel()
+	stat := needs.Tool(test, "stat", "the child stats the end's descriptor, which it holds only when inherited")
+	reader, writer, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	defer reader.Close() // Ignored: the test reads nothing of it
+	defer writer.Close() // Ignored: the end is a duplicate of it, closed on its own below
+	// Duplicated with no close-on-exec under the fork lock, as the runner hands it, and marked under it, so no child of
+	// another test inherits it in between.
+	syscall.ForkLock.Lock()
+	number, duplicateError := syscall.Dup(int(writer.Fd()))
+	if duplicateError == nil {
+		markUnhandedTestExecEnd(func(name string) (string, bool) {
+			return strconv.Itoa(number), name == testExecFdVariable
+		})
+	}
+	syscall.ForkLock.Unlock()
+	if duplicateError != nil {
+		test.Fatal(duplicateError)
+	}
+	defer syscall.Close(number) // Ignored: the end is the test's own and nothing reads it after
+	child := exec.Command(stat, "/dev/fd/"+strconv.Itoa(number))
+	if output, childError := child.CombinedOutput(); childError == nil {
+		test.Errorf("a child steward started reached test-exec's end at %d without --through-runner:\n%s", number,
+			output)
+	}
+}
+
 // A run plan left to the module's go test is red here, plain or -race, naming why: no module run stands behind the
 // command, so it would run nowhere.
 func TestStewardWholeTreeReadsAFallbackAsRed(test *testing.T) {
@@ -218,27 +284,27 @@ func TestStewardWholeTreeReadsAFallbackAsRed(test *testing.T) {
 }
 
 // The output names the binaries folder, then says a line for each keyed run, skipped, passed or red with why, each
-// red's failures after it, and each gated reader's note that the list check stays the integrate job's. Every run
-// skipped or passed is exit 0, and any red is exit 1.
+// red's failures after it, what of a pass the store couldn't keep just after that pass, and then each note. Every run
+// skipped or passed is exit 0, a pass left unkept among them, and any red is exit 1.
 func TestStewardWholeTreeSaysALinePerReaderAndExitsByThem(test *testing.T) {
 	test.Parallel()
 	green := []wholeTreeOutcome{
 		{directory: "internal/reader", said: wholeTreePassed},
 		{directory: "internal/cached", race: true, said: wholeTreeSkipped, why: "unchanged since abc, key k (r)"},
 		{directory: "internal/cached", said: wholeTreeSkipped, why: "unchanged since abc, key j (q)"},
+		{directory: "internal/reader", said: wholeTreeUnkept, why: "its record couldn't be kept: disk full"},
 	}
 	var output bytes.Buffer
 	if code := sayWholeTreeOutcomes(&output, "/work/whole-tree-binaries", green,
-		[]string{"internal/gated"}); code != 0 {
+		[]string{"gated internal/gated: a note"}); code != 0 {
 		test.Errorf("every run skipped or passed exited %d, want 0", code)
 	}
 	if want := "binaries /work/whole-tree-binaries\n" +
 		"skipped internal/cached: unchanged since abc, key j (q)\n" +
 		"skipped internal/cached -race: unchanged since abc, key k (r)\n" +
 		"passed internal/reader\n" +
-		"gated internal/gated: only its gated tests ran here; the list check, whether a package outside the " +
-		"census walks the root, stays the integrate job's, since it needs every package's log\n"; output.String() !=
-		want {
+		"unkept internal/reader: its record couldn't be kept: disk full\n" +
+		"gated internal/gated: a note\n"; output.String() != want {
 		test.Errorf("the output reads\n%s\nwant\n%s", output.String(), want)
 	}
 	output.Reset()
@@ -250,6 +316,102 @@ func TestStewardWholeTreeSaysALinePerReaderAndExitsByThem(test *testing.T) {
 	if want := "red internal/racer -race: its test failed\n  example.com/module/internal/racer TestRace\n" +
 		"    race seen\n"; !strings.Contains(output.String(), want) {
 		test.Errorf("the output reads\n%s\nwithout\n%s", output.String(), want)
+	}
+}
+
+// steward whole-tree once plan has run: a reader it can't key, which plan left to a module run, is red on its own line
+// and the command exits 1 though every due run passed; with nothing due no run starts and the skips exit 0; and what
+// keeping a pass couldn't keep, read once the run has kept its passes, is said beside the pass with the exit as it
+// was, then a line for each reader judged nothing of here, gated, unkeyed or unlisted, each once.
+func TestStewardWholeTreeHoldsAnUnkeyableReaderRedAndSaysEveryReader(test *testing.T) {
+	test.Parallel()
+	stage := &wholeTreeStage{scratch: "/work", skips: []wholeTreeSkip{{directory: "internal/cached",
+		why: "unchanged since abc, key j (q)"}}}
+	due := []dueWholeTreeReader{{reader: whole_tree_readers.Reader{Directory: "internal/reader"}}}
+	ran := 0
+	passing := func(due []dueWholeTreeReader) []wholeTreeOutcome {
+		ran++
+		return []wholeTreeOutcome{{directory: due[0].reader.Directory, said: wholeTreePassed}}
+	}
+	var output bytes.Buffer
+	if code := sayWholeTreeCommand(&output, stage, due, []wholeTreeFallback{{directory: "internal/unkeyable",
+		why: "their binaries didn't build"}}, passing); code != 1 || ran != 1 {
+		test.Errorf("an unkeyable reader beside a passing one exited %d, running the due readers %d times, want 1 and "+
+			"once", code, ran)
+	}
+	if want := "\nred internal/unkeyable: it falls back to a module run, and none stands behind this command: " +
+		"their binaries didn't build\n"; !strings.Contains(output.String(), want) ||
+		!strings.Contains(output.String(), "\npassed internal/reader\n") {
+		test.Errorf("the output reads\n%s\nwant the unkeyable reader red on its own line beside the pass",
+			output.String())
+	}
+	output.Reset()
+	ran = 0
+	if code := sayWholeTreeCommand(&output, stage, nil, nil, passing); code != 0 || ran != 0 ||
+		output.String() != "binaries /work/whole-tree-binaries\nskipped internal/cached: unchanged since abc, "+
+			"key j (q)\n" {
+		test.Errorf("with nothing due the command exited %d, running the due readers %d times, saying\n%s", code, ran,
+			output.String())
+	}
+	output.Reset()
+	stage.gating.keyed = map[string]whole_tree_readers.Reader{"example.com/module/internal/gated": {
+		Directory: "internal/gated"}}
+	stage.unkeyed = []string{"internal/size", "internal/entry", "internal/size"}
+	stage.unlisted = []string{"internal/moved"}
+	unkeeping := func(due []dueWholeTreeReader) []wholeTreeOutcome {
+		stage.notKept(due[0], "its record couldn't be kept: disk full")
+		return passing(due)
+	}
+	if code := sayWholeTreeCommand(&output, stage, due, nil, unkeeping); code != 0 {
+		test.Errorf("a pass the store couldn't keep exited %d, want 0", code)
+	}
+	if want := "binaries /work/whole-tree-binaries\n" +
+		"skipped internal/cached: unchanged since abc, key j (q)\n" +
+		"passed internal/reader\n" +
+		"unkept internal/reader: its record couldn't be kept: disk full\n" +
+		"gated internal/gated: only its gated tests ran here; the list check, whether a package outside the " +
+		"census walks the root, stays the integrate job's, since it needs every package's log\n" +
+		"unkeyed internal/entry: it has no key, so only the integrate job's module run judges it\n" +
+		"unkeyed internal/size: it has no key, so only the integrate job's module run judges it\n" +
+		"unlisted internal/moved: the gate lists no package of it, so nothing here ran it\n"; output.String() !=
+		want {
+		test.Errorf("the output reads\n%s\nwant\n%s", output.String(), want)
+	}
+}
+
+// What keepWholeTreePasses can't keep of a pass, its record or its verdicts, is noted for steward whole-tree to say
+// beside the pass (wholeTreeUnkept): a store it can't write, and a verdict store folder it can't make.
+func TestAPassTheStoreCantKeepIsNoted(test *testing.T) {
+	test.Parallel()
+	blocker := filepath.Join(test.TempDir(), "a file")
+	writeFixtureFile(test, blocker, "not a folder\n")
+	quiet := func(string) {
+		// The account's lines are said where they always were; the notes are what the test reads.
+	}
+	recordless := &wholeTreeStage{scratch: test.TempDir(), merge: wholeTreeCommandMerge,
+		replay: filepath.Join(blocker, "store"), account: quiet}
+	recordless.passes = []dueWholeTreeReader{{reader: whole_tree_readers.Reader{Directory: "internal/reader"},
+		key: strings.Repeat("d", 64)}}
+	recordless.keepWholeTreePasses()
+	verdictless := &wholeTreeStage{scratch: test.TempDir(), merge: wholeTreeCommandMerge, replay: test.TempDir(),
+		account: quiet}
+	judging := dueWholeTreeReader{reader: whole_tree_readers.Reader{Directory: "internal/judge",
+		VerdictStore: "a fixture keeping verdicts"}, key: strings.Repeat("e", 64), binary: strings.Repeat("f", 64),
+		race: true, verdicts: filepath.Join(blocker, "verdicts")}
+	writeFixtureFile(test, filepath.Join(verdictless.keyedBinaryOf(judging.reader, true)+wholeTreeVerdictsPendingName,
+		judging.binary+"-judge"+verdictsSuffix), "a verdict\n")
+	verdictless.passes = []dueWholeTreeReader{judging}
+	verdictless.keepWholeTreePasses()
+	for _, row := range []struct {
+		stage *wholeTreeStage
+		opens string
+	}{
+		{recordless, "unkept internal/reader: its record couldn't be kept: "},
+		{verdictless, "unkept internal/judge -race: its verdict store couldn't be made: "},
+	} {
+		if len(row.stage.unkept) != 1 || !strings.HasPrefix(row.stage.unkept[0].line(), row.opens) {
+			test.Errorf("the stage noted %+v, want one line opening %q", row.stage.unkept, row.opens)
+		}
 	}
 }
 
@@ -354,8 +516,10 @@ const (
 
 // The due runs, run through the stand-in for bash the run of the readers alone is tested with
 // (wholeTreeOnlyShell), are each passed or red: the plain reader passed and proved, the -race reader red with its
-// failure, and nothing kept while one is red. With only the plain reader due every due run passed, and its pass is
-// kept in the store. A run the box refused, or one that gave no verdict, is red for every due reader, naming why.
+// failure, and nothing kept while one is red, neither the plain reader's record nor the verdict its run left pending,
+// so the store holds nothing at all. With only the plain reader due every due run passed, its pass is kept in the
+// store and its pending verdict moved into its folder of the verdict store. A run the box refused, or one that gave no
+// verdict, is red for every due reader, naming why.
 //
 // Not parallel: it sets integrateJobShellVariable, which runIntegrateJobScript reads from this process's environment.
 func TestStewardWholeTreeRunsTheDueReadersAndKeepsOnlyWhenEveryOnePassed(test *testing.T) {
@@ -377,10 +541,13 @@ func TestStewardWholeTreeRunsTheDueReadersAndKeepsOnlyWhenEveryOnePassed(test *t
 	}
 	key := strings.Repeat("d", 64)
 	reader := dueWholeTreeReader{reader: whole_tree_readers.Reader{Directory: "internal/reader",
-		Environment: []string{"PWD"}}, importPath: "example.com/module/internal/reader", key: key}
+		Environment: []string{"PWD"}, VerdictStore: "a fixture keeping verdicts"},
+		importPath: "example.com/module/internal/reader", key: key, binary: strings.Repeat("f", 64)}
 	racer := dueWholeTreeReader{reader: whole_tree_readers.Reader{Directory: "internal/racer"},
 		importPath: "example.com/module/internal/racer", key: strings.Repeat("e", 64), race: true,
 		token: "./internal/racer@TestRace"}
+	// The verdict the plain reader's run leaves pending, which only a kept pass moves into its store folder.
+	verdictName := reader.binary + "-reader" + verdictsSuffix
 	run := func(shell string, due []dueWholeTreeReader) ([]string, string) {
 		test.Setenv(integrateJobShellVariable, filepath.Join(shells, shell))
 		work, store := test.TempDir(), test.TempDir()
@@ -388,6 +555,14 @@ func TestStewardWholeTreeRunsTheDueReadersAndKeepsOnlyWhenEveryOnePassed(test *t
 			account: func(string) {
 				// The account's lines are the run's to say; the outcomes are what the test reads.
 			}}
+		for index, each := range due {
+			if each.reader.VerdictStore == "" {
+				continue
+			}
+			due[index].verdicts = filepath.Join(stage.verdictStoreDirectory(), "reader")
+			writeFixtureFile(test, filepath.Join(stage.keyedBinaryOf(each.reader, each.race)+
+				wholeTreeVerdictsPendingName, verdictName), "a verdict\n")
+		}
 		outcomes := stage.runDue(macBoxScript, "", "", due, []string{"SEEN=" + test.TempDir(),
 			"TEST_WORK=" + testWorkIn(work), "COMMIT=" + wholeTreeCommandMerge}, discarded())
 		lines := []string{}
@@ -402,8 +577,12 @@ func TestStewardWholeTreeRunsTheDueReadersAndKeepsOnlyWhenEveryOnePassed(test *t
 		"  example.com/module/internal/racer\n") {
 		test.Errorf("the run's outcomes read %q", lines)
 	}
-	if _, statError := os.Stat(filepath.Join(store, wholeTreeStep)); statError == nil {
-		test.Error("a pass was kept while a due run was red")
+	if _, _, found := (integrateJobReplay{directory: store}).recorded(wholeTreeStep, key); found {
+		test.Error("the plain reader's pass was kept while a due run was red")
+	}
+	if entries, readError := os.ReadDir(store); readError != nil || len(entries) != 0 {
+		test.Errorf("the store holds %v (%v) after a red run, want nothing, its verdicts left pending", entries,
+			readError)
 	}
 	lines, store = run("only", []dueWholeTreeReader{reader})
 	if !slices.Equal(lines, []string{"passed internal/reader"}) {
@@ -412,6 +591,9 @@ func TestStewardWholeTreeRunsTheDueReadersAndKeepsOnlyWhenEveryOnePassed(test *t
 	if _, by, found := (integrateJobReplay{directory: store}).recorded(wholeTreeStep, key); !found ||
 		by != "recorded by "+shortCommit(wholeTreeCommandMerge) {
 		test.Errorf("the plain reader's pass wasn't kept in the store, its record by %q", by)
+	}
+	if _, statError := os.Stat(filepath.Join(store, verdictStoreName, "reader", verdictName)); statError != nil {
+		test.Errorf("the plain reader's pending verdict wasn't moved into its store folder: %v", statError)
 	}
 	for shell, says := range map[string]string{"refused": "no node is at /node",
 		"silent": "never said what it tested"} {

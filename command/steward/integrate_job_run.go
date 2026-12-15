@@ -693,11 +693,12 @@ func offlineWithInstalledModules() error {
 }
 
 // newWholeTreeStage is the job's whole tree readers' stage, handed what the job knows of them: its tree, scratch and
-// merge, its replay store's directory, its verdict-cache program, and its account to say lines on. startIntegrateJob
+// merge, its replay store's directory, its verdict-cache program, that its module's go test runs beside the due
+// readers, and its account to say lines on. startIntegrateJob
 // makes it once all of those are set, and none of them changes after.
 func (job *integrateJobRun) newWholeTreeStage() *wholeTreeStage {
 	return &wholeTreeStage{tree: job.tree, merge: job.merge, scratch: job.scratch, replay: job.replayDirectory(),
-		verdictProgram: job.verdictProgram, account: func(line string) { job.say("%s", line) }}
+		verdictProgram: job.verdictProgram, moduleRun: true, account: func(line string) { job.say("%s", line) }}
 }
 
 // integrateJobMachineRunner runs the integrate job's reads of its machine, each bounded by machineReadBound: through
@@ -1608,15 +1609,12 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 				job.errorStream)
 		},
 	)
-	wholeTreeLine := ""
-	if wholeTreeError == nil {
-		wholeTreeLine, wholeTreeError = wholeTreeScriptLine(job.readers, packages, dueReaders)
-	}
 	phases.enter(testsRestPhase)
 	if wholeTreeError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
 		return "", 1
 	}
+	wholeTreeLine := wholeTreeScriptLine(job.readers, dueReaders)
 	gated.listing.packages = packages
 	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.readers.plan).
 	gated.races = racesLeft(gated.races, job.readers.racesTaken)
