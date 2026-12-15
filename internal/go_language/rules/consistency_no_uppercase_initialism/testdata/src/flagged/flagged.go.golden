@@ -116,14 +116,27 @@ var serverApis, userUis = 0, 0 // want `"serverAPIs" .* Use "serverApis"` `"user
 // A run the shouting vocabulary's initialisms spell whole is split into them, each a word of its own.
 var HttpApiKey = "" // want `"HTTPAPIKey" .* Use "HttpApiKey"`
 
-// A run they don't spell whole stays one word, since a cut there would be a guess: QZX is no listed initialism.
-var QzxapiKey = "" // want `"QZXAPIKey" .* Use "QzxapiKey"`
+// A run they don't spell whole stays one word, since a cut there would be a guess: OCSP is no listed initialism.
+var OcspKey = "" // want `"OCSPKey" .* Use "OcspKey"`
 
 // A listed spelling is written as listed: SQLite is the word Sqlite, not SQ and Lite.
 var SqliteAdapter = "" // want `"SQLiteAdapter" .* Use "SqliteAdapter"`
 
 // Where the split is a guess, ABCart's Cart or art, no spelling is suggested and no rename offered.
 var ABCart = "" // want `"ABCart" spells an initialism in capitals. Spell each of its words with one capital`
+
+// So is a run of five capitals or more the dictionary doesn't know, read whole, which may be QZX and API, Image and
+// Url, Queue and Id; a run of three or more before a digit, CaG2 or Cag2; and a run after a name's one opening letter,
+// which may be FAQ with its F lowered for camel case.
+var QZXAPIKey = "" // want `"QZXAPIKey" spells an initialism in capitals. Spell each of its words with one capital`
+
+var IMAGEURL = "" // want `"IMAGEURL" spells an initialism in capitals. Spell each of its words with one capital`
+
+var QUEUEID = "" // want `"QUEUEID" spells an initialism in capitals. Spell each of its words with one capital`
+
+var AppleRootCAG2 = "" // want `"AppleRootCAG2" spells an initialism in capitals. Spell each of its words with one`
+
+var fAQs = "" // want `"fAQs" spells an initialism in capitals. Spell each of its words with one capital`
 
 // A listed initialism's capital and s after listed initialisms are that initialism, API and OS of an API operating
 // system, and a run before them that is neither one capital nor listed initialisms is a plural read whole.

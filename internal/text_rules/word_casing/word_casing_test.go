@@ -107,9 +107,14 @@ func TestWordCased(test *testing.T) {
 // SuggestedName gives WordCased's name, certain where no split is a guess and uncertain where one is, so a finding
 // names a spelling only where it can be right. The run before a lower-case word gives its last capital to that word,
 // which is certain when the part before is one capital or listed initialisms, or when the dictionary knows the word
-// with the capital and not without it (DoProvider, IocContainer, QzxapiKey), and a guess when it knows both, ABCart's
-// Cart and art, or neither, IDXfrob's xfrob and frob. A run read whole, a plural, a listed spelling and a version
-// (HttpV2) are certain.
+// with the capital and not without it (DoProvider, IocContainer), and a guess when it knows both, ABCart's Cart and
+// art, or neither, IDXfrob's xfrob and frob. A run read whole, a plural, a listed spelling and a version (HttpV2) are
+// certain, but for three shapes (the ruling on #asg9zrq): a run of five capitals or more read whole that the dictionary
+// doesn't know may be several words (`IMAGEURL`, `QUEUEID`, and QZXAPIKey's `QZXAPI`), while `ALBUM` is the word
+// album; a run of three or more before a digit may end with its own letter or give it to the digits (AppleRootCAG2),
+// while a listed run (SHA256Sum) and a run of two (`MD5`) are certain; and a run after a name's one opening
+// lower-case letter may have lost that letter to camel case (fAQs, from `FAQ`), while a listed run after it (aURL) is
+// certain.
 func TestSuggestedName(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -121,9 +126,18 @@ func TestSuggestedName(test *testing.T) {
 		{"JSONEncoder", "JsonEncoder", true},
 		{"DOProvider", "DoProvider", true},
 		{"IOCContainer", "IocContainer", true},
-		{"QZXAPIKey", "QzxapiKey", true},
+		{"QZXAPIKey", "QzxapiKey", false},
 		{"userIDs", "userIds", true},
-		{"AppleRootCAG2", "AppleRootCag2", true},
+		// CaG2, a generation's G2 after the certificate authority, and Cag2 are equally likely, so neither is named.
+		{"AppleRootCAG2", "AppleRootCag2", false},
+		{"SHA256Sum", "Sha256Sum", true},
+		{"MD5", "Md5", true},
+		{"IMAGEURL", "Imageurl", false},
+		{"QUEUEID", "Queueid", false},
+		{"ALBUM", "Album", true},
+		{"OCSP", "Ocsp", true},
+		{"fAQs", "fAqs", false},
+		{"aURL", "aUrl", true},
 		{"SQLite", "Sqlite", true},
 		{"OKLCHColor", "OkLchColor", true},
 		{"IOs", "IOs", true},

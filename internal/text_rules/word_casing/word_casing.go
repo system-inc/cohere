@@ -8,6 +8,7 @@
 package word_casing
 
 import (
+	"strings"
 	"unicode"
 	"unicode/utf8"
 
@@ -40,8 +41,11 @@ func WordCased(name string) string {
 // capital or listed initialisms spelled whole (JSONEncoder), or the dictionary, policy/Words.txt, knows the next word
 // with that capital and not without it (Provider and not rovider, Of and not a lone f). Where it knows both, ABCart's
 // Cart and art, or neither, IDXfrob's xfrob and frob, the name word casing gives is a guess, and a finding names none
-// rather than a wrong one. A listed spelling is certain, so SQLite, whose fold alone would be SqLite, is Sqlite, and so
-// is a version, HTTPv2 being HttpV2.
+// rather than a wrong one. Three more readings are guesses: a run of five capitals or more read whole that the
+// dictionary doesn't know, `IMAGEURL` (readsWholeCertainly); a run of three or more before a digit, AppleRootCAG2
+// (endsBeforeADigitUncertainly); and a run after a name's one opening lower-case letter, fAQs
+// (followsAnOpeningLetterUncertainly), each unless listed initialisms spell the run whole. A listed spelling is
+// certain, so SQLite, whose fold alone would be SqLite, is Sqlite, and so is a version, HTTPv2 being HttpV2.
 func SuggestedName(name string) (string, bool) {
 	return wordCase(name)
 }
@@ -70,6 +74,7 @@ func wordCase(name string) (string, bool) {
 		// A listed spelling that opens inside the run ends the run there: what is before it is a run followed by a
 		// capital, and the spelling is written as listed.
 		if at, spelled, found := spellingInRun(runes, start, end); found {
+			isCertain = isCertain && readsWholeCertainly(runes[start:at])
 			lowerWords(runes, start, at)
 			copy(runes[at:], spelled)
 			start = at + len(spelled)
@@ -84,6 +89,8 @@ func wordCase(name string) (string, bool) {
 				isCertain = isCertain && opensNextWordCertainly(runes, start, end)
 			}
 		}
+		isCertain = isCertain && readsWholeCertainly(runes[start:lowered]) &&
+			!endsBeforeADigitUncertainly(runes, start, end) && !followsAnOpeningLetterUncertainly(runes, start, lowered)
 		lowerWords(runes, start, lowered)
 		start = end
 	}
@@ -163,6 +170,41 @@ func opensNextWordCertainly(runes []rune, start int, end int) bool {
 	// The dictionary lists every letter as a word, so a rest of one letter, IDOf's f, would always read as one, and the
 	// run before it would always read whole. One letter after a run is no word of its own in a name.
 	return words.Has(opening) && (len(rest) < 2 || !words.Has(rest))
+}
+
+// longestWholeInitialism is the most capitals a run the list can't spell whole is read as one initialism by.
+// Initialisms run to four letters nearly always, `CSV` and `OCSP`, and the longer ones a name spells are listed,
+// `ASCII` and `CDATA`, so a longer run is more likely words written together: Image and Url in `IMAGEURL`, Queue and
+// Id in `QUEUEID`.
+const longestWholeInitialism = 4
+
+// readsWholeCertainly reports whether reading run, capitals word casing lowers, as the words wordLengths gives is
+// certain (SuggestedName). It is, where listed initialisms spell the run whole, or the run is four capitals or fewer
+// and so one initialism, or the dictionary knows the run as one word, `ALBUM` reading album. A longer run read whole
+// is a guess: `IMAGEURL` could as well be Image and Url as Imageurl, and a finding names no spelling rather than a
+// wrong one.
+func readsWholeCertainly(run []rune) bool {
+	if len(run) <= longestWholeInitialism || initialismsOf(run) != nil {
+		return true
+	}
+	return policy.KnownWords().Has(strings.ToLower(string(run)))
+}
+
+// endsBeforeADigitUncertainly reports a run of three capitals or more, the list can't spell whole, right before a
+// digit, as AppleRootCAG2's `CAG` before 2: its last capital and the digits may be a word of their own, a
+// generation's G2, or the run's last letter, so CaG2 and Cag2 are equally likely and the split is a guess. A listed
+// run before a digit, `SHA256`, is certain, and so is a run of two, `MD5`, which is one initialism or two one-letter
+// words and either way spelled Md5.
+func endsBeforeADigitUncertainly(runes []rune, start int, end int) bool {
+	return end-start >= 3 && end < len(runes) && unicode.IsDigit(runes[end]) && initialismsOf(runes[start:end]) == nil
+}
+
+// followsAnOpeningLetterUncertainly reports a run of two capitals or more the list can't spell whole, which word
+// casing lowers whole, right after a name's one opening lower-case letter, as fAQs's `AQ`: the letter may be the
+// initialism's own, `FAQ` lowered at the name's start for camel case, or a word of its own, so fAqs is a guess. A
+// listed run after the letter, aURL, is certain.
+func followsAnOpeningLetterUncertainly(runes []rune, start int, lowered int) bool {
+	return start == 1 && unicode.IsLower(runes[0]) && lowered-start >= 2 && initialismsOf(runes[start:lowered]) == nil
 }
 
 // wordLengths is the lengths of run's words: the listed initialisms it splits into, or the whole run as one word when
