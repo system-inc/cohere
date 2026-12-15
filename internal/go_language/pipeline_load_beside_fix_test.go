@@ -2,6 +2,7 @@ package go_language
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -287,8 +288,22 @@ func TestALintPassStoppedOnADiagnosisTheLoadNeverReturnsIsNotRead(test *testing.
 	diagnosed := make(chan struct{})
 	close(diagnosed)
 	pipeline.diagnosedOf = func(*load.Overlap) <-chan struct{} { return diagnosed }
-	pipeline.run()
+	exitCode := pipeline.run()
 	stream := standardOutput.String()
+	// The run fell short, so it is no verdict of clean: it exits as one with findings, its summary says it is not
+	// complete, and the driver records no run that fell short for replay (contractRunUnrecordable).
+	var summary contract.SummaryRecord
+	for line := range strings.Lines(stream) {
+		if strings.HasPrefix(line, `{"kind":"summary"`) {
+			if decodeError := json.Unmarshal([]byte(line), &summary); decodeError != nil {
+				test.Fatal(decodeError)
+			}
+		}
+	}
+	if exitCode != exitFindings || summary.Complete || summary.ExitCode != exitFindings {
+		test.Errorf("the run exited %d with a summary of complete %t and exit %d, want it to fall short, exit %d",
+			exitCode, summary.Complete, summary.ExitCode, exitFindings)
+	}
 	if steps := watch.toldSteps(); !slices.Contains(steps, preludeLintStoppedOnDiagnosis) {
 		test.Errorf("the run told %v, want the pass beside the load stopped on the stand-in's diagnosis", steps)
 	}
