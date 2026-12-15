@@ -11,8 +11,8 @@ import SwiftSyntax
    - what counts as code is the TypeScript and Go rules' masks, ported here byte for byte: fences, indented code
      blocks, backticks, double-quoted and typographic quoted text and a quote that wraps a line, single-quoted tokens
      and phrases, `@example` blocks, and command lines, though a sentence wrapped onto a line opening with a command
-     word is still read. Code wears backticks or quotes, and inside them nothing is read. A parenthesized aside on one
-     line is blanked last, since an aside is never a raised voice;
+     word, or one a comment opens on, is still read. Code wears backticks or quotes, and inside them nothing is read. A
+     parenthesized aside on one line is blanked last, since an aside is never a raised voice;
    - an acronym the text spells out once, Retrieval Augmented Generation (`RAG`), passes everywhere in it, read as
      nexus's `findDefinedAcronyms` reads it (`ShoutingDefinitions`);
    - a run of `//` lines, each on the line after the last, is one text (`CommentText`), so a fence or a backtick span
@@ -572,8 +572,8 @@ public struct ConsistencyNoShouting: FileRule {
     /*
      A line that is plainly a command to run, past the gutter: `^\s*(\$|s\s+c\b)` always, and
      `^\s*(ahra|git|pnpm|npm|sqlite3|curl)\s` unless `commandWordReadsAsProse` reads it as a sentence that wrapped onto
-     the word. The shared Go package's `blankCommandLines`: each line is read in the state the lines before it were left
-     in, so a run of commands stays masked, each one following a blanked line.
+     the word or that opens the text. The shared Go package's `blankCommandLines`: each line is read in the state the
+     lines before it were left in, so a run of commands stays masked, each one following a blanked line.
      */
     static func maskCommandLines(_ text: inout [UInt8]) {
         let lines = lines(of: text)
@@ -588,10 +588,10 @@ public struct ConsistencyNoShouting: FileRule {
                 rest.starts(with: starter) && rest.count > starter.count
                     && isRegexSpace(rest[rest.startIndex + starter.count])
             }) {
-                /* The first line has nothing before it, which reads as blank: it continues no sentence. */
+                let opensText = lineIndex == 0 || (lineIndex == 1 && isOpeningDelimiterLine(text[lines[0]]))
                 isCommand = !commandWordReadsAsProse(
                     in: text,
-                    previousLine: lineIndex > 0 ? lines[lineIndex - 1] : nil,
+                    previousLine: opensText ? nil : lines[lineIndex - 1],
                     line: line,
                     afterWord: (index + starter.count + 1)..<line.upperBound,
                 )
@@ -603,16 +603,36 @@ public struct ConsistencyNoShouting: FileRule {
     }
 
     /*
+     The first line of a text holding nothing but a block comment's opening, the shared Go package's
+     `openingDelimiterLine`, `^(?:(?:/\*+|\*+)[ \t]*)?$`: nothing, or a slash and its asterisks whole, as Go keeps a
+     block comment's opening, or the asterisks left once its slash and first asterisk are cut, then spaces or tabs. A
+     line a mask blanked is spaces, which this never matches, so code masked on the first line still reads as a blank
+     before the line under it.
+     */
+    static func isOpeningDelimiterLine(_ line: ArraySlice<UInt8>) -> Bool {
+        guard !line.isEmpty else { return true }
+        var index = line.startIndex
+        if line[index] == UInt8(ascii: "/") {
+            index += 1
+        }
+        let stars = line[index...].prefix { $0 == UInt8(ascii: "*") }.count
+        guard stars > 0 else { return false }
+        return line[(index + stars)...].allSatisfy { $0 == space || $0 == tab }
+    }
+
+    /*
      The shared Go package's `commandWordReadsAsProse`, decision for decision: whether a line opening with a command
-     word is a sentence that wrapped onto it, given the line before it as masked so far, the line, and what follows the
-     word. The words are English too, so a rewrapped comment puts "git and go are stand-ins" at a line's start, and only
-     a line passing both halves is read:
+     word is a sentence, given the line before it as masked so far, nil where the line opens the text with nothing but
+     a block comment's opening delimiter before it, the line, and what follows the word. The words are English too, so
+     a rewrapped comment puts "git and go are stand-ins" at a line's start, and only a line passing both halves is read:
        - it continues a sentence: the line before it holds text that does not end in `.`, `:`, `!`, `?` or `;`, and the
          line sits no deeper than it, so a command after `Usage:`, after a blank or masked line, or in a table set in
          under a sentence stays masked;
        - what follows the word is not shaped like a command's arguments (`isCommandShaped`), reached through at most two
          lowercase words such as `git merge-base` takes as a subcommand. Prose reaches a capitalized word, a comma, or a
          third plain word first.
+     The line that opens the text has no sentence before it to continue or to wrap out of, so the second half alone
+     decides it: "curl stood in, on PATH" opening a comment is prose, and "curl -X POST" opening one is a command.
      */
     static func commandWordReadsAsProse(
         in text: [UInt8],
@@ -620,17 +640,18 @@ public struct ConsistencyNoShouting: FileRule {
         line: Range<Int>,
         afterWord: Range<Int>,
     ) -> Bool {
-        guard let previousLine else { return false }
-        var previous = trimmingJavaScriptWhitespace(text[pastGutter(text, previousLine)..<previousLine.upperBound])
-        /* A block comment's opening line is its delimiter, with no sentence to continue. */
-        if previous.starts(with: Array("/*".utf8)) {
-            previous.removeFirst(2)
-        }
-        previous = trimmingJavaScriptWhitespace(previous.drop { $0 == UInt8(ascii: "*") })
-        guard let last = previous.last, !Array(".:!?;".utf8).contains(last) else { return false }
-        /* A sentence wraps back to where it started, never further in. */
-        if indentation(text, line) > indentation(text, previousLine) {
-            return false
+        if let previousLine {
+            var previous = trimmingJavaScriptWhitespace(text[pastGutter(text, previousLine)..<previousLine.upperBound])
+            /* A block comment's opening delimiter is no part of the sentence on its line. */
+            if previous.starts(with: Array("/*".utf8)) {
+                previous.removeFirst(2)
+            }
+            previous = trimmingJavaScriptWhitespace(previous.drop { $0 == UInt8(ascii: "*") })
+            guard let last = previous.last, !Array(".:!?;".utf8).contains(last) else { return false }
+            /* A sentence wraps back to where it started, never further in. */
+            if indentation(text, line) > indentation(text, previousLine) {
+                return false
+            }
         }
         let words = fields(text[afterWord])
         for index in 0..<3 {
