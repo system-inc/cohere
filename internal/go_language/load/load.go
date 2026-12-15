@@ -713,6 +713,7 @@ func fromSource(
 			FolderPackages: built.folderPackages,
 			nodes:          nodes,
 			ended:          ended,
+			diagnosed:      typeChecker.diagnosed,
 			withheld:       &withheldDeclarations,
 		})
 	}

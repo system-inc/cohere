@@ -73,7 +73,14 @@ func watchedPipeline(
 	test *testing.T, fixture string, extra []string, watch *preludeWatch, standardOutput io.Writer,
 ) *pipeline {
 	test.Helper()
-	root := copyFixture(test, filepath.Join("testdata", fixture))
+	return watchedPipelineAt(test, copyFixture(test, filepath.Join("testdata", fixture)), extra, watch, standardOutput)
+}
+
+// watchedPipelineAt is watchedPipeline over root, a copy the test has made and may have added to.
+func watchedPipelineAt(
+	test *testing.T, root string, extra []string, watch *preludeWatch, standardOutput io.Writer,
+) *pipeline {
+	test.Helper()
 	request, parseError := parseInvocation(append(
 		[]string{"--contract", fmt.Sprint(contract.Version), "--root", root, "--no-cache"}, extra...))
 	if parseError != nil {
@@ -234,5 +241,31 @@ func TestOnlyACheckLoadsBesideGofmt(test *testing.T) {
 		if beside := pipeline.loadsBesideFix(); beside != each.beside {
 			test.Errorf("%s loads beside gofmt %t, want %t", each.name, beside, each.beside)
 		}
+	}
+}
+
+// A load that meets a diagnostic stops the lint pass beside it from starting anything more then, not when the load
+// returns (#krm9dza). The refused test function is met as the first package is checked, long before the late
+// package's 20,000 statements are, so the pass has returned, stopped on the diagnosis, before the load does. A pass
+// told to stop only when the load returns waits for the late package to be final and returns after the load, and one
+// that started its rules on it ran them to their end: about 22 minutes under `-race` at 200,000 statements.
+func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
+	test.Parallel()
+	root := copyFixture(test, filepath.Join("testdata", "overlap-test-function"))
+	if prepareError := lateFold(20000)(root); prepareError != nil {
+		test.Fatal(prepareError)
+	}
+	watch := &preludeWatch{}
+	watchedPipelineAt(test, root, []string{"--no-fix"}, watch, io.Discard).run()
+	steps := watch.toldSteps()
+	returned, loaded := slices.Index(steps, preludeLintReturned), slices.Index(steps, preludeLoadReturned)
+	if returned < 0 || loaded < 0 || returned > loaded {
+		test.Errorf("the lint pass returned at %d and the load at %d of %v, want the pass before the load", returned,
+			loaded, steps)
+	}
+	if stopped := slices.Index(steps, preludeLintStoppedOnDiagnosis); stopped < 0 || stopped+1 >= len(steps) ||
+		steps[stopped+1] != preludeLintAbandoned {
+		test.Errorf("the run told %v, want the pass stopped on the load's diagnosis just before it was abandoned",
+			steps)
 	}
 }

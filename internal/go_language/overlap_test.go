@@ -176,7 +176,8 @@ const lateFoldSteps = 200000
 func TestATestFunctionGoTestRefusesStopsTheLintBesideTheLoad(test *testing.T) {
 	test.Parallel()
 
-	refused := endToEndCase{name: "overlap-test-function", extra: []string{"--no-fix"}, prepare: writeLateFold}
+	refused := endToEndCase{name: "overlap-test-function", extra: []string{"--no-fix"},
+		prepare: lateFold(lateFoldSteps)}
 	overlapped := runOverlapCase(test, refused, true)
 	sequential := runOverlapCase(test, refused, false)
 	sameRuns(test, overlapped, sequential)
@@ -199,17 +200,19 @@ func TestATestFunctionGoTestRefusesStopsTheLintBesideTheLoad(test *testing.T) {
 	}
 }
 
-// writeLateFold writes the late package of the overlap-test-function fixture into the copy at root: one function of
-// lateFoldSteps statements, generated here rather than kept in testdata, since its only job is to be long.
-func writeLateFold(root string) error {
-	late := filepath.Join(root, "late")
-	if makeError := os.MkdirAll(late, 0o755); makeError != nil {
-		return makeError
+// lateFold writes the late package of the overlap-test-function fixture into the copy at root: one function of steps
+// statements, generated here rather than kept in testdata, since its only job is to be long.
+func lateFold(steps int) func(root string) error {
+	return func(root string) error {
+		late := filepath.Join(root, "late")
+		if makeError := os.MkdirAll(late, 0o755); makeError != nil {
+			return makeError
+		}
+		contents := "// Package late folds a seed through many steps, so the load parses and checks it for a while.\n" +
+			"package late\n\n// Fold folds seed.\nfunc Fold(seed uint64) uint64 {\n\tvalue := seed\n" +
+			strings.Repeat("\tvalue = value*31 + 7\n", steps) + "\treturn value\n}\n"
+		return os.WriteFile(filepath.Join(late, "late.go"), []byte(contents), 0o644)
 	}
-	contents := "// Package late folds a seed through many steps, so the load parses and checks it for a while.\n" +
-		"package late\n\n// Fold folds seed.\nfunc Fold(seed uint64) uint64 {\n\tvalue := seed\n" +
-		strings.Repeat("\tvalue = value*31 + 7\n", lateFoldSteps) + "\treturn value\n}\n"
-	return os.WriteFile(filepath.Join(late, "late.go"), []byte(contents), 0o644)
 }
 
 // writtenThroughCount is a build record's count of the entries it wrote through to its own store, which a run with

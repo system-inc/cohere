@@ -86,6 +86,13 @@ type loader struct {
 	testFunctionsLock sync.Mutex
 	testFunctions     map[*packages.Package][]Diagnostic
 
+	// diagnosed is closed the first time the load meets what makes its Diagnostics non-empty: an error added to a
+	// package it checks (appendError), every one of which the roots reach through the imports connect set, or a
+	// refused test function of a package to analyze, which is a root. A run beside the load reads it
+	// (Overlap.Diagnosed) to start no more rules the run will drop unread.
+	diagnosed     chan struct{}
+	diagnosedOnce sync.Once
+
 	// typesOnly are the dependencies whose types alone the caller reads (see PackagesWithRootSyntax): each is checked
 	// with no type maps, but one that withholds, which judges its errors and withholds its declarations by them.
 	typesOnly map[*packages.Package]bool
@@ -713,6 +720,9 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 		loader.testFunctionsLock.Lock()
 		loader.testFunctions[loaded] = refused
 		loader.testFunctionsLock.Unlock()
+		if len(refused) > 0 {
+			loader.noteDiagnosed()
+		}
 	}
 	loader.bodiless.record(loaded)
 	loader.recordReads(current)
@@ -787,6 +797,12 @@ func (loader *loader) appendError(current *node, found error) {
 	default:
 		loaded.Errors = append(loaded.Errors, packages.Error{Pos: "-", Msg: found.Error(), Kind: packages.UnknownError})
 	}
+	loader.noteDiagnosed()
+}
+
+// noteDiagnosed closes diagnosed, once: the load has met what makes its Diagnostics non-empty.
+func (loader *loader) noteDiagnosed() {
+	loader.diagnosedOnce.Do(func() { close(loader.diagnosed) })
 }
 
 // addCgoImports makes the types of a package with cgo files the cgo tool did not translate import what they would
@@ -853,6 +869,7 @@ func newLoader(
 		rewritten:     newRewritten(),
 		analyzed:      map[*packages.Package]bool{},
 		testFunctions: map[*packages.Package][]Diagnostic{},
+		diagnosed:     make(chan struct{}),
 		typesOnly:     map[*packages.Package]bool{},
 		checked:       map[*packages.Package]bool{},
 		declined:      map[*packages.Package]bool{},
