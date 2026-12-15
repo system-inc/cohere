@@ -423,7 +423,8 @@ const boxEnvironmentPaths = "PATH|HOME|TMPDIR|PWD|GOROOT|GOFLAGS|GOCACHE|GOMODCA
 // failing once all have when any failed. The -race run is one go test of the plain tokens, then one of each token's
 // package with its run, every one through the same filter so the run after the marker reads as one stream, and a
 // failure of any is the run's, after the rest have run. With buildOnly set (macBoxBuildOnlyLine) it compiles what those
-// runs would test, prints boxBuiltMarker, and ends before any test.
+// runs would test, prints boxBuiltMarker, and ends before any test. With wholeTreeOnly set (macBoxWholeTreeOnlyLine)
+// it runs the due whole tree readers' jobs alone, after the same checks, and none of the module's.
 const sharedBoxGate = sharedBoxSystemPathAfter + `
 refuse() { echo "` + sharedBoxRefusedMarker + `$*"; exit 1; }
 # step says how many seconds the step it names took, from the end of the one before it (#bc8nf0r).
@@ -686,22 +687,25 @@ redSeen() { for red in "$beside"/red-*; do [ ! -s "$red" ] || return 0; done; re
 # stoppedBefore is each job's first line: run one after another, a job that would start after a red writes its end as
 # stopped and starts nothing.
 stoppedBefore() { [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside/$1.end"; }
-(
-  ! stoppedBefore tests || exit 0
-  started=$(date +%s); failed=0
-  # The gates of the whole tree readers that failed closed into Tests (macBoxTestsGatesLine), unquoted so each
-  # setting is its own word: a variable's name and 1, which hold no space or glob.
-  [ -z "${testsGates:-}" ] || export ${testsGates}
-  # A failing go test is remembered rather than ending the job under set -e, so its end is always written.
-  if [ -z "$anyTabled" ]; then
-    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@" | besideFiltered tests || failed=1
-  elif [ -n "$others" ]; then
-    # Unquoted, so each package is its own argument: an import path, which holds no space or glob.
-    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others | besideFiltered tests || failed=1
-  fi
-  ended "$failed" "$started" tests
-) > "$beside/tests" 2>&1 &
-besideJob "$!" tests
+# In the whole tree readers' run alone (macBoxWholeTreeOnlyLine) the module's run never starts, and is never printed.
+if [ -z "${wholeTreeOnly:-}" ]; then
+  (
+    ! stoppedBefore tests || exit 0
+    started=$(date +%s); failed=0
+    # The gates of the whole tree readers that failed closed into Tests (macBoxTestsGatesLine), unquoted so each
+    # setting is its own word: a variable's name and 1, which hold no space or glob.
+    [ -z "${testsGates:-}" ] || export ${testsGates}
+    # A failing go test is remembered rather than ending the job under set -e, so its end is always written.
+    if [ -z "$anyTabled" ]; then
+      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json "$@" | besideFiltered tests || failed=1
+    elif [ -n "$others" ]; then
+      # Unquoted, so each package is its own argument: an import path, which holds no space or glob.
+      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json $others | besideFiltered tests || failed=1
+    fi
+    ended "$failed" "$started" tests
+  ) > "$beside/tests" 2>&1 &
+  besideJob "$!" tests
+fi
 # The whole tree readers an integrate job found due (macBoxWholeTreeLine), in a go test of their own whose binaries
 # run through the job's wrapper, with no PATH, so a child a test starts fails rather than reading what no test log
 # shows, and writing the test log go test writes only without -exec, which the job holds to each reader's key. A job of
@@ -740,6 +744,8 @@ fi
 # reads nothing from the table it is started in, so its input is none.
 shardJobs=""; shardJob=0
 while read -r sharded shardsAsked shardPins; do
+  # In the whole tree readers' run alone no package of the module runs in shards.
+  [ -z "${wholeTreeOnly:-}" ] || continue
   among=""
   for package in "$@"; do [ "$package" != "$sharded" ] || among=1; done
   [ -n "$among" ] || continue
@@ -754,6 +760,8 @@ while read -r sharded shardsAsked shardPins; do
   besideJob "$!" "sharded-$shardJob"
   shardJobs="$shardJobs $shardJob:$sharded"
 done < <(printf '%s\n' "$shardTable")
+# In the whole tree readers' run alone no race token runs: its -race runs are the due readers' own, after the marker.
+[ -z "${wholeTreeOnly:-}" ] || races=""
 if [ -n "$races" ]; then
   # Split on commas alone, never on a run's characters, and each run quoted, so nothing of it globs.
   IFS=, read -r -a raceTokens < <(printf '%s\n' "$races")
@@ -896,7 +904,10 @@ printJob() {
   echo "` + boxStepMarker + `${2:-$1} $jobSeconds${besideAtOnce:+ ` + boxStepBeside + `}"
 }
 testsFailed=0
-printJob tests; [ "$jobFailed" = 0 ] || testsFailed=1
+# In the whole tree readers' run alone there is no module's run to print.
+if [ -z "${wholeTreeOnly:-}" ]; then
+  printJob tests; [ "$jobFailed" = 0 ] || testsFailed=1
+fi
 for shardJob in $shardJobs; do
   printJob "sharded-${shardJob%%:*}" "sharded:${shardJob#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
 done

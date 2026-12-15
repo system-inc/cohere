@@ -52,6 +52,13 @@ func wholeTreeScriptLine(stage *wholeTreeStage, kept []string, due []dueWholeTre
 		return "", fmt.Errorf("every package the gate lists is a whole tree reader, which leaves its own go test " +
 			"nothing to test")
 	}
+	return wholeTreeDueLine(stage, due), nil
+}
+
+// wholeTreeDueLine is the script's whole tree line (macBoxWholeTreeLine) naming each of due's plain runs and each of
+// its race tokens, with the wrappers stage wrote for them: the line the integrate job's tests run with
+// (wholeTreeScriptLine), and the one a run of the due readers alone does (wholeTreeStage.wholeTreeOnlyScript).
+func wholeTreeDueLine(stage *wholeTreeStage, due []dueWholeTreeReader) string {
 	paths := []string{}
 	for _, each := range due {
 		if !each.race {
@@ -61,5 +68,5 @@ func wholeTreeScriptLine(stage *wholeTreeStage, kept []string, due []dueWholeTre
 	return "wholeTreeDue=" + shellQuoted(strings.Join(paths, " ")) + "; wholeTreeExec=" +
 		shellQuoted(stage.wholeTreeWrapperPath(false)) + `; wholeTreeBuild=""; wholeTreeRaceDue=` +
 		shellQuoted(strings.Join(dueRaceTokens(due), ",")) + "; wholeTreeRaceExec=" +
-		shellQuoted(stage.wholeTreeWrapperPath(true)) + `; wholeTreeRaceBuild=""`, nil
+		shellQuoted(stage.wholeTreeWrapperPath(true)) + `; wholeTreeRaceBuild=""`
 }

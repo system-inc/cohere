@@ -89,6 +89,17 @@ const (
 	macBoxBuildOnlySetting = `buildOnly=1`
 )
 
+// macBoxWholeTreeOnlyLine is macBoxScript's line saying the script runs the module's tests beside the due whole tree
+// readers, and macBoxWholeTreeOnlySetting the one a run of the due readers alone replaces it with
+// (wholeTreeStage.wholeTreeOnlyScript): set in the script itself, so no variable in an account's environment can make
+// a run test nothing of the module. Set, sharedBoxGate keeps its checks of the toolchain, node and the modules and the
+// due readers' jobs (macBoxWholeTreeLine), and starts no other: not the module's run, its shards, nor the race tokens'
+// -race runs. The integrate job never sets it, so its script runs as it does with the line unset.
+const (
+	macBoxWholeTreeOnlyLine    = `wholeTreeOnly=""`
+	macBoxWholeTreeOnlySetting = `wholeTreeOnly=1`
+)
+
 // macBoxWholeTreeLine is macBoxScript's line for the whole tree readers (whole_tree_readers.Readers): empty on a gate
 // box, which runs every package in its one go test. In an integrate job it is replaced twice. Once with wholeTreeBuild,
 // the folder the script builds each keyed reader's test binary into and then ends, testing nothing (wholeTreeBinaries),
@@ -177,7 +188,8 @@ held() {
 // runs it so now, so that checkout, which acted at a path the commit names, is gone rather than kept unread. It runs
 // sharedBoxGate against the Mac's pinned toolchain and node, with the integrate job's own setting (integrateJobLine),
 // its forecast's way for the test parts (macBoxBesideLine) and the box's cores (macBoxCoresLine). The integrate job's
-// build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what the tests are.
+// build step runs it too, in its build mode (macBoxBuildOnlyLine), handed what the tests are. A run of the due whole
+// tree readers alone runs it in that mode (macBoxWholeTreeOnlyLine), handed no package.
 const macBoxScript = `set -euo pipefail
 commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + integrateJobLine + `
@@ -187,6 +199,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxBesideLine + `
 ` + macBoxCoresLine + `
 ` + macBoxBuildOnlyLine + `
+` + macBoxWholeTreeOnlyLine + `
 ` + macBoxWholeTreeLine + `
 ` + macBoxTestsGatesLine + `
 ` + macBoxBaseLine + `
