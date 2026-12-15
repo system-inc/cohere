@@ -21,7 +21,9 @@ var ambientFieldText = policy.MessageOf("adamic/no-ambient-declarations", "ambie
 // reports. Declaration files belong to the host's contract, outside this rule.
 // Type-only bindings are erased contracts, not runtime reads. An unbacked field
 // or a field narrowing its inherited type can instead promise a value absent at
-// runtime; same-type inherited fields and class-assigned fields stay quiet.
+// runtime; same-type inherited fields and class-assigned fields stay quiet. A
+// `declare module` of interfaces alone stays quiet when each adds only optional
+// members or merges into an interface declared in checked source.
 var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-ambient-declarations",
 	NeedsTypeChecker: true,
@@ -141,16 +143,81 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 			ast.KindFunctionDeclaration: reportDeclaration,
 			ast.KindClassDeclaration:    reportDeclaration,
 			ast.KindModuleDeclaration: func(node *ast.Node) {
-				// String-named modules and `global` augment the host's declarations.
+				// String-named modules and `global` augment the host's declarations. A
+				// module block of interfaces tsc holds every value to is the one exception.
 				if declared(node) &&
 					node.Name() != nil &&
-					(node.Name().Kind == ast.KindStringLiteral || node.Name().Text() == "global") {
+					(node.Name().Kind == ast.KindStringLiteral || node.Name().Text() == "global") &&
+					!(node.Name().Kind == ast.KindStringLiteral && ambientAugmentationChecked(ruleContext, node)) {
 					report(node.Name())
 				}
 			},
 			ast.KindIdentifier: referenceUse,
 		}
 	},
+}
+
+// ambientAugmentationChecked is whether a `declare module` block only merges
+// types into the module's interfaces, each one sound on its own: it adds only
+// optional members, which every read must test for, or it merges into an
+// interface declared in checked source, where a construction lacking an added
+// member fails to compile (Adamic.md#modules.interface-augmentation). Any other
+// statement in the block, a value beside the interfaces, keeps it reported.
+func ambientAugmentationChecked(ruleContext rule.Context, module *ast.Node) bool {
+	body := module.Body()
+	if ruleContext.TypeChecker == nil ||
+		body == nil ||
+		body.Kind != ast.KindModuleBlock ||
+		len(body.Statements()) == 0 {
+		return false
+	}
+	for _, statement := range body.Statements() {
+		if statement.Kind != ast.KindInterfaceDeclaration ||
+			!(ambientMembersOptional(statement) || ambientInterfaceInCheckedSource(ruleContext, statement)) {
+			return false
+		}
+	}
+	return true
+}
+
+// ambientMembersOptional is whether an augmenting interface adds only optional
+// properties and methods. An extends clause, an index signature or a call
+// signature can add a required member, so each counts as one.
+func ambientMembersOptional(augmentation *ast.Node) bool {
+	if ast.GetHeritageClause(augmentation, ast.KindExtendsKeyword) != nil {
+		return false
+	}
+	for _, member := range augmentation.Members() {
+		if (member.Kind != ast.KindPropertySignature && member.Kind != ast.KindMethodSignature) ||
+			!ast.HasQuestionToken(member) {
+			return false
+		}
+	}
+	return true
+}
+
+// ambientInterfaceInCheckedSource is whether the interface an augmentation merges
+// into is declared in source tsc checks, read from the merged symbol rather than
+// the module's name: where the module resolves is where its own declaration is.
+// A declaration file and any `declare` block are ambient, and so is every other
+// augmentation, so none of them qualifies; a `@ts-nocheck` file is not checked.
+// A class merged with the interface is refused, since tsc never checks a class
+// against the members an interface merges into it.
+func ambientInterfaceInCheckedSource(ruleContext rule.Context, augmentation *ast.Node) bool {
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(augmentation.Name())
+	if symbol == nil || symbol.Flags()&ast.SymbolFlagsClass != 0 {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		source := ast.GetSourceFileOfNode(declaration)
+		if declaration.Kind == ast.KindInterfaceDeclaration &&
+			declaration.Flags&ast.NodeFlagsAmbient == 0 &&
+			source != nil &&
+			(source.CheckJsDirective == nil || source.CheckJsDirective.Enabled) {
+			return true
+		}
+	}
+	return false
 }
 
 func ambientFieldReason(ruleContext rule.Context, field *ast.Node) string {
