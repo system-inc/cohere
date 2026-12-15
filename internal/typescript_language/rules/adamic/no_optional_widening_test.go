@@ -145,6 +145,12 @@ func TestNoOptionalWideningKeepsReportingAReadonlyKeyOnAnInexactSource(test *tes
 			`const Schema = { types: { x: 1 } }; const wide: { x: number; readonly y?: number } = Schema.types;`,
 			"Schema.types",
 		},
+		// The readonly rule holds at an exact source's top alone. Its writable `inner` can be swapped through
+		// the view for a value that hides `y`, which the readonly view then reads as a number.
+		"a readonly key under an exact source's writable member": {
+			`const First = { inner: { x: 1 } }; const wide: { inner: { x: number; readonly y?: number } } = First;`,
+			"First",
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
