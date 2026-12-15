@@ -46,6 +46,7 @@ replace (
 )
 
 require (
+	github.com/dustin/go-humanize v1.0.1
 	github.com/microsoft/TypeScript/tsc/shim/ast v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/bundled v0.0.0
 	github.com/microsoft/TypeScript/tsc/shim/checker v0.0.0
