@@ -299,6 +299,15 @@ func TestPerformanceNoIndependentAwaitInLoopFires(test *testing.T) {
 			"    const book = { label: 'x', address(name: string): string { return name; } };",
 			"    for (const item of items) { await fetchItem(book.address(item) + book.label); }",
 		}},
+		// `#cache` and `cache` are two members, so filling one while reading the other carries nothing.
+		{"a private cache filled while only its plain-named twin is read", []string{
+			"    class Warmer {",
+			"        #cache = new Map<string, number>();",
+			"        cache = new Map<string, number>();",
+			"        async warm(): Promise<void> { for (const item of items) { this.#cache.set(item, await fetchItem(item + this.cache.size)); } }",
+			"    }",
+			"    await new Warmer().warm();",
+		}},
 	}
 
 	for _, testCase := range cases {
