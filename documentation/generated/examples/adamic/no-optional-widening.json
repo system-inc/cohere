@@ -2,15 +2,15 @@
     "rule": "adamic/no-optional-widening",
     "firing": {
         "file": "Case.ts",
-        "source": "declare const narrow: { x: number }; function draw(point: { x: number; y?: number }): void {} draw(narrow);\n",
+        "source": "const First = { a: 1 };\nconst record: Record<string, unknown> = First;\n",
         "findings": [
             {
-                "line": 1,
-                "column": 100,
-                "endLine": 1,
-                "endColumn": 106,
-                "messageId": "optionalWidening",
-                "message": "`narrow` is a '{ x: number; }', seen here as '{ x: number; y?: number; }', which adds the optional property `y` that '{ x: number; }' does not declare. A '{ x: number; }' can still carry a `y` of any type, since an earlier, wider value may have been seen as it, and tsc now gives that property the optional one's type: the value reads as a 'number | undefined' and holds something else. Declare `y` in the source's type, or build the value with the property named."
+                "line": 2,
+                "column": 41,
+                "endLine": 2,
+                "endColumn": 46,
+                "messageId": "exactIndexWidening",
+                "message": "`First` is a '{ a: number; }' that holds exactly the keys its type names, seen here as 'Record<string, unknown>', whose writable index signature takes any 'string' key. A write through this view gives the value keys that every other name for it hides, and code that trusts its keys, such as a spread of it, then copies values nobody declared. Make the index signature readonly (`Readonly<...>`), or copy the value into a new literal."
             }
         ]
     },
@@ -18,5 +18,5 @@
         "file": "Case.ts",
         "source": "const wide: { x: number; y?: number } = { x: 1 };\n"
     },
-    "assertedMessageIds": ["optionalWidening"]
+    "assertedMessageIds": ["exactIndexWidening", "exactWidening", "optionalWidening"]
 }
