@@ -301,18 +301,23 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	meter := dispatcher.timings.workerMeter()
 	meter.watchFills(fileCache)
 
+	// What a rule may ask about other rules on this file, answered from the file's resolution. Made once for the
+	// file and shared by every rule, as the file cache is.
+	ruleSettings := dispatcher.graph.RuleSettingsFor(resolution)
+
 	for ruleIndex, subject := range rules {
 		slot := slots[ruleIndex]
 
 		// The rule reads the program through a view of what it declared (rule.ProgramReads), kept in its
 		// slot rather than built for each file.
 		context := rule.Context{
-			SourceFile:  sourceFile,
-			Program:     slot.programView.Point(dispatcher.graph.Program, sourceFile, subject.Traits),
-			TypeChecker: fileChecker,
-			FileCache:   fileCache,
-			Report:      slot.report,
-			RecordNote:  slot.recordNote,
+			SourceFile:   sourceFile,
+			Program:      slot.programView.Point(dispatcher.graph.Program, sourceFile, subject.Traits),
+			TypeChecker:  fileChecker,
+			FileCache:    fileCache,
+			Report:       slot.report,
+			RecordNote:   slot.recordNote,
+			RuleSettings: ruleSettings,
 		}
 
 		// Counted before Run rather than after, because the question this answers is whether anything

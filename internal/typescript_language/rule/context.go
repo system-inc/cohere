@@ -44,6 +44,55 @@ type Context struct {
 	// RecordNote counts one note under a key. Rules call Note, which tolerates a nil RecordNote, so a
 	// harness that builds a Context by hand needs none.
 	RecordNote func(key string)
+
+	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor
+	// and RuleOnEverywhere, which read nil as every rule off, so a harness that builds a Context by hand needs
+	// none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only during
+	// Run and the listeners Run returns, as Report is: it answers for this file.
+	RuleSettings RuleSettings
+}
+
+// RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it,
+// and whether another rule is on for every file the program lints.
+//
+// It exists for a rule whose verdict is only sound while another rule guards what it trusts: a spread of an exact
+// const is safe only where the rule that keeps the const exact is on (#m9vy9pw). Both answers come from the resolved
+// settings, overrides included, and never from which files a run walked, so a run scoped to one file answers as a
+// whole run does.
+//
+// The findings cache holds the answers in its key, so a verdict that asks never replays under settings that would
+// answer otherwise: every settings file's bytes are in the key, which fixes every file's resolution, and the rules
+// off for some linted file are in it too, since adding a file can change that without any settings file changing
+// (findingsCacheKey in internal/driver/run_cache.go).
+type RuleSettings interface {
+	// RuleOnFor reports whether the configuration turns ruleName on for this file.
+	RuleOnFor(ruleName string) bool
+
+	// RuleOnEverywhere reports whether the configuration turns ruleName on for every file the program lints.
+	RuleOnEverywhere(ruleName string) bool
+}
+
+// RuleOnFor reports whether the configuration turns another rule on for this file, its overrides included.
+//
+// It fails closed. A rule the registry does not hold reads as off, and panics under a test binary, so a misspelled
+// guard is caught by the rule's fixtures instead of reading as a guard that is never on. A context with no
+// RuleSettings reads every rule as off. A rule run only to measure Adamic readiness is off here, since that is what
+// the configuration says of it.
+func (ruleContext Context) RuleOnFor(ruleName string) bool {
+	if ruleContext.RuleSettings == nil {
+		return false
+	}
+	return ruleContext.RuleSettings.RuleOnFor(ruleName)
+}
+
+// RuleOnEverywhere reports whether the configuration turns another rule on for every file the program lints: the
+// project's files that no ignore pattern excludes, whichever of them this run walks. It fails closed as RuleOnFor
+// does.
+func (ruleContext Context) RuleOnEverywhere(ruleName string) bool {
+	if ruleContext.RuleSettings == nil {
+		return false
+	}
+	return ruleContext.RuleSettings.RuleOnEverywhere(ruleName)
 }
 
 // ReportNode is the common case: this node is wrong, here is why.
