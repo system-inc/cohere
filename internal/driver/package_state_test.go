@@ -27,6 +27,7 @@ type packageState struct {
 	contentPack                *program.ContentPack
 	contentPackRoot            string
 	aheadFormatWalk            *formatWalkAhead
+	formatIgnores              *formatIgnores
 	discoveredIgnores          []ignoreAccount
 	discoveredGoModulesIgnored []ignoredGoModule
 	discoveredIgnoresWritten   bool
@@ -87,6 +88,7 @@ func capturePackageState() packageState {
 		contentPack:                testInvocation.contentPack,
 		contentPackRoot:            testInvocation.contentPackRoot,
 		aheadFormatWalk:            testInvocation.aheadFormatWalk,
+		formatIgnores:              testInvocation.formatIgnores,
 		discoveredIgnores:          testInvocation.discoveredIgnores,
 		discoveredGoModulesIgnored: testInvocation.discoveredGoModulesIgnored,
 		discoveredIgnoresWritten:   testInvocation.discoveredIgnoresWritten,
@@ -134,6 +136,7 @@ func (state packageState) restore() {
 	testInvocation.contentPack = state.contentPack
 	testInvocation.contentPackRoot = state.contentPackRoot
 	testInvocation.aheadFormatWalk = state.aheadFormatWalk
+	testInvocation.formatIgnores = state.formatIgnores
 	testInvocation.discoveredIgnores = state.discoveredIgnores
 	testInvocation.discoveredGoModulesIgnored = state.discoveredGoModulesIgnored
 	testInvocation.discoveredIgnoresWritten = state.discoveredIgnoresWritten

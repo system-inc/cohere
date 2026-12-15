@@ -51,6 +51,13 @@ func printerCaseKey(name string, proseWrap string) string {
 	return name + ", proseWrap " + proseWrap
 }
 
+// printerCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared, under every proseWrap, with the answer so spelled, and must
+// match it byte for byte (oracle_testing.Answer.InCohereWords).
+var printerCasesInCohereWords = map[string]bool{
+	"two leading comments": true,
+}
+
 // TestPrinterCasesMatchTheFork formats each case under every proseWrap and holds it to the fork's recorded
 // answer: the same text, or a refusal on both sides, ours a syntax error. A mismatch shows the lines where the
 // fork's text and ours part, and both in full.
@@ -91,6 +98,13 @@ func TestPrinterCasesMatchTheFork(test *testing.T) {
 		for proseWrapIndex, proseWrap := range printerCaseProseWraps {
 			answer := answersFile.Answers[indexes[index*len(printerCaseProseWraps)+proseWrapIndex]]
 			ours, formatError := formatFullStack("fixture.yaml", input.Text, printerCaseOptions, proseWrap, nil)
+			if printerCasesInCohereWords[input.Name] {
+				var wordsError error
+				if answer.Answer, wordsError = answer.InCohereWords(); wordsError != nil {
+					test.Errorf("%s, proseWrap %s: %v", input.Name, proseWrap, wordsError)
+					continue
+				}
+			}
 			switch {
 			case answer.Refused():
 				if formatError == nil || !printing.IsSyntax(formatError) {

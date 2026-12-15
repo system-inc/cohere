@@ -83,7 +83,7 @@ func (fixture recordFixture) formatEverything(test *testing.T) {
 	test.Helper()
 	record := loadFormatRecord(fixture.invocation, fixture.root)
 	scope, universe := unformattedScope(fixture.invocation, fixture.formatter, record, fixture.root)
-	transform := record.observe(formatTransform(fixture.formatter), fixture.formatter.OptionsFingerprint)
+	transform := record.observe(formatTransform(fixture.formatter), fixture.formatter.OptionsFingerprint, nil)
 	for _, fileName := range scope.FileNames {
 		if _, transformError := transform(fileName, readForTest(test, fileName), nil); transformError != nil {
 			test.Fatal(transformError)

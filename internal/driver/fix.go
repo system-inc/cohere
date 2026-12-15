@@ -388,6 +388,7 @@ func applyProposedFixes(
 		results = append(results, fileResult)
 	}
 
+	invocation.formatIgnores.settle(results)
 	lineEndings.report(accountOutput(invocation, invocation.streams.errors), write)
 	showWarning(invocation)
 

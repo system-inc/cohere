@@ -26,8 +26,12 @@ func init() {
 	) (doc.Doc, error) {
 		return yaml.FormatFrontMatterDoc(text, options, textToDoc)
 	}
+	readIgnores := func(_ string, text string) ([]printing.IgnoreComment, error) {
+		return yaml.IgnoreComments(text)
+	}
 	for _, extension := range []string{".yaml", ".yml"} {
 		Register(extension, print)
 		RegisterRawDoc(extension, printDoc)
+		RegisterIgnoreComments(extension, readIgnores)
 	}
 }

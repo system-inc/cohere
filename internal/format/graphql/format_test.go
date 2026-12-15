@@ -158,6 +158,13 @@ func formatOptionSets() map[string]format_options.Options {
 	}
 }
 
+// formatCasesInCohereWords are the cases whose fork answer holds a prettier-ignore, which ours prints as
+// cohere-format-ignore (#ft27ahs): each is compared with the answer so spelled, and must match it byte for byte
+// (oracle_testing.Answer.InCohereWords).
+var formatCasesInCohereWords = map[string]bool{
+	"prettier-ignore keeps a definition and a field as written": true,
+}
+
 func TestFormatMatchesTheFork(test *testing.T) {
 	test.Parallel()
 	// The oracle's answers, recorded (see oracle_testing), so no JavaScript runs here.
@@ -175,6 +182,13 @@ func TestFormatMatchesTheFork(test *testing.T) {
 					testCase.name,
 					optionsName,
 				)
+			}
+			if formatCasesInCohereWords[testCase.name] {
+				var wordsError error
+				if expected, wordsError = expected.InCohereWords(); wordsError != nil {
+					test.Errorf("%s (%s): %v", testCase.name, optionsName, wordsError)
+					continue
+				}
 			}
 			actual, formatError := Format(testCase.source, options)
 			if formatError != nil {

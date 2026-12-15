@@ -13,7 +13,7 @@ func printSequence(path *astPath, options *printerOptions, print printFunction) 
 	path.Each(func(path *astPath, _ int) {
 		node := currentNode(path)
 		previous, _ := path.Previous()
-		if previous.Type() == "css-comment" && trim(previous.String("text")) == "prettier-ignore" {
+		if previous.Type() == "css-comment" && printing.IsFormatIgnore(previous.String("text")) {
 			parts = append(parts, doc.Text(options.OriginalText[locStart(node):locEnd(node)]))
 		} else {
 			parts = append(parts, print("", nil))

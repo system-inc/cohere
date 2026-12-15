@@ -147,6 +147,9 @@ type summaryJson struct {
 	NestedWouldChange           int `json:"nestedWouldChange,omitempty"`
 	WouldChangeConsidered       int `json:"wouldChangeConsidered,omitempty"`
 	NestedWouldChangeConsidered int `json:"nestedWouldChangeConsidered,omitempty"`
+	// FormatIgnores is the part of findings that are format-ignore directives the format phase reported, each a
+	// finding line of the rule `format`. Absent when zero.
+	FormatIgnores int `json:"formatIgnores,omitempty"`
 	// Cohered is the files rewritten; Checked and Cached split FilesInScope between fresh and cached.
 	Cohered      int `json:"cohered"`
 	FilesInScope int `json:"filesInScope"`
@@ -255,6 +258,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		NestedWouldChange:           summary.NestedWouldChange,
 		WouldChangeConsidered:       summary.WouldChangeConsidered,
 		NestedWouldChangeConsidered: summary.NestedWouldChangeConsidered,
+		FormatIgnores:               summary.FormatIgnores,
 		Cohered:                     summary.cohered(),
 		FilesInScope:                summary.FilesInScope,
 		Checked:                     summary.FilesChecked,

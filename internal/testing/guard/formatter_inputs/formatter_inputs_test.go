@@ -18,8 +18,8 @@ import (
 // dispatch, where every format edit reran dispatch's Swift and build tests with it (#nxgt2ca).
 
 // TestFormatterInputsCoverWhatCanChangeTheOutput reads the real module's inputs and checks each class
-// is there: the printers, the options they resolve, the typescript-go parser they parse with, and the
-// pass loop, and that no lint rule is.
+// is there: the printers, the options they resolve, the typescript-go parser they parse with, the pass loop and
+// the ignore check, and that no lint rule is.
 func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 	test.Parallel()
 
@@ -57,6 +57,13 @@ func TestFormatterInputsCoverWhatCanChangeTheOutput(test *testing.T) {
 		}
 		if !present {
 			test.Errorf("%s (%s) are not among the formatter's inputs", class.what, class.contains)
+		}
+	}
+	// The format phase's ignore check and the record's skip decide whether a formatted text is recorded at all
+	// (#ft27ahs).
+	for _, name := range []string{dispatch.FormatterIgnoreCheck, dispatch.FormatterRecord} {
+		if !names[name] {
+			test.Errorf("%s, which decides what a format record holds, is not among the formatter's inputs", name)
 		}
 	}
 	// The pass loop is whichever of its places this tree holds, on either side of the run's move (#kvxzwaa).

@@ -100,6 +100,14 @@ func TestConsistencyNoLongLineCommentStaysSilent(test *testing.T) {
 			"// eslint-disable-next-line no-console\n// eslint-disable-next-line no-alert\n" +
 				"// @ts-expect-error one\n// @ts-expect-error two\n// prettier-ignore\nexport const value = 1;\n",
 		},
+		// A run of four lines of prose ends at the format ignore under it, bare or with its reason, which a
+		// fifth line of prose would have made too long.
+		{
+			"a format ignore is a directive, never a fifth line of the run",
+			longCommentFile,
+			"// one\n// two\n// three\n// four\n// cohere-format-ignore\nexport const kept   =   1;\n" +
+				"// one\n// two\n// three\n// four\n// cohere-format-ignore: laid out by hand\nexport const also   =   1;\n",
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

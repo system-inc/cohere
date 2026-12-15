@@ -100,6 +100,10 @@ type runSummary struct {
 	WouldChangeConsidered       int
 	NestedWouldChangeConsidered int
 
+	// FormatIgnores is the part of Findings that are format-ignore directives the format phase reported: without a
+	// reason, or over a node the formatter prints the same (see format_ignores.go).
+	FormatIgnores int
+
 	// FilesInScope is every file the run was to account for. FilesChecked is the ones a phase examined fresh,
 	// and FilesCached the ones the cache answered for, so the two are at most FilesInScope, and short of it only
 	// by files no phase reached, which a gap names (#1hva1ya); countsAgree holds them to it. The split is the

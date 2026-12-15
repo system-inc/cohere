@@ -412,3 +412,19 @@ func TestAGoldenStampedOtherwiseIsRefused(test *testing.T) {
 		test.Fatalf("a golden stamped with the pinned digest was refused: %v", openError)
 	}
 }
+
+func TestInCohereWordsSpellsEveryPrettierIgnoreAndRefusesAnAnswerWithout(test *testing.T) {
+	test.Parallel()
+	rewritten, rewriteError := printed(
+		"<!-- prettier-ignore-start -->\n*  a\n<!-- prettier-ignore-end -->\n",
+	).InCohereWords()
+	want := "<!-- cohere-format-ignore-start -->\n*  a\n<!-- cohere-format-ignore-end -->\n"
+	if rewriteError != nil || !rewritten.Is(want) {
+		test.Errorf("InCohereWords gave %s (%v)", rewritten, rewriteError)
+	}
+	for _, answer := range []Answer{printed("a: 1\n"), refused("SyntaxError"), tree(`{"type":"root"}`), {}} {
+		if _, staleError := answer.InCohereWords(); staleError == nil {
+			test.Errorf("%s holds no prettier-ignore, and InCohereWords took it", answer)
+		}
+	}
+}

@@ -277,7 +277,7 @@ func printMdast(path *astPath, options *options, print printFunction, _ *printin
 		}
 	case "html":
 		parent := parentNode(path)
-		value := node.Value
+		value := htmlValueInCohereWords(node)
 		if parent.NodeType == "root" && path.IsLast() {
 			value = strings.TrimRight(value, javaScriptSpaceText)
 		}
@@ -531,11 +531,11 @@ func printRoot(path *astPath, options *options, print printFunction) doc.Doc {
 	children := currentNode(path).Children
 	for index, childNode := range children {
 		switch isPrettierIgnore(childNode) {
-		case "start":
+		case printing.FormatIgnoreStart:
 			if ignoreStart == nil {
 				ignoreStart = &ignorePosition{index: index, offset: childNode.Position.End.Offset}
 			}
-		case "end":
+		case printing.FormatIgnoreEnd:
 			if ignoreStart != nil {
 				ignoreRanges = append(ignoreRanges, ignoreRange{
 					start: *ignoreStart,
@@ -553,9 +553,9 @@ func printRoot(path *astPath, options *options, print printFunction) doc.Doc {
 
 			if index == ignoreRange.start.index {
 				return doc.Concat{
-					doc.Text(children[ignoreRange.start.index].Value),
+					doc.Text(htmlValueInCohereWords(children[ignoreRange.start.index])),
 					doc.Text(options.OriginalText[ignoreRange.start.offset:ignoreRange.end.offset]),
-					doc.Text(children[ignoreRange.end.index].Value),
+					doc.Text(htmlValueInCohereWords(children[ignoreRange.end.index])),
 				}, true
 			}
 
