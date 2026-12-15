@@ -26,8 +26,8 @@ import (
 //  3. The value is fresh where the cycle is entered. Each call into the cycle from outside it passes a value
 //     made for it: a `new` expression, an object or array literal, or a `const` the calling function declares
 //     with one. A call that leaves the argument out takes the parameter's default, which must be such a value.
-//     Where callers can't all be seen, a function exported or handed on as a value, or a method that isn't
-//     private, the parameter's own fresh default is what makes the value fresh, as the ruling has it.
+//     Where callers can't all be seen, a function exported or handed on as a value, or a method that is neither
+//     `private` nor `#`, the parameter's own fresh default is what makes the value fresh, as the ruling has it.
 func correctnessNoCallerDataMutationAccumulatorOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
 	declaration := correctnessNoCallerDataMutationParameterOf(ruleContext, parameter)
 	if declaration == nil || declaration.Kind != ast.KindParameter || declaration.Parent == nil ||
