@@ -243,3 +243,114 @@ func TestNoTypePredicateTrustsInstanceofOnlyADefaultLibraryBuiltin(test *testing
 		})
 	}
 }
+
+// TestNoTypePredicateTrustsTheListedBuiltinPredicates holds Adamic.md#narrowing.builtin-predicates both ways. A call
+// to the default library's `Array.isArray` or `ArrayBuffer.isView` on the parameter proves lib's claim as the checker
+// narrows by it, read at `unknown`: `value is unknown[]` and `value is ArrayBufferView`, written or inferred, through
+// `globalThis`, negated for the rest of a union, joined with `typeof` by `||`, in an assertion the flow proof walks and
+// in an `asserts value` only the cell verifier proves. Each of these stays reported: a program's own `Array` shadowing
+// the global, a `const` bound to the global, an overload the program merges into `ArrayConstructor`, a library
+// forwarder whose claim is its callback's, a call on another binding than the parameter, and a claim narrower than
+// what the call proves.
+func TestNoTypePredicateTrustsTheListedBuiltinPredicates(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		want   []string
+	}{
+		"Array.isArray, under unknown[]": {
+			source: "export function isList(value: unknown): value is unknown[] { return Array.isArray(value); }",
+		},
+		"ArrayBuffer.isView, under ArrayBufferView": {
+			source: "export const isView = (value: unknown): value is ArrayBufferView => ArrayBuffer.isView(value);",
+		},
+		"Array.isArray negated, under the rest of the union": {
+			source: "export function isText(value: string | unknown[]): value is string { return !Array.isArray(value); }",
+		},
+		"typeof and Array.isArray, joined by ||": {
+			source: "export function isTextOrList(value: unknown): value is string | unknown[] {\n" +
+				"    return typeof value === 'string' || Array.isArray(value);\n" +
+				"}",
+		},
+		"Array.isArray through globalThis, in an if": {
+			source: "export function isList(value: unknown): value is unknown[] {\n" +
+				"    if (globalThis.Array.isArray(value)) {\n" +
+				"        return true;\n" +
+				"    }\n" +
+				"    return false;\n" +
+				"}",
+		},
+		"Array.isArray, under lib's own any[]": {
+			source: "export function isList(value: unknown): value is any[] { return Array.isArray(value); }",
+		},
+		"Array.isArray, in an inferred predicate": {
+			source: "const values: readonly unknown[] = [[1], 'one'];\n" +
+				"export const lists = values.filter((value) => Array.isArray(value));",
+		},
+		"ArrayBuffer.isView, in an assertion": {
+			source: "export function assertView(value: unknown): asserts value is ArrayBufferView {\n" +
+				"    if (!ArrayBuffer.isView(value)) {\n" +
+				"        throw new Error('not a view');\n" +
+				"    }\n" +
+				"}",
+		},
+		"Array.isArray, in a condition assertion only the cell verifier proves": {
+			source: "export function assertList(value: unknown): asserts value {\n" +
+				"    if (!Array.isArray(value)) {\n" +
+				"        throw new Error('not a list');\n" +
+				"    }\n" +
+				"}",
+		},
+		"a program's own Array shadowing the global": {
+			source: "const Array = { isArray(candidate: unknown): candidate is unknown[] { return true; } };\n" +
+				"export function isList(value: unknown): value is unknown[] { return Array.isArray(value); }",
+			want: []string{"unprovenPredicate", "unprovenPredicate"},
+		},
+		"a const bound to the global": {
+			source: "const List = Array;\n" +
+				"export function isList(value: unknown): value is unknown[] { return List.isArray(value); }",
+			want: []string{"unprovenPredicate"},
+		},
+		"an overload the program merges into ArrayConstructor": {
+			source: "declare global {\n" +
+				"    interface ArrayConstructor { isArray(arg: unknown): arg is readonly unknown[]; }\n" +
+				"}\n" +
+				"export function isList(value: unknown): value is readonly unknown[] { return Array.isArray(value); }",
+			want: []string{"unprovenPredicate"},
+		},
+		"a library forwarder, every": {
+			source: "export function isTexts(value: unknown[]): value is string[] {\n" +
+				"    return value.every((item) => typeof item === 'string');\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"Array.isArray on another binding than the parameter": {
+			source: "export function isList(value: unknown, other: unknown): value is unknown[] {\n" +
+				"    return Array.isArray(other);\n" +
+				"}",
+			want: []string{"unprovenPredicate"},
+		},
+		"a claim narrower than Array.isArray proves": {
+			source: "export function isTexts(value: unknown): value is string[] { return Array.isArray(value); }",
+			want:   []string{"unprovenPredicate"},
+		},
+		"a claim narrower than ArrayBuffer.isView proves": {
+			source: "export function isBytes(value: unknown): value is Uint8Array { return ArrayBuffer.isView(value); }",
+			want:   []string{"unprovenPredicate"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			sourceErrors := runAdamic(test, predicateCompileProbe, fixture.source).MessageIds()
+			if len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			result := runAdamic(test, NoTypePredicate, fixture.source)
+			if len(fixture.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, fixture.want...)
+		})
+	}
+}

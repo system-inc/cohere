@@ -3,6 +3,9 @@
         "TypeScript": "adamic/no-instanceof-redefinition"
     },
     "messages": {
+        "builtinPredicateAssigned": {
+            "text": "This writes over `Array.isArray` or `ArrayBuffer.isView`, whose answer is trusted as proof that a value is an array or a view of a buffer. Every call afterwards asks whatever was written instead, while TypeScript still narrows on the built-in's claim, so a value that passes is used as something it isn't. Give the replacement its own name and call that, and leave the built-in as the engine made it."
+        },
         "globalAssigned": {
             "text": "This writes over a built-in constructor's global binding. Every `instanceof` against that name afterwards asks whatever was written instead, while TypeScript still narrows to the built-in's type, so a value that passes is used as something it isn't. Give the replacement its own name, or write a class that extends the built-in, whose instances are the built-in's too, or put back the value a `const` read from the binding."
         },

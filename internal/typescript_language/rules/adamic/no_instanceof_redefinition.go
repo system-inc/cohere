@@ -8,9 +8,13 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// globalAssignedText, globalKeyUnknownText, hasInstanceDefinedText and prototypeTakenText are the rule's messages,
-// whose wording lives in `policy/messages/no-instanceof-redefinition.json`.
+// builtinPredicateAssignedText, globalAssignedText, globalKeyUnknownText, hasInstanceDefinedText and
+// prototypeTakenText are the rule's messages, whose wording lives in `policy/messages/no-instanceof-redefinition.json`.
 var (
+	builtinPredicateAssignedText = policy.MessageOf(
+		"adamic/no-instanceof-redefinition",
+		"builtinPredicateAssigned",
+	)
 	globalAssignedText     = policy.MessageOf("adamic/no-instanceof-redefinition", "globalAssigned")
 	globalKeyUnknownText   = policy.MessageOf("adamic/no-instanceof-redefinition", "globalKeyUnknown")
 	hasInstanceDefinedText = policy.MessageOf("adamic/no-instanceof-redefinition", "hasInstanceDefined")
@@ -34,6 +38,8 @@ var (
  *     invalid: Object.setPrototypeOf(record, Date.prototype);
  *     invalid: const cat = Object.create(Cat.prototype);     Cat a class of the program
  *     invalid: const fake = Reflect.construct(Plain, [], Date);
+ *     invalid: Array.isArray = (value: unknown): value is unknown[] => true;
+ *     invalid: Reflect.set(ArrayBuffer, 'isView', accept);
  *     valid:   globalThis.Request = class extends Request { ... };     a subclass is still a Request
  *     valid:   const original = globalThis.Date; ... globalThis.Date = original;
  *     valid:   Reflect.set(globalThis, 'caches', store);     no constructor
@@ -42,6 +48,7 @@ var (
  *     valid:   const time = Date.prototype.getTime.call(value);
  *     valid:   if (Object.getPrototypeOf(value) === Date.prototype) { ... }
  *     valid:   const bare = Object.create(null);
+ *     valid:   const lists = values.filter(Array.isArray);
  *
  * # Why it exists
  *
@@ -54,6 +61,10 @@ var (
  * ever running, so it passes the test with none of the internal state the type promises, and `fake.getTime()`
  * throws a TypeError. `Object.create(Cat.prototype)` passes `instanceof Cat` with none of Cat's fields set, the same
  * hole. The trust ships with this rule, and holds only where both run.
+ *
+ * No-type-predicate also takes a call to `Array.isArray` or `ArrayBuffer.isView` as proof of the claim lib declares
+ * for it (Adamic.md#narrowing.builtin-predicates), which holds only while the program leaves each predicate as the
+ * engine made it.
  *
  * # What it reports
  *
@@ -109,6 +120,15 @@ var (
  *     state. lib's `Object` is left alone in each: an object made from its prototype is what `new Object()` makes.
  *     Every other read, `Date.prototype.getTime.call(value)` or a comparison with `Object.getPrototypeOf(value)`,
  *     is silent, and so is `Object.setPrototypeOf(this, new.target.prototype)`, which names no constructor.
+ *   - `builtinPredicateAssigned`: a write to a predicate no-type-predicate trusts, `Array.isArray` or
+ *     `ArrayBuffer.isView` (predicateBuiltinPredicateMember), whatever it writes: as a property, `Array.isArray`,
+ *     `globalThis.Array.isArray` or through a `const` bound to the constructor, by the checker's symbol for the
+ *     property; by an element key written as a string, `Array['isArray']`; and through a call, by a key written as a
+ *     string or a template with no substitution on an object whose type holds the predicate,
+ *     `Object.defineProperty`, `Reflect.defineProperty` and `Reflect.set` (onto its receiver when one is given), and
+ *     each named member of an object literal `Object.assign` copies or `Object.defineProperties` defines. A write to
+ *     `Array` or `ArrayBuffer` itself is `globalAssigned`'s. Reading either predicate, or passing it as a callback, is
+ *     silent.
  *
  * Each is the default library's own: the global `Symbol`, `Object` and `Reflect` the checker resolves, never a
  * name. The global object is found the same way (globalObject): the checker's `globalThis`, or a `var` declared
@@ -123,7 +143,9 @@ var (
  * arguments (`Reflect.set(...write)`), a `Reflect.set` of the `Symbol.hasInstance` key, which fails since
  * `Function.prototype[Symbol.hasInstance]` isn't writable, and anything `any` reaches, which the adamic set's any
  * rules report. `Reflect.construct(Subclass, [], Date)` with a subclass of Date is reported, though its object does
- * carry Date's state.
+ * carry Date's state. A trusted predicate written by a key the rule can't read, `Reflect.set(Array, key, accept)`,
+ * or from a source that isn't an object literal, `Object.assign(Array, overrides)`, is not seen, since Adamic's
+ * ruling names the literal keys.
  *
  * # No fix
  *
@@ -156,6 +178,41 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 		reportPrototype := func(value *ast.Node) {
 			if guard.trustedPrototype(value, map[*ast.Symbol]bool{}) {
 				report(value, "prototypeTaken", prototypeTakenText)
+			}
+		}
+		// reportPredicate reports a write to member, at node, when member is a built-in predicate no-type-predicate
+		// trusts.
+		reportPredicate := func(node *ast.Node, member *ast.Symbol) {
+			if guard.builtinPredicate(member) {
+				report(node, "builtinPredicateAssigned", builtinPredicateAssignedText)
+			}
+		}
+		// reportPredicateWrite judges a call's write to the property key names on object, by a key written as a string
+		// or a template with no substitution.
+		reportPredicateWrite := func(object, key *ast.Node) {
+			if object == nil || key == nil {
+				return
+			}
+			if name, readable := instanceofLiteralKey(key); readable {
+				reportPredicate(key, guard.propertyOn(object, name))
+			}
+		}
+		// reportPredicateSources judges what `Object.assign` copies onto object from sources, or what
+		// `Object.defineProperties` defines on it, by each named member of an object literal among them.
+		reportPredicateSources := func(object *ast.Node, sources []*ast.Node) {
+			for _, source := range sources {
+				literal := ast.SkipParentheses(source)
+				if literal.Kind != ast.KindObjectLiteralExpression {
+					continue
+				}
+				for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+					if member.Kind == ast.KindSpreadAssignment {
+						continue
+					}
+					if name, readable := instanceofMemberKey(member.Name()); readable {
+						reportPredicate(member.Name(), guard.propertyOn(object, name))
+					}
+				}
 			}
 		}
 		// reportGlobalKey judges a write of value to the global object's property name, reported at node: by what
@@ -242,6 +299,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(node.Name())
+				reportPredicate(node, builtin)
 				if guard.libraryConstructor(builtin) && !guard.acceptedWrite(builtin, instanceofAssignedValue(node)) {
 					report(node, "globalAssigned", globalAssignedText)
 				}
@@ -258,6 +316,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 					return
 				}
 				builtin := ruleContext.TypeChecker.GetSymbolAtLocation(argument)
+				reportPredicate(node, builtin)
 				if guard.libraryConstructor(builtin) && !guard.acceptedWrite(builtin, instanceofAssignedValue(node)) {
 					report(node, "globalAssigned", globalAssignedText)
 				}
@@ -293,6 +352,7 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 						reportHasInstance(key)
 					}
 					reportGlobalWrite(argument(0), argument(1), instanceofDescriptorValue(argument(2)))
+					reportPredicateWrite(argument(0), argument(1))
 				case "Reflect.set":
 					// The write lands on the receiver when one is given, the target's own property being data.
 					written := argument(3)
@@ -300,13 +360,16 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 						written = argument(0)
 					}
 					reportGlobalWrite(written, argument(1), argument(2))
+					reportPredicateWrite(written, argument(1))
 				case "ObjectConstructor.assign":
 					if len(arguments) > 1 {
 						reportGlobalSources(arguments[0], arguments[1:], false)
+						reportPredicateSources(arguments[0], arguments[1:])
 					}
 				case "ObjectConstructor.defineProperties":
 					if len(arguments) > 1 {
 						reportGlobalSources(arguments[0], arguments[1:2], true)
+						reportPredicateSources(arguments[0], arguments[1:2])
 					}
 				case "ObjectConstructor.create":
 					if prototype := argument(0); prototype != nil {
@@ -373,6 +436,21 @@ func (guard *noInstanceofRedefinition) libraryConstructor(symbol *ast.Symbol) bo
 	}
 	constructor := guard.ruleContext.TypeChecker.GetTypeOfSymbol(symbol)
 	return len(guard.ruleContext.TypeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)) > 0
+}
+
+// builtinPredicate reports whether symbol is a built-in predicate no-type-predicate trusts as proof, `Array.isArray`
+// or `ArrayBuffer.isView` as the default library declares it (predicateBuiltinPredicateMember).
+func (guard *noInstanceofRedefinition) builtinPredicate(symbol *ast.Symbol) bool {
+	return predicateBuiltinPredicateMember(guard.ruleContext.TypeChecker, guard.ruleContext.Program, symbol)
+}
+
+// propertyOn is the property name names on the type of object, past parentheses and type assertions, or nil. A cast
+// changes only the type the checker gives the object, never which object is written, so the property is read off
+// the expression the cast wraps.
+func (guard *noInstanceofRedefinition) propertyOn(object *ast.Node, name string) *ast.Symbol {
+	value := ast.SkipOuterExpressions(object, ast.OEKParentheses|ast.OEKAssertions)
+	typeChecker := guard.ruleContext.TypeChecker
+	return typeChecker.GetPropertyOfType(typeChecker.GetTypeAtLocation(value), name)
 }
 
 // libraryObject reports whether a constructor is lib's global `Object`, whose prototype makes what `new Object()`

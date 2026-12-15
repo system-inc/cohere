@@ -147,6 +147,12 @@ const (
 	// redefinition of what that `instanceof` asks is adamic/no-instanceof-redefinition's to report
 	// (TestNoTypePredicateLeavesWhatNoFunctionMakesToTheAdamicSet).
 	stageZeroReadsBuiltin = "stage 0 refuses the inferred claim, the gate proves it under narrowing.builtin-instanceof"
+
+	// stageZeroReadsBuiltinPredicate is a program whose inferred claim calls `Array.isArray` on the parameter, which
+	// Adamic.md#narrowing.builtin-predicates admits and stage 0 owes as form (g) of #xwkxcwh. Stage 0 stops before it
+	// judges the claim, on a lowering gap of its own, so it gives no verdict the gate could agree with.
+	stageZeroReadsBuiltinPredicate = "stage 0 gives no verdict on the inferred claim, the gate proves it under " +
+		"narrowing.builtin-predicates"
 )
 
 // predicateFinding is one finding the rule makes on a program: its message id, the text it covers, and for an
@@ -175,6 +181,10 @@ type predicateProducerFixture struct {
 	// inferred claim, by an Adamic ruling stage 0 doesn't hold yet: stageZeroReadsForms, stageZeroReadsForwarder or
 	// stageZeroReadsBuiltin.
 	ahead string
+
+	// unjudged is how the rule proves, by an Adamic ruling stage 0 doesn't hold yet, a program stage 0 stops on before
+	// it judges the claim, on a gap of its own: stageZeroReadsBuiltinPredicate.
+	unjudged string
 }
 
 // predicateProducerFixtures holds the programs of testdata/no_type_predicate about who makes a claim, by name:
@@ -297,12 +307,7 @@ var predicateProducerFixtures = map[string]predicateProducerFixture{
 	"forward-proven":          {ahead: stageZeroReadsForwarder},
 	"forward-proven-inferred": {ahead: stageZeroReadsForwarder},
 	"forward-negated":         {ahead: stageZeroReadsForwarder},
-	"forward-library": {
-		findings: []predicateFinding{{
-			id: "unprovenInferredPredicate", span: "(value) => Array.isArray(value)", reason: "return expression",
-		}},
-		narrower: "stage 0 can't lower the filter's element conversion yet, so it gives no verdict on the predicate",
-	},
+	"forward-library":         {unjudged: stageZeroReadsBuiltinPredicate},
 }
 
 // predicateFixtureSources reads every program in testdata/no_type_predicate, by its name, and fails unless
@@ -591,13 +596,13 @@ func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 		}
 	}
 	for name, source := range sources {
-		reports, narrower, atTheClaim, ahead := false, "", false, ""
+		reports, narrower, atTheClaim, ahead, unjudged := false, "", false, "", ""
 		if fixture, body := predicateFixtures[name]; body {
 			reports, narrower = fixture.id != "", fixture.narrower
 		} else {
 			fixture := predicateProducerFixtures[name]
-			reports, narrower, atTheClaim, ahead =
-				len(fixture.findings) != 0, fixture.narrower, fixture.atTheClaim, fixture.ahead
+			reports, narrower, atTheClaim, ahead, unjudged =
+				len(fixture.findings) != 0, fixture.narrower, fixture.atTheClaim, fixture.ahead, fixture.unjudged
 		}
 		verdict, judged := verdicts[name]
 		if !judged {
@@ -606,6 +611,20 @@ func TestNoTypePredicateAgreesWithStageZero(test *testing.T) {
 		}
 		accepted := verdict.javaScript == "agrees" && verdict.native == "agrees"
 		refused := stageZeroRefuses(verdict.javaScript) && stageZeroRefuses(verdict.native)
+		if unjudged != "" {
+			// Proven by a ruling stage 0 doesn't hold yet, where stage 0 stops before it judges the claim: the rule is
+			// silent, and stage 0 must stop on something other than the predicate, or the note outlives the
+			// difference it explains.
+			stops := strings.HasPrefix(verdict.javaScript, "stops: ") && strings.HasPrefix(verdict.native, "stops: ")
+			if reports || !stops || stageZeroRefuses(verdict.javaScript) || stageZeroRefuses(verdict.native) {
+				test.Errorf("%s says stage 0 stops before judging what the rule proves (%s), and the rule reports %t "+
+					"while stage 0 says %q, %q", name, unjudged, reports, verdict.javaScript, verdict.native)
+			}
+			if verdict.reading != "" && verdict.reading != unjudged {
+				test.Errorf("stage0.md reads %s as %q, and its fixture's row reads %q", name, verdict.reading, unjudged)
+			}
+			continue
+		}
 		if ahead != "" {
 			// Ahead of stage 0 by a ruling it doesn't hold yet: the rule is silent, and stage 0 must refuse the
 			// predicate, or the note outlives the difference it explains.
@@ -1045,7 +1064,8 @@ func TestNoTypePredicateProvesNoCalleeAlreadyUnderProof(test *testing.T) {
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindFunctionDeclaration: func(node *ast.Node) {
-					cells := func() *predicateCellProofs { return predicateCellFixedPoint(ruleContext) }
+					trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, nil)
+					cells := func() *predicateCellProofs { return predicateCellFixedPoint(ruleContext, trustsBuiltin) }
 					judge := newNoTypePredicateInferredJudge(ruleContext, ruleContext.Program, cells)
 					judge.visiting[node] = true
 					underProof := judge.provenCallee(node)
@@ -1144,7 +1164,8 @@ func TestNoTypePredicateCellFixedPointIsBoundedByTheFilesPredicates(test *testin
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			return rule.Listeners{
 				ast.KindSourceFile: func(node *ast.Node) {
-					proofs := predicateCellFixedPoint(ruleContext)
+					trustsBuiltin := newPredicateBuiltinTrust(ruleContext.TypeChecker, nil)
+					proofs := predicateCellFixedPoint(ruleContext, trustsBuiltin)
 					ruleContext.ReportNode(node, rule.Message{
 						Id: fmt.Sprintf("%d passes, %d proven", proofs.passes, len(proofs.summaries)),
 					})
