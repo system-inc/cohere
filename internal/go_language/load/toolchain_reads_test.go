@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/temporary_links"
 )
 
 // A test process's reads of the Go installation keep only what succeeded (#s3c3fwf): a directory that could not be
@@ -281,12 +283,13 @@ func TestAPathThatLeavesTheInstallationsRootIsReadAtEveryAsk(test *testing.T) {
 	}
 	linkedDirectory := filepath.Join(root, "src", "linked")
 	linkedFile := filepath.Join(root, "src", "linked.s")
-	if linkError := os.Symlink(outside, linkedDirectory); linkError != nil {
-		test.Fatal(linkError)
+	temporary_links.Make(test, outside, linkedDirectory)
+	// The link checker resolves a target, so the file a link names is there before the link is made; each case writes
+	// it again before its first read.
+	if writeError := os.WriteFile(filepath.Join(outside, "long.s"), nil, 0o644); writeError != nil {
+		test.Fatal(writeError)
 	}
-	if linkError := os.Symlink(filepath.Join(outside, "long.s"), linkedFile); linkError != nil {
-		test.Fatal(linkError)
-	}
+	temporary_links.Make(test, filepath.Join(outside, "long.s"), linkedFile)
 	// Joined by hand, since filepath.Join would clean the `..` elements away.
 	dotted := strings.Join([]string{root, "src", "..", "..", "outside"}, string(filepath.Separator))
 	cases := []struct {
@@ -369,18 +372,14 @@ func TestAnInstallationRootGivenThroughALinkReadsItsFilesOnce(test *testing.T) {
 		test.Fatal(makeError)
 	}
 	root := filepath.Join(test.TempDir(), "linked-goroot")
-	if linkError := os.Symlink(installed, root); linkError != nil {
-		test.Fatal(linkError)
-	}
+	temporary_links.Make(test, installed, root)
 	long := filepath.Join(root, "src", "long.s")
 	contents := "// " + strings.Repeat("x", 3*sharedFileHead) + "\nTEXT ·long(SB),0,$0\n"
 	if writeError := os.WriteFile(long, []byte(contents), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	alias := filepath.Join(root, "src", "alias.s")
-	if linkError := os.Symlink(filepath.Join(installed, "src", "long.s"), alias); linkError != nil {
-		test.Fatal(linkError)
-	}
+	temporary_links.Make(test, filepath.Join(installed, "src", "long.s"), alias)
 	toolchain := NewToolchainReads(root)
 	for run := range 4 {
 		file := []string{long, alias}[run%2]
