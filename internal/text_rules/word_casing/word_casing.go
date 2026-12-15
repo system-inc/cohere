@@ -24,7 +24,8 @@ import (
 // run's last capital and the s spell a word of their own, a short word after an initialism, so JSONIs becomes JsonIs,
 // or a listed initialism after a one-letter word or after listed initialisms, so IOs stays as it is and APIOs becomes
 // ApiOs (isPluralEnding). What is left of a run is split into the initialisms policy/Initialisms.json lists when they
-// spell it whole, so HTTPAPIKey becomes HttpApiKey, and is one word when they don't. A word Initialisms.json's
+// spell it whole, so HTTPAPIKey becomes HttpApiKey, or else into a one-letter word and the listed initialism after it,
+// so `IOS` becomes IOs as IOs is left (dividedRun), and is one word when neither divides it. A word Initialisms.json's
 // spellings list is spelled as listed wherever the name writes it, so SQLite becomes Sqlite, and a capital before it is
 // a word of its own, so XOAuth1 stays as it is. A name with no initialism comes back unchanged, which is how the rule
 // knows there is nothing to report. cohere's initialisms codemod spells names with it, so the rename the codemod writes
@@ -51,12 +52,13 @@ func SuggestedName(name string) (string, bool) {
 }
 
 // IsScreamingWord reports a name in screaming case rather than spelling an initialism: capitals and digits, opening
-// with a capital, with no lower-case letter and no underscore, holding a run of three capitals or more that neither
-// listed initialisms nor a listed spelling's written form spell whole. `PORT`, `RED` and `IMAGEURL` are shouted
-// words. `JSON` and `APIURL` are listed initialisms and `OKLCH` a listed spelling, and `DB`, a run of two, is one
-// initialism or two one-letter words, never a shouted word, so each of those spells an initialism (the ruling on
-// #asg9zrq). nexus/consistency-no-uppercase-initialism leaves a screaming word to
-// nexus/consistency-no-screaming-snake-case as it leaves `MAX_RETRY_COUNT`, so no name is told its casing by both.
+// with a capital, with no lower-case letter and no underscore, holding a run of three capitals or more that word
+// casing divides into no words (dividedRun) and no listed spelling's written form spells. `PORT`, `RED` and `IMAGEURL`
+// are shouted words. `JSON` and `APIURL` are listed initialisms, `IOS` a one-letter word and a listed initialism, and
+// `OKLCH` a listed spelling, and `DB`, a run of two, is one initialism or two one-letter words, never a shouted word,
+// so each of those spells an initialism (the ruling on #asg9zrq). nexus/consistency-no-uppercase-initialism leaves a
+// screaming word to nexus/consistency-no-screaming-snake-case as it leaves `MAX_RETRY_COUNT`, so no name is told its
+// casing by both.
 func IsScreamingWord(name string) bool {
 	isScreaming := false
 	for start := 0; start < len(name); {
@@ -73,7 +75,7 @@ func IsScreamingWord(name string) bool {
 			end++
 		}
 		run := name[start:end]
-		if len(run) >= 3 && initialismsOf([]rune(run)) == nil && !isListedSpellingWritten(run) {
+		if len(run) >= 3 && dividedRun([]rune(run)) == nil && !isListedSpellingWritten(run) {
 			isScreaming = true
 		}
 		start = end
@@ -144,7 +146,7 @@ func wordCase(name string) (string, bool) {
 // Mutates: runes the capitals from start to end are lowered in place, the walk spelling the caller's copy.
 func lowerWords(runes []rune, start int, end int) {
 	wordStart := start
-	for _, length := range wordLengths(runes[start:end]) {
+	for _, length := range wordLengths(runes[start:end], end == len(runes) || !unicode.IsLower(runes[end])) {
 		for index := wordStart + 1; index < wordStart+length; index++ {
 			runes[index] = unicode.ToLower(runes[index])
 		}
@@ -249,13 +251,40 @@ func followsAnOpeningLetterUncertainly(runes []rune, start int, lowered int) boo
 	return start == 1 && unicode.IsLower(runes[0]) && lowered-start >= 2 && initialismsOf(runes[start:lowered]) == nil
 }
 
-// wordLengths is the lengths of run's words: the listed initialisms it splits into, or the whole run as one word when
-// they don't spell it whole.
-func wordLengths(run []rune) []int {
-	if lengths := initialismsOf(run); lengths != nil {
+// wordLengths is the lengths of run's words: the words dividedRun divides it into, or the whole run as one word when
+// it divides into none. A run a plural's s follows, isClosed false, is divided only by the listed initialisms that
+// spell it whole, since isPluralEnding has already weighed its last capital and the s as a word of their own and read
+// the s as the run's plural: APIDs is the plural Apids, not a one-letter word and PIDs.
+func wordLengths(run []rune, isClosed bool) []int {
+	lengths := initialismsOf(run)
+	if isClosed {
+		lengths = dividedRun(run)
+	}
+	if lengths != nil {
 		return lengths
 	}
 	return []int{len(run)}
+}
+
+// dividedRun is the lengths of the words word casing divides run into: the listed initialisms that spell it whole,
+// `HTTPAPI`'s HTTP and API and `APIOS`'s API and OS, or else a one-letter word and the listed initialism after it,
+// `IOS`'s I and OS, the reading isInitialismAfterWords gives a plural's ending too, so `IOS` is spelled IOs as IOs is
+// left. It is nil where the run divides into neither, and the run is one word.
+func dividedRun(run []rune) []int {
+	if lengths := initialismsOf(run); lengths != nil {
+		return lengths
+	}
+	if len(run) >= 3 && isInitialismAfterWords(run[:1], string(run[1:])) {
+		return []int{1, len(run) - 1}
+	}
+	return nil
+}
+
+// isInitialismAfterWords reports whether initialism is a listed one after words that are one capital, a one-letter
+// word, or listed initialisms spelling them whole: the I of `IOS` and the API of `APIOS` (the ruling on #npb05mq: each
+// word takes one capital, so two capitals touch only after a one-letter word).
+func isInitialismAfterWords(words []rune, initialism string) bool {
+	return policy.Initialisms.Has(initialism) && (len(words) == 1 || initialismsOf(words) != nil)
 }
 
 // initialismsOf is the lengths of the initialisms policy/Initialisms.json lists that spell run whole, the longest that
@@ -318,7 +347,5 @@ func isPluralEnding(runes []rune, start int, end int) bool {
 	}
 	shortWord := string([]rune{runes[end-1], unicode.ToUpper(runes[end])})
 	isWordAfterInitialisms := shouting.IsShoutedTwoLetterWord(shortWord) && initialismsOf(runes[start:end-1]) != nil
-	isInitialismAfterWords := policy.Initialisms.Has(shortWord) &&
-		(end-1-start == 1 || initialismsOf(runes[start:end-1]) != nil)
-	return !isWordAfterInitialisms && !isInitialismAfterWords
+	return !isWordAfterInitialisms && !isInitialismAfterWords(runes[start:end-1], shortWord)
 }

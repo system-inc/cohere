@@ -65,7 +65,8 @@ func TestConsistencyNoUppercaseInitialismReadsTheRuling(test *testing.T) {
 	}
 
 	for name, suggestion := range map[string]string{
-		"IOSVersion":     "IosVersion",
+		"IOS":            "IOs",
+		"IOSVersion":     "IOsVersion",
 		"GraphQL":        "GraphQl",
 		"SQLite":         "Sqlite",
 		"XMLHttpRequest": "XmlHttpRequest",
@@ -278,14 +279,16 @@ func TestConsistencyNoUppercaseInitialismLeavesOthersSpellings(test *testing.T) 
 		},
 		{
 			"a screaming word, which listed initialisms can't spell whole",
-			"export const PORT = 1;\nexport interface Settings { IMAGEURL: string; IOS: boolean; RED: number }\n" +
+			"export const PORT = 1;\nexport interface Settings { IMAGEURL: string; RED: number }\n" +
 				"export enum Level { DEBUG }\n",
 			nil,
 		},
 		{
 			"control, capitals that spell initialisms",
-			"export const DB = 1;\nexport interface Settings { JSON: string; APIURL: string; OKLCH: string }\n",
-			[]string{"DB", "JSON", "APIURL", "OKLCH"},
+			"export const DB = 1;\n" +
+				"export interface Settings { JSON: string; APIURL: string; OKLCH: string; IOS: boolean }\n" +
+				"export function APIOS() { return 1; }\n",
+			[]string{"DB", "JSON", "APIURL", "OKLCH", "IOS", "APIOS"},
 		},
 	}
 	for _, testCase := range cases {

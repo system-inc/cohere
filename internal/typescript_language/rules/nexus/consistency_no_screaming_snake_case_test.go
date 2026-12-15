@@ -63,6 +63,7 @@ func TestConsistencyNoScreamingSnakeCaseStaysSilent(test *testing.T) {
 		// nexus/consistency-no-uppercase-initialism judges.
 		{"a listed initialism", "const JSON = 1;\nexport const APIURL = 'x';\n"},
 		{"a run of two", "const DB = 1;\n"},
+		{"a one-letter word and a listed initialism", "const IOS = 1;\nexport const APIOS = 2;\n"},
 		{"a listed spelling", "const OKLCH = 'oklch';\n"},
 		{"a word read from process.env", "const PORT = process.env.PORT;\n"},
 		{"a word with a nullish fallback", "const PORT = process.env.PORT ?? '8080';\n"},
@@ -139,7 +140,7 @@ func TestConsistencyNoScreamingSnakeCaseSpellsAScreamingWord(test *testing.T) {
 	}{
 		{"const RED = 1;\n", "noScreamingWordLocal", `should be camelCase ("red")`},
 		{"export const RED = 1;\n", "noScreamingWordExported", `should be PascalCase ("Red")`},
-		{"const IOS = 1;\n", "noScreamingWordLocal", `("ios")`},
+		{"const PORT = 1;\n", "noScreamingWordLocal", `("port")`},
 		{"const IMAGEURL = 1;\n", "noScreamingWordUnspelled", "No spelling is suggested"},
 	} {
 		result := rule_testing.Run(test, ConsistencyNoScreamingSnakeCase, screamingFile, testCase.source)
