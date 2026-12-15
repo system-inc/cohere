@@ -25,6 +25,7 @@
         "@typescript-eslint/ban-ts-comment": "Allows @ts-expect-error with a description, and @ts-check, as before the cohere:adamic split, which bans all four directives: www-phi-health has 3 at cohere 5f65dd9d, so this holds until its fix wave reads 0 in every consumer (#cwycf2h).",
         "@typescript-eslint/no-empty-object-type": "Sets allowInterfaces with-single-extends and keeps the error it inherits: an interface that extends one type and adds no members of its own is how nexus names its JSON array types, JsonArrayInterface extends Array<JsonType> and ReadonlyJsonArrayInterface extends ReadonlyArray<JsonType>, names imported across Structure, Base and Phi, and allowing that shape is upstream's own option. An empty interface that extends nothing still reports. Measured at cohere 6940bf04: the two JsonTypes interfaces go quiet in ahra and in loom's vendored copy, and nothing else changes in either; www-phi-health and www-connected-app do not load at that commit (#eg0ev5s).",
         "@typescript-eslint/unbound-method": "Measured, not a gap: 79 findings across the repos, none a defect. 52 are expect(mock.method) in tests, where the method is passed to the assertion, never called unbound (#smnjh4c). cohere:adamic turns it on for outsiders.",
+        "adamic/no-optional-widening": "Leaves @types/react 19.3.4's React.FunctionComponent.propTypes and React.FunctionComponent.displayName unjudged where they are all a widening adds, at the version installed, so the next release reports until someone reads it again (#7eb8tyg, ruled on #fx409cc). React 19 ignores propTypes on a function component, and displayName is absent on our function components, read by React only as a label via displayName || name: 14 places in www-phi-health with Structure's. Any other optional key at those places is judged, and so is a read of either member in our own code.",
         "no-control-regex": "Allows ESC and BEL written as an escape, `\\x1b` or `\\u001b`, since terminal protocols are built on them: nexus parses and strips terminal control sequences, and a pattern that matches them spells them out on purpose. Every other control character still reports (#1yv9y6z).",
         "no-restricted-globals": "Adds Buffer to the house list: our code runs on Cloudflare Workers, where @cloudflare/workers-types declares Buffer as any, and @nexus/source/encoding/ByteEncoding replaces it. Every other entry is cohere:typescript's."
     },
@@ -45,6 +46,23 @@
             }
         ],
         "@typescript-eslint/unbound-method": "off",
+        "adamic/no-optional-widening": [
+            "error",
+            {
+                "uncheckedMembers": [
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.FunctionComponent.propTypes"
+                    },
+                    {
+                        "package": "@types/react",
+                        "version": "19.3.4",
+                        "declaration": "React.FunctionComponent.displayName"
+                    }
+                ]
+            }
+        ],
         "nexus/boundary-no-nexus-outside-import": "error",
         "nexus/boundary-no-project-import": [
             "error",

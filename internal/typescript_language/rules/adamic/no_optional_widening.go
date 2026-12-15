@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -16,6 +18,36 @@ var (
 	exactWideningText      = policy.MessageOf("adamic/no-optional-widening", "exactWidening")
 	exactIndexWideningText = policy.MessageOf("adamic/no-optional-widening", "exactIndexWidening")
 )
+
+// NoOptionalWideningOptions are the dependency members the rule leaves unjudged when they are missing.
+type NoOptionalWideningOptions struct {
+	// UncheckedMembers names each optional member by its package, version and declaration, the reason for it
+	// written beside the option where it is set.
+	UncheckedMembers []PackageAllowance `json:"uncheckedMembers"`
+}
+
+// DecodeNoOptionalWideningOptions reads the rule's one option element, refusing an unknown key and an entry missing
+// its package, version or declaration (checkPackageAllowances).
+func DecodeNoOptionalWideningOptions(raw []byte) (NoOptionalWideningOptions, error) {
+	var options NoOptionalWideningOptions
+	if len(raw) == 0 {
+		return options, nil
+	}
+	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &options); unmarshalOptionsError != nil {
+		return options, unmarshalOptionsError
+	}
+	return options, checkPackageAllowances("uncheckedMembers", options.UncheckedMembers)
+}
+
+// noOptionalWideningFingerprint is the installed versions of the packages uncheckedMembers names
+// (packageAllowancesFingerprint), which the verdict reads beyond the file's import closure.
+func noOptionalWideningFingerprint(
+	program rule.Program,
+	options rule.Given[NoOptionalWideningOptions],
+) [sha256.Size]byte {
+	settings, _ := options.Read()
+	return packageAllowancesFingerprint(program, settings.UncheckedMembers)
+}
 
 /*
  * NoOptionalWidening reports a value seen as a type with an optional property its own type does not
@@ -69,6 +101,19 @@ var (
  * reported: a hidden value read as `any` flows unchecked wherever it is assigned, and a third party's `any`
  * is the consumer's to accept in its own settings.
  *
+ * # uncheckedMembers
+ *
+ * A dependency can declare an optional member that no value of ours is meant to carry and that only the
+ * dependency reads, by an optional call or not at all: drizzle-orm 0.45.4's `SQLWrapper.shouldOmitSQLParens`,
+ * which its SQL class leaves off, and @types/react's `propTypes`, which React 19 ignores on a function component.
+ * The option names such a member as a package allowance (package_allowance.go), `{ "package": "drizzle-orm",
+ * "version": "0.45.4", "declaration": "SQLWrapper.shouldOmitSQLParens" }`, and a missing optional key whose
+ * declaration it names is passed over, for an exact source as for any other. Every other missing key at the same
+ * pair is judged as before, so a widening is left alone only when the named members are all it adds. The version
+ * is read from the package's own package.json where it is installed, and the findings are keyed on it, so the next
+ * release reports until someone looks at it again. A member of the program's own, or of another package, with the
+ * same name is judged as any other.
+ *
  * # Noise, measured before it counts
  *
  * Expected to be the noisiest of the set: an options bag declared narrowly and passed to a wide options
@@ -79,19 +124,33 @@ var (
  *
  * The repair is a type or a construction only the author can choose.
  */
-var NoOptionalWidening = rule.Rule[rule.NoOptions]{
+var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 	Name: "adamic/no-optional-widening",
 	// The checker resolves a callee to the default library's own function (isReadonlyViewArgument), and the
-	// compiler options' `lib` with the library read answer whether a declaration is lib's.
+	// compiler options' `lib` with the library read answer whether a declaration is lib's. An unchecked member's
+	// declaration is named from a file the compiler found by searching node_modules, and its package's version is
+	// read from that package's package.json, which no import closure holds, so the findings are keyed on the
+	// versions (packageAllowancesFingerprint).
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution |
+		rule.ReadsOtherFiles,
+	ProgramFingerprint: noOptionalWideningFingerprint,
 
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NoOptionalWideningOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
 		typeChecker := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
+		settings, _ := options.Read()
+		// unchecked is whether a missing optional key is one the options name, asked only of a missing one.
+		unchecked := func(property *ast.Symbol) bool {
+			if len(settings.UncheckedMembers) == 0 {
+				return false
+			}
+			declared, found := rule.PackageDeclarationOfSymbol(ruleContext.Program, property)
+			return found && allowsDeclaration(ruleContext.Program, settings.UncheckedMembers, declared)
+		}
 		// The judge, what it reads and what it reports are made once per file and set at each site, not a
 		// closure per site (#m6tyg79).
 		var exactAtTop bool
@@ -120,6 +179,10 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 			for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, pair.Target) {
 				if property.Flags()&ast.SymbolFlagsOptional == 0 ||
 					checker.CheckerGetPropertyOfType(typeChecker, apparent, property.Name()) != nil {
+					continue
+				}
+				// A dependency's member the options name, at the version installed.
+				if unchecked(property) {
 					continue
 				}
 				// An exact source's missing key is absent, and a readonly view can't write it.

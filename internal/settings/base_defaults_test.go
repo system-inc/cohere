@@ -96,10 +96,11 @@ func TestBaseHoldsItsLayersAndItsCommandLinesImportBans(test *testing.T) {
 }
 
 // baseNominalClassOptions is the option element the set gives adamic/nominal-class, compacted: drizzle-orm's two
-// on() declarations, whose columns Base's generated schemas hand over at their own type arguments (#48t0sas).
+// on() declarations, whose columns Base's generated schemas hand over at their own type arguments (#48t0sas), at
+// the version Base installs (#7eb8tyg).
 const baseNominalClassOptions = `{"uncheckedCalls":[` +
-	`{"package":"drizzle-orm","declaration":"IndexBuilderOn.on"},` +
-	`{"package":"drizzle-orm","declaration":"UniqueOnConstraintBuilder.on"}]}`
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"IndexBuilderOn.on"},` +
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"UniqueOnConstraintBuilder.on"}]}`
 
 // Base's generator writes each database's drizzle schema to databases/<folder>/<Identifier>Schema.generated.ts, and
 // drizzle-orm types the columns its index builders take at their widest type arguments, so the set names those
@@ -125,6 +126,39 @@ func TestBaseLeavesDrizzlesOnArgumentsToNominalClassByDeclaration(test *testing.
 		if len(elements) != 1 || compactJson(elements[0]) != baseNominalClassOptions {
 			test.Errorf("adamic/nominal-class's options on %s are %s, want the set's %s", file, elements,
 				baseNominalClassOptions)
+		}
+	}
+}
+
+// baseOptionalWideningOptions is the option element the set gives adamic/no-optional-widening, compacted: drizzle-orm's
+// SQLWrapper.shouldOmitSQLParens and @types/react's FunctionComponent.propTypes and displayName, each at the version
+// Base installs (#7eb8tyg).
+const baseOptionalWideningOptions = `{"uncheckedMembers":[` +
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"SQLWrapper.shouldOmitSQLParens"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.propTypes"},` +
+	`{"package":"@types/react","version":"19.3.4","declaration":"React.FunctionComponent.displayName"}]}`
+
+// The set names the two third-party members adamic/no-optional-widening leaves alone by declaration and version
+// (#7eb8tyg), so every file of a Base project gets the rule at error with the same option.
+func TestBaseLeavesTwoThirdPartyMembersToNoOptionalWideningByDeclaration(test *testing.T) {
+	test.Parallel()
+	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
+	for _, file := range []string{
+		"libraries/base/source/modules/database/drizzle/DrizzleAdapterBase.ts",
+		"workers/email/source/EmailTemplateSettings.tsx",
+		"source/modules/commerce/entities/CommerceOrder.ts",
+	} {
+		resolved := loaded.Resolve(filepath.Join(directory, file))
+		status, setting := resolved.StatusOf("adamic/no-optional-widening")
+		if status != StatusEnabled || setting.Severity != SeverityError {
+			test.Errorf("adamic/no-optional-widening is status %d at severity %v on %s, want enabled at error from "+
+				"the set", status, setting.Severity, file)
+			continue
+		}
+		elements := resolved.RawOptionsFor("adamic/no-optional-widening")
+		if len(elements) != 1 || compactJson(elements[0]) != baseOptionalWideningOptions {
+			test.Errorf("adamic/no-optional-widening's options on %s are %s, want the set's %s", file, elements,
+				baseOptionalWideningOptions)
 		}
 	}
 }

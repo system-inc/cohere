@@ -1,14 +1,11 @@
 package adamic
 
 import (
-	"fmt"
+	"crypto/sha256"
 	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
@@ -22,23 +19,13 @@ var (
 
 // NominalClassOptions are the dependency declarations whose arguments the rule leaves unjudged.
 type NominalClassOptions struct {
-	// UncheckedCalls names each declaration, the reason for it written beside the option where it is set.
-	UncheckedCalls []NominalClassUncheckedCall `json:"uncheckedCalls"`
+	// UncheckedCalls names each declaration by its package, version and name (PackageAllowance), the reason for it
+	// written beside the option where it is set.
+	UncheckedCalls []PackageAllowance `json:"uncheckedCalls"`
 }
 
-// NominalClassUncheckedCall names one declaration of an installed package, as rule.PackageDeclarationOf
-// names a signature's.
-type NominalClassUncheckedCall struct {
-	// Package is the installed package's name, `drizzle-orm` or `@scope/name`.
-	Package string `json:"package"`
-
-	// Declaration is the declaration's name after the classes, interfaces and namespaces holding it, joined by
-	// dots: `IndexBuilderOn.on`.
-	Declaration string `json:"declaration"`
-}
-
-// DecodeNominalClassOptions reads the rule's one option element, refusing an unknown key and an entry that does
-// not name both a package and a declaration, since an entry naming nothing would silently match nothing.
+// DecodeNominalClassOptions reads the rule's one option element, refusing an unknown key and an entry missing its
+// package, version or declaration (checkPackageAllowances).
 func DecodeNominalClassOptions(raw []byte) (NominalClassOptions, error) {
 	var options NominalClassOptions
 	if len(raw) == 0 {
@@ -47,66 +34,23 @@ func DecodeNominalClassOptions(raw []byte) (NominalClassOptions, error) {
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &options); unmarshalOptionsError != nil {
 		return options, unmarshalOptionsError
 	}
-	for index, call := range options.UncheckedCalls {
-		if !isPackageName(call.Package) {
-			return options, fmt.Errorf(
-				"uncheckedCalls[%d]: package %q is not a package name, such as `drizzle-orm` or `@scope/name`",
-				index,
-				call.Package,
-			)
-		}
-		for part := range strings.SplitSeq(call.Declaration, ".") {
-			if !isIdentifierText(part) {
-				return options, fmt.Errorf(
-					"uncheckedCalls[%d]: declaration %q is not a dotted name, such as `IndexBuilderOn.on`",
-					index,
-					call.Declaration,
-				)
-			}
-		}
-	}
-	return options, nil
+	return options, checkPackageAllowances("uncheckedCalls", options.UncheckedCalls)
 }
 
-// isPackageName is a name an installed package's directory can have: one segment, or a scope and a name, with no
-// space, and not a path's `.` or `..`.
-func isPackageName(name string) bool {
-	segments := strings.Split(name, "/")
-	if strings.HasPrefix(name, "@") != (len(segments) == 2) || len(segments) > 2 {
-		return false
-	}
-	for _, segment := range segments {
-		if segment == "" || segment == "@" || segment == "." || segment == ".." ||
-			strings.ContainsFunc(segment, text.IsWhitespace) {
-			return false
-		}
-	}
-	return true
-}
-
-// isIdentifierText is a name written as an identifier: a letter, `_` or `$`, then those or digits.
-func isIdentifierText(name string) bool {
-	if name == "" {
-		return false
-	}
-	for index, character := range name {
-		switch {
-		case character == '_' || character == '$' || unicode.IsLetter(character):
-		case index > 0 && unicode.IsDigit(character):
-		default:
-			return false
-		}
-	}
-	return true
+// nominalClassFingerprint is the installed versions of the packages uncheckedCalls names
+// (packageAllowancesFingerprint), which the verdict reads beyond the file's import closure.
+func nominalClassFingerprint(program rule.Program, options rule.Given[NominalClassOptions]) [sha256.Size]byte {
+	settings, _ := options.Read()
+	return packageAllowancesFingerprint(program, settings.UncheckedCalls)
 }
 
 // isArgumentOfUncheckedCall reports whether node is an argument of a call whose resolved signature is declared
-// where one of calls names (rule.PackageDeclarationOf).
+// where one of calls names (rule.PackageDeclarationOf), at the version installed.
 func isArgumentOfUncheckedCall(
 	program rule.Program,
 	typeChecker *checker.Checker,
 	node *ast.Node,
-	calls []NominalClassUncheckedCall,
+	calls []PackageAllowance,
 ) bool {
 	call := node.Parent
 	if call == nil || (call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression) ||
@@ -117,7 +61,7 @@ func isArgumentOfUncheckedCall(
 	if !found {
 		return false
 	}
-	return slices.Contains(calls, NominalClassUncheckedCall{Package: declared.Package, Declaration: declared.Name})
+	return allowsDeclaration(program, calls, declared)
 }
 
 type nominal int
@@ -170,13 +114,14 @@ const (
  * A dependency can declare a parameter as a class at its widest type arguments and read nothing the
  * arguments could break: drizzle-orm 0.45.4's `on()` of `index()`, `uniqueIndex()` and `unique()` takes each
  * column as a MySqlColumn or SQLiteColumn and reads only its name, so a column with its own type arguments is
- * reported, and no spelling with the same meaning passes. The option names such a declaration by its package
- * and its dotted name in that package's files, `{ "package": "drizzle-orm", "declaration":
- * "IndexBuilderOn.on" }`, and the rule leaves a call's arguments unjudged when the call's resolved signature is
- * declared there (rule.PackageDeclarationOf). The checker decides which declaration a call reaches, and the
+ * reported, and no spelling with the same meaning passes. The option names such a declaration as a package
+ * allowance (package_allowance.go), by its package, its version and its dotted name in that package's files,
+ * `{ "package": "drizzle-orm", "version": "0.45.4", "declaration": "IndexBuilderOn.on" }`, and the rule leaves a
+ * call's arguments unjudged when the call's resolved signature is declared there (rule.PackageDeclarationOf) and
+ * the package is installed at that version. The checker decides which declaration a call reaches, and the
  * compiler which files are a package's, so a function of the program's own spelled the same way, or a callee
- * renamed at its import, is judged as before. Only the arguments are left: every other site in the file is
- * judged.
+ * renamed at its import, is judged as before, and so is the next release until someone reads it again. Only the
+ * arguments are left: every other site in the file is judged.
  *
  * # No fix
  *
@@ -185,8 +130,12 @@ const (
 var NominalClass = rule.Rule[NominalClassOptions]{
 	Name:             "adamic/nominal-class",
 	NeedsTypeChecker: true,
-	// rule.PackageDeclarationOf asks whether the compiler found a callee's file by searching node_modules.
-	ProgramReads: rule.ReadsModuleResolution,
+	// rule.PackageDeclarationOf asks whether the compiler found a callee's file by searching node_modules, and the
+	// package's version is read from its package.json, which no import closure holds, so the findings are keyed on
+	// each installed copy's directory and version (packageAllowancesFingerprint), the directory named against the
+	// program's directory.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: nominalClassFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NominalClassOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {

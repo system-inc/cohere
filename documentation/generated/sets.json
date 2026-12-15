@@ -4998,7 +4998,28 @@
             },
             {
                 "name": "adamic/no-optional-widening",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "uncheckedMembers": [
+                            {
+                                "package": "drizzle-orm",
+                                "version": "0.45.4",
+                                "declaration": "SQLWrapper.shouldOmitSQLParens"
+                            },
+                            {
+                                "package": "@types/react",
+                                "version": "19.3.4",
+                                "declaration": "React.FunctionComponent.propTypes"
+                            },
+                            {
+                                "package": "@types/react",
+                                "version": "19.3.4",
+                                "declaration": "React.FunctionComponent.displayName"
+                            }
+                        ]
+                    }
+                ]
             },
             {
                 "name": "adamic/no-type-predicate",
@@ -5025,10 +5046,12 @@
                         "uncheckedCalls": [
                             {
                                 "package": "drizzle-orm",
+                                "version": "0.45.4",
                                 "declaration": "IndexBuilderOn.on"
                             },
                             {
                                 "package": "drizzle-orm",
+                                "version": "0.45.4",
                                 "declaration": "UniqueOnConstraintBuilder.on"
                             }
                         ]
@@ -6993,7 +7016,23 @@
             },
             {
                 "name": "adamic/no-optional-widening",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "uncheckedMembers": [
+                            {
+                                "package": "@types/react",
+                                "version": "19.3.4",
+                                "declaration": "React.FunctionComponent.propTypes"
+                            },
+                            {
+                                "package": "@types/react",
+                                "version": "19.3.4",
+                                "declaration": "React.FunctionComponent.displayName"
+                            }
+                        ]
+                    }
+                ]
             },
             {
                 "name": "adamic/no-type-predicate",

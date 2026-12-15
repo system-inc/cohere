@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,12 +67,17 @@ export declare function index(name: string): IndexBuilderOn;
 // tablesFiles is the fake package in the store, a second package declaring the same builder, and a source file
 // of the program's own declaring it too.
 var tablesFiles = map[string]string{
-	tablesStore + "/package.json":            `{ "name": "tables", "type": "module", "types": "index.d.ts" }`,
+	tablesStore + "/package.json":            tablesManifest("1.0.0"),
 	tablesStore + "/index.d.ts":              tablesDeclarations,
 	tablesStore + "/ambient.d.ts":            tablesAmbient,
-	"node_modules/other-tables/package.json": `{ "name": "other-tables", "type": "module", "types": "index.d.ts" }`,
+	"node_modules/other-tables/package.json": `{ "name": "other-tables", "version": "1.0.0", "type": "module", "types": "index.d.ts" }`,
 	"node_modules/other-tables/index.d.ts":   lookAlike,
 	"LocalTables.ts":                         lookAlike,
+}
+
+// tablesManifest is the fake package's package.json at version.
+func tablesManifest(version string) string {
+	return `{ "name": "tables", "version": "` + version + `", "type": "module", "types": "index.d.ts" }`
 }
 
 // tablesCaller declares the columns every case hands a builder.
@@ -80,11 +86,11 @@ declare const name: Column<string>;
 declare const age: Column<number>;
 `
 
-// tablesOptions names the fake package's three `on()` declarations.
-var tablesOptions = NominalClassOptions{UncheckedCalls: []NominalClassUncheckedCall{
-	{Package: "tables", Declaration: "IndexBuilderOn.on"},
-	{Package: "tables", Declaration: "builders.UniqueOn.on"},
-	{Package: "tables", Declaration: "Builder.on"},
+// tablesOptions names the fake package's three `on()` declarations at the version tablesFiles installs.
+var tablesOptions = NominalClassOptions{UncheckedCalls: []PackageAllowance{
+	{Package: "tables", Version: "1.0.0", Declaration: "IndexBuilderOn.on"},
+	{Package: "tables", Version: "1.0.0", Declaration: "builders.UniqueOn.on"},
+	{Package: "tables", Version: "1.0.0", Declaration: "Builder.on"},
 }}
 
 // ambientCaller hands a column to the builder tablesAmbient's module declares.
@@ -108,15 +114,63 @@ func writeTables(test *testing.T) func(directory string) {
 // runTables runs nominal-class on Case.ts beside tablesFiles, under options when configured is true.
 func runTables(test *testing.T, source string, options NominalClassOptions, configured bool) rule_testing.Result {
 	test.Helper()
-	files := map[string]string{"Case.ts": source}
-	for name, contents := range tablesFiles {
-		files[name] = contents
-	}
 	given := rule.Given[NominalClassOptions]{}
 	if configured {
 		given = rule.Configured(options)
 	}
-	return rule_testing.RunTypedFilesWithSetupGiven(test, NominalClass, files, "Case.ts", given, writeTables(test))
+	return rule_testing.RunTypedFilesWithSetupGiven(test, NominalClass, tablesFilesWith(source, "1.0.0"), "Case.ts",
+		given, writeTables(test))
+}
+
+// tablesFilesWith is tablesFiles with Case.ts as source and the fake package installed at version.
+func tablesFilesWith(source string, version string) map[string]string {
+	files := map[string]string{"Case.ts": source}
+	for name, contents := range tablesFiles {
+		files[name] = contents
+	}
+	files[tablesStore+"/package.json"] = tablesManifest(version)
+	return files
+}
+
+// TestNominalClassJudgesANamedDependencyAtAnotherVersion: the package installed at a version the option does not
+// name is judged, so the next release reports until someone reads it again.
+func TestNominalClassJudgesANamedDependencyAtAnotherVersion(test *testing.T) {
+	test.Parallel()
+	source := tablesCaller + `export const byName = index('by_name').on(name); void age; void unique; void builders;`
+	result := rule_testing.RunTypedFilesWithSetupGiven(test, NominalClass, tablesFilesWith(source, "1.1.0"), "Case.ts",
+		rule.Configured(tablesOptions), writeTables(test))
+	rule_testing.ExpectFindings(test, result, "typeArgumentsDiffer")
+	expectSpans(test, source, result, "name")
+}
+
+// TestNominalClassFingerprintsTheInstalledVersion: the findings cache keys the rule on its fingerprint beside the
+// file's import closure, and a package.json is in no closure, so the fingerprint is what reruns the rule when an
+// install moves the version. An edit to the case, which the closure keys already, leaves it.
+func TestNominalClassFingerprintsTheInstalledVersion(test *testing.T) {
+	test.Parallel()
+	fingerprintOf := func(source string, version string) [sha256.Size]byte {
+		test.Helper()
+		var fingerprint [sha256.Size]byte
+		probe := NominalClass
+		probe.Run = func(ruleContext rule.Context, given rule.Given[NominalClassOptions]) rule.Listeners {
+			fingerprint = NominalClass.ProgramFingerprint(ruleContext.Program, given)
+			return nil
+		}
+		rule_testing.RunTypedFilesWithSetupGiven(test, probe, tablesFilesWith(source, version), "Case.ts",
+			rule.Configured(tablesOptions), writeTables(test))
+		if fingerprint == ([sha256.Size]byte{}) {
+			test.Fatal("the probe never ran, so no fingerprint was read")
+		}
+		return fingerprint
+	}
+	source := tablesCaller + `export const byName = index('by_name').on(name); void age; void unique; void builders;`
+	installed := fingerprintOf(source, "1.0.0")
+	if fingerprintOf(source, "1.1.0") == installed {
+		test.Error("tables' version moved and the fingerprint held, so its clean verdict would replay")
+	}
+	if fingerprintOf(source+"\nvoid index;", "1.0.0") != installed {
+		test.Error("an edit to the case moved the fingerprint, so the cache walks files whose verdict can't change")
+	}
 }
 
 // TestNominalClassLeavesANamedDependencysArgumentsAlone: with the option, a column handed to the package's own
@@ -202,7 +256,8 @@ func TestNominalClassJudgesAPackagesFileTheTsconfigNames(test *testing.T) {
 	source := tablesCaller + `export const byName = vendoredIndex('by_name').on(name);
 void index; void unique; void builders; void age;`
 	files := map[string]string{
-		"Case.ts": source,
+		"Case.ts":                            source,
+		"node_modules/vendored/package.json": `{ "name": "vendored", "version": "1.0.0" }`,
 		"node_modules/vendored/index.d.ts": `declare class IndexBuilderOn {
 	on(...columns: [import('tables').Column<unknown>, ...import('tables').Column<unknown>[]]): import('tables').Index;
 }
@@ -212,8 +267,8 @@ declare function vendoredIndex(name: string): IndexBuilderOn;
 	for name, contents := range tablesFiles {
 		files[name] = contents
 	}
-	options := NominalClassOptions{UncheckedCalls: []NominalClassUncheckedCall{
-		{Package: "vendored", Declaration: "IndexBuilderOn.on"},
+	options := NominalClassOptions{UncheckedCalls: []PackageAllowance{
+		{Package: "vendored", Version: "1.0.0", Declaration: "IndexBuilderOn.on"},
 	}}
 	result := rule_testing.RunTypedFilesWithSetupGiven(test, NominalClass, files, "Case.ts", rule.Configured(options),
 		func(directory string) {
@@ -232,37 +287,41 @@ declare function vendoredIndex(name: string): IndexBuilderOn;
 	expectSpans(test, source, result, "name")
 }
 
-// TestNominalClassOptionsRefuseAnEntryNamingNothing: an entry that names no package or no dotted declaration
+// TestNominalClassOptionsRefuseAnEntryNamingNothing: an entry that names no package, version or dotted declaration
 // would match nothing and leave the rule judging what the author meant to leave, so decoding refuses it, and an
 // unknown key, and accepts the shapes a package and its declarations are written in.
 func TestNominalClassOptionsRefuseAnEntryNamingNothing(test *testing.T) {
 	test.Parallel()
-	for raw, want := range map[string]string{
-		`{"uncheckedCalls": [{"package": "drizzle-orm", "declaration": "IndexBuilderOn.on"}]}`: "",
-		`{"uncheckedCalls": [{"package": "@scope/name", "declaration": "on"}]}`:                "",
-		`{"uncheckedCalls": [{"package": "a", "declaration": "$space.Inner_1.on"}]}`:           "",
-		`{"uncheckedCalls": []}`: "",
-		`{"uncheckedCalls": [{"declaration": "IndexBuilderOn.on"}]}`:                            `package ""`,
-		`{"uncheckedCalls": [{"package": "drizzle-orm"}]}`:                                      `declaration ""`,
-		`{"uncheckedCalls": [{"package": "drizzle-orm", "declaration": "IndexBuilderOn..on"}]}`: "not a dotted name",
-		`{"uncheckedCalls": [{"package": "drizzle-orm", "declaration": "on()"}]}`:               "not a dotted name",
-		`{"uncheckedCalls": [{"package": "drizzle-orm", "declaration": "1on"}]}`:                "not a dotted name",
-		`{"uncheckedCalls": [{"package": "drizzle orm", "declaration": "on"}]}`:                 "not a package name",
-		`{"uncheckedCalls": [{"package": "@scope", "declaration": "on"}]}`:                      "not a package name",
-		`{"uncheckedCalls": [{"package": "scope/name", "declaration": "on"}]}`:                  "not a package name",
-		`{"uncheckedCalls": [{"package": "@scope/name/deep", "declaration": "on"}]}`:            "not a package name",
-		`{"uncheckedCalls": [{"package": "..", "declaration": "on"}]}`:                          "not a package name",
-		`{"uncheckedCalls": [{"package": "a", "declaration": "on", "name": "on"}]}`:             `unknown field "name"`,
-		`{"calls": []}`: `unknown field "calls"`,
+	entry := func(fields string) string { return `{"uncheckedCalls": [{` + fields + `}]}` }
+	for _, row := range []struct{ raw, want string }{
+		{entry(`"package": "drizzle-orm", "version": "0.45.4", "declaration": "IndexBuilderOn.on"`), ""},
+		{entry(`"package": "@scope/name", "version": "1.0.0-beta.2", "declaration": "on"`), ""},
+		{entry(`"package": "a", "version": "1", "declaration": "$space.Inner_1.on"`), ""},
+		{`{"uncheckedCalls": []}`, ""},
+		{entry(`"version": "0.45.4", "declaration": "IndexBuilderOn.on"`), `package ""`},
+		{entry(`"package": "drizzle-orm", "declaration": "IndexBuilderOn.on"`), `version ""`},
+		{entry(`"package": "drizzle-orm", "version": "0.45.4"`), `declaration ""`},
+		{entry(`"package": "drizzle-orm", "version": "0 45", "declaration": "on"`), "not a version"},
+		{entry(`"package": "drizzle-orm", "version": "0.45.4", "declaration": "IndexBuilderOn..on"`),
+			"not a dotted name"},
+		{entry(`"package": "drizzle-orm", "version": "0.45.4", "declaration": "on()"`), "not a dotted name"},
+		{entry(`"package": "drizzle-orm", "version": "0.45.4", "declaration": "1on"`), "not a dotted name"},
+		{entry(`"package": "drizzle orm", "version": "0.45.4", "declaration": "on"`), "not a package name"},
+		{entry(`"package": "@scope", "version": "0.45.4", "declaration": "on"`), "not a package name"},
+		{entry(`"package": "scope/name", "version": "0.45.4", "declaration": "on"`), "not a package name"},
+		{entry(`"package": "@scope/name/deep", "version": "0.45.4", "declaration": "on"`), "not a package name"},
+		{entry(`"package": "..", "version": "0.45.4", "declaration": "on"`), "not a package name"},
+		{entry(`"package": "a", "version": "1", "declaration": "on", "name": "on"`), `unknown field "name"`},
+		{`{"calls": []}`, `unknown field "calls"`},
 	} {
-		_, decodeError := DecodeNominalClassOptions([]byte(raw))
+		_, decodeError := DecodeNominalClassOptions([]byte(row.raw))
 		switch {
-		case want == "" && decodeError != nil:
-			test.Errorf("%s was refused: %v", raw, decodeError)
-		case want != "" && decodeError == nil:
-			test.Errorf("%s decoded, want it refused for %s", raw, want)
-		case want != "" && !strings.Contains(decodeError.Error(), want):
-			test.Errorf("%s was refused with %v, want %s", raw, decodeError, want)
+		case row.want == "" && decodeError != nil:
+			test.Errorf("%s was refused: %v", row.raw, decodeError)
+		case row.want != "" && decodeError == nil:
+			test.Errorf("%s decoded, want it refused for %s", row.raw, row.want)
+		case row.want != "" && !strings.Contains(decodeError.Error(), row.want):
+			test.Errorf("%s was refused with %v, want %s", row.raw, decodeError, row.want)
 		}
 	}
 }
