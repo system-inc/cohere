@@ -54,6 +54,15 @@ var (
  * exactConst reads an imported const's initializer in its own file, so the rule stays on
  * TypeReachContents.
  *
+ * # A key typed `unknown` (#835xbe4)
+ *
+ * Every value is an `unknown`, so a missing optional key typed exactly `unknown` can't misdescribe what a
+ * source hides, and it is skipped. Not for an exact source, nor anywhere in what one holds: a write through
+ * `loose: { url?: unknown }` gives an exact value a key that a later `readonly url?: string` view, admitted
+ * above, then reads as a string. There the readonly rule holds, `unknown` included. A key holding `any` stays
+ * reported: a hidden value read as `any` flows unchecked wherever it is assigned, and a third party's `any`
+ * is the consumer's to accept in its own settings.
+ *
  * # Noise, measured before it counts
  *
  * Expected to be the noisiest of the set: an options bag declared narrowly and passed to a wide options
@@ -105,6 +114,12 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 				}
 				// An exact source's missing key is absent, and a readonly view can't write it.
 				if exact && checker.CheckerIsReadonlySymbol(typeChecker, property) {
+					continue
+				}
+				// A key typed `unknown` reads every hidden value truly. Not anywhere under an exact source,
+				// whose parts a member path can reach as exact in turn, so a write there is the hole.
+				if !exactAtTop &&
+					checker.CheckerGetTypeOfSymbol(typeChecker, property).Flags()&checker.TypeFlagsUnknown != 0 {
 					continue
 				}
 				missing = property
