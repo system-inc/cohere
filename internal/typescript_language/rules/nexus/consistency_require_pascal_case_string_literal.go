@@ -2,6 +2,7 @@ package nexus
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -34,13 +35,14 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 //	invalid: function open(format: 'table' | 'json'): void
 //
 // No fix. A rename crosses every call site and sometimes stored data, so the rule reports and a codemod or
-// the compiler does the rename. The empty string is not PascalCase and is reported like any other: its fix is
-// a named member such as `'None'`.
+// the compiler does the rename. The empty string is not PascalCase and is reported like any other, though it
+// holds no letter: it stands for an absent value, and its fix is a named member such as `'None'`.
 //
 // A literal containing whitespace is text a person reads, not the name of a value, so PascalCase has nothing
-// to hold and it is left alone. So is every literal type in a JavaScript file: the house declares its types
-// in TypeScript, and a JSDoc type in a `.js` file is a vendored loader's or generated code's. A `.d.ts` of
-// ours beside such a file is TypeScript and is judged.
+// to hold and it is left alone. So is a literal with no letter, as `'1.0'`, `'404'` or `'*'`, which has no
+// casing to judge, while `'v1'` and `'1a'` hold a letter and are judged. So is every literal type in a
+// JavaScript file: the house declares its types in TypeScript, and a JSDoc type in a `.js` file is a vendored
+// loader's or generated code's. A `.d.ts` of ours beside such a file is TypeScript and is judged.
 //
 // A union naming another type's properties or methods, as `property: 'name' | 'message'` does, is reported
 // like any other. Its truthful spelling ties it to the type it names, `Extract<keyof Error, 'name' |
@@ -88,6 +90,11 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 					(literal.Kind != ast.KindStringLiteral && literal.Kind != ast.KindNoSubstitutionTemplateLiteral) ||
 					isPascalCaseValue(literal.Text()) || strings.ContainsFunc(literal.Text(), text.IsWhitespace) ||
 					ast.IsInJSFile(node) {
+					return
+				}
+				// A literal with no letter, as `'1.0'`, `'404'` or `'*'`, has no casing to judge. The empty string
+				// has none either and is still reported, since it stands for an absent value and has a named fix.
+				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), unicode.IsLetter) {
 					return
 				}
 				declaresValues, property := pascalCaseLiteralDeclaresValues(node)

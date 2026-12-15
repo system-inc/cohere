@@ -125,7 +125,11 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 			"declare type ModeType = 'read' | 'Write';\n",
 			1,
 		},
+		// The empty string holds no letter, and still reports: it stands for an absent value, with a named fix.
 		{"the empty string", pascalLiteralFile, "export type EmptyType = '' | 'Full';\n", 1},
+		// A letter makes a literal judged, digits or not: neither of these opens with a capital.
+		{"a version opening lowercase", pascalLiteralFile, "export type VersionType = 'v1' | '1.0';\n", 1},
+		{"a letter after a digit", pascalLiteralFile, "export type GradeType = '1a' | '2';\n", 1},
 		{"kebab-case", pascalLiteralFile, "export type StatusType = 'in-progress';\n", 1},
 		{"snake_case", pascalLiteralFile, "export type StatusType = 'in_progress';\n", 1},
 		{"camelCase", pascalLiteralFile, "export type StatusType = 'inProgress';\n", 1},
@@ -175,6 +179,11 @@ func TestConsistencyRequirePascalCaseStringLiteralStaysSilent(test *testing.T) {
 				"export class Door {\n    state: 'Open' | 'Closed' = 'Closed';\n}\n",
 		},
 		{"PascalCase with digits", "export type VersionType = 'Http2' | 'Version10' | 'A1';\n"},
+		// A literal with no letter has no casing to judge.
+		{"a version with no letters", "export type VersionType = '1.0';\n"},
+		{"a dotted version with no letters", "export type ReleaseType = '2.5.1' | 'Latest';\n"},
+		{"a status code", "export interface ResponseInterface {\n    readonly status: '404';\n}\n"},
+		{"a wildcard", "export function match(pattern: '*'): string {\n    return pattern;\n}\n"},
 		{
 			"an indexed access's index",
 			"interface ButtonInterface {\n    'on-click': () => void;\n}\nexport type HandlerType = ButtonInterface['on-click'];\n",

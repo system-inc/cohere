@@ -2,21 +2,21 @@
     "rule": "nexus/consistency-require-pascal-case-string-literal",
     "firing": {
         "file": "/repository/source/Modes.ts",
-        "source": "export type StatusType = 'pending';\n",
+        "source": "export type GradeType = '1a' | '2';\n",
         "findings": [
             {
                 "line": 1,
-                "column": 26,
+                "column": 25,
                 "endLine": 1,
-                "endColumn": 35,
+                "endColumn": 29,
                 "messageId": "notPascalCase",
-                "message": "The string literal type `'pending'` is not PascalCase. The house spells every value it declares one way, so a value reads the same in code, in stored data and in logs. Rename it to PascalCase at every call site, and where the value is written to data or a file, migrate what is stored with it. If someone outside the house decides this spelling, as an API, a protocol or a file format does, declare it in a type whose name ends in `ExternalType` or `ExternalInterface`. If it names a property or method of another type, write it from that type's keys, as `Extract<keyof Error, 'name' | 'message'>`, so the compiler checks the names exist."
+                "message": "The string literal type `'1a'` is not PascalCase. The house spells every value it declares one way, so a value reads the same in code, in stored data and in logs. Rename it to PascalCase at every call site, and where the value is written to data or a file, migrate what is stored with it. If someone outside the house decides this spelling, as an API, a protocol or a file format does, declare it in a type whose name ends in `ExternalType` or `ExternalInterface`. If it names a property or method of another type, write it from that type's keys, as `Extract<keyof Error, 'name' | 'message'>`, so the compiler checks the names exist."
             }
         ]
     },
     "clean": {
         "file": "/repository/source/Modes.ts",
-        "source": "export const mode = 'read' as 'read';\n"
+        "source": "export type VersionType = '1.0';\n"
     },
     "assertedMessageIds": ["notPascalCase"]
 }
