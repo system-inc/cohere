@@ -46,6 +46,17 @@ var ignoreFindingCases = []ignoreFindingCase{
 			"const grid   =   ['a','b',\n    'c','d'];\n",
 	},
 	{
+		name:     "typescript, a directive inside a node another keeps is part of what it keeps",
+		fileName: "Probe.ts",
+		source:   "// cohere-format-ignore: a grid\nconst grid = [\n    // cohere-format-ignore\n    1,0,0,\n    0,1,0,\n];\n",
+	},
+	{
+		name:     "typescript, a directive inside the mapped type it keeps is judged as its own",
+		fileName: "Probe.ts",
+		source:   "type Mapped = {\n    // cohere-format-ignore\n    [Key in Keys]: Value;\n};\n",
+		want:     []string{"WithoutReason 2:5", "OverFormattedNode 2:5"},
+	},
+	{
 		name:     "tsx, a JSX child's directive over an element printed the same",
 		fileName: "Probe.tsx",
 		source: "const element = (\n    <div>\n        {/* cohere-format-ignore: kept */}\n        <span a=\"b\" />\n" +
@@ -118,6 +129,12 @@ var ignoreFindingCases = []ignoreFindingCase{
 		want:     []string{"OverFormattedNode 3:1"},
 	},
 	{
+		name:     "markdown, a range's start inside another range is part of what that range keeps",
+		fileName: "probe.md",
+		source: "# Title\n\n<!-- cohere-format-ignore-start: generated -->\n*  a\n" +
+			"<!-- cohere-format-ignore-start -->\n*  b\n<!-- cohere-format-ignore-end -->\n",
+	},
+	{
 		name:     "markdown, a range without a reason over kept content",
 		fileName: "probe.md",
 		source:   "# Title\n\n<!-- cohere-format-ignore-start -->\n*  a\n*  b\n<!-- cohere-format-ignore-end -->\n",
@@ -183,6 +200,13 @@ func TestWithoutDeadIgnoresRemovesEachDeadDirectiveAndFormatsToItself(test *test
 			source:   "a: [1, 2]\n# cohere-format-ignore\nb: [1, 2]\n",
 			want:     "a: [1, 2]\nb: [1, 2]\n",
 		},
+		{
+			// The inner directive is part of what the outer keeps as written, so it stays, though taking it out
+			// would leave the bytes the outer keeps printing the same.
+			fileName: "Probe.ts",
+			source:   "// cohere-format-ignore: a grid\nconst grid = [\n    // cohere-format-ignore\n    1,0,0,\n];\n",
+			want:     "// cohere-format-ignore: a grid\nconst grid = [\n    // cohere-format-ignore\n    1,0,0,\n];\n",
+		},
 	}
 	for _, removal := range removals {
 		removed, removeError := formatter.WithoutDeadIgnores(removal.fileName, removal.source)
@@ -196,5 +220,43 @@ func TestWithoutDeadIgnoresRemovesEachDeadDirectiveAndFormatsToItself(test *test
 			test.Errorf("%s: %q formats to %q (%v), and it should format to itself", removal.fileName, removed, again,
 				againError)
 		}
+	}
+}
+
+// TestIgnoreFindingsReadCrlfLineEndingsAsTheFormatterDoes judges a directive between CRLF blank lines as it judges one
+// between LF ones: its line and one blank beside it go, and the rest formats to itself once its line endings are read
+// as LF. The removal keeps the text's own line endings.
+func TestIgnoreFindingsReadCrlfLineEndingsAsTheFormatterDoes(test *testing.T) {
+	test.Parallel()
+	formatter := Formatter{Options: format_options.Default()}
+	text := "const a = 1;\r\n\r\n// cohere-format-ignore: kept\r\n\r\nconst b = [1, 0, 0];\r\n"
+	findings, findingsError := formatter.IgnoreFindings("Probe.ts", text)
+	if findingsError != nil || len(findings) != 1 || findings[0].Kind != IgnoreOverFormattedNode ||
+		findings[0].Line != 3 || findings[0].Column != 1 {
+		test.Fatalf("%q gives %+v (%v), want one directive over a formatted node at 3:1", text, findings, findingsError)
+	}
+	removed, removeError := formatter.WithoutDeadIgnores("Probe.ts", text)
+	if want := "const a = 1;\r\n\r\nconst b = [1, 0, 0];\r\n"; removeError != nil || removed != want {
+		test.Fatalf("%q became %q (%v), want %q", text, removed, removeError, want)
+	}
+}
+
+// TestPlacedInSourcePutsAFindingWhereTheTextTheFormatterWasHandedHoldsIt judges a CSS file's directive in the text
+// the formatter returns, where it sits on line 5, and places it on line 3, where the file as written holds it.
+func TestPlacedInSourcePutsAFindingWhereTheTextTheFormatterWasHandedHoldsIt(test *testing.T) {
+	test.Parallel()
+	formatter := Formatter{Options: format_options.Default()}
+	source := "a{color:red}\n\n/* cohere-format-ignore */\nb{color:RED;   margin:0 0 0 0}\n"
+	formatted, formatError := formatter.Format("Style.css", source)
+	if formatError != nil {
+		test.Fatal(formatError)
+	}
+	findings, findingsError := formatter.IgnoreFindings("Style.css", formatted)
+	if findingsError != nil || len(findings) != 1 || findings[0].Line != 5 {
+		test.Fatalf("%q gives %+v (%v), want one finding on line 5", formatted, findings, findingsError)
+	}
+	placed := PlacedInSource("Style.css", source, formatted, findings)
+	if len(placed) != 1 || placed[0].Kind != IgnoreWithoutReason || placed[0].Line != 3 || placed[0].Column != 1 {
+		test.Fatalf("placed in %q as %+v, want the directive's own 3:1", source, placed)
 	}
 }
