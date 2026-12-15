@@ -827,7 +827,7 @@ struct TypesPhase {
 
         func store(scratchPath: URL) {
             do {
-                try JSONEncoder().encode(self).write(to: Self.file(scratchPath: scratchPath), options: .atomic)
+                try FileWrite.atomically(JSONEncoder().encode(self), to: Self.file(scratchPath: scratchPath))
             }
             catch {
                 /* Not kept, so the next run starts this session: slower, and still right. */

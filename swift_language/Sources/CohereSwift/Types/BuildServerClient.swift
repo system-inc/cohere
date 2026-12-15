@@ -207,7 +207,7 @@ final class BuildServerClient {
         _ = fcntl(input.fileDescriptor, F_SETNOSIGPIPE, 1)
         inbox = Inbox()
         do {
-            try ProcessRunner.createEmptyFile(errorFile)
+            try FileWrite.empty(at: errorFile)
             process.standardError = try FileHandle(forWritingTo: errorFile)
             try process.run()
         }

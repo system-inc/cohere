@@ -33,33 +33,16 @@ enum SourceWrite {
     }
 
     /*
-     The text written to a real path: a temporary file in the path's own directory, given the file's permissions, then
-     renamed onto it. The rename never crosses a filesystem and never replaces a link, since the path is the target
-     itself, and an interrupted run leaves the old text or the new one, never half of either. The temporary file's name
-     starts with a dot, so a walk that finds it after a crash skips it as it skips every hidden file.
+     The text written to a real path atomically (`FileWrite.atomically`), keeping the file's permissions. The rename
+     never replaces a link, since the path is the target itself, and an interrupted run leaves the old text or the new
+     one, never half of either.
      */
     static func write(_ text: String, toRealPath realPath: String) throws {
-        let target = URL(fileURLWithPath: realPath)
-        let permissions = try FileManager.default.attributesOfItem(atPath: realPath)[.posixPermissions]
-        let temporary = target.deletingLastPathComponent()
-            .appendingPathComponent(".\(target.lastPathComponent).cohere-\(UUID().uuidString)")
-        try Data(text.utf8).write(to: temporary, options: .withoutOverwriting)
-        do {
-            if let permissions {
-                try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: temporary.path)
-            }
-            guard unsafe rename(temporary.path, realPath) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-        }
-        catch {
-            do {
-                try FileManager.default.removeItem(at: temporary)
-            }
-            catch {
-                /* A hidden temporary file left beside the target; the write's own failure is what the run reports. */
-            }
-            throw error
-        }
+        let permissions = try FileManager.default.attributesOfItem(atPath: realPath)[.posixPermissions] as? Int
+        try FileWrite.atomically(
+            Data(text.utf8),
+            to: URL(fileURLWithPath: realPath),
+            permissions: permissions.map { mode_t(truncatingIfNeeded: $0) },
+        )
     }
 }

@@ -73,7 +73,7 @@ struct InterfaceEmit {
                 at: Self.directory(scratchPath: scratchPath),
                 withIntermediateDirectories: true,
             )
-            try JSONEncoder().encode(self).write(to: Self.file(scratchPath: scratchPath), options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(self), to: Self.file(scratchPath: scratchPath))
         }
 
         /*

@@ -352,8 +352,10 @@ public struct XcodeBuildSettings: Equatable, Sendable {
         /* Kept only when every target asked was answered: an unread target is asked again next run, never remembered as unread. */
         if let snapshot, answered.targets.count == asked.count {
             do {
-                try JSONEncoder().encode(Stored(fingerprint: snapshot.fingerprint, targets: answered.targets))
-                    .write(to: storeFile(scratchPath: phase.scratchPath), options: .atomic)
+                try FileWrite.atomically(
+                    JSONEncoder().encode(Stored(fingerprint: snapshot.fingerprint, targets: answered.targets)),
+                    to: storeFile(scratchPath: phase.scratchPath),
+                )
             }
             catch {
                 /* Not kept, so the next run asks Xcode again: slower, and still right. */

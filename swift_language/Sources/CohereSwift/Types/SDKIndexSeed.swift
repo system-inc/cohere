@@ -408,7 +408,7 @@ struct SDKIndexSeed: Sendable {
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(manifest).write(to: making.appendingPathComponent(Self.manifestName), options: .atomic)
+            try FileWrite.atomically(encoder.encode(manifest), to: making.appendingPathComponent(Self.manifestName))
             try FileManager.default.moveItem(at: making, to: made)
             let link = folder.appendingPathComponent("current.\(identifier)")
             try FileManager.default.createSymbolicLink(

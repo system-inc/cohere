@@ -183,7 +183,7 @@ struct LintVerdictCache: Sendable {
                 at: file.deletingLastPathComponent(),
                 withIntermediateDirectories: true,
             )
-            try JSONEncoder().encode(Store(context: context, entries: kept)).write(to: file, options: .atomic)
+            try FileWrite.atomically(JSONEncoder().encode(Store(context: context, entries: kept)), to: file)
         }
         catch {
             /* Not stored, so the next run walks every file: slower, and still right. */

@@ -622,7 +622,7 @@ struct XcodeTypesPhase {
         let file = workspace.appendingPathComponent("contents.xcworkspacedata")
         guard (try? Data(contentsOf: file)) != contents else { return }
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
-        try contents.write(to: file, options: .atomic)
+        try FileWrite.atomically(contents, to: file)
     }
 
     /* The local packages a build reads: the ones its project file links, and the ones the last build's package state names. */
@@ -726,6 +726,6 @@ struct XcodeTypesPhase {
      */
     static func write(_ pins: Data, unlessAlreadyAt file: URL) throws {
         guard (try? Data(contentsOf: file)) != pins else { return }
-        try pins.write(to: file, options: .atomic)
+        try FileWrite.atomically(pins, to: file)
     }
 }
