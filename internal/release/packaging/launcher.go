@@ -67,7 +67,53 @@ function resolveOverride(requested) {
     if (information.isDirectory()) {
         fail(overrideVariable + ' points at ' + resolved + ', which is a directory rather than a binary.');
     }
+    // An override that leads back to a launcher would run the launcher again with the same override, which
+    // runs it again, in one process, until Node runs out of stack minutes later: a worktree's
+    // node_modules/.bin/cohere did that to a commit gate. So the launcher itself, through any link, and any
+    // script, which a cohere binary never is, are refused at once.
+    let real = resolved;
+    try {
+        real = fs.realpathSync(resolved);
+    } catch {
+        // stat found it, so only a race could fail here, and the path as given is still the one to judge.
+    }
+    if (real === fs.realpathSync(__filename)) {
+        fail(
+            overrideVariable + ' points at ' + resolved + ', which is this cohere launcher, so it would run ' +
+            'itself again rather than a build. Point it at a cohere binary you built, or unset it.',
+        );
+    }
+    if (isScript(real)) {
+        fail(
+            overrideVariable + ' points at ' + resolved + ', which is a script rather than a cohere binary, ' +
+            'such as an npm shim that runs a cohere launcher again. Point it at a cohere binary you built, or ' +
+            'unset it.',
+        );
+    }
     return resolved;
+}
+
+// isScript says whether the file at path is a script rather than a native binary: one that opens with #!,
+// or on Windows one whose extension a shell or Node runs.
+function isScript(file) {
+    if (process.platform === 'win32' && ['.cmd', '.bat', '.ps1', '.js', '.cjs', '.mjs'].includes(
+        path.extname(file).toLowerCase(),
+    )) {
+        return true;
+    }
+    const opening = Buffer.alloc(2);
+    let descriptor;
+    try {
+        descriptor = fs.openSync(file, 'r');
+        return fs.readSync(descriptor, opening, 0, 2, 0) === 2 && opening.toString('latin1') === '#!';
+    } catch {
+        // Unreadable: running it will say why, in the binary's own failure.
+        return false;
+    } finally {
+        if (descriptor !== undefined) {
+            fs.closeSync(descriptor);
+        }
+    }
 }
 
 // resolvePlatformPackage asks the package manager where the platform package is.

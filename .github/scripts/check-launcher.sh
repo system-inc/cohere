@@ -8,7 +8,7 @@
 # the way npm's shim runs it, against the staged dispatcher and this runner's platform package, laid out as
 # node_modules/@system-inc lays them out: the staging directories are already named for the packages
 # without their scope. Only the macOS packages ship cohere-swift, so its two cases run on macOS alone, and
-# elsewhere the script holds fifteen cases rather than seventeen. Eight of them are the update notice's, which a
+# elsewhere the script holds eighteen cases rather than twenty. Eight of them are the update notice's, which a
 # global install alone gives, at a terminal, with `CI` unset: python3 puts the launcher on a pseudo-terminal
 # (on-terminal.py), and a registry this script starts on 127.0.0.1 answers for npm's.
 #
@@ -26,11 +26,11 @@ platform=$(node -p 'process.platform + "-" + process.arch')
 package=cohere-$platform
 # The release stages cohere-swift only where Xcode is (ShipsSwiftBinary, internal/release/packaging), so a
 # Mac package missing it fails its cases rather than skipping them.
-cases=15
+cases=18
 ships_swift=false
 case "$platform" in
     darwin-*)
-        cases=17
+        cases=20
         ships_swift=true
         ;;
 esac
@@ -263,13 +263,58 @@ fi
 # Someone who names a binary has said what to run, usually their own build, which no release sum
 # describes. The installed binary is tampered with too, so a launcher that checked it anyway
 # refuses.
+# The override is a copy of the intact binary, as a local build is a native binary, made before the
+# installed one is tampered with.
 name="the COHERE_BINARY override runs unchecked"
 install override
+cp "$binary" "$root/cohere-local"
 node "$flip_byte" "$binary"
-printf '#!/bin/sh\necho "override ran: $*"\n' > "$root/cohere-local"
-chmod 755 "$root/cohere-local"
 launch run COHERE_BINARY="$root/cohere-local"
-if ran "$name" "override ran: --version"; then
+if ran "$name" "platform:"; then
+    pass "$name"
+fi
+
+# An override that leads back to a launcher would run the launcher again with the same override, in one
+# process, until Node ran out of stack about three minutes on (#0yc7e3c). Each is refused at once, naming
+# the path: the launcher itself, a link to it, and a script, as npm's or pnpm's shim in node_modules/.bin
+# is.
+name="an override that is the launcher itself is refused"
+install override-launcher
+launch run COHERE_BINARY="$launcher"
+if refused "$name" "$launcher" "which is this cohere launcher"; then
+    pass "$name"
+fi
+
+name="an override that links to the launcher is refused"
+install override-link
+ln -s "$launcher" "$root/cohere-link"
+launch run COHERE_BINARY="$root/cohere-link"
+if refused "$name" "$root/cohere-link" "which is this cohere launcher"; then
+    pass "$name"
+fi
+
+# The shim starts a fresh node each time, so a launcher that ran it would loop forever rather than run out
+# of stack. It counts its own runs and gives up on the fourth, so a launcher that lost this refusal fails the
+# case in seconds rather than holding the job to its ceiling.
+name="an override that is a shim script is refused"
+install override-shim
+cat > "$root/cohere-shim" << SHIM
+#!/bin/sh
+runs=\$(cat "$root/shim-runs" 2> /dev/null || echo 0)
+runs=\$((runs + 1))
+echo "\$runs" > "$root/shim-runs"
+if [ "\$runs" -gt 3 ]; then
+    echo "the shim ran \$runs times: the launcher ran it again each time" >&2
+    exit 1
+fi
+exec node "$launcher" "\$@"
+SHIM
+chmod 755 "$root/cohere-shim"
+launch run COHERE_BINARY="$root/cohere-shim"
+if [ -e "$root/shim-runs" ]; then
+    fail "$name: the launcher ran the shim $(cat "$root/shim-runs") times"
+    cat "$log.out" "$log.err"
+elif refused "$name" "$root/cohere-shim" "a script rather than a cohere binary"; then
     pass "$name"
 fi
 
