@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 	"github.com/system-inc/cohere/policy"
@@ -69,14 +70,14 @@ func DecodeNominalClassOptions(raw []byte) (NominalClassOptions, error) {
 
 // isPackageName is a name an installed package's directory can have: one segment, or a scope and a name, with no
 // space, and not a path's `.` or `..`.
-func isPackageName(text string) bool {
-	segments := strings.Split(text, "/")
-	if strings.HasPrefix(text, "@") != (len(segments) == 2) || len(segments) > 2 {
+func isPackageName(name string) bool {
+	segments := strings.Split(name, "/")
+	if strings.HasPrefix(name, "@") != (len(segments) == 2) || len(segments) > 2 {
 		return false
 	}
 	for _, segment := range segments {
 		if segment == "" || segment == "@" || segment == "." || segment == ".." ||
-			strings.ContainsFunc(segment, unicode.IsSpace) {
+			strings.ContainsFunc(segment, text.IsWhitespace) {
 			return false
 		}
 	}
@@ -84,11 +85,11 @@ func isPackageName(text string) bool {
 }
 
 // isIdentifierText is a name written as an identifier: a letter, `_` or `$`, then those or digits.
-func isIdentifierText(text string) bool {
-	if text == "" {
+func isIdentifierText(name string) bool {
+	if name == "" {
 		return false
 	}
-	for index, character := range text {
+	for index, character := range name {
 		switch {
 		case character == '_' || character == '$' || unicode.IsLetter(character):
 		case index > 0 && unicode.IsDigit(character):
