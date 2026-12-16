@@ -97,16 +97,22 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 //     iteration that wrote it;
 //   - in the indexed form, a write to the index in the body is silence;
 //   - a compound assignment or `++` on an outer property (`summary.total += n`) is silence;
+//   - a plain `=` into an outer property or element that an await follows in the body is silence,
+//     because the awaited work can read what it set without naming it:
+//     `process.argv = [process.execPath, file]; await import(file);` runs each module under its own
+//     argv. Outer is the checker's answer for the chain's root, `this` included, so a `#` member
+//     counts as a plain one, and a write in a function the body defines is not the iteration's own;
 //   - a call that reads and consumes outer state (`pop`, `shift`, `splice`, `next`, `read`, `sort`,
 //     `reverse` on an outer receiver) is silence.
 //
 // Collecting results is allowed, because it is what `Promise.all` returns: `push`, `unshift`, `set`,
 // `add`, `append`, `delete` on an outer receiver, `Object.assign(outer, ...)`, a plain `=` into an
-// outer property or element, and `delete outer[key]` are sinks. A sink is allowed only while the
-// collection it fills is not read anywhere else in the body or by the loop's own iterable: once
-// `results.length` names the archive, or `seen.has(key)` decides what runs, the iterations depend on
-// each other. Paths are compared as property chains, so filling `this.cache` does not conflict with
-// calling `this.fetch`, while reading `cursor` whole does conflict with writing `cursor.after`.
+// outer property or element after the body's last await, and `delete outer[key]` are sinks. A sink is
+// allowed only while the collection it fills is not read anywhere else in the body or by the loop's
+// own iterable: once `results.length` names the archive, or `seen.has(key)` decides what runs, the
+// iterations depend on each other. Paths are compared as property chains, so filling `this.cache` does
+// not conflict with calling `this.fetch`, while reading `cursor` whole does conflict with writing
+// `cursor.after`.
 //
 // `Object.assign(accumulator, await load())` is a sink on the same terms. Its result depends on
 // order only where two loads return the same key, and `Promise.all` keeps that order too, so
