@@ -654,6 +654,64 @@ func TestPerformanceNoIndependentAwaitInLoopStaysSilentOnYield(test *testing.T) 
 		"independentAwaitInLoop")
 }
 
+// A plain `=` into an outer member that an await follows is state the awaited work can read without naming it, so
+// the loop runs in order (#bae3gzm). Outer is the checker's answer for the chain's root. A write the await does not
+// follow is a sink as before, and a member of a binding the iteration declares is no one else's.
+func TestPerformanceNoIndependentAwaitInLoopReadsAnOuterMemberSetBeforeTheAwait(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name    string
+		source  string
+		reports bool
+	}{
+		// Nexus's test proctor runs each test file under its own argv.
+		{"argv set before each import", strings.Join([]string{
+			"declare const files: string[];",
+			"declare const process: { argv: string[]; execPath: string };",
+			"export async function subject(): Promise<void> {",
+			"    for (const file of files) {",
+			"        process.argv = [process.execPath, file];",
+			"        await import(file);",
+			"    }",
+			"}",
+			"",
+		}, "\n"), false},
+		{"an outer member set after the await, which nothing reads", performanceNoIndependentAwaitInLoopSource(
+			"    const summary = { last: '' };",
+			"    for (const item of items) { await fetchItem(item); summary.last = item; }",
+		), true},
+		{"a member of a loop-local set before the await", performanceNoIndependentAwaitInLoopSource(
+			"    for (const item of items) { const settings = { retries: 0 }; settings.retries = 3; await fetchWith(item, settings); }",
+		), true},
+		{"a private member of the instance set before the await", performanceNoIndependentAwaitInLoopSource(
+			"    class Runner {",
+			"        #current = '';",
+			"        async #load(): Promise<number> { return fetchItem(this.#current); }",
+			"        async run(): Promise<void> { for (const item of items) { this.#current = item; await this.#load(); } }",
+			"    }",
+			"    await new Runner().run();",
+		), false},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(
+				test,
+				PerformanceNoIndependentAwaitInLoop,
+				performanceNoIndependentAwaitInLoopFile,
+				testCase.source,
+			)
+			if testCase.reports {
+				rule_testing.ExpectFindings(test, result, "independentAwaitInLoop")
+				return
+			}
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
 // The callee scan follows an import to the function's source through the checker's alias
 // resolution. The control imports a function from the same module that does not print, so the
 // silence is the printing rather than the import.

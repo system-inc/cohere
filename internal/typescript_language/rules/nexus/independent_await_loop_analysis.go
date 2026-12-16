@@ -479,6 +479,14 @@ func (analysis *independentAwaitLoopAnalysis) carriesState() bool {
 						carried = true
 						return
 					}
+					// Set before an await, the member is state the awaited work can read without naming it:
+					// `process.argv = [process.execPath, file]; await import(file)` hands the module this
+					// iteration's argv. Only a write the iteration itself runs, not one in a function it
+					// defines, since that function runs whenever it is called.
+					if !insideFunction && analysis.awaitsAfter(node.End()) {
+						carried = true
+						return
+					}
 					recordSink(target)
 				}
 			}
@@ -725,6 +733,27 @@ func (analysis *independentAwaitLoopAnalysis) containsAwait(node *ast.Node, befo
 		})
 	}
 	visit(node)
+	return found
+}
+
+// awaitsAfter answers whether the body awaits at or after a position, outside any function it defines.
+func (analysis *independentAwaitLoopAnalysis) awaitsAfter(position int) bool {
+	found := false
+	var visit func(current *ast.Node)
+	visit = func(current *ast.Node) {
+		if current == nil || found || current.End() <= position || independentAwaitLoopIsBoundary(current) {
+			return
+		}
+		if current.Kind == ast.KindAwaitExpression && current.Pos() >= position {
+			found = true
+			return
+		}
+		current.ForEachChild(func(child *ast.Node) bool {
+			visit(child)
+			return found
+		})
+	}
+	visit(analysis.body)
 	return found
 }
 

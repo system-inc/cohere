@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "/repository/source/PerformanceNoIndependentAwaitInLoop.ts",
-        "source": "interface ConfigurationInterface {\n    readonly name: string;\n}\ninterface ModuleInterface {\n    /** @runsInOrder a module's setup can rely on every module listed before it */\n    onInitialize(configuration: ConfigurationInterface): Promise<void>;\n}\n\ndeclare const configuration: ConfigurationInterface;\ndeclare const modules: ModuleInterface[];\nexport async function initialize(): Promise<void> {\n    for(const module of modules) {\n        await module.onInitialize(configuration);\n    }\n}\n"
+        "source": "declare const files: string[];\ndeclare const process: { argv: string[]; execPath: string };\nexport async function subject(): Promise<void> {\n    for (const file of files) {\n        process.argv = [process.execPath, file];\n        await import(file);\n    }\n}\n"
     },
     "assertedMessageIds": ["independentAwaitInLoop", "runsInOrderWithoutReason"]
 }

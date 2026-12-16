@@ -32,12 +32,15 @@ fires only when every condition holds; the rule's doc comment carries the precis
    A bare `@runsInOrder` is reported (`runsInOrderWithoutReason`) and declines nothing.
 3. **No loop-carried state.** Bindings are resolved through the checker; a binding is outer when no
    declaration of it lies inside the loop. Any write to an outer binding is silence, as is a `var` in
-   the body, a write to the indexed form's counter, `+=`/`++` on an outer property, or a consuming
-   call (`pop`, `shift`, `splice`, `next`, `read`, `sort`, `reverse`) on an outer receiver.
-   Collecting results is allowed: `push`, `unshift`, `set`, `add`, `append`, `delete`, any
-   `add*`/`append*`/`insert*` method, `Object.assign(outer, ...)`, `outer[key] = ...` and
-   `outer.member = ...` are sinks, provided the body (and the loop's iterable) never reads the filled
-   path back. Paths compare as property chains, so `this.cache` and `this.fetch` do not overlap.
+   the body, a write to the indexed form's counter, `+=`/`++` on an outer property, a plain `=` into
+   an outer property or element that an await follows in the body, or a consuming call (`pop`,
+   `shift`, `splice`, `next`, `read`, `sort`, `reverse`) on an outer receiver. The awaited work can
+   read what the `=` set without naming it: `process.argv = [...]` before `await import(file)` runs
+   each module under its own argv. Collecting results is allowed: `push`, `unshift`, `set`, `add`,
+   `append`, `delete`, any `add*`/`append*`/`insert*` method, `Object.assign(outer, ...)`, and
+   `outer[key] = ...` and `outer.member = ...` after the body's last await are sinks, provided the
+   body (and the loop's iterable) never reads the filled path back. Paths compare as property
+   chains, so `this.cache` and `this.fetch` do not overlap.
 4. **No exit on an awaited value.** A `break`, `return`, uncaught `throw` or labeled `continue` out
    of the loop silences the rule when what decides it reads an awaited value: an enclosing `if`,
    `switch`, `case` or inner-loop test; a `catch` whose `try` awaits; a `try` with a `catch` that
