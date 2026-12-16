@@ -50,7 +50,7 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-                "auth", "authn", "authz", "impl",
+                "auth", "authn", "authz", "impl", "sync",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +58,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 214 in all. */
+    /* The Go test's count: every form of every entry judged once, 217 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 214)
+        #expect(judged == 217)
     }
 
     @Test(arguments: [
@@ -234,6 +234,55 @@ struct NamingRuleTests {
     ])
     func authorAuthorityAndOAuthAreClean(name: String) throws {
         #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* `sync` names its three meanings in every form and asks which: Go's `TestFindAsksWhichSynchronizationWordIsMeant`. */
+    @Test(arguments: [
+        (
+            "healthDataSyncEnabled",
+            #"Identifier "healthDataSyncEnabled" abbreviates "Sync". Use "healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or "healthDataSynchronizationEnabled", whichever it means."#,
+        ),
+        (
+            "syncState",
+            #"Identifier "syncState" should not be abbreviated. Use "synchronizeState", "synchronousState" or "synchronizationState", whichever it means."#,
+        ),
+        (
+            "UserSync",
+            #"Identifier "UserSync" abbreviates "Sync". Use "UserSynchronize", "UserSynchronous" or "UserSynchronization", whichever it means."#,
+        ),
+    ])
+    func aSynchronizationWordNamesItsThreeMeanings(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that open with or hold `sync`'s letters, asynchronous among them, are no abbreviation. */
+    @Test(arguments: [
+        "synchronize", "isSynchronous", "SynchronizationState", "isSynchronized", "async", "isAsync",
+        "AsyncLocalStorage", "asynchronous",
+    ])
+    func synchronousAndAsyncAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /*
+     A library's `...Sync` API is read, not declared, so only the names this file declares are judged (#h8xahnf): the
+     Swift twin of the TypeScript row for `fs.readFileSync`.
+     */
+    @Test func aLibrarysFileReadIsNotJudged() throws {
+        let source = """
+            struct Store {
+                let healthDataSyncEnabled: Bool
+                func load(from disk: Disk) -> String {
+                    disk.readFileSync("notes.txt")
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "healthDataSyncEnabled:2"
+            ]
+        )
     }
 
     /*

@@ -71,6 +71,13 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 				`Where its interface carries the "Interface" suffix, the class that implements it takes the plain ` +
 				`name: "OrmDatabase" implements "OrmDatabaseInterface".`,
 		},
+		// `sync` names synchronize, synchronous and synchronization, and asks which (#h8xahnf).
+		{
+			"/project/source/UserSync.ts",
+			"abbreviatedFileName",
+			`File name "UserSync.ts" abbreviates "sync". Spell it out as "synchronize", "synchronous" or ` +
+				`"synchronization", whichever it means.`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -106,6 +113,9 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/OrmSimpleArrayTransformer.ts",
 		"/project/source/ImplementationNotes.ts",
 		"/project/source/NoImplicitCoercionRule.ts",
+		// Words that hold `sync`'s letters (#h8xahnf).
+		"/project/source/UserSynchronization.ts",
+		"/project/source/AsyncQueue.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

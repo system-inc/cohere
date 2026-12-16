@@ -86,6 +86,11 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		// `authn` and `authz` each mean one word, so each names one spelling, the one the Go engine renames to.
 		{"authnToken", []string{"authenticationToken"}},
 		{"isAuthz", []string{"isAuthorization"}},
+		// `sync` means one of three words, so it names three spellings and the Go engine renames to none (#h8xahnf).
+		{"syncState", []string{"synchronizeState", "synchronousState", "synchronizationState"}},
+		{"healthDataSyncEnabled", []string{
+			"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled", "healthDataSynchronizationEnabled",
+		}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -305,6 +310,41 @@ func TestFindReadsAuthorAuthorityAndOAuthAsClean(test *testing.T) {
 		"authored", "isAuthenticated", "authenticationToken", "authorizationHeader", "readAuthorization",
 		"oauth", "OAuth", "isOAuth", "googleOAuthToken", "OAuthProvider", "oAuth", "oAuthHeader", "oAuth2Token",
 		"oAuthA", "readOAuth2Token", "noAuth_oAuthToken",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `sync` stands in for synchronize, synchronous or synchronization, and only its author knows which (#h8xahnf), so
+// every form names all three and asks, as a whole name, a prefix and a segment wherever it stands. `UserSync` is how a
+// file name rule reads `UserSync.ts`. Each form needs a word boundary after it, so the spelled-out words read clean,
+// and a segment needs no capital before it, so `async` and `Async` do too.
+func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"sync", `Identifier "sync" should not be abbreviated. Use "synchronize", "synchronous" or ` +
+			`"synchronization", whichever it means, or a more descriptive name.`},
+		{"syncState", `Identifier "syncState" should not be abbreviated. Use "synchronizeState", ` +
+			`"synchronousState" or "synchronizationState", whichever it means.`},
+		{"healthDataSyncEnabled", `Identifier "healthDataSyncEnabled" abbreviates "Sync". Use ` +
+			`"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled" or "healthDataSynchronizationEnabled", ` +
+			`whichever it means.`},
+		{"UserSync", `Identifier "UserSync" abbreviates "Sync". Use "UserSynchronize", "UserSynchronous" or ` +
+			`"UserSynchronization", whichever it means.`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"synchronize", "Synchronize", "synchronous", "isSynchronous", "synchronization", "SynchronizationState",
+		"isSynchronized", "synchronizeHealthData", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

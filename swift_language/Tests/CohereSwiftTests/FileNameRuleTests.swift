@@ -128,6 +128,12 @@ struct FileNameRuleTests {
             "abbreviatedFileNameAdvice File name \"Fn.swift\" abbreviates \"fn\". Use \"callback\", \"handler\", "
                 + "\"factory\", or a more descriptive name.",
         ),
+        /* `sync` names its three meanings and asks which (#h8xahnf). */
+        (
+            "/project/Sources/Fixture/UserSync.swift",
+            "abbreviatedFileName File name \"UserSync.swift\" abbreviates \"sync\". Spell it out as \"synchronize\", "
+                + "\"synchronous\" or \"synchronization\", whichever it means.",
+        ),
     ])
     func abbreviationsAreFound(path: String, expected: String) throws {
         #expect(try Self.abbreviationFindings(path) == ["1:1-1:1 \(expected) \(Self.reasoning)"])
@@ -142,6 +148,9 @@ struct FileNameRuleTests {
         "/project/Sources/Fixture/GoogleDocsClient.swift",
         "/project/Sources/Fixture/DocPrinter.swift",
         "/project/Sources/Fixture/Documentation.swift",
+        /* Words that hold `sync`'s letters (#h8xahnf). */
+        "/project/Sources/Fixture/UserSynchronization.swift",
+        "/project/Sources/Fixture/AsyncQueue.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",
