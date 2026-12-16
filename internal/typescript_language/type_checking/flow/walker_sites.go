@@ -184,9 +184,10 @@ func (walker *Walker) Listeners(visit func(Site)) rule.Listeners {
 type ListenOptions struct {
 	// AwaitedReturns hands over a return in an async function, against the awaited type of the function's
 	// annotated return (offerAwaited): `async (): Promise<Result> => ({ success: true })` puts a plain object
-	// where a Result is promised, as the sync form does (#smy9zjy). nominal-class asks for it, and invariant-mutable,
-	// whose `async (): Promise<Animal[]> => dogs` hands a caller the dogs array as a wider one (#12qds7t). A rule that
-	// doesn't is one whose hole through the promise is not measured yet.
+	// where a Result is promised, as the sync form does (#smy9zjy). nominal-class asks for it, and so do
+	// invariant-mutable, whose `async (): Promise<Animal[]> => dogs` hands a caller the dogs array as a wider one, and
+	// no-optional-widening, whose narrow value returned as a promise of a wider type hides its keys (#12qds7t). A rule
+	// that doesn't is one whose hole through the promise is not measured yet.
 	AwaitedReturns bool
 
 	// GeneratorReturns hands over a return in a generator, against the TReturn of the function's annotated return
