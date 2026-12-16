@@ -1,9 +1,12 @@
 package structure
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -25,10 +28,10 @@ func messageImportsNotOrganized() rule.Message {
 
 // ConsistencyRequireOrganizedImports flags a file whose import section is not in canonical form.
 //
-//	valid:   // Dependencies - Frameworks
+//	valid:   // Dependencies - Platform
 //	         import React from 'react';
 //
-//	         // Dependencies - Utilities
+//	         // Dependencies - Structure
 //	         import { titleCase } from '@structure/source/utilities/Strings';
 //
 //	invalid: import { titleCase } from '@structure/source/utilities/Strings';
@@ -36,12 +39,28 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # What canonical means, exactly
 //
-// Every import is classified into one of twenty-four groups (`imports.OrganizedGroupOrder`). The groups are emitted
-// in that fixed order, each preceded by `// Dependencies - <Group>`, with one blank line between
-// consecutive groups and none before the first. An empty group emits nothing at all. Inside a
-// group, imports sort by their module specifier string, byte-comparison ascending, with one
-// exception: inside Frameworks, `react` sorts ahead of everything regardless of spelling, because
-// it is the import every React file has and putting it first makes the block scannable.
+// Every import sits under a heading named by where its code comes from, farthest to nearest (Kirk's word on
+// #76rs2g8), so a reader writing an import knows its heading from the line being typed:
+//
+//	Platform        what the code runs on, a closed list: `node:` and the bare Node built-ins, `cloudflare:`,
+//	                `@cloudflare/workers-types`, and `react`, `react-dom` and `next` with their subpaths
+//	Third-party     every other package
+//	Nexus           `@nexus/`
+//	Base, Structure `@base/` or `@structure/`, whichever the tree is built on
+//	Nexus Project   `@nexus-project/`
+//	Project         `@project/`
+//	(another alias) its own heading, its name in title case: `@connected/` is Connected
+//	Local           every relative path, one through a folder named nexus among them
+//
+// The aliases come from the tree: they are the `paths` keys shaped `@name/*` in the program's compiler options, so
+// an alias the tree does not declare is Third-party, and a program with no `paths` has none
+// (imports.HouseAliases). The headings are emitted in that order, each preceded by `// Dependencies - <Heading>`,
+// with one blank line between consecutive headings and none before the first. An empty heading emits nothing at
+// all. Inside a heading, statements sort by module path (compareModulePaths), with no subheadings and no package
+// first.
+//
+// One statement per module: a module's imports merge into one, type-only names inline,
+// `import { AnimatedButton, type AnimatedButtonProperties }`, where the language allows it (planMerges).
 //
 // A `'use client'` or `'use server'` directive, when it is the first statement, is re-emitted with a
 // fixed trailing comment and a blank line under it, above every group header.
@@ -55,14 +74,14 @@ func messageImportsNotOrganized() rule.Message {
 // and each barrier alike, is separated from the next by one blank line, so a group can head more
 // than one block in a section:
 //
-//	valid:   // Dependencies - Local Components
+//	valid:   // Dependencies - Local
 //	         import './RegisterRuntime';
 //
 //	         // Dependencies - Nexus
 //	         import { Alpha } from '@nexus/source/Alpha';
 //	         import { Thing } from '@nexus/source/Thing';
 //
-//	         // Dependencies - Local Components
+//	         // Dependencies - Local
 //	         import { Command } from './Command';
 //
 // Imports evaluate in the order they are written, and a side-effect import exists to run: a runtime
@@ -80,10 +99,11 @@ func messageImportsNotOrganized() rule.Message {
 //
 // # This is a house rule, so there is no oxc corpus
 //
-// The authority is `modules/cohere/eslint/structure/rules/ConsistencyRequireOrganizedImportsRule.ts`
-// in the ahra tree, and every classification and mechanic below was pinned by running that rule
-// through ESLint's Linter API on constructed inputs rather than by reading it. Where this comment
-// states a behavior, a probe established it. The barrier was built in both engines together.
+// The headings and the merge are Kirk's rulings on #76rs2g8, and this rule is where they are built
+// first; `modules/cohere/eslint/structure/rules/ConsistencyRequireOrganizedImportsRule.ts` in the
+// ahra tree follows it. The section mechanics below, the directive, the comments and the fix's
+// declines, were pinned by running that ESLint twin through its Linter API on constructed inputs,
+// and the barrier was built in both engines together.
 //
 // # What the fix writes, and what it declines
 //
@@ -100,10 +120,16 @@ func messageImportsNotOrganized() rule.Message {
 //
 // Here a trailing comment travels with the import it trails, a next-line suppression written directly
 // above the first import travels with that import, and any other comment above the first import is
-// outside the replaced span. The other two shapes are reported without a fix, because no rewrite of
+// outside the replaced span. Three shapes are reported without a fix, because no rewrite of
 // them keeps what the file means: a statement between two imports has no correct home once the
-// imports around it are reordered, and any other suppression above the section would end up
-// silencing a group header. A reader reorders those by hand.
+// imports around it are reordered, any other suppression above the section would end up
+// silencing a group header, and a suppression carried by a statement that merges would come to cover
+// the merged one. A reader reorders those by hand.
+//
+// # It reads the program's compiler options
+//
+// The aliases are the program's `paths`, so the rule declares ReadsCompilerOptions. The findings cache already keys
+// on the tsconfig and every file its `extends` chain reads, so a changed alias replays no stale verdict.
 //
 // # The finding points at the first import declaration
 //
@@ -112,7 +138,8 @@ func messageImportsNotOrganized() rule.Message {
 // including the `'use client'` cases where the thing that is wrong is the directive's comment. The
 // span is that declaration's own text.
 var ConsistencyRequireOrganizedImports = rule.Rule[rule.NoOptions]{
-	Name: "structure/consistency-require-organized-imports",
+	Name:         "structure/consistency-require-organized-imports",
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) {
@@ -132,6 +159,8 @@ type organizedImportSection struct {
 	// the fix writes there.
 	rendering   string
 	interleaved []string
+	// fixable is false when the rendering merges a statement it cannot write back safely (planMerges).
+	fixable bool
 }
 
 // checkImportOrganization compares a file's import section against its canonical rendering.
@@ -164,7 +193,7 @@ func checkImportOrganization(ruleContext rule.Context, sourceFile *ast.Node) {
 	 * means, a suppression above the section. A side-effect import needs no check here, because the
 	 * rendering never moves one (canonicalBlocks).
 	 */
-	if !canRenderSafely(section.interleaved) ||
+	if !canRenderSafely(section.interleaved) || !section.fixable ||
 		suppressionPrecedesSection(sourceText, comments.ForFile(ruleContext), section.sectionStart) {
 		ruleContext.ReportNode(section.importDeclarations[0], messageImportsNotOrganized())
 		return
@@ -212,6 +241,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
 
+	houseAliases := houseAliasesOf(ruleContext)
 	classified := classifyDeclarations(
 		sourceFileNode,
 		sourceText,
@@ -219,6 +249,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		importDeclarations,
 		sectionStart,
 		descriptionBlock,
+		houseAliases,
 	)
 
 	interleaved, sectionEnd := interleavedStatements(
@@ -233,12 +264,26 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		return organizedImportSection{}, false
 	}
 
-	rendering := renderSection(directive, descriptionBlock, classified, canonicalBlocks(classified), interleaved)
+	blocks, fixable := canonicalBlocks(classified, houseAliases.Headings())
 	return organizedImportSection{
 		importDeclarations: importDeclarations,
 		sectionStart:       sectionStart,
 		sectionEnd:         sectionEnd,
-		rendering:          rendering,
+		rendering:          renderSection(directive, descriptionBlock, blocks, interleaved),
 		interleaved:        interleaved,
+		fixable:            fixable,
 	}, true
+}
+
+// houseAliasesOf reads the aliases the file's program declares. A file with no program, which a syntax-only run
+// hands the rule, has none, as a program with no `paths` has none.
+func houseAliasesOf(ruleContext rule.Context) imports.HouseAliases {
+	if ruleContext.Program == nil {
+		return imports.HouseAliases{}
+	}
+	options := ruleContext.Program.Options()
+	if options == nil {
+		return imports.HouseAliases{}
+	}
+	return imports.HouseAliasesOf(slices.Collect(options.Paths.Keys()))
 }

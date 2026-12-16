@@ -229,8 +229,8 @@ func randomImportCases() []randomImportCase {
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function jitter(): number {\n    return delay(zero) + Random.fraction();\n}\n"},
 		{"a new group before a later group",
-			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
-			randomImport + "// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" +
+			"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plain,
+			randomImport + "// Dependencies - Local\nimport { helper } from '../world/World';\n\n" +
 				plainFixed},
 	}
 }

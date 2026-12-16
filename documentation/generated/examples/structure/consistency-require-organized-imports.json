@@ -10,7 +10,7 @@
                 "endLine": 1,
                 "endColumn": 24,
                 "messageId": "importsNotOrganized",
-                "message": "The imports in this file are not grouped and ordered the way the rest of the tree is. Every file opens with the same twenty-three named blocks in the same sequence, each under its own comment header and alphabetized inside itself, so a reader looking for where a symbol comes from goes to the block rather than reading the whole list, and a reviewer sees a new dependency land in the block that says what kind of dependency it is.",
+                "message": "The imports in this file are not grouped and ordered the way the rest of the tree is. Every import sits under a heading named for where its code comes from, farthest to nearest: Platform, Third-party, Nexus, Base or Structure, Nexus Project, Project, any other alias of the tree, then Local. Inside a heading they sort by path, and each module is imported in one statement, with type-only names marked inline. A reader writing an import knows its heading from the line itself, and a reader looking for where a name comes from goes straight to its heading.",
                 "fix": true
             }
         ],
@@ -18,7 +18,7 @@
     },
     "clean": {
         "file": "/repository/app/Thing.tsx",
-        "source": "export const X = 1;\n"
+        "source": "// Dependencies - Platform\nimport React from 'react';\n\nexport const X = 1;\n"
     },
     "assertedMessageIds": ["importsNotOrganized"],
     "assertsFix": true

@@ -65,6 +65,13 @@ export function helper(value: number): number {
 export const performance = { now: (): number => 1 };
 `
 
+// clockPackageFile and clockPackage stand in for a package from outside the project, which an import writes under
+// Third-party, a heading that comes before Nexus. Declared as an ambient module so it type-checks with no
+// node_modules.
+const clockPackageFile = "source/types/HelperPackage.d.ts"
+
+const clockPackage = "declare module 'helper-package' {\n    export function helper(value: number): number;\n}\n"
+
 // clockOtherNexus are two more of nexus's modules, one whose specifier sorts before the clock's and one after, so
 // a case can place the import between them.
 var clockOtherNexus = map[string]string{
@@ -79,6 +86,7 @@ func clockFiles(subject string, source string, others map[string]string) map[str
 		"tsconfig.json":         clockTsconfig,
 		clockCapabilityFile:     clockCapabilityFixture,
 		"source/world/World.ts": clockWorld,
+		clockPackageFile:        clockPackage,
 	}
 	for name, contents := range clockOtherNexus {
 		files[name] = contents
@@ -267,12 +275,12 @@ func clockImportCases() []clockImportCase {
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function stamp(): number {\n    return zero + Clock.nowInMilliseconds();\n}\n"},
 		{"a new group before a later group",
-			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
+			"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plain,
 			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
-				"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plainFixed},
+				"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plainFixed},
 		{"a new group after an earlier group",
-			"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" + plain,
-			"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" +
+			"// Dependencies - Third-party\nimport { helper } from 'helper-package';\n\n" + plain,
+			"// Dependencies - Third-party\nimport { helper } from 'helper-package';\n\n" +
 				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" + plainFixed},
 		{"after the section of a file that writes no headers",
 			"import { helper } from '../world/World';\n\n" + plain,
