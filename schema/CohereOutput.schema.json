@@ -692,6 +692,11 @@
                     },
                     "description": "The go command's version and cohere-go's, when a Go run listed its packages through go list because the two differ: go/build is compiled into cohere-go, and go list reads files with the toolchain's own copy, so on another release go list lists them, exactly and more slowly. Neither a gap nor a failure. Absent when they match, from a replay, which started no child, and for every other run."
                 },
+                "knownBuilds": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "A line for each wrangler config whose main is a build cohere knows: Next's, as OpenNext writes it, a main under .open-next/ with open-next.config.ts beside the config, run with Node's globals. No workerd rule judges a build's output, and this one is known, so it is neither a gap nor a failure. Absent when no worker runs one, and on a run where nexus/correctness-no-node-global-on-workerd is on for no file."
+                },
                 "packageCache": {
                     "type": "object",
                     "description": "What cohere-go's per-package findings cache did in the lint phase, by package. Present only for a Go run that linted, and absent from a replay, which started no child.",
@@ -1126,7 +1131,7 @@
                         "untracedWorkers": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "A line for each wrangler config whose main names a file the program doesn't hold, a build's output such as .open-next/worker.js: nothing is judged as that worker's code. A gap, not a failure. Absent when every worker is traced, and on a run where nexus/correctness-no-node-global-on-workerd is on for no file."
+                            "description": "A line for each wrangler config whose main names a file the program doesn't hold, a build's output such as .svelte-kit/cloudflare/_worker.js: nothing is judged as that worker's code. A gap, not a failure. Next's build as OpenNext writes it is a known build instead (knownBuilds). Absent when every worker is traced, and on a run where nexus/correctness-no-node-global-on-workerd is on for no file."
                         },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },

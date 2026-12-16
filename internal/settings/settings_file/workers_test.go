@@ -261,6 +261,83 @@ func TestAMainTheProgramDoesntHoldIsUntraced(test *testing.T) {
 	}
 }
 
+// Next's build as OpenNext writes it, a main under `.open-next/` beside the config with OpenNext's
+// `open-next.config.ts` there too, is a known build where the config gives the worker Node's globals, read as
+// nodeGlobals reads the flags and the date: no gap, named on a line of its own and in the account. Without Node's
+// globals, without OpenNext's config, or with a main outside `.open-next/`, the same build is a gap.
+func TestNextsBuildIsKnownWhereItRunsWithNodesGlobals(test *testing.T) {
+	test.Parallel()
+	openNextConfiguration := "export default {};\n"
+	for _, row := range []struct {
+		name          string
+		main          string
+		date          string
+		flags         string
+		openNext      bool
+		wantNextBuild bool
+	}{
+		{"OpenNext with nodejs_compat", ".open-next/worker.js", "2026-07-26", `["nodejs_compat"]`, true, true},
+		{"OpenNext dated past nodejs_compat's default with no flag", ".open-next/worker.js", "2026-08-04", `[]`, true,
+			true},
+		{"OpenNext without nodejs_compat", ".open-next/worker.js", "2026-07-26", `[]`, true, false},
+		{"OpenNext with nodejs_compat dated before its globals", ".open-next/worker.js", "2024-09-22",
+			`["nodejs_compat"]`, true, false},
+		{"OpenNext past the default with no_nodejs_compat", ".open-next/worker.js", "2026-09-01",
+			`["no_nodejs_compat"]`, true, false},
+		{"an .open-next main with no open-next.config.ts", ".open-next/worker.js", "2026-07-26", `["nodejs_compat"]`,
+			false, false},
+		{"another build's main beside open-next.config.ts", "dist/worker.js", "2026-07-26", `["nodejs_compat"]`, true,
+			false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"wrangler.jsonc": `{"name": "site", "main": "` + row.main + `", "compatibility_date": "` + row.date +
+					`", "compatibility_flags": ` + row.flags + `}`,
+				"app/Page.tsx": "export const page = 1;\n",
+			}
+			if row.openNext {
+				files["open-next.config.ts"] = openNextConfiguration
+			}
+			workers, root, findWorkersError := findWorkersIn(test, files)
+			if findWorkersError != nil {
+				test.Fatal(findWorkersError)
+			}
+			build := []UntracedWorker{{
+				Configuration: root + "/wrangler.jsonc",
+				Name:          "site",
+				Mains:         []string{root + "/" + row.main},
+			}}
+			if !row.wantNextBuild {
+				if !reflect.DeepEqual(workers.Untraced, build) || len(workers.NextBuilds) != 0 {
+					test.Errorf("found %+v, want the main untraced and no Next build", workers)
+				}
+				if lines := workers.NextBuildLines(root); lines != nil {
+					test.Errorf("the Next build lines are %q, want none", lines)
+				}
+				return
+			}
+			if !reflect.DeepEqual(workers.NextBuilds, build) || len(workers.Untraced) != 0 ||
+				len(workers.Entries) != 0 || len(workers.WithoutMain) != 0 {
+				test.Errorf("found %+v, want the main a Next build and nothing untraced", workers)
+			}
+			if gaps := workers.Gaps(root); gaps != nil {
+				test.Errorf("the gaps are %q, want none", gaps)
+			}
+			wantLines := []string{
+				"worker site runs .open-next/worker.js, Next's build of the app, which no workerd rule judges",
+			}
+			if lines := workers.NextBuildLines(root); !reflect.DeepEqual(lines, wantLines) {
+				test.Errorf("the Next build lines are %q, want %q", lines, wantLines)
+			}
+			wantAccount := "workers: wrangler.jsonc runs .open-next/worker.js, Next's build"
+			if account := workers.Account(root); account != wantAccount {
+				test.Errorf("the account line is %q, want %q", account, wantAccount)
+			}
+		})
+	}
+}
+
 // A config's `define` keys are its worker's, sorted, and an environment's are its own alone, since wrangler never
 // inherits `define`: an environment that writes none defines nothing, and one entry with two sets of defines is two
 // workers.

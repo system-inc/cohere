@@ -29,8 +29,16 @@ import (
  * records each probe, the configs found and the configs looked for and absent: an edit to a config, or a config
  * created, judges the files again. A config that can't be read, or a date that is no date, fails the run, since
  * reading either as "no workers" would leave every file it runs unjudged without a word. A `main` that names no file
- * the program holds, a build's output such as `.open-next/worker.js`, is a worker cohere can't trace: the run names it
- * as a gap (Workers.Gaps) and judges the rest.
+ * the program holds, a build's output such as `.svelte-kit/cloudflare/_worker.js`, is a worker cohere can't trace: the
+ * run names it as a gap (Workers.Gaps) and judges the rest.
+ *
+ * One build's output is known rather than a gap (#zyqsams): Next's, as OpenNext writes it for workerd, a `main` under
+ * `.open-next/` beside the wrangler config, with OpenNext's own `open-next.config.ts` beside it too, where the config
+ * gives the worker Node's globals. The worker runs Next's compiled server output, not the project's sources as
+ * wrangler would bundle them, so tracing the sources would judge a path they never take, and a gap line nobody can act
+ * on would only train a reader to skip the footer. Node's globals are what make Next's output valid there, so without
+ * them the same main stays a gap. The run names each such worker under --verbose and in --json
+ * (Workers.NextBuildLines).
  */
 
 // wranglerFileNames are the names wrangler reads a Worker's config from, in the order it prefers them when one
@@ -45,6 +53,13 @@ const nodeGlobalsByFlagDate = "2024-09-23"
 // `nodejs_compat_v2` with no flag written, each until its own `no_` flag turns it off. workerd decides this when the
 // worker deploys, by the date alone, so a wrangler that predates the default is no reason to read it otherwise.
 const nodeGlobalsByDefaultDate = "2026-08-04"
+
+// openNextDirectory is the folder OpenNext writes Next's build for workerd into, beside the wrangler config, and
+// openNextConfigurationFileName is OpenNext's own config, which a project using it holds there too.
+const (
+	openNextDirectory             = ".open-next"
+	openNextConfigurationFileName = "open-next.config.ts"
+)
 
 // WorkerFileSystem is what finding the workers asks of the disk, the program's own file system, so the run cache
 // records each probe as an input.
@@ -72,10 +87,15 @@ type Workers struct {
 	// Untraced are the configs whose `main` names a file the program doesn't hold, in the order found, each with
 	// the mains it can't trace: what such a worker runs is judged nowhere, so the run names each as a gap.
 	Untraced []UntracedWorker
+
+	// NextBuilds are the configs whose `main` is Next's build as OpenNext writes it, run with Node's globals, in the
+	// order found, each with those mains. No workerd rule judges a build's output, and this one is known, so the run
+	// names each under --verbose and in --json, never as a gap (Workers.NextBuildLines).
+	NextBuilds []UntracedWorker
 }
 
 // UntracedWorker is one wrangler config whose `main` names no file the program holds, a build's output the
-// program never includes.
+// program never includes: one cohere can't trace (Workers.Untraced), or Next's build (Workers.NextBuilds).
 type UntracedWorker struct {
 	// Configuration is the config, absolute and slash separated.
 	Configuration string
@@ -111,11 +131,13 @@ type wranglerConfiguration struct {
 	Environments       map[string]wranglerEnvironment `json:"env"                 toml:"env"`
 }
 
-// wranglerWorker is what one wrangler config runs: the entries the program holds, and the mains it doesn't.
+// wranglerWorker is what one wrangler config runs: the entries the program holds, the mains it doesn't, and those of
+// them that are Next's build.
 type wranglerWorker struct {
-	entries  []workerd.Worker
-	untraced []string
-	name     string
+	entries    []workerd.Worker
+	untraced   []string
+	nextBuilds []string
+	name       string
 }
 
 // FindWorkers reads every wrangler config in the project's directories: each directory at or under projectRoot that
@@ -147,7 +169,7 @@ func FindWorkers(
 		if readWorkerError != nil {
 			return Workers{}, readWorkerError
 		}
-		if len(read.entries) == 0 && len(read.untraced) == 0 {
+		if len(read.entries) == 0 && len(read.untraced) == 0 && len(read.nextBuilds) == 0 {
 			workers.WithoutMain = append(workers.WithoutMain, configurationPath)
 		}
 		if len(read.untraced) > 0 {
@@ -155,6 +177,13 @@ func FindWorkers(
 				Configuration: configurationPath,
 				Name:          read.name,
 				Mains:         read.untraced,
+			})
+		}
+		if len(read.nextBuilds) > 0 {
+			workers.NextBuilds = append(workers.NextBuilds, UntracedWorker{
+				Configuration: configurationPath,
+				Name:          read.name,
+				Mains:         read.nextBuilds,
 			})
 		}
 		for _, entry := range read.entries {
@@ -268,15 +297,20 @@ func readWorker(
 					"2026-07-26 is: what workerd defines for the worker is decided by it", configurationPath, date)
 			}
 		}
-		if !holds(entry) {
-			if !slices.Contains(worker.untraced, entry) {
-				worker.untraced = append(worker.untraced, entry)
-			}
-			continue
-		}
 		var flags []string
 		if environment.CompatibilityFlags != nil {
 			flags = *environment.CompatibilityFlags
+		}
+		if !holds(entry) {
+			switch {
+			case isNextBuild(configurationPath, entry, date, flags, fileSystem):
+				if !slices.Contains(worker.nextBuilds, entry) {
+					worker.nextBuilds = append(worker.nextBuilds, entry)
+				}
+			case !slices.Contains(worker.untraced, entry):
+				worker.untraced = append(worker.untraced, entry)
+			}
+			continue
 		}
 		var defines []string
 		for key := range environment.Define {
@@ -294,6 +328,22 @@ func readWorker(
 		}
 	}
 	return worker, nil
+}
+
+// isNextBuild says whether an entry the program doesn't hold is Next's build as OpenNext writes it: under
+// `.open-next/` in the wrangler config's directory, run with Node's globals as this date and these flags decide them
+// (nodeGlobals), and with OpenNext's `open-next.config.ts` beside the config. The config is probed last, through the
+// program's file system so the run cache records it, and only for a main the other two already hold for.
+func isNextBuild(
+	configurationPath string,
+	entry string,
+	date string,
+	flags []string,
+	fileSystem WorkerFileSystem,
+) bool {
+	directory := path.Dir(configurationPath)
+	return strings.HasPrefix(entry, path.Join(directory, openNextDirectory)+"/") && nodeGlobals(date, flags) &&
+		fileSystem.FileExists(tspath.RootedFilePath(path.Join(directory, openNextConfigurationFileName)))
 }
 
 // nodeGlobals says whether workerd defines Node's globals for a worker with this compatibility date, written as
@@ -315,8 +365,9 @@ func nodeGlobals(date string, flags []string) bool {
 // Account is the sentence that says which wrangler configs the run found and what each runs, for --verbose: `workers:
 // workers/api/wrangler.toml runs workers/api/ApiWorkerMain.ts; workers/image/wrangler.toml runs
 // workers/image/ImageWorkerMain.ts with Node's globals; workers/site/wrangler.toml names no main, so it runs no file
-// of the program`. A main the program doesn't hold is said `.open-next/worker.js, not traced`, and Gaps says what
-// that leaves. Paths are from root. Empty when the project holds no config.
+// of the program`. A main the program doesn't hold is said `.svelte-kit/cloudflare/_worker.js, not traced`, and Gaps
+// says what that leaves, or, for Next's build, `.open-next/worker.js, Next's build`, and NextBuildLines says what that
+// means. Paths are from root. Empty when the project holds no config.
 func (workers Workers) Account(root string) string {
 	if len(workers.Configurations) == 0 {
 		return ""
@@ -348,6 +399,14 @@ func (workers Workers) Account(root string) string {
 				runs = append(runs, relativeTo(base, main)+", not traced")
 			}
 		}
+		for _, build := range workers.NextBuilds {
+			if build.Configuration != configurationPath {
+				continue
+			}
+			for _, main := range build.Mains {
+				runs = append(runs, relativeTo(base, main)+", Next's build")
+			}
+		}
 		if len(runs) == 0 {
 			runs = append(runs, "only entries another config runs too")
 		}
@@ -357,22 +416,34 @@ func (workers Workers) Account(root string) string {
 }
 
 // Gaps are the run's lines for the workers it can't trace, one per config whose `main` the program doesn't hold:
-// `worker site runs .open-next/worker.js, which cohere can't trace, so nothing is judged as its code`. A config that
-// names no `name` is named by its path. Paths are from root. Nil when every main is the program's.
+// `worker site runs .svelte-kit/cloudflare/_worker.js, which cohere can't trace, so nothing is judged as its code`.
+// Next's build is no gap (NextBuildLines). Paths are from root. Nil when every main is the program's or Next's build.
 func (workers Workers) Gaps(root string) []string {
+	return workerLines(root, workers.Untraced, ", which cohere can't trace, so nothing is judged as its code")
+}
+
+// NextBuildLines are the run's lines for the workers that run Next's build, one per config, said once under
+// --verbose and carried in --json as known builds, never as a gap: `worker site runs .open-next/worker.js, Next's
+// build of the app, which no workerd rule judges`. Paths are from root. Nil when no worker runs Next's build.
+func (workers Workers) NextBuildLines(root string) []string {
+	return workerLines(root, workers.NextBuilds, ", Next's build of the app, which no workerd rule judges")
+}
+
+// workerLines are a line for each of workers, `worker <name> runs <mains>` and then what follows: a config that names
+// no `name` is named by its path. Paths are from root.
+func workerLines(root string, workers []UntracedWorker, follows string) []string {
 	base := strings.TrimSuffix(tspath.NormalizePath(root), "/")
-	var gaps []string
-	for _, untraced := range workers.Untraced {
-		name := untraced.Name
+	var lines []string
+	for _, worker := range workers {
+		name := worker.Name
 		if name == "" {
-			name = relativeTo(base, untraced.Configuration)
+			name = relativeTo(base, worker.Configuration)
 		}
-		mains := make([]string, 0, len(untraced.Mains))
-		for _, main := range untraced.Mains {
+		mains := make([]string, 0, len(worker.Mains))
+		for _, main := range worker.Mains {
 			mains = append(mains, relativeTo(base, main))
 		}
-		gaps = append(gaps, "worker "+name+" runs "+strings.Join(mains, " and ")+
-			", which cohere can't trace, so nothing is judged as its code")
+		lines = append(lines, "worker "+name+" runs "+strings.Join(mains, " and ")+follows)
 	}
-	return gaps
+	return lines
 }

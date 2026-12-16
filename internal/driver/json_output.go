@@ -124,6 +124,9 @@ type summaryJson struct {
 	// GoVersionsDiffer is the go command's version and cohere-go's when a Go run listed its packages through go list
 	// because the two differ, absent when they match, for a replay, and for every other run (#10jd42n).
 	GoVersionsDiffer *goVersionsDiffer `json:"goVersionsDiffer,omitempty"`
+	// KnownBuilds is a line for each worker that runs a build cohere knows, Next's as OpenNext writes it, which no
+	// workerd rule judges: neither a gap nor a failure, so apart from gaps. Absent when no worker runs one.
+	KnownBuilds []string `json:"knownBuilds,omitempty"`
 	// Builds is every build a Go run checked when it checked more than one, the host's first, absent for a run of
 	// one build and every other run.
 	Builds []checkedBuild `json:"builds,omitempty"`
@@ -246,6 +249,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		PackageCache:                summary.PackageCache,
 		HeadersUnshared:             summary.HeadersUnshared,
 		GoVersionsDiffer:            summary.GoVersionsDiffer,
+		KnownBuilds:                 summary.KnownBuilds,
 		Builds:                      summary.Builds,
 		BuildsAtOnce:                summary.BuildsAtOnce,
 		BuildsWidthLiveBytes:        summary.BuildsWidthLiveBytes,

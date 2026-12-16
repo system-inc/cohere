@@ -52,8 +52,9 @@ type runGaps struct {
 	// Empty on every other run.
 	TestSupportFilesNotJudged string `json:"testSupportFilesNotJudged,omitempty"`
 	// UntracedWorkers is a line for each wrangler config whose `main` names a file the program doesn't hold, a
-	// build's output such as `.open-next/worker.js` (settings_file.Workers.Gaps): nothing is judged as that worker's
-	// code. A gap, not a failure, said on its own line in every view and counted on the footer.
+	// build's output such as `.svelte-kit/cloudflare/_worker.js` (settings_file.Workers.Gaps): nothing is judged as
+	// that worker's code. A gap, not a failure, said on its own line in every view and counted on the footer. Next's
+	// build as OpenNext writes it is no gap but a known build (runSummary.KnownBuilds).
 	UntracedWorkers []string `json:"untracedWorkers,omitempty"`
 	// ModifiedBuild is a binary built from a modified tree, which no commit reproduces.
 	ModifiedBuild bool `json:"modifiedBuild"`

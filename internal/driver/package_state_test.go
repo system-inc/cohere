@@ -36,6 +36,7 @@ type packageState struct {
 	folderCheckSkipped         string
 	testSupportFilesNotJudged  string
 	untracedWorkers            []string
+	knownBuilds                []string
 	handedCacheDirectory       string
 	handedCacheRoot            string
 	cacheOutsideTree           bool
@@ -97,6 +98,7 @@ func capturePackageState() packageState {
 		folderCheckSkipped:         testInvocation.folderCheckSkipped,
 		testSupportFilesNotJudged:  testInvocation.testSupportFilesNotJudged,
 		untracedWorkers:            testInvocation.untracedWorkers,
+		knownBuilds:                testInvocation.knownBuilds,
 		handedCacheDirectory:       testInvocation.handedCacheDirectory,
 		handedCacheRoot:            testInvocation.handedCacheRoot,
 		cacheOutsideTree:           testInvocation.cacheOutsideTree,
@@ -145,6 +147,7 @@ func (state packageState) restore() {
 	testInvocation.folderCheckSkipped = state.folderCheckSkipped
 	testInvocation.testSupportFilesNotJudged = state.testSupportFilesNotJudged
 	testInvocation.untracedWorkers = state.untracedWorkers
+	testInvocation.knownBuilds = state.knownBuilds
 	testInvocation.handedCacheDirectory = state.handedCacheDirectory
 	testInvocation.handedCacheRoot = state.handedCacheRoot
 	testInvocation.cacheOutsideTree = state.cacheOutsideTree
