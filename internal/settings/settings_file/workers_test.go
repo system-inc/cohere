@@ -338,6 +338,49 @@ func TestNextsBuildIsKnownWhereItRunsWithNodesGlobals(test *testing.T) {
 	}
 }
 
+// Next's build is read against the wrangler config's own directory, where OpenNext writes it beside its config: a
+// root config whose main is an app's `.open-next/` is a gap even with OpenNext's config beside the root config, and the
+// same main is a known build where the wrangler config and OpenNext's config both sit in the app.
+func TestNextsBuildIsReadAgainstTheConfigsDirectory(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name          string
+		configuration string
+		main          string
+		wantNextBuild bool
+	}{
+		{"a root config running an app's .open-next main", "wrangler.toml", "apps/web/.open-next/worker.js",
+			false},
+		{"the app's own config running its .open-next main", "apps/web/wrangler.toml", ".open-next/worker.js", true},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			directory := path.Dir(row.configuration)
+			workers, root, findWorkersError := findWorkersIn(test, map[string]string{
+				row.configuration: "name = \"web\"\nmain = \"" + row.main + "\"\n" +
+					"compatibility_date = \"2026-07-26\"\ncompatibility_flags = [\"nodejs_compat\"]\n",
+				path.Join(directory, "open-next.config.ts"): "export default {};\n",
+				"apps/web/app/Page.tsx":                     "export const page = 1;\n",
+			})
+			if findWorkersError != nil {
+				test.Fatal(findWorkersError)
+			}
+			want := []UntracedWorker{{
+				Configuration: root + "/" + row.configuration,
+				Name:          "web",
+				Mains:         []string{root + "/apps/web/.open-next/worker.js"},
+			}}
+			found, other := workers.Untraced, workers.NextBuilds
+			if row.wantNextBuild {
+				found, other = workers.NextBuilds, workers.Untraced
+			}
+			if !reflect.DeepEqual(found, want) || len(other) != 0 {
+				test.Errorf("found %+v, want the main a Next build %v", workers, row.wantNextBuild)
+			}
+		})
+	}
+}
+
 // A config's `define` keys are its worker's, sorted, and an environment's are its own alone, since wrangler never
 // inherits `define`: an environment that writes none defines nothing, and one entry with two sets of defines is two
 // workers.
