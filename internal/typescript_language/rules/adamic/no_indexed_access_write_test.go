@@ -204,6 +204,15 @@ func TestIndexedAccessWriteCorrelatedKey(test *testing.T) {
 			edits:    [][2]string{{"override: Partial<T>,", "override: { [P in keyof T]?: T[keyof T] },"}},
 			reported: true,
 		},
+		// The one renamed source tsc lets this loop read and write: renamed to itself, indexed by its own keys. Sound,
+		// and refused whole, since a renaming that moves a value to another key's name is refused only by tsc (2322).
+		"a source renaming its keys": {
+			edits: [][2]string{
+				{"override: Partial<T>,", "override: { [P in keyof T as P]?: T[P] },"},
+				{"keys: readonly (keyof T)[]", "keys: readonly (keyof typeof override)[]"},
+			},
+			reported: true,
+		},
 		"T with a readonly index signature": {
 			edits:    [][2]string{{"T extends object", "T extends { readonly [name: string]: number }"}},
 			reported: true,

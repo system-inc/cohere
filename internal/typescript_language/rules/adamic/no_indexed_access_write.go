@@ -219,6 +219,10 @@ func isOptionalMappingOf(typeChecker *checker.Checker, source *checker.Type, tar
 	mapped := source.AsMappedType()
 	mapped.ResolveComponents(typeChecker, source)
 	parameter, constraint, template := mapped.TypeParameter(), mapped.ConstraintType(), mapped.TemplateType()
+	// A renaming `as` clause is refused whole. One that moves a value to another key's name,
+	// `as P extends 'id' ? 'name' : P`, tsc already refuses at the write, and this belt keeps the rule from resting on
+	// that; the cost is the one renaming tsc accepts here, `as P` indexed by its own keys, which is sound and stays
+	// reported.
 	if parameter == nil || constraint == nil || template == nil || mapped.NameType() != nil ||
 		constraint.Flags()&checker.TypeFlagsIndex == 0 ||
 		!checker.CheckerIsTypeIdenticalTo(typeChecker, constraint.AsIndexType().Target(), target) {
