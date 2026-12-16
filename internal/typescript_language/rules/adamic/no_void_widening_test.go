@@ -15,8 +15,8 @@ func TestNoVoidWidening(test *testing.T) {
 	if globError != nil {
 		test.Fatal(globError)
 	}
-	if len(files) != 61 {
-		test.Fatalf("got %d fixtures, want 61", len(files))
+	if len(files) != 73 {
+		test.Fatalf("got %d fixtures, want 73", len(files))
 	}
 	for _, file := range files {
 		test.Run(filepath.Base(file), func(test *testing.T) {
@@ -64,4 +64,21 @@ func TestNoVoidWidening(test *testing.T) {
 			}
 		})
 	}
+}
+
+// TestNoVoidWideningReadsAListenersCallSignature: a value whose interface carries a void call signature is judged as
+// a void function type is, handed to a DOM listener that returns any, beside the property of a function type, and
+// both are quiet handed to a callback that returns void, ResizeObserver's.
+func TestNoVoidWideningReadsAListenersCallSignature(test *testing.T) {
+	test.Parallel()
+	declarations := "interface CallType { (): void }\ndeclare const a: CallType;\n" +
+		"declare const b: { run: () => void };\n"
+	widened := declarations + "window.addEventListener('resize', a);\nwindow.addEventListener('resize', b.run);\n"
+	result := runAdamicWithDom(test, NoVoidWidening, widened)
+	rule_testing.ExpectFindings(test, result, "voidWidening", "voidWidening")
+	expectSpans(test, widened, result, "a", "b.run")
+
+	kept := declarations + "const first = new ResizeObserver(a);\nconst second = new ResizeObserver(b.run);\n" +
+		"first.disconnect();\nsecond.disconnect();\n"
+	rule_testing.ExpectClean(test, runAdamicWithDom(test, NoVoidWidening, kept))
 }
