@@ -342,7 +342,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -1847,7 +1847,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -3690,7 +3690,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -4585,7 +4585,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -6623,7 +6623,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -8602,7 +8602,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
@@ -10150,7 +10150,7 @@
                 "options": [
                     {
                         "prefer": "type-imports",
-                        "fixStyle": "separate-type-imports"
+                        "fixStyle": "inline-type-imports"
                     }
                 ]
             },
