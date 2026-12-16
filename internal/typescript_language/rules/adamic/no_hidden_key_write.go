@@ -62,7 +62,9 @@ const (
  *     invalid: Object.assign(...parts);     the target is whatever the spread holds first
  *     invalid: Object.assign(['a'], { timeout: 1 });     an array is never fresh enough to carry a member
  *     invalid: Object.assign((value: string) => rule(value), { check });     nor is a function
+ *     invalid: function Root() {}  Root.Header = Header;     an expando, though tsc adds it to Root's type
  *     invalid: class Rows extends Array<Row> { total = 0; }     an array carrying `total`
+ *     valid:   class Rules { static check = check; }     a static is a class's own
  *     valid:   Object.assign(this, props);     the class declares every key props' type names
  *     valid:   Object.assign({}, defaults, overrides);     a fresh object has no type to hide a key from
  *     valid:   class Rows extends Array<Row> { static of(): Rows; }     a static lives on the class
@@ -81,12 +83,17 @@ const (
  * # A guard
  *
  * The rule is also the guard for Adamic.md#narrowing.object-shape: in the closed world an array or a function never
- * carries a member an object type names, so a test of a value's shape that finds one is reading an object.
- * adamic/no-type-predicate's object-shape proof (#dgzsng8) trusts that only while this rule is on for every file
- * the program lints (rule.Context.RuleOnEverywhere). A probe of the value's type can't hold it, since an intersection,
- * `string[] & { timeout: number }`, hides the array from one; a guard on every write that could add the member can.
- * So the rule reports a key written onto an array or a function whatever the target's freshness, and a class that
- * extends one and declares a member beyond its base (#83cdhyj).
+ * gains a member by a write or a subclass. adamic/no-type-predicate's object-shape proof (#dgzsng8) trusts that for
+ * arrays only while this rule is on for every file the program lints (rule.Context.RuleOnEverywhere). A probe of the
+ * value's type can't hold it, since an intersection, `string[] & { timeout: number }`, hides the array from one; a
+ * guard on every write that could add the member can. So the rule reports a key written onto an array or a function
+ * whatever the target's freshness, and a class that extends one and declares a member beyond its base (#83cdhyj).
+ *
+ * The guard leaves to the proof's own conditions what no write adds: lib's own members, an array's `length` and
+ * methods or a function's `name` and `length`, which its probe of the claimed type sees exactly. Functions are left
+ * to the proof's object test, not to this guard: a class's statics make `typeof Rules` carry a member with no write
+ * at all, so the test admits functions, `typeof value === 'function'` beside `'object'`, and a function that has
+ * every member is rightly one. The function half of the rule stands on Adamic.md#shapes.expandos alone.
  *
  * # What it reports
  *
@@ -109,6 +116,10 @@ const (
  * accessor or parameter property, at the member's name (memberBeyondBase). An override adds nothing; a static member
  * lives on the class, whose type declares it; and a `#private` member is no property a read, an `in` test or a
  * spread outside the class sees.
+ *
+ * An assignment of a member to a function by a name as written, `Root.Header = Header` or `Root['Header'] = Header`,
+ * is reported when the member is none of the function's own (expando), as Adamic.md#shapes.expandos refuses it,
+ * though tsc adds it to the type of a function declared in the same file.
  *
  * The keys a call writes:
  *   - `Object.assign`: every key of each source after the target. `Object.defineProperties`: every key of its map.
@@ -136,17 +147,20 @@ const (
  * property of that name, through its apparent type so a type parameter's constraint and `this`'s class count, or
  * an index signature the key fits. A key the rule can't name is declared only by an index signature that covers
  * it, and a key that can be any key needs both a string and a symbol index signature. A target typed `any` names
- * every key. The first key that isn't declared is reported at the call:
+ * every key. On a function, a member of the target's type that is a function, a key is declared only when it is
+ * one of the function's own (functionCarries): lib's or an installed package's, a class's static or `prototype`,
+ * or a merged namespace's. Whatever else the function's type declares, an interface's member beside its call
+ * signature or a key tsc took from an expando, is the published-shape member Adamic.md#shapes.expandos refuses.
+ * The first key that isn't declared is reported at the call:
  *   - `hiddenKey`: a key the rule can name, named in the message.
  *   - `hiddenKeyOnArray`: the same onto an array, which the message advises keeping beside the key in an object of
  *     their own. On an array, an object type intersected with it declares nothing (declaringTypes), so
  *     `string[] & { timeout?: number }` takes no `timeout` either.
- *   - `hiddenKeyOnFunction`: the same onto a function. A spread of a function loses its call, so the message advises
- *     a direct property assignment, `Root.Header = Header`, which tsc adds to the type of a function declared in the
- *     same file, or declaring the key in the function's type, as a `static` field for a class, whose type a direct
- *     assignment doesn't change.
- *   - `hiddenKeyOnFunctionExpression`: the same onto a function made in place (madeInPlace), which has no name to
- *     assign to, so the message advises declaring it by name first.
+ *   - `hiddenKeyOnFunction`: the same onto a function, by a call or an expando. The message names the fixes
+ *     Adamic.md#shapes.expandos gives: an object with a call method, `{ run: Root, Header }`, or a namespace beside
+ *     the function, and for a class a `static` field.
+ *   - `hiddenKeyOnFunctionExpression`: the same onto a function made in place (madeInPlace), whose message has no
+ *     name to quote.
  *   - `unknownKey`: a key it can't, with the expression it comes from. A target spread into the arguments,
  *     `Object.assign(...parts)` or `Reflect.set(First, 'b', ...rest)` with the receiver in rest, is one too, whatever
  *     the keys: the rule can't read which object the write lands on, so any key may be one its type hides.
@@ -164,9 +178,10 @@ const (
 var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 	Name: "adamic/no-hidden-key-write",
 	// The checker resolves each callee to the default library's own function, and the compiler options' `lib`
-	// with the library read answer whether a declaration is lib's.
+	// with the library read answer whether a declaration is lib's. Module resolution answers whether a function's
+	// member is declared by an installed package (functionCarries).
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	// Everything the rule reads past its own file is a type, a property or an index signature, which a shape
 	// covers.
 	TypeReach: rule.TypeReachShapes,
@@ -276,6 +291,7 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 					return
 				}
 			},
+			ast.KindBinaryExpression: writes.expando,
 			ast.KindClassDeclaration: writes.membersBeyondBase,
 			ast.KindClassExpression:  writes.membersBeyondBase,
 		}
@@ -623,6 +639,12 @@ func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey
 		if key.keyType.Flags()&checker.TypeFlagsIndex != 0 && key.keyType.AsIndexType().Target() == part {
 			continue
 		}
+		if carrier == carrierFunction && writes.carrierOf(part) == carrierFunction {
+			if !key.named || !writes.functionCarries(part, key.name) {
+				return false
+			}
+			continue
+		}
 		if !slices.ContainsFunc(writes.declaringTypes(part, carrier), func(declaring *checker.Type) bool {
 			return key.named && typeChecker.GetPropertyOfType(declaring, key.name) != nil ||
 				checker.CheckerGetApplicableIndexInfo(typeChecker, declaring, key.keyType) != nil
@@ -631,6 +653,96 @@ func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey
 		}
 	}
 	return true
+}
+
+// functionCarries reports whether a function of type part may carry name, a member a function has of its own rather
+// than one added to its published shape, which Adamic.md#shapes.expandos refuses: one a library declares
+// (rule.IsDeclaredByLibrary), lib's Function's `name` and `length`, or an installed package's, `Error.stackTraceLimit`
+// from a host's types or a component's `displayName`, a shape the program writes and never publishes; a class's
+// `prototype` or static member; or a member a namespace merged with the function declares. A key the program's own
+// declarations put on the function's type any other way, an interface beside its call signature, an intersection or
+// the expando tsc adds for `F.check = ...`, is one more member, never its own.
+func (writes noHiddenKeyWrite) functionCarries(part *checker.Type, name string) bool {
+	typeChecker := writes.ruleContext.TypeChecker
+	property := typeChecker.GetPropertyOfType(checker.CheckerGetApparentType(typeChecker, part), name)
+	if property == nil {
+		return false
+	}
+	if property.Flags()&ast.SymbolFlagsPrototype != 0 ||
+		rule.IsDeclaredByLibrary(writes.ruleContext.Program, property) {
+		return true
+	}
+	for _, declaration := range property.Declarations() {
+		if declaration.Parent != nil && ast.IsClassLike(declaration.Parent) && ast.IsStatic(declaration) {
+			return true
+		}
+		if namespaceMember(declaration) {
+			return true
+		}
+	}
+	return false
+}
+
+// namespaceMember reports whether a declaration is a statement of a namespace's body, `export const check = ...`
+// inside `namespace F { }`, as against an assignment that tsc reads as declaring a member.
+func namespaceMember(declaration *ast.Node) bool {
+	statement := declaration
+	switch declaration.Kind {
+	case ast.KindVariableDeclaration:
+		if declaration.Parent == nil {
+			return false
+		}
+		statement = declaration.Parent.Parent
+	case ast.KindFunctionDeclaration, ast.KindClassDeclaration, ast.KindModuleDeclaration, ast.KindEnumDeclaration:
+	default:
+		return false
+	}
+	return statement != nil && statement.Parent != nil && statement.Parent.Kind == ast.KindModuleBlock
+}
+
+// expando reports an assignment that writes a member onto a function by a name as written, `F.check = ...` or
+// `F['check'] = ...`, the expando tsc adds to the type of a function declared in the same file, when the member is
+// none of the function's own (functionCarries): Adamic.md#shapes.expandos refuses it as it does a call that writes
+// one. The target is a function by a call or construct signature on its apparent type, in any member of a union.
+func (writes noHiddenKeyWrite) expando(node *ast.Node) {
+	binary := node.AsBinaryExpression()
+	if binary.OperatorToken.Kind != ast.KindEqualsToken {
+		return
+	}
+	written := ast.SkipParentheses(binary.Left)
+	var name string
+	var object *ast.Node
+	switch written.Kind {
+	case ast.KindPropertyAccessExpression:
+		name, object = written.Name().Text(), written.Expression()
+	case ast.KindElementAccessExpression:
+		argument := ast.SkipParentheses(written.AsElementAccessExpression().ArgumentExpression)
+		switch argument.Kind {
+		case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral, ast.KindNumericLiteral:
+			name, object = argument.Text(), written.Expression()
+		default:
+			return
+		}
+	default:
+		return
+	}
+	typeChecker := writes.ruleContext.TypeChecker
+	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(object)) {
+		apparent := checker.CheckerGetApparentType(typeChecker, part)
+		if len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindCall)) == 0 &&
+			len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindConstruct)) == 0 ||
+			writes.functionCarries(part, name) {
+			continue
+		}
+		writes.ruleContext.ReportNode(node, rule.Message{
+			Id: "hiddenKeyOnFunction",
+			Description: hiddenKeyOnFunctionText.Render(map[string]string{
+				"key":    type_checking.StablePropertyName(name),
+				"target": writes.ruleContext.NodeText(object),
+			}),
+		})
+		return
+	}
 }
 
 // declaringTypes is the types whose members declare a key on a member of a target's type: its apparent type, or, on

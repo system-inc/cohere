@@ -201,9 +201,10 @@ func TestNoHiddenKeyWriteReportsAMemberWrittenOntoAnArrayOrAFunction(test *testi
 }
 
 // TestNoHiddenKeyWriteLetsAnArrayOrAFunctionTakeItsOwnMembers: a key an array's or a function's own type names is
-// no member beyond its own: an index or `length` onto an array literal or a named one, a static field a class
-// declares, and a key tsc added to a function by a direct assignment. An object literal and a `new` of a class that
-// is no carrier stay fresh, and a program's own `Array` is no carrier. Each program compiles.
+// no member beyond its own: an index or `length` onto an array literal or a named one, lib's `name` onto a
+// function, and a class's `prototype` or static field, by a call or an assignment. An assignment onto a value that
+// is no function, an object literal and a `new` of a class that is no carrier stay unjudged or fresh, and a
+// program's own `Array` is no carrier. Each program compiles.
 func TestNoHiddenKeyWriteLetsAnArrayOrAFunctionTakeItsOwnMembers(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
@@ -211,8 +212,10 @@ func TestNoHiddenKeyWriteLetsAnArrayOrAFunctionTakeItsOwnMembers(test *testing.T
 		"length onto a named array":       "const list = ['a'];\nObject.defineProperty(list, 'length', { value: 0 });",
 		"an index onto a typed array":     "const bytes = new Uint8Array(4);\nReflect.set(bytes, 0, 1);",
 		"a static field a class declares": "class Box {\n    static label = '';\n}\nObject.assign(Box, { label: 'box' });",
-		"a key tsc added to a function": "function Root(): number {\n    return 1;\n}\n" +
-			"Root.Header = 2;\nReflect.set(Root, 'Header', 3);",
+		"a static field assigned": "class Box {\n    static label = '';\n}\n" +
+			"Box.label = 'box';\nBox['label'] = 'crate';",
+		"a class's prototype":                "class Box {}\nReflect.set(Box, 'prototype', {});",
+		"an assignment onto an object":       "const record = { a: 1 };\nrecord.a = 2;\nrecord['a'] = 3;",
 		"name onto an arrow function":        "export const made = Object.defineProperty(() => 1, 'name', { value: 'one' });",
 		"an object literal stays fresh":      "export const made = Object.assign({}, { timeout: 1 });",
 		"a new of a plain class stays fresh": "class Box {}\nexport const made = Object.assign(new Box(), { timeout: 1 });",
@@ -364,7 +367,10 @@ func TestNoHiddenKeyWriteNamesTheArrayOrFunctionItGuards(test *testing.T) {
 		},
 		"a key onto a function made in place": {
 			source: "export const made = Reflect.set(() => 1, 'check', 1);",
-			want:   []string{"This writes `check` onto a function made in place", "(name.check = value)"},
+			want: []string{
+				"This writes `check` onto a function made in place",
+				"({ run(...) { ... }, check: value })",
+			},
 		},
 		"a member an Array subclass adds": {
 			source: "export class Rows extends Array<number> {\n    total = 0;\n}",
@@ -394,6 +400,133 @@ func TestNoHiddenKeyWriteNamesTheArrayOrFunctionItGuards(test *testing.T) {
 					test.Errorf("message %q, want it to hold %q", description, want)
 				}
 			}
+		})
+	}
+}
+
+// TestNoHiddenKeyWriteReportsAMemberAFunctionsTypeDeclares: Adamic.md#shapes.expandos refuses a member on a
+// function's published shape even where its type declares it, so a key the function's type names beside its call
+// signature, by an interface or an intersection, is reported as one it doesn't, and so is the expando tsc adds to a
+// function declared in the same file, `F.check = ...` by name or `F['check'] = ...`, onto a function declaration or
+// a const bound to an arrow function, and an assignment to a member an interface declares. An expando reported once
+// stays one finding when a compound assignment, which adds no member, follows it. Each program compiles.
+func TestNoHiddenKeyWriteReportsAMemberAFunctionsTypeDeclares(test *testing.T) {
+	test.Parallel()
+	verify := "interface Verify {\n" +
+		"    (value: string): boolean;\n" +
+		"    check: (value: unknown) => boolean;\n" +
+		"}\n"
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"Object.assign of a member an interface declares": {
+			source: verify + "export function tag(verifier: Verify): void {\n" +
+				"    Object.assign(verifier, { check: (value: unknown): boolean => value !== null });\n" +
+				"}",
+			span: "Object.assign(verifier, { check: (value: unknown): boolean => value !== null })",
+		},
+		"Object.assign typed into the function's type": {
+			source: verify + "function verifyText(value: string): boolean {\n    return value.length > 0;\n}\n" +
+				"export const Verified: Verify = Object.assign(verifyText, {\n" +
+				"    check: (value: unknown): boolean => typeof value === 'string',\n" +
+				"});",
+			span: "Object.assign(verifyText, {\n" +
+				"    check: (value: unknown): boolean => typeof value === 'string',\n" +
+				"})",
+		},
+		"Reflect.set of a member an intersection declares": {
+			source: "export function tag(verifier: ((value: string) => boolean) & { check: number }): void {\n" +
+				"    Reflect.set(verifier, 'check', 2);\n" +
+				"}",
+			span: "Reflect.set(verifier, 'check', 2)",
+		},
+		"an expando onto a function declaration": {
+			source: "function Root(): number {\n    return 1;\n}\nRoot.Header = 2;",
+			span:   "Root.Header = 2",
+		},
+		"an expando by an element access": {
+			source: "function Root(): number {\n    return 1;\n}\nRoot['Header'] = 2;",
+			span:   "Root['Header'] = 2",
+		},
+		"an expando onto a const arrow function": {
+			source: "const handler = (): number => 1;\nhandler.label = 'handler';",
+			span:   "handler.label = 'handler'",
+		},
+		"an assignment of a member an interface declares": {
+			source: verify + "export function tag(verifier: Verify): void {\n" +
+				"    verifier.check = (value: unknown): boolean => value !== null;\n" +
+				"}",
+			span: "verifier.check = (value: unknown): boolean => value !== null",
+		},
+		"an expando and then a compound assignment": {
+			source: "function Root(): number {\n    return 1;\n}\nRoot.count = 0;\nRoot.count += 1;",
+			span:   "Root.count = 0",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			sourceErrors := runAdamic(test, predicateCompileProbe, fixture.source).MessageIds()
+			if len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			result := runAdamic(test, NoHiddenKeyWrite, fixture.source)
+			rule_testing.ExpectFindings(test, result, "hiddenKeyOnFunction")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+
+	// A namespace merged with the function is the other fix the ruling names, so its member is the function's own.
+	// Adamic's erasableSyntaxOnly refuses a namespace with values (TS1294), and nothing else in the program does.
+	namespace := "function Root(): number {\n    return 1;\n}\n" +
+		"namespace Root {\n    export let Header = 2;\n}\n" +
+		"Reflect.set(Root, 'Header', 3);\nRoot.Header = 4;"
+	rule_testing.ExpectFindings(test, runAdamic(test, predicateCompileProbe, namespace), "TS1294")
+	rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, namespace))
+}
+
+// TestNoHiddenKeyWriteLetsAFunctionTakeAMemberAPackageDeclares: a member an installed package declares on a
+// function's type, a component's `displayName`, is a shape the package publishes and the program only writes, as
+// lib's own are, so an assignment and a call that write it are silent. The same interface declared in the program's
+// own file is the program's published shape, and both writes are reported. Each program compiles.
+func TestNoHiddenKeyWriteLetsAFunctionTakeAMemberAPackageDeclares(test *testing.T) {
+	test.Parallel()
+	component := "export interface Component {\n    (): number;\n    displayName?: string;\n}\n"
+	writes := "export function name(view: Component): void {\n" +
+		"    view.displayName = 'View';\n" +
+		"    Reflect.set(view, 'displayName', 'Shown');\n" +
+		"}"
+	for name, fixture := range map[string]struct {
+		files map[string]string
+		ids   []string
+	}{
+		"declared by an installed package": {
+			files: map[string]string{
+				"node_modules/widgets/package.json": `{ "name": "widgets", "version": "1.0.0", "type": "module", ` +
+					`"types": "index.d.ts" }`,
+				"node_modules/widgets/index.d.ts": component,
+				"Case.ts":                         "import type { Component } from 'widgets';\n" + writes,
+			},
+		},
+		"declared by the program": {
+			files: map[string]string{"Case.ts": component + writes},
+			ids:   []string{"hiddenKeyOnFunction", "hiddenKeyOnFunction"},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			probe := rule_testing.RunTypedFilesWithSetup(test, predicateCompileProbe, fixture.files, "Case.ts",
+				writeAdamicSupport(test))
+			if sourceErrors := probe.MessageIds(); len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			result := rule_testing.RunTypedFilesWithSetup(test, NoHiddenKeyWrite, fixture.files, "Case.ts",
+				writeAdamicSupport(test))
+			if len(fixture.ids) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, fixture.ids...)
 		})
 	}
 }
