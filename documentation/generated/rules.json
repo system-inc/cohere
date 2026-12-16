@@ -10384,7 +10384,7 @@
             "origin": "house",
             "category": "correctness",
             "typeAware": false,
-            "messageIds": ["loadTimeImportMetaPath"],
+            "messageIds": ["loadTimeImportMetaPath", "loadTimeImportMetaValue"],
             "sets": [
                 {
                     "set": "cohere:next",

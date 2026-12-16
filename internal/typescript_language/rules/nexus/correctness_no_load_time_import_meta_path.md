@@ -16,6 +16,14 @@ module-scope initializer, a top-level call's arguments, a static field or block,
 decorator, a namespace body, or a function invoked on the spot. A read inside a function's body or
 parameter, or an instance field's initializer, runs later and is quiet.
 
+`import.meta` read whole while the module loads, as a value rather than through a member: passed, stored,
+spread or returned, as in `Path.besideModule(import.meta, 'x')` or `const meta = import.meta` (#0ewm51j). A
+loader that rewrites member reads leaves the bare object as it is. jiti, which loads an ESLint configuration,
+evaluates the module from a `data:` URL, so the bare object's `url` is that `data:` URL and its `dirname` and
+`filename` are undefined; Turbopack's has `url` and neither name. A member read made a path,
+`fileURLToPath(import.meta.url)` or `new URL('x', import.meta.url).pathname`, is quiet: both loaders give
+`import.meta.url` read as a member the file's own `file:` URL.
+
 One shape is exempt: the main-module guard, `import.meta.filename` compared for equality with
 `process.argv[N]` or with a call taking it. In a bundle it compares against undefined and is false, which is
 right there.

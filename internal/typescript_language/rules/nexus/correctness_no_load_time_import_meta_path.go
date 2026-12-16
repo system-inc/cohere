@@ -17,10 +17,23 @@ var correctnessNoLoadTimeImportMetaPathText = policy.MessageOf(
 	"loadTimeImportMetaPath",
 )
 
+// correctnessNoLoadTimeImportMetaValueText is the message for `import.meta` read whole at load, in the same file.
+var correctnessNoLoadTimeImportMetaValueText = policy.MessageOf(
+	"nexus/correctness-no-load-time-import-meta-path",
+	"loadTimeImportMetaValue",
+)
+
 func messageLoadTimeImportMetaPath(name string) rule.Message {
 	return rule.Message{
 		Id:          "loadTimeImportMetaPath",
 		Description: correctnessNoLoadTimeImportMetaPathText.Render(map[string]string{"name": name}),
+	}
+}
+
+func messageLoadTimeImportMetaValue() rule.Message {
+	return rule.Message{
+		Id:          "loadTimeImportMetaValue",
+		Description: correctnessNoLoadTimeImportMetaValueText.Render(nil),
 	}
 }
 
@@ -52,6 +65,19 @@ func messageLoadTimeImportMetaPath(name string) rule.Message {
 // test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
 // module-scope path is correct.
 //
+// # import.meta read whole (#0ewm51j)
+//
+// `import.meta` read as a value rather than through a member, passed, stored, spread or returned while the module
+// loads, is reported too: `Path.besideModule(import.meta, 'x')`, `const meta = import.meta`. A loader that rewrites
+// member reads leaves the bare object as it is, and measured, the bare object is the wrong one. jiti, which loads an
+// ESLint configuration, rewrites `import.meta.url`, `.dirname` and `.filename` to the file's own, but evaluates the
+// module as native code from a `data:` URL, so the bare object's `url` is that `data:` URL and its `dirname` and
+// `filename` are undefined: Nexus's TestReads.ts handed `import.meta` to Path.besideModule at load, and ahra's ESLint
+// configuration threw. Turbopack's synthesized object has `url` and no `dirname` or `filename`. A member read made a
+// path, `fileURLToPath(import.meta.url)` or `new URL('x', import.meta.url).pathname`, is left: jiti and Turbopack both
+// give `import.meta.url` read as a member a `file:` URL. The same exemptions hold: a read inside a function's body, a
+// test file, a file only next.config loads. A `typeof import.meta` in a type reads nothing.
+//
 // No fix. Moving a path into a function means choosing the function and updating every reader of the
 // constant, which is a judgment one expression cannot make.
 var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
@@ -72,24 +98,32 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 		loadedOnlyByConfiguration, configurationRead := false, false
 		return rule.Listeners{
 			ast.KindMetaProperty: func(node *ast.Node) {
-				// The cheap structural gate first: `import.meta`, read for one of the two names.
+				// The cheap structural gate first: `import.meta`, read for one of the two names or read whole.
 				if node.AsMetaProperty().KeywordToken != ast.KindImportKeyword {
 					return
 				}
 				access := correctnessNoLoadTimeImportMetaPathOuterParentheses(node).Parent
-				if access == nil || correctnessNoLoadTimeImportMetaPathInnerParentheses(
+				if access == nil {
+					return
+				}
+				reported, message := access, rule.Message{}
+				if correctnessNoLoadTimeImportMetaPathInnerParentheses(
 					correctnessNoLoadTimeImportMetaPathAccessObject(access),
-				) != node {
-					return
+				) == node {
+					name, ok := property.AccessedName(access, property.Textual|property.Templated)
+					if !ok || (name != "dirname" && name != "filename") {
+						return
+					}
+					if name == "filename" && correctnessNoLoadTimeImportMetaPathIsMainModuleGuard(access) {
+						return
+					}
+					message = messageLoadTimeImportMetaPath(name)
+				} else {
+					// Read whole, as a value: the object a loader leaves unrewritten, reported without its parentheses,
+					// as the ESLint twin's tree reports it.
+					reported, message = node, messageLoadTimeImportMetaValue()
 				}
-				name, ok := property.AccessedName(access, property.Textual|property.Templated)
-				if !ok || (name != "dirname" && name != "filename") {
-					return
-				}
-				if name == "filename" && correctnessNoLoadTimeImportMetaPathIsMainModuleGuard(access) {
-					return
-				}
-				if !correctnessNoLoadTimeImportMetaPathRunsAtLoad(access) {
+				if !correctnessNoLoadTimeImportMetaPathRunsAtLoad(reported) {
 					return
 				}
 				if !configurationRead {
@@ -101,7 +135,7 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 				if loadedOnlyByConfiguration {
 					return
 				}
-				ruleContext.ReportNode(access, messageLoadTimeImportMetaPath(name))
+				ruleContext.ReportNode(reported, message)
 			},
 		}
 	},
