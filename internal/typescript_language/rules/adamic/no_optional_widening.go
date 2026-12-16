@@ -71,6 +71,22 @@ func noOptionalWideningFingerprint(
  * A fresh literal carries exactly its keys, and nobody else holds it. A class instance target is
  * nominal-class's.
  *
+ * # A key the source's index signature types (#wpgc9jy)
+ *
+ * The hole is a value the source holds under a key its type doesn't name, read through the target's optional key
+ * at a type that misdescribes it. A source with an index signature names every key it applies to: `Record<string,
+ * string>` types whatever it holds under `'en-US'` as a string, so seen as Next's `Languages<string>`, whose
+ * `'en-US'?: string` it lacks, no hidden value can be read at another type. A missing optional key is skipped when
+ * the source's own index signature applies to the key's name, as the checker decides it (getApplicableIndexInfo,
+ * a symbol-named key asked as a symbol), and types it as the key does, as Adamic ruled (sourceIndexTypesKey): the
+ * signature's value type assignable to the key's type for a readonly key, and both ways for a writable one, whose
+ * writes the index's readers then read, through a signature that is itself writable. The source's signature, never
+ * the target's: the target's says what the view accepts, not what the value holds. A source with no signature for
+ * the name, `${number}` against `'en-US'`, one whose value type the key does not accept, `Record<string, number>`
+ * against a string key, or a writable key wider than the value type, stays reported, and so does a key that is or
+ * holds `any`, either way, since `any` passes both directions vacuously. A site left clean this way
+ * notes SourceIndexNote, so a census can list each one.
+ *
  * # An exact source (Adamic.md#shapes.optional-widening, amended on #m9vy9pw)
  *
  * An exact const, or a readonly member path into one (exactConst), also carries exactly the keys its type
@@ -157,6 +173,9 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 		var readonlyView bool
 		var missing *ast.Symbol
 		var writableIndex *checker.IndexInfo
+		// indexTyped is whether the site's walk passed over a key only because the source's index signature typed it,
+		// which a site left clean notes (SourceIndexNote).
+		var indexTyped bool
 		judge := func(pair flow.Pair) (bool, bool) {
 			if flow.IsClassInstance(pair.Target) {
 				return false, false
@@ -195,6 +214,11 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 					checker.CheckerGetTypeOfSymbol(typeChecker, property).Flags()&checker.TypeFlagsUnknown != 0 {
 					continue
 				}
+				// The source's own index signature already types whatever it holds under this key's name.
+				if sourceIndexTypesKey(typeChecker, ruleContext.Program, apparent, property) {
+					indexTyped = true
+					continue
+				}
 				missing = property
 				return true, false
 			}
@@ -218,8 +242,12 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			}
 			exactAtTop, missing, writableIndex = exactConst(typeChecker, site.Node), nil, nil
 			readonlyView = exactAtTop && isReadonlyViewArgument(typeChecker, ruleContext.Program, site.Node)
+			indexTyped = false
 			found, wrong := walker.Walk(site, judge)
 			if !wrong {
+				if indexTyped {
+					ruleContext.Note(SourceIndexNote)
+				}
 				return
 			}
 			slot := slotText(ruleContext.SourceFile, site.Node, found.Path)
