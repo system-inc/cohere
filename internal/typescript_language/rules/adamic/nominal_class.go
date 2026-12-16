@@ -109,13 +109,19 @@ const (
  * slot holding it: `Dog[]` seen as `Animal[]` is invariant-mutable's, which judges the slot and leaves a pair
  * this rule reports (nominalReports).
  *
- * # An async function's return (#smy9zjy)
+ * # An async function's or a generator's return (#smy9zjy, #1qjnv19)
  *
  * `async function load(): Promise<Result> { return { success: true }; }` hands its caller a plain object where a
  * Result is promised, as the sync form does. So a return in an async function, an async arrow's expression body
  * included, is a site against the awaited type of the annotated return, and the returned value's awaited type is
  * its source: the checker's own awaited types, as tsc checks the return (flow.ListenOptions.AwaitedReturns), never
- * a match on the name `Promise`. A generator's return, async or not, is no site yet.
+ * a match on the name `Promise`.
+ *
+ * A generator's return is the same hole: `function* steps(): Generator<number, Result> { return { success: true }; }`
+ * hands whoever reads the iterator's last result a plain object where a Result is named (#1qjnv19). So a return in a
+ * generator, async or not, is a site against the TReturn the checker reads from its annotation's iteration types,
+ * awaited for an async generator, with the returned value awaited too (flow.ListenOptions.GeneratorReturns). A
+ * `yield` is no site yet.
  *
  * # uncheckedCalls
  *
@@ -178,7 +184,8 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 			}
 			return false, false
 		}
-		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
+		listening := flow.ListenOptions{AwaitedReturns: true, GeneratorReturns: true}
+		return walker.ListenersWith(listening, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
 				return
