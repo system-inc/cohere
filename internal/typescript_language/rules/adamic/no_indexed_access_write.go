@@ -59,7 +59,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				writesCorrelatedKey(ruleContext.TypeChecker, site.Node) {
 				return
 			}
-			if passesOutOfScope && outOfTypeParameterScope(site.Node) {
+			if passesOutOfScope && outOfTypeParameterScope(ruleContext.TypeChecker, site.Node) {
 				return
 			}
 			sourceRoot = site.Source
@@ -86,8 +86,14 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 
 /*
  * outOfTypeParameterScope says whether a site lies outside every type parameter's scope: no function, method, class,
- * interface or type alias around it, however far out, declares a type parameter, and no class or interface around it
- * holds its polymorphic `this`. It walks every ancestor, so a callback in a generic function is in scope.
+ * interface or type alias around it, however far out, declares a type parameter, no function around it takes one from
+ * a generic contextual type, and no class or interface around it holds its polymorphic `this`. It walks every
+ * ancestor, so a callback in a generic function is in scope.
+ *
+ * A function expression, an arrow or an object literal's method with no type parameter of its own is generic all the
+ * same when its contextual type is: `const assign: <T>(target: T, key: keyof T) => void = (target, key) => ...` gives
+ * the arrow T, and a write into `target[key]` there is a generic body's. So each function on the chain that declares
+ * none is asked for the signature the checker gives it, one question per function and never per pair.
  *
  * Such a site's types hold no free type parameter, so the only indexed access into one the walk can meet is a generic
  * signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by Adamic and
@@ -96,16 +102,24 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * while that rule is on for every linted file (RuleOnEverywhere), and walked as before anywhere else.
  *
  * Measured on ahra, the walk judged 788,324 pairs at 248,134 sites to find 4 such slots, nearly all of its cost
- * relating two instantiations of a generic class method by method. Passed by, the rule's CPU went from about 1,080ms
- * to about 47ms.
+ * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved.
  */
-func outOfTypeParameterScope(site *ast.Node) bool {
+func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool {
 	for current := site.Parent; current != nil; current = current.Parent {
 		if ast.IsClassLike(current) || current.Kind == ast.KindInterfaceDeclaration {
 			return false
 		}
-		if (ast.IsFunctionLike(current) || current.Kind == ast.KindTypeAliasDeclaration) &&
-			len(current.TypeParameters()) != 0 {
+		if current.Kind == ast.KindTypeAliasDeclaration && len(current.TypeParameters()) != 0 {
+			return false
+		}
+		if !ast.IsFunctionLike(current) {
+			continue
+		}
+		if len(current.TypeParameters()) != 0 {
+			return false
+		}
+		if signature := typeChecker.GetSignatureFromDeclaration(current); signature != nil &&
+			len(signature.TypeParameters()) != 0 {
 			return false
 		}
 	}

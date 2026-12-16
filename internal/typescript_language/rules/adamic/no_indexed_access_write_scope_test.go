@@ -48,8 +48,9 @@ func TestIndexedAccessWritePassesASiteOutOfTypeParameterScope(test *testing.T) {
 			walkedReports: true,
 		},
 		"an any source": {
+			// Its parameters are written, so it takes no type parameter from Getter's and stays out of scope.
 			source: getterInterface +
-				"export const loose: Getter = { get(o, k) { return JSON.parse('1'); } };\n",
+				"export const loose: Getter = { get(o: unknown, k: PropertyKey) { return JSON.parse('1'); } };\n",
 			walkedReports:     true,
 			unsafeReturnFinds: true,
 		},
@@ -82,6 +83,13 @@ func TestIndexedAccessWritePassesASiteOutOfTypeParameterScope(test *testing.T) {
 	}
 }
 
+// resetSignature is a generic signature a function with no type parameter of its own takes from its context, and
+// resetBody writes a number into the slot of its T's value, named through the parameter's type.
+const (
+	resetSignature = "<T extends { readonly value: number }>(target: T) => void"
+	resetBody      = "const value: (typeof target)['value'] = 2;\n        console.log(String(value));\n"
+)
+
 // TestIndexedAccessWriteKeepsAGenericBodysSlot: a write into a generic body's slot is reported whatever the guard
 // says, however deep the site sits in the type parameter's scope: in a generic arrow inside a function that isn't, and
 // in a callback that isn't generic inside a function that is.
@@ -97,6 +105,17 @@ func TestIndexedAccessWriteKeepsAGenericBodysSlot(test *testing.T) {
 			"    let found: T['value'] | undefined;\n" +
 			"    [1].forEach(() => {\n        const value: T['value'] = 2;\n        found = value;\n    });\n" +
 			"    return found;\n}\n",
+		// A function with no type parameter of its own takes its contextual type's, and is generic all the same. It
+		// can't name its T, and `typeof target` reaches it: `(typeof target)['value']` is the slot `T['value']`.
+		"an arrow made generic by its annotation": "export const reset: " + resetSignature + " =\n" +
+			"    (target) => {\n        " + resetBody + "    };\n",
+		"a function expression made generic by its annotation": "export const reset: " + resetSignature + " =\n" +
+			"    function (target) {\n        " + resetBody + "    };\n",
+		"a method made generic by its interface": "interface Resetter {\n" +
+			"    reset<T extends { readonly value: number }>(target: T): void;\n}\n" +
+			"export const resetter: Resetter = {\n    reset(target) {\n        " + resetBody + "    },\n};\n",
+		"a callback handed to a generic parameter": "declare function each(visit: " + resetSignature + "): void;\n" +
+			"each((target) => {\n    " + resetBody + "});\n",
 		// A class holds its polymorphic `this`, a type parameter, with no type parameter written anywhere.
 		"a class's own this": "export class Box {\n    value = 1;\n" +
 			"    reset(): this['value'] {\n        const value: this['value'] = 2;\n        return value;\n    }\n}\n",
