@@ -165,7 +165,7 @@ func (proof *noTypePredicateFlowProof) returnedHasOwn(
 	for _, path := range paths {
 		passed := path
 		if guard != nil {
-			passed = predicateBranch(path, guard, true)
+			passed = proof.branch(path, guard, true)
 		}
 		narrowed := proof.builtinReading(proof.narrowed(passed, proof.declared))
 		owned := hasOwnKeysWithin(typeChecker, narrowed, keys)
@@ -178,7 +178,7 @@ func (proof *noTypePredicateFlowProof) returnedHasOwn(
 
 		remaining := []*checker.Type{hasOwnKeysRemoved(typeChecker, proof.narrowed(passed, claimed), keys)}
 		if guard != nil {
-			remaining = append(remaining, proof.narrowed(predicateBranch(path, guard, false), claimed))
+			remaining = append(remaining, proof.narrowed(proof.branch(path, guard, false), claimed))
 		}
 		if proof.mayHold(typeChecker.GetUnionType(remaining)) {
 			return errors.New("false return can still contain " + typeChecker.TypeToString(proof.target))

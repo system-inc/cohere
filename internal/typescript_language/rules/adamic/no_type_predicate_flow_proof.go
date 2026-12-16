@@ -42,12 +42,15 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
  *     prelude, so no `panic`.
  *
- * Five places take more than stage 0 does today. A truthiness test of the parameter, `if(c)` or `!c`, is trusted
- * for any claim when every member of the parameter's type is `true`, `false`, `undefined` or `null`
- * (predicateExactTruthiness), where stage 0 trusts it only for an assertion of `true`. Its falsy branch then leaves
- * exactly `false`, `undefined` or `null`, so Nexus's `asserts condition is false` over `if(condition) throw` is
- * proven, as the spelling `condition !== false` that another rule refuses already was, and stage 0 owes it.
- * The other four: `instanceof` against a default library's built-in, such as `Date`,
+ * Six places take more than stage 0 does today. `Array.isArray(parameter[N])` on a union of tuples decides which
+ * member the parameter is when every member's item at N is decided an array or not, which the proof reads itself
+ * since tsc narrows nothing on the parameter (no_type_predicate_flow_proof_array_position.go), by
+ * Adamic.md#narrowing.array-position-discriminant, ruled on #fx409cc, which stage 0 owes. A truthiness test of the
+ * parameter, `if(c)` or `!c`, is trusted for any claim when every member of the parameter's type is `true`, `false`,
+ * `undefined` or `null` (predicateExactTruthiness), where stage 0 trusts it only for an assertion of `true`. Its
+ * falsy branch then leaves exactly `false`, `undefined` or `null`, so Nexus's `asserts condition is false` over
+ * `if(condition) throw` is proven, as the spelling `condition !== false` that another rule refuses already was, and
+ * stage 0 owes it. The other four: `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
  * `instanceof` to its runtime kind. A call to `Array.isArray` or `ArrayBuffer.isView` is trusted as a test of its
@@ -125,6 +128,11 @@ func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program
 type predicateFlowPath struct {
 	flow    *ast.FlowNode
 	checked bool
+
+	// positions are the `Array.isArray(parameter[N])` tests the path passed, which the checker narrows the parameter
+	// by none of, so narrowed applies each itself (no_type_predicate_flow_proof_array_position.go). A path restarted by
+	// an effect holds none, which is what keeps a write to the position from standing behind a test made before it.
+	positions []predicateArrayPosition
 }
 
 // errorConditionNeedsBoolean is the flow proof's refusal of an `asserts condition` over a parameter that isn't
@@ -274,9 +282,10 @@ func (proof *noTypePredicateFlowProof) proveBody() error {
 	return nil
 }
 
-// narrowed is what the checker narrows the parameter to along path, starting from initial.
+// narrowed is what the checker narrows the parameter to along path, starting from initial, then cut by each
+// array-position test the path passed (arrayPositionNarrowing), which the checker doesn't narrow the parameter by.
 func (proof *noTypePredicateFlowProof) narrowed(path predicateFlowPath, initial *checker.Type) *checker.Type {
-	return withoutNoInfer(checker.CheckerGetFlowTypeOfReferenceEx(
+	narrowed := withoutNoInfer(checker.CheckerGetFlowTypeOfReferenceEx(
 		proof.ruleContext.TypeChecker,
 		proof.parameter.Name(),
 		proof.declared,
@@ -284,14 +293,32 @@ func (proof *noTypePredicateFlowProof) narrowed(path predicateFlowPath, initial 
 		proof.function,
 		path.flow,
 	))
+	for _, position := range path.positions {
+		narrowed = proof.arrayPositionNarrowing(narrowed, position)
+	}
+	return narrowed
 }
 
-func predicateBranch(path predicateFlowPath, expression *ast.Node, truth bool) predicateFlowPath {
+// branch is path once expression has been tested and found truth: the condition joins its chain for the checker, and
+// an array-position test (arrayPositionTest), whole or under `!`, joins its positions for narrowed.
+func (proof *noTypePredicateFlowProof) branch(
+	path predicateFlowPath,
+	expression *ast.Node,
+	truth bool,
+) predicateFlowPath {
 	flags := ast.FlowFlagsFalseCondition
 	if truth {
 		flags = ast.FlowFlagsTrueCondition
 	}
-	return predicateFlowPath{flow: &ast.FlowNode{Flags: flags, Node: expression, Antecedent: path.flow}, checked: true}
+	positions := path.positions
+	if position, tested := proof.arrayPositionTest(expression, truth); tested {
+		positions = append(slices.Clone(path.positions), position)
+	}
+	return predicateFlowPath{
+		flow:      &ast.FlowNode{Flags: flags, Node: expression, Antecedent: path.flow},
+		checked:   true,
+		positions: positions,
+	}
 }
 
 func (proof *noTypePredicateFlowProof) normalReturn(path predicateFlowPath) error {
@@ -339,7 +366,7 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 			}
 			branch := path
 			if !literal {
-				branch = predicateBranch(path, expression, truth)
+				branch = proof.branch(path, expression, truth)
 			}
 			// For a false path, an argument initially in the claimed type must be impossible, as for inferred
 			// predicates. That proves the caller's else narrowing independently of the true-return comparison.
@@ -393,8 +420,8 @@ func (proof *noTypePredicateFlowProof) statement(
 		var then []predicateFlowPath
 		var otherwise []predicateFlowPath
 		for _, path := range paths {
-			then = append(then, predicateBranch(path, statement.Expression, true))
-			otherwise = append(otherwise, predicateBranch(path, statement.Expression, false))
+			then = append(then, proof.branch(path, statement.Expression, true))
+			otherwise = append(otherwise, proof.branch(path, statement.Expression, false))
 		}
 		then, statementError := proof.statement(statement.ThenStatement, then)
 		if statementError != nil {
@@ -459,7 +486,7 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 	if proof.inferred && (proof.provenCall(node) || proof.booleanTag(node)) {
 		return true
 	}
-	if proof.builtinPredicate(node) {
+	if proof.builtinPredicate(node) || proof.arrayPositionCheck(node) {
 		return true
 	}
 	if node.Kind != ast.KindBinaryExpression {
