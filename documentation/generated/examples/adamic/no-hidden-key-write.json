@@ -16,7 +16,14 @@
     },
     "clean": {
         "file": "Case.ts",
-        "source": "const list = [1];\nObject.assign(list, { 0: 2 });\n"
+        "source": "export class Bytes extends Uint8Array {}\n"
     },
-    "assertedMessageIds": ["hiddenKey", "hiddenKeyOnFunction", "unknownKey"]
+    "assertedMessageIds": [
+        "hiddenKey",
+        "hiddenKeyOnArray",
+        "hiddenKeyOnFunction",
+        "hiddenKeyOnFunctionExpression",
+        "memberBeyondBase",
+        "unknownKey"
+    ]
 }

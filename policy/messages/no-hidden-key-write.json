@@ -6,11 +6,20 @@
         "hiddenKey": {
             "text": "This writes `{{key}}` onto `{{target}}`, whose type does not name it, so the value carries a key its type hides, and a spread of it copies that key over a declared one. Build a new object ({ ...{{target}}, {{key}}: value }) or declare the key in the type."
         },
+        "hiddenKeyOnArray": {
+            "text": "This writes `{{key}}` onto the array `{{target}}`, whose array type does not name it. An array never carries a member beyond its own: a test of a value's shape that finds `{{key}}` on it takes the array for an object, and a spread of it copies `{{key}}` with its items. Keep the array and the key side by side in an object of their own ({ items: {{target}}, {{key}}: value })."
+        },
         "hiddenKeyOnFunction": {
             "text": "This writes `{{key}}` onto the function `{{target}}`, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. A spread of a function also loses its call, so don't rebuild it as an object: assign the key directly ({{target}}.{{key}} = value), which TypeScript adds to the type of a function declared in the same file, or declare the key in the function's type, as a `static` field for a class."
         },
+        "hiddenKeyOnFunctionExpression": {
+            "text": "This writes `{{key}}` onto a function made in place, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. Declare the function by name in this file and assign the key directly (name.{{key}} = value), which TypeScript adds to its type, or for a class, declare the key as a `static` field."
+        },
         "unknownKey": {
             "text": "This writes a key from `{{key}}` onto `{{target}}`, and that key can be one the type of `{{target}}` does not name, so the value can carry a key its type hides, and a spread of it copies that key over a declared one. Build a new object from `{{target}}` with the keys you name, give the key a literal type the type declares, or declare an index signature the key fits."
+        },
+        "memberBeyondBase": {
+            "text": "`{{class}}` extends `{{base}}`, so each of its instances is {{carrier}}, and it declares `{{member}}`, which `{{base}}` does not. A test of a value's shape that finds `{{member}}` on an instance takes it for an object, since {{carrier}} never carries a member beyond its own. Keep {{carrier}} in a field of a class of your own instead of extending `{{base}}`."
         }
     }
 }

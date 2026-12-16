@@ -218,10 +218,10 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 
 // TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared: a call whose every key the target's type declares, by a
 // property, through a class's `this` and a type parameter's constraint, by an index signature, or as a key
-// constrained to the target type's `keyof`, writes no hidden key; neither does one onto a fresh target, an object or
-// array literal, a function, arrow function or class expression, `new` or `Object.create`, which nothing else
-// holds. A class instance's methods live on its prototype, which `Object.assign` never copies, and a program's
-// own `Object.assign` is none of lib's. Sources spread after a named target leave the target known.
+// constrained to the target type's `keyof`, writes no hidden key; neither does one onto a fresh target, an object
+// literal, `new` or `Object.create`, which nothing else holds. A class instance's methods live on its prototype,
+// which `Object.assign` never copies, and a program's own `Object.assign` is none of lib's. Sources spread after a
+// named target leave the target known.
 func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
@@ -264,7 +264,6 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			"export const made = Object.assign(First, { b: 2 });",
 		"Object.assign onto Object.create":                     "export const made: unknown = Object.assign(Object.create(null), { b: 2 });",
 		"Object.assign onto a new object":                      "class Box {}\nexport const made = Object.assign(new Box(), { b: 2 });",
-		"Object.assign onto an array literal by a named key":   "export const made = Object.assign([1], { b: 2 });",
 		"Object.assign onto a parenthesized cast of a literal": "export const made = Object.assign(({} as object), { b: 2 });",
 		"Object.assign of a numeric key onto an array":         "const list = [1];\nObject.assign(list, { 0: 2 });",
 		"Object.assign of a class instance whose methods live on its prototype": "class Point {\n" +
@@ -289,17 +288,6 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			"const tagged = { [tag]: 1 };\n" +
 			"Reflect.set(tagged, tag, 2);",
 		"a target typed any": "declare const loose: any;\nObject.assign(loose, { b: 2 });",
-		"Object.assign onto an arrow function": "export const Verify = Object.assign(\n" +
-			"    (value: string) => value.length,\n" +
-			"    { check: (value: string): boolean => value.length > 0 },\n" +
-			");",
-		"Object.assign onto a function expression": "export const thenable = Object.assign(\n" +
-			"    function(): undefined {\n" +
-			"        return undefined;\n" +
-			"    },\n" +
-			"    { then: 1 },\n" +
-			");",
-		"Object.assign onto a class expression": "export const Tagged = Object.assign(class {}, { tag: 'box' });",
 		"sources spread after a target that declares their keys": "const registry: Record<string, number> = {};\n" +
 			"export function merge(sources: Array<Record<string, number>>): void {\n" +
 			"    Object.assign(registry, ...sources);\n" +
