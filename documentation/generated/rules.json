@@ -4557,7 +4557,13 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["uncheckedCast", "uncheckedCastUnderTsc", "uncheckedDowncast"],
+            "messageIds": [
+                "brandKeyDeclaredInManyModules",
+                "brandMintOutsideItsModule",
+                "uncheckedCast",
+                "uncheckedCastUnderTsc",
+                "uncheckedDowncast"
+            ],
             "sets": [
                 {
                     "set": "cohere:adamic",

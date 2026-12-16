@@ -363,6 +363,14 @@ const CoveredSkipNotePrefix = "skipped, covered by "
 // JavaScript writes it, which is how a run tells a pattern that ran out of time apart from the facts a rule counts.
 const PatternTimedOutNotePrefix = "pattern timed out: "
 
+// BrandMintedNotePrefix opens the key of every note BrandMinted records, the brand and its line and column after it
+// as `EmailAddressType at 12:20`, which is how a run names each mint it admitted apart from the facts a rule counts.
+const BrandMintedNotePrefix = "brand minted: "
+
+// BrandMintedPositionSeparator parts a BrandMinted note's brand from its line and column, the last one in the key,
+// since a brand's own text may hold it.
+const BrandMintedPositionSeparator = " at "
+
 // TokenRange is a node's own text, without the trivia that precedes it.
 //
 // This distinction is the single sharpest edge in the fix API, and getting it wrong produces damage

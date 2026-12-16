@@ -12,7 +12,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/core"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/next"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
@@ -403,11 +402,6 @@ func TestGlobalBindingRulesReplayBodiesAndRefuseSignatureEdits(test *testing.T) 
 		{
 			rule_testing.EntryOf(test, react.NoArrayIndexKey),
 			`import {cloneElement} from "react"; [1].map((x, i) => cloneElement(x as never, { key: i }));`,
-			0,
-		},
-		{
-			rule_testing.EntryOf(test, adamic.NoUncheckedCast),
-			`declare function load(): unknown; interface User { readonly name: string } const user = load() as User; void user;`,
 			0,
 		},
 		{rule_testing.EntryOf(test, core.GetterReturn), `const box = { get size() { void 0; } }; void box;`, 0},

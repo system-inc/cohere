@@ -858,6 +858,47 @@ func TestAPatternThatTimedOutIsNamedAsAGap(test *testing.T) {
 	}
 }
 
+// Each brand mint a rule admitted is named in the account, one line each by file, line and column in a reader's
+// order, so a program that means to mint a brand once can count its mints (#gvecn08). A rule's other notes on the
+// same file stay notes.
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
+func TestEachBrandMintIsNamedInTheAccount(test *testing.T) {
+	restorePackageStateAfter(test)
+	ruleName := "adamic/no-unchecked-cast"
+	minted := func(brand string, position string) string {
+		return rule.BrandMintedNotePrefix + brand + rule.BrandMintedPositionSeparator + position
+	}
+	result := program.Result{
+		Coverage: program.Coverage{
+			RulesOffered:   map[string]int{ruleName: 2},
+			RulesListening: map[string]int{ruleName: 2},
+		},
+		Notes: map[string]program.RuleNotes{
+			"/project/Slug.ts": {ruleName: {minted("SlugType", "3:9"): 1}},
+			"/project/EmailAddress.ts": {ruleName: {
+				minted("EmailAddressType", "12:30"): 1,
+				minted("EmailAddressType", "9:30"):  1,
+				"checked downcast":                  4,
+			}},
+		},
+	}
+	rules := rule_testing.EntriesOf(test, rule.Rule[rule.NoOptions]{Name: ruleName})
+
+	output := renderLintReport(lintReport{Result: result, Rules: rules, WalkCost: "in 1s"})
+	requireLines(test, output,
+		"  brand minted: /project/EmailAddress.ts:9:30 mints EmailAddressType, which adamic/no-unchecked-cast "+
+			"admits in the module that declares it\n"+
+			"  brand minted: /project/EmailAddress.ts:12:30 mints EmailAddressType, which adamic/no-unchecked-cast "+
+			"admits in the module that declares it\n"+
+			"  brand minted: /project/Slug.ts:3:9 mints SlugType, which adamic/no-unchecked-cast "+
+			"admits in the module that declares it\n",
+	)
+	if count := strings.Count(output, "  brand minted: "); count != 3 {
+		test.Errorf("the account named %d mints, want 3, so a note that is no mint was named as one:\n%s",
+			count, output)
+	}
+}
+
 // A rule that skipped some of the files it was offered and registered nothing on the rest gave no reason
 // for the rest, so it still prints as having checked nothing there
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary

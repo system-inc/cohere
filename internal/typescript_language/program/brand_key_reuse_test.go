@@ -1,0 +1,85 @@
+package program_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
+// TestASecondDeclarationOfABrandsKeyReachesItsMint: adamic/no-unchecked-cast admits a brand's mint only while no
+// other module declares its phantom key (#gvecn08), and the forger it must hear about is a file the mint never
+// imports, so no import closure carries it. EmailAddress.ts mints its brand, admitted; then Forged.ts declares the
+// same key, and the warm run, keyed on the run before, must refuse the mint exactly as a cold run does. Only the
+// rule's program fingerprint, which names every file declaring a key, can move the mint's key here.
+func TestASecondDeclarationOfABrandsKeyReachesItsMint(test *testing.T) {
+	test.Parallel()
+	var subject *rule.Entry
+	for _, registered := range registry.All() {
+		if registered.Name == "adamic/no-unchecked-cast" {
+			found := registered
+			subject = &found
+		}
+	}
+	if subject == nil || !subject.HasProgramFingerprint {
+		test.Fatal("adamic/no-unchecked-cast is not registered with a program fingerprint, so this proves nothing")
+	}
+	root := writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"EmailAddress.ts": "export type EmailAddressType = string & { readonly __emailAddress: undefined };\n" +
+			"export function emailAddressFrom(text: string): EmailAddressType | undefined {\n" +
+			"  return text.includes(\"@\") ? (text as unknown as EmailAddressType) : undefined;\n" +
+			"}\n",
+		"Reader.ts": "export const label: string = \"reader\";\n",
+	})
+	rules := append(findingsReuseRules(test), *subject)
+
+	before, recorded := walkAndRecord(test, root, rules, nil)
+	for _, diagnostic := range before.Diagnostics {
+		if diagnostic.RuleName == subject.Name {
+			test.Fatalf("the mint was refused before the forger came, so its refusal after proves nothing: %v",
+				diagnosticKeys(before.Diagnostics))
+		}
+	}
+	recordedMint := false
+	for _, entry := range recorded.Entries {
+		if filepath.Base(entry.Path) == "EmailAddress.ts" {
+			for _, name := range entry.DerivedRules {
+				recordedMint = recordedMint || name == subject.Name
+			}
+		}
+	}
+	if !recordedMint {
+		test.Fatal("EmailAddress.ts was not recorded with the rule, so a stale replay is untested here")
+	}
+
+	if writeError := os.WriteFile(
+		filepath.Join(root, "Forged.ts"),
+		[]byte("export type ForgedType = string & { readonly __emailAddress: undefined };\n"),
+		0o644,
+	); writeError != nil {
+		test.Fatal(writeError)
+	}
+	after, _ := walkAndRecord(test, root, rules, recorded)
+	truth := plainWalk(test, root, rules)
+
+	refused := false
+	for _, diagnostic := range truth.Diagnostics {
+		if filepath.Base(diagnostic.SourceFile.FileName().AsString()) == "EmailAddress.ts" &&
+			diagnostic.Message.Id == "brandKeyDeclaredInManyModules" {
+			refused = true
+		}
+	}
+	if !refused {
+		test.Fatalf("a cold run with the forger doesn't refuse the mint, so the fixture proves nothing: %v",
+			diagnosticKeys(truth.Diagnostics))
+	}
+	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+		test.Errorf("a warm run after a second file declared the brand's key differs from a cold run, so the "+
+			"mint's admission replayed:\n warm %v\n cold %v",
+			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
+	}
+}
