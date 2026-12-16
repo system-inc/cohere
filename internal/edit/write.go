@@ -229,9 +229,9 @@ func WriteAtomically(root write_root.WriteRoot, fileName string, text string) er
 	// test can induce. Every other guard was verified by deliberately breaking it and watching a
 	// fixture go red; this one rests on the argument alone. Treat it accordingly: it is load-bearing
 	// and unverified, so do not remove it because the tests stay green.
-	if syncError := temporary.Sync(); syncError != nil {
+	if flushError := temporary.Sync(); flushError != nil {
 		cleanup()
-		return fmt.Errorf("syncing %s: %w", temporaryName, syncError)
+		return fmt.Errorf("syncing %s: %w", temporaryName, flushError)
 	}
 	if closeError := temporary.Close(); closeError != nil {
 		// Ignored: the failure that brought us here is the one returned, and a leftover dotfile must not mask it.

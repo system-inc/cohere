@@ -6,7 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-func TestNoSyncScriptsReports(test *testing.T) {
+func TestNoSynchronousScriptsReports(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -39,13 +39,13 @@ func TestNoSyncScriptsReports(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoSyncScripts, "Component.tsx", testCase.source)
-			rule_testing.ExpectFindings(test, result, messageNoSyncScripts.Id)
+			result := rule_testing.Run(test, NoSynchronousScripts, "Component.tsx", testCase.source)
+			rule_testing.ExpectFindings(test, result, messageNoSynchronousScripts.Id)
 		})
 	}
 }
 
-func TestNoSyncScriptsIsSilent(test *testing.T) {
+func TestNoSynchronousScriptsIsSilent(test *testing.T) {
 	test.Parallel()
 
 	cases := []struct {
@@ -92,7 +92,7 @@ export const C = () => <Script src="/a.js" />;`,
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			result := rule_testing.Run(test, NoSyncScripts, "Component.tsx", testCase.source)
+			result := rule_testing.Run(test, NoSynchronousScripts, "Component.tsx", testCase.source)
 			rule_testing.ExpectClean(test, result)
 		})
 	}

@@ -6,7 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-var messageNoSyncScripts = rule.Message{
+var messageNoSynchronousScripts = rule.Message{
 	Id: "noSyncScripts",
 	Description: "This <script> has a src and neither `async` nor `defer`, so the browser stops " +
 		"parsing the document, fetches the script, and runs it before continuing. Everything below " +
@@ -14,7 +14,7 @@ var messageNoSyncScripts = rule.Message{
 		"depend on the document, or use the `Script` component from `next/script`.",
 }
 
-// NoSyncScripts flags a <script src> written without `async` or `defer`.
+// NoSynchronousScripts flags a <script src> written without `async` or `defer`.
 //
 //	valid:   <script src="/a.js" defer />
 //	valid:   <script src="/a.js" async />
@@ -27,7 +27,7 @@ var messageNoSyncScripts = rule.Message{
 // choice and the correct one: `async` and `defer` are boolean attributes, so the idiomatic spelling
 // is a bare `async` with no initializer. A port that read the value would find nothing there and
 // report a script that is already asynchronous.
-var NoSyncScripts = rule.Rule[rule.NoOptions]{
+var NoSynchronousScripts = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-sync-scripts` and matching strips the
 	// namespace on a `/` boundary, so a prefixed name matches nothing and runs on no files while
 	// its own tests pass.
@@ -48,7 +48,7 @@ var NoSyncScripts = rule.Rule[rule.NoOptions]{
 				jsx.HasAttributeNamed(attributes, "defer", jsx.MatchExactly) {
 				return
 			}
-			ruleContext.ReportNode(node, messageNoSyncScripts)
+			ruleContext.ReportNode(node, messageNoSynchronousScripts)
 		}
 
 		return rule.Listeners{

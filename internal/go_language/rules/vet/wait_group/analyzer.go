@@ -79,8 +79,8 @@ func newAnalyzer(dispatcher *dispatch.Syntax) *analysis.Analyzer {
 type packageGate struct {
 	// decided is whether the import has been asked of the package yet.
 	decided bool
-	// importsSync is its answer, once decided.
-	importsSync bool
+	// importsSynchronization is its answer, once decided.
+	importsSynchronization bool
 }
 
 // checkCall reports node when it calls (*sync.WaitGroup).Add as the first statement of a function literal a go
@@ -94,9 +94,9 @@ func checkCall(context *rule.Context, node ast.Node, stack []ast.Node) {
 	// WaitGroup through another package's declarations.
 	gate := rule.State[packageGate](context)
 	if !gate.decided {
-		gate.decided, gate.importsSync = true, imports(context.Package, "sync")
+		gate.decided, gate.importsSynchronization = true, imports(context.Package, "sync")
 	}
-	if !gate.importsSync {
+	if !gate.importsSynchronization {
 		return
 	}
 	if !isMethodNamed(typeutil.Callee(context.TypesInfo, call), "sync", "WaitGroup", "Add") {
