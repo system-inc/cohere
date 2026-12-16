@@ -10,10 +10,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// messageMaxNestedCallbacksId is the id. The message itself is built per finding, because the
+// messageMaximumNestedCallbacksId is the id. The message itself is built per finding, because the
 // rendered text carries both the depth reached and the limit, and neither is a constant a reader
 // could compare a diagnostic against by identity.
-const messageMaxNestedCallbacksId = "exceed"
+const messageMaximumNestedCallbacksId = "exceed"
 
 // maximumNestedCallbacksMessage renders the finding.
 //
@@ -23,7 +23,7 @@ const messageMaxNestedCallbacksId = "exceed"
 // rather than only the id.
 func maximumNestedCallbacksMessage(depth int, maximum int) rule.Message {
 	return rule.Message{
-		Id: messageMaxNestedCallbacksId,
+		Id: messageMaximumNestedCallbacksId,
 		Description: fmt.Sprintf("Too many nested callbacks (%d). Maximum allowed is %d. "+
 			"Each layer of callback moves the code that runs later further from the code that "+
 			"decided to run it, so by this depth the order of execution can no longer be read off "+
@@ -47,8 +47,8 @@ type MaximumNestedCallbacksOptions struct {
 	CheckConstructorCallCallbacks *bool
 }
 
-// DefaultMaxNestedCallbacksSettings is upstream's `defaultOptions: [10]`.
-func DefaultMaxNestedCallbacksSettings() MaximumNestedCallbacksOptions {
+// DefaultMaximumNestedCallbacksSettings is upstream's `defaultOptions: [10]`.
+func DefaultMaximumNestedCallbacksSettings() MaximumNestedCallbacksOptions {
 	maximum := 10
 	checkConstructorCallCallbacks := false
 	return MaximumNestedCallbacksOptions{
@@ -67,7 +67,7 @@ type maximumNestedCallbacksObjectShape struct {
 	CheckConstructorCallCallbacks *bool `json:"checkConstructorCallCallbacks"`
 }
 
-// DecodeMaxNestedCallbacksOptions turns the configured value into options.
+// DecodeMaximumNestedCallbacksOptions turns the configured value into options.
 //
 // Hand-rolled rather than `rule.DecodeOptionsInto` because the wire value is polymorphic, the
 // default is not the zero value, and the two spellings of the limit interact in a way no struct tag
@@ -98,19 +98,19 @@ type maximumNestedCallbacksObjectShape struct {
 // than corrected, because a port that quietly disagrees with the tool it is compared against turns
 // a shared defect into a divergence nobody can see. The intuitive reading is that an explicit 0
 // wins, and it is wrong.
-func DecodeMaxNestedCallbacksOptions(raw []byte) (MaximumNestedCallbacksOptions, error) {
+func DecodeMaximumNestedCallbacksOptions(raw []byte) (MaximumNestedCallbacksOptions, error) {
 	if len(raw) == 0 {
-		return DefaultMaxNestedCallbacksSettings(), nil
+		return DefaultMaximumNestedCallbacksSettings(), nil
 	}
 
-	settings := DefaultMaxNestedCallbacksSettings()
+	settings := DefaultMaximumNestedCallbacksSettings()
 
 	// The integer arm first, because it is the narrower shape: a JSON number cannot also decode as
 	// an object, so trying it first cannot swallow a case belonging to the other arm.
 	var configuredMaximum int
 	if decodeError := json.Unmarshal(raw, &configuredMaximum); decodeError == nil {
 		if configuredMaximum < 0 {
-			return DefaultMaxNestedCallbacksSettings(), fmt.Errorf(
+			return DefaultMaximumNestedCallbacksSettings(), fmt.Errorf(
 				"max-nested-callbacks takes a maximum of at least 0, got %d", configuredMaximum)
 		}
 		settings.Maximum = &configuredMaximum
@@ -119,7 +119,7 @@ func DecodeMaxNestedCallbacksOptions(raw []byte) (MaximumNestedCallbacksOptions,
 
 	var object maximumNestedCallbacksObjectShape
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &object); unmarshalOptionsError != nil {
-		return DefaultMaxNestedCallbacksSettings(), unmarshalOptionsError
+		return DefaultMaximumNestedCallbacksSettings(), unmarshalOptionsError
 	}
 	// `option.maximum || option.max`, truthiness and all. A zero `maximum` is falsy in JavaScript
 	// and falls through to `max`; only when both are absent or both are zero does the default stand.
@@ -135,7 +135,7 @@ func DecodeMaxNestedCallbacksOptions(raw []byte) (MaximumNestedCallbacksOptions,
 	}
 	if resolved != nil {
 		if *resolved < 0 {
-			return DefaultMaxNestedCallbacksSettings(), fmt.Errorf(
+			return DefaultMaximumNestedCallbacksSettings(), fmt.Errorf(
 				"max-nested-callbacks takes a maximum of at least 0, got %d", *resolved)
 		}
 		settings.Maximum = resolved
@@ -209,7 +209,7 @@ var MaximumNestedCallbacks = rule.Rule[MaximumNestedCallbacksOptions]{
 		// reports every callback in the tree.
 		settings, isSettings := options.Read()
 		if !isSettings {
-			settings = DefaultMaxNestedCallbacksSettings()
+			settings = DefaultMaximumNestedCallbacksSettings()
 		}
 		maximum := 10
 		if settings.Maximum != nil {

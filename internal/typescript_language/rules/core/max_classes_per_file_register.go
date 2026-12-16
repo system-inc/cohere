@@ -14,6 +14,6 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 func init() {
 	rule.Register(rule.Registration[MaximumClassesPerFileOptions]{
 		Rule:   MaximumClassesPerFile,
-		Decode: DecodeMaxClassesPerFileOptions,
+		Decode: DecodeMaximumClassesPerFileOptions,
 	})
 }

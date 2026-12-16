@@ -21,14 +21,14 @@ type MaximumDepthSettings struct {
 	Disabled bool
 }
 
-// DefaultMaxDepthSettings is upstream's `defaultOptions: [4]`, spelled out because the zero value
+// DefaultMaximumDepthSettings is upstream's `defaultOptions: [4]`, spelled out because the zero value
 // of the struct is not it: a Maximum of 0 means "no block may nest at all", which is a legal
 // configuration and the opposite of the default.
-func DefaultMaxDepthSettings() MaximumDepthSettings {
+func DefaultMaximumDepthSettings() MaximumDepthSettings {
 	return MaximumDepthSettings{Maximum: 4}
 }
 
-// DecodeMaxDepthOptions reads the depth limit off the config.
+// DecodeMaximumDepthOptions reads the depth limit off the config.
 //
 // Hand rolled because upstream's schema is a `oneOf`: the option is either a bare integer or an
 // object carrying `maximum` or `max`, and `rule.DecodeOptionsInto` expresses neither alternative.
@@ -67,8 +67,8 @@ func DefaultMaxDepthSettings() MaximumDepthSettings {
 //
 // Empty input decodes to the default rather than failing, which is what a rule configured as a bare
 // "error" is handed and what upstream's `defaultOptions` says it means.
-func DecodeMaxDepthOptions(raw []byte) (MaximumDepthSettings, error) {
-	settings := DefaultMaxDepthSettings()
+func DecodeMaximumDepthOptions(raw []byte) (MaximumDepthSettings, error) {
+	settings := DefaultMaximumDepthSettings()
 	if len(raw) == 0 {
 		return settings, nil
 	}
@@ -116,10 +116,10 @@ func maximumDepthSettingsFrom(options rule.Given[MaximumDepthSettings]) MaximumD
 	if settings, ok := options.Read(); ok {
 		return settings
 	}
-	return DefaultMaxDepthSettings()
+	return DefaultMaximumDepthSettings()
 }
 
-var messageMaxDepthTooDeeply = rule.Message{
+var messageMaximumDepthTooDeeply = rule.Message{
 	Id: "tooDeeply",
 	Description: "Each level of nesting is another condition the reader has to hold in their head " +
 		"to know whether this line runs at all. Lift a branch into a named function, return early " +

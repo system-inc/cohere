@@ -10,7 +10,7 @@ import (
 // The corpus is ESLint's own, 13 valid and 19 invalid cases carrying 20 findings, extracted by
 // loading its test file with a stubbed rule tester so nothing was retyped.
 //
-// Options are routed through DecodeMaxNestedCallbacksOptions rather than built as a struct, because
+// Options are routed through DecodeMaximumNestedCallbacksOptions rather than built as a struct, because
 // the decoder is where this port's two hardest lines live: the polymorphic integer-or-object wire
 // shape, and upstream's truthiness resolution of `maximum` against `max`. A fixture handing the
 // rule a struct would leave both untested.
@@ -18,12 +18,12 @@ import (
 // The wire value is the bare first element of upstream's options array, because cohere's config
 // layer strips the severity tuple before dispatch.
 
-// decodeMaxNestedCallbacksForTest turns a fixture's JSON into options the way the config layer does.
+// decodeMaximumNestedCallbacksForTest turns a fixture's JSON into options the way the config layer does.
 // An empty string stands for a rule configured as a bare severity, which reaches the decoder as
 // empty input.
-func decodeMaxNestedCallbacksForTest(test *testing.T, optionsJson string) MaximumNestedCallbacksOptions {
+func decodeMaximumNestedCallbacksForTest(test *testing.T, optionsJson string) MaximumNestedCallbacksOptions {
 	test.Helper()
-	decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaxNestedCallbacksOptions([]byte(optionsJson))
+	decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaximumNestedCallbacksOptions([]byte(optionsJson))
 	if decodeMaximumNestedCallbacksOptionsError != nil {
 		test.Fatalf("decoding %q: %v", optionsJson, decodeMaximumNestedCallbacksOptionsError)
 	}
@@ -76,7 +76,7 @@ func TestMaxNestedCallbacksStaysSilent(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			rule_testing.ExpectClean(test, rule_testing.RunWithOptions(test, MaximumNestedCallbacks,
-				"file.ts", testCase.source, decodeMaxNestedCallbacksForTest(test, testCase.optionsJson)))
+				"file.ts", testCase.source, decodeMaximumNestedCallbacksForTest(test, testCase.optionsJson)))
 		})
 	}
 }
@@ -239,7 +239,7 @@ func TestMaxNestedCallbacksFires(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunWithOptions(test, MaximumNestedCallbacks, "file.ts",
-				testCase.source, decodeMaxNestedCallbacksForTest(test, testCase.optionsJson))
+				testCase.source, decodeMaximumNestedCallbacksForTest(test, testCase.optionsJson))
 			if len(result.Diagnostics) != len(testCase.wantSpans) {
 				test.Fatalf("expected %d findings, got %d", len(testCase.wantSpans), len(result.Diagnostics))
 			}
@@ -299,7 +299,7 @@ func TestDecodeMaxNestedCallbacksOptions(test *testing.T) {
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaxNestedCallbacksOptions(
+			decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaximumNestedCallbacksOptions(
 				[]byte(testCase.optionsJson),
 			)
 			if decodeMaximumNestedCallbacksOptionsError != nil {
@@ -342,7 +342,7 @@ func TestMaxNestedCallbacksHandlesNilOptions(test *testing.T) {
 	shallow := "foo(function(){ foo(function(){}) })"
 	rule_testing.ExpectClean(test, rule_testing.Run(test, MaximumNestedCallbacks, "file.ts", shallow))
 	// And the same input through the decoder, so the two paths are pinned to the same answer.
-	decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaxNestedCallbacksOptions([]byte(""))
+	decoded, decodeMaximumNestedCallbacksOptionsError := DecodeMaximumNestedCallbacksOptions([]byte(""))
 	if decodeMaximumNestedCallbacksOptionsError != nil {
 		test.Fatalf("decoding empty: %v", decodeMaximumNestedCallbacksOptionsError)
 	}
@@ -367,7 +367,7 @@ func TestMaxNestedCallbacksHandlesNilOptions(test *testing.T) {
 func TestMaxNestedCallbacksDirectCalleeIsNotACallback(test *testing.T) {
 	test.Parallel()
 
-	zero := decodeMaxNestedCallbacksForTest(test, "0")
+	zero := decodeMaximumNestedCallbacksForTest(test, "0")
 
 	silent := []struct {
 		name   string
@@ -419,10 +419,10 @@ func TestMaxNestedCallbacksReportsTheExceedId(test *testing.T) {
 
 	source := "foo(function() { bar(thing, function(data) { baz(function() {}); }); });"
 	rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaximumNestedCallbacks, "file.ts",
-		source, decodeMaxNestedCallbacksForTest(test, "2")), "exceed")
+		source, decodeMaximumNestedCallbacksForTest(test, "2")), "exceed")
 
 	// Two findings from one input, so the helper is exercised on a count other than one.
 	nested := "foo(function() { bar(function() { baz(function() { qux(function() {}); }); }); });"
 	rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, MaximumNestedCallbacks, "file.ts",
-		nested, decodeMaxNestedCallbacksForTest(test, "2")), "exceed", "exceed")
+		nested, decodeMaximumNestedCallbacksForTest(test, "2")), "exceed", "exceed")
 }

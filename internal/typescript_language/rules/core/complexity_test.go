@@ -803,7 +803,7 @@ func TestComplexityNamesModifiersTheCorpusNeverCrosses(test *testing.T) {
 //
 // Upstream's threshold handling gates on presence (`hasOwn`) and picks by truthiness (`||`), and
 // the two disagree exactly when a zero is written, so the two zero spellings do opposite things.
-// The table below is the same one `DecodeMaxDepthOptions` carries, verified against the installed
+// The table below is the same one `DecodeMaximumDepthOptions` carries, verified against the installed
 // complexity rule rather than assumed to transfer.
 func TestComplexityDecoderReadsEveryOptionShape(test *testing.T) {
 	test.Parallel()

@@ -42,7 +42,7 @@ func TestATailwindFixAfterTriviaNoLongerTakesTheFileBatchDown(test *testing.T) {
 		"Component.tsx",
 		source,
 		proposeFromRules(unconfigured(tailwind.NoDuplicateClasses), unconfigured(nexus.ImportRequireNodeNamespace)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)

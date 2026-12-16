@@ -32,8 +32,8 @@ type MaximumLinesOptions struct {
 	SkipComments   bool
 }
 
-// DefaultMaxLinesOptions is upstream's `defaultOptions: [300]`.
-func DefaultMaxLinesOptions() MaximumLinesOptions {
+// DefaultMaximumLinesOptions is upstream's `defaultOptions: [300]`.
+func DefaultMaximumLinesOptions() MaximumLinesOptions {
 	return MaximumLinesOptions{Maximum: 300}
 }
 
@@ -43,28 +43,28 @@ type maximumLinesObjectShape struct {
 	SkipComments   *bool `json:"skipComments"`
 }
 
-// DecodeMaxLinesOptions reads `300`, `{max: 300, skipBlankLines, skipComments}`, or nothing, which is
+// DecodeMaximumLinesOptions reads `300`, `{max: 300, skipBlankLines, skipComments}`, or nothing, which is
 // the default of 300. An object without `max` keeps 300, as upstream's `Object.hasOwn` test does.
-func DecodeMaxLinesOptions(raw []byte) (MaximumLinesOptions, error) {
-	options := DefaultMaxLinesOptions()
+func DecodeMaximumLinesOptions(raw []byte) (MaximumLinesOptions, error) {
+	options := DefaultMaximumLinesOptions()
 	if len(raw) == 0 {
 		return options, nil
 	}
 	var maximum int
 	if decodeError := json.Unmarshal(raw, &maximum); decodeError == nil {
 		if maximum < 0 {
-			return DefaultMaxLinesOptions(), fmt.Errorf("max-lines takes a maximum of at least 0, got %d", maximum)
+			return DefaultMaximumLinesOptions(), fmt.Errorf("max-lines takes a maximum of at least 0, got %d", maximum)
 		}
 		options.Maximum = maximum
 		return options, nil
 	}
 	var object maximumLinesObjectShape
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &object); unmarshalOptionsError != nil {
-		return DefaultMaxLinesOptions(), unmarshalOptionsError
+		return DefaultMaximumLinesOptions(), unmarshalOptionsError
 	}
 	if object.Maximum != nil {
 		if *object.Maximum < 0 {
-			return DefaultMaxLinesOptions(), fmt.Errorf(
+			return DefaultMaximumLinesOptions(), fmt.Errorf(
 				"max-lines takes a maximum of at least 0, got %d",
 				*object.Maximum,
 			)
@@ -111,7 +111,7 @@ var MaximumLines = rule.Rule[MaximumLinesOptions]{
 		}
 		settings, hasSettings := options.Read()
 		if !hasSettings {
-			settings = DefaultMaxLinesOptions()
+			settings = DefaultMaximumLinesOptions()
 		}
 
 		text := ruleContext.SourceFile.Text()

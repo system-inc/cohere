@@ -52,7 +52,7 @@ func TestFixProducingInvalidSyntaxIsRefused(test *testing.T) {
 	closingBrace := strings.LastIndex(source, "}")
 	propose := proposeOnce(proposal("brace-eater", closingBrace, closingBrace+1, ""))
 
-	result, fixTextError := FixText("broken.ts", source, propose, DefaultMaxPasses)
+	result, fixTextError := FixText("broken.ts", source, propose, DefaultMaximumPasses)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
 	}
@@ -93,7 +93,7 @@ func TestAParseFailureDiscardsTheWholePass(test *testing.T) {
 		proposal("brace-eater", closingBrace, closingBrace+1, ""),
 	)
 
-	result, fixTextError := FixText("mixed.ts", source, propose, DefaultMaxPasses)
+	result, fixTextError := FixText("mixed.ts", source, propose, DefaultMaximumPasses)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
 	}
@@ -119,7 +119,7 @@ func TestConvergenceTakesSeveralPasses(test *testing.T) {
 		"converge.ts",
 		source,
 		proposeWhileContains("'old'", "'new'", "renamer"),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
@@ -193,7 +193,7 @@ func TestTwoRulesFightingTerminateOnTheBudget(test *testing.T) {
 // did not do, or worse, hide damage it did.
 func TestAlreadyBrokenFileIsRefusedUpFront(test *testing.T) {
 	test.Parallel()
-	_, fixTextError := FixText("broken.ts", "function alpha() { return 1;\n", proposeOnce(), DefaultMaxPasses)
+	_, fixTextError := FixText("broken.ts", "function alpha() { return 1;\n", proposeOnce(), DefaultMaximumPasses)
 	if fixTextError == nil {
 		test.Fatalf("expected an error for a file that does not parse to begin with")
 	}
@@ -229,7 +229,7 @@ func TestFixFileWritesAtomicallyAndKeepsMode(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeWhileContains("'old'", "'new'", "renamer"),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -284,7 +284,7 @@ func TestFixFileDoesNotTouchAnUnchangedFile(test *testing.T) {
 		test.Fatal(statError)
 	}
 
-	result, fixFileError := FixFile(rootOf(test, fileName), fileName, proposeOnce(), DefaultMaxPasses)
+	result, fixFileError := FixFile(rootOf(test, fileName), fileName, proposeOnce(), DefaultMaximumPasses)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
 	}
@@ -317,7 +317,7 @@ func TestFixFileLeavesTheFileUntouchedOnRefusal(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeOnce(proposal("brace-eater", closingBrace, closingBrace+1, "")),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -343,7 +343,7 @@ func TestMissingFileIsAnError(test *testing.T) {
 		rootOf(test, filepath.Join(test.TempDir(), "absent.ts")),
 		filepath.Join(test.TempDir(), "absent.ts"),
 		proposeOnce(),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError == nil {
 		test.Fatalf("expected an error for a file that does not exist")
@@ -469,7 +469,7 @@ func TestARefusedPassNamesItsFileAndTheFixThatBrokeIt(test *testing.T) {
 	fine := proposal("rule-that-is-fine", strings.Index(text, "1"), strings.Index(text, "1")+1, "3")
 	broken := proposal("rule-that-breaks", strings.Index(text, "2"), strings.Index(text, "2")+1, "(")
 
-	result, fixTextError := FixText("refused.ts", text, proposeOnce(fine, broken), DefaultMaxPasses)
+	result, fixTextError := FixText("refused.ts", text, proposeOnce(fine, broken), DefaultMaximumPasses)
 	if fixTextError != nil {
 		test.Fatal(fixTextError)
 	}

@@ -52,7 +52,7 @@ const complexityNeverReports = int(^uint(0) >> 1)
 //
 // Upstream's threshold handling is `hasOwn(option,"maximum") || hasOwn(option,"max")` gating
 // `threshold = option.maximum || option.max`. The guard tests presence and the `||` tests
-// truthiness, and they disagree exactly when a zero is written. See `DecodeMaxDepthOptions`, which
+// truthiness, and they disagree exactly when a zero is written. See `DecodeMaximumDepthOptions`, which
 // carries the measured table for the identical expression; the outcome here is the same, and the
 // `{"maximum": 0}` shape leaves the threshold `undefined` so every comparison against it is false
 // and the rule goes silent.

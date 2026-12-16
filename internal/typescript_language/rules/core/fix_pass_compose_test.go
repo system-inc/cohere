@@ -20,7 +20,7 @@ func fixedThroughTheFixPass(test *testing.T, source string, rules ...rule.Bound)
 	test.Helper()
 	result, fixTextError := edit.FixText("/Case.ts", source, func(_ string, text string) ([]edit.Proposal, error) {
 		return proposalsOf(test, text, rules), nil
-	}, edit.DefaultMaxPasses)
+	}, edit.DefaultMaximumPasses)
 	if fixTextError != nil {
 		test.Fatalf("the fix pass failed: %v", fixTextError)
 	}

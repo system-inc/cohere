@@ -728,7 +728,7 @@ func fixedTypeSuffixThroughTheFixPass(test *testing.T, files map[string]string, 
 				test.Fatalf("the harness linted text other than the fix pass's")
 			}
 			return edit.ProposalsFrom(ran.Diagnostics), nil
-		}, edit.DefaultMaxPasses)
+		}, edit.DefaultMaximumPasses)
 	if fixTextError != nil {
 		test.Fatalf("the fix pass failed: %v", fixTextError)
 	}

@@ -51,7 +51,7 @@ func TestAProposalMeasuredAgainstOtherTextIsRefusedAndMeasuredAgain(test *testin
 		test.Fatal(writeError)
 	}
 
-	result, fixError := FixFile(rootOf(test, fileName), fileName, proposeFromAStaleWalk(), DefaultMaxPasses)
+	result, fixError := FixFile(rootOf(test, fileName), fileName, proposeFromAStaleWalk(), DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
@@ -99,7 +99,7 @@ func TestAProposalMeasuredAgainstTheTextInHandLands(test *testing.T) {
 		}}, nil
 	}
 
-	result, fixError := FixFile(rootOf(test, fileName), fileName, propose, DefaultMaxPasses)
+	result, fixError := FixFile(rootOf(test, fileName), fileName, propose, DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}

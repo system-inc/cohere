@@ -438,7 +438,7 @@ func writtenBacktickCount(node *Node, originalText string, code string) int {
 		count++
 	}
 	if count == 0 {
-		return getMinNotPresentContinuousCount(code, "`")
+		return getMinimumNotPresentContinuousCount(code, "`")
 	}
 	return count
 }
@@ -457,7 +457,7 @@ func firstRuneAt(text string, offset int) rune {
 // fenceStyle is the fence for a code block: at least three backticks, one more than the longest run in
 // the value.
 func fenceStyle(value string) string {
-	return strings.Repeat("`", max(3, getMaxContinuousCount(value, "`")+1))
+	return strings.Repeat("`", max(3, getMaximumContinuousCount(value, "`")+1))
 }
 
 // replaceEndOfLine is the doc utility for a string: the lines joined with the replacement.
@@ -665,8 +665,8 @@ func getPreferredQuote(text string, preferSingleQuote bool) string {
 	return preferred
 }
 
-// getMaxContinuousCount is src/utilities/get-max-continuous-count.js for a one-character search.
-func getMaxContinuousCount(text string, search string) int {
+// getMaximumContinuousCount is src/utilities/get-max-continuous-count.js for a one-character search.
+func getMaximumContinuousCount(text string, search string) int {
 	maximum, current := 0, 0
 	for index := 0; index < len(text); index++ {
 		if text[index] == search[0] {
@@ -679,9 +679,9 @@ func getMaxContinuousCount(text string, search string) int {
 	return maximum
 }
 
-// getMinNotPresentContinuousCount is src/utilities/get-min-not-present-continuous-count.js for a
+// getMinimumNotPresentContinuousCount is src/utilities/get-min-not-present-continuous-count.js for a
 // one-character search: the smallest run length (from 1) that does not occur.
-func getMinNotPresentContinuousCount(text string, search string) int {
+func getMinimumNotPresentContinuousCount(text string, search string) int {
 	present := map[int]bool{}
 	maximum, current := 0, 0
 	flush := func() {

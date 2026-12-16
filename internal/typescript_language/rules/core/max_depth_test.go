@@ -17,7 +17,7 @@ const maximumDepthFile = "/repository/source/MaxDepth.ts"
 // so a fixture cannot bypass the decoder or accidentally test a shape a config could not deliver.
 // That is section 7c of the standard applied at the fixture rather than only in a contract test.
 func maximumDepthOf(optionJson string) MaximumDepthSettings {
-	settings, decodeMaximumDepthOptionsError := DecodeMaxDepthOptions([]byte(optionJson))
+	settings, decodeMaximumDepthOptionsError := DecodeMaximumDepthOptions([]byte(optionJson))
 	if decodeMaximumDepthOptionsError != nil {
 		panic(decodeMaximumDepthOptionsError)
 	}
@@ -136,7 +136,7 @@ func TestMaxDepthFires(test *testing.T) {
 		}
 		expected := make([]string, 0, testCase.findings)
 		for range testCase.findings {
-			expected = append(expected, messageMaxDepthTooDeeply.Id)
+			expected = append(expected, messageMaximumDepthTooDeeply.Id)
 		}
 		rule_testing.ExpectFindings(test, result, expected...)
 	}
@@ -321,7 +321,7 @@ func TestMaxDepthDecoderReadsEveryOptionShape(test *testing.T) {
 	}
 
 	for _, testCase := range cases {
-		decoded, decodeMaximumDepthOptionsError := DecodeMaxDepthOptions([]byte(testCase.optionJson))
+		decoded, decodeMaximumDepthOptionsError := DecodeMaximumDepthOptions([]byte(testCase.optionJson))
 		if decodeMaximumDepthOptionsError != nil {
 			test.Errorf("decoding %s: %v", testCase.optionJson, decodeMaximumDepthOptionsError)
 			continue

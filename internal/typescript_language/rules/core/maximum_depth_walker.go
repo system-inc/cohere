@@ -112,9 +112,9 @@ func (walker *maximumDepthWalker) pushBlock(node *ast.Node) {
 		Range:      tokenRange,
 		SourceFile: walker.ruleContext.SourceFile,
 		Message: rule.Message{
-			Id: messageMaxDepthTooDeeply.Id,
+			Id: messageMaximumDepthTooDeeply.Id,
 			Description: fmt.Sprintf("Blocks are nested too deeply (%d). Maximum allowed is %d. %s",
-				depth, walker.settings.Maximum, messageMaxDepthTooDeeply.Description),
+				depth, walker.settings.Maximum, messageMaximumDepthTooDeeply.Description),
 		},
 	})
 }

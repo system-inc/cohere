@@ -17,7 +17,7 @@ import { Scanner as SourceScanner } from '../../typescript/scanner/Scanner.ts';
 import { Finding } from './Finding.ts';
 import { createRuleSet, type RuleSet } from './LintRegistry.generated.ts';
 
-// passBudget and passBudgetMessage are cohere's edit engine's DefaultMaxPasses and ReasonPassesReached.
+// passBudget and passBudgetMessage are cohere's edit engine's DefaultMaximumPasses and ReasonPassesReached.
 const passBudget = 10;
 const passBudgetMessage = 'the pass budget was exhausted before the file converged';
 

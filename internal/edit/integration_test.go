@@ -101,7 +101,7 @@ func TestARealRuleFixLandsCorrectly(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeFromRules(unconfigured(nexus.ImportRequireNodeNamespace)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -150,7 +150,7 @@ func TestARealRuleConvergesInTwoPasses(test *testing.T) {
 		"imports.ts",
 		source,
 		proposeFromRules(unconfigured(nexus.ImportRequireNodeNamespace)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
@@ -214,7 +214,7 @@ func TestReplaceNodeMustNotEatLeadingTrivia(test *testing.T) {
 				"imports.ts",
 				testCase.source,
 				proposeFromRules(unconfigured(nexus.ImportRequireNodeNamespace)),
-				DefaultMaxPasses,
+				DefaultMaximumPasses,
 			)
 			if fixTextError != nil {
 				test.Fatalf("unexpected error: %v", fixTextError)
@@ -244,7 +244,7 @@ func TestAFindingWithNoFixChangesNothing(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeFromRules(unconfigured(nexus.ImportRequireNodeNamespace)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -302,7 +302,7 @@ func TestARuleProposingBrokenSyntaxIsRefused(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeFromRules(unconfigured(breakingRule)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -391,7 +391,7 @@ func TestAFileThatDoesNotConvergeIsNotWritten(test *testing.T) {
 		rootOf(test, fileName),
 		fileName,
 		proposeFromRules(unconfigured(nonSilencingRule)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatalf("unexpected error: %v", fixFileError)
@@ -430,7 +430,7 @@ func TestNonConvergenceNamesTheRule(test *testing.T) {
 		"switch.ts",
 		source,
 		proposeFromRules(unconfigured(nonSilencingRule)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)
@@ -501,7 +501,7 @@ func TestSiblingFixesFromOneDiagnosticHalfApply(test *testing.T) {
 		"p.ts",
 		source,
 		proposeFromRules(unconfigured(siblingOverlapRule)),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("unexpected error: %v", fixTextError)

@@ -124,7 +124,7 @@ func TestAFileBehindADirectoryLinkOutsideTheRootIsNotWritten(test *testing.T) {
 	link(test, tree.outside, filepath.Join(tree.root, "linked"))
 	reached := filepath.Join(tree.root, "linked", "Outside.ts")
 
-	result, fixError := FixFile(tree.writeRoot(test), reached, renamingProposal(), DefaultMaxPasses)
+	result, fixError := FixFile(tree.writeRoot(test), reached, renamingProposal(), DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatalf("a file outside the root is a gap, not a failure: %v", fixError)
 	}
@@ -151,7 +151,7 @@ func TestAFileLinkInsideTheRootIsWrittenThroughAndStaysALink(test *testing.T) {
 	linked := filepath.Join(tree.root, "Linked.ts")
 	link(test, target, linked)
 
-	result, fixError := FixFile(tree.writeRoot(test), linked, renamingProposal(), DefaultMaxPasses)
+	result, fixError := FixFile(tree.writeRoot(test), linked, renamingProposal(), DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
@@ -174,7 +174,7 @@ func TestAFileLinkOutsideTheRootIsNotWrittenAndStaysALink(test *testing.T) {
 	linked := filepath.Join(tree.root, "LinkedFile.ts")
 	link(test, target, linked)
 
-	result, fixError := FixFile(tree.writeRoot(test), linked, renamingProposal(), DefaultMaxPasses)
+	result, fixError := FixFile(tree.writeRoot(test), linked, renamingProposal(), DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
@@ -198,7 +198,7 @@ func TestAFileBehindADirectoryLinkInsideTheRootIsWritten(test *testing.T) {
 	link(test, "real", linkedDirectory)
 
 	result, fixError := FixFile(tree.writeRoot(test), filepath.Join(linkedDirectory, "Real.ts"), renamingProposal(),
-		DefaultMaxPasses)
+		DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
@@ -224,7 +224,7 @@ func TestAPlainFileIsWrittenUnderARootReachedThroughALink(test *testing.T) {
 	}
 	plain := filepath.Join(rootLink, "real", "Real.ts")
 
-	result, fixError := FixFile(root, plain, renamingProposal(), DefaultMaxPasses)
+	result, fixError := FixFile(root, plain, renamingProposal(), DefaultMaximumPasses)
 	if fixError != nil {
 		test.Fatal(fixError)
 	}
