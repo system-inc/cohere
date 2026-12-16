@@ -17,6 +17,7 @@ var OrganizedGroupOrder = []string{
 	"Frameworks",
 	"Third-party",
 	"Nexus",
+	"Base",
 	"Appearance",
 	"Theme",
 	"Localization",
@@ -57,4 +58,15 @@ func IsNexusImportSource(source string) bool {
 	return strings.HasPrefix(source, "@nexus/") ||
 		strings.HasPrefix(source, "@nexus-project/") ||
 		strings.Contains(source, "/nexus/")
+}
+
+// IsBaseImportSource is the second test the organized rendering classifies an import by, asked right after
+// IsNexusImportSource: a Base alias puts an import in the Base group, which renders just after Nexus because Base is
+// the house's own framework built on Nexus rather than a package from outside.
+//
+// Only the alias counts, matched with its slash so a package that merely shares the prefix, like `@basement/x` or
+// `@base-ui/react`, stays Third-party. A path through a `base` directory does not count, unlike the nexus test,
+// because the word sits inside too many ordinary names (`database`, `codebase`) for a path rule to be safe.
+func IsBaseImportSource(source string) bool {
+	return strings.HasPrefix(source, "@base/")
 }

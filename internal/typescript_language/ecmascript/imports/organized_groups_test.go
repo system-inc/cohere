@@ -19,3 +19,21 @@ func TestIsNexusImportSource(test *testing.T) {
 		}
 	}
 }
+
+// Only the Base alias is a Base import. A package that shares the prefix without its slash stays outside, and so does
+// a path through a folder named base or one whose name holds the word.
+func TestIsBaseImportSource(test *testing.T) {
+	test.Parallel()
+	for source, want := range map[string]bool{
+		"@base/source/BaseThing": true,
+		"@basement/x":            false,
+		"@base-ui/react":         false,
+		"../base/thing":          false,
+		"../database/x":          false,
+		"base":                   false,
+	} {
+		if got := IsBaseImportSource(source); got != want {
+			test.Errorf("IsBaseImportSource(%q) = %v, want %v", source, got, want)
+		}
+	}
+}

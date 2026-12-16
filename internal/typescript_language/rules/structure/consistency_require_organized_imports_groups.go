@@ -67,7 +67,7 @@ var pathSegmentMatchers = []pathSegmentMatcher{
 // Components. For those the specifier names get a second say, so `import { useThing } from
 // '@structure/source/components/Button'` is Hooks rather than Components. Measured both ways.
 var specificGroups = map[string]bool{
-	"Project": true, "Node": true, "Frameworks": true, "Nexus": true, "Appearance": true,
+	"Project": true, "Node": true, "Frameworks": true, "Nexus": true, "Base": true, "Appearance": true,
 	"Theme": true, "Localization": true, "Types": true, "Constants": true, "Providers": true,
 	"Context": true, "Services": true, "Data": true, "Shared State": true, "APIs": true,
 	"Hooks": true, "Layouts": true, "Animations": true, "Assets": true, "Utilities": true,
@@ -194,15 +194,20 @@ func containsHookPath(source string) bool {
 // classifyImport names the group one import belongs to.
 //
 // The order of the tests below is the original's and every branch of it was pinned against the live
-// rule. It is not a decision tree anybody would derive twice the same way, so it is transcribed
-// rather than restructured: `@nexus/` is answered before the relative split, relative paths get
-// their own smaller ladder, and the first-party ladder puts type-only above every path segment,
+// rule, apart from the `@base/` test, which is the house's own and has no branch there to pin. It is
+// not a decision tree anybody would derive twice the same way, so it is transcribed rather than
+// restructured: `@nexus/` and then `@base/` are answered before the relative split, relative paths
+// get their own smaller ladder, and the first-party ladder puts type-only above every path segment,
 // which is why `import type` from a `/components/` path is Types rather than Components.
 func classifyImport(source string, isTypeOnly bool, localNames []string) string {
 	// Nexus wins over everything, including the relative split below it. A relative path that
 	// happens to run through a `/nexus/` directory is a Nexus import.
 	if imports.IsNexusImportSource(source) {
 		return "Nexus"
+	}
+	// Base is asked next, so a Base import that is type-only is still Base, as a Nexus one is still Nexus.
+	if imports.IsBaseImportSource(source) {
+		return "Base"
 	}
 
 	if strings.HasPrefix(source, "./") || strings.HasPrefix(source, "../") {
