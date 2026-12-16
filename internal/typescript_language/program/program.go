@@ -84,6 +84,15 @@ type Options struct {
 	// answers none.
 	FallbackModules []FallbackModule
 
+	// Roots, when set, is the program's file list, absolute paths, in place of the tsconfig's include and files:
+	// a runtime's program is the closure of the files that start it, never a glob (#zbed9xx). Everything else still
+	// comes from the tsconfig, its options, extends, paths and types. The guard holds the program to these as it
+	// holds one to the tsconfig's own files, so a root the program fails to load is refused, and ProjectFiles is
+	// these. The tsconfig must set verbatimModuleSyntax, since a runtime's reach is read from its imports' syntax
+	// (Graph.RunTimeReach), which only that option makes the truth. Nil builds from the tsconfig's own files; an
+	// empty list is refused, since a program with no roots checks nothing.
+	Roots []string
+
 	// Inputs, when set, is told every path the build reads or looks for on disk, so the run cache can
 	// record what this build depended on by observation rather than by a list. Nil records nothing and
 	// costs nothing.
@@ -300,6 +309,34 @@ func checkExtraRoots(roots []RootDeclaration) ([]tspath.RootedFilePath, error) {
 	return names, nil
 }
 
+// checkRoots is roots as the program's file names, refusing a list that is empty or names a path that is not
+// absolute, and a tsconfig without verbatimModuleSyntax, which a program built from roots needs to say which of
+// its imports load a module at run time (see Options.Roots).
+func checkRoots(
+	configurationFileName string,
+	parsedCommandLine *tsoptions.ParsedCommandLine,
+	roots []string,
+) ([]tspath.RootedFilePath, error) {
+	if parsedCommandLine.CompilerOptions().VerbatimModuleSyntax != core.TSTrue {
+		return nil, fmt.Errorf("%s does not set verbatimModuleSyntax, so a program built from roots can't tell "+
+			"an import that loads its module at run time from one that names types only: set "+
+			"\"verbatimModuleSyntax\": true in it or in the file it extends", configurationFileName)
+	}
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("a program from %s was given no roots, so it would check nothing",
+			configurationFileName)
+	}
+	names := make([]tspath.RootedFilePath, 0, len(roots))
+	for _, root := range roots {
+		if !tspath.IsRootedDiskPath(root) {
+			return nil, fmt.Errorf("a root of a program from %s is %q, which is not an absolute path",
+				configurationFileName, root)
+		}
+		names = append(names, tspath.RootedFilePath(tspath.NormalizePath(root)))
+	}
+	return names, nil
+}
+
 // filesIn is the names in candidates that are also in present, in candidates' order.
 func filesIn(candidates []string, present []string) []string {
 	return slices.DeleteFunc(slices.Clone(candidates), func(fileName string) bool {
@@ -433,6 +470,14 @@ func buildOnce(options Options) (*Graph, error) {
 	)
 	if len(configurationFileDiagnostics) > 0 && !onlyOptionValueDiagnostics(configurationFileDiagnostics) {
 		return nil, fmt.Errorf("reading %s: %w", configurationFileName, joinDiagnostics(configurationFileDiagnostics))
+	}
+
+	if options.Roots != nil {
+		roots, rootsError := checkRoots(configurationFileName, parsedCommandLine, options.Roots)
+		if rootsError != nil {
+			return nil, rootsError
+		}
+		parsedCommandLine.ParsedConfig.FileNames = roots
 	}
 
 	// The config resolving to zero files is a configuration error, not a clean tree, unless the compiler's own
