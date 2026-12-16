@@ -299,7 +299,8 @@ var NoTypePredicate = rule.Rule[rule.NoOptions]{
 					)
 					return
 				}
-				if refusal := predicateRefusal(ruleContext, trustsBuiltin, node, proofs); refusal != nil {
+				refusal := predicateRefusal(ruleContext, trustsBuiltin, node, proofs, judge.provenFunction)
+				if refusal != nil {
 					ruleContext.ReportNode(node, rule.Message{
 						Id:          "unprovenPredicate",
 						Description: unprovenPredicateText.Render(map[string]string{"reason": refusal.Error()}),
@@ -373,14 +374,16 @@ func predicateInferenceCandidate(function *ast.Node) bool {
 // predicateRefusal is why neither of stage 0's provers proves a predicate predicateHasBodyToProve takes, or nil
 // when either does, as stage 0's predicateRefusal admits. When both refuse it is the flow proof's reason, as stage
 // 0 gives it, unless the flow proof can't take the shape at all, an `asserts condition` over a parameter that
-// isn't boolean, where the cell verifier's reason names what the body leaves unmet.
+// isn't boolean, where the cell verifier's reason names what the body leaves unmet. provenFunction is the judge's
+// answer to which callees an object shape may lean on (noTypePredicateInferredJudge.provenFunction).
 func predicateRefusal(
 	ruleContext rule.Context,
 	trustsBuiltin predicateBuiltinTrust,
 	node *ast.Node,
 	proofs func() *predicateCellProofs,
+	provenFunction func(callee *ast.Node) *ast.Node,
 ) error {
-	flowRefusal := predicateFlowRefusal(ruleContext, trustsBuiltin, node)
+	flowRefusal := predicateFlowRefusal(ruleContext, trustsBuiltin, node, provenFunction)
 	if flowRefusal == nil {
 		return nil
 	}
