@@ -112,7 +112,9 @@ var UnboundMethod = rule.Rule[UnboundMethodOptions]{
 	// Every finding is decided by resolving a property to its declaration, so there is no syntactic
 	// subset of this rule that could run without the checker.
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachShapes,
+	// TypeReachContents, the default: whether a function reads `this` is read from its body, which may be an
+	// imported file's (readsThis), so a change to that body must reach the findings' key.
+	TypeReach: rule.TypeReachContents,
 
 	// Compiler options and the default library, through type_checking's builtin and specifier helpers.
 	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
@@ -211,7 +213,7 @@ func checkUnboundMemberAccess(
 		return
 	}
 	for _, propertyName := range propertyNames {
-		if reportUnboundConstituent(ruleContext, settings, node, propertyName, objectType) {
+		if reportUnboundConstituent(ruleContext, settings, node, object, propertyName, objectType) {
 			break
 		}
 	}
@@ -276,7 +278,7 @@ func checkUnboundDestructuring(ruleContext rule.Context, settings UnboundMethodO
 				initializerType := ruleContext.TypeChecker.GetTypeAtLocation(initializer)
 				if initializerType != nil {
 					property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
-					if reportIfUnboundMethod(ruleContext, settings, key, property) {
+					if reportIfUnboundMethod(ruleContext, settings, key, initializer, property) {
 						continue
 					}
 				}
@@ -289,7 +291,7 @@ func checkUnboundDestructuring(ruleContext rule.Context, settings UnboundMethodO
 		}
 
 		if patternType != nil {
-			reportUnboundConstituent(ruleContext, settings, key, keyName, patternType)
+			reportUnboundConstituent(ruleContext, settings, key, nil, keyName, patternType)
 		}
 	}
 }
@@ -303,13 +305,14 @@ func reportUnboundConstituent(
 	ruleContext rule.Context,
 	settings UnboundMethodOptions,
 	reportNode *ast.Node,
+	reference *ast.Node,
 	propertyName string,
 	subjectType *checker.Type,
 ) bool {
 	for unionPart := range type_checking.UnionTypePartsSequence(subjectType) {
 		for _, intersectionPart := range type_checking.IntersectionTypeParts(unionPart) {
 			property := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, intersectionPart, propertyName)
-			if reportIfUnboundMethod(ruleContext, settings, reportNode, property) {
+			if reportIfUnboundMethod(ruleContext, settings, reportNode, reference, property) {
 				return true
 			}
 		}
@@ -346,13 +349,15 @@ func reportIfUnboundMethod(
 	ruleContext rule.Context,
 	settings UnboundMethodOptions,
 	reportNode *ast.Node,
+	reference *ast.Node,
 	property *ast.Symbol,
 ) bool {
 	if property == nil {
 		return false
 	}
 
-	dangerous, thisParameter := isDangerousUnboundMethod(property, settings.IgnoreStatic)
+	dangerous, thisParameter := isDangerousUnboundMethod(ruleContext.TypeChecker, property, reference,
+		settings.IgnoreStatic)
 	if !dangerous {
 		return false
 	}
@@ -367,15 +372,34 @@ func reportIfUnboundMethod(
 	return true
 }
 
-// isDangerousUnboundMethod is upstream's `checkIfMethod`.
+// isDangerousUnboundMethod is upstream's `checkIfMethod`, with cohere's inferred `this: void` (#7942kfm).
 //
 // The switch is over the property's value declaration, which is what separates a method from an
 // arrow-function property that captured `this` at construction. Measured against our checker: a class
 // method arrives as KindMethodDeclaration, an interface or type-literal method as KindMethodSignature,
 // an arrow or function property as KindPropertyDeclaration, and an object-literal member as
 // KindPropertyAssignment, matching upstream's four cases one for one.
+//
+// # An inferred `this: void`
+//
+// Upstream reports every non-arrow function that does not declare `this: void`, though the hazard is a
+// function that reads `this` and runs without it. A function whose body reads no `this` (readsThis) is
+// as safe detached as one declaring `this: void`, so cohere infers the annotation, but only where the
+// declaration the checker resolves is the function that will run:
+//
+//   - an object literal's function value or method, `{ toggle: function () {} }` or `{ toggle() {} }`;
+//   - a static method reached through its own class's name, `UserDeviceView.fromEntity` (runsAsDeclared).
+//
+// A class instance method stays reported even when its body reads no `this`, since a subclass may override
+// it with one that does, and so does a static method reached any other way, `this.constructor.fromEntity`.
+// A signature with no body, an interface's or a `declare`d one, has nothing to read and stays reported. A
+// function declaration or expression bound to a const never reaches here as dangerous: a property holding
+// it is an identifier, not a function expression, so upstream already leaves it. A `this` parameter of a
+// type other than void says the author expects one, so it is never inferred away.
 func isDangerousUnboundMethod(
+	typeChecker *checker.Checker,
 	property *ast.Symbol,
+	reference *ast.Node,
 	ignoreStatic bool,
 ) (bool, unboundThisParameterState) {
 	valueDeclaration := property.ValueDeclaration()
@@ -402,11 +426,23 @@ func isDangerousUnboundMethod(
 		if initializer == nil || initializer.Kind != ast.KindFunctionExpression {
 			return false, unboundThisParameterUnexamined
 		}
-		return methodIsDangerous(initializer, initializer.AsFunctionExpression().Parameters, ignoreStatic)
+		dangerous, thisParameter := methodIsDangerous(initializer, initializer.AsFunctionExpression().Parameters,
+			ignoreStatic)
+		// An object literal's function value is the function that runs, so a body that reads no `this` is safe.
+		if dangerous && thisParameter == unboundThisParameterAbsent && !readsThis(initializer) {
+			return false, thisParameter
+		}
+		return dangerous, thisParameter
 
 	case ast.KindMethodDeclaration:
-		return methodIsDangerous(valueDeclaration,
+		dangerous, thisParameter := methodIsDangerous(valueDeclaration,
 			valueDeclaration.AsMethodDeclaration().Parameters, ignoreStatic)
+		if dangerous && thisParameter == unboundThisParameterAbsent &&
+			valueDeclaration.Body() != nil && runsAsDeclared(typeChecker, valueDeclaration, reference) &&
+			!readsThis(valueDeclaration) {
+			return false, thisParameter
+		}
+		return dangerous, thisParameter
 
 	case ast.KindMethodSignature:
 		return methodIsDangerous(valueDeclaration,
@@ -414,6 +450,58 @@ func isDangerousUnboundMethod(
 	}
 
 	return false, unboundThisParameterUnexamined
+}
+
+// runsAsDeclared reports whether a method declaration is the function that runs when the reference is called:
+// an object literal's method, which no subclass overrides, or a static method reached through its own class's
+// name, `UserDeviceView.fromEntity`, which names exactly that class. Reached any other way, through
+// `this.constructor` or a value of the class's constructor type, a static method may be a subclass's
+// override, and an instance method always may be.
+func runsAsDeclared(typeChecker *checker.Checker, method *ast.Node, reference *ast.Node) bool {
+	owner := method.Parent
+	if owner == nil {
+		return false
+	}
+	if owner.Kind == ast.KindObjectLiteralExpression {
+		return true
+	}
+	// Otherwise the method is a class's, and only a static one can be reached through the class's name, since an
+	// instance method is no property of the class itself. A destructuring with no initializer names no value.
+	if reference == nil {
+		return false
+	}
+	className := ast.SkipParentheses(reference)
+	if className.Kind != ast.KindIdentifier {
+		return false
+	}
+	symbol := typeChecker.GetSymbolAtLocation(className)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = typeChecker.GetAliasedSymbol(symbol)
+	}
+	return symbol != nil && symbol == owner.Symbol()
+}
+
+// readsThis reports whether a function reads `this`: a `this` or a `super` in its parameters or its body, or in
+// an arrow function nested in them, which shares the function's `this`. A nested function expression or
+// declaration, a method, an accessor, a constructor and a class each have a `this` of their own, so what they
+// read is theirs.
+func readsThis(function *ast.Node) bool {
+	found := false
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		switch node.Kind {
+		case ast.KindThisKeyword, ast.KindSuperKeyword:
+			found = true
+			return true
+		case ast.KindFunctionExpression, ast.KindFunctionDeclaration, ast.KindMethodDeclaration,
+			ast.KindGetAccessor, ast.KindSetAccessor, ast.KindConstructor, ast.KindClassDeclaration,
+			ast.KindClassExpression:
+			return false
+		}
+		return node.ForEachChild(visit)
+	}
+	function.ForEachChild(visit)
+	return found
 }
 
 // methodIsDangerous is upstream's `checkMethod`.
@@ -741,7 +829,7 @@ func checkUnboundDestructuringAssignment(ruleContext rule.Context, settings Unbo
 				initializerType := ruleContext.TypeChecker.GetTypeAtLocation(initializer)
 				if initializerType != nil {
 					found := checker.CheckerGetPropertyOfType(ruleContext.TypeChecker, initializerType, keyName)
-					if reportIfUnboundMethod(ruleContext, settings, key, found) {
+					if reportIfUnboundMethod(ruleContext, settings, key, initializer, found) {
 						continue
 					}
 				}
@@ -753,7 +841,7 @@ func checkUnboundDestructuringAssignment(ruleContext rule.Context, settings Unbo
 		}
 
 		if patternType != nil {
-			reportUnboundConstituent(ruleContext, settings, key, keyName, patternType)
+			reportUnboundConstituent(ruleContext, settings, key, nil, keyName, patternType)
 		}
 	}
 }
