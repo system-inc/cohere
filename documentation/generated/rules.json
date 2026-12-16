@@ -4413,6 +4413,7 @@
             "category": "adamic",
             "typeAware": true,
             "messageIds": [
+                "arrayEveryDefined",
                 "builtinPredicateAssigned",
                 "globalAssigned",
                 "globalKeyUnknown",

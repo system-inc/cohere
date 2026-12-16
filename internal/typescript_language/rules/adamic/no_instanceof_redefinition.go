@@ -8,9 +8,11 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// builtinPredicateAssignedText, globalAssignedText, globalKeyUnknownText, hasInstanceDefinedText and
-// prototypeTakenText are the rule's messages, whose wording lives in `policy/messages/no-instanceof-redefinition.json`.
+// arrayEveryDefinedText, builtinPredicateAssignedText, globalAssignedText, globalKeyUnknownText, hasInstanceDefinedText
+// and prototypeTakenText are the rule's messages, whose wording lives in
+// `policy/messages/no-instanceof-redefinition.json`.
 var (
+	arrayEveryDefinedText        = policy.MessageOf("adamic/no-instanceof-redefinition", "arrayEveryDefined")
 	builtinPredicateAssignedText = policy.MessageOf(
 		"adamic/no-instanceof-redefinition",
 		"builtinPredicateAssigned",
@@ -126,7 +128,9 @@ var instanceofLibraryNames = []string{
  *     Every other read, `Date.prototype.getTime.call(value)` or a comparison with `Object.getPrototypeOf(value)`,
  *     is silent, and so is `Object.setPrototypeOf(this, new.target.prototype)`, which names no constructor.
  *   - `builtinPredicateAssigned`: a write to a library function no-type-predicate trusts as proof, `Array.isArray`,
- *     `ArrayBuffer.isView` or `Object.hasOwn` (predicateTrustedLibraryFunction), whatever it writes: as a property,
+ *     `ArrayBuffer.isView`, `Error.isError`, `Object.hasOwn`, or an array's `every`, lib's method of Array or
+ *     ReadonlyArray however instantiated, written onto `Array.prototype` or onto an array
+ *     (predicateTrustedLibraryFunction), whatever it writes: as a property,
  *     `Array.isArray`, `globalThis.Array.isArray` or through a `const` bound to the constructor, by the checker's
  *     symbol for the property; by an element key written as a string, `Array['isArray']`; and through a call, by a
  *     key written as a string or a template with no substitution on an object whose type holds the function,
@@ -134,6 +138,10 @@ var instanceofLibraryNames = []string{
  *     each named member of an object literal `Object.assign` copies or `Object.defineProperties` defines. A write to
  *     `Array` or `ArrayBuffer` itself is `globalAssigned`'s. Reading any of them, or passing it as a callback, is
  *     silent.
+ *   - `arrayEveryDefined`: an instance member named `every`, a method, a field or an accessor, of a class whose
+ *     `extends` chain reaches lib's Array (extendsReaches), reported once per class. An instance passes
+ *     `Array.isArray` and answers `every` itself, and no-type-predicate's recursive proof trusts lib's `every` to ask
+ *     about each element (#fx409cc). A static `every` and a `declare` field define nothing an instance answers with.
  *
  * Each is the default library's own: the global `Symbol`, `Object` and `Reflect` the checker resolves, never a
  * name. The global object is found the same way (globalObject): the checker's `globalThis`, or a `var` declared
@@ -281,7 +289,34 @@ var NoInstanceofRedefinition = rule.Rule[rule.NoOptions]{
 				}
 			}
 		}
+		// reportArrayEvery reports each instance member named `every` that a class whose `extends` chain reaches lib's
+		// Array defines: an instance of it is an array, and its `every` answers in place of lib's.
+		reportArrayEvery := func(class *ast.Node) {
+			array := checker.GlobalsOfChecker(ruleContext.TypeChecker).Get("Array")
+			if array == nil || !guard.extendsReaches(class, array, map[*ast.Symbol]bool{}) {
+				return
+			}
+			for _, member := range class.Members() {
+				switch member.Kind {
+				case ast.KindMethodDeclaration, ast.KindPropertyDeclaration, ast.KindGetAccessor, ast.KindSetAccessor:
+				default:
+					continue
+				}
+				// A static member is the class's own and a `declare` field defines nothing at run time, so neither
+				// answers an instance's `every`. Overload signatures sit beside the one implementation tsc requires, so
+				// the class is reported once, at the first.
+				if ast.HasSyntacticModifier(member, ast.ModifierFlagsStatic|ast.ModifierFlagsAmbient) {
+					continue
+				}
+				if name, readable := instanceofMemberKey(member.Name()); readable && name == "every" {
+					report(member.Name(), "arrayEveryDefined", arrayEveryDefinedText)
+					return
+				}
+			}
+		}
 		return rule.Listeners{
+			ast.KindClassDeclaration: reportArrayEvery,
+			ast.KindClassExpression:  reportArrayEvery,
 			ast.KindIdentifier: func(node *ast.Node) {
 				if !reference.WritesToBinding(node) {
 					return
