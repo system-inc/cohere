@@ -143,6 +143,117 @@ func expectNamesSorted(test *testing.T, files map[string]string, subject string)
 	}
 }
 
+// expectTypeOnlyImportMadeValue runs a capability rule over a subject that imports the capability type-only and
+// reaches the world once, and shows the one finding's fix lands as fixed: the call through the capability, and the
+// type-only import made a value import, organized, its names sorted, and type-checking. A fix that called the name
+// and left the import type-only would fail to compile (TS1361), and one that imported it again beside that import
+// would bind it twice (TS2300).
+func expectTypeOnlyImportMadeValue[Options any](
+	test *testing.T,
+	capabilityRule rule.Rule[Options],
+	files map[string]string,
+	subject string,
+	wantId string,
+	fixed string,
+) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(test, capabilityRule, files, subject)
+	rule_testing.ExpectFindings(test, result, wantId)
+	rule_testing.ExpectFixedSource(test, result, fixed)
+	expectImportRulesAccept(test, files, subject, fixed, true)
+	expectFixedProgramTypeChecks(test, files, subject, fixed)
+}
+
+// TestCapabilityFixMakesATypeOnlyImportAValueForEveryCapability: the shared fix reads a name the file imports
+// type-only as out of scope, so every capability rule's fix makes that import a value import, where a statement-level
+// `import type` or a name marked inline holds it. nexus/correctness-require-clock's own cases hold each shape of the
+// import and each one the fix leaves.
+func TestCapabilityFixMakesATypeOnlyImportAValueForEveryCapability(test *testing.T) {
+	test.Parallel()
+	test.Run("nexus/correctness-require-random", func(test *testing.T) {
+		test.Parallel()
+		source := "// Dependencies - Nexus\nimport type { Random } from '@nexus/source/security/Random';\n\n" +
+			"export function draws(random: typeof Random): [number, number] {\n" +
+			"    return [random.fraction(), Math.random()];\n}\n"
+		fixed := "// Dependencies - Nexus\nimport { Random } from '@nexus/source/security/Random';\n\n" +
+			"export function draws(random: typeof Random): [number, number] {\n" +
+			"    return [random.fraction(), Random.fraction()];\n}\n"
+		files := randomFiles(randomSubject, source, nil)
+		expectTypeOnlyImportMadeValue(test, CorrectnessRequireRandom, files, randomSubject, "mathRandom", fixed)
+	})
+	test.Run("nexus/correctness-require-working-directory", func(test *testing.T) {
+		test.Parallel()
+		source := "// Dependencies - Nexus\nimport type { Process } from '@nexus/source/system/Process';\n\n" +
+			"export function move(standIn: typeof Process, directory: string): void {\n" +
+			"    standIn.changeWorkingDirectory(directory);\n    process.chdir(directory);\n}\n"
+		fixed := "// Dependencies - Nexus\nimport { Process } from '@nexus/source/system/Process';\n\n" +
+			"export function move(standIn: typeof Process, directory: string): void {\n" +
+			"    standIn.changeWorkingDirectory(directory);\n    Process.changeWorkingDirectory(directory);\n}\n"
+		files := workingDirectoryFiles(workingDirectorySubject, source)
+		expectTypeOnlyImportMadeValue(
+			test,
+			CorrectnessRequireWorkingDirectory,
+			files,
+			workingDirectorySubject,
+			"changeWorkingDirectory",
+			fixed,
+		)
+	})
+	test.Run("nexus/correctness-require-environment-variable", func(test *testing.T) {
+		test.Parallel()
+		source := "// Dependencies - Nexus\nimport type { EnvironmentVariables } " +
+			"from '@nexus/source/environment/EnvironmentVariables';\n\n" +
+			"export function paths(variables: typeof EnvironmentVariables): string {\n" +
+			"    return (variables.get('HOME') ?? '') + process.env.PATH;\n}\n"
+		fixed := environmentVariableImport +
+			"export function paths(variables: typeof EnvironmentVariables): string {\n" +
+			"    return (variables.get('HOME') ?? '') + EnvironmentVariables.get('PATH');\n}\n"
+		files := environmentVariableFiles(environmentVariableSubject, source)
+		expectTypeOnlyImportMadeValue(
+			test,
+			CorrectnessRequireEnvironmentVariable,
+			files,
+			environmentVariableSubject,
+			"environmentVariable",
+			fixed,
+		)
+	})
+	test.Run("nexus/correctness-require-standard-streams", func(test *testing.T) {
+		test.Parallel()
+		source := "// Dependencies - Nexus\nimport type { Log } from '@nexus/source/log/Log';\n\n" +
+			standardStreamsFunction("log: typeof Log", "log.error('one');\n    console.warn('two');")
+		fixed := standardStreamsLogImport +
+			standardStreamsFunction("log: typeof Log", "log.error('one');\n    Log.warning('two');")
+		files := standardStreamsFiles(standardStreamsSubject, source)
+		expectTypeOnlyImportMadeValue(
+			test,
+			CorrectnessRequireStandardStreams,
+			files,
+			standardStreamsSubject,
+			"log",
+			fixed,
+		)
+	})
+	test.Run("nexus/correctness-no-call-through-current-capability", func(test *testing.T) {
+		test.Parallel()
+		source := "// Dependencies - Nexus\nimport { type Clock, currentClock } from '@nexus/source/time/Clock';\n\n" +
+			"export function later(work: () => void, wall: typeof Clock): number {\n" +
+			"    currentClock().schedule(work, 10);\n    return wall.nowInMilliseconds();\n}\n"
+		fixed := importedClockCurrentClock +
+			"export function later(work: () => void, wall: typeof Clock): number {\n" +
+			"    Clock.schedule(work, 10);\n    return wall.nowInMilliseconds();\n}\n"
+		files := currentCapabilityFiles(currentCapabilitySubject, source, nil)
+		expectTypeOnlyImportMadeValue(
+			test,
+			CorrectnessNoCallThroughCurrentCapability,
+			files,
+			currentCapabilitySubject,
+			"callThrough",
+			fixed,
+		)
+	})
+}
+
 // capabilityModuleFormatTsconfig is the standard-streams fixture's project with JavaScript in it, so a `.cjs`, `.js`
 // or `.mjs` file is in the program and judged.
 var capabilityModuleFormatTsconfig = strings.NewReplacer(

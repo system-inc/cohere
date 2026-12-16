@@ -32,6 +32,9 @@ import (
 // under a new header placed with the file's other headers when it writes them, and with the header above the file's
 // first statement when it imports nothing yet.
 //
+// It is for a file whose top level binds nothing under the name, which an import would collide with. One that binds
+// it through a type-only import of the module gets typeOnlyImportMadeValue instead.
+//
 // False when the file is a script, whose top-level names are global: an import would make it a module and change
 // what each of them means.
 //
@@ -47,19 +50,7 @@ func namedImportEdit(ruleContext rule.Context, moduleName string, name string) (
 	if sourceFile == nil || !ast.IsExternalModule(sourceFile) {
 		return rule.Fix{}, false
 	}
-	declarations := []*ast.Node{}
-	for _, statement := range sourceFile.Statements.Nodes {
-		if statement.Kind == ast.KindImportDeclaration {
-			declarations = append(declarations, statement)
-		}
-	}
-	// below is the imports written after the file's last side-effect import, all of them in a file with none.
-	below := declarations
-	for index, declaration := range declarations {
-		if declaration.AsImportDeclaration().ImportClause == nil {
-			below = declarations[index+1:]
-		}
-	}
+	declarations, below := topLevelImports(sourceFile)
 	for _, declaration := range declarations {
 		if fix, joined := joinedValueImport(ruleContext, declaration, moduleName, name); joined {
 			return fix, true
@@ -72,6 +63,64 @@ func namedImportEdit(ruleContext rule.Context, moduleName string, name string) (
 	}
 	importText := "import { " + name + " } from '" + moduleName + "';"
 	return insertedImport(ruleContext, declarations, below, moduleName, importText), true
+}
+
+// topLevelImports are a file's top-level import declarations in source order, and below those written after its last
+// side-effect import, all of them in a file with none.
+func topLevelImports(sourceFile *ast.SourceFile) ([]*ast.Node, []*ast.Node) {
+	declarations := []*ast.Node{}
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind == ast.KindImportDeclaration {
+			declarations = append(declarations, statement)
+		}
+	}
+	below := declarations
+	for index, declaration := range declarations {
+		if declaration.AsImportDeclaration().ImportClause == nil {
+			below = declarations[index+1:]
+		}
+	}
+	return declarations, below
+}
+
+// typeOnlyImportMadeValue is the edit that lets a file use name as a value where a type-only import of the module
+// binds it already, typeOnly being the specifier that makes it type-only (Checker.GetTypeOnlyAliasDeclaration). The
+// specifier's own keyword goes, `import { type Clock }` becoming `import { Clock }`, or the statement's,
+// `import type { Clock, ClockInterface }` becoming `import { Clock, type ClockInterface }` with every other name marked
+// inline, as joinedTypeOnlyImport writes one. An import of the name beside the type-only one would bind it twice
+// (TS2300), so the fix never writes one.
+//
+// False where the type-only binding is a re-export in another file written `export type`, an import of another module
+// or of another of its names, a statement-level import above the file's last side-effect import, which would then
+// load the module before that import runs, or one with a comment where the edit goes.
+func typeOnlyImportMadeValue(
+	ruleContext rule.Context,
+	typeOnly *ast.Node,
+	moduleName string,
+	name string,
+) (rule.Fix, bool) {
+	if typeOnly.Kind != ast.KindImportSpecifier || exportedNameOf(typeOnly) != name {
+		return rule.Fix{}, false
+	}
+	// A specifier sits in its named imports, in the import clause, in the declaration.
+	declaration := typeOnly.Parent.Parent.Parent
+	if declaration.Kind != ast.KindImportDeclaration || declaration.Parent != ruleContext.SourceFile.AsNode() ||
+		importSpecifierText(declaration) != moduleName {
+		return rule.Fix{}, false
+	}
+	if declaration.AsImportDeclaration().ImportClause.AsImportClause().IsTypeOnly() {
+		_, below := topLevelImports(ruleContext.SourceFile)
+		if !slices.Contains(below, declaration) {
+			return rule.Fix{}, false
+		}
+		return typeOnlyStatementMadeValue(ruleContext, declaration, name, typeOnly)
+	}
+	specifier := rule.TokenRange(ruleContext.SourceFile, typeOnly)
+	nameStart := rule.TokenRange(ruleContext.SourceFile, typeOnly.PropertyNameOrName()).Pos()
+	if !typeOnly.IsTypeOnly() || holdsComment(ruleContext, specifier.Pos(), specifier.End()) {
+		return rule.Fix{}, false
+	}
+	return rule.ReplaceRange(core.NewTextRange(specifier.Pos(), nameStart), ""), true
 }
 
 // importSpecifierText is the module an import declaration names, empty for one written another way.
@@ -123,16 +172,32 @@ func joinedValueImport(
 
 // joinedTypeOnlyImport is the edit that adds name to declaration, when it is a statement-level `import type { A }`
 // of the module with no comment anywhere in it, by writing it as a value import with each name it held marked inline:
-// `import { type A, Clock }`. The keyword and the space after it go, and every name keeps its place and its text. A
-// type-only default, `import type Thing`, can't sit beside a value name in one statement (TS1363), so it is left.
+// `import { type A, Clock }` (typeOnlyStatementMadeValue).
 func joinedTypeOnlyImport(
 	ruleContext rule.Context,
 	declaration *ast.Node,
 	moduleName string,
 	name string,
 ) (rule.Fix, bool) {
+	if importSpecifierText(declaration) != moduleName {
+		return rule.Fix{}, false
+	}
+	return typeOnlyStatementMadeValue(ruleContext, declaration, name, nil)
+}
+
+// typeOnlyStatementMadeValue is the edit that writes declaration, a statement-level `import type { A }` with no
+// comment anywhere in it, as a value import: with name added where value is nil, and otherwise with value, one of its
+// specifiers, made the value, `import type { A, Clock }` becoming `import { type A, Clock }`. Every other name it held
+// is marked inline. The keyword and the space after it go, and every name keeps its place and its text. A type-only
+// default, `import type Thing`, can't sit beside a value name in one statement (TS1363), so it is left.
+func typeOnlyStatementMadeValue(
+	ruleContext rule.Context,
+	declaration *ast.Node,
+	name string,
+	value *ast.Node,
+) (rule.Fix, bool) {
 	clause := declaration.AsImportDeclaration().ImportClause
-	if importSpecifierText(declaration) != moduleName || clause == nil || !clause.AsImportClause().IsTypeOnly() {
+	if clause == nil || !clause.AsImportClause().IsTypeOnly() {
 		return rule.Fix{}, false
 	}
 	bindings := imports.BindingsOf(declaration)
@@ -154,12 +219,15 @@ func joinedTypeOnlyImport(
 	// The insertions are written in the order given, so at one position the added name comes before the keyword
 	// that marks the name it is written in front of.
 	insertions := []textInsertion{}
-	if len(bindings.Named) == 0 {
+	if value == nil && len(bindings.Named) == 0 {
 		insertions = append(insertions, textInsertion{position: braces.Pos() + 1, text: " " + name})
-	} else {
+	} else if value == nil {
 		insertions = append(insertions, nameInsertion(ruleContext, bindings.Named, name))
 	}
 	for _, element := range bindings.Named {
+		if element == value {
+			continue
+		}
 		elementStart := rule.TokenRange(ruleContext.SourceFile, element).Pos()
 		insertions = append(insertions, textInsertion{position: elementStart, text: "type "})
 	}

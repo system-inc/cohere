@@ -219,7 +219,8 @@ type clockImportCase struct {
 
 // clockImportCases are each place the import goes: joined into the module's import in the order the names sort,
 // among its names on one line, first of a name a line, and last, into a value import beside a type-only one, into a
-// type-only import that then loads the module, after a default, beside a namespace import it can't join, below a
+// type-only import that then loads the module, a type-only import of `Clock` itself made a value import, alone,
+// among other names, or marked inline, after a default, beside a namespace import it can't join, below a
 // side-effect import, among nexus's imports by module path with case folded, as a new group before a later group's
 // header and after an earlier one's, after the section of a file that writes no headers or the old role headers, and
 // below a file's description.
@@ -272,6 +273,31 @@ func clockImportCases() []clockImportCase {
 				"    type ClockInterface as Ticking,\n} from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(clock: Ticking, work: ActionType): number {\n" +
 				"    work();\n    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n", true},
+		{"a type-only import of Clock made a value import",
+			"// Dependencies - Nexus\nimport type { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(wall: typeof Clock): number {\n" +
+				"    return wall.elapsedInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(wall: typeof Clock): number {\n" +
+				"    return wall.elapsedInMilliseconds() + Clock.nowInMilliseconds();\n}\n", true},
+		{"Clock made the value of a type-only import of several names",
+			"// Dependencies - Nexus\nimport type { Clock, ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface, wall: typeof Clock): number {\n" +
+				"    return clock.nowInMilliseconds() + wall.elapsedInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport { Clock, type ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface, wall: typeof Clock): number {\n" +
+				"    return clock.nowInMilliseconds() + wall.elapsedInMilliseconds() + Clock.nowInMilliseconds();\n}\n",
+			true},
+		{"Clock marked type-only inline made a value",
+			"// Dependencies - Nexus\n" +
+				"import { type Clock, type ClockInterface, runWithClock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface, wall: typeof Clock): number {\n" +
+				"    return runWithClock(clock, () => wall.elapsedInMilliseconds() + Date.now());\n}\n",
+			"// Dependencies - Nexus\n" +
+				"import { Clock, type ClockInterface, runWithClock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface, wall: typeof Clock): number {\n" +
+				"    return runWithClock(clock, () => wall.elapsedInMilliseconds() + Clock.nowInMilliseconds());\n}\n",
+			true},
 		{"joined after a default",
 			"// Dependencies - Nexus\nimport WallClock from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(): number {\n    return WallClock.elapsedInMilliseconds() + Date.now();\n}\n",
@@ -508,6 +534,34 @@ func clockUnfixedCases() []clockUnfixedCase {
 			source: "const Clock = { offsetInMilliseconds: 0 };\n" +
 				"export function stamp(): number {\n    return Clock.offsetInMilliseconds + Date.now();\n}\n",
 			wantIds: []string{"dateNow"}, wantNote: "no fix: Clock names something else here"},
+		{name: "a type named Clock, declared here", subject: clockSubject,
+			source: "interface Clock {\n    readonly offsetInMilliseconds: number;\n}\n" +
+				"export function stamp(offset: Clock): number {\n" +
+				"    return offset.offsetInMilliseconds + Date.now();\n}\n",
+			wantIds: []string{"dateNow"}, wantNote: "no fix: Clock names something else here"},
+		{name: "a type named Clock, imported type-only from another module", subject: clockSubject,
+			source: "// Dependencies - Local\nimport type { Clock } from '../world/Offsets';\n\n" +
+				"export function stamp(offset: Clock): number {\n" +
+				"    return offset.offsetInMilliseconds + Date.now();\n}\n",
+			others: map[string]string{"source/world/Offsets.ts": "export interface Clock {\n" +
+				"    readonly offsetInMilliseconds: number;\n}\n"},
+			wantIds: []string{"dateNow"}, wantNote: "no fix: Clock names something else here"},
+		{name: "Clock imported type-only above a side-effect import", subject: clockSubject,
+			source: "// Dependencies - Nexus\nimport type { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"// Dependencies - Local\nimport '../world/World';\n\n" +
+				"export function stamp(wall: typeof Clock): number {\n" +
+				"    return wall.elapsedInMilliseconds() + Date.now();\n}\n",
+			wantIds:  []string{"dateNow"},
+			wantNote: "no fix: Clock is imported type-only where the fix can't make it a value"},
+		{name: "Clock imported through a re-export written export type", subject: clockSubject,
+			source: "// Dependencies - Local\nimport { Clock } from '../world/Times';\n\n" +
+				"export function stamp(wall: typeof Clock): number {\n" +
+				"    return wall.elapsedInMilliseconds() + Date.now();\n}\n",
+			others: map[string]string{
+				"source/world/Times.ts": "export type { Clock } from '@nexus/source/time/Clock';\n",
+			},
+			wantIds:  []string{"dateNow"},
+			wantNote: "no fix: Clock is imported type-only where the fix can't make it a value"},
 		{name: "the clock's own module", subject: clockCapabilityFile,
 			source: clockCapabilityFixture + "export const NativeClock = {\n" +
 				"    nowInMilliseconds: function(): number {\n" +
