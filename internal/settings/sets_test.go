@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -114,6 +115,33 @@ func TestCohereStyleAndTheSystemIncTiersResolveToThemselves(test *testing.T) {
 	// A name that doesn't exist is refused rather than matched to a set it begins like.
 	if _, sourceContentsError := settings_chain.SourceContents("cohere:system"); sourceContentsError == nil {
 		test.Error("cohere:system, which is no set, resolved to something")
+	}
+}
+
+// cohere:style asks consistent-type-imports for type-only names inline (#76rs2g8), `import { a, type B }`, the one
+// statement per module the import organizer writes, rather than a second `import type` statement it would merge.
+func TestCohereStyleWritesTypeOnlyNamesInline(test *testing.T) {
+	test.Parallel()
+	directory := writeConfigs(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "cohere:style"}`)},
+	)
+	setting, configured := loadOrFail(test, filepath.Join(directory, "Cohere.ts")).
+		Rules["@typescript-eslint/consistent-type-imports"]
+	if !configured || setting.Severity != SeverityError || len(setting.Options) != 1 {
+		test.Fatalf("cohere:style gives consistent-type-imports %+v (configured %t), want error with options",
+			setting, configured)
+	}
+	var options struct {
+		Prefer   string `json:"prefer"`
+		FixStyle string `json:"fixStyle"`
+	}
+	if decodeError := json.Unmarshal(setting.Options[0], &options); decodeError != nil {
+		test.Fatalf("decoding the options %s: %v", setting.Options[0], decodeError)
+	}
+	if options.Prefer != "type-imports" || options.FixStyle != "inline-type-imports" {
+		test.Errorf("cohere:style's consistent-type-imports options are %+v, want type-imports, inline-type-imports",
+			options)
 	}
 }
 
