@@ -704,6 +704,8 @@ func namespaceMember(declaration *ast.Node) bool {
 // `F['check'] = ...`, the expando tsc adds to the type of a function declared in the same file, when the member is
 // none of the function's own (functionCarries): Adamic.md#shapes.expandos refuses it as it does a call that writes
 // one. The target is a function by a call or construct signature on its apparent type, in any member of a union.
+// A `#private` name, `Cell.#made = ...`, is never an expando: only the class that declares it can name it, and tsc
+// refuses one it doesn't declare, so the write lands on a member the class already has.
 func (writes noHiddenKeyWrite) expando(node *ast.Node) {
 	binary := node.AsBinaryExpression()
 	if binary.OperatorToken.Kind != ast.KindEqualsToken {
@@ -714,6 +716,9 @@ func (writes noHiddenKeyWrite) expando(node *ast.Node) {
 	var object *ast.Node
 	switch written.Kind {
 	case ast.KindPropertyAccessExpression:
+		if ast.IsPrivateIdentifier(written.Name()) {
+			return
+		}
 		name, object = written.Name().Text(), written.Expression()
 	case ast.KindElementAccessExpression:
 		argument := ast.SkipParentheses(written.AsElementAccessExpression().ArgumentExpression)

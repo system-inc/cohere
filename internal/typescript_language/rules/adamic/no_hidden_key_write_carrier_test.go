@@ -214,7 +214,24 @@ func TestNoHiddenKeyWriteLetsAnArrayOrAFunctionTakeItsOwnMembers(test *testing.T
 		"a static field a class declares": "class Box {\n    static label = '';\n}\nObject.assign(Box, { label: 'box' });",
 		"a static field assigned": "class Box {\n    static label = '';\n}\n" +
 			"Box.label = 'box';\nBox['label'] = 'crate';",
-		"a class's prototype":                "class Box {}\nReflect.set(Box, 'prototype', {});",
+		"a class's prototype": "class Box {}\nReflect.set(Box, 'prototype', {});",
+		"a static #private field written through the class name": "export class Cell<Value> {\n" +
+			"    static #made = 0;\n" +
+			"    readonly value: Value;\n" +
+			"    constructor(value: Value) {\n" +
+			"        this.value = value;\n" +
+			"        Cell.#made = Cell.#made + 1;\n" +
+			"    }\n" +
+			"}",
+		"a static #private field written through the class name by +=": "export class Cell {\n" +
+			"    static #made = 0;\n" +
+			"    constructor() {\n        Cell.#made += 1;\n    }\n" +
+			"}",
+		"a static #private field written through this": "export class Box {\n" +
+			"    static #value: typeof Box | undefined = undefined;\n" +
+			"    static set(): void {\n        this.#value = this;\n    }\n" +
+			"    static held(): boolean {\n        return this.#value === this;\n    }\n" +
+			"}",
 		"an assignment onto an object":       "const record = { a: 1 };\nrecord.a = 2;\nrecord['a'] = 3;",
 		"name onto an arrow function":        "export const made = Object.defineProperty(() => 1, 'name', { value: 'one' });",
 		"an object literal stays fresh":      "export const made = Object.assign({}, { timeout: 1 });",
