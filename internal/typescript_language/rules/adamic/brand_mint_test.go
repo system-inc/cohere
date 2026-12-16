@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"crypto/sha256"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,6 +149,123 @@ export const forged = 'someone' as unknown as EmailAddressType;`
 	expectMintNotes(test, own, mintNote(test, emailAddressModule, emailAddressMint, "EmailAddressType"))
 }
 
+// TestAPhantomKeyTwoModulesDeclareIsMintedInNeither: a brand is structural, so a second module's own type with the
+// same phantom key, named or inline, is a forgery of the first's brand. Each such mint is refused naming the key and
+// every file that declares it, and the first module's own mint is refused too, failing closed (#gvecn08).
+func TestAPhantomKeyTwoModulesDeclareIsMintedInNeither(test *testing.T) {
+	test.Parallel()
+	for name, forger := range map[string]string{
+		"a named alias": `type ForgedType = string & { readonly __emailAddress: undefined };
+export const forged = 'someone' as unknown as ForgedType;`,
+		"an inline literal": `export const forged = 'someone' as unknown as string & { readonly __emailAddress: undefined };`,
+		"a phantom interface": `interface ForgedBrand { readonly __emailAddress?: undefined }
+export const forged = 'someone' as unknown as string & ForgedBrand;`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"EmailAddress.ts": emailAddressModule, "Case.ts": forger}
+
+			forged := runAdamicIn(test, NoUncheckedCast, files, "Case.ts")
+			rule_testing.ExpectFindings(test, forged, "brandKeyDeclaredInManyModules")
+			expectMintNotes(test, forged)
+			expectDescriptionSays(test, forged,
+				"its phantom key '__emailAddress' is declared as a brand member in more than one module, "+
+					"./Case.ts, ./EmailAddress.ts,")
+
+			own := runAdamicIn(test, NoUncheckedCast, files, "EmailAddress.ts")
+			rule_testing.ExpectFindings(test, own, "brandKeyDeclaredInManyModules")
+			expectSpans(test, emailAddressModule, own, emailAddressMint)
+			expectMintNotes(test, own)
+		})
+	}
+}
+
+// TestTwoCopiesOfABrandsModuleMintItNowhere: a program holding two copies of the module that declares a key holds two
+// mint sites, so every mint of the brand is refused until one copy goes, the consequence Adamic named on #gvecn08.
+func TestTwoCopiesOfABrandsModuleMintItNowhere(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"EmailAddress.ts":          emailAddressModule,
+		"vendored/EmailAddress.ts": emailAddressModule,
+	}
+	for _, under := range []string{"EmailAddress.ts", "vendored/EmailAddress.ts"} {
+		result := runAdamicIn(test, NoUncheckedCast, files, under)
+		rule_testing.ExpectFindings(test, result, "brandKeyDeclaredInManyModules")
+		expectSpans(test, emailAddressModule, result, emailAddressMint)
+		expectMintNotes(test, result)
+	}
+}
+
+// TestAKeyOnlyItsOwnModuleDeclaresStaysMinted: another module that imports the brand, reads it and passes it on, and
+// declares an unrelated phantom key of its own, leaves the owner's one mint admitted.
+func TestAKeyOnlyItsOwnModuleDeclaresStaysMinted(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"EmailAddress.ts": emailAddressModule,
+		"Case.ts": `import { emailAddressFrom, type EmailAddressType } from './EmailAddress.ts';
+type SlugType = string & { readonly __slug: undefined };
+export const slug = 'home' as unknown as SlugType;
+export const address: EmailAddressType | undefined = emailAddressFrom('someone@example.com');`,
+	}
+	own := runAdamicIn(test, NoUncheckedCast, files, "EmailAddress.ts")
+	rule_testing.ExpectClean(test, own)
+	expectMintNotes(test, own, mintNote(test, emailAddressModule, emailAddressMint, "EmailAddressType"))
+}
+
+// TestTheFingerprintMovesWithEachDeclaringFile: the findings cache keys the rule on its fingerprint beside the file's
+// import closure, and a forger the mint never imports is in no closure, so the fingerprint is what walks the mint
+// again when a second file declares its key. An edit that declares no key leaves it, so the cache keeps its saving.
+func TestTheFingerprintMovesWithEachDeclaringFile(test *testing.T) {
+	test.Parallel()
+	fingerprintOf := func(files map[string]string) [sha256.Size]byte {
+		test.Helper()
+		var fingerprint [sha256.Size]byte
+		probe := NoUncheckedCast
+		probe.Run = func(ruleContext rule.Context, given rule.Given[NoUncheckedCastOptions]) rule.Listeners {
+			fingerprint = NoUncheckedCast.ProgramFingerprint(ruleContext.Program, given)
+			return nil
+		}
+		runAdamicIn(test, probe, files, "EmailAddress.ts")
+		if fingerprint == ([sha256.Size]byte{}) {
+			test.Fatal("the probe never ran, so no fingerprint was read")
+		}
+		return fingerprint
+	}
+	alone := fingerprintOf(map[string]string{"EmailAddress.ts": emailAddressModule})
+	unrelated := fingerprintOf(map[string]string{
+		"EmailAddress.ts": emailAddressModule,
+		"Other.ts":        `export const other: { readonly label: string } = { label: 'other' };`,
+	})
+	if unrelated != alone {
+		test.Error("a file declaring no phantom key moved the fingerprint, so the cache walks mints that can't change")
+	}
+	second := fingerprintOf(map[string]string{
+		"EmailAddress.ts": emailAddressModule,
+		"Other.ts":        `export type ForgedType = string & { readonly __emailAddress: undefined };`,
+	})
+	if second == alone {
+		test.Error("a second file declaring the key held the fingerprint, so the mint's admission would replay")
+	}
+	moved := fingerprintOf(map[string]string{
+		"EmailAddress.ts": emailAddressModule,
+		"Moved.ts":        `export type ForgedType = string & { readonly __emailAddress: undefined };`,
+	})
+	if moved == second {
+		test.Error("the declaring file was renamed and the fingerprint held, so a refusal naming it would replay")
+	}
+}
+
+// expectDescriptionSays asserts the one finding's message holds wanted.
+func expectDescriptionSays(test *testing.T, result rule_testing.Result, wanted string) {
+	test.Helper()
+	if len(result.Diagnostics) != 1 {
+		return
+	}
+	if description := result.Diagnostics[0].Message.Description; !strings.Contains(description, wanted) {
+		test.Errorf("message %q does not say %q", description, wanted)
+	}
+}
+
 // TestBrandDeclaredAcrossTwoModulesIsMintedInNeither: a brand whose alias and phantom members sit in two files has
 // no one module, so its mint keeps the plain refusal in both.
 func TestBrandDeclaredAcrossTwoModulesIsMintedInNeither(test *testing.T) {
@@ -257,6 +375,19 @@ export const mint = (count: number): EmailAddressType => count as unknown as Ema
 		"a symbol-keyed brand": {
 			`const emailAddressKey: unique symbol = Symbol('emailAddress');
 type EmailAddressType = string & { readonly [emailAddressKey]: undefined };
+export const mint = (text: string): EmailAddressType => text as unknown as EmailAddressType;`,
+			"text as unknown as EmailAddressType",
+		},
+		// The key index reads a member's type as it is written, so a member typed undefined through an alias, or
+		// keyed by a computed name, is one the index can't see, and no mint.
+		"a member typed through an alias": {
+			`type NothingType = undefined;
+type EmailAddressType = string & { readonly __emailAddress: NothingType };
+export const mint = (text: string): EmailAddressType => text as unknown as EmailAddressType;`,
+			"text as unknown as EmailAddressType",
+		},
+		"a computed key": {
+			`type EmailAddressType = string & { readonly ['__emailAddress']: undefined };
 export const mint = (text: string): EmailAddressType => text as unknown as EmailAddressType;`,
 			"text as unknown as EmailAddressType",
 		},

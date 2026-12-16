@@ -34,7 +34,9 @@ import (
  * The rule admits a recognized mint only in the source file that declares the brand, and only over a primitive
  * base: no string carries a phantom member without a cast, so a module that alone may cast to its brand alone
  * makes it. Over an object base an object literal writes the phantom member with no cast at all, so no mint rule
- * can seal it, and the cast stays refused.
+ * can seal it, and the cast stays refused. Each phantom member must also be written as the key index reads one
+ * (writtenPhantomKey), and its key declared in no other module (phantomKeyIndex), since the brand's name alone
+ * seals nothing.
  */
 type brandMint struct {
 	// value is the innermost value's type, what the mint brands.
@@ -44,6 +46,8 @@ type brandMint struct {
 	// declarations is every declaration that makes the brand: each phantom member's own, the interface's, and
 	// the alias naming it. Whether one file holds all of them is the module rule's question.
 	declarations []*ast.Node
+	// keys is the brand's phantom keys, the names of its phantom members, which the key seal looks up program-wide.
+	keys []string
 }
 
 // brandablePrimitiveFlags is the primitives a phantom brand extends, Adamic's: string, number and boolean, and
@@ -109,13 +113,10 @@ func brandMintOf(typeChecker *checker.Checker, node *ast.Node, target *checker.T
 
 // modulePathFrom is module's path as the refusal in sourceFile names it, relative to sourceFile's directory, so a
 // message reads the same on every machine.
-func modulePathFrom(sourceFile *ast.SourceFile, module *ast.SourceFile) string {
-	relative, relativeError := filepath.Rel(
-		filepath.Dir(sourceFile.FileName().AsString()),
-		module.FileName().AsString(),
-	)
+func modulePathFrom(sourceFile *ast.SourceFile, module string) string {
+	relative, relativeError := filepath.Rel(filepath.Dir(sourceFile.FileName().AsString()), module)
 	if relativeError != nil {
-		return module.FileName().AsString()
+		return module
 	}
 	if !strings.HasPrefix(relative, ".") {
 		relative = "./" + relative
@@ -168,11 +169,12 @@ func primitiveBrand(typeChecker *checker.Checker, target *checker.Type) (brandMi
 			// Judged from what is written, never from the member's type alone: a getter or a method typed
 			// undefined is no phantom property signature.
 			for _, declaration := range member.Declarations() {
-				if declaration.Kind != ast.KindPropertySignature {
+				if !writtenPhantomKey(declaration, member.Name()) {
 					return brandMint{}, false
 				}
 				mint.declarations = append(mint.declarations, declaration)
 			}
+			mint.keys = append(mint.keys, member.Name())
 		}
 	}
 	// A brand that adds no member is its primitive, and a cast to it mints nothing.
@@ -238,6 +240,7 @@ func phantomExtension(typeChecker *checker.Checker, target *checker.Type) (brand
 			}
 			property := typeChecker.GetSymbolAtLocation(member.Name())
 			if property == nil || !phantomBrandMember(typeChecker, property) ||
+				!writtenPhantomKey(member, property.Name()) ||
 				checker.CheckerGetPropertyOfType(typeChecker, mint.base, property.Name()) != nil {
 				return brandMint{}, false
 			}
@@ -247,6 +250,7 @@ func phantomExtension(typeChecker *checker.Checker, target *checker.Type) (brand
 	if len(members) == 0 {
 		return brandMint{}, false
 	}
+	mint.keys = members
 	// Every property the target has is the base's or one of those, so nothing reaches it another way.
 	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker, target) {
 		if checker.CheckerGetPropertyOfType(typeChecker, mint.base, property.Name()) == nil &&

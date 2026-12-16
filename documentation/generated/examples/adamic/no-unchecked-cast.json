@@ -18,5 +18,11 @@
         "file": "Case.ts",
         "source": "const pair = [1, 2] as const;\n"
     },
-    "assertedMessageIds": ["brandMintOutsideItsModule", "uncheckedCast", "uncheckedCastUnderTsc", "uncheckedDowncast"]
+    "assertedMessageIds": [
+        "brandKeyDeclaredInManyModules",
+        "brandMintOutsideItsModule",
+        "uncheckedCast",
+        "uncheckedCastUnderTsc",
+        "uncheckedDowncast"
+    ]
 }
