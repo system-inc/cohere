@@ -190,7 +190,7 @@ extension EscapeHatchRuleTests {
         "s:So17OS_dispatch_queueC8DispatchE5async5group3qos5flags7executeySo0a1_b1_F0CSg_AC0D3QoSVAC0D13WorkItemFlagsVyyXLtF",
         "async(group:qos:flags:execute:)",
     )
-    static let dispatchSync: Declaration = (
+    static let dispatchSynchronously: Declaration = (
         "s:So17OS_dispatch_queueC8DispatchE4sync7executexxyKXE_tKlF", "sync(execute:)",
     )
     static let taskType: Declaration = ("s:ScT", "Task")
@@ -316,7 +316,7 @@ extension EscapeHatchRuleTests {
             source,
             resolving: [
                 "compactMap": [Self.compactMap], "flatMap": [Self.optionalFlatMap], "map": [Self.map],
-                "sync": [Self.dispatchSync], "withAnimation": [Self.withAnimation],
+                "sync": [Self.dispatchSynchronously], "withAnimation": [Self.withAnimation],
             ],
         )
         #expect(found.isEmpty, "\(found)")

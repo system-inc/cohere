@@ -39,7 +39,7 @@ func init() {
 		rule.Registration[rule.NoOptions]{Rule: NoStyledJsxInDocument},
 		rule.Registration[rule.NoOptions]{Rule: NoPageCustomFont},
 		rule.Registration[rule.NoOptions]{Rule: NoScriptComponentInHead},
-		rule.Registration[rule.NoOptions]{Rule: NoSyncScripts},
+		rule.Registration[rule.NoOptions]{Rule: NoSynchronousScripts},
 		rule.Registration[rule.NoOptions]{Rule: NoTypos},
 		rule.Registration[rule.NoOptions]{Rule: NoTitleInDocumentHead},
 		rule.Registration[rule.NoOptions]{Rule: NoUnwantedPolyfillio},

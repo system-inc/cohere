@@ -59,7 +59,7 @@ struct ConsistencyNoBooleanOutcomeTests {
      A settings view's sync check: whether the server confirmed a preference, with the server's value, or the
      placeholder "offline" when there was no server to ask. Three outcomes in one bit.
      */
-    static func preferencesSync(declaration: String, results: String) -> String {
+    static func preferencesSynchronization(declaration: String, results: String) -> String {
         """
         import SwiftUI
 
@@ -87,8 +87,10 @@ struct ConsistencyNoBooleanOutcomeTests {
     /* As it stands, an inline tuple in a property's type: the original reads declarations only, and leaves `Record<string, { ok: boolean; value: string }>` alone too. */
     @Test func theFetchResultsInlineTupleIsLeftAlone() {
         #expect(
-            Self.findings(Self.preferencesSync(declaration: "", results: "[String: (ok: Bool, value: String)]"))
-                .isEmpty
+            Self.findings(
+                Self.preferencesSynchronization(declaration: "", results: "[String: (ok: Bool, value: String)]")
+            )
+            .isEmpty
         )
         let outsideAView =
             "struct ServerProbe {\n    var fetchResults: [String: (ok: Bool, value: String)] = [:]\n    func confirm() -> (ok: Bool, value: String) { (true, \"\") }\n}\n"
@@ -97,7 +99,7 @@ struct ConsistencyNoBooleanOutcomeTests {
 
     /* The same shape given a name is the original's `type` alias of an object literal. */
     @Test func theFetchResultDeclaredAsATypealiasIsFlagged() {
-        let source = Self.preferencesSync(
+        let source = Self.preferencesSynchronization(
             declaration: "typealias FetchResult = (ok: Bool, value: String)",
             results: "[String: FetchResult]",
         )
@@ -110,7 +112,8 @@ struct ConsistencyNoBooleanOutcomeTests {
         let declaration =
             "enum FetchOutcome {\n    case confirmed(String)\n    case mismatch(server: String)\n    case offline\n}"
         #expect(
-            Self.findings(Self.preferencesSync(declaration: declaration, results: "[String: FetchOutcome]")).isEmpty
+            Self.findings(Self.preferencesSynchronization(declaration: declaration, results: "[String: FetchOutcome]"))
+                .isEmpty
         )
     }
 

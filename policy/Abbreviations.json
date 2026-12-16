@@ -576,6 +576,14 @@
             "whole": { "style": "advice" },
             "prefix": { "phase": "late", "style": "advice" },
             "segment": { "style": "advice" }
+        },
+        {
+            "abbreviation": "sync",
+            "expansions": ["synchronize", "synchronous", "synchronization"],
+            "reason": "Names are spelled out (#h8xahnf), as `async` became asynchronous on #tqzf8gn, and `sync` stands in for a verb, an adjective or a noun, so every message names all three and asks for the one it means, and the Go engine renames nothing. Each form needs a word boundary after it, so `synchronize`, `Synchronous` and `isSynchronized` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so `async` and `Async` never do. Names this house does not declare keep their spelling through the allowances every word has: a library's `readFileSync` called or declared by a contract, an External type's keys, and Go's standard `sync` package, which is imported rather than named here. Last in the file, after `impl`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
