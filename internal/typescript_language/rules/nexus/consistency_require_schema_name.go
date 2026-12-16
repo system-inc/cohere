@@ -37,6 +37,7 @@ const (
 	schemaNameEntityId     = "entityNotNamedEntitySchema"
 	schemaNameNotSchemaId  = "notSchemaNamedSchema"
 	schemaNameOutputTypeId = "outputTypeNotNamedType"
+	schemaNameNotEntityId  = "notEntityNamedEntitySchema"
 )
 
 // schemaNameTexts are the rule's messages by id, whose wording lives in
@@ -46,6 +47,7 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 	schemaNameEntityId:     policy.MessageOf("nexus/consistency-require-schema-name", schemaNameEntityId),
 	schemaNameNotSchemaId:  policy.MessageOf("nexus/consistency-require-schema-name", schemaNameNotSchemaId),
 	schemaNameOutputTypeId: policy.MessageOf("nexus/consistency-require-schema-name", schemaNameOutputTypeId),
+	schemaNameNotEntityId:  policy.MessageOf("nexus/consistency-require-schema-name", schemaNameNotEntityId),
 }
 
 // ConsistencyRequireSchemaName reports a schema value whose name doesn't say what it is (#ygjjtsd). nexus declares a
@@ -74,6 +76,8 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //     module, and one typed as `SchemaInterface<string>` are judged alike.
 //   - A const whose type is nexus's `EntitySchema`, what Schema.entity() makes, or a class extending it, ends in
 //     `EntitySchema`. An entity is an object schema with the facts a store keeps it by, so the name says both.
+//     A schema named `...EntitySchema` that is no entity is reported too, so that suffix can be trusted as well,
+//     where the program's nexus exports `EntitySchema`; without it, no schema can be told for an entity.
 //   - A const whose name ends in `Schema` and whose type is no schema is reported too, so the suffix can be trusted: a
 //     record of schemas, a module's record of its entities and inputs, a GraphQL schema, or a JSON Schema document
 //     written as an object. A const holding a function is judged by what it answers, as a function declaration is

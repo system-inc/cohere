@@ -17,7 +17,9 @@ its role says which of the two a reader is holding:
 - A module-level `const` whose type is assignable to nexus's `SchemaInterface<unknown>` ends in
   `Schema`: `AccountEmailSchema`.
 - One whose type is nexus's `EntitySchema`, what `Schema.entity(...)` makes, or a class extending
-  it, ends in `EntitySchema`: `AccountEmailEntitySchema`.
+  it, ends in `EntitySchema`: `AccountEmailEntitySchema`. A schema that is no entity may not, where
+  the program's nexus exports `EntitySchema`, so that suffix can be trusted too. api had none on
+  2026-12-16, since no const there ends in `EntitySchema` yet.
 - One that ends in `Schema` and is no schema is refused, so the suffix can be trusted. A const
   holding a function is judged by what it answers: it may end in `Schema` where every call answers
   a schema or nothing, `createSurveyValidationSchema`, and it is never required to.

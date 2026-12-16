@@ -206,6 +206,8 @@ func schemaNameFiringCases() []schemaNameCase {
 		{"a maybe schema named Schema",
 			"export const AccountSchema: SchemaInterface<string> | undefined = undefined;\n",
 			"AccountSchema", schemaNameNotSchemaId},
+		{"a schema that isn't an entity, named EntitySchema",
+			"export const AccountEntitySchema = makeAccount();\n", "AccountEntitySchema", schemaNameNotEntityId},
 		{"an entity named only Schema",
 			"export const AccountEmailSchema = Schema.entity('AccountEmail', { id: Schema.string() }, ['id']);\n",
 			"AccountEmailSchema", schemaNameEntityId},
@@ -278,8 +280,6 @@ func schemaNameQuietCases() []schemaNameCase {
 				"export const AccountSchema: AccountSchemaType = Schema.object({ email: Schema.string() });\n"},
 		{name: "a value typed as SchemaInterface, named Schema",
 			source: "export const EmailSchema: SchemaInterface<string> = Schema.string();\n"},
-		{name: "a schema that isn't an entity, named EntitySchema",
-			source: "export const AccountEntitySchema = makeAccount();\n"},
 		{name: "a value that is no schema, named for what it is",
 			source: "export const Row = makeRow();\nexport const AccountSchemas = { email: Schema.string() };\n"},
 		{name: "an entity named EntitySchema",
@@ -411,7 +411,12 @@ const schemaNameGateSource = "export const Email = Schema.string();\nexport cons
 
 // files is the gate case's program.
 func (gateCase schemaNameGateCase) files() map[string]string {
-	files := schemaNameFiles(schemaNameGateSource)
+	return gateCase.filesOf(schemaNameGateSource)
+}
+
+// filesOf is the gate case's program with source as the subject.
+func (gateCase schemaNameGateCase) filesOf(source string) map[string]string {
+	files := schemaNameFiles(source)
 	for name, contents := range files {
 		contents = strings.NewReplacer(gateCase.edits[name]...).Replace(contents)
 		files[name] = strings.NewReplacer(gateCase.edits["*"]...).Replace(contents)
@@ -562,6 +567,39 @@ func TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule(t
 				return
 			}
 			rule_testing.ExpectFindings(test, result, componentCase.want...)
+		})
+	}
+}
+
+// TestConsistencyRequireSchemaNameTellsANonEntityOnlyWhereNexusHasEntities: a schema named `...EntitySchema` that
+// is no entity is reported where the program's nexus exports EntitySchema, and passes, by its `Schema` suffix, in
+// one whose nexus has no entity to tell it from.
+func TestConsistencyRequireSchemaNameTellsANonEntityOnlyWhereNexusHasEntities(test *testing.T) {
+	test.Parallel()
+	source := "export const AccountEntitySchema = makeAccount();\n"
+	withoutEntities := schemaNameGateCase{
+		edits: map[string][]string{"*": {
+			"@nexus/source/schema/EntitySchema", "@nexus/source/schema/KeptEntity",
+		}},
+		moves: map[string]string{schemaNameEntityFile: "libraries/nexus/source/schema/KeptEntity.ts"},
+	}
+	for name, programCase := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"nexus exports EntitySchema": {schemaNameFiles(source), []string{schemaNameNotEntityId}},
+		"no EntitySchema module":     {withoutEntities.filesOf(source), nil},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectSchemaNameProgramTypeChecks(test, programCase.files)
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireSchemaName, programCase.files,
+				schemaNameSubject)
+			if len(programCase.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, programCase.want...)
 		})
 	}
 }

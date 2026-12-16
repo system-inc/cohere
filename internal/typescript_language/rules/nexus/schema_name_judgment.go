@@ -151,6 +151,8 @@ func (judgment *schemaNameJudgment) judgeConst(name *ast.Node) {
 	}
 	isSchema := checker.CheckerIsTypeAssignableTo(typeChecker, constType, judgment.schemaInterface)
 	switch {
+	case isSchema && judgment.entity != nil && hasSchemaNameSuffix(declared, schemaEntityNameSuffix):
+		judgment.report(name, schemaNameNotEntityId)
 	case isSchema && !hasSchemaNameSuffix(declared, schemaNameSuffix):
 		judgment.report(name, schemaNameSchemaId)
 	case !isSchema && hasSchemaNameSuffix(declared, schemaNameSuffix) &&

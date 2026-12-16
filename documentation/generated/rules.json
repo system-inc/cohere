@@ -9830,6 +9830,7 @@
             "typeAware": true,
             "messageIds": [
                 "entityNotNamedEntitySchema",
+                "notEntityNamedEntitySchema",
                 "notSchemaNamedSchema",
                 "outputTypeNotNamedType",
                 "schemaNotNamedSchema"
