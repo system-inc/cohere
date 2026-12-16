@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-require-schema-name"
+    },
+    "messages": {
+        "schemaNotNamedSchema": {
+            "text": "`{{name}}` is a schema, since its type satisfies nexus's `SchemaInterface`, so its name ends in `Schema`, as `AccountEmailSchema` does. Whoever meets the name anywhere knows it is what a value is checked against, and its value type takes the plain name with `Type`, `AccountEmailType`. There is no fix, since the rename reaches every file that imports it."
+        },
+        "entityNotNamedEntitySchema": {
+            "text": "`{{name}}` is an entity schema, since its type is nexus's `EntitySchema`, as `Schema.entity(...)` makes it, so its name ends in `EntitySchema`, as `AccountEmailEntitySchema` does. Whoever meets the name anywhere knows it is a schema and a noun the program keeps. There is no fix, since the rename reaches every file that imports it."
+        },
+        "notSchemaNamedSchema": {
+            "text": "`{{name}}` ends in `Schema`, but its type doesn't satisfy nexus's `SchemaInterface`, so it is not a schema. Only a schema's name ends in `Schema`, so whoever meets one can trust the suffix. Name it for what it holds, as a record of schemas ends in `Schemas`; a function may end in `Schema` only where every call answers one. There is no fix, since only you know what it holds."
+        },
+        "outputTypeNotNamedType": {
+            "text": "`{{name}}` is a schema's value type, since it names nexus's `SchemaOutputType`, so its name ends in `Type`, as `AccountEmailType = SchemaOutputType<typeof AccountEmailSchema>` does. The value and the schema it is checked against then read as a pair. There is no fix, since the rename reaches every file that uses it."
+        }
+    }
+}
