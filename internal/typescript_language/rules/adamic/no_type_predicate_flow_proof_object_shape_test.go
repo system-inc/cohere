@@ -503,6 +503,14 @@ func TestNoTypePredicateProvesAnObjectShapeFieldByField(test *testing.T) {
 				"    return " + objectShapeObjectTest + " && 'length' in value &&\n" +
 				"        typeof value.length === 'number';\n}\n",
 		},
+		// A symbol is a value of I through lib's Symbol, which declares `description`, and no string is, so only the
+		// symbol probe refuses it.
+		"a claim a symbol is a value of": {
+			source: "export interface DescribedInterface {\n    readonly description: string | undefined;\n}\n" +
+				"export function isDescribed(value: unknown): value is DescribedInterface {\n" +
+				"    return " + objectShapeObjectTest + " && 'description' in value &&\n" +
+				"        (value.description === undefined || typeof value.description === 'string');\n}\n",
+		},
 		"a class's instance claimed": {
 			source: "export class Point {\n    x = 0;\n}\n" +
 				"export function isPoint(value: unknown): value is Point {\n" +
