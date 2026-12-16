@@ -23,6 +23,7 @@ var (
 var (
 	hiddenKeyWriteNames = []string{"assign", "defineProperty", "defineProperties", "set"}
 	freshTargetNames    = []string{"create"}
+	symbolForNames      = []string{"for"}
 )
 
 /*
@@ -39,6 +40,7 @@ var (
  *     valid:   Object.assign((value: string) => rule(value), { check });     a fresh function too
  *     valid:   Object.defineProperty(record, 'a', { value: 1 });     record's type names `a`
  *     valid:   Object.assign(registry, { b: 2 });     registry typed `Record<string, number>`
+ *     valid:   Object.defineProperty(globalThis, Symbol.for('app.registry'), { value: registry });     a slot
  *
  * # Why it exists
  *
@@ -71,6 +73,14 @@ var (
  *     `symbol`, a template literal type or `PropertyKey`, is a key the rule can't name. A generic `keyof T`, or a
  *     type parameter constrained to it, `Name extends keyof Target`, names a key of T, so it is declared on a
  *     target of type T.
+ *
+ * A process-wide slot on the global object is not reported (globalSymbolSlot), as Adamic rules (#fx409cc), when all
+ * four hold: the call is lib's `Object.defineProperty` or `Reflect.defineProperty`; the target is `globalThis`
+ * itself, the checker's own; the key is a `Symbol.for(...)` call or a module-level `const` the checker types as a
+ * symbol; and the descriptor is an object literal whose `enumerable` is absent or the literal `false`. A spread never
+ * copies a property left out of enumeration, and the global object is never exact. A `Reflect.set` slot is
+ * enumerable and stays reported, as does a string key, an `enumerable: true`, a descriptor that isn't a literal and
+ * any other target.
  *
  * A key is declared when the target's type, in every member of a union (`null` and `undefined` passed over), has a
  * property of that name, through its apparent type so a type parameter's constraint and `this`'s class count, or
@@ -143,7 +153,7 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				if written == "Reflect.set" && len(arguments) > 3 {
 					target = arguments[3]
 				}
-				if writes.fresh(target) {
+				if writes.fresh(target) || writes.globalSymbolSlot(written, arguments) {
 					return
 				}
 				var keys []writtenKey
@@ -258,6 +268,102 @@ func (writes noHiddenKeyWrite) fresh(target *ast.Node) bool {
 		) == "ObjectConstructor.create"
 	}
 	return false
+}
+
+// globalSymbolSlot reports whether a call defines a process-wide slot on the global object, which Adamic rules no
+// hidden key (#fx409cc): lib's `Object.defineProperty` or `Reflect.defineProperty` onto `globalThis` itself, by a
+// symbol key, with a descriptor that leaves the property out of enumeration. A spread copies only own enumerable
+// properties, so it never copies such a slot, and the global object is never an exact value a spread trusts. Each of
+// the four is its own question (globalThisItself, symbolSlotKey, nonEnumerableDescriptor), and any one unanswered
+// leaves the call judged as any other. A `Reflect.set` slot is enumerable, so it stays reported, and its fix is a
+// defineProperty.
+func (writes noHiddenKeyWrite) globalSymbolSlot(written string, arguments []*ast.Node) bool {
+	if written != "ObjectConstructor.defineProperty" && written != "Reflect.defineProperty" {
+		return false
+	}
+	if len(arguments) < 3 {
+		return false
+	}
+	return writes.globalThisItself(arguments[0]) &&
+		writes.symbolSlotKey(arguments[1]) &&
+		nonEnumerableDescriptor(arguments[2])
+}
+
+// globalThisItself reports whether a target, past parentheses, is the checker's own `globalThis`, by the symbol its
+// name resolves to, so a binding a program names `globalThis` is not it. A property read off it, a cast around it
+// or a value that may hold it, `holder ?? globalThis`, is not the global object itself.
+func (writes noHiddenKeyWrite) globalThisItself(target *ast.Node) bool {
+	value := ast.SkipParentheses(target)
+	if value.Kind != ast.KindIdentifier {
+		return false
+	}
+	global := checker.GlobalsOfChecker(writes.ruleContext.TypeChecker).Get("globalThis")
+	return global != nil && writes.ruleContext.TypeChecker.GetSymbolAtLocation(value) == global
+}
+
+// symbolSlotKey reports whether a key, past parentheses, is a symbol a slot is held under: a call of lib's
+// `Symbol.for`, resolved through libraryFunction, or a name bound to a module-level `const` whose type the checker
+// gives as a symbol, every member of a union one, followed through an import. The type decides, never the name: a
+// `const` bound to a string, a `let`, or a `const` a function declares is no such key.
+func (writes noHiddenKeyWrite) symbolSlotKey(key *ast.Node) bool {
+	typeChecker := writes.ruleContext.TypeChecker
+	value := ast.SkipParentheses(key)
+	switch value.Kind {
+	case ast.KindCallExpression:
+		return libraryFunction(typeChecker, writes.ruleContext.Program, value.AsCallExpression().Expression,
+			symbolForNames) == "SymbolConstructor.for"
+	case ast.KindIdentifier:
+		symbol := typeChecker.GetSymbolAtLocation(value)
+		if symbol == nil {
+			return false
+		}
+		symbol = checker.SkipAlias(symbol, typeChecker)
+		declaration := symbol.ValueDeclaration()
+		// IsVarConst refuses `let`, `var`, `using` and `await using`, whose flags share const's bit.
+		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) {
+			return false
+		}
+		statement := declaration.Parent.Parent
+		if statement == nil || statement.Kind != ast.KindVariableStatement || statement.Parent == nil ||
+			statement.Parent.Kind != ast.KindSourceFile {
+			return false
+		}
+		for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeOfSymbol(symbol)) {
+			if part.Flags()&checker.TypeFlagsESSymbolLike == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// nonEnumerableDescriptor reports whether a descriptor, past parentheses, is an object literal that leaves its
+// property out of enumeration: no `enumerable` member, or one written as the literal `false`. A spread or a computed
+// member name could carry an `enumerable` the rule can't read, so either leaves the descriptor unread, as does any
+// value that isn't a literal, a descriptor held in a variable among them.
+func nonEnumerableDescriptor(descriptor *ast.Node) bool {
+	literal := ast.SkipParentheses(descriptor)
+	if literal.Kind != ast.KindObjectLiteralExpression {
+		return false
+	}
+	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind == ast.KindSpreadAssignment {
+			return false
+		}
+		name := member.Name()
+		if name == nil || name.Kind == ast.KindComputedPropertyName {
+			return false
+		}
+		if ast.GetPropertyNameForPropertyNameNode(name) != "enumerable" {
+			continue
+		}
+		if member.Kind != ast.KindPropertyAssignment ||
+			ast.SkipParentheses(member.AsPropertyAssignment().Initializer).Kind != ast.KindFalseKeyword {
+			return false
+		}
+	}
+	return true
 }
 
 // objectKeys is the keys an object gives a call that copies or defines its properties, `Object.assign`'s source or

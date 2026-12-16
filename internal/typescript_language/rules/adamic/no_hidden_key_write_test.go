@@ -344,6 +344,145 @@ func TestNoHiddenKeyWriteFunctionAdviceCompiles(test *testing.T) {
 	}
 }
 
+// TestNoHiddenKeyWriteLeavesAGlobalSymbolSlotAlone: a process-wide slot defined on the global object is not reported
+// when the call is lib's `Object.defineProperty` or `Reflect.defineProperty`, the target is `globalThis` itself, the
+// key is a `Symbol.for(...)` call or a module-level `const` typed as a symbol, and the descriptor is an object literal
+// whose `enumerable` is absent or `false`. Each near miss, one condition short, stays reported. Each program compiles.
+func TestNoHiddenKeyWriteLeavesAGlobalSymbolSlotAlone(test *testing.T) {
+	test.Parallel()
+	silent := map[string]string{
+		"Object.defineProperty onto globalThis by a Symbol.for key": "Object.defineProperty(globalThis, " +
+			"Symbol.for('app.registry'), { value: new Map<string, number>() });",
+		"Reflect.defineProperty onto globalThis by a Symbol.for key": "Reflect.defineProperty(globalThis, " +
+			"Symbol.for('app.registry'), { value: new Map<string, number>(), configurable: true });",
+		"a module-level const bound to Symbol.for": "const registryKey = Symbol.for('app.registry');\n" +
+			"Object.defineProperty(globalThis, registryKey, { value: 1, writable: true, configurable: true });",
+		"a module-level const bound to Symbol": "const slotKey = Symbol('app.slot');\n" +
+			"Reflect.defineProperty(globalThis, slotKey, { value: 1 });",
+		"a module-level const declared as a unique symbol": "declare const slotKey: unique symbol;\n" +
+			"Object.defineProperty(globalThis, slotKey, { value: 1 });",
+		"a module-level const read inside a function": "const registryKey = Symbol.for('app.registry');\n" +
+			"export function install(registry: Map<string, number>): void {\n" +
+			"    Object.defineProperty(globalThis, registryKey, { value: registry, writable: true });\n" +
+			"}",
+		"a descriptor with enumerable written false": "Object.defineProperty(globalThis, " +
+			"Symbol.for('app.registry'), { value: 1, enumerable: false });",
+		"parentheses around the target, the key and the descriptor": "Object.defineProperty((globalThis), " +
+			"(Symbol.for('app.registry')), ({ value: 1 }));",
+	}
+	for name, source := range silent {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			if sourceErrors := runAdamic(test, predicateCompileProbe, source).MessageIds(); len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, source))
+		})
+	}
+
+	reported := map[string]struct {
+		source string
+		id     string
+	}{
+		"Reflect.set onto globalThis by a Symbol.for key, which is enumerable": {
+			source: "Reflect.set(globalThis, Symbol.for('app.registry'), 1);",
+			id:     "unknownKey",
+		},
+		"Reflect.set onto globalThis by a Symbol.for key, its value an object literal": {
+			source: "Reflect.set(globalThis, Symbol.for('app.registry'), { channel: 'tests' });",
+			id:     "unknownKey",
+		},
+		"Reflect.set onto globalThis by a module-level const bound to Symbol.for": {
+			source: "const registryKey = Symbol.for('app.registry');\nReflect.set(globalThis, registryKey, 1);",
+			id:     "hiddenKey",
+		},
+		"a string key": {
+			source: "Object.defineProperty(globalThis, 'appRegistry', { value: 1 });",
+			id:     "hiddenKey",
+		},
+		"a module-level const bound to a string": {
+			source: "const registryKey = 'appRegistry';\nObject.defineProperty(globalThis, registryKey, { value: 1 });",
+			id:     "hiddenKey",
+		},
+		"a module-level let bound to Symbol.for": {
+			source: "let registryKey = Symbol.for('app.registry');\n" +
+				"export function rename(name: string): void {\n" +
+				"    registryKey = Symbol.for(name);\n" +
+				"}\n" +
+				"Object.defineProperty(globalThis, registryKey, { value: 1 });",
+			id: "unknownKey",
+		},
+		"a const a function declares, bound to Symbol.for": {
+			source: "export function install(): void {\n" +
+				"    const registryKey = Symbol.for('app.registry');\n" +
+				"    Object.defineProperty(globalThis, registryKey, { value: 1 });\n" +
+				"}",
+			id: "hiddenKey",
+		},
+		"a key from a local look-alike of Symbol.for": {
+			source: "const Slots = { for(name: string): symbol { return Symbol(name); } };\n" +
+				"Object.defineProperty(globalThis, Slots.for('app.registry'), { value: 1 });",
+			id: "unknownKey",
+		},
+		"enumerable written true": {
+			source: "Object.defineProperty(globalThis, Symbol.for('app.registry'), { value: 1, enumerable: true });",
+			id:     "unknownKey",
+		},
+		"enumerable read from a variable": {
+			source: "declare const listed: boolean;\n" +
+				"Object.defineProperty(globalThis, Symbol.for('app.registry'), { value: 1, enumerable: listed });",
+			id: "unknownKey",
+		},
+		"a descriptor spread from another object": {
+			source: "declare const base: PropertyDescriptor;\n" +
+				"Object.defineProperty(globalThis, Symbol.for('app.registry'), { ...base, value: 1 });",
+			id: "unknownKey",
+		},
+		"a descriptor held in a variable": {
+			source: "const descriptor = { value: 1 };\n" +
+				"Object.defineProperty(globalThis, Symbol.for('app.registry'), descriptor);",
+			id: "unknownKey",
+		},
+		"a target other than globalThis": {
+			source: "declare const holder: { name: string };\n" +
+				"Object.defineProperty(holder, Symbol.for('app.registry'), { value: 1 });",
+			id: "unknownKey",
+		},
+		"a value that may hold globalThis": {
+			source: "declare const given: { name: string } | undefined;\n" +
+				"Object.defineProperty(given ?? globalThis, Symbol.for('app.registry'), { value: 1 });",
+			id: "unknownKey",
+		},
+		"a local binding named globalThis": {
+			source: "export function install(): void {\n" +
+				"    const globalThis = { name: 'local' };\n" +
+				"    Object.defineProperty(globalThis, Symbol.for('app.registry'), { value: 1 });\n" +
+				"}",
+			id: "unknownKey",
+		},
+	}
+	for name, fixture := range reported {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			sourceErrors := runAdamic(test, predicateCompileProbe, fixture.source).MessageIds()
+			if len(sourceErrors) != 0 {
+				test.Fatalf("the program carries %v, want one that compiles", sourceErrors)
+			}
+			rule_testing.ExpectFindings(test, runAdamic(test, NoHiddenKeyWrite, fixture.source), fixture.id)
+		})
+	}
+
+	// A program's own defineProperty is no write of lib's, so the rule doesn't judge it at all, slot or no slot: the
+	// condition that the call is lib's is what keeps a look-alike from reaching the exemption, and with it no
+	// look-alike can be reported or excused.
+	lookAlike := "const Registry = { defineProperty(target: object, key: string, descriptor: object): void {} };\n" +
+		"Registry.defineProperty(globalThis, 'appRegistry', { value: 1, enumerable: true });"
+	if sourceErrors := runAdamic(test, predicateCompileProbe, lookAlike).MessageIds(); len(sourceErrors) != 0 {
+		test.Fatalf("the look-alike carries %v, want one that compiles", sourceErrors)
+	}
+	rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, lookAlike))
+}
+
 // TestNoHiddenKeyWriteStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.
 func TestNoHiddenKeyWriteStaysCleanOnAdamicsPrograms(test *testing.T) {
 	test.Parallel()
