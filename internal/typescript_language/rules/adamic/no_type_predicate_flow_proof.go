@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 /*
@@ -575,7 +576,7 @@ func predicateWidestInstance(typeChecker *checker.Checker, declared, instance *c
 	for index, parameter := range parameters {
 		widest := predicateConstraint(typeChecker, parameter)
 		if !checker.CheckerIsTypeIdenticalTo(typeChecker, arguments[index], widest) ||
-			predicateHoldsAny(typeChecker, arguments[index], map[*checker.Type]bool{}) {
+			type_checking.HoldsAny(typeChecker, arguments[index]) {
 			return false
 		}
 	}
@@ -589,32 +590,6 @@ func predicateConstraint(typeChecker *checker.Checker, parameter *checker.Type) 
 		return constraint
 	}
 	return typeChecker.GetUnknownType()
-}
-
-// predicateHoldsAny reports whether a type is `any` or holds it as a member of a union or an intersection or as a
-// type argument, at any depth.
-//
-// Mutates: seen holds the types already asked, so a recursive type is asked once.
-func predicateHoldsAny(typeChecker *checker.Checker, proven *checker.Type, seen map[*checker.Type]bool) bool {
-	if seen[proven] {
-		return false
-	}
-	seen[proven] = true
-	if proven.Flags()&checker.TypeFlagsAny != 0 {
-		return true
-	}
-	var inner []*checker.Type
-	if proven.Flags()&(checker.TypeFlagsUnion|checker.TypeFlagsIntersection) != 0 {
-		inner = proven.Types()
-	} else if proven.Flags()&checker.TypeFlagsObject != 0 && proven.ObjectFlags()&checker.ObjectFlagsReference != 0 {
-		inner = typeChecker.GetTypeArguments(proven)
-	}
-	for _, member := range inner {
-		if predicateHoldsAny(typeChecker, member, seen) {
-			return true
-		}
-	}
-	return false
 }
 
 // predicateBuiltinPredicate is one entry of predicateBuiltinPredicates: the name of a global constructor the default

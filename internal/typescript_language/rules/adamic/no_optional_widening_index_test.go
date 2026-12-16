@@ -26,6 +26,9 @@ func TestNoOptionalWideningSkipsAKeyTheSourceIndexTypes(test *testing.T) {
 			" export const view: { id: string; 'en-US'?: string } = tagged;",
 		"a readonly key over a narrower index value": `declare const named: { id: string; [key: string]: 'a' | 'b' };` +
 			` export const view: { id: string; readonly label?: string } = named;`,
+		// An array holds no `any` for the default library's `thisArg?: any` on its methods.
+		"an array key over a matching index": `declare const named: Record<string, string[]>;` +
+			` export const view: { x?: string[] } = named;`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -103,9 +106,12 @@ func TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes(test *testing.T) {
 func TestNoOptionalWideningRefusesAKeyTypedAnyOverASourceIndex(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		"a writable key typed any":         `declare const named: Record<string, string>; export const view: { x?: any } = named;`,
-		"a readonly key typed any":         `declare const named: Record<string, string>; export const view: { readonly x?: any } = named;`,
-		"a source with no index signature": `declare const named: { id: string }; export const view: { id: string; x?: any } = named;`,
+		"a writable key typed any":                 `declare const named: Record<string, string>; export const view: { x?: any } = named;`,
+		"a readonly key typed any":                 `declare const named: Record<string, string>; export const view: { readonly x?: any } = named;`,
+		"a source with no index signature":         `declare const named: { id: string }; export const view: { id: string; x?: any } = named;`,
+		"a key holding any in an array":            `declare const named: Record<string, string[]>; export const view: { x?: any[] } = named;`,
+		"a key holding any in a property":          `declare const named: Record<string, { a: string }>; export const view: { x?: { a: any } } = named;`,
+		"a key holding any in a function's return": `declare const named: Record<string, () => string>; export const view: { x?: () => any } = named;`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

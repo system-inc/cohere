@@ -33,13 +33,12 @@ func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, pro
 		return false
 	}
 	key := checker.CheckerGetTypeOfSymbol(typeChecker, property)
-	// A key that is or holds `any` is refused both ways, as ruled on #wpgc9jy: `any` passes K into V vacuously, so a
-	// write through a writable key stores anything under an index its readers trust, and a readonly one stays on
-	// #1144's line, where a hidden value read as `any` is reported.
-	for part := range type_checking.UnionTypePartsSequence(key) {
-		if part.Flags()&checker.TypeFlagsAny != 0 {
-			return false
-		}
+	// A key that is or holds `any` anywhere (type_checking.HoldsAny) is refused both ways, as ruled on #wpgc9jy: `any`
+	// passes K into V vacuously, at the top or nested, so through a writable `x?: any[]` over a `string[]` index,
+	// `view.x = [5]` stores numbers its readers read as strings, and a readonly one stays on #1144's line, where a
+	// hidden value read as `any` is reported.
+	if type_checking.HoldsAny(typeChecker, key) {
+		return false
 	}
 	if !checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(), key) {
 		return false
