@@ -302,16 +302,18 @@ func (writes noHiddenKeyWrite) globalThisItself(target *ast.Node) bool {
 }
 
 // symbolSlotKey reports whether a key, past parentheses, is a symbol a slot is held under: a call of lib's
-// `Symbol.for`, resolved through libraryFunction, or a name bound to a module-level `const` whose type the checker
-// gives as a symbol, every member of a union one, followed through an import. The type decides, never the name: a
-// `const` bound to a string, a `let`, or a `const` a function declares is no such key.
+// `Symbol.for`, resolved through libraryFunction; a name bound to a `const` of any scope whose initializer is that
+// call, since a const holds the registry symbol it was bound to and can't be rebound (#ekwx5e4); or a name bound to a
+// module-level `const` whose type the checker gives as a symbol, every member of a union one. A name is followed
+// through an import. The type or the call decides, never the name: a `const` bound to a string, a `let`, a const a
+// function binds to any symbol but `Symbol.for`'s, or one bound to a call of a function that returns `Symbol.for`'s,
+// is no such key.
 func (writes noHiddenKeyWrite) symbolSlotKey(key *ast.Node) bool {
 	typeChecker := writes.ruleContext.TypeChecker
 	value := ast.SkipParentheses(key)
 	switch value.Kind {
 	case ast.KindCallExpression:
-		return libraryFunction(typeChecker, writes.ruleContext.Program, value.AsCallExpression().Expression,
-			symbolForNames) == "SymbolConstructor.for"
+		return writes.symbolForCall(value)
 	case ast.KindIdentifier:
 		symbol := typeChecker.GetSymbolAtLocation(value)
 		if symbol == nil {
@@ -322,6 +324,11 @@ func (writes noHiddenKeyWrite) symbolSlotKey(key *ast.Node) bool {
 		// IsVarConst refuses `let`, `var`, `using` and `await using`, whose flags share const's bit.
 		if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) {
 			return false
+		}
+		if initializer := declaration.Initializer(); initializer != nil &&
+			ast.SkipParentheses(initializer).Kind == ast.KindCallExpression &&
+			writes.symbolForCall(ast.SkipParentheses(initializer)) {
+			return true
 		}
 		statement := declaration.Parent.Parent
 		if statement == nil || statement.Kind != ast.KindVariableStatement || statement.Parent == nil ||
@@ -336,6 +343,13 @@ func (writes noHiddenKeyWrite) symbolSlotKey(key *ast.Node) bool {
 		return true
 	}
 	return false
+}
+
+// symbolForCall reports whether call, a call expression, calls the default library's `Symbol.for`, as
+// libraryFunction resolves its callee: a program's own `Symbol` or a look-alike `for` is no such call.
+func (writes noHiddenKeyWrite) symbolForCall(call *ast.Node) bool {
+	return libraryFunction(writes.ruleContext.TypeChecker, writes.ruleContext.Program,
+		call.AsCallExpression().Expression, symbolForNames) == "SymbolConstructor.for"
 }
 
 // nonEnumerableDescriptor reports whether a descriptor, past parentheses, is an object literal that leaves its

@@ -365,6 +365,11 @@ func TestNoHiddenKeyWriteLeavesAGlobalSymbolSlotAlone(test *testing.T) {
 			"export function install(registry: Map<string, number>): void {\n" +
 			"    Object.defineProperty(globalThis, registryKey, { value: registry, writable: true });\n" +
 			"}",
+		// #ekwx5e4's repro: a const holds the registry symbol it was bound to in any scope, and can't be rebound.
+		"a const a function declares, bound to Symbol.for": "export function hold(name: string): void {\n" +
+			"    const key = Symbol.for(`x:${name}`);\n" +
+			"    Object.defineProperty(globalThis, key, { value: 1 });\n" +
+			"}",
 		"a descriptor with enumerable written false": "Object.defineProperty(globalThis, " +
 			"Symbol.for('app.registry'), { value: 1, enumerable: false });",
 		"parentheses around the target, the key and the descriptor": "Object.defineProperty((globalThis), " +
@@ -412,12 +417,38 @@ func TestNoHiddenKeyWriteLeavesAGlobalSymbolSlotAlone(test *testing.T) {
 				"Object.defineProperty(globalThis, registryKey, { value: 1 });",
 			id: "unknownKey",
 		},
-		"a const a function declares, bound to Symbol.for": {
+		// Only module level admits a symbol that isn't the registry's: a function's own const holds a new one per call.
+		"a const a function declares, bound to Symbol()": {
 			source: "export function install(): void {\n" +
-				"    const registryKey = Symbol.for('app.registry');\n" +
-				"    Object.defineProperty(globalThis, registryKey, { value: 1 });\n" +
+				"    const slotKey = Symbol('app.slot');\n" +
+				"    Object.defineProperty(globalThis, slotKey, { value: 1 });\n" +
 				"}",
 			id: "hiddenKey",
+		},
+		"a let a function declares, bound to Symbol.for": {
+			source: "export function install(name: string): void {\n" +
+				"    let registryKey = Symbol.for('app.registry');\n" +
+				"    if(name) registryKey = Symbol.for(name);\n" +
+				"    Object.defineProperty(globalThis, registryKey, { value: 1 });\n" +
+				"}",
+			id: "unknownKey",
+		},
+		"a const bound to a local look-alike of Symbol.for": {
+			source: "const Slots = { for(name: string): symbol { return Symbol(name); } };\n" +
+				"export function install(): void {\n" +
+				"    const registryKey = Slots.for('app.registry');\n" +
+				"    Object.defineProperty(globalThis, registryKey, { value: 1 });\n" +
+				"}",
+			id: "unknownKey",
+		},
+		// Following a call into its function is another proof; the const bound to Symbol.for is the spelling.
+		"a const bound to a function that returns Symbol.for": {
+			source: "function registryKeyFor(name: string): symbol { return Symbol.for(name); }\n" +
+				"export function install(): void {\n" +
+				"    const registryKey = registryKeyFor('app.registry');\n" +
+				"    Object.defineProperty(globalThis, registryKey, { value: 1 });\n" +
+				"}",
+			id: "unknownKey",
 		},
 		"a key from a local look-alike of Symbol.for": {
 			source: "const Slots = { for(name: string): symbol { return Symbol(name); } };\n" +
