@@ -670,10 +670,17 @@ func TestConsistencyOrganizeImportsGroupsOnlyTheBaseAliasAsBase(test *testing.T)
 	testCases := []struct {
 		source     string
 		isTypeOnly bool
+		localNames []string
 		want       string
 	}{
 		{source: "@base/source/BaseThing", want: "Base"},
 		{source: "@base/source/BaseThing", isTypeOnly: true, want: "Base"},
+		// A hook-named import from Base is Base too, as api's email templates import useEmailTemplateSettings.
+		{
+			source:     "@base/source/UseEmailTemplateSettings",
+			localNames: []string{"useEmailTemplateSettings"},
+			want:       "Base",
+		},
 		{source: "@basement/x", want: "Third-party"},
 		{source: "@base-ui/react", want: "Third-party"},
 		{source: "../base/thing", want: "Local Components"},
@@ -682,7 +689,11 @@ func TestConsistencyOrganizeImportsGroupsOnlyTheBaseAliasAsBase(test *testing.T)
 	for _, testCase := range testCases {
 		test.Run(testCase.source, func(test *testing.T) {
 			test.Parallel()
-			if got := classifyImport(testCase.source, testCase.isTypeOnly, []string{"Thing"}); got != testCase.want {
+			localNames := testCase.localNames
+			if localNames == nil {
+				localNames = []string{"Thing"}
+			}
+			if got := classifyImport(testCase.source, testCase.isTypeOnly, localNames); got != testCase.want {
 				test.Errorf("classifyImport(%q, %v) = %q, want %q",
 					testCase.source, testCase.isTypeOnly, got, testCase.want)
 			}
