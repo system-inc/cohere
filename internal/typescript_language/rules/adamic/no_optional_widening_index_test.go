@@ -6,23 +6,26 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// localeMap is a view written as Next's alternate-language map is: optional locale keys and an index signature over
-// every hyphenated lowercase-led key, each holding a T.
-const localeMap = "type LocaleMap<T> = {\n\t'en-US'?: T;\n\t'fr-FR'?: T;\n} & " +
-	"{ [key: `${Lowercase<string>}-${string}`]: T };\n"
+// localeMap is a view written as Next's alternate-language map is, one mapped type over locale codes: optional keys
+// for the named codes and an index signature over every hyphenated lowercase-led key. LocaleMap's keys hold a T;
+// UndefinableLocaleMap's hold `T | undefined`, as Next's Languages declares them.
+const localeMap = "type LocaleCode = 'en' | 'fr' | 'x-default' | `${Lowercase<string>}-${string}`;\n" +
+	"type LocaleMap<T> = { [code in LocaleCode]?: T };\n" +
+	"type UndefinableLocaleMap<T> = { [code in LocaleCode]?: T | undefined };\n"
 
 // TestNoOptionalWideningSkipsAKeyTheSourceIndexTypes: a source whose own index signature applies to a missing
-// optional key's name, with a value type the key accepts, holds nothing under that key that the view misdescribes
-// (#wpgc9jy).
+// optional key's name and types it as the key does, both ways for a writable key and the value into the key for a
+// readonly one, holds nothing under that key that the view misdescribes or that a write through it breaks
+// (#wpgc9jy, as Adamic ruled).
 func TestNoOptionalWideningSkipsAKeyTheSourceIndexTypes(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
-		"a string record seen as the locale map": localeMap +
+		"a string record seen as a locale map whose keys hold no undefined": localeMap +
 			`const alternates: Record<string, string> = {}; export const languages: LocaleMap<string> = alternates;`,
 		"a template index that covers the key": "declare const tagged: { id: string; [key: `en-${string}`]: string };" +
 			" export const view: { id: string; 'en-US'?: string } = tagged;",
-		"an index value narrower than the key": `declare const named: { id: string; [key: string]: 'a' | 'b' }; ` +
-			`export const view: { id: string; label?: string } = named;`,
+		"a readonly key over a narrower index value": `declare const named: { id: string; [key: string]: 'a' | 'b' };` +
+			` export const view: { id: string; readonly label?: string } = named;`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -32,13 +35,34 @@ func TestNoOptionalWideningSkipsAKeyTheSourceIndexTypes(test *testing.T) {
 }
 
 // TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes: a source with no index signature for the key's name, one whose
-// signature is the target's alone, and one whose value type the key does not accept, each still reported.
+// signature is the target's alone, one whose value type the key does not accept, a writable key wider than the
+// value type, and a readonly signature seen through a writable key, each still reported.
 func TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
 		source string
 		span   string
 	}{
+		// Next's own shape: a write of `undefined` through the writable key stores what the string index never holds.
+		"a string record seen as a locale map whose keys hold undefined": {
+			localeMap + `const alternates: Record<string, string> = {}; ` +
+				`export const languages: UndefinableLocaleMap<string> = alternates;`,
+			"alternates",
+		},
+		"a writable key wider than the index value": {
+			`declare const named: { id: string; [key: string]: 'a' | 'b' }; ` +
+				`export const view: { id: string; label?: string } = named;`,
+			"named",
+		},
+		"a string or boolean record seen with a boolean key": {
+			`declare const flags: Record<string, string | boolean>; export const view: { strict?: boolean } = flags;`,
+			"flags",
+		},
+		"a readonly index seen through a writable key": {
+			`declare const frozen: { id: string; readonly [key: string]: string }; ` +
+				`export const view: { id: string; label?: string } = frozen;`,
+			"frozen",
+		},
 		"a number record against a string key": {
 			`declare const counts: Record<string, number>; export const view: { label?: string } = counts;`,
 			"counts",
@@ -68,6 +92,40 @@ func TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes(test *testing.T) {
 			result := runAdamic(test, NoOptionalWidening, fixture.source)
 			rule_testing.ExpectFindings(test, result, "optionalWidening")
 			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+}
+
+// TestNoOptionalWideningNotesEachSiteASourceIndexAdmits: a site left clean only because the source's index signature
+// typed a missing key records SourceIndexNote once, so a census can list it, and a site reported anyway, or clean for
+// another reason, records none.
+func TestNoOptionalWideningNotesEachSiteASourceIndexAdmits(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		notes  int
+	}{
+		"two admitted sites": {
+			localeMap + `const alternates: Record<string, string> = {}; ` +
+				`export const languages: LocaleMap<string> = alternates; export const again: LocaleMap<string> = alternates;`,
+			2,
+		},
+		"a site still reported": {
+			`declare const named: { id: string; [key: string]: 'a' | 'b' }; ` +
+				`export const view: { id: string; label?: string } = named;`,
+			0,
+		},
+		"a site clean with no key missing": {
+			`declare const point: { id: string; label?: string }; export const view: { id: string; label?: string } = point;`,
+			0,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, fixture.source)
+			if got := result.Notes[SourceIndexNote]; got != fixture.notes {
+				test.Errorf("%d notes of %q, want %d", got, SourceIndexNote, fixture.notes)
+			}
 		})
 	}
 }

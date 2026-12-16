@@ -7,16 +7,39 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 )
 
+// SourceIndexNote is the note no-optional-widening records at a site it leaves alone only because a source's index
+// signature typed a key the source lacks (sourceIndexTypesKey): counted per file under --coverage, never a finding, so
+// a census can list every site the rule admits this way (#wpgc9jy).
+const SourceIndexNote = "missing key typed by the source's index signature"
+
 // sourceIndexTypesKey reports whether source, a source's apparent type, has an index signature that applies to
-// property's name and whose value type property's type accepts: the source's own type already says what it holds
-// under that key (no-optional-widening's "A key the source's index signature types", #wpgc9jy). The name is asked as
-// the checker asks it, a symbol-named key as a symbol.
+// property's name and types it as the key does, as Adamic ruled on #wpgc9jy, with V the signature's value type and K
+// the key's type:
+//
+//   - a readonly key is only read, so V assignable to K is enough: whatever the source holds there reads truly.
+//   - a writable key is written too, and a write stores a K where the index's readers expect a V, so K must be
+//     assignable to V as well, and the signature must be writable: a readonly signature seen through a writable key
+//     is the readonly-to-writable widening it always was.
+//
+// The name is asked as the checker asks it, a symbol-named key as a symbol (getApplicableIndexInfo).
 func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, property *ast.Symbol) bool {
 	keyType := typeChecker.GetStringLiteralType(property.Name())
 	if strings.HasPrefix(property.Name(), ast.InternalSymbolNamePrefix+"@") {
 		keyType = typeChecker.GetESSymbolType()
 	}
 	index := checker.CheckerGetApplicableIndexInfo(typeChecker, source, keyType)
-	return index != nil && checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(),
-		checker.CheckerGetTypeOfSymbol(typeChecker, property))
+	if index == nil {
+		return false
+	}
+	key := checker.CheckerGetTypeOfSymbol(typeChecker, property)
+	if !checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(), key) {
+		return false
+	}
+	if checker.CheckerIsReadonlySymbol(typeChecker, property) {
+		return true
+	}
+	// What a write can store: the key's type without the absence an optional key reads as. Under
+	// exactOptionalPropertyTypes that is the declared type alone; otherwise it keeps the `undefined` a write may store.
+	written := checker.CheckerGetNonMissingTypeOfSymbol(typeChecker, property)
+	return !index.IsReadonly() && checker.CheckerIsTypeAssignableTo(typeChecker, written, index.ValueType())
 }
