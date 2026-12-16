@@ -162,10 +162,10 @@ func TestAuthenticationOrAuthorizationIsAskedAndEachAloneIsRenamed(test *testing
 }
 
 // `sync` means synchronize, synchronous or synchronization, so it is found as a prefix and a segment, names all three
-// and is never renamed (#h8xahnf). syncwords.go imports Go's standard sync package and uses its Mutex and WaitGroup,
-// and declares full words that open with or hold `sync`'s letters, none carrying a want, so a rule that judged the
-// package's names or read `Sync` inside `Synchronized` fails on a finding no want expects. Any rename offered fails
-// too.
+// and is never renamed (#h8xahnf). syncwords.go imports Go's standard sync package and uses its Mutex, and declares
+// words that open with or hold `sync`'s letters, none carrying a want, so a rule that judged the package's names or
+// read `Sync` inside `synchronized` or `isAsync` fails on a finding no want expects. Any rename offered fails too. The
+// fixture is kept small, since this package's fixtures sit at the 50 KB a package's fixtures may hold.
 func TestASynchronizationWordNamesThreeMeaningsAndThePackageIsLeftAlone(test *testing.T) {
 	test.Parallel()
 	results := analysistest.Run(
