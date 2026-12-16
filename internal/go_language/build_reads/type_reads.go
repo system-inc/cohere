@@ -41,29 +41,34 @@ func (collected *typeReads) add(own *types.Package, object types.Object, kind Us
 // read was before kinds. With recordsFunctionUses the walk records what each top-level declaration uses too, and a
 // linknamed package records none: a body that names a symbol by go:linkname depends on one no use names, so the
 // package fails wide, unrecorded, as one that overflows does.
-func collectTypeReads(own *types.Package, info *types.Info, files []*ast.File, recordsFunctionUses bool) typeReads {
+func collectTypeReads(
+	own *types.Package,
+	typeInformation *types.Info,
+	files []*ast.File,
+	recordsFunctionUses bool,
+) typeReads {
 	collected := typeReads{uses: map[ObjectUse]bool{}, selections: map[selectionIdentity]Selection{}}
-	for _, used := range info.Uses {
+	for _, used := range typeInformation.Uses {
 		kind := UseMember
 		if _, isTypeName := used.(*types.TypeName); isTypeName {
 			kind = UseName
 		}
 		collected.add(own, used, kind)
 	}
-	for _, selection := range info.Selections {
+	for _, selection := range typeInformation.Selections {
 		collectSelection(&collected, own, selection)
 	}
 	// An implicit object of another package is one no syntax names, so nothing tells how it is used.
-	for _, implicit := range info.Implicits {
+	for _, implicit := range typeInformation.Implicits {
 		collected.add(own, implicit, UseWhole)
 	}
 	switch {
-	case info.Types == nil || len(files) == 0:
+	case typeInformation.Types == nil || len(files) == 0:
 		collected.closureOnly = "its syntax or expression types were not there to tell its uses apart"
 	case linknamed(files):
 		collected.closureOnly = "it names a symbol by go:linkname, past the type checker"
 	default:
-		walkUses(&collected, own, info, files, recordsFunctionUses)
+		walkUses(&collected, own, typeInformation, files, recordsFunctionUses)
 	}
 	return collected
 }

@@ -226,7 +226,9 @@ func TestTypedNames(test *testing.T) {
 				file = "fixture.go"
 			}
 			checked := typeCheckFile(test, file, typedPrelude+testCase.body+"\n")
-			got := outcomes(findCandidates(checked.packageTypes, checked.info, checked.fileSet, checked.files, words))
+			got := outcomes(
+				findCandidates(checked.packageTypes, checked.typeInformation, checked.fileSet, checked.files, words),
+			)
 			if !reflect.DeepEqual(got, testCase.want) {
 				test.Fatalf("got %q, want %q", got, testCase.want)
 			}
@@ -240,12 +242,18 @@ func settled(test *testing.T, source string) (map[int]string, local_rename.Plan,
 	test.Helper()
 	checked := typeCheck(test, typedPrelude+source)
 	renamePackage := local_rename.Package{
-		FileSet: checked.fileSet,
-		Types:   checked.packageTypes,
-		Info:    checked.info,
-		Files:   checked.files,
+		FileSet:     checked.fileSet,
+		Types:       checked.packageTypes,
+		Information: checked.typeInformation,
+		Files:       checked.files,
 	}
-	candidates := findCandidates(checked.packageTypes, checked.info, checked.fileSet, checked.files, fixtureWords(test))
+	candidates := findCandidates(
+		checked.packageTypes,
+		checked.typeInformation,
+		checked.fileSet,
+		checked.files,
+		fixtureWords(test),
+	)
 	plan, _ := settle(renamePackage, candidates)
 	accepted := map[int]string{}
 	for object, newName := range plan.Accepted {
@@ -281,12 +289,18 @@ func TestReceiverIgnoresALocalOfItsType(test *testing.T) {
 		"func (c *Constant) IsNil() bool { return c.Value == nil }\n"+
 		"func falseValue() *Constant { vFalse := &Constant{Value: constant.MakeBool(false)}; return vFalse }\n")
 	renamePackage := local_rename.Package{
-		FileSet: checked.fileSet,
-		Types:   checked.packageTypes,
-		Info:    checked.info,
-		Files:   checked.files,
+		FileSet:     checked.fileSet,
+		Types:       checked.packageTypes,
+		Information: checked.typeInformation,
+		Files:       checked.files,
 	}
-	candidates := findCandidates(checked.packageTypes, checked.info, checked.fileSet, checked.files, fixtureWords(test))
+	candidates := findCandidates(
+		checked.packageTypes,
+		checked.typeInformation,
+		checked.fileSet,
+		checked.files,
+		fixtureWords(test),
+	)
 	want := []string{"c:fixtureConstant", "c:fixtureConstant"}
 	if got := outcomes(candidates); !reflect.DeepEqual(got, want) {
 		test.Fatalf("got %q, want %q", got, want)
@@ -328,10 +342,10 @@ func TestSettleMovesATypeSwitchAsOne(test *testing.T) {
 		}
 	}
 	renamePackage := local_rename.Package{
-		FileSet: checked.fileSet,
-		Types:   checked.packageTypes,
-		Info:    checked.info,
-		Files:   checked.files,
+		FileSet:     checked.fileSet,
+		Types:       checked.packageTypes,
+		Information: checked.typeInformation,
+		Files:       checked.files,
 	}
 	guardRewritten := false
 	for _, edit := range local_rename.Edits(renamePackage, plan.Accepted) {
@@ -374,7 +388,7 @@ func TestStructFieldDecisions(test *testing.T) {
 		typedPrelude+"type pair struct {\n\ta, b []int\n\tt    *testing.T\n\tr    rune\n\tn    int\n}\n",
 	)
 	var got []string
-	for _, decided := range structFieldDecisions(checked.info, checked.files[0], fixtureWords(test)) {
+	for _, decided := range structFieldDecisions(checked.typeInformation, checked.files[0], fixtureWords(test)) {
 		if decided.newName != "" {
 			got = append(got, decided.variable.Name()+":"+decided.newName)
 		} else {

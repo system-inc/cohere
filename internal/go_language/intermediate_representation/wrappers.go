@@ -76,9 +76,9 @@ func createWrapper(program *Program, selection *selection, targs []types.Type) *
 		position:  object.Pos(),
 		typeargs:  targs,
 		// wrappers have no syntax
-		build:     (*builder).buildWrapper,
-		info:      nil,
-		goversion: "",
+		build:           (*builder).buildWrapper,
+		typeInformation: nil,
+		goversion:       "",
 	}
 }
 
@@ -156,9 +156,9 @@ func createBound(program *Program, object *types.Func, targs []types.Type) *Func
 		position:  object.Pos(),
 		typeargs:  targs,
 		// wrappers have no syntax
-		build:     (*builder).buildBound,
-		info:      nil,
-		goversion: "",
+		build:           (*builder).buildBound,
+		typeInformation: nil,
+		goversion:       "",
 	}
 	function.FreeVariables = []*FreeVariable{
 		{name: "recv", valueType: methodReceiverType(object), parent: function},

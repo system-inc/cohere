@@ -82,7 +82,7 @@
 // because that is what upstream writes (`Math.min(groupScope.range.start, scope.range.start)`,
 // bundle line 32474), and it is safe for a structural reason rather than by luck.
 //
-// `collectScopeInfo` only registers a scope when `scope.range.start !== scope.range.end`
+// `collectScopeInformation` only registers a scope when `scope.range.start !== scope.range.end`
 // (bundle line 32488). A scope with an unset range is [0,0), so start equals end, so it is never
 // recorded as a start or an end, never enters `activeScopes`, and can never be unioned. The plain
 // minimum therefore never sees a zero.
@@ -149,7 +149,7 @@
 //
 // # Determinism, which two Go maps would otherwise destroy
 //
-// Upstream's `DisjointSet` iterates a `Map` in insertion order and `collectScopeInfo` builds its
+// Upstream's `DisjointSet` iterates a `Map` in insertion order and `collectScopeInformation` builds its
 // tables from an insertion-ordered `Map` of `Set`s, so upstream is deterministic without trying.
 // Both structures here are Go maps. `scopeSet` below therefore records insertion order explicitly,
 // and the per-position scope lists are sorted by id before the range sorts run, so a tie in the
@@ -230,7 +230,7 @@ func MergeOverlappingReactiveScopes(function *Function, scopes *ReactiveScopes) 
 	}
 
 	state := &mergeSweepState{rangeOf: scopes.RangeOf}
-	state.starts, state.ends = collectScopeInfo(function, scopes)
+	state.starts, state.ends = collectScopeInformation(function, scopes)
 
 	// Upstream reads `place.identifier.mutableRange`, which by this point in its pipeline is the
 	// scope hull rather than the value's own range. See the doc comment above.
@@ -263,7 +263,7 @@ func MergeOverlappingReactiveScopes(function *Function, scopes *ReactiveScopes) 
 	return state.apply(scopes)
 }
 
-// collectScopeInfo builds the start and end tables, transcribing upstream's `collectScopeInfo`.
+// collectScopeInformation builds the start and end tables, transcribing upstream's `collectScopeInformation`.
 //
 // Both are returned sorted descending by position, because upstream reads them with `.at(-1)` and
 // pops -- so the last element is the next position the sweep will reach. Written the same way rather
@@ -273,7 +273,7 @@ func MergeOverlappingReactiveScopes(function *Function, scopes *ReactiveScopes) 
 // A scope is registered only when its range's start differs from its end. That is upstream's guard
 // and it is what keeps an unset [0,0) scope out of the sweep entirely, which is what makes the plain
 // min/max widening safe. See the doc comment above.
-func collectScopeInfo(function *Function, scopes *ReactiveScopes) (starts, ends []scopesAtPosition) {
+func collectScopeInformation(function *Function, scopes *ReactiveScopes) (starts, ends []scopesAtPosition) {
 	startSets := map[static_single_assignment.EvaluationOrder]map[ScopeId]bool{}
 	endSets := map[static_single_assignment.EvaluationOrder]map[ScopeId]bool{}
 

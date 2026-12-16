@@ -87,9 +87,9 @@ func buildFiles(
 	files []*ast.File,
 	importer types.Importer,
 ) (*intermediate_representation.Package, error) {
-	info := newInfo()
+	typeInformation := newInformation()
 	goPackage := types.NewPackage(path, "")
-	if checkError := types.NewChecker(&types.Config{Importer: importer}, fileSet, goPackage, info).Files(
+	if checkError := types.NewChecker(&types.Config{Importer: importer}, fileSet, goPackage, typeInformation).Files(
 		files,
 	); checkError != nil {
 		return nil, checkError
@@ -107,12 +107,12 @@ func buildFiles(
 		}
 	}
 	createAll(goPackage.Imports())
-	irpkg := program.CreatePackage(goPackage, files, info, false)
+	irpkg := program.CreatePackage(goPackage, files, typeInformation, false)
 	irpkg.Build()
 	return irpkg, nil
 }
 
-func newInfo() *types.Info {
+func newInformation() *types.Info {
 	return &types.Info{
 		Types:        make(map[ast.Expr]types.TypeAndValue),
 		Defs:         make(map[*ast.Ident]types.Object),
@@ -143,20 +143,20 @@ func checkSources(test testing.TB, order []string, sources map[string]string) *s
 		if parseError != nil {
 			test.Fatal(parseError)
 		}
-		info := newInfo()
+		typeInformation := newInformation()
 		configuration := &types.Config{Importer: importerFunction(func(imported string) (*types.Package, error) {
 			if goPackage, ok := loaded.packages[imported]; ok {
 				return goPackage, nil
 			}
 			return nil, fmt.Errorf("no package %q among the sources", imported)
 		})}
-		goPackage, checkError := configuration.Check(path, loaded.fileSet, []*ast.File{file}, info)
+		goPackage, checkError := configuration.Check(path, loaded.fileSet, []*ast.File{file}, typeInformation)
 		if checkError != nil {
 			test.Fatal(checkError)
 		}
 		loaded.packages[path] = goPackage
 		loaded.files[path] = []*ast.File{file}
-		loaded.infos[path] = info
+		loaded.infos[path] = typeInformation
 	}
 	return loaded
 }

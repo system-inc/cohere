@@ -78,10 +78,10 @@ var verdictUsers = map[string]string{
 // verdictWorld is one build of the fixture for goos: platform type-checked from the files goos's build context
 // matches, and, when user names one of verdictUsers, the user package over it, with its type information and syntax.
 type verdictWorld struct {
-	platform *types.Package
-	user     *types.Package
-	info     *types.Info
-	files    []*ast.File
+	platform        *types.Package
+	user            *types.Package
+	typeInformation *types.Info
+	files           []*ast.File
 }
 
 // checkedWorld type-checks the fixture for goos, with the user package of verdictUsers named user, or none when user
@@ -129,7 +129,7 @@ func checkedWorld(test *testing.T, goos string, user string) verdictWorld {
 		test.Fatal(parseError)
 	}
 	world.files = []*ast.File{userFile}
-	world.info = &types.Info{
+	world.typeInformation = &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -143,7 +143,7 @@ func checkedWorld(test *testing.T, goos string, user string) verdictWorld {
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	world.user, checkError = configuration.Check(verdictUser, fileSet, world.files, world.info)
+	world.user, checkError = configuration.Check(verdictUser, fileSet, world.files, world.typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the %s user for %s: %v", user, goos, checkError)
 	}
@@ -157,7 +157,7 @@ func hostReads(test *testing.T, user string) (Restoring, verdictWorld) {
 
 	host := checkedWorld(test, "darwin", user)
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(host.user, host.info, host.files)
+	reads.RecordTypes(host.user, host.typeInformation, host.files)
 	return Restoring{Path: verdictUser, Imports: []string{verdictPlatform}, Reads: reads}, host
 }
 

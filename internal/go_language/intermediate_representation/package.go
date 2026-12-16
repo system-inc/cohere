@@ -50,10 +50,10 @@ type Package struct {
 
 	// The following fields are set transiently, then cleared
 	// after building.
-	buildOnce sync.Once   // ensures package building occurs once
-	ninit     int32       // number of init functions
-	info      *types.Info // package type information
-	files     []*ast.File // package ASTs
+	buildOnce       sync.Once   // ensures package building occurs once
+	ninit           int32       // number of init functions
+	typeInformation *types.Info // package type information
+	files           []*ast.File // package ASTs
 	// members created as a result of building this package (includes declared functions, wrappers)
 	created     []*Function
 	initVersion map[ast.Expr]string // goversion to use for each global var init expr
@@ -132,14 +132,14 @@ func (irPackage *Package) Type(name string) (namedType *Type) {
 func (irPackage *Package) Build() { irPackage.buildOnce.Do(irPackage.build) }
 
 func (irPackage *Package) build() {
-	if irPackage.info == nil {
+	if irPackage.typeInformation == nil {
 		return // synthetic package, e.g. "testmain"
 	}
 
 	irPackage.buildCreated()
 
 	// We no longer need transient information: ASTs or go/types deductions.
-	irPackage.info = nil
+	irPackage.typeInformation = nil
 	irPackage.created = nil
 	irPackage.files = nil
 	irPackage.initVersion = nil

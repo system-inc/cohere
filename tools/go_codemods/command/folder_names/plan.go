@@ -163,7 +163,7 @@ func (plan *plan) planQualifiers(
 	newName string,
 	offset func(token.Pos) int,
 ) []local_rename.Proposal {
-	info := typed.goPackage.TypesInfo
+	typeInformation := typed.goPackage.TypesInfo
 	var proposals []local_rename.Proposal
 	proposed := map[types.Object]bool{}
 	if existing := typed.goPackage.Types.Scope().Lookup(newName); existing != nil {
@@ -175,7 +175,7 @@ func (plan *plan) planQualifiers(
 	}
 	ast.Inspect(typed.file, func(node ast.Node) bool {
 		identifier, isIdentifier := node.(*ast.Ident)
-		if !isIdentifier || info.Uses[identifier] != packageName {
+		if !isIdentifier || typeInformation.Uses[identifier] != packageName {
 			return true
 		}
 		plan.add(typed.filename, offset(identifier.Pos()), identifier.Name, newName)
@@ -222,12 +222,12 @@ func (plan *plan) planQualifiers(
 }
 
 // importedName is the name an import spec declares in its file.
-func importedName(info *types.Info, spec *ast.ImportSpec) *types.PkgName {
+func importedName(typeInformation *types.Info, spec *ast.ImportSpec) *types.PkgName {
 	if spec.Name != nil {
-		packageName, _ := info.Defs[spec.Name].(*types.PkgName)
+		packageName, _ := typeInformation.Defs[spec.Name].(*types.PkgName)
 		return packageName
 	}
-	packageName, _ := info.Implicits[spec].(*types.PkgName)
+	packageName, _ := typeInformation.Implicits[spec].(*types.PkgName)
 	return packageName
 }
 

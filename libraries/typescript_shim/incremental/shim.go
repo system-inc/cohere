@@ -10,7 +10,7 @@
 //
 // What this buys, measured on the ahra tree rather than assumed: tsgo --noEmit --incremental
 // costs 2.11s cold and 0.85s warm, so the mechanism is worth ~1.26s to the compiler that
-// ships it. What it does not buy is a warm program. ReadBuildInfoProgram returns a *Program
+// ships it. What it does not buy is a warm program. ReadBuildInformationProgram returns a *Program
 // whose `program` field is nil (incremental.go:44-62), GetProgram panics on that path
 // (program.go:110), and upstream calls compiler.NewProgram unconditionally right after
 // reading the build info (tsc.go:304-310). The build info is a change-detection input, not a
@@ -48,11 +48,11 @@ import (
 )
 
 // Program is the incremental wrapper around a compiler program. Its `program` field is nil
-// when it came from ReadBuildInfoProgram, so treat it as change detection rather than a graph.
+// when it came from ReadBuildInformationProgram, so treat it as change detection rather than a graph.
 type Program = incremental.Program
 
 // BuildInfo is the parsed .tsbuildinfo. Read IsValidVersion and IsIncremental before trusting
-// it: ReadBuildInfoProgram returns nil for either failure, and a nil here means "rebuild
+// it: ReadBuildInformationProgram returns nil for either failure, and a nil here means "rebuild
 // everything" rather than "something went wrong".
 type BuildInfo = incremental.BuildInfo
 
@@ -62,14 +62,14 @@ type BuildInfoReader = incremental.BuildInfoReader
 // Host is the incremental machinery's view of the filesystem.
 type Host = incremental.Host
 
-// NewBuildInfoReader builds a reader over a compiler host.
-func NewBuildInfoReader(host compiler.CompilerHost) BuildInfoReader {
+// NewBuildInformationReader builds a reader over a compiler host.
+func NewBuildInformationReader(host compiler.CompilerHost) BuildInfoReader {
 	return incremental.NewBuildInfoReader(host)
 }
 
-// ReadBuildInfoProgram loads the previous run's change-detection state. Returns nil when no
+// ReadBuildInformationProgram loads the previous run's change-detection state. Returns nil when no
 // build info exists, its version does not match, or it was not written incrementally.
-func ReadBuildInfoProgram(
+func ReadBuildInformationProgram(
 	configuration *tsoptions.ParsedCommandLine,
 	reader BuildInfoReader,
 	host compiler.CompilerHost,
@@ -96,7 +96,7 @@ func NewProgram(program *compiler.Program, oldProgram *Program, host Host) *Prog
 	return incremental.NewProgram(program, oldProgram, host, nil, false)
 }
 
-// EmitBuildInfo serializes the build info and hands its text to write, and emits nothing else: no
+// EmitBuildInformation serializes the build info and hands its text to write, and emits nothing else: no
 // JavaScript, no declarations, and no file of its own.
 //
 // It calls upstream's build-info emit directly rather than Program.Emit, because Emit writes only the
@@ -106,12 +106,12 @@ func NewProgram(program *compiler.Program, oldProgram *Program, host Host) *Prog
 //
 // The text is written wherever write puts it, never at the config's own build-info path, which is
 // inside the project (beside the tsconfig, or under its outDir). The file names inside the text are
-// still relative to that path, as ReadBuildInfoProgram expects when the text is read back.
+// still relative to that path, as ReadBuildInformationProgram expects when the text is read back.
 //
 // Returns nil when there was nothing to write: no build-info path for this config, or a snapshot that
 // has not changed since it was read. A result's diagnostics include a failed write, which must not
 // pass silently, since the next run would then be cold while this one reported success.
-func EmitBuildInfo(
+func EmitBuildInformation(
 	callerContext context.Context,
 	program *Program,
 	write func(text string) error,

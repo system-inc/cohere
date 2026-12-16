@@ -150,9 +150,9 @@ func reportSelfAssignments(context *rule.Context, cursor inspector.Cursor, assig
 // not an element of a map, and the two print the same.
 func isSelfAssignment(context *rule.Context, left ast.Expr, right ast.Expr) bool {
 	// Two sides of different node types never print the same, and the check saves printing them.
-	return hasNoEffects(context.TypesInfo, left) &&
-		hasNoEffects(context.TypesInfo, right) &&
-		!isMapIndex(context.TypesInfo, left) &&
+	return hasNoEffects(context.TypeInformation, left) &&
+		hasNoEffects(context.TypeInformation, right) &&
+		!isMapIndex(context.TypeInformation, left) &&
 		reflect.TypeOf(left) == reflect.TypeOf(right) &&
 		formatted(context.FileSet, left) == formatted(context.FileSet, right)
 }

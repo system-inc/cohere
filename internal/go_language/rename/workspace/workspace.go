@@ -229,10 +229,10 @@ func (workspace *Workspace) RenamePackage(goPackage *packages.Package) local_ren
 		}
 	}
 	return local_rename.Package{
-		FileSet: goPackage.Fset,
-		Types:   goPackage.Types,
-		Info:    goPackage.TypesInfo,
-		Files:   files,
+		FileSet:     goPackage.Fset,
+		Types:       goPackage.Types,
+		Information: goPackage.TypesInfo,
+		Files:       files,
 	}
 }
 

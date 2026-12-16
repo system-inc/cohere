@@ -76,7 +76,7 @@ func enterFile(context *rule.Context, file *ast.File) {
 		for _, packageFile := range context.Files {
 			for _, declaration := range packageFile.Decls {
 				if function, isFunction := declaration.(*ast.FuncDecl); isFunction {
-					if object, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func); isFunction {
+					if object, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func); isFunction {
 						state.declarations[object] = function
 					}
 				}
@@ -116,7 +116,7 @@ func judgeSubtest(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	// A method value only: a method expression, (*testing.T).Run(test, ...), shifts its arguments by one.
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return
 	}
@@ -144,7 +144,7 @@ func subtestFunction(
 ) (*ast.BlockStmt, *types.Var, *ast.CommentGroup) {
 	unwrapped := ast.Unparen(argument)
 	if literal, isLiteral := unwrapped.(*ast.FuncLit); isLiteral {
-		signature, isSignature := context.TypesInfo.TypeOf(literal).(*types.Signature)
+		signature, isSignature := context.TypeInformation.TypeOf(literal).(*types.Signature)
 		if !isSignature || signature.Params().Len() != 1 {
 			return nil, nil, nil
 		}
@@ -162,13 +162,13 @@ func subtestFunction(
 	var object types.Object
 	switch named := unwrapped.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.Uses[named]
+		object = context.TypeInformation.Uses[named]
 	case *ast.SelectorExpr:
 		// A method value, suite.serial, or a qualified function, which is another package's and so never found.
-		if selection, isSelection := context.TypesInfo.Selections[named]; isSelection {
+		if selection, isSelection := context.TypeInformation.Selections[named]; isSelection {
 			object = selection.Obj()
 		} else {
-			object = context.TypesInfo.Uses[named.Sel]
+			object = context.TypeInformation.Uses[named.Sel]
 		}
 	}
 	function, isFunction := object.(*types.Func)
@@ -194,7 +194,7 @@ func testParameter(context *rule.Context, function *ast.FuncDecl) *types.Var {
 	if function.Recv != nil || function.Body == nil || !isTestName(function.Name.Name) {
 		return nil
 	}
-	object, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func)
+	object, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func)
 	if !isFunction {
 		return nil
 	}
@@ -243,10 +243,10 @@ func firstStatementCallsParallel(context *rule.Context, body *ast.BlockStmt, par
 		return false
 	}
 	receiver, isIdentifier := ast.Unparen(selector.X).(*ast.Ident)
-	if !isIdentifier || context.TypesInfo.Uses[receiver] != parameter {
+	if !isIdentifier || context.TypeInformation.Uses[receiver] != parameter {
 		return false
 	}
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return false
 	}

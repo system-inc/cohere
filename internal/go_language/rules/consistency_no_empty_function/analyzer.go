@@ -104,7 +104,7 @@ func enterFile(context *rule.Context, file *ast.File) {
 // own method, a variant's, or one promoted through an embedding, all of which name the same membership.
 func unusedMarkerInterfaces(context *rule.Context) map[string][]*types.Interface {
 	markerInterfaces := map[string][]*types.Interface{}
-	for _, object := range context.TypesInfo.Defs {
+	for _, object := range context.TypeInformation.Defs {
 		typeName, isTypeName := object.(*types.TypeName)
 		if !isTypeName {
 			continue
@@ -132,7 +132,7 @@ func unusedMarkerInterfaces(context *rule.Context) map[string][]*types.Interface
 	// selector's name, so reading Uses as well would find nothing more. A method of a generic type is read through its
 	// origin, whose receiver is the type as declared rather than one instantiation of it.
 	usedReceivers := map[string][]types.Type{}
-	for _, selection := range context.TypesInfo.Selections {
+	for _, selection := range context.TypeInformation.Selections {
 		method, isMethod := selection.Obj().(*types.Func)
 		if !isMethod {
 			continue
@@ -162,7 +162,7 @@ func isUnusedMarker(context *rule.Context, function *ast.FuncDecl, unusedMarkers
 	if !marker_type.IsMarkerMethod(function) {
 		return false
 	}
-	method, isMethod := context.TypesInfo.Defs[function.Name].(*types.Func)
+	method, isMethod := context.TypeInformation.Defs[function.Name].(*types.Func)
 	if !isMethod {
 		return false
 	}

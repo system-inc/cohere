@@ -180,7 +180,7 @@ func isEmpty(statements []ast.Stmt) bool {
 }
 
 func newComparison(context *rule.Context) *comparison {
-	return &comparison{information: context.TypesInfo, counterparts: map[types.Object]types.Object{}}
+	return &comparison{information: context.TypeInformation, counterparts: map[types.Object]types.Object{}}
 }
 
 // The syntax tree types the walk treats specially, found once.

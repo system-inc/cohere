@@ -123,8 +123,8 @@ var DotNotation = rule.Rule[DotNotationOptions]{
 					objectType := ruleContext.TypeChecker.GetNonNullableType(
 						ruleContext.TypeChecker.GetTypeAtLocation(object),
 					)
-					for _, indexInfo := range ruleContext.TypeChecker.GetIndexInfosOfType(objectType) {
-						if type_checking.IsTypeFlagSet(indexInfo.KeyType(), checker.TypeFlagsStringLike) {
+					for _, indexInformation := range ruleContext.TypeChecker.GetIndexInfosOfType(objectType) {
+						if type_checking.IsTypeFlagSet(indexInformation.KeyType(), checker.TypeFlagsStringLike) {
 							return true
 						}
 					}

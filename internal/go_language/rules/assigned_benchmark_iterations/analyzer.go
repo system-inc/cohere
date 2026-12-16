@@ -61,7 +61,7 @@ func Check(context *rule.Context, assignment *ast.AssignStmt) {
 	if !isSelector || selector.Sel.Name != "N" {
 		return
 	}
-	if !typeutil.IsPointerToTypeWithName(context.TypesInfo.TypeOf(ast.Unparen(selector.X)), "testing.B") {
+	if !typeutil.IsPointerToTypeWithName(context.TypeInformation.TypeOf(ast.Unparen(selector.X)), "testing.B") {
 		return
 	}
 	rendered := staticcheck_report.Render(context, selector)

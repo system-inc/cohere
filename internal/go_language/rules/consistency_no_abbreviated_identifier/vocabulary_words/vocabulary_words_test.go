@@ -1,4 +1,4 @@
-// Package vocabulary_words holds cohere-go/consistency-no-abbreviated-identifier's rows for the words
+// Package vocabulary_words holds cohere-go/consistency-no-abbreviated-identifier's rows for words
 // policy/Abbreviations.json has learned since its fixtures reached the 50 KB a test package's fixtures may hold, each
 // word's fixture a package of its own here, beside the rule's reading of a test function named for a registered rule.
 package vocabulary_words
@@ -36,6 +36,21 @@ func TestMaximumAndMinimumBetweenWordsAreRenamedAndGosSpellingsAreLeft(test *tes
 		`Rename "TestMaxLinesOptions" to "TestMaximumLinesOptions" at its declaration and at every reference.`,
 	}
 	if got := renames(test, "maxwords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
+// `info` is judged in every form with its one spelling, which the Go engine offers as a rename (#p8vappq). infowords.go
+// also names os.FileInfo as a type and calls log/slog's Info, the standard library's spellings, and declares words that
+// open with the same letters, none carrying a want, so a rule that judged them fails on a finding no want expects.
+func TestInformationIsRenamedInEveryFormAndTheLibrarysSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "getPeriodInfo" to "getPeriodInformation" at its declaration and at every reference.`,
+		`Rename "info" to "information" at its declaration and at every reference.`,
+		`Rename "userInfoPanel" to "userInformationPanel" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "infowords"); !slices.Equal(got, want) {
 		test.Errorf("renames %q, want %q", got, want)
 	}
 }

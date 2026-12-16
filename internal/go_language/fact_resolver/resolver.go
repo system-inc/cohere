@@ -246,13 +246,13 @@ func (resolver *Resolver) Finished(action *checker.Action) {
 		return
 	}
 	learned := &Package{
-		resolver: resolver,
-		Types:    action.Package.Types,
-		imports:  make(map[*types.Package]bool, len(action.Package.Imports)),
-		fileSet:  action.Package.Fset,
-		files:    action.Package.Syntax,
-		info:     action.Package.TypesInfo,
-		noReturn: graphs.NoReturn,
+		resolver:        resolver,
+		Types:           action.Package.Types,
+		imports:         make(map[*types.Package]bool, len(action.Package.Imports)),
+		fileSet:         action.Package.Fset,
+		files:           action.Package.Syntax,
+		typeInformation: action.Package.TypesInfo,
+		noReturn:        graphs.NoReturn,
 	}
 	for _, imported := range action.Package.Imports {
 		learned.imports[imported.Types] = true
@@ -387,7 +387,7 @@ func (resolver *Resolver) createLocked(packageTypes *types.Package) *intermediat
 	if learned == nil {
 		return resolver.program.CreatePackage(packageTypes, nil, nil, false)
 	}
-	irPackage := resolver.program.CreatePackage(packageTypes, learned.files, learned.info, false)
+	irPackage := resolver.program.CreatePackage(packageTypes, learned.files, learned.typeInformation, false)
 	irPackage.SetNoReturn(learned.noReturn)
 	return irPackage
 }

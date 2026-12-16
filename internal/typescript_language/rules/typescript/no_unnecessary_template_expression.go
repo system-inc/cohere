@@ -269,7 +269,10 @@ func singleInterpolationCollapses(ruleContext rule.Context, interpolation *ast.N
 	if interpolationType == nil {
 		return false
 	}
-	constraintType, isTypeParameter := type_checking.GetConstraintInfo(ruleContext.TypeChecker, interpolationType)
+	constraintType, isTypeParameter := type_checking.GetConstraintInformation(
+		ruleContext.TypeChecker,
+		interpolationType,
+	)
 	if constraintType == nil || !isStringLikeType(constraintType) {
 		return false
 	}

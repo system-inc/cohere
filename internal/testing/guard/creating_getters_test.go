@@ -66,7 +66,7 @@ func creatingGetterCalls(test *testing.T, loaded []*go_types.Package) []string {
 				if !ok {
 					return true
 				}
-				function := loadedPackage.TypesInfo.Uses[selector.Sel]
+				function := loadedPackage.TypeInformation.Uses[selector.Sel]
 				if _, isFunction := calledFunction(function); !isFunction || function.Pkg() == nil ||
 					!strings.Contains(function.Pkg().Path(), "TypeScript/tsc") {
 					return true

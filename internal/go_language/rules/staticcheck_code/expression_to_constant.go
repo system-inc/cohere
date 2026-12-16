@@ -13,7 +13,7 @@ import (
 // An integer constant too large for an int64 answers false with the value constant.Int64Val gives it, as
 // staticcheck's does. A constant of another kind is no integer here.
 func ExpressionToInt(context *rule.Context, expression ast.Expr) (int64, bool) {
-	value := context.TypesInfo.Types[expression].Value
+	value := context.TypeInformation.Types[expression].Value
 	if value == nil {
 		return 0, false
 	}
@@ -26,7 +26,7 @@ func ExpressionToInt(context *rule.Context, expression ast.Expr) (int64, bool) {
 // ExpressionToString is the value of expression, a constant string, and whether it is one. It is staticcheck's
 // code.ExprToString, from honnef.co/go/tools@v0.8.1 analysis/code/code.go.
 func ExpressionToString(context *rule.Context, expression ast.Expr) (string, bool) {
-	value := context.TypesInfo.Types[expression].Value
+	value := context.TypeInformation.Types[expression].Value
 	if value == nil {
 		return "", false
 	}

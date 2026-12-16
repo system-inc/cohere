@@ -49,7 +49,7 @@ func (walking *walker) walk(directory string) error {
 }
 
 // visit decides one entry: a directory is entered or pruned, a file is counted, removed or offered.
-func (walking *walker) visit(path string, info os.FileInfo, pathError error) error {
+func (walking *walker) visit(path string, fileInformation os.FileInfo, pathError error) error {
 	if pathError != nil {
 		return nil
 	}
@@ -63,9 +63,9 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 	relative = filepath.ToSlash(relative)
 	scope := walking.scopes[parentOf(relative)]
 	enumeration := walking.enumeration
-	if info.IsDir() {
+	if fileInformation.IsDir() {
 		// .git is never formatted and walking it is pure cost on a large repo.
-		if info.Name() == ".git" {
+		if fileInformation.Name() == ".git" {
 			return filepath.SkipDir
 		}
 		// A directory with its own .git is somebody else's tree, and the ignore layers do not
@@ -84,7 +84,7 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 		// each one it skips, for JoinFixtures to enter the ones a program claims files in. A join walk enters a
 		// testdata directory that holds a program file, and prunes one that holds none.
 		entersFixtures := false
-		if info.Name() == FixturesLayer {
+		if fileInformation.Name() == FixturesLayer {
 			switch {
 			case walking.program == nil:
 				enumeration.IgnoredByLayer[FixturesLayer]++
@@ -116,14 +116,14 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 		}
 		// What no ignore layer named and cohere never enters, as cohere's own `.cache` in a repository whose
 		// .gitignore leaves it out (#fe4vr5s).
-		if NeverEntered[info.Name()] && !entersFixtures {
-			enumeration.IgnoredByLayer[info.Name()]++
+		if NeverEntered[fileInformation.Name()] && !entersFixtures {
+			enumeration.IgnoredByLayer[fileInformation.Name()]++
 			return filepath.SkipDir
 		}
 		// A directory named Vendor at any depth holds someone else's code, as cohere-swift reads it
 		// (swift_language/Sources/CohereSwift/Project/FileSet.swift, "vendored under Vendor/"), so the Format
 		// project at the same root never judges what the Swift run there calls not ours (#fe4vr5s).
-		if info.Name() == VendoredLayer {
+		if fileInformation.Name() == VendoredLayer {
 			enumeration.IgnoredByLayer[VendoredLayer]++
 			return filepath.SkipDir
 		}
@@ -132,7 +132,7 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 		// run read vendor/golang.org/x/sys/unix/README.md as a file --fix would rewrite (#366nf1f). A vendor
 		// directory with no Go module beside it is entered, since a JavaScript project may keep its own code
 		// in one.
-		if info.Name() == GoVendoredLayer && holdsGoModuleListed(filepath.Dir(path), walking.listing) {
+		if fileInformation.Name() == GoVendoredLayer && holdsGoModuleListed(filepath.Dir(path), walking.listing) {
 			enumeration.IgnoredByLayer[GoVendoredLayer]++
 			return filepath.SkipDir
 		}
@@ -162,7 +162,7 @@ func (walking *walker) visit(path string, info os.FileInfo, pathError error) err
 		}
 	}
 
-	if info.Mode()&os.ModeSymlink != 0 {
+	if fileInformation.Mode()&os.ModeSymlink != 0 {
 		enumeration.SymbolicLinks++
 		return nil
 	}

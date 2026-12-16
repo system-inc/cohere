@@ -76,7 +76,7 @@ func checkConditionBesideAssertion(context *rule.Context, ifStatement *ast.IfStm
 	}
 	// A nil object is one the original's report would fail to assert as an object, and one no identifier of a package
 	// that type-checks has.
-	assertedObject := context.TypesInfo.ObjectOf(asserted)
+	assertedObject := context.TypeInformation.ObjectOf(asserted)
 	if assertedObject == nil {
 		return
 	}
@@ -118,7 +118,7 @@ func checkConditionAroundAssertion(context *rule.Context, ifStatement *ast.IfStm
 	}
 	// A nil object is one the original's report would fail to assert as an object, and one no identifier of a package
 	// that type-checks has.
-	checkedObject := context.TypesInfo.ObjectOf(checked)
+	checkedObject := context.TypeInformation.ObjectOf(checked)
 	if checkedObject == nil {
 		return
 	}
@@ -168,7 +168,7 @@ func assertionInto(context *rule.Context, initializer ast.Stmt) (*ast.TypeAssert
 	}
 	// A nil object, the blank identifier's in `_, _ = x.(T)`, is one no condition of a package that type-checks
 	// recalls, and one the original's report would fail to assert as an object.
-	okObject := context.TypesInfo.ObjectOf(okIdentifier)
+	okObject := context.TypeInformation.ObjectOf(okIdentifier)
 	if okObject == nil {
 		return nil, nil, false
 	}
@@ -198,7 +198,7 @@ func isBuiltinNil(context *rule.Context, expression ast.Expr) bool {
 	if !isIdentifier || identifier.Name != "nil" {
 		return false
 	}
-	return context.TypesInfo.ObjectOf(identifier) == types.Universe.Lookup("nil")
+	return context.TypeInformation.ObjectOf(identifier) == types.Universe.Lookup("nil")
 }
 
 // namesObject is whether expression names object, as the pattern recalls the object a binding holds: an identifier
@@ -208,9 +208,9 @@ func isBuiltinNil(context *rule.Context, expression ast.Expr) bool {
 func namesObject(context *rule.Context, expression ast.Expr, object types.Object) bool {
 	switch expression := ast.Unparen(expression).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.ObjectOf(expression) == object
+		return context.TypeInformation.ObjectOf(expression) == object
 	case *ast.SelectorExpr:
-		return context.TypesInfo.ObjectOf(expression.Sel) == object
+		return context.TypeInformation.ObjectOf(expression.Sel) == object
 	default:
 		return false
 	}

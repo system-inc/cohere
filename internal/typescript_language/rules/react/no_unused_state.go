@@ -111,12 +111,12 @@ var NoUnusedState = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// noUnusedStateClassInfo is upstream's `classInfo`, the per-component accumulator.
+// noUnusedStateClassInformation is upstream's `classInformation`, the per-component accumulator.
 //
 // A nil pointer means "not inside a component, or we gave up on this one", which is exactly what
-// upstream's `classInfo = null` means. Both readings matter: every listener body starts by
+// upstream's `classInformation = null` means. Both readings matter: every listener body starts by
 // declining when it is nil, and the give-up paths set it to nil deliberately.
-type noUnusedStateClassInfo struct {
+type noUnusedStateClassInformation struct {
 	// stateFields holds one entry per written key, in source order, carrying the node to report.
 	// A slice rather than a map because upstream reports in insertion order and a map would make
 	// the finding order depend on Go's randomisation.
@@ -143,7 +143,7 @@ type noUnusedStateField struct {
 // leaving a class and a method, and the dispatcher offers no exit hook. The pre-order call
 // corresponds to upstream's plain visitor and the post-order call to its `:exit` handler.
 func noUnusedStateWalk(ruleContext rule.Context, sourceFile *ast.Node) {
-	var classInfo *noUnusedStateClassInfo
+	var classInformation *noUnusedStateClassInformation
 
 	var visit func(*ast.Node)
 	visit = func(node *ast.Node) {
@@ -155,7 +155,7 @@ func noUnusedStateWalk(ruleContext rule.Context, sourceFile *ast.Node) {
 		switch node.Kind {
 		case ast.KindClassDeclaration, ast.KindClassExpression:
 			if isComponentClass(node) {
-				classInfo = &noUnusedStateClassInfo{usedStateFields: map[string]bool{}}
+				classInformation = &noUnusedStateClassInformation{usedStateFields: map[string]bool{}}
 				enteredClass = true
 			}
 
@@ -163,12 +163,12 @@ func noUnusedStateWalk(ruleContext rule.Context, sourceFile *ast.Node) {
 			// The factory form. Upstream anchors the component on the object literal handed to
 			// `createReactClass`, so the accumulator opens and closes on that object.
 			if noUnusedStateIsFactoryObject(node) {
-				classInfo = &noUnusedStateClassInfo{usedStateFields: map[string]bool{}}
+				classInformation = &noUnusedStateClassInformation{usedStateFields: map[string]bool{}}
 				enteredClass = true
 			}
 
 		case ast.KindMethodDeclaration:
-			if classInfo != nil {
+			if classInformation != nil {
 				// The factory's `getInitialState` can be written as an object method shorthand,
 				// which our parser spells as a method declaration while ESTree spells it as a
 				// property holding a function expression. Upstream's `FunctionExpression` arm
@@ -176,96 +176,96 @@ func noUnusedStateWalk(ruleContext rule.Context, sourceFile *ast.Node) {
 				// shorthand form records no state fields at all. Measured: upstream reports on
 				// `createReactClass({getInitialState() {return {foo: 0};}})` and this port was
 				// silent on it until the shorthand was routed here too.
-				noUnusedStateVisitFunctionExpression(ruleContext, classInfo, node)
+				noUnusedStateVisitFunctionExpression(ruleContext, classInformation, node)
 				if !noUnusedStateIsGetInitialState(node) {
-					restoredAliases, restoresAliases = classInfo.aliases, true
-					classInfo.aliases = map[string]bool{}
+					restoredAliases, restoresAliases = classInformation.aliases, true
+					classInformation.aliases = map[string]bool{}
 				}
 			}
 
 		case ast.KindConstructor, ast.KindGetAccessor, ast.KindSetAccessor:
 			// Upstream's `MethodDefinition` covers a constructor and both accessors, which our
 			// parser spells as three separate kinds.
-			if classInfo != nil {
-				restoredAliases, restoresAliases = classInfo.aliases, true
-				classInfo.aliases = map[string]bool{}
+			if classInformation != nil {
+				restoredAliases, restoresAliases = classInformation.aliases, true
+				classInformation.aliases = map[string]bool{}
 			}
 
 		case ast.KindPropertyDeclaration:
-			if classInfo != nil {
-				noUnusedStateVisitClassProperty(ruleContext, classInfo, node)
+			if classInformation != nil {
+				noUnusedStateVisitClassProperty(ruleContext, classInformation, node)
 				// A property holding an arrow function gets its own alias scope, matching
 				// upstream's ClassProperty handler. `getDerivedStateFromProps` written as a static
 				// property is excluded there, and it is excluded here for the same reason: its own
 				// arm has already recorded the reads through its state parameter.
 				if noUnusedStatePropertyOpensAnAliasScope(node) {
-					restoredAliases, restoresAliases = classInfo.aliases, true
-					classInfo.aliases = map[string]bool{}
+					restoredAliases, restoresAliases = classInformation.aliases, true
+					classInformation.aliases = map[string]bool{}
 				}
 			}
 
 		case ast.KindFunctionExpression:
-			if classInfo != nil {
-				noUnusedStateVisitFunctionExpression(ruleContext, classInfo, node)
-				restoredAliases, restoresAliases = classInfo.aliases, true
+			if classInformation != nil {
+				noUnusedStateVisitFunctionExpression(ruleContext, classInformation, node)
+				restoredAliases, restoresAliases = classInformation.aliases, true
 				if noUnusedStateIsGetInitialState(node) {
 					// `getInitialState` does not open an alias scope upstream; its arm returns
 					// before the `else` that would.
-					classInfo.aliases = restoredAliases
+					classInformation.aliases = restoredAliases
 					restoresAliases = false
 				} else {
-					classInfo.aliases = map[string]bool{}
+					classInformation.aliases = map[string]bool{}
 				}
 			}
 
 		case ast.KindCallExpression:
-			if classInfo != nil {
-				noUnusedStateVisitCall(ruleContext, classInfo, node)
+			if classInformation != nil {
+				noUnusedStateVisitCall(ruleContext, classInformation, node)
 			}
 
 		case ast.KindBinaryExpression:
-			if classInfo != nil {
-				noUnusedStateVisitAssignment(ruleContext, classInfo, node)
+			if classInformation != nil {
+				noUnusedStateVisitAssignment(ruleContext, classInformation, node)
 			}
 
 		case ast.KindVariableDeclaration:
-			if classInfo != nil {
+			if classInformation != nil {
 				declaration := node.AsVariableDeclaration()
 				if declaration.Initializer != nil {
-					noUnusedStateHandleAssignment(ruleContext, classInfo, declaration.Name(),
+					noUnusedStateHandleAssignment(ruleContext, classInformation, declaration.Name(),
 						noUnusedStateUnwrap(declaration.Initializer))
 				}
 			}
 
 		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
-			if classInfo != nil {
-				if noUnusedStateVisitMemberAccess(ruleContext, classInfo, node) {
-					// The access was a give-up. Upstream sets classInfo to null, which abandons
+			if classInformation != nil {
+				if noUnusedStateVisitMemberAccess(ruleContext, classInformation, node) {
+					// The access was a give-up. Upstream sets classInformation to null, which abandons
 					// the class without reporting, and the accumulator stays nil for the rest of
 					// the file until a new component opens one.
-					classInfo = nil
+					classInformation = nil
 				}
 			}
 
 		case ast.KindJsxSpreadAttribute:
-			if classInfo != nil &&
-				noUnusedStateIsStateReference(classInfo,
+			if classInformation != nil &&
+				noUnusedStateIsStateReference(classInformation,
 					noUnusedStateUnwrap(node.AsJsxSpreadAttribute().Expression)) {
-				classInfo = nil
+				classInformation = nil
 			}
 
 		case ast.KindSpreadAssignment:
-			if classInfo != nil &&
-				noUnusedStateIsStateReference(classInfo,
+			if classInformation != nil &&
+				noUnusedStateIsStateReference(classInformation,
 					noUnusedStateUnwrap(node.AsSpreadAssignment().Expression)) {
-				classInfo = nil
+				classInformation = nil
 			}
 
 		case ast.KindSpreadElement:
-			if classInfo != nil &&
-				noUnusedStateIsStateReference(classInfo,
+			if classInformation != nil &&
+				noUnusedStateIsStateReference(classInformation,
 					noUnusedStateUnwrap(node.AsSpreadElement().Expression)) {
-				classInfo = nil
+				classInformation = nil
 			}
 		}
 
@@ -275,23 +275,23 @@ func noUnusedStateWalk(ruleContext rule.Context, sourceFile *ast.Node) {
 		})
 
 		// leaving
-		if restoresAliases && classInfo != nil {
-			classInfo.aliases = restoredAliases
+		if restoresAliases && classInformation != nil {
+			classInformation.aliases = restoredAliases
 		}
 		if enteredClass {
-			if classInfo != nil {
-				noUnusedStateReport(ruleContext, classInfo)
+			if classInformation != nil {
+				noUnusedStateReport(ruleContext, classInformation)
 			}
-			classInfo = nil
+			classInformation = nil
 		}
 	}
 	visit(sourceFile)
 }
 
 // noUnusedStateReport emits one finding per written key nothing read.
-func noUnusedStateReport(ruleContext rule.Context, classInfo *noUnusedStateClassInfo) {
-	for _, field := range classInfo.stateFields {
-		if classInfo.usedStateFields[field.name] {
+func noUnusedStateReport(ruleContext rule.Context, classInformation *noUnusedStateClassInformation) {
+	for _, field := range classInformation.stateFields {
+		if classInformation.usedStateFields[field.name] {
 			continue
 		}
 		ruleContext.ReportNode(field.node, messageUnusedStateField(field.name))
@@ -317,7 +317,7 @@ func noUnusedStateIsFactoryObject(node *ast.Node) bool {
 // noUnusedStateVisitClassProperty handles `state = {}` and the lifecycle state parameter.
 func noUnusedStateVisitClassProperty(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	node *ast.Node,
 ) {
 	property := node.AsPropertyDeclaration()
@@ -326,13 +326,13 @@ func noUnusedStateVisitClassProperty(
 
 	if named && name == "state" && !noUnusedStateIsStatic(node) && initializer != nil &&
 		initializer.Kind == ast.KindObjectLiteralExpression {
-		noUnusedStateAddStateFields(classInfo, initializer)
+		noUnusedStateAddStateFields(classInformation, initializer)
 	}
 
 	// `static getDerivedStateFromProps = (props, state) => ...` written as a property. Upstream has
 	// a separate handler for it that reads the state parameter's references directly.
 	if noUnusedStateIsDerivedStateFromProperties(node) && initializer != nil {
-		noUnusedStateRecordParameterReads(ruleContext, classInfo, initializer, 1)
+		noUnusedStateRecordParameterReads(ruleContext, classInformation, initializer, 1)
 	}
 }
 
@@ -391,7 +391,7 @@ func noUnusedStateIsDerivedStateFromProperties(node *ast.Node) bool {
 // noUnusedStateVisitFunctionExpression handles the factory's `getInitialState`.
 func noUnusedStateVisitFunctionExpression(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	node *ast.Node,
 ) {
 	if !noUnusedStateIsGetInitialState(node) {
@@ -413,7 +413,7 @@ func noUnusedStateVisitFunctionExpression(
 	}
 	returned := last.AsReturnStatement().Expression
 	if returned != nil && returned.Kind == ast.KindObjectLiteralExpression {
-		noUnusedStateAddStateFields(classInfo, returned)
+		noUnusedStateAddStateFields(classInformation, returned)
 	}
 }
 
@@ -462,7 +462,7 @@ func noUnusedStateBodyOf(node *ast.Node) *ast.Node {
 }
 
 // noUnusedStateVisitCall handles `this.setState(...)` in both of its argument shapes.
-func noUnusedStateVisitCall(ruleContext rule.Context, classInfo *noUnusedStateClassInfo, node *ast.Node) {
+func noUnusedStateVisitCall(ruleContext rule.Context, classInformation *noUnusedStateClassInformation, node *ast.Node) {
 	if !noUnusedStateIsSetStateCall(node) {
 		return
 	}
@@ -476,7 +476,7 @@ func noUnusedStateVisitCall(ruleContext rule.Context, classInfo *noUnusedStateCl
 	}
 
 	if first.Kind == ast.KindObjectLiteralExpression {
-		noUnusedStateAddStateFields(classInfo, first)
+		noUnusedStateAddStateFields(classInformation, first)
 		return
 	}
 
@@ -493,11 +493,11 @@ func noUnusedStateVisitCall(ruleContext rule.Context, classInfo *noUnusedStateCl
 		// upstream's own failing cases and the parenthesis-only skip leaves the assertion in place.
 		body := noUnusedStateUnwrap(arrow.Body)
 		if body != nil && body.Kind == ast.KindObjectLiteralExpression {
-			noUnusedStateAddStateFields(classInfo, body)
+			noUnusedStateAddStateFields(classInformation, body)
 		}
 	}
 	parameters := noUnusedStateParametersOf(first)
-	if len(parameters) == 0 || classInfo.aliases == nil {
+	if len(parameters) == 0 || classInformation.aliases == nil {
 		return
 	}
 	firstParameterName := parameters[0].AsParameterDeclaration().Name()
@@ -505,7 +505,7 @@ func noUnusedStateVisitCall(ruleContext rule.Context, classInfo *noUnusedStateCl
 		return
 	}
 	if firstParameterName.Kind == ast.KindObjectBindingPattern {
-		noUnusedStateHandleStateDestructuring(classInfo, firstParameterName)
+		noUnusedStateHandleStateDestructuring(classInformation, firstParameterName)
 		return
 	}
 	// The kind guard is load-bearing rather than defensive: `Node.Text()` panics on a binding
@@ -513,14 +513,14 @@ func noUnusedStateVisitCall(ruleContext rule.Context, classInfo *noUnusedStateCl
 	// verdict on the whole file because the walk recovers per file rather than per rule. An array
 	// pattern reaches this line and must not be read.
 	if firstParameterName.Kind == ast.KindIdentifier {
-		classInfo.aliases[firstParameterName.Text()] = true
+		classInformation.aliases[firstParameterName.Text()] = true
 	}
 }
 
 // noUnusedStateVisitAssignment handles `this.state = {}` and alias-creating assignments.
 func noUnusedStateVisitAssignment(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	node *ast.Node,
 ) {
 	expression := node.AsBinaryExpression()
@@ -538,11 +538,11 @@ func noUnusedStateVisitAssignment(
 		// contributes nothing, which is deliberate: assigning state outside the constructor is a
 		// different mistake that a different rule reports.
 		if noUnusedStateInConstructor(node) {
-			noUnusedStateAddStateFields(classInfo, right)
+			noUnusedStateAddStateFields(classInformation, right)
 		}
 		return
 	}
-	noUnusedStateHandleAssignment(ruleContext, classInfo, left, right)
+	noUnusedStateHandleAssignment(ruleContext, classInformation, left, right)
 }
 
 // noUnusedStateInConstructor reports whether a node sits inside a constructor body.
@@ -568,7 +568,7 @@ func noUnusedStateInConstructor(node *ast.Node) bool {
 // expression and a variable declarator.
 func noUnusedStateHandleAssignment(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	left *ast.Node,
 	right *ast.Node,
 ) {
@@ -578,25 +578,25 @@ func noUnusedStateHandleAssignment(
 	switch left.Kind {
 	case ast.KindIdentifier:
 		// `const s = this.state` makes `s` an alias.
-		if noUnusedStateIsStateReference(classInfo, right) && classInfo.aliases != nil {
-			classInfo.aliases[left.Text()] = true
+		if noUnusedStateIsStateReference(classInformation, right) && classInformation.aliases != nil {
+			classInformation.aliases[left.Text()] = true
 		}
 
 	case ast.KindObjectBindingPattern:
-		if noUnusedStateIsStateReference(classInfo, right) {
-			noUnusedStateHandleStateDestructuring(classInfo, left)
+		if noUnusedStateIsStateReference(classInformation, right) {
+			noUnusedStateHandleStateDestructuring(classInformation, left)
 			return
 		}
 		// `const {state} = this` and `const {state: {foo}} = this`.
-		if right.Kind == ast.KindThisKeyword && classInfo.aliases != nil {
-			noUnusedStateHandleThisDestructuring(classInfo, left)
+		if right.Kind == ast.KindThisKeyword && classInformation.aliases != nil {
+			noUnusedStateHandleThisDestructuring(classInformation, left)
 		}
 	}
 }
 
 // noUnusedStateHandleThisDestructuring records what `const {state: ...} = this` introduces.
 func noUnusedStateHandleThisDestructuring(
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	pattern *ast.Node,
 ) {
 	elements := noUnusedStateBindingElements(pattern)
@@ -616,37 +616,37 @@ func noUnusedStateHandleThisDestructuring(
 			continue
 		}
 		if value.Kind == ast.KindObjectBindingPattern {
-			noUnusedStateHandleStateDestructuring(classInfo, value)
+			noUnusedStateHandleStateDestructuring(classInformation, value)
 			continue
 		}
 		// Guarded because `Text()` panics on a pattern; an array pattern reaches here.
 		if value.Kind == ast.KindIdentifier {
-			classInfo.aliases[value.Text()] = true
+			classInformation.aliases[value.Text()] = true
 		}
 	}
 }
 
 // noUnusedStateHandleStateDestructuring records reads and rest aliases for a pattern over state.
 func noUnusedStateHandleStateDestructuring(
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	pattern *ast.Node,
 ) {
 	for _, element := range noUnusedStateBindingElements(pattern) {
 		binding := element.AsBindingElement()
 		if binding.DotDotDotToken != nil {
 			// `const {...rest} = this.state` makes `rest` an alias for the whole state object.
-			if classInfo.aliases == nil {
+			if classInformation.aliases == nil {
 				continue
 			}
 			name := binding.Name()
 			// Guarded: `Text()` panics on a pattern, and `const {...{a}} = x` is parseable.
 			if name != nil && name.Kind == ast.KindIdentifier {
-				classInfo.aliases[name.Text()] = true
+				classInformation.aliases[name.Text()] = true
 			}
 			continue
 		}
 		if key, named := noUnusedStateKeyName(noUnusedStateBindingKey(element)); named {
-			classInfo.usedStateFields[key] = true
+			classInformation.usedStateFields[key] = true
 		}
 	}
 }
@@ -688,11 +688,11 @@ func noUnusedStateBindingElements(pattern *ast.Node) []*ast.Node {
 // noUnusedStateVisitMemberAccess handles every read, and answers whether the class must be
 // abandoned.
 //
-// The boolean return is the give-up signal. Upstream writes `classInfo = null` in two places here
+// The boolean return is the give-up signal. Upstream writes `classInformation = null` in two places here
 // and the caller reproduces that by dropping the accumulator.
 func noUnusedStateVisitMemberAccess(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	node *ast.Node,
 ) bool {
 	var object *ast.Node
@@ -708,20 +708,20 @@ func noUnusedStateVisitMemberAccess(
 		computed = true
 	}
 
-	if noUnusedStateIsStateReference(classInfo, object) {
+	if noUnusedStateIsStateReference(classInformation, object) {
 		// `this.state[key]` with a non-literal property. Nothing can be concluded about which key
 		// was read, so the whole class is abandoned rather than reported on.
 		if computed && !noUnusedStateIsLiteralKey(property) {
 			return true
 		}
 		if name, named := noUnusedStateKeyName(property); named {
-			classInfo.usedStateFields[name] = true
+			classInformation.usedStateFields[name] = true
 		}
 		return false
 	}
 
 	// `f(this.state)` hands the whole object somewhere this rule cannot follow.
-	if noUnusedStateIsStateReference(classInfo, node) && node.Parent != nil &&
+	if noUnusedStateIsStateReference(classInformation, node) && node.Parent != nil &&
 		node.Parent.Kind == ast.KindCallExpression &&
 		node.Parent.AsCallExpression().Expression != node {
 		return true
@@ -749,7 +749,7 @@ func noUnusedStateIsLiteralKey(property *ast.Node) bool {
 //
 // Three routes, matching upstream: the direct `this.state`, a local alias, and the state parameter
 // of a lifecycle method.
-func noUnusedStateIsStateReference(classInfo *noUnusedStateClassInfo, node *ast.Node) bool {
+func noUnusedStateIsStateReference(classInformation *noUnusedStateClassInformation, node *ast.Node) bool {
 	if node == nil {
 		return false
 	}
@@ -757,7 +757,7 @@ func noUnusedStateIsStateReference(classInfo *noUnusedStateClassInfo, node *ast.
 		return true
 	}
 	if node.Kind == ast.KindIdentifier {
-		if classInfo.aliases != nil && classInfo.aliases[node.Text()] {
+		if classInformation.aliases != nil && classInformation.aliases[node.Text()] {
 			return true
 		}
 		return noUnusedStateIsLifecycleStateParameter(node)
@@ -861,7 +861,7 @@ func noUnusedStateEnclosingMember(node *ast.Node) *ast.Node {
 // parameter's name, which answers the same question for the shapes the corpus writes.
 func noUnusedStateRecordParameterReads(
 	ruleContext rule.Context,
-	classInfo *noUnusedStateClassInfo,
+	classInformation *noUnusedStateClassInformation,
 	function *ast.Node,
 	index int,
 ) {
@@ -883,7 +883,7 @@ func noUnusedStateRecordParameterReads(
 			if access.Expression != nil && access.Expression.Kind == ast.KindIdentifier &&
 				access.Expression.Text() == parameterName {
 				if key, named := noUnusedStateKeyName(access.Name()); named {
-					classInfo.usedStateFields[key] = true
+					classInformation.usedStateFields[key] = true
 				}
 			}
 		}
@@ -901,8 +901,8 @@ func noUnusedStateRecordParameterReads(
 // identifier, and skips everything else. A spread inside the object is not a property and
 // contributes nothing.
 //
-// Mutates: classInfo appends each named key to its state fields, which the class's usage check reads.
-func noUnusedStateAddStateFields(classInfo *noUnusedStateClassInfo, object *ast.Node) {
+// Mutates: classInformation appends each named key to its state fields, which the class's usage check reads.
+func noUnusedStateAddStateFields(classInformation *noUnusedStateClassInformation, object *ast.Node) {
 	literal := object.AsObjectLiteralExpression()
 	if literal == nil || literal.Properties == nil {
 		return
@@ -919,7 +919,7 @@ func noUnusedStateAddStateFields(classInfo *noUnusedStateClassInfo, object *ast.
 		if !named {
 			continue
 		}
-		classInfo.stateFields = append(classInfo.stateFields,
+		classInformation.stateFields = append(classInformation.stateFields,
 			noUnusedStateField{name: name, node: property})
 	}
 }

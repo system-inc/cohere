@@ -44,9 +44,9 @@ func fieldCandidates(loaded *workspace.Workspace, words vocabulary) []fieldCandi
 // `a, b` of one type are the left and right operands a test table hands a comparison, a field holding a type
 // the rules name takes that name (`t *testing.T` is test), and a rune or byte is a character. A field of
 // another basic type holds no word the rules can read, so it is left for the waves.
-func structFieldDecisions(info *types.Info, file *ast.File, words vocabulary) []fieldCandidate {
+func structFieldDecisions(typeInformation *types.Info, file *ast.File, words vocabulary) []fieldCandidate {
 	var candidates []fieldCandidate
-	importNames := fileImportNames(info, file)
+	importNames := fileImportNames(typeInformation, file)
 	ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 		structType, isStruct := node.(*ast.StructType)
 		if !isStruct {
@@ -64,12 +64,12 @@ func structFieldDecisions(info *types.Info, file *ast.File, words vocabulary) []
 		}
 		decisions := map[*types.Var]decision{}
 		for index, name := range names {
-			variable, isVariable := info.Defs[name].(*types.Var)
+			variable, isVariable := typeInformation.Defs[name].(*types.Var)
 			if !isVariable || !isJudgedLetter(name.Name) {
 				continue
 			}
 			if index+1 < len(names) && name.Name == "a" && names[index+1].Name == "b" {
-				if second, isSecond := info.Defs[names[index+1]].(*types.Var); isSecond &&
+				if second, isSecond := typeInformation.Defs[names[index+1]].(*types.Var); isSecond &&
 					types.Identical(variable.Type(), second.Type()) {
 					decisions[variable] = decision{names: []string{"left"}, rule: "field pair"}
 					decisions[second] = decision{names: []string{"right"}, rule: "field pair"}
@@ -91,7 +91,7 @@ func structFieldDecisions(info *types.Info, file *ast.File, words vocabulary) []
 			decisions[variable] = decision{names: fieldNames, rule: rule}
 		}
 		for _, name := range names {
-			variable, isVariable := info.Defs[name].(*types.Var)
+			variable, isVariable := typeInformation.Defs[name].(*types.Var)
 			if !isVariable {
 				continue
 			}

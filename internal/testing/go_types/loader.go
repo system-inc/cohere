@@ -144,7 +144,7 @@ func (loader *loader) check(
 	checked := &Package{ImportPath: name, Name: listedPackage.Name, FileSet: loader.fileSet}
 	loader.parse(listedPackage, names, !variant, checked)
 
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Defs:         map[*ast.Ident]types.Object{},
 		Uses:         map[*ast.Ident]types.Object{},
@@ -163,15 +163,15 @@ func (loader *loader) check(
 	}
 	configuration.GoVersion = loader.languageVersion(listedPackage)
 	// Ignored: the error handler has every error, so Check's own return adds nothing.
-	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, info)
+	checked.Types, _ = configuration.Check(packagePath, loader.fileSet, checked.Syntax, typeInformation)
 	// Expanded before an importer is handed it, since importers are checked beside each other (#v42qbm3).
-	type_expansion.ExpandInstances(info.Instances)
+	type_expansion.ExpandInstances(typeInformation.Instances)
 	parsed := checked.Syntax
 	if !loader.roots[listedPackage.ImportPath] || variant {
 		// A dependency's or a test variant's syntax and type information is read by no test, so it is not held.
 		checked.Files, checked.Syntax = nil, nil
 	} else {
-		checked.TypesInfo = info
+		checked.TypeInformation = typeInformation
 	}
 	return checked, parsed
 }

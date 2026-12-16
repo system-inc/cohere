@@ -152,14 +152,14 @@ func (flow *typeNameFlow) index() {
 	flow.indexed = true
 	keyer := flow.analysis.renaming.keyer
 	for _, analyzedPackage := range flow.analysis.renaming.workspace.Analyzed {
-		info := analyzedPackage.TypesInfo
+		typeInformation := analyzedPackage.TypesInfo
 		recordParameters := func(function ast.Node, fields *ast.FieldList, result bool) {
 			if fields == nil {
 				return
 			}
 			for _, field := range fields.List {
 				for _, name := range field.Names {
-					if object := info.Defs[name]; object != nil {
+					if object := typeInformation.Defs[name]; object != nil {
 						flow.parameters[keyer.key(
 							object,
 						)] = flowParameter{goPackage: analyzedPackage, function: function, result: result}
@@ -171,7 +171,7 @@ func (flow *typeNameFlow) index() {
 			ast.Inspect(file, func(node ast.Node) bool {
 				switch typed := node.(type) {
 				case *ast.FuncDecl:
-					if function, isFunction := info.Defs[typed.Name].(*types.Func); isFunction {
+					if function, isFunction := typeInformation.Defs[typed.Name].(*types.Func); isFunction {
 						flow.declarations[keyer.key(
 							function,
 						)] = flowDeclaration{goPackage: analyzedPackage, declaration: typed}
@@ -183,7 +183,7 @@ func (flow *typeNameFlow) index() {
 					recordParameters(typed, typed.Type.Params, false)
 					recordParameters(typed, typed.Type.Results, true)
 				case *ast.Ident:
-					switch object := info.Uses[typed].(type) {
+					switch object := typeInformation.Uses[typed].(type) {
 					case *types.Var:
 						if !object.IsField() && flow.carries(object.Type()) {
 							key := keyer.key(object)
@@ -467,7 +467,7 @@ func (flow *typeNameFlow) followSelector(state *flowState, item flowItem, select
 // followCall follows a reflect value handed to a call, or called.
 func (flow *typeNameFlow) followCall(state *flowState, item flowItem, call *ast.CallExpr, node ast.Node) {
 	goPackage := item.site.goPackage
-	info := goPackage.TypesInfo
+	typeInformation := goPackage.TypesInfo
 	at := func(expression ast.Expr) flowSite {
 		return flowSite{goPackage: goPackage, file: item.site.file, expression: expression}
 	}
@@ -475,7 +475,7 @@ func (flow *typeNameFlow) followCall(state *flowState, item flowItem, call *ast.
 		state.read(item.mode)
 		return
 	}
-	if value, found := info.Types[call.Fun]; found && value.IsType() {
+	if value, found := typeInformation.Types[call.Fun]; found && value.IsType() {
 		flow.push(state, at(call), item.mode)
 		return
 	}
@@ -549,15 +549,15 @@ func (flow *typeNameFlow) followCall(state *flowState, item flowItem, call *ast.
 // element or pointer target belongs to. A target reached through a parameter, or through anything but a
 // variable, is someone else's, and out of sight.
 func (flow *typeNameFlow) taintTarget(state *flowState, item flowItem, target ast.Expr) {
-	info := item.site.goPackage.TypesInfo
+	typeInformation := item.site.goPackage.TypesInfo
 	unwrapped := ast.Unparen(target)
 	if identifier, isIdentifier := unwrapped.(*ast.Ident); isIdentifier {
 		if identifier.Name == "_" {
 			return
 		}
-		object := info.Defs[identifier]
+		object := typeInformation.Defs[identifier]
 		if object == nil {
-			object = info.Uses[identifier]
+			object = typeInformation.Uses[identifier]
 		}
 		variable, isVariable := object.(*types.Var)
 		if !isVariable {
@@ -569,7 +569,7 @@ func (flow *typeNameFlow) taintTarget(state *flowState, item flowItem, target as
 		}
 		return
 	}
-	root := rootVariable(info, unwrapped)
+	root := rootVariable(typeInformation, unwrapped)
 	if root == nil {
 		state.read(item.mode)
 		return
@@ -584,19 +584,19 @@ func (flow *typeNameFlow) taintTarget(state *flowState, item flowItem, target as
 }
 
 // rootVariable is the variable a field, element or pointer target belongs to, or nil.
-func rootVariable(info *types.Info, target ast.Expr) *types.Var {
+func rootVariable(typeInformation *types.Info, target ast.Expr) *types.Var {
 	current := target
 	for {
 		switch typed := ast.Unparen(current).(type) {
 		case *ast.Ident:
-			variable, _ := info.Uses[typed].(*types.Var)
+			variable, _ := typeInformation.Uses[typed].(*types.Var)
 			return variable
 		case *ast.SelectorExpr:
-			if selection := info.Selections[typed]; selection != nil {
+			if selection := typeInformation.Selections[typed]; selection != nil {
 				current = typed.X
 				continue
 			}
-			variable, _ := info.Uses[typed.Sel].(*types.Var)
+			variable, _ := typeInformation.Uses[typed.Sel].(*types.Var)
 			return variable
 		case *ast.IndexExpr:
 			current = typed.X
@@ -736,7 +736,7 @@ func assignedFrom(targets []ast.Expr, values []ast.Expr, node ast.Node) []ast.Ex
 // name, by the argument's index: %T reads its own type's name, %#v that and every name it holds. A printf-like
 // function takes a string parameter named format, then `...any`, as fmt.Errorf, log.Printf and testing's Fatalf do.
 // A format that is not a constant may do either to every operand.
-func formatTypeNameCall(info *types.Info, call *ast.CallExpr, signature *types.Signature) map[int]encoder {
+func formatTypeNameCall(typeInformation *types.Info, call *ast.CallExpr, signature *types.Signature) map[int]encoder {
 	parameters := signature.Params()
 	count := parameters.Len()
 	if !signature.Variadic() || count < 2 || parameters.At(count-2).Name() != "format" {
@@ -755,7 +755,7 @@ func formatTypeNameCall(info *types.Info, call *ast.CallExpr, signature *types.S
 	}
 	both := encoderFormatType | encoderFormatGoSyntax
 	reads := map[int]encoder{}
-	value := info.Types[call.Args[count-2]].Value
+	value := typeInformation.Types[call.Args[count-2]].Value
 	if value == nil || value.Kind() != constant.String {
 		for index := count - 1; index < len(call.Args); index++ {
 			reads[index] = both

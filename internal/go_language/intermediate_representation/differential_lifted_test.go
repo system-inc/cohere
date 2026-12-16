@@ -187,7 +187,7 @@ func differentialCompareLiftedLoaded(test *testing.T, patterns []string) differe
 			continue
 		}
 		unit := differentialUnit{path: each.PkgPath, fileSet: each.Fset, types: each.Types, files: each.Syntax,
-			typeInfo: each.TypesInfo}
+			typeInformation: each.TypesInfo}
 		tally = differentialMergeLifted(tally, differentialCompareLiftedUnit(test, unit, "None"))
 		// Let the package's syntax and types go once both IRs are compared.
 		each.Syntax, each.TypesInfo = nil, nil
@@ -209,7 +209,7 @@ func differentialCompareLiftedUnit(test *testing.T, unit differentialUnit,
 		for _, imported := range unit.types.Imports() {
 			theirProgram.CreatePackage(imported, nil, nil, true)
 		}
-		theirPackage = theirProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+		theirPackage = theirProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 		theirPackage.Build()
 	})
 	var ourPackage *intermediate_representation.Package
@@ -245,7 +245,7 @@ func differentialCompareLiftedUnit(test *testing.T, unit differentialUnit,
 		for _, imported := range unit.types.Imports() {
 			ourProgram.CreatePackage(imported, nil, nil, true)
 		}
-		ourPackage = ourProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+		ourPackage = ourProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 		ourPackage.Build()
 	})
 	if theirPanic != "" || ourPanic != "" {

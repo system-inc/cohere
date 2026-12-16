@@ -109,7 +109,7 @@ func findOptionDecodes(
 					if !isCall {
 						return true
 					}
-					name, target := optionDecodeTarget(loadedPackage.TypesInfo, call)
+					name, target := optionDecodeTarget(loadedPackage.TypeInformation, call)
 					if target == nil {
 						return true
 					}
@@ -149,35 +149,35 @@ func findOptionDecodes(
 
 // optionDecodeTarget names the decode a call makes and the type it decodes into, or returns a nil
 // type for a call that is not one.
-func optionDecodeTarget(info *types.Info, call *ast.CallExpr) (string, types.Type) {
+func optionDecodeTarget(typeInformation *types.Info, call *ast.CallExpr) (string, types.Type) {
 	switch function := call.Fun.(type) {
 	case *ast.SelectorExpr:
-		object := info.Uses[function.Sel]
+		object := typeInformation.Uses[function.Sel]
 		if object == nil || object.Pkg() == nil {
 			return "", nil
 		}
 		packagePath := object.Pkg().Path()
 		switch {
 		case packagePath == "encoding/json" && object.Name() == "Unmarshal" && len(call.Args) == 2:
-			return "Unmarshal", info.TypeOf(call.Args[1])
+			return "Unmarshal", typeInformation.TypeOf(call.Args[1])
 		case packagePath == "encoding/json" && object.Name() == "Decode" && len(call.Args) == 1:
-			return "Decode", info.TypeOf(call.Args[0])
+			return "Decode", typeInformation.TypeOf(call.Args[0])
 		case strings.HasSuffix(packagePath, "/typescript_language/rule") &&
 			object.Name() == "UnmarshalOptions" &&
 			len(call.Args) == 2:
-			return "UnmarshalOptions", info.TypeOf(call.Args[1])
+			return "UnmarshalOptions", typeInformation.TypeOf(call.Args[1])
 		}
 	case *ast.IndexExpr:
 		selector, isSelector := function.X.(*ast.SelectorExpr)
 		if !isSelector {
 			return "", nil
 		}
-		object := info.Uses[selector.Sel]
+		object := typeInformation.Uses[selector.Sel]
 		if object != nil &&
 			object.Pkg() != nil &&
 			strings.HasSuffix(object.Pkg().Path(), "/typescript_language/rule") &&
 			object.Name() == "DecodeOptionsInto" {
-			return "DecodeOptionsInto", info.TypeOf(function.Index)
+			return "DecodeOptionsInto", typeInformation.TypeOf(function.Index)
 		}
 	}
 	return "", nil

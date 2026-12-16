@@ -67,7 +67,7 @@ func TestRulesNeverWriteTheSyntaxTree(test *testing.T) {
 		if len(lintPackage.Errors) > 0 {
 			test.Fatalf("loading %s: %v", lintPackage.ImportPath, lintPackage.Errors[0])
 		}
-		scan.read(lintPackage.FileSet, lintPackage.TypesInfo, lintPackage.Syntax)
+		scan.read(lintPackage.FileSet, lintPackage.TypeInformation, lintPackage.Syntax)
 	}
 	// About 650 files under internal/typescript_language name the tree today. A scan that saw a handful lost the
 	// packages, or stopped resolving the ast package's types, and would pass on nothing.
@@ -114,7 +114,7 @@ func TestTheSyntaxTreeWriteScanNamesTheFixturesWrites(test *testing.T) {
 		if parseError != nil {
 			test.Fatal(parseError)
 		}
-		info := &types.Info{
+		typeInformation := &types.Info{
 			Types:      map[ast.Expr]types.TypeAndValue{},
 			Defs:       map[*ast.Ident]types.Object{},
 			Uses:       map[*ast.Ident]types.Object{},
@@ -122,7 +122,12 @@ func TestTheSyntaxTreeWriteScanNamesTheFixturesWrites(test *testing.T) {
 			Implicits:  map[ast.Node]types.Object{},
 		}
 		configuration := types.Config{Importer: packageImporter(imported)}
-		if _, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, info); checkError != nil {
+		if _, checkError := configuration.Check(
+			"fixture",
+			fileSet,
+			[]*ast.File{file},
+			typeInformation,
+		); checkError != nil {
 			test.Fatalf("type-checking %s: %v", path, checkError)
 		}
 
@@ -131,7 +136,7 @@ func TestTheSyntaxTreeWriteScanNamesTheFixturesWrites(test *testing.T) {
 			test.Fatalf("%s marks no write the scan must name, so it proves nothing", path)
 		}
 		scan := syntaxTreeWriteScan{root: root}
-		scan.read(fileSet, info, []*ast.File{file})
+		scan.read(fileSet, typeInformation, []*ast.File{file})
 		if scan.treeFiles != 1 {
 			test.Fatalf("%s did not read as naming the syntax tree's types", path)
 		}

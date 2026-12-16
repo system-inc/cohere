@@ -127,7 +127,7 @@ func mayFail(context *rule.Context, body *ast.BlockStmt) bool {
 				}
 			}
 		case *ast.SelectorExpr:
-			if selection, isSelection := context.TypesInfo.Selections[expression]; isSelection &&
+			if selection, isSelection := context.TypeInformation.Selections[expression]; isSelection &&
 				isTestingMethod(selection.Obj()) {
 				name := selection.Obj().Name()
 				// A failing method counts whether it is called, held as a method value, or named as a method
@@ -154,7 +154,7 @@ func mayFail(context *rule.Context, body *ast.BlockStmt) bool {
 // isReporterValue is whether expression is a value whose type has an Errorf method: a *testing.T, a testing.TB, or a
 // reporter of its own such as the one analysistest.Run takes, any of which can fail the test it wraps.
 func isReporterValue(context *rule.Context, expression ast.Expr) bool {
-	typeAndValue, recorded := context.TypesInfo.Types[expression]
+	typeAndValue, recorded := context.TypeInformation.Types[expression]
 	if !recorded || !typeAndValue.IsValue() || typeAndValue.Type == nil {
 		return false
 	}
@@ -170,7 +170,7 @@ func isBuiltinPanic(context *rule.Context, call *ast.CallExpr) bool {
 	if !isIdentifier {
 		return false
 	}
-	builtin, isBuiltin := context.TypesInfo.Uses[identifier].(*types.Builtin)
+	builtin, isBuiltin := context.TypeInformation.Uses[identifier].(*types.Builtin)
 	return isBuiltin && builtin.Name() == "panic"
 }
 
@@ -206,10 +206,10 @@ func callsOnParameter(context *rule.Context, statement ast.Stmt, parameter *type
 		return false
 	}
 	receiver, isIdentifier := ast.Unparen(selector.X).(*ast.Ident)
-	if !isIdentifier || context.TypesInfo.Uses[receiver] != parameter {
+	if !isIdentifier || context.TypeInformation.Uses[receiver] != parameter {
 		return false
 	}
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	return isSelection && selection.Kind() == types.MethodVal && isTestingMethod(selection.Obj()) &&
 		names[selection.Obj().Name()]
 }
@@ -222,7 +222,7 @@ func testParameter(context *rule.Context, function *ast.FuncDecl) *types.Var {
 	if function.Recv != nil || function.Body == nil || !isTestName(function.Name.Name) {
 		return nil
 	}
-	object, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func)
+	object, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func)
 	if !isFunction {
 		return nil
 	}

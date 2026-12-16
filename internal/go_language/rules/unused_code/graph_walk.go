@@ -31,9 +31,9 @@ func (graph *graph) read(syntax ast.Node, by types.Object) {
 		// with different objects only for an embedded field, its field in Defs and its type in Uses, and read is
 		// never handed one, as embeddedField resolves every embedded field's identifier itself. A receiver's type
 		// parameter is in both too, with the same object.
-		used, isUse := graph.typesInfo.Uses[syntax]
+		used, isUse := graph.typeInformation.Uses[syntax]
 		if !isUse {
-			used = graph.typesInfo.ObjectOf(syntax)
+			used = graph.typeInformation.ObjectOf(syntax)
 		}
 		graph.use(used, by)
 
@@ -95,7 +95,7 @@ func (graph *graph) read(syntax ast.Node, by types.Object) {
 		graph.read(syntax.Type, by)
 
 		// See graph.declaration's handling of ast.FuncDecl for why this bit of code is necessary.
-		if signature, isSignature := graph.typesInfo.TypeOf(syntax).(*types.Signature); isSignature {
+		if signature, isSignature := graph.typeInformation.TypeOf(syntax).(*types.Signature); isSignature {
 			for parameters, index := signature.Params(), 0; index < parameters.Len(); index++ {
 				graph.see(parameters.At(index), by)
 				if parameters.At(index).Name() == "" {
@@ -132,7 +132,7 @@ func (graph *graph) read(syntax ast.Node, by types.Object) {
 				for _, name := range field.Names {
 					// The original considers emitting by -> type instead of by -> name -> type, since the usedness
 					// of parameters of any kind does not matter.
-					parameter := graph.typesInfo.ObjectOf(name)
+					parameter := graph.typeInformation.ObjectOf(name)
 					graph.use(parameter, by)
 					graph.read(field.Type, parameter)
 				}
@@ -155,7 +155,7 @@ func (graph *graph) read(syntax ast.Node, by types.Object) {
 			} else {
 				for _, name := range field.Names {
 					// (11.1) anonymous struct types use all their fields
-					declared := graph.typesInfo.ObjectOf(name)
+					declared := graph.typeInformation.ObjectOf(name)
 					graph.see(declared, by)
 					graph.use(declared, by)
 					graph.read(field.Type, declared)
@@ -186,7 +186,7 @@ func (graph *graph) read(syntax ast.Node, by types.Object) {
 func (graph *graph) readCompositeLiteral(literal *ast.CompositeLit, by types.Object) {
 	graph.read(literal.Type, by)
 	// We get the type of the node itself, not of node.Type, to handle nested composite literals of the kind T{{...}}
-	structType, isStruct := core_type.Of(graph.typesInfo.TypeOf(literal)).(*types.Struct)
+	structType, isStruct := core_type.Of(graph.typeInformation.TypeOf(literal)).(*types.Struct)
 	if !isStruct {
 		for _, element := range literal.Elts {
 			graph.read(element, by)
@@ -244,7 +244,7 @@ func (graph *graph) readCompositeLiteral(literal *ast.CompositeLit, by types.Obj
 // readInterfaceType reads an interface type, recording it among the interfaces a named type may implement.
 func (graph *graph) readInterfaceType(interfaceSyntax *ast.InterfaceType, by types.Object) {
 	if len(interfaceSyntax.Methods.List) != 0 {
-		if interfaceType, isInterface := graph.typesInfo.TypeOf(interfaceSyntax).(*types.Interface); isInterface {
+		if interfaceType, isInterface := graph.typeInformation.TypeOf(interfaceSyntax).(*types.Interface); isInterface {
 			graph.interfaceTypes = append(graph.interfaceTypes, interfaceType)
 			if graph.recorder != nil {
 				graph.recordInterface(interfaceType)
@@ -262,7 +262,7 @@ func (graph *graph) readInterfaceType(interfaceSyntax *ast.InterfaceType, by typ
 		case 1:
 			// Method
 			// (8.3) all interface methods are marked as used
-			declared := graph.typesInfo.ObjectOf(method.Names[0])
+			declared := graph.typeInformation.ObjectOf(method.Names[0])
 			graph.see(declared, by)
 			graph.use(declared, by)
 			graph.read(method.Type, declared)
@@ -285,8 +285,8 @@ func (graph *graph) readCall(call *ast.CallExpr, by types.Object) {
 		return
 	}
 
-	destination := graph.typesInfo.TypeOf(call.Fun)
-	source := graph.typesInfo.TypeOf(call.Args[0])
+	destination := graph.typeInformation.TypeOf(call.Fun)
+	source := graph.typeInformation.TypeOf(call.Args[0])
 
 	// The original notes that this should use DereferenceR instead, guarded against infinite recursion.
 	sourceCore := core_type.Of(typeutil.Dereference(source))
@@ -343,7 +343,7 @@ func (graph *graph) write(syntax ast.Node, by types.Object) {
 
 	switch syntax := syntax.(type) {
 	case *ast.Ident:
-		written := graph.typesInfo.ObjectOf(syntax)
+		written := graph.typeInformation.ObjectOf(syntax)
 		if written == nil {
 			// This can happen for `switch x := v.(type)`, where that x doesn't have an object
 			return
@@ -399,7 +399,7 @@ func (graph *graph) readSelectorExpression(selector *ast.SelectorExpr, by types.
 	graph.read(selector.X, by)
 	graph.read(selector.Sel, by)
 
-	selection, found := graph.typesInfo.Selections[selector]
+	selection, found := graph.typeInformation.Selections[selector]
 	if !found {
 		return
 	}
@@ -458,7 +458,7 @@ func (graph *graph) declaration(declaration ast.Decl, by types.Object) {
 				if !isTypeSpec {
 					continue
 				}
-				typeName, isTypeName := graph.typesInfo.ObjectOf(typeSpec.Name).(*types.TypeName)
+				typeName, isTypeName := graph.typeInformation.ObjectOf(typeSpec.Name).(*types.TypeName)
 				if !isTypeName {
 					continue
 				}
@@ -516,7 +516,7 @@ func (graph *graph) constantDeclaration(declaration *ast.GenDecl, by types.Objec
 			panic("failed assertion")
 		}
 		for index, name := range valueSpec.Names {
-			constant := graph.typesInfo.ObjectOf(name)
+			constant := graph.typeInformation.ObjectOf(name)
 			graph.see(constant, by)
 			graph.read(valueSpec.Type, constant)
 
@@ -554,7 +554,7 @@ func (graph *graph) constantDeclaration(declaration *ast.GenDecl, by types.Objec
 					continue
 				}
 
-				constant := graph.typesInfo.ObjectOf(name)
+				constant := graph.typeInformation.ObjectOf(name)
 				if first == nil {
 					first = constant
 				} else {
@@ -582,7 +582,7 @@ func (graph *graph) variableDeclaration(declaration *ast.GenDecl, by types.Objec
 			continue
 		}
 		for index, name := range valueSpec.Names {
-			variable := graph.typesInfo.ObjectOf(name)
+			variable := graph.typeInformation.ObjectOf(name)
 			graph.see(variable, by)
 			// variables and constants use their types
 			graph.read(valueSpec.Type, variable)
@@ -615,7 +615,7 @@ func (graph *graph) variableDeclaration(declaration *ast.GenDecl, by types.Objec
 
 // functionDeclaration walks a function's declaration, and uses it when it is an entry point.
 func (graph *graph) functionDeclaration(declaration *ast.FuncDecl) {
-	function, isFunction := graph.typesInfo.ObjectOf(declaration.Name).(*types.Func)
+	function, isFunction := graph.typeInformation.ObjectOf(declaration.Name).(*types.Func)
 	if !isFunction {
 		return
 	}
@@ -680,7 +680,7 @@ func (graph *graph) functionDeclaration(declaration *ast.FuncDecl) {
 	//
 	// The original notes this is only really relevant when ParametersAreUsed is false. Otherwise, all parameters are
 	// considered used, and if we never see a parameter then no harm done (we still see its type separately).
-	if signature, isSignature := graph.typesInfo.TypeOf(declaration.Name).(*types.Signature); isSignature {
+	if signature, isSignature := graph.typeInformation.TypeOf(declaration.Name).(*types.Signature); isSignature {
 		for parameters, index := signature.Params(), 0; index < parameters.Len(); index++ {
 			graph.see(parameters.At(index), declared)
 			if parameters.At(index).Name() == "" {
@@ -712,7 +712,7 @@ func (graph *graph) seeScope(syntax ast.Node, by types.Object) {
 	// types.Info.Scopes. Instead, the FuncType can, and that scope will contain receivers, parameters, return
 	// parameters and immediate local variables.
 
-	scope := graph.typesInfo.Scopes[syntax]
+	scope := graph.typeInformation.Scopes[syntax]
 	if scope == nil {
 		return
 	}

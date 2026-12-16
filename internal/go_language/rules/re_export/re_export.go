@@ -30,7 +30,7 @@ import (
 // a type written beside it converts the value to that type, a conversion by another spelling, so it is no re-export
 // either. A name declared inside a function is local to it and re-exports nothing.
 func Declares(context *rule.Context, identifier *ast.Ident) bool {
-	declared := context.TypesInfo.Defs[identifier]
+	declared := context.TypeInformation.Defs[identifier]
 	// Only a package-level name re-exports, and the scope says so before any syntax is read, so a local, a field, a
 	// parameter or a method costs one lookup.
 	if declared == nil || declared.Parent() != context.Package.Scope() {
@@ -48,10 +48,10 @@ func Declares(context *rule.Context, identifier *ast.Ident) bool {
 	if !isIdentifier {
 		return false
 	}
-	if _, isPackageName := context.TypesInfo.Uses[qualifier].(*types.PkgName); !isPackageName {
+	if _, isPackageName := context.TypeInformation.Uses[qualifier].(*types.PkgName); !isPackageName {
 		return false
 	}
-	selected := context.TypesInfo.Uses[selector.Sel]
+	selected := context.TypeInformation.Uses[selector.Sel]
 	if selected == nil || selected.Pkg() == nil || selected.Pkg() == context.Package {
 		return false
 	}
@@ -123,8 +123,8 @@ func passedThrough(context *rule.Context, alias *ast.TypeSpec) ast.Expr {
 	}
 	for index, parameter := range parameters {
 		argument, isIdentifier := arguments[index].(*ast.Ident)
-		if !isIdentifier || context.TypesInfo.Uses[argument] == nil ||
-			context.TypesInfo.Uses[argument] != context.TypesInfo.Defs[parameter] {
+		if !isIdentifier || context.TypeInformation.Uses[argument] == nil ||
+			context.TypeInformation.Uses[argument] != context.TypeInformation.Defs[parameter] {
 			return nil
 		}
 	}

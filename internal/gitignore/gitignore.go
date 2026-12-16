@@ -194,30 +194,30 @@ func readTreeFile(root string, directory string) ([]rule, error) {
 // readIgnoreFile returns a file's contents, or nil when it does not exist. follow says whether a symbolic
 // link is read through: git follows one for info/exclude and not for a `.gitignore` in the tree.
 func readIgnoreFile(filePath string, follow bool) ([]byte, error) {
-	info, statError := os.Lstat(filePath)
+	fileInformation, statError := os.Lstat(filePath)
 	if errors.Is(statError, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if statError != nil {
 		return nil, fmt.Errorf("gitignore: reading %s: %w", filePath, statError)
 	}
-	if info.Mode()&fs.ModeSymlink != 0 {
+	if fileInformation.Mode()&fs.ModeSymlink != 0 {
 		if !follow {
 			return nil, fmt.Errorf(
 				"gitignore: %s is a symbolic link, which git does not follow inside a working tree, so its patterns would not apply; replace it with the file it points to",
 				filePath,
 			)
 		}
-		if info, statError = os.Stat(filePath); errors.Is(statError, fs.ErrNotExist) {
+		if fileInformation, statError = os.Stat(filePath); errors.Is(statError, fs.ErrNotExist) {
 			return nil, nil
 		} else if statError != nil {
 			return nil, fmt.Errorf("gitignore: reading %s: %w", filePath, statError)
 		}
 	}
-	if !info.Mode().IsRegular() {
+	if !fileInformation.Mode().IsRegular() {
 		return nil, fmt.Errorf("gitignore: %s is not a regular file, so it cannot be read as an ignore file", filePath)
 	}
-	if info.Size() > maximumFileSize {
+	if fileInformation.Size() > maximumFileSize {
 		return nil, fmt.Errorf(
 			"gitignore: %s is larger than 100 MiB, which git skips with a warning, leaving its patterns unapplied; cohere refuses it rather than skip it",
 			filePath,

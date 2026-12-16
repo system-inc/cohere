@@ -133,7 +133,7 @@ func differentialBuildOursLazily(test *testing.T, unit differentialUnit, unlifte
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	// Each function twice, so with several goroutines two of them can ask for the same one at once.
 	functions := slices.Concat(built.Functions, built.Functions)
 	rand.New(rand.NewPCG(seed, seed)).Shuffle(len(functions), func(left int, right int) {

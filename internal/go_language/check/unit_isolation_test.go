@@ -342,16 +342,16 @@ func variantOf(original *packages.Package, seed uint64, stubbed []functionUnit, 
 		// The language version its own load checked it at, whatever rule the loader dates a package by.
 		GoVersion: original.Types.GoVersion(),
 	}
-	info := load.NewTypesInfo()
+	typeInformation := load.NewTypeInformation()
 	// Ignored: every error went to configuration.Error, which judged it above.
-	_ = types.NewChecker(configuration, original.Fset, variantTypes, info).Files(syntax)
+	_ = types.NewChecker(configuration, original.Fset, variantTypes, typeInformation).Files(syntax)
 	if len(unexpected) > 0 {
 		return nil, fmt.Errorf("stubbing %d units of %s leaves type errors no stub explains: %q", len(stubbed),
 			original.ID, unexpected)
 	}
 	variant := *original
 	variant.ID = fmt.Sprintf("%s (variant %d)", original.ID, seed)
-	variant.Types, variant.TypesInfo, variant.Syntax = variantTypes, info, syntax
+	variant.Types, variant.TypesInfo, variant.Syntax = variantTypes, typeInformation, syntax
 	return &variant, nil
 }
 

@@ -218,7 +218,7 @@ func (designSystem *classOrderDesignSystem) VariantKind(root string) ParsedVaria
 // `compoundsWith` is what it accepts, and they differ on the same variant (`not` is 2 and 3).
 // Inferring one from the other would make every compound-variant parse agree for the wrong reason.
 func (designSystem *classOrderDesignSystem) VariantCompoundsWith(parent string, child ParsedVariant) bool {
-	parentInfo, parentExists := designSystem.system.Registration.VariantRoots[parent]
+	parentInformation, parentExists := designSystem.system.Registration.VariantRoots[parent]
 	if !parentExists {
 		return false
 	}
@@ -227,14 +227,14 @@ func (designSystem *classOrderDesignSystem) VariantCompoundsWith(parent string, 
 	if child.Kind == ParsedVariantKindArbitrary {
 		childCompounds = int(compoundsForSelectors([]string{child.Selector}))
 	} else {
-		childInfo, childExists := designSystem.system.Registration.VariantRoots[child.Root]
+		childInformation, childExists := designSystem.system.Registration.VariantRoots[child.Root]
 		if !childExists {
 			return false
 		}
-		childCompounds = childInfo.Compounds
+		childCompounds = childInformation.Compounds
 	}
 
-	return parentInfo.CompoundsWith&childCompounds != 0
+	return parentInformation.CompoundsWith&childCompounds != 0
 }
 
 // classOrderTable builds one design system's lookup table from its half of the fixture, through

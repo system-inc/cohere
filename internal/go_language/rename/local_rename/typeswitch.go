@@ -12,7 +12,7 @@ import (
 
 // typeSwitchClauseVariables maps each clause variable of every type switch in files to the guard identifier
 // that declares it.
-func typeSwitchClauseVariables(info *types.Info, files []*ast.File) map[types.Object]*ast.Ident {
+func typeSwitchClauseVariables(typeInformation *types.Info, files []*ast.File) map[types.Object]*ast.Ident {
 	guards := map[types.Object]*ast.Ident{}
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -25,7 +25,7 @@ func typeSwitchClauseVariables(info *types.Info, files []*ast.File) map[types.Ob
 				return true
 			}
 			for _, clause := range statement.Body.List {
-				if object := info.Implicits[clause]; object != nil {
+				if object := typeInformation.Implicits[clause]; object != nil {
 					guards[object] = guard
 				}
 			}
@@ -81,7 +81,7 @@ func partialTypeSwitches(guards map[types.Object]*ast.Ident, accepted map[types.
 func typeSwitchGuardEdits(loadedPackage Package, accepted map[types.Object]string) []Edit {
 	var edits []Edit
 	seen := map[*ast.Ident]bool{}
-	for object, guard := range typeSwitchClauseVariables(loadedPackage.Info, loadedPackage.Files) {
+	for object, guard := range typeSwitchClauseVariables(loadedPackage.Information, loadedPackage.Files) {
 		newName, renamed := accepted[object]
 		if !renamed || seen[guard] {
 			continue

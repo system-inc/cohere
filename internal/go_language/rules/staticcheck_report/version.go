@@ -49,7 +49,7 @@ func LanguageVersion(context *rule.Context, node Positioner) string {
 		}
 		return context.FileGoVersions[context.FileSet.File(file.FileStart)]
 	}
-	return context.TypesInfo.FileVersions[File(context, node)]
+	return context.TypeInformation.FileVersions[File(context, node)]
 }
 
 // StandardLibraryVersion is the version of the standard library node can expect, which can differ from its language

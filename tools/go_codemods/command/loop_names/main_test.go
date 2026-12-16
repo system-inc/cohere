@@ -61,10 +61,10 @@ const fixtureVocabulary = `{
 
 // fixture is one type-checked source file.
 type fixture struct {
-	fileSet      *token.FileSet
-	packageTypes *types.Package
-	info         *types.Info
-	files        []*ast.File
+	fileSet         *token.FileSet
+	packageTypes    *types.Package
+	typeInformation *types.Info
+	files           []*ast.File
 }
 
 func typeCheck(test *testing.T, source string) fixture {
@@ -84,7 +84,7 @@ func typeCheckFile(test *testing.T, baseName string, source string) fixture {
 	if parseError != nil {
 		test.Fatalf("parsing: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -94,11 +94,16 @@ func typeCheckFile(test *testing.T, baseName string, source string) fixture {
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	configuration := types.Config{Importer: importer.Default()}
-	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking: %v", checkError)
 	}
-	return fixture{fileSet: fileSet, packageTypes: packageTypes, info: info, files: []*ast.File{file}}
+	return fixture{
+		fileSet:         fileSet,
+		packageTypes:    packageTypes,
+		typeInformation: typeInformation,
+		files:           []*ast.File{file},
+	}
 }
 
 func fixtureWords(test *testing.T) vocabulary {
@@ -243,7 +248,9 @@ func TestLoopNames(test *testing.T) {
 				testCase.body +
 				"\n"
 			checked := typeCheck(test, source)
-			got := outcomes(findCandidates(checked.packageTypes, checked.info, checked.fileSet, checked.files, words))
+			got := outcomes(
+				findCandidates(checked.packageTypes, checked.typeInformation, checked.fileSet, checked.files, words),
+			)
 			if !reflect.DeepEqual(got, testCase.want) {
 				test.Fatalf("got %q, want %q", got, testCase.want)
 			}
@@ -313,7 +320,13 @@ func clean(items []int) int {
 }
 `
 	checked := typeCheck(test, source)
-	candidates := findCandidates(checked.packageTypes, checked.info, checked.fileSet, checked.files, fixtureWords(test))
+	candidates := findCandidates(
+		checked.packageTypes,
+		checked.typeInformation,
+		checked.fileSet,
+		checked.files,
+		fixtureWords(test),
+	)
 	var proposals []local_rename.Proposal
 	for _, decided := range candidates {
 		if len(decided.names) == 0 || decided.names[0] != "index" {
@@ -326,10 +339,10 @@ func clean(items []int) int {
 	}
 	plan := local_rename.Check(
 		local_rename.Package{
-			FileSet: checked.fileSet,
-			Types:   checked.packageTypes,
-			Info:    checked.info,
-			Files:   checked.files,
+			FileSet:     checked.fileSet,
+			Types:       checked.packageTypes,
+			Information: checked.typeInformation,
+			Files:       checked.files,
 		},
 		proposals,
 	)

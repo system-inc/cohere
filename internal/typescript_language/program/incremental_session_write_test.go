@@ -14,7 +14,7 @@ import (
 // keep the tree clean while paying for a whole emit on every writing run and leaving the cache file holding whichever
 // text came last. So a composite config without noEmit, the case that emits most, hands the write exactly one text,
 // and that text is a build info for this compiler.
-func TestTheBuildInfoWriteIsHandedTheBuildInfoAlone(test *testing.T) {
+func TestTheBuildInformationWriteIsHandedTheBuildInformationAlone(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	files := map[string]string{
@@ -32,14 +32,14 @@ func TestTheBuildInfoWriteIsHandedTheBuildInfoAlone(test *testing.T) {
 	if buildError != nil {
 		test.Fatalf("building: %v", buildError)
 	}
-	session := graph.NewIncrementalSession(BuildInfoStore{Directory: test.TempDir(), Binary: "test"})
+	session := graph.NewIncrementalSession(BuildInformationStore{Directory: test.TempDir(), Binary: "test"})
 	if session == nil {
 		test.Fatal("NewIncrementalSession returned nil on a composite config")
 	}
 	session.Diagnostics(context.Background())
 
 	var written []string
-	result := incremental.EmitBuildInfo(context.Background(), session.program, func(text string) error {
+	result := incremental.EmitBuildInformation(context.Background(), session.program, func(text string) error {
 		written = append(written, text)
 		return nil
 	})
@@ -50,10 +50,10 @@ func TestTheBuildInfoWriteIsHandedTheBuildInfoAlone(test *testing.T) {
 		test.Fatalf("the write was handed %d texts, want the build info alone", len(written))
 	}
 	// Read back as the next run reads it, through upstream's own decoding.
-	buildInfo := incremental.StoredBuildInfoReader(func() ([]byte, bool) {
+	buildInformation := incremental.StoredBuildInformationReader(func() ([]byte, bool) {
 		return []byte(written[0]), true
 	}).ReadBuildInfo(graph.Configuration)
-	if buildInfo == nil || !buildInfo.IsValidVersion() || !buildInfo.IsIncremental() {
+	if buildInformation == nil || !buildInformation.IsValidVersion() || !buildInformation.IsIncremental() {
 		test.Fatalf("the text handed to the write is no incremental build info for this compiler: %.200s", written[0])
 	}
 }

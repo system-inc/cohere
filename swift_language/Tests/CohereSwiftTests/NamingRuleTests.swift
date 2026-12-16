@@ -50,7 +50,7 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-                "auth", "authn", "authz", "impl", "sync", "min", "max",
+                "auth", "authn", "authz", "impl", "sync", "min", "max", "info",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +58,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 219 in all. */
+    /* The Go test's count: every form of every entry judged once, 223 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 219)
+        #expect(judged == 223)
     }
 
     @Test(arguments: [
@@ -318,6 +318,40 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "getMaxAgeInMilliseconds:2"
+            ]
+        )
+    }
+
+    /* `info` names its one spelling in every form: Go's `TestFindJudgesInformationInEveryForm`. */
+    @Test(arguments: [
+        ("info", #"Identifier "info" should not be abbreviated. Use "information" or a more descriptive name."#),
+        ("getPeriodInfo", #"Identifier "getPeriodInfo" should not end with "Info". Use "getPeriodInformation"."#),
+        ("userInfoPanel", #"Identifier "userInfoPanel" abbreviates "Info". Use "userInformationPanel"."#),
+    ])
+    func informationIsNamedInEveryForm(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that open with `info`'s letters are no abbreviation. */
+    @Test(arguments: ["information", "getPeriodInformation", "isInformal", "Informant"])
+    func informationAndInformalAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A logger's `info` called declares nothing, so only this file's names are judged (#p8vappq). */
+    @Test func aLoggersInformationCallIsNotJudged() throws {
+        let source = """
+            struct Period {
+                let getPeriodInfo: Int
+                func report(logger: Logger) {
+                    logger.info("reported")
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "getPeriodInfo:2"
             ]
         )
     }

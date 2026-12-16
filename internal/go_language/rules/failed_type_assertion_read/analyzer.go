@@ -93,7 +93,7 @@ func checkIf(context *rule.Context, function *intermediate_representation.Functi
 	if !isShadowing || statement.Else == nil {
 		return
 	}
-	shadow := context.TypesInfo.ObjectOf(shadowing)
+	shadow := context.TypeInformation.ObjectOf(shadowing)
 	path, isExact := astutil.PathEnclosingInterval(staticcheck_report.File(context, shadow), shadow.Pos(),
 		shadow.Pos())
 	if !isExact {
@@ -110,7 +110,7 @@ func checkIf(context *rule.Context, function *intermediate_representation.Functi
 	}
 	ast.Inspect(statement.Else, func(node ast.Node) bool {
 		identifier, isIdentifier := node.(*ast.Ident)
-		if !isIdentifier || context.TypesInfo.ObjectOf(identifier) != shadow {
+		if !isIdentifier || context.TypeInformation.ObjectOf(identifier) != shadow {
 			return true
 		}
 		value, isAddress := function.ValueForExpression(identifier)

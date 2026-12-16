@@ -100,7 +100,7 @@ func Check(context *rule.Context, call *ast.CallExpr) {
 // isWhenceSymbol is whether name names one of io's whence constants as the pattern's Symbol names a constant or a
 // variable: one declared at its package's top level, called by its package's path and its own name.
 func isWhenceSymbol(context *rule.Context, name *ast.Ident) bool {
-	object := context.TypesInfo.ObjectOf(name)
+	object := context.TypeInformation.ObjectOf(name)
 	switch object.(type) {
 	case *types.Const, *types.Var:
 	default:

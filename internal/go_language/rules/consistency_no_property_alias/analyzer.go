@@ -143,7 +143,7 @@ func judge(
 	if !isSelector || selector.Sel.Name != local.Name || local.Name == "_" {
 		return
 	}
-	localObject, isVariable := context.TypesInfo.Defs[local].(*types.Var)
+	localObject, isVariable := context.TypeInformation.Defs[local].(*types.Var)
 	if !isVariable {
 		return
 	}
@@ -151,7 +151,7 @@ func judge(
 	if root == nil {
 		return
 	}
-	rootObject, rootIsVariable := context.TypesInfo.Uses[root].(*types.Var)
+	rootObject, rootIsVariable := context.TypeInformation.Uses[root].(*types.Var)
 	if !rootIsVariable {
 		return
 	}
@@ -195,7 +195,7 @@ func judge(
 func chainRoot(context *rule.Context, selector *ast.SelectorExpr) *ast.Ident {
 	current := selector
 	for {
-		selection, isSelection := context.TypesInfo.Selections[current]
+		selection, isSelection := context.TypeInformation.Selections[current]
 		if !isSelection || selection.Kind() != types.FieldVal {
 			return nil
 		}
@@ -216,7 +216,8 @@ func chainRoot(context *rule.Context, selector *ast.SelectorExpr) *ast.Ident {
 func onlyRead(context *rule.Context, body *ast.BlockStmt, local *types.Var) *ast.Ident {
 	var reads []*ast.Ident
 	ast.Inspect(body, func(node ast.Node) bool {
-		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier && context.TypesInfo.Uses[identifier] == local {
+		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier &&
+			context.TypeInformation.Uses[identifier] == local {
 			reads = append(reads, identifier)
 		}
 		return true
@@ -280,7 +281,7 @@ func writesThroughTheRead(context *rule.Context, path []ast.Node) bool {
 				continue
 			}
 		case *ast.SelectorExpr:
-			selection, isSelection := context.TypesInfo.Selections[parent]
+			selection, isSelection := context.TypeInformation.Selections[parent]
 			if !isSelection {
 				return false
 			}
@@ -293,13 +294,13 @@ func writesThroughTheRead(context *rule.Context, path []ast.Node) bool {
 				return false
 			}
 			receiver := method.Signature().Recv()
-			return receiver != nil && isPointer(receiver.Type()) && !isPointer(context.TypesInfo.TypeOf(parent.X))
+			return receiver != nil && isPointer(receiver.Type()) && !isPointer(context.TypeInformation.TypeOf(parent.X))
 		case *ast.SliceExpr:
 			// Slicing an array takes its address, so the slice shares the copy's elements, not the field's.
 			if parent.X != child {
 				return false
 			}
-			_, isArray := context.TypesInfo.TypeOf(parent.X).Underlying().(*types.Array)
+			_, isArray := context.TypeInformation.TypeOf(parent.X).Underlying().(*types.Array)
 			return isArray
 		case *ast.AssignStmt:
 			for _, left := range parent.Lhs {
@@ -378,11 +379,11 @@ func codeRunsBetween(
 func mayRunCode(context *rule.Context, node ast.Node) bool {
 	switch expression := node.(type) {
 	case *ast.CallExpr:
-		if typeAndValue, recorded := context.TypesInfo.Types[expression.Fun]; recorded && typeAndValue.IsType() {
+		if typeAndValue, recorded := context.TypeInformation.Types[expression.Fun]; recorded && typeAndValue.IsType() {
 			return false
 		}
 		if name, isIdentifier := ast.Unparen(expression.Fun).(*ast.Ident); isIdentifier {
-			_, isBuiltin := context.TypesInfo.Uses[name].(*types.Builtin)
+			_, isBuiltin := context.TypeInformation.Uses[name].(*types.Builtin)
 			if isBuiltin && measuringBuiltins[name.Name] {
 				return false
 			}
@@ -395,7 +396,7 @@ func mayRunCode(context *rule.Context, node ast.Node) bool {
 		}
 		for _, left := range expression.Lhs {
 			identifier, isIdentifier := left.(*ast.Ident)
-			if !isIdentifier || (identifier.Name != "_" && context.TypesInfo.Defs[identifier] == nil) {
+			if !isIdentifier || (identifier.Name != "_" && context.TypeInformation.Defs[identifier] == nil) {
 				return true
 			}
 		}
@@ -408,7 +409,7 @@ func mayRunCode(context *rule.Context, node ast.Node) bool {
 		if expression.Tok == token.ASSIGN {
 			return true
 		}
-		switch context.TypesInfo.TypeOf(expression.X).Underlying().(type) {
+		switch context.TypeInformation.TypeOf(expression.X).Underlying().(type) {
 		case *types.Chan, *types.Signature:
 			return true
 		}

@@ -194,7 +194,7 @@ func checkMethodPrint(context *rule.Context, call *ast.CallExpr) {
 	// its message names t.Errorf beside (t).Error.
 	receiver := ast.Unparen(selector.X)
 	// A package's name has no type, so log.Print, which the log form judges, is no method here.
-	receiverType, isTyped := context.TypesInfo.Types[receiver]
+	receiverType, isTyped := context.TypeInformation.Types[receiver]
 	if !isTyped {
 		return
 	}

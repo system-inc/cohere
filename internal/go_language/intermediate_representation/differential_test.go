@@ -87,11 +87,11 @@ func differentialNoReturn(function *types.Func) bool {
 
 // differentialUnit is one package to build both ways: its syntax and types, from go/packages or checked in memory.
 type differentialUnit struct {
-	path     string
-	fileSet  *token.FileSet
-	types    *types.Package
-	files    []*ast.File
-	typeInfo *types.Info
+	path            string
+	fileSet         *token.FileSet
+	types           *types.Package
+	files           []*ast.File
+	typeInformation *types.Info
 }
 
 // differentialDifference is the first place one function's two IRs part.
@@ -385,17 +385,17 @@ func differentialCheck(test *testing.T, path string, source string) differential
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	typeInfo := differentialTypeInfo()
+	typeInformation := differentialTypeInformation()
 	configuration := &types.Config{Importer: differentialImporter(test, source)}
-	checked, checkError := configuration.Check(path, fileSet, []*ast.File{file}, typeInfo)
+	checked, checkError := configuration.Check(path, fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
 	return differentialUnit{path: path, fileSet: fileSet, types: checked, files: []*ast.File{file},
-		typeInfo: typeInfo}
+		typeInformation: typeInformation}
 }
 
-func differentialTypeInfo() *types.Info {
+func differentialTypeInformation() *types.Info {
 	return &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Defs:         map[*ast.Ident]types.Object{},
@@ -433,7 +433,7 @@ func differentialCompareLoaded(test *testing.T, patterns []string) differentialT
 			continue
 		}
 		unit := differentialUnit{path: each.PkgPath, fileSet: each.Fset, types: each.Types, files: each.Syntax,
-			typeInfo: each.TypesInfo}
+			typeInformation: each.TypesInfo}
 		tally = differentialMerge(tally, differentialCompareUnit(test, unit, nil))
 		// Let the package's syntax and types go once both IRs are compared.
 		each.Syntax, each.TypesInfo = nil, nil
@@ -454,7 +454,7 @@ func differentialCompareUnit(test *testing.T, unit differentialUnit,
 		for _, imported := range unit.types.Imports() {
 			theirProgram.CreatePackage(imported, nil, nil, true)
 		}
-		theirPackage = theirProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+		theirPackage = theirProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 		theirPackage.Build()
 	})
 	var ourPackage *intermediate_representation.Package
@@ -466,7 +466,7 @@ func differentialCompareUnit(test *testing.T, unit differentialUnit,
 		for _, imported := range unit.types.Imports() {
 			ourProgram.CreatePackage(imported, nil, nil, true)
 		}
-		ourPackage = ourProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+		ourPackage = ourProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 		ourPackage.Build()
 		if mutation != nil {
 			mutation(ourPackage)

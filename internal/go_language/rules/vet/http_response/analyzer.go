@@ -98,7 +98,7 @@ func checkCall(context *rule.Context, node ast.Node, stack []ast.Node) {
 	if !gate.importsHttp {
 		return
 	}
-	if !isHttpFunctionOrMethodOnClient(context.TypesInfo, call) {
+	if !isHttpFunctionOrMethodOnClient(context.TypeInformation, call) {
 		return
 	}
 	statements, calls := restOfBlock(call, stack)
@@ -134,8 +134,8 @@ func checkCall(context *rule.Context, node ast.Node, stack []ast.Node) {
 	// with no object, `_` assigned with `=`, is never the same as another. Two names without objects would match
 	// without the nil check, but a deferred call's root always denotes something in a package that type-checks,
 	// so no fixture can make that check fire; it is kept so a pair of unknowns is never taken for one variable.
-	responseObject := context.TypesInfo.ObjectOf(response)
-	if responseObject != nil && responseObject == context.TypesInfo.ObjectOf(receiver) {
+	responseObject := context.TypeInformation.ObjectOf(response)
+	if responseObject != nil && responseObject == context.TypeInformation.ObjectOf(receiver) {
 		context.ReportRangef(receiver, "using %s before checking for errors", response.Name)
 	}
 }

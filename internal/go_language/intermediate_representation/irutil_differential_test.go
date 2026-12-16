@@ -129,13 +129,19 @@ func irutilUnits(test *testing.T) []differentialUnit {
 		}
 		files = append(files, file)
 	}
-	typeInfo := differentialTypeInfo()
+	typeInformation := differentialTypeInformation()
 	configuration := &types.Config{Importer: differentialImporter(test, irutilFixture)}
-	checked, checkError := configuration.Check("helpers", fileSet, files, typeInfo)
+	checked, checkError := configuration.Check("helpers", fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
-	fixture := differentialUnit{path: "helpers", fileSet: fileSet, types: checked, files: files, typeInfo: typeInfo}
+	fixture := differentialUnit{
+		path:            "helpers",
+		fileSet:         fileSet,
+		types:           checked,
+		files:           files,
+		typeInformation: typeInformation,
+	}
 	return append([]differentialUnit{fixture}, differentialTestdataUnits(test)...)
 }
 
@@ -153,9 +159,9 @@ func irutilFunctions(test *testing.T, unit differentialUnit) ([]*ir.Function,
 		theirProgram.CreatePackage(imported, nil, nil, true)
 		ourProgram.CreatePackage(imported, nil, nil, true)
 	}
-	theirPackage := theirProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	theirPackage := theirProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	theirPackage.Build()
-	ourPackage := ourProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	ourPackage := ourProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	ourPackage.Build()
 	theirFunctions := differentialTheirSourceFunctions(theirPackage)
 	ourFunctions := differentialOurSourceFunctions(ourPackage)
@@ -412,13 +418,13 @@ func caller() int { return callee(1, 2) }
 func callee(left, right int) int { return left + right }
 `)
 	theirProgram := ir.NewProgram(unit.fileSet, 0)
-	theirPackage := theirProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	theirPackage := theirProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	theirPackage.Build()
 	if irutil.IsTrivial(theirPackage.Func("caller")) {
 		test.Fatal("irutil reads caller as trivial, so the case doesn't hold a callee that does work")
 	}
 	ourProgram := intermediate_representation.NewProgram(unit.fileSet)
-	ourPackage := ourProgram.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	ourPackage := ourProgram.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	caller := ourPackage.Function("caller")
 	callee := ourPackage.Function("callee")
 	caller.Build()

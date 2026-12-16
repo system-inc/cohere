@@ -196,8 +196,8 @@ var prepositionWords = map[string]bool{
 // call of a call's result by the inner call's function, less a trailing preposition, since that call made
 // the function (`rule.DecodeOptionsInto[T]()(raw)` gives decodeOptionsError). It returns the call's name for
 // a report, or a category when the call names nothing.
-func CallErrorName(info *types.Info, call *ast.CallExpr, words Vocabulary) (string, string, string) {
-	function, receivers, category := ProducingFunction(info, call)
+func CallErrorName(typeInformation *types.Info, call *ast.CallExpr, words Vocabulary) (string, string, string) {
+	function, receivers, category := ProducingFunction(typeInformation, call)
 	if function != nil {
 		callName := QualifiedName(function)
 		for _, entry := range errorTable {
@@ -213,7 +213,7 @@ func CallErrorName(info *types.Info, call *ast.CallExpr, words Vocabulary) (stri
 	}
 	switch category {
 	case "right side calls a function value":
-		value, _ := typeutil.Callee(info, call).(*types.Var)
+		value, _ := typeutil.Callee(typeInformation, call).(*types.Var)
 		newName, category := defaultErrorName(withoutTrailingWords(value.Name(), functionWords), words)
 		return newName, category, "function value " + value.Name()
 	case "right side calls a function expression":
@@ -221,7 +221,10 @@ func CallErrorName(info *types.Info, call *ast.CallExpr, words Vocabulary) (stri
 		case *ast.FuncLit:
 			return "", "a function literal called in place", ""
 		case *ast.CallExpr:
-			if maker, isNamed := typeutil.Callee(info, inner).(interface{ Name() string }); isNamed && maker != nil {
+			if maker, isNamed := typeutil.Callee(
+				typeInformation,
+				inner,
+			).(interface{ Name() string }); isNamed && maker != nil {
 				newName, category := defaultErrorName(withoutTrailingWords(maker.Name(), prepositionWords), words)
 				return newName, category, "function made by " + maker.Name()
 			}

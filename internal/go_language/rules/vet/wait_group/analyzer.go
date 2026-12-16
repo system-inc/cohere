@@ -99,7 +99,7 @@ func checkCall(context *rule.Context, node ast.Node, stack []ast.Node) {
 	if !gate.importsSynchronization {
 		return
 	}
-	if !isMethodNamed(typeutil.Callee(context.TypesInfo, call), "sync", "WaitGroup", "Add") {
+	if !isMethodNamed(typeutil.Callee(context.TypeInformation, call), "sync", "WaitGroup", "Add") {
 		return
 	}
 	if !startsNewGoroutine(stack) {

@@ -57,7 +57,7 @@ func checkedRestoredWorld(test *testing.T, answered bool) restoredWorld {
 	if hiddenError != nil {
 		test.Fatal(hiddenError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
@@ -70,7 +70,12 @@ func checkedRestoredWorld(test *testing.T, answered bool) restoredWorld {
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	hostUser, userError := configuration.Check(restoredUserPath, fileSet, []*ast.File{parse(restoredUserPath)}, info)
+	hostUser, userError := configuration.Check(
+		restoredUserPath,
+		fileSet,
+		[]*ast.File{parse(restoredUserPath)},
+		typeInformation,
+	)
 	if userError != nil {
 		test.Fatal(userError)
 	}
@@ -89,7 +94,7 @@ func checkedRestoredWorld(test *testing.T, answered bool) restoredWorld {
 	}
 	reads := &build_reads.Reads{}
 	// Without the syntax every read is judged by its closure: the lookup is what this fixture is about.
-	reads.RecordTypes(hostUser, info, nil)
+	reads.RecordTypes(hostUser, typeInformation, nil)
 	lookup := askedBy(build_reads.Lookup{Query: build_reads.QueryMethod, Name: "Close",
 		Subject: methodOf(hostUser, "Mine", "Close")})
 	if answered {
@@ -179,12 +184,17 @@ func TestALaterVerdictIndexesAPackageAnEarlierOneSkipped(test *testing.T) {
 	test.Parallel()
 
 	fileSet := token.NewFileSet()
-	check := func(path string, importer types.Importer, info *types.Info) *types.Package {
+	check := func(path string, importer types.Importer, typeInformation *types.Info) *types.Package {
 		parsed, parseError := parser.ParseFile(fileSet, path+".go", seamSources[path], parser.SkipObjectResolution)
 		if parseError != nil {
 			test.Fatal(parseError)
 		}
-		checked, checkError := (&types.Config{Importer: importer}).Check(path, fileSet, []*ast.File{parsed}, info)
+		checked, checkError := (&types.Config{Importer: importer}).Check(
+			path,
+			fileSet,
+			[]*ast.File{parsed},
+			typeInformation,
+		)
 		if checkError != nil {
 			test.Fatal(checkError)
 		}
@@ -192,7 +202,7 @@ func TestALaterVerdictIndexesAPackageAnEarlierOneSkipped(test *testing.T) {
 	}
 	// The host's closers and the build's, each checked from source, as a build that does not restore it has it.
 	hostClosers, buildClosers := check(seamClosersPath, nil, nil), check(seamClosersPath, nil, nil)
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
@@ -204,9 +214,9 @@ func TestALaterVerdictIndexesAPackageAnEarlierOneSkipped(test *testing.T) {
 			return hostClosers, nil
 		}
 		return nil, fmt.Errorf("no package %s", path)
-	}), info)
+	}), typeInformation)
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(hostUser, info, nil)
+	reads.RecordTypes(hostUser, typeInformation, nil)
 	reads.AddLookup(askedBy(build_reads.Lookup{Query: build_reads.QueryMethod, Name: "Close",
 		Subject: methodOf(hostUser, "Mine", "Close"), Found: true,
 		Answer: methodSetMember(hostClosers, "Closer", "Close")}))

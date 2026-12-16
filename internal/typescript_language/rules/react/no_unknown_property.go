@@ -1076,8 +1076,8 @@ func noUnknownPropertyAttributeNameText(ruleContext rule.Context, node *ast.Node
 	return sourceText[span.Pos():span.End()], true
 }
 
-// noUnknownPropertyTagInfo describes the element an attribute sits on.
-type noUnknownPropertyTagInfo struct {
+// noUnknownPropertyTagInformation describes the element an attribute sits on.
+type noUnknownPropertyTagInformation struct {
 	// Name is the tag's plain name, empty when the tag is a member expression or absent.
 	Name string
 
@@ -1100,33 +1100,36 @@ type noUnknownPropertyTagInfo struct {
 //
 // The `is` attribute exemption is upstream's custom-element escape hatch: `<div is="my-elem">` is a
 // customised built-in, so its unknown attributes are not React's business. Measured clean.
-func noUnknownPropertyTagOf(node *ast.Node) noUnknownPropertyTagInfo {
-	info := noUnknownPropertyTagInfo{}
+func noUnknownPropertyTagOf(node *ast.Node) noUnknownPropertyTagInformation {
+	noUnknownPropertyTagInformation := noUnknownPropertyTagInformation{}
 	attributes := node.Parent
 	if attributes == nil || attributes.Kind != ast.KindJsxAttributes {
-		return info
+		return noUnknownPropertyTagInformation
 	}
 	tagName, attributeList := jsx.ElementParts(attributes.Parent)
 	if tagName == nil {
-		return info
+		return noUnknownPropertyTagInformation
 	}
 	if tagName.Kind == ast.KindPropertyAccessExpression {
-		info.HasDot = true
-		return info
+		noUnknownPropertyTagInformation.HasDot = true
+		return noUnknownPropertyTagInformation
 	}
 	if tagName.Kind != ast.KindIdentifier {
-		return info
+		return noUnknownPropertyTagInformation
 	}
-	info.Name = tagName.Text()
-	info.NameNode = tagName
+	noUnknownPropertyTagInformation.Name = tagName.Text()
+	noUnknownPropertyTagInformation.NameNode = tagName
 
 	// Upstream's tag convention is `/^[a-z][^-]*$/`: starts lowercase, contains no hyphen. A
 	// hyphen means a custom element, which React passes through untouched.
-	if info.Name == "" || info.Name[0] < 'a' || info.Name[0] > 'z' || strings.Contains(info.Name, "-") {
-		return info
+	if noUnknownPropertyTagInformation.Name == "" ||
+		noUnknownPropertyTagInformation.Name[0] < 'a' ||
+		noUnknownPropertyTagInformation.Name[0] > 'z' ||
+		strings.Contains(noUnknownPropertyTagInformation.Name, "-") {
+		return noUnknownPropertyTagInformation
 	}
-	info.IsHtmlLike = !jsx.HasAttributeNamed(attributeList, "is", jsx.MatchExactly)
-	return info
+	noUnknownPropertyTagInformation.IsHtmlLike = !jsx.HasAttributeNamed(attributeList, "is", jsx.MatchExactly)
+	return noUnknownPropertyTagInformation
 }
 
 // noUnknownPropertyIsReactDomElement reports whether React's own DOM declarations supply the element a tag

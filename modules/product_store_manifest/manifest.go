@@ -86,11 +86,11 @@ func Describe(key, name, root string) (Manifest, error) {
 		if entry.IsDir() {
 			return nil
 		}
-		info, infoError := entry.Info()
-		if infoError != nil {
-			return infoError
+		fileInformation, informationError := entry.Info()
+		if informationError != nil {
+			return informationError
 		}
-		if !info.Mode().IsRegular() {
+		if !fileInformation.Mode().IsRegular() {
 			return fmt.Errorf("%s is not a regular file, so the product can't be stored", file)
 		}
 		content, readError := os.ReadFile(file)
@@ -107,7 +107,7 @@ func Describe(key, name, root string) (Manifest, error) {
 			Path:   filepath.ToSlash(relative),
 			Sha256: hex.EncodeToString(sum[:]),
 			Size:   int64(len(content)),
-			Mode:   Mode(info.Mode()),
+			Mode:   Mode(fileInformation.Mode()),
 		})
 		return nil
 	})

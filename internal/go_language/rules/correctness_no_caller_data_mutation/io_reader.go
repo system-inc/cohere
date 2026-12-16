@@ -23,7 +23,7 @@ func (lookup *ioReader) bufferOf(context *rule.Context, function *ast.FuncDecl) 
 	if function.Recv == nil || function.Name.Name != "Read" {
 		return nil
 	}
-	method, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func)
+	method, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func)
 	if !isFunction || method.Signature().Recv() == nil || method.Signature().Params().Len() != 1 {
 		return nil
 	}

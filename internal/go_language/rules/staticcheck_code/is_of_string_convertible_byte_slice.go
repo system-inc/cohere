@@ -18,7 +18,7 @@ import (
 // version, with no `//go:build` line naming one, is judged as older. It panics, as staticcheck's does, for an
 // expression the type checker recorded no type of.
 func IsOfStringConvertibleByteSlice(context *rule.Context, expression ast.Expr) bool {
-	slice, isSlice := context.TypesInfo.TypeOf(expression).Underlying().(*types.Slice)
+	slice, isSlice := context.TypeInformation.TypeOf(expression).Underlying().(*types.Slice)
 	if !isSlice {
 		return false
 	}

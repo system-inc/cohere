@@ -41,7 +41,7 @@ func TestValuesArePairedWithoutAllocating(test *testing.T) {
 	spread, called := assignments[0], assignments[1]
 	context := rule.NewContext(Name, checked.pass, listener.Requires, flag.NewFlagSet(Name, flag.ContinueOnError), nil,
 		nil)
-	flows := &flowAnalysis{context: context, information: context.TypesInfo, own: context.Package}
+	flows := &flowAnalysis{context: context, information: context.TypeInformation, own: context.Package}
 
 	values := flows.valuesOf(spread.Rhs, len(spread.Lhs))
 	if len(values) != 3 || cap(values) != 3 {
@@ -49,7 +49,7 @@ func TestValuesArePairedWithoutAllocating(test *testing.T) {
 	}
 	for index, value := range values {
 		if value.expression != spread.Rhs[index] || value.resultIndex != -1 ||
-			value.valueType != context.TypesInfo.TypeOf(spread.Rhs[index]) {
+			value.valueType != context.TypeInformation.TypeOf(spread.Rhs[index]) {
 			test.Errorf("value %d is not its own expression's: %+v", index, value)
 		}
 	}

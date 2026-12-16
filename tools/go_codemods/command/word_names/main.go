@@ -803,7 +803,7 @@ func lowerCamel(name string) string {
 // A name is listed only if the vocabulary leaves it alone and it is not blocked in the file.
 func qualifiedNames(
 	vocabulary *vocabulary,
-	info *types.Info,
+	typeInformation *types.Info,
 	variable *types.Var,
 	blocked string,
 	definition ast.Expr,
@@ -823,7 +823,10 @@ func qualifiedNames(
 		choices = append(choices, choice{name: name, rule: rule})
 	}
 	if call, isCall := ast.Unparen(definition).(*ast.CallExpr); isCall {
-		if function, isFunction := typeutil.Callee(info, call).(*types.Func); isFunction && function.Pkg() != nil {
+		if function, isFunction := typeutil.Callee(
+			typeInformation,
+			call,
+		).(*types.Func); isFunction && function.Pkg() != nil {
 			function = function.Origin()
 			add(
 				qualifierCalls[qualifierCall{packagePath: function.Pkg().Path(), name: function.Name()}],
@@ -889,12 +892,12 @@ func expressionName(expression ast.Expr) string {
 // definitionsOf maps each variable a file defines with a value to that value: the matching right side, or the
 // one call that defines several (`settings, ok := rule.OptionsAs[T](options)`). It maps each range value it
 // defines to what the range ranges over.
-func definitionsOf(info *types.Info, file *ast.File) (map[*types.Var]ast.Expr, map[*types.Var]ast.Expr) {
+func definitionsOf(typeInformation *types.Info, file *ast.File) (map[*types.Var]ast.Expr, map[*types.Var]ast.Expr) {
 	definitions := map[*types.Var]ast.Expr{}
 	rangedOver := map[*types.Var]ast.Expr{}
 	record := func(names []*ast.Ident, values []ast.Expr) {
 		for index, name := range names {
-			variable, isVariable := info.Defs[name].(*types.Var)
+			variable, isVariable := typeInformation.Defs[name].(*types.Var)
 			if !isVariable {
 				continue
 			}
@@ -924,7 +927,7 @@ func definitionsOf(info *types.Info, file *ast.File) (map[*types.Var]ast.Expr, m
 				break
 			}
 			if value, isIdentifier := typed.Value.(*ast.Ident); isIdentifier {
-				if variable, isVariable := info.Defs[value].(*types.Var); isVariable {
+				if variable, isVariable := typeInformation.Defs[value].(*types.Var); isVariable {
 					rangedOver[variable] = typed.X
 				}
 			}
@@ -949,24 +952,24 @@ func planPackage(renamePackage local_rename.Package, vocabulary *vocabulary) ([]
 			}
 			for _, field := range function.Recv.List {
 				for _, name := range field.Names {
-					receivers[renamePackage.Info.Defs[name]] = true
+					receivers[renamePackage.Information.Defs[name]] = true
 				}
 			}
 		}
 		importNames := map[string]bool{}
 		for _, importSpecification := range file.Imports {
-			if packageName := renamePackage.Info.PkgNameOf(importSpecification); packageName != nil {
+			if packageName := renamePackage.Information.PkgNameOf(importSpecification); packageName != nil {
 				importNames[packageName.Name()] = true
 			}
 		}
-		definitions, rangedOver := definitionsOf(renamePackage.Info, file)
+		definitions, rangedOver := definitionsOf(renamePackage.Information, file)
 
 		ast.Inspect(file, func(node ast.Node) bool {
 			identifier, isIdentifier := node.(*ast.Ident)
 			if !isIdentifier || identifier.Name == "_" {
 				return true
 			}
-			object := renamePackage.Info.Defs[identifier]
+			object := renamePackage.Information.Defs[identifier]
 			if object == nil {
 				return true
 			}
@@ -1011,7 +1014,7 @@ func planPackage(renamePackage local_rename.Package, vocabulary *vocabulary) ([]
 				expanded.newName = houseInitialisms(expanded.newName)
 				qualified := qualifiedNames(
 					vocabulary,
-					renamePackage.Info,
+					renamePackage.Information,
 					variable,
 					expanded.newName,
 					definitions[variable],

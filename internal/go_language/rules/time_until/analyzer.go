@@ -124,13 +124,13 @@ func untilFunction(context *rule.Context, call *ast.CallExpr, nowFunction ast.Ex
 	case *ast.SelectorExpr:
 		// A selector that names a package's function selects it from the package's name, an identifier.
 		qualifier, isIdentifier := named.X.(*ast.Ident)
-		if isIdentifier && importsTime(context.TypesInfo.Uses[qualifier]) {
+		if isIdentifier && importsTime(context.TypeInformation.Uses[qualifier]) {
 			return edit.Selector(qualifier.Name, "Until"), true
 		}
 	case *ast.Ident:
 		// An identifier alone names time.Now only through a dot import, which brings time.Until into the file's
 		// scope as Until, unless a scope nearer the call declares an Until of its own.
-		now := context.TypesInfo.Uses[named]
+		now := context.TypeInformation.Uses[named]
 		if now == nil || now.Pkg() == nil {
 			return nil, false
 		}
@@ -153,13 +153,13 @@ func untilFunction(context *rule.Context, call *ast.CallExpr, nowFunction ast.Ex
 // on the way, `outer.inner.Time`, where the package may name each, and the time.Time a pointer points at, `*pointer`.
 // Where no selector reaches the field, the port keeps the finding and withholds the fix.
 func receivedTime(context *rule.Context, selector *ast.SelectorExpr) (ast.Expr, bool) {
-	selection := context.TypesInfo.Selections[selector]
+	selection := context.TypeInformation.Selections[selector]
 	if selection == nil || selection.Kind() != types.MethodVal {
 		// Invariant: a call of time.Time's Sub on one argument selects the method from a value, since a method
 		// expression passes its receiver as a second argument, and the type checker records every selection.
 		panic("time_until: the call of Sub selects no method from a value")
 	}
-	receiverType := context.TypesInfo.TypeOf(selector.X)
+	receiverType := context.TypeInformation.TypeOf(selector.X)
 	// The selection's path is every embedded field on the way to the method, then the method.
 	embeddedPath := selection.Index()[:len(selection.Index())-1]
 	if len(embeddedPath) == 0 {
@@ -226,9 +226,9 @@ func isFunction(context *rule.Context, function ast.Expr, fullName string) bool 
 	var object types.Object
 	switch name := ast.Unparen(function).(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return false
 	}

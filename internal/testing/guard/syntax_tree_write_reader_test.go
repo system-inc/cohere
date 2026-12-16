@@ -11,9 +11,9 @@ import (
 
 // syntaxTreeWriteReader reads one package's files.
 type syntaxTreeWriteReader struct {
-	scan    *syntaxTreeWriteScan
-	fileSet *token.FileSet
-	info    *types.Info
+	scan            *syntaxTreeWriteScan
+	fileSet         *token.FileSet
+	typeInformation *types.Info
 
 	// fresh are the package's local variables that only ever hold what their function built, and freshResults its
 	// functions of one result that only ever return what they built (freshness).
@@ -75,7 +75,7 @@ func (reader *syntaxTreeWriteReader) accessPath(target ast.Expr) (ast.Expr, []ac
 			expression = typed.X
 			continue
 		case *ast.SelectorExpr:
-			selection := reader.info.Selections[typed]
+			selection := reader.typeInformation.Selections[typed]
 			if selection == nil || selection.Kind() != types.FieldVal {
 				return expression, steps
 			}
@@ -88,7 +88,7 @@ func (reader *syntaxTreeWriteReader) accessPath(target ast.Expr) (ast.Expr, []ac
 			expression = typed.X
 			continue
 		case *ast.IndexExpr:
-			container := reader.info.TypeOf(typed.X)
+			container := reader.typeInformation.TypeOf(typed.X)
 			if container == nil {
 				return expression, steps
 			}
@@ -100,7 +100,7 @@ func (reader *syntaxTreeWriteReader) accessPath(target ast.Expr) (ast.Expr, []ac
 			expression = typed.X
 			continue
 		case *ast.SliceExpr:
-			container := reader.info.TypeOf(typed.X)
+			container := reader.typeInformation.TypeOf(typed.X)
 			if container == nil {
 				return expression, steps
 			}
@@ -109,7 +109,7 @@ func (reader *syntaxTreeWriteReader) accessPath(target ast.Expr) (ast.Expr, []ac
 			expression = typed.X
 			continue
 		case *ast.StarExpr:
-			pointee := reader.info.TypeOf(typed)
+			pointee := reader.typeInformation.TypeOf(typed)
 			if pointee == nil {
 				return expression, steps
 			}
@@ -117,7 +117,10 @@ func (reader *syntaxTreeWriteReader) accessPath(target ast.Expr) (ast.Expr, []ac
 			// field, which is reported where it is taken; a pointer to the tree's own struct is a node, a list.
 			step := accessStep{label: "the target", indirect: true}
 			if isSyntaxTreeType(pointee) {
-				step.treeElement = "the " + typeString(pointee) + " a " + typeString(reader.info.TypeOf(typed.X)) +
+				step.treeElement = "the " +
+					typeString(pointee) +
+					" a " +
+					typeString(reader.typeInformation.TypeOf(typed.X)) +
 					" points to"
 			}
 			steps = append(steps, step)
@@ -178,7 +181,7 @@ func (reader *syntaxTreeWriteReader) target(target ast.Expr, verb string) {
 // pointer, a slice, flags, a range) has no field to be written through, so a write to it is reported where its
 // address is taken.
 func (reader *syntaxTreeWriteReader) addressTarget(place ast.Expr) {
-	if placeType := reader.info.TypeOf(place); placeType != nil && isSyntaxTreeType(placeType) {
+	if placeType := reader.typeInformation.TypeOf(place); placeType != nil && isSyntaxTreeType(placeType) {
 		if _, isStruct := placeType.Underlying().(*types.Struct); isStruct {
 			return
 		}
@@ -258,7 +261,7 @@ func (reader *syntaxTreeWriteReader) ownStorage(root ast.Expr, steps []accessSte
 
 // localVariable is the variable identifier names when it is one declared inside a function, and nil otherwise.
 func (reader *syntaxTreeWriteReader) localVariable(identifier *ast.Ident) *types.Var {
-	variable, isVariable := reader.info.ObjectOf(identifier).(*types.Var)
+	variable, isVariable := reader.typeInformation.ObjectOf(identifier).(*types.Var)
 	if !isVariable || variable.IsField() || variable.Pkg() == nil || variable.Parent() == nil ||
 		variable.Parent() == variable.Pkg().Scope() {
 		return nil
@@ -321,16 +324,16 @@ func (reader *syntaxTreeWriteReader) call(call *ast.CallExpr) {
 func (reader *syntaxTreeWriteReader) callee(call *ast.CallExpr) types.Object {
 	switch function := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
-		return reader.info.Uses[function]
+		return reader.typeInformation.Uses[function]
 	case *ast.SelectorExpr:
-		return reader.info.Uses[function.Sel]
+		return reader.typeInformation.Uses[function.Sel]
 	case *ast.IndexExpr:
 		// An explicit instantiation, `slices.SortFunc[...]`.
 		switch generic := ast.Unparen(function.X).(type) {
 		case *ast.Ident:
-			return reader.info.Uses[generic]
+			return reader.typeInformation.Uses[generic]
 		case *ast.SelectorExpr:
-			return reader.info.Uses[generic.Sel]
+			return reader.typeInformation.Uses[generic.Sel]
 		}
 	}
 	return nil
@@ -343,7 +346,7 @@ func (reader *syntaxTreeWriteReader) callee(call *ast.CallExpr) types.Object {
 // own.
 func (reader *syntaxTreeWriteReader) sliceWrite(slice ast.Expr, verb string, elements bool) {
 	root, steps := reader.accessPath(slice)
-	sliceType := reader.info.TypeOf(slice)
+	sliceType := reader.typeInformation.TypeOf(slice)
 	if sliceType == nil {
 		return
 	}
@@ -367,13 +370,13 @@ func (reader *syntaxTreeWriteReader) writerCall(call *ast.CallExpr, function typ
 	if receiver := signature.Recv(); receiver != nil {
 		name = typeName(receiver.Type()) + "." + name
 		if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
-			written, writtenType = selector.X, reader.info.TypeOf(selector.X)
+			written, writtenType = selector.X, reader.typeInformation.TypeOf(selector.X)
 		}
 	} else {
 		name = "ast." + name
 		for index := 0; index < signature.Params().Len() && index < len(call.Args); index++ {
 			if _, isPointer := signature.Params().At(index).Type().Underlying().(*types.Pointer); isPointer {
-				written, writtenType = call.Args[index], reader.info.TypeOf(call.Args[index])
+				written, writtenType = call.Args[index], reader.typeInformation.TypeOf(call.Args[index])
 				break
 			}
 		}
@@ -407,7 +410,7 @@ func (reader *syntaxTreeWriteReader) pointerMethodReceiver(call *ast.CallExpr) (
 	if !isSelector {
 		return nil, false
 	}
-	selection := reader.info.Selections[selector]
+	selection := reader.typeInformation.Selections[selector]
 	if selection == nil || selection.Kind() != types.MethodVal {
 		return nil, false
 	}
@@ -418,7 +421,7 @@ func (reader *syntaxTreeWriteReader) pointerMethodReceiver(call *ast.CallExpr) (
 	if _, pointerReceiver := signature.Recv().Type().Underlying().(*types.Pointer); !pointerReceiver {
 		return nil, false
 	}
-	receiverType := reader.info.TypeOf(selector.X)
+	receiverType := reader.typeInformation.TypeOf(selector.X)
 	if receiverType == nil {
 		return nil, false
 	}
@@ -443,7 +446,7 @@ func (reader *syntaxTreeWriteReader) freshness(files []*ast.File) {
 		}
 		for _, field := range fields.List {
 			for _, name := range field.Names {
-				if variable, isVariable := reader.info.Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := reader.typeInformation.Defs[name].(*types.Var); isVariable {
 					stale[variable] = true
 				}
 			}
@@ -475,7 +478,7 @@ func (reader *syntaxTreeWriteReader) freshness(files []*ast.File) {
 			if !isFunction || function.Body == nil {
 				continue
 			}
-			object, isFunctionObject := reader.info.Defs[function.Name].(*types.Func)
+			object, isFunctionObject := reader.typeInformation.Defs[function.Name].(*types.Func)
 			if !isFunctionObject {
 				continue
 			}
@@ -537,7 +540,7 @@ func (reader *syntaxTreeWriteReader) freshness(files []*ast.File) {
 					}
 				}
 			case *ast.CaseClause:
-				if implicit, isVariable := reader.info.Implicits[typed].(*types.Var); isVariable {
+				if implicit, isVariable := reader.typeInformation.Implicits[typed].(*types.Var); isVariable {
 					stale[implicit] = true
 				}
 			case *ast.UnaryExpr:
@@ -593,7 +596,7 @@ func (reader *syntaxTreeWriteReader) freshExpression(expression ast.Expr) bool {
 	case *ast.CompositeLit, *ast.BasicLit, *ast.FuncLit:
 		return true
 	case *ast.Ident:
-		switch object := reader.info.ObjectOf(typed).(type) {
+		switch object := reader.typeInformation.ObjectOf(typed).(type) {
 		case *types.Nil:
 			return true
 		case *types.Var:
@@ -604,7 +607,7 @@ func (reader *syntaxTreeWriteReader) freshExpression(expression ast.Expr) bool {
 	case *ast.SliceExpr:
 		return reader.freshExpression(typed.X)
 	case *ast.CallExpr:
-		if function := reader.info.Types[typed.Fun]; function.IsType() {
+		if function := reader.typeInformation.Types[typed.Fun]; function.IsType() {
 			return len(typed.Args) == 1 && reader.freshExpression(typed.Args[0])
 		}
 		switch callee := reader.callee(typed).(type) {

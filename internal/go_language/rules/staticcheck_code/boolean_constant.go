@@ -18,7 +18,7 @@ func BoolConst(context *rule.Context, expression ast.Expr) bool {
 		// Invariant: a caller asks IsBoolConst first, which holds only of an identifier.
 		panic(fmt.Sprintf("BoolConst of %T, which is no identifier", expression))
 	}
-	named, isConstant := context.TypesInfo.ObjectOf(identifier).(*types.Const)
+	named, isConstant := context.TypeInformation.ObjectOf(identifier).(*types.Const)
 	if !isConstant {
 		// Invariant: a caller asks IsBoolConst first, which holds only of an identifier naming a constant.
 		panic(fmt.Sprintf("BoolConst of %s, which names no constant", identifier.Name))
@@ -38,7 +38,7 @@ func IsBoolConst(context *rule.Context, expression ast.Expr) bool {
 	if !isIdentifier {
 		return false
 	}
-	named, isConstant := context.TypesInfo.ObjectOf(identifier).(*types.Const)
+	named, isConstant := context.TypeInformation.ObjectOf(identifier).(*types.Const)
 	if !isConstant {
 		return false
 	}

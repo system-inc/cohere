@@ -26,11 +26,11 @@ import (
 // ProducingFunction resolves call to the function it calls, with the receiver types a table entry may match
 // (the method's declared receiver, and the type of the expression it was called on). It returns a category
 // instead when the call has no declared function behind it.
-func ProducingFunction(info *types.Info, call *ast.CallExpr) (*types.Func, []TypeName, string) {
-	if typeAndValue, found := info.Types[call.Fun]; found && typeAndValue.IsType() {
+func ProducingFunction(typeInformation *types.Info, call *ast.CallExpr) (*types.Func, []TypeName, string) {
+	if typeAndValue, found := typeInformation.Types[call.Fun]; found && typeAndValue.IsType() {
 		return nil, nil, "right side is a conversion"
 	}
-	switch callee := typeutil.Callee(info, call).(type) {
+	switch callee := typeutil.Callee(typeInformation, call).(type) {
 	case *types.Func:
 		function := callee.Origin()
 		var receivers []TypeName
@@ -38,7 +38,7 @@ func ProducingFunction(info *types.Info, call *ast.CallExpr) (*types.Func, []Typ
 			receivers = append(receivers, NamedTypeOf(signature.Recv().Type()))
 		}
 		if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
-			if selection, found := info.Selections[selector]; found {
+			if selection, found := typeInformation.Selections[selector]; found {
 				receivers = append(receivers, NamedTypeOf(selection.Recv()))
 			}
 		}

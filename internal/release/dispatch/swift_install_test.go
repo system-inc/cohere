@@ -55,12 +55,12 @@ func TestInstallingTheSwiftBinaryPutsTheProductInPlace(test *testing.T) {
 		test.Fatalf("installing a missing binary: %v", copyExecutableError)
 	}
 
-	info, statError := os.Stat(destination)
+	fileInformation, statError := os.Stat(destination)
 	if statError != nil {
 		test.Fatal(statError)
 	}
-	if info.Mode().Perm()&0o111 == 0 {
-		test.Errorf("the installed binary is not executable: %v", info.Mode())
+	if fileInformation.Mode().Perm()&0o111 == 0 {
+		test.Errorf("the installed binary is not executable: %v", fileInformation.Mode())
 	}
 	if contents := readFile(test, destination); contents != "the build" {
 		test.Errorf("the installed binary holds %q", contents)

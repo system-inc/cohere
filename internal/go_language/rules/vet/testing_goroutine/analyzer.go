@@ -108,7 +108,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 		// newAnalyzer declares the option as a bool flag on every analyzer the port is built as, whose String is
 		// strconv.FormatBool of its value, so the option is always there and reads exactly true or false.
 		state.reportsSubtest = context.Option(subtestFlag).String() == "true"
-		state.declarationOf = localFunctionDeclarations(context.TypesInfo, context.Files)
+		state.declarationOf = localFunctionDeclarations(context.TypeInformation, context.Files)
 		state.takesTest = map[*ast.FuncDecl]bool{}
 		state.startedAt = map[ast.Node][]*asynchronousCall{}
 	}
@@ -117,9 +117,9 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 	}
 	switch visited := node.(type) {
 	case *ast.GoStmt:
-		state.add(goAsynchronousCall(context.TypesInfo, visited, state.declarationOf))
+		state.add(goAsynchronousCall(context.TypeInformation, visited, state.declarationOf))
 	case *ast.CallExpr:
-		state.add(runAsynchronousCall(context.TypesInfo, visited))
+		state.add(runAsynchronousCall(context.TypeInformation, visited))
 	}
 }
 

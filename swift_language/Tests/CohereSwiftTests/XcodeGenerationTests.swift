@@ -131,8 +131,14 @@ struct XcodeGenerationTests {
         #expect(
             project.deletingLastPathComponent().resolvingSymlinksInPath() == fixture.scratch.resolvingSymlinksInPath()
         )
-        let info = try String(contentsOf: fixture.scratch.appendingPathComponent("App.Info.plist"), encoding: .utf8)
-        #expect(info.contains("info-property"), "the target's Info.plist was not written into the scratch")
+        let informationPropertyList = try String(
+            contentsOf: fixture.scratch.appendingPathComponent("App.Info.plist"),
+            encoding: .utf8,
+        )
+        #expect(
+            informationPropertyList.contains("info-property"),
+            "the target's Info.plist was not written into the scratch",
+        )
         let entitlements = try String(
             contentsOf: fixture.scratch.appendingPathComponent("App.entitlements"),
             encoding: .utf8,

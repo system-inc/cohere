@@ -144,7 +144,7 @@ func checkLoop(context *rule.Context, labels *labelTargets, loopCursor inspector
 // A map, ranged once to take an arbitrary element, and a function, whose semantics are unknown, are not, and neither
 // is a type parameter whose set of types is unconstrained.
 func rangesOverSequence(context *rule.Context, loop *ast.RangeStmt) bool {
-	return typeutil.All(context.TypesInfo.TypeOf(loop.X), func(term *types.Term) bool {
+	return typeutil.All(context.TypeInformation.TypeOf(loop.X), func(term *types.Term) bool {
 		switch underlying := term.Type().Underlying().(type) {
 		case *types.Slice, *types.Chan, *types.Basic, *types.Pointer, *types.Array:
 			return true
@@ -205,9 +205,9 @@ func targets(context *rule.Context, labels *labelTargets, label *ast.Ident, loop
 		labels.statements = map[types.Object]ast.Stmt{}
 		for labeledCursor := range labels.body.Preorder((*ast.LabeledStmt)(nil)) {
 			if labeled, isLabeled := labeledCursor.Node().(*ast.LabeledStmt); isLabeled {
-				labels.statements[context.TypesInfo.ObjectOf(labeled.Label)] = labeled.Stmt
+				labels.statements[context.TypeInformation.ObjectOf(labeled.Label)] = labeled.Stmt
 			}
 		}
 	}
-	return labels.statements[context.TypesInfo.ObjectOf(label)] == loop
+	return labels.statements[context.TypeInformation.ObjectOf(label)] == loop
 }

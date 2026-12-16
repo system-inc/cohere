@@ -112,13 +112,13 @@ func errorfFunction(context *rule.Context, call *ast.CallExpr, sprintfFunction a
 	case *ast.SelectorExpr:
 		// A selector that names a package's function selects it from the package's name, an identifier.
 		qualifier, isIdentifier := named.X.(*ast.Ident)
-		if isIdentifier && importsFmt(context.TypesInfo.Uses[qualifier]) {
+		if isIdentifier && importsFmt(context.TypeInformation.Uses[qualifier]) {
 			return edit.Selector(qualifier.Name, "Errorf"), true
 		}
 	case *ast.Ident:
 		// An identifier alone names fmt.Sprintf only through a dot import, which brings fmt.Errorf into the file's
 		// scope as Errorf, unless a scope nearer the call declares an Errorf of its own.
-		sprintf := context.TypesInfo.Uses[named]
+		sprintf := context.TypeInformation.Uses[named]
 		if sprintf == nil || sprintf.Pkg() == nil {
 			return nil, false
 		}
@@ -154,9 +154,9 @@ func isCallOf(context *rule.Context, function ast.Expr, fullName string) bool {
 	var object types.Object
 	switch name := name.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return false
 	}

@@ -108,7 +108,7 @@ func enclosingDeclaration(context *rule.Context, stack []ast.Node) []types.Objec
 	}
 	switch declaration := stack[1].(type) {
 	case *ast.FuncDecl:
-		return []types.Object{context.TypesInfo.ObjectOf(declaration.Name)}
+		return []types.Object{context.TypeInformation.ObjectOf(declaration.Name)}
 	case *ast.GenDecl:
 		if len(stack) < 3 {
 			return nil
@@ -117,11 +117,11 @@ func enclosingDeclaration(context *rule.Context, stack []ast.Node) []types.Objec
 		case *ast.ValueSpec:
 			objects := make([]types.Object, 0, len(specification.Names))
 			for _, name := range specification.Names {
-				objects = append(objects, context.TypesInfo.ObjectOf(name))
+				objects = append(objects, context.TypeInformation.ObjectOf(name))
 			}
 			return objects
 		case *ast.TypeSpec:
-			return []types.Object{context.TypesInfo.ObjectOf(specification.Name)}
+			return []types.Object{context.TypeInformation.ObjectOf(specification.Name)}
 		}
 	}
 	return nil
@@ -131,7 +131,7 @@ func enclosingDeclaration(context *rule.Context, stack []ast.Node) []types.Objec
 // own tests', is reported over the selector, or over its name alone when it selects from a type.
 func checkSelector(context *rule.Context, deprecations deprecated.Result, selector *ast.SelectorExpr,
 	enclosing []types.Object) {
-	object := context.TypesInfo.ObjectOf(selector.Sel)
+	object := context.TypeInformation.ObjectOf(selector.Sel)
 	// A method of an instantiated generic type is deprecated as its generic origin is.
 	if function, isFunction := object.(*types.Func); isFunction {
 		object = function.Origin()
@@ -144,7 +144,7 @@ func checkSelector(context *rule.Context, deprecations deprecated.Result, select
 		return
 	}
 	reported := ast.Node(selector)
-	if context.TypesInfo.Types[selector.X].IsType() {
+	if context.TypeInformation.Types[selector.X].IsType() {
 		reported = selector.Sel
 	}
 	if deprecation, isDeprecated := deprecationOf(context, deprecations, object); isDeprecated {
@@ -158,7 +158,7 @@ func checkSelector(context *rule.Context, deprecations deprecated.Result, select
 // that is not a key and value.
 func checkStructKeys(context *rule.Context, deprecations deprecated.Result, literal *ast.CompositeLit,
 	enclosing []types.Object) {
-	literalType := context.TypesInfo.Types[literal.Type]
+	literalType := context.TypeInformation.Types[literal.Type]
 	if !literalType.IsType() {
 		return
 	}
@@ -188,9 +188,9 @@ func checkImport(
 ) {
 	var name types.Object
 	if specification.Name != nil {
-		name = context.TypesInfo.ObjectOf(specification.Name)
+		name = context.TypeInformation.ObjectOf(specification.Name)
 	} else {
-		name = context.TypesInfo.Implicits[specification]
+		name = context.TypeInformation.Implicits[specification]
 	}
 	packageName, isPackageName := name.(*types.PkgName)
 	if !isPackageName {

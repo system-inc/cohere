@@ -149,13 +149,13 @@ func sleepFunction(context *rule.Context, selectStatement *ast.SelectStmt, after
 	case *ast.SelectorExpr:
 		// A selector that names a package's function selects it from the package's name, an identifier.
 		qualifier, isIdentifier := named.X.(*ast.Ident)
-		if isIdentifier && importsTime(context.TypesInfo.Uses[qualifier]) {
+		if isIdentifier && importsTime(context.TypeInformation.Uses[qualifier]) {
 			return edit.Selector(qualifier.Name, "Sleep"), true
 		}
 	case *ast.Ident:
 		// An identifier alone names time.After only through a dot import, which brings time.Sleep into the file's
 		// scope as Sleep, unless a scope nearer the select declares a Sleep of its own.
-		after := context.TypesInfo.Uses[named]
+		after := context.TypeInformation.Uses[named]
 		if after == nil || after.Pkg() == nil {
 			return nil, false
 		}

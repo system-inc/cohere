@@ -84,7 +84,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr) {
 	}
 	// A package that type-checks records a type for every expression, so one with none, which the original never
 	// meets either, is skipped.
-	otherType := context.TypesInfo.TypeOf(other)
+	otherType := context.TypeInformation.TypeOf(other)
 	if otherType == nil || !isEveryTermBool(otherType) {
 		return
 	}
@@ -142,7 +142,7 @@ func isUnnegatableComparison(context *rule.Context, expression ast.Expr) bool {
 		}
 		leftmost = inner.X
 	}
-	leftmostType := context.TypesInfo.TypeOf(leftmost)
+	leftmostType := context.TypeInformation.TypeOf(leftmost)
 	if leftmostType == nil {
 		return false
 	}

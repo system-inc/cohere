@@ -156,10 +156,13 @@ func TestABuiltSwiftBinaryIsLeftInTheLayerBesideItsSum(test *testing.T) {
 			if sum := readFile(test, entry+swiftEngineSumSuffix); sum != sumOf(contents)+"\n" {
 				test.Errorf("the layer's sum reads %q, and the binary's sha256 is %s", sum, sumOf(contents))
 			}
-			info, statError := os.Stat(entry + swiftEngineSumSuffix)
-			if statError != nil || info.Mode().Perm() != 0o644 {
-				test.Errorf("the layer's sum is not readable by whoever reads the shared folder: %v, %v", info,
-					statError)
+			fileInformation, statError := os.Stat(entry + swiftEngineSumSuffix)
+			if statError != nil || fileInformation.Mode().Perm() != 0o644 {
+				test.Errorf(
+					"the layer's sum is not readable by whoever reads the shared folder: %v, %v",
+					fileInformation,
+					statError,
+				)
 			}
 			entries, readDirectoryError := os.ReadDir(layer)
 			if readDirectoryError != nil {

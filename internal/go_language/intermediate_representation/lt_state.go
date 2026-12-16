@@ -1,7 +1,7 @@
 package intermediate_representation
 
 // ltState holds the working state for Lengauer-Tarjan algorithm
-// (during which domInfo.pre is repurposed for CFG DFS preorder number).
+// (during which domInformation.pre is repurposed for CFG DFS preorder number).
 type ltState struct {
 	// Each slice is indexed by b.Index.
 	sdom     []*BasicBlock // b's semidominator

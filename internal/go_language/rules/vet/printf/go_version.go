@@ -18,8 +18,8 @@ const (
 
 // fileVersionOf is file's Go version as the type checker recorded it, or "" for a version it could not tell, which
 // reads as an unknown future one: x/tools' versions.FileVersion, whose package is a clone of go/version.
-func fileVersionOf(info *types.Info, file *ast.File) string {
-	if recorded := info.FileVersions[file]; version.IsValid(recorded) {
+func fileVersionOf(typeInformation *types.Info, file *ast.File) string {
+	if recorded := typeInformation.FileVersions[file]; version.IsValid(recorded) {
 		return recorded
 	}
 	return ""

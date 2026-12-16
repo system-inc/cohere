@@ -201,7 +201,7 @@ func (analysis *encodingAnalysis) sinkCount() int {
 // index records, for one package variant, the calls, instantiations, assignments, returns and parameters.
 func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 	renaming := analysis.renaming
-	info := goPackage.TypesInfo
+	typeInformation := goPackage.TypesInfo
 	recordParameters := func(fields *ast.FieldList, method string) {
 		if fields == nil {
 			return
@@ -217,7 +217,7 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 				continue
 			}
 			for _, name := range field.Names {
-				if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 					key := renaming.keyer.key(variable)
 					analysis.parameterKeys[key] = true
 					if method != "" {
@@ -228,13 +228,13 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 			}
 		}
 	}
-	for identifier, instance := range info.Instances {
+	for identifier, instance := range typeInformation.Instances {
 		analysis.instances = append(
 			analysis.instances,
 			instanceSite{goPackage: goPackage, identifier: identifier, instance: instance},
 		)
 	}
-	for _, object := range info.Defs {
+	for _, object := range typeInformation.Defs {
 		switch typed := object.(type) {
 		case *types.Func:
 			signature := typed.Signature()
@@ -304,7 +304,7 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 				var count int
 				switch function := functions[len(functions)-1].(type) {
 				case *ast.FuncDecl:
-					declared, isFunction := info.Defs[function.Name].(*types.Func)
+					declared, isFunction := typeInformation.Defs[function.Name].(*types.Func)
 					if !isFunction {
 						return true
 					}
@@ -319,7 +319,7 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 						analysis.literalReturns[function] = map[int][]valueSite{}
 					}
 					results = analysis.literalReturns[function]
-					if signature, isSignature := info.TypeOf(function).(*types.Signature); isSignature {
+					if signature, isSignature := typeInformation.TypeOf(function).(*types.Signature); isSignature {
 						count = signature.Results().Len()
 					}
 				}
@@ -374,7 +374,8 @@ func (analysis *encodingAnalysis) index(goPackage *packages.Package) {
 					// Both cases are expressions, so this is never taken; a node that were not one names no value.
 					return true
 				}
-				if identifier, isIdentifier := expression.(*ast.Ident); isIdentifier && info.Uses[identifier] == nil {
+				if identifier, isIdentifier := expression.(*ast.Ident); isIdentifier &&
+					typeInformation.Uses[identifier] == nil {
 					return true
 				}
 				if call, isCall := parent.(*ast.CallExpr); isCall && ast.Unparen(call.Fun) == expression {
@@ -517,9 +518,9 @@ func (analysis *encodingAnalysis) indexCompositeFields(goPackage *packages.Packa
 
 // visitCall reaches every argument a call hands to an encoder or to a parameter known to reach one.
 func (analysis *encodingAnalysis) visitCall(site callSite) {
-	info := site.goPackage.TypesInfo
+	typeInformation := site.goPackage.TypesInfo
 	call := site.call
-	if value, found := info.Types[call.Fun]; found && value.IsType() {
+	if value, found := typeInformation.Types[call.Fun]; found && value.IsType() {
 		return
 	}
 	function := ast.Unparen(call.Fun)
@@ -549,7 +550,7 @@ func (analysis *encodingAnalysis) visitCall(site callSite) {
 		}
 	case *types.Var:
 		// A call through a variable or a func-typed field calls whatever was stored in it.
-		called, isSignature := info.TypeOf(call.Fun).Underlying().(*types.Signature)
+		called, isSignature := typeInformation.TypeOf(call.Fun).Underlying().(*types.Signature)
 		if !isSignature {
 			return
 		}
@@ -900,7 +901,7 @@ func (analysis *encodingAnalysis) reachResult(
 		return
 	}
 	analysis.visitedExpressions[visit] |= set
-	info := goPackage.TypesInfo
+	typeInformation := goPackage.TypesInfo
 	if result == 0 {
 		switch typed := unwrapped.(type) {
 		case *ast.UnaryExpr:
@@ -914,7 +915,7 @@ func (analysis *encodingAnalysis) reachResult(
 		case *ast.CompositeLit:
 			for _, element := range typed.Elts {
 				if keyValue, isKeyValue := element.(*ast.KeyValueExpr); isKeyValue {
-					if _, isStructKey := info.Uses[identifierOf(keyValue.Key)].(*types.Var); !isStructKey {
+					if _, isStructKey := typeInformation.Uses[identifierOf(keyValue.Key)].(*types.Var); !isStructKey {
 						analysis.reach(goPackage, keyValue.Key, set)
 					}
 					analysis.reach(goPackage, keyValue.Value, set)
@@ -924,7 +925,7 @@ func (analysis *encodingAnalysis) reachResult(
 			}
 		}
 	}
-	staticType := info.TypeOf(unwrapped)
+	staticType := typeInformation.TypeOf(unwrapped)
 	if tuple, isTuple := staticType.(*types.Tuple); isTuple {
 		if result >= tuple.Len() {
 			return
@@ -961,7 +962,7 @@ func (analysis *encodingAnalysis) reachResult(
 		analysis.reachValues(valueKey{key: key}, analysis.assignments[key], set)
 		return
 	case *ast.CallExpr:
-		if value, found := info.Types[typed.Fun]; found && value.IsType() {
+		if value, found := typeInformation.Types[typed.Fun]; found && value.IsType() {
 			if len(typed.Args) == 1 {
 				analysis.reach(goPackage, typed.Args[0], set)
 			}

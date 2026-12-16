@@ -103,19 +103,19 @@ func (flows *flowAnalysis) record(cursor inspector.Cursor) {
 
 // recordCall notes each argument handed to its parameter, and a conversion's operand handed to the type it names.
 func (flows *flowAnalysis) recordCall(call *ast.CallExpr) {
-	info := flows.information
-	if info.Types[call.Fun].IsType() {
+	typeInformation := flows.information
+	if typeInformation.Types[call.Fun].IsType() {
 		if len(call.Args) == 1 {
-			flows.sink(info.TypeOf(call), flows.valueOf(call.Args[0]))
+			flows.sink(typeInformation.TypeOf(call), flows.valueOf(call.Args[0]))
 		}
 		return
 	}
 	// A builtin's parameters are typed from its own arguments, append's from the slice it is given, so they fix
 	// nothing that was not already fixed.
-	if info.Types[call.Fun].IsBuiltin() {
+	if typeInformation.Types[call.Fun].IsBuiltin() {
 		return
 	}
-	calleeType := info.TypeOf(call.Fun)
+	calleeType := typeInformation.TypeOf(call.Fun)
 	if calleeType == nil {
 		return
 	}
@@ -125,7 +125,7 @@ func (flows *flowAnalysis) recordCall(call *ast.CallExpr) {
 	}
 	// One multi-value call spread over the parameters, f(g()), hands values no single expression holds.
 	if len(call.Args) == 1 {
-		if _, isTuple := info.TypeOf(call.Args[0]).(*types.Tuple); isTuple {
+		if _, isTuple := typeInformation.TypeOf(call.Args[0]).(*types.Tuple); isTuple {
 			return
 		}
 	}
@@ -133,7 +133,7 @@ func (flows *flowAnalysis) recordCall(call *ast.CallExpr) {
 	// another package hands it. The declared parameters are the generic origin's, whose objects the declaration
 	// defines, while the expected types are the instantiation's, which the arguments are checked against.
 	var declaredParameters *types.Tuple
-	function, isFunction := typeutil.Callee(info, call).(*types.Func)
+	function, isFunction := typeutil.Callee(typeInformation, call).(*types.Func)
 	if isFunction && function.Pkg() == flows.own {
 		declaredParameters = function.Origin().Signature().Params()
 	}
@@ -413,19 +413,19 @@ func (flows *flowAnalysis) referenceOf(expression ast.Expr, resultIndex int) ref
 // package, which is judged where it is declared, another package's function, or the function value called, whose
 // own type gives the result its type.
 func (flows *flowAnalysis) referenceToResult(call *ast.CallExpr, index int) reference {
-	info := flows.information
-	if info.Types[call.Fun].IsType() {
+	typeInformation := flows.information
+	if typeInformation.Types[call.Fun].IsType() {
 		return reference{}
 	}
-	if info.Types[call.Fun].IsBuiltin() {
+	if typeInformation.Types[call.Fun].IsBuiltin() {
 		// recover returns any because the language says so, while every other builtin's result is typed from its
 		// own arguments, append's from the slice it is given, and so comes from no declaration of its own.
-		if typeutil.Callee(info, call) == types.Universe.Lookup("recover") {
+		if typeutil.Callee(typeInformation, call) == types.Universe.Lookup("recover") {
 			return reference{foreign: true}
 		}
 		return reference{}
 	}
-	if function, isFunction := typeutil.Callee(info, call).(*types.Func); isFunction {
+	if function, isFunction := typeutil.Callee(typeInformation, call).(*types.Func); isFunction {
 		// A method of the predeclared error belongs to no package and returns no empty interface.
 		if function.Pkg() == nil {
 			return reference{}

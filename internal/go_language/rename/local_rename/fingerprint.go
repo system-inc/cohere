@@ -61,7 +61,7 @@ func Under(directory string, path string) bool {
 func Fingerprint(
 	fileSet *token.FileSet,
 	packageTypes *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	files []*ast.File,
 	root string,
 	sources []string,
@@ -109,7 +109,7 @@ func Fingerprint(
 		for _, identifier := range identifiers {
 			records = append(records, IdentifierRecord{
 				Name: identifier.Name,
-				Key:  key(info.Defs[identifier]) + "|" + key(info.Uses[identifier]),
+				Key:  key(typeInformation.Defs[identifier]) + "|" + key(typeInformation.Uses[identifier]),
 			})
 		}
 		fingerprint[filename] = records

@@ -87,7 +87,7 @@ func checkChain(context *rule.Context, node ast.Node, _ []ast.Node) {
 	for _, inner := range operators {
 		state.expanded[inner] = true
 	}
-	for _, set := range commutativeSets(context.TypesInfo, operands) {
+	for _, set := range commutativeSets(context.TypeInformation, operands) {
 		operator.checkRedundant(context, set)
 		operator.checkSuspect(context, set)
 	}

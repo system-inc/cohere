@@ -74,7 +74,7 @@ func Check(context *rule.Context, node ast.Node) {
 // reportOversized reports node when shifted is of a fixed-size integer type and amount a constant of at least its
 // width in bits.
 func reportOversized(context *rule.Context, node ast.Node, shifted ast.Expr, amount ast.Expr) {
-	basic, isBasic := context.TypesInfo.TypeOf(shifted).Underlying().(*types.Basic)
+	basic, isBasic := context.TypeInformation.TypeOf(shifted).Underlying().(*types.Basic)
 	if !isBasic {
 		return
 	}

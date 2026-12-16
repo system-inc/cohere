@@ -149,6 +149,16 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `info` as a name's last word (#p8vappq). */
+    @Test func informationAsTheLastWordIsFound() throws {
+        let expected = #"File name "PeriodInfo.swift" abbreviates "info". Spell it out as "information"."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/PeriodInfo.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -161,9 +171,10 @@ struct FileNameRuleTests {
         /* Words that hold `sync`'s letters (#h8xahnf). */
         "/project/Sources/Fixture/UserSynchronization.swift",
         "/project/Sources/Fixture/AsyncQueue.swift",
-        /* Words that hold `max`'s and `min`'s letters (#p8vappq). */
+        /* Words that hold `max`'s, `min`'s and `info`'s letters (#p8vappq). */
         "/project/Sources/Fixture/SessionMaximumAge.swift",
         "/project/Sources/Fixture/AdminPanel.swift",
+        "/project/Sources/Fixture/PeriodInformation.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",

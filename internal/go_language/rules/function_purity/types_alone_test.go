@@ -54,13 +54,13 @@ func TestTheKindNamesTheAnswersItsTypesAloneDecide(test *testing.T) {
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}}
-	shapes, checkError := (&types.Config{}).Check("shapes", fileSet, []*ast.File{file}, info)
+	typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}}
+	shapes, checkError := (&types.Config{}).Check("shapes", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
 	declared := map[string]*types.Func{}
-	for _, object := range info.Defs {
+	for _, object := range typeInformation.Defs {
 		if function, isFunction := object.(*types.Func); isFunction {
 			declared[function.Name()] = function
 		}

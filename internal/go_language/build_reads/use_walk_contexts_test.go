@@ -31,8 +31,8 @@ func TestAUseWalkThatLetsContextsGoReadsAsOneThatKeepsThem(test *testing.T) {
 	for own, source := range sources {
 		lettingGo := typeReads{uses: map[ObjectUse]bool{}, selections: map[selectionIdentity]Selection{}}
 		keeping := typeReads{uses: map[ObjectUse]bool{}, selections: map[selectionIdentity]Selection{}}
-		walked := walkUsesKeeping(&lettingGo, own, source.info, source.files, false, true)
-		kept := walkUsesKeeping(&keeping, own, source.info, source.files, true, true)
+		walked := walkUsesKeeping(&lettingGo, own, source.typeInformation, source.files, false, true)
+		kept := walkUsesKeeping(&keeping, own, source.typeInformation, source.files, true, true)
 		if !reflect.DeepEqual(lettingGo, keeping) {
 			test.Errorf("%s: the walk letting its contexts go collected %d uses and %d selections, the walk keeping "+
 				"them %d and %d", own.Path(), len(lettingGo.uses), len(lettingGo.selections), len(keeping.uses),
@@ -53,8 +53,8 @@ func TestAUseWalkThatLetsContextsGoReadsAsOneThatKeepsThem(test *testing.T) {
 
 // checkedSource is one package checked from source: its syntax and its type information, every map the walks read.
 type checkedSource struct {
-	files []*ast.File
-	info  *types.Info
+	files           []*ast.File
+	typeInformation *types.Info
 }
 
 // checkedStandardLibrary is each standard-library package of paths, and every one they import, checked from source.
@@ -89,17 +89,17 @@ func checkedStandardLibrary(test *testing.T, paths []string) map[*types.Package]
 			}
 			files = append(files, file)
 		}
-		info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{},
+		typeInformation := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{},
 			Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
 			Implicits: map[ast.Node]types.Object{}, Instances: map[*ast.Ident]types.Instance{}}
 		configuration := types.Config{Importer: importerFrom(check), Sizes: types.SizesFor("gc", context.GOARCH),
 			FakeImportC: true}
-		checkedTypes, checkError := configuration.Check(listed.ImportPath, fileSet, files, info)
+		checkedTypes, checkError := configuration.Check(listed.ImportPath, fileSet, files, typeInformation)
 		if checkError != nil {
 			return nil, checkError
 		}
 		checked[listed.ImportPath] = checkedTypes
-		sources[checkedTypes] = checkedSource{files: files, info: info}
+		sources[checkedTypes] = checkedSource{files: files, typeInformation: typeInformation}
 		return checkedTypes, nil
 	}
 	for _, path := range paths {

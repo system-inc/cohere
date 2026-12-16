@@ -484,24 +484,26 @@ func (graph *Graph) SeedSignatures(previous map[string]SignatureEntry) map[strin
 	if graph.CompilerHost == nil || graph.Configuration == nil {
 		return seeded
 	}
-	buildInfoFileName := graph.Configuration.GetBuildInfoFileName()
-	if buildInfoFileName == "" {
+	buildInformationFileName := graph.Configuration.GetBuildInfoFileName()
+	if buildInformationFileName == "" {
 		return seeded
 	}
-	buildInfo := incremental.NewBuildInfoReader(graph.CompilerHost).ReadBuildInfo(graph.Configuration)
-	if buildInfo == nil || len(buildInfo.FileNames) != len(buildInfo.FileInfos) {
+	buildInformation := incremental.NewBuildInformationReader(graph.CompilerHost).ReadBuildInfo(graph.Configuration)
+	if buildInformation == nil || len(buildInformation.FileNames) != len(buildInformation.FileInfos) {
 		return seeded
 	}
-	directory := tspath.GetDirectoryPath(buildInfoFileName.AsString())
-	recorded := make(map[tspath.PathKey]SignatureEntry, len(buildInfo.FileNames))
-	for index, name := range buildInfo.FileNames {
-		info := buildInfo.FileInfos[index].GetFileInfo()
-		if info == nil || info.Signature() == "" || info.Signature() == info.Version() {
+	directory := tspath.GetDirectoryPath(buildInformationFileName.AsString())
+	recorded := make(map[tspath.PathKey]SignatureEntry, len(buildInformation.FileNames))
+	for index, name := range buildInformation.FileNames {
+		fileInformation := buildInformation.FileInfos[index].GetFileInfo()
+		if fileInformation == nil ||
+			fileInformation.Signature() == "" ||
+			fileInformation.Signature() == fileInformation.Version() {
 			continue
 		}
 		recorded[graph.pathFor(
 			tspath.GetNormalizedAbsolutePath(string(name), tspath.RootedDirectoryPath(directory)),
-		)] = SignatureEntry{Version: info.Version(), Signature: info.Signature()}
+		)] = SignatureEntry{Version: fileInformation.Version(), Signature: fileInformation.Signature()}
 	}
 	for _, sourceFile := range graph.ProjectFiles() {
 		if _, found := seeded[sourceFile.FileName().AsString()]; found {

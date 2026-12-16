@@ -447,13 +447,13 @@ func (packageBuilder *builder) buildPackageInit(init *Function) {
 	}
 
 	// Initialize package-level vars in correct order.
-	if len(irPackage.info.InitOrder) > 0 && len(irPackage.files) == 0 {
+	if len(irPackage.typeInformation.InitOrder) > 0 && len(irPackage.files) == 0 {
 		// Invariant: CreatePackage takes info from type-checking the package's files, so it orders variable
 		// initializers only when there are files.
 		panic("no source files provided for package. cannot initialize globals")
 	}
 
-	for _, varinit := range irPackage.info.InitOrder {
+	for _, varinit := range irPackage.typeInformation.InitOrder {
 		// Initializers for global vars are evaluated in dependency
 		// order, but may come from arbitrary files of the package
 		// with different versions, so we transiently update
@@ -502,7 +502,7 @@ func (packageBuilder *builder) buildPackageInit(init *Function) {
 
 	// The rest of the init function is synthetic:
 	// no syntax, info, goversion.
-	init.info = nil
+	init.typeInformation = nil
 	init.goversion = ""
 
 	// Call all of the declared init() functions in source order.
@@ -511,12 +511,12 @@ func (packageBuilder *builder) buildPackageInit(init *Function) {
 			if decl, ok := decl.(*ast.FuncDecl); ok {
 				id := decl.Name
 				if !isBlankIdent(id) && id.Name == "init" && decl.Recv == nil {
-					declaredInit, isFunction := irPackage.values[irPackage.info.Defs[id]].(*Function)
+					declaredInit, isFunction := irPackage.values[irPackage.typeInformation.Defs[id]].(*Function)
 					if !isFunction {
 						// Invariant: CreatePackage records every package-level function as a Function.
 						panic(fmt.Sprintf(
 							"init function is %T, not a Function",
-							irPackage.values[irPackage.info.Defs[id]],
+							irPackage.values[irPackage.typeInformation.Defs[id]],
 						))
 					}
 					var call Call

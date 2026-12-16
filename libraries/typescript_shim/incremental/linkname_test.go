@@ -36,7 +36,7 @@ func typesOf(fileSet *token.FileSet, list *ast.FieldList) []string {
 // signature says: a parameter added or reordered by a fork sync would still compile and link, and every call would
 // pass its arguments into the wrong places. So the declaration is held to the fork's method, read from the source:
 // the receiver then the method's parameters, and its results, type for type.
-func TestTheEmitBuildInfoLinknameMatchesTheForksMethod(test *testing.T) {
+func TestTheEmitBuildInformationLinknameMatchesTheForksMethod(test *testing.T) {
 	test.Parallel()
 	fileSet := token.NewFileSet()
 	fork, forkError := parser.ParseFile(fileSet, forkIncrementalSource, nil, parser.SkipObjectResolution)

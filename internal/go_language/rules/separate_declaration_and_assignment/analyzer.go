@@ -95,8 +95,8 @@ func checkStatements(context *rule.Context, holder ast.Node, statements []ast.St
 		}
 		// Compared by object, so the blank identifier, whose declaration defines a variable and whose assignment
 		// defines none, is never one, and a variable spelled alike in another scope is another.
-		object := context.TypesInfo.ObjectOf(assigned)
-		if context.TypesInfo.ObjectOf(specification.Names[0]) != object {
+		object := context.TypeInformation.ObjectOf(assigned)
+		if context.TypeInformation.ObjectOf(specification.Names[0]) != object {
 			continue
 		}
 		// A value that names the variable, in a function literal too, can't move into its declaration, where the
@@ -141,7 +141,7 @@ func isAssignedAgain(context *rule.Context, holder ast.Node, object types.Object
 		}
 		for _, left := range assignment.Lhs {
 			if identifier, isIdentifier := left.(*ast.Ident); isIdentifier &&
-				context.TypesInfo.ObjectOf(identifier) == object {
+				context.TypeInformation.ObjectOf(identifier) == object {
 				count++
 			}
 		}

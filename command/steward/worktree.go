@@ -361,7 +361,7 @@ func checkCopiedSubmodulesHoldNoWork(mainCheckout string, path string, doing str
 	}
 	for _, link := range links {
 		directory := filepath.Join(path, link.Path)
-		if info, statError := os.Lstat(directory); statError != nil || !info.IsDir() {
+		if fileInformation, statError := os.Lstat(directory); statError != nil || !fileInformation.IsDir() {
 			continue
 		}
 		repository, named := repositories[link.Path]
@@ -544,19 +544,19 @@ func copySubmodules(mainCheckout string, worktree string) error {
 // checkout of main's git directory, as copySubmodules says.
 func copyWorktreeSubmodule(repository string, worktree string, link project.Gitlink) error {
 	directory := filepath.Join(worktree, link.Path)
-	info, statError := os.Lstat(directory)
+	fileInformation, statError := os.Lstat(directory)
 	switch {
 	case errors.Is(statError, fs.ErrNotExist):
 		// A gitlink git didn't make a directory for: there is no place the worktree reads it at.
 		return nil
 	case statError != nil:
 		return fmt.Errorf("reading %s: %w", directory, statError)
-	case info.Mode()&fs.ModeSymlink != 0:
+	case fileInformation.Mode()&fs.ModeSymlink != 0:
 		// os.Remove of a symlink unlinks the link itself and never follows it.
 		if removeError := os.Remove(directory); removeError != nil {
 			return fmt.Errorf("taking out %s, a link to the checkout of main's submodule: %w", directory, removeError)
 		}
-	case !info.IsDir():
+	case !fileInformation.IsDir():
 		return fmt.Errorf("%s's submodule %s is a file, not a directory, so it is not copying it", worktree, link.Path)
 	default:
 		entries, readDirectoryError := os.ReadDir(directory)
@@ -707,7 +707,7 @@ func removeNamedWorktree(arguments []string) int {
 	copied := map[string]string{}
 	for _, link := range links {
 		directory := filepath.Join(path, link.Path)
-		info, statError := os.Lstat(directory)
+		fileInformation, statError := os.Lstat(directory)
 		if errors.Is(statError, fs.ErrNotExist) {
 			continue
 		}
@@ -715,7 +715,7 @@ func removeNamedWorktree(arguments []string) int {
 			fmt.Fprintf(streams.Errors, "steward: reading %s: %v\n", directory, statError)
 			return 1
 		}
-		if info.Mode()&fs.ModeSymlink != 0 {
+		if fileInformation.Mode()&fs.ModeSymlink != 0 {
 			symlinks = append(symlinks, directory)
 			continue
 		}

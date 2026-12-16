@@ -98,9 +98,9 @@ func checkAssertion(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// One search for the whole package, as the original keeps one, since its remembered answers depend on the order
 	// it is asked in.
 	free := rule.State[freeTypeParameters](context)
-	asserted := context.TypesInfo.TypeOf(assertion.X)
+	asserted := context.TypeInformation.TypeOf(assertion.X)
 	for _, target := range targets {
-		targetType := context.TypesInfo.TypeOf(target)
+		targetType := context.TypeInformation.TypeOf(target)
 		if conflicting := assertableTo(free, asserted, targetType); conflicting != nil {
 			context.Reportf(
 				target.Pos(),

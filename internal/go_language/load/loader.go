@@ -644,7 +644,7 @@ func (loader *loader) check(current *node, syntax []*ast.File, parseErrors []err
 		// Instances alone, which the expansion walk starts from once the package is checked.
 		loaded.TypesInfo = &types.Info{Instances: map[*ast.Ident]types.Instance{}}
 	} else {
-		loaded.TypesInfo = NewTypesInfo()
+		loaded.TypesInfo = NewTypeInformation()
 	}
 	if loaded.PkgPath == "unsafe" {
 		loaded.Types = types.Unsafe
@@ -831,9 +831,9 @@ func addCgoImports(loaded *packages.Package) {
 	loaded.Types.SetImports(imported)
 }
 
-// NewTypesInfo is a types.Info with every map go/analysis reads, the one a load fills and a test's own type check of
-// a package can fill the same way.
-func NewTypesInfo() *types.Info {
+// NewTypeInformation is a types.Info with every map go/analysis reads, the one a load fills and a test's own type check
+// of a package can fill the same way.
+func NewTypeInformation() *types.Info {
 	return &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Defs:         map[*ast.Ident]types.Object{},

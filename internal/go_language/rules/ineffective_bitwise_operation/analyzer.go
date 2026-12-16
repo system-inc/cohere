@@ -68,7 +68,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr) {
 	if binary.Op != token.AND && binary.Op != token.OR && binary.Op != token.XOR {
 		return
 	}
-	isInteger := typeutil.All(context.TypesInfo.TypeOf(binary), func(term *types.Term) bool {
+	isInteger := typeutil.All(context.TypeInformation.TypeOf(binary), func(term *types.Term) bool {
 		basic, isBasic := term.Type().Underlying().(*types.Basic)
 		return isBasic && basic.Info()&types.IsInteger != 0
 	})
@@ -111,7 +111,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr) {
 // as `name = iota` with the universe's iota. A constant dot-imported from another package, one declared in a group
 // after `name = iota` and taking iota implicitly, and one beside other names, are all left alone.
 func isZeroIota(context *rule.Context, name *ast.Ident) bool {
-	object, isConstant := context.TypesInfo.ObjectOf(name).(*types.Const)
+	object, isConstant := context.TypeInformation.ObjectOf(name).(*types.Const)
 	if !isConstant || object.Pkg() != context.Package {
 		return false
 	}
@@ -127,7 +127,7 @@ func isZeroIota(context *rule.Context, name *ast.Ident) bool {
 		return false
 	}
 	value, isName := specification.Values[0].(*ast.Ident)
-	return isName && isUniverseIota(context.TypesInfo.ObjectOf(value))
+	return isName && isUniverseIota(context.TypeInformation.ObjectOf(value))
 }
 
 // isUniverseIota is whether object is the predeclared iota, not a constant a package declares under that name.

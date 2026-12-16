@@ -89,7 +89,7 @@ func methodCall(context *rule.Context, statement ast.Stmt) (ast.Expr, string, bo
 	if !isSelector {
 		return nil, "", false
 	}
-	method, isFunction := context.TypesInfo.ObjectOf(selector.Sel).(*types.Func)
+	method, isFunction := context.TypeInformation.ObjectOf(selector.Sel).(*types.Func)
 	if !isFunction {
 		return nil, "", false
 	}

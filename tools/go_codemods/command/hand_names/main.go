@@ -280,7 +280,7 @@ func plan(loaded *workspace.Workspace, requests []request) ([]local_rename.Edit,
 
 // typeSwitchClauses maps the guard identifier of each type switch in file, `value` in `switch value :=
 // subject.(type)`, to the variables go/types declares for it, one per clause.
-func typeSwitchClauses(info *types.Info, file *ast.File) map[*ast.Ident][]types.Object {
+func typeSwitchClauses(typeInformation *types.Info, file *ast.File) map[*ast.Ident][]types.Object {
 	clausesOf := map[*ast.Ident][]types.Object{}
 	ast.Inspect(file, func(node ast.Node) bool {
 		statement, isTypeSwitch := node.(*ast.TypeSwitchStmt)
@@ -296,7 +296,7 @@ func typeSwitchClauses(info *types.Info, file *ast.File) map[*ast.Ident][]types.
 			return true
 		}
 		for _, clause := range statement.Body.List {
-			if object := info.Implicits[clause]; object != nil {
+			if object := typeInformation.Implicits[clause]; object != nil {
 				clausesOf[guard] = append(clausesOf[guard], object)
 			}
 		}
@@ -322,7 +322,7 @@ func isFunctionConstant(object types.Object, packageTypes *types.Package) bool {
 // nothing.
 func constantEdits(
 	fileSet *token.FileSet,
-	info *types.Info,
+	typeInformation *types.Info,
 	constant types.Object,
 	newName string,
 ) []local_rename.Edit {
@@ -339,10 +339,10 @@ func constantEdits(
 			NewText:  newName,
 		})
 	}
-	for identifier, object := range info.Defs {
+	for identifier, object := range typeInformation.Defs {
 		add(identifier, object)
 	}
-	for identifier, object := range info.Uses {
+	for identifier, object := range typeInformation.Uses {
 		add(identifier, object)
 	}
 	return edits

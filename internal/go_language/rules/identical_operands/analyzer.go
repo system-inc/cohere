@@ -109,7 +109,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr, ancestors []ast.Node) 
 		return
 	}
 	// A float can differ from itself, NaN does, so floats are left alone for every operator.
-	if mayHoldFloat(context, context.TypesInfo.TypeOf(binary.X)) {
+	if mayHoldFloat(context, context.TypeInformation.TypeOf(binary.X)) {
 		return
 	}
 	if !printSame(context, binary.X, binary.Y) {

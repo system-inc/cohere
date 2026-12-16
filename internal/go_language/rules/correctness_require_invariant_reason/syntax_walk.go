@@ -140,7 +140,7 @@ func (walk *syntaxWalk) declare(name *ast.Ident, value ast.Expr) {
 	if len(walk.functions) == 0 {
 		return
 	}
-	variable, isVariable := walk.context.TypesInfo.Defs[name].(*types.Var)
+	variable, isVariable := walk.context.TypeInformation.Defs[name].(*types.Var)
 	call, isCall := ast.Unparen(value).(*ast.CallExpr)
 	if !isVariable || !isCall || !isBuiltin(walk.context, call, "recover") {
 		return
@@ -163,7 +163,7 @@ func (walk *syntaxWalk) markWritten(expression ast.Expr) {
 	if !isIdentifier {
 		return
 	}
-	variable, isVariable := walk.context.TypesInfo.Uses[name].(*types.Var)
+	variable, isVariable := walk.context.TypeInformation.Uses[name].(*types.Var)
 	if declared, isRecovered := walk.recovered[variable]; isVariable && isRecovered {
 		declared.written = true
 		walk.recovered[variable] = declared
@@ -186,7 +186,7 @@ func (walk *syntaxWalk) isRecoveredValue(argument ast.Expr, function int) bool {
 	case *ast.CallExpr:
 		return isBuiltin(walk.context, value, "recover")
 	case *ast.Ident:
-		variable, isVariable := walk.context.TypesInfo.Uses[value].(*types.Var)
+		variable, isVariable := walk.context.TypeInformation.Uses[value].(*types.Var)
 		declared, isRecovered := walk.recovered[variable]
 		return isVariable && isRecovered && declared.function == function && !declared.written
 	}

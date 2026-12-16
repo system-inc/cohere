@@ -188,7 +188,7 @@ func formatValueChecked(context *rule.Context, field *ast.Field, tag string, was
 // must be a boolean, an integer, a float or a string, and each that is not is told so once. It is false when field's
 // type has no terms to judge, a type parameter constrained by any, which is told so too.
 func checkStringOption(context *rule.Context, field *ast.Field) bool {
-	typeSet := typeutil.NewTypeSet(context.TypesInfo.TypeOf(field.Type))
+	typeSet := typeutil.NewTypeSet(context.TypeInformation.TypeOf(field.Type))
 	if len(typeSet.Terms) == 0 {
 		staticcheck_report.Report(context, field.Tag, stringOptionMessage)
 		return false

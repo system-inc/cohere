@@ -43,11 +43,11 @@ func (file *sharedFile) readHead(path string) error {
 		return openError
 	}
 	defer opened.Close() // Ignored: the file was only read, so a failed close loses nothing.
-	info, statError := opened.Stat()
+	fileInformation, statError := opened.Stat()
 	if statError != nil {
 		return statError
 	}
-	file.size, file.modified = info.Size(), info.ModTime()
+	file.size, file.modified = fileInformation.Size(), fileInformation.ModTime()
 	buffer, pooled := headBuffers.Get().(*[sharedFileHead]byte)
 	if !pooled {
 		// Only readHead puts into headBuffers, and only what its New makes, so this is never met.
@@ -80,12 +80,12 @@ func (file *sharedFile) openRest(path string) (*os.File, error) {
 		return nil, openError
 	}
 	offset := int64(len(file.head))
-	info, statError := rest.Stat()
-	if statError == nil && (info.Size() != file.size || !info.ModTime().Equal(file.modified)) {
+	fileInformation, statError := rest.Stat()
+	if statError == nil && (fileInformation.Size() != file.size || !fileInformation.ModTime().Equal(file.modified)) {
 		statError = fmt.Errorf("%s changed while the run read it: its first %d bytes were read when it was %d "+
 			"bytes, modified %s, and it is now %d bytes, modified %s, so its rest is not the same file's",
-			path, offset, file.size, file.modified.Format(time.RFC3339Nano), info.Size(),
-			info.ModTime().Format(time.RFC3339Nano))
+			path, offset, file.size, file.modified.Format(time.RFC3339Nano), fileInformation.Size(),
+			fileInformation.ModTime().Format(time.RFC3339Nano))
 	}
 	if statError != nil {
 		// Ignored: the stat's failure, or the change it found, is the error the read reports.

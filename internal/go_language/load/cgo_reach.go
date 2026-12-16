@@ -15,8 +15,8 @@ import (
 // the faked package "C" left invalid. It decides from the syntax and the type information alone, never from an
 // error's text, which the type checker is free to reword.
 type cgoReach struct {
-	fileSet *token.FileSet
-	info    *types.Info
+	fileSet         *token.FileSet
+	typeInformation *types.Info
 
 	// cgoFiles are the package's cgo files, absolute.
 	cgoFiles map[string]bool
@@ -28,7 +28,7 @@ func newCgoReach(fileSet *token.FileSet, loaded *packages.Package, listed *liste
 	for _, name := range listed.CgoFiles {
 		cgoFiles[filepath.Join(listed.Directory, name)] = true
 	}
-	return &cgoReach{fileSet: fileSet, info: loaded.TypesInfo, cgoFiles: cgoFiles}
+	return &cgoReach{fileSet: fileSet, typeInformation: loaded.TypesInfo, cgoFiles: cgoFiles}
 }
 
 // reaches reports whether any identifier in node is one TypesInfo.Uses resolves to package "C" itself, or to an
@@ -43,7 +43,7 @@ func (reach *cgoReach) reaches(node ast.Node) bool {
 		if !isIdentifier {
 			return true
 		}
-		used := reach.info.Uses[identifier]
+		used := reach.typeInformation.Uses[identifier]
 		if used == nil {
 			return true
 		}
@@ -75,7 +75,7 @@ func (reach *cgoReach) holdsInvalid(node ast.Node) bool {
 		case *ast.Ident:
 			// Only a value or a type has a type to judge: a package name, a label and a builtin carry the invalid
 			// type by design.
-			switch used := reach.info.Uses[expressed].(type) {
+			switch used := reach.typeInformation.Uses[expressed].(type) {
 			case *types.Var, *types.Const, *types.Func, *types.TypeName:
 				found = invalidType(used.Type())
 			}
@@ -88,7 +88,7 @@ func (reach *cgoReach) holdsInvalid(node ast.Node) bool {
 				return true
 			}
 		}
-		recorded, isRecorded := reach.info.Types[expression]
+		recorded, isRecorded := reach.typeInformation.Types[expression]
 		found = !isRecorded || recorded.Type == nil || recorded.Type == types.Typ[types.Invalid]
 		return !found
 	})

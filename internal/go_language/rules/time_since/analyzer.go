@@ -119,13 +119,13 @@ func sinceFunction(context *rule.Context, call *ast.CallExpr, nowFunction ast.Ex
 		// A selector that names a package's function selects it from the package's name, an identifier, which names
 		// the package where the call stands, since the call of time.Now stands inside the call the fix replaces.
 		qualifier, isIdentifier := named.X.(*ast.Ident)
-		if isIdentifier && importsTime(context.TypesInfo.Uses[qualifier]) {
+		if isIdentifier && importsTime(context.TypeInformation.Uses[qualifier]) {
 			return edit.Selector(qualifier.Name, "Since"), true
 		}
 	case *ast.Ident:
 		// An identifier alone names time.Now only through a dot import, which brings time.Since into the file's scope
 		// as Since, unless a scope nearer the call declares a Since of its own.
-		now := context.TypesInfo.Uses[named]
+		now := context.TypeInformation.Uses[named]
 		if now == nil || now.Pkg() == nil {
 			return nil, false
 		}
@@ -154,9 +154,9 @@ func isFunction(context *rule.Context, function ast.Expr, fullName string) bool 
 	var object types.Object
 	switch name := ast.Unparen(function).(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return false
 	}

@@ -93,7 +93,7 @@ func boundArrayLiteral(context *rule.Context, left ast.Expr, value ast.Expr) (*t
 	if !isIdentifier {
 		return nil, nil, false
 	}
-	variable, isVariable := context.TypesInfo.Defs[identifier].(*types.Var)
+	variable, isVariable := context.TypeInformation.Defs[identifier].(*types.Var)
 	if !isVariable {
 		return nil, nil, false
 	}
@@ -105,7 +105,7 @@ func boundArrayLiteral(context *rule.Context, left ast.Expr, value ast.Expr) (*t
 	if !isLiteral {
 		return nil, nil, false
 	}
-	array, isArray := core_type.Of(context.TypesInfo.TypeOf(literal)).(*types.Array)
+	array, isArray := core_type.Of(context.TypeInformation.TypeOf(literal)).(*types.Array)
 	if !isArray || array.Len() != 1 || len(literal.Elts) != 1 {
 		return nil, nil, false
 	}
@@ -137,7 +137,7 @@ func inspectOwnSyntax(context *rule.Context, body *ast.BlockStmt, visit func(nod
 		case *ast.FuncLit:
 			return false
 		case *ast.RangeStmt:
-			if _, isIterator := core_type.Of(context.TypesInfo.TypeOf(syntax.X)).(*types.Signature); isIterator {
+			if _, isIterator := core_type.Of(context.TypeInformation.TypeOf(syntax.X)).(*types.Signature); isIterator {
 				visit(syntax)
 				for _, part := range []ast.Expr{syntax.Key, syntax.Value, syntax.X} {
 					if part != nil {
@@ -184,7 +184,7 @@ func readersOf(context *rule.Context, syntax ast.Node, bound map[*types.Var]*ast
 			if !isCallee || len(construct.Args) != 1 {
 				return true
 			}
-			builtin, isBuiltin := context.TypesInfo.Uses[callee].(*types.Builtin)
+			builtin, isBuiltin := context.TypeInformation.Uses[callee].(*types.Builtin)
 			if isBuiltin && (builtin.Name() == "len" || builtin.Name() == "cap") {
 				harmlessUse(construct.Args[0])
 			}
@@ -226,7 +226,7 @@ func readersOf(context *rule.Context, syntax ast.Node, bound map[*types.Var]*ast
 		if !isIdentifier || harmless[identifier] {
 			return true
 		}
-		variable, isVariable := context.TypesInfo.Uses[identifier].(*types.Var)
+		variable, isVariable := context.TypeInformation.Uses[identifier].(*types.Var)
 		if isVariable && sharing[variable] != nil {
 			readers[sharing[variable]] = true
 		}
@@ -246,8 +246,8 @@ func copiesOf(context *rule.Context, syntax ast.Node) (map[*types.Var][]*types.V
 		if !isLeftIdentifier || !isRightIdentifier || leftIdentifier.Name == "_" {
 			return
 		}
-		target, isTarget := context.TypesInfo.ObjectOf(leftIdentifier).(*types.Var)
-		source, isSource := context.TypesInfo.Uses[rightIdentifier].(*types.Var)
+		target, isTarget := context.TypeInformation.ObjectOf(leftIdentifier).(*types.Var)
+		source, isSource := context.TypeInformation.Uses[rightIdentifier].(*types.Var)
 		if isTarget && isSource {
 			copies[source] = append(copies[source], target)
 			sources[rightIdentifier] = true
@@ -293,7 +293,7 @@ func arrayLiteralElement(context *rule.Context, literal *ast.CompositeLit) (toke
 		// A positional element has no index in its source, so it is named by its value (see indexText).
 		return element.Pos(), "0", true
 	}
-	key := context.TypesInfo.Types[keyed.Key]
+	key := context.TypeInformation.Types[keyed.Key]
 	if key.Value == nil || key.Type == nil {
 		return token.NoPos, "", false
 	}

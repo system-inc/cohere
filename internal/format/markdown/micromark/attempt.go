@@ -8,14 +8,14 @@ import "slices"
 // all, in later parses (#vbjv3d6).
 type attempt struct {
 	context                 *TokenizeContext
-	onReturn                func(*Construct, *storeInfo)
+	onReturn                func(*Construct, *storeInformation)
 	interrupt               bool
 	returnState, bogusState State
 
 	listOfConstructs []*Construct
 	constructIndex   int
 	currentConstruct *Construct
-	info             storeInfo
+	storeInformation storeInformation
 
 	// pending is the construct start begins: the one handleConstruct named, which start reads before any
 	// other construct of this attempt can be named.
@@ -69,7 +69,7 @@ func (run *attempt) handleConstruct(construct *Construct) State {
 
 func (run *attempt) startPending(code Code) State {
 	construct, context := run.pending, run.context
-	run.info = context.store()
+	run.storeInformation = context.store()
 	run.currentConstruct = construct
 
 	if !construct.Partial {
@@ -91,7 +91,7 @@ func (run *attempt) succeed(code Code) State {
 		panic("micromark: expected code")
 	}
 	run.context.consumed = true
-	run.onReturn(run.currentConstruct, &run.info)
+	run.onReturn(run.currentConstruct, &run.storeInformation)
 	return run.returnState
 }
 
@@ -102,7 +102,7 @@ func (run *attempt) fail(code Code) State {
 		panic("micromark: expected code")
 	}
 	run.context.consumed = true
-	run.info.restore()
+	run.storeInformation.restore()
 
 	run.constructIndex++
 	if run.constructIndex < len(run.listOfConstructs) {

@@ -93,7 +93,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr) {
 	// standard library's strings or bytes under any name, so a renamed import is found and a variable or another
 	// path's package spelled strings or bytes is not. A dot import calls Index through no qualifier at all, and is
 	// left alone, as the original leaves it, since a bare Contains in its fix could name a local of the same name.
-	imported, isPackageName := context.TypesInfo.ObjectOf(packageName).(*types.PkgName)
+	imported, isPackageName := context.TypeInformation.ObjectOf(packageName).(*types.PkgName)
 	if !isPackageName {
 		return
 	}

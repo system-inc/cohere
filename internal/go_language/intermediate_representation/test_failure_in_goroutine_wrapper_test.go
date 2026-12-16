@@ -39,7 +39,7 @@ func TestTheGoroutineCheckBuildsAWrapperBeforeItReadsItsBlocks(test *testing.T) 
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	function := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false).Function("TestStop")
+	function := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false).Function("TestStop")
 	intermediate_representation.BuildBodyAloneForTest(function)
 	var wrapper *intermediate_representation.Function
 	var goStatement *intermediate_representation.Go
@@ -60,7 +60,7 @@ func TestTheGoroutineCheckBuildsAWrapperBeforeItReadsItsBlocks(test *testing.T) 
 			"by the build of the body alone", wrapper)
 	}
 	var found []analysis.Diagnostic
-	pass := &analysis.Pass{Fset: unit.fileSet, Files: unit.files, Pkg: unit.types, TypesInfo: unit.typeInfo}
+	pass := &analysis.Pass{Fset: unit.fileSet, Files: unit.files, Pkg: unit.types, TypesInfo: unit.typeInformation}
 	context := rule.NewContext(rule.Namespace+"SA2002", pass, test_failure_in_goroutine.Listener.Requires,
 		&test_failure_in_goroutine.Analyzer.Flags, func(string) bool { return false },
 		func(_ string, diagnostic analysis.Diagnostic) { found = append(found, diagnostic) })

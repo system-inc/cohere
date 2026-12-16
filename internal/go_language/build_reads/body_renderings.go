@@ -66,17 +66,24 @@ func (renderings *BodyRenderings) Text(fact RenderedFact) string {
 func RenderBodies(
 	fileSet *token.FileSet,
 	own *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	files []*ast.File,
 	wanted func(place BodyPlace) bool,
 	namedTypes func(types.Type) string,
 ) *BodyRenderings {
-	if info == nil || info.Types == nil || info.Uses == nil {
+	if typeInformation == nil || typeInformation.Types == nil || typeInformation.Uses == nil {
 		return nil
 	}
-	renderer := bodyRenderer{fileSet: fileSet, own: own, info: info, identities: NewIdentityRenderer(fileSet, nil),
-		namedTypes: namedTypes, qualifier: func(other *types.Package) string { return other.Path() },
-		textIndex: map[string]uint32{}, renderings: &BodyRenderings{bodies: map[BodyPlace]RenderedBody{}}}
+	renderer := bodyRenderer{
+		fileSet:         fileSet,
+		own:             own,
+		typeInformation: typeInformation,
+		identities:      NewIdentityRenderer(fileSet, nil),
+		namedTypes:      namedTypes,
+		qualifier:       func(other *types.Package) string { return other.Path() },
+		textIndex:       map[string]uint32{},
+		renderings:      &BodyRenderings{bodies: map[BodyPlace]RenderedBody{}},
+	}
 	for _, file := range files {
 		tokenFile := fileSet.File(file.FileStart)
 		if tokenFile == nil {

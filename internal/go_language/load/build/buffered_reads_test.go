@@ -59,7 +59,7 @@ func TestEveryReadThroughAPooledReaderIsItsOwnFile(test *testing.T) {
 				for offset := range fileCount {
 					// Each reader starts at its own file, so the files read at once differ.
 					index := (reader + round + offset) % fileCount
-					read, openError, readError := context.openAndReadGoInfo(paths[index], token.NewFileSet())
+					read, openError, readError := context.openAndReadGoInformation(paths[index], token.NewFileSet())
 					if openError != nil || readError != nil {
 						failures <- fmt.Sprintf("%s: opened with %v, read with %v", paths[index], openError, readError)
 						continue
@@ -93,9 +93,9 @@ func readDifference(read fileInfo, wanted fileInfo) string {
 		return fmt.Sprintf("its header is %d bytes, starting %q, want %d, starting %q", len(read.header),
 			read.header[:min(len(read.header), 24)], len(wanted.header), wanted.header[:min(len(wanted.header), 24)])
 	}
-	importPaths := func(info fileInfo) []string {
+	importPaths := func(fileInformation fileInfo) []string {
 		var paths []string
-		for _, each := range info.imports {
+		for _, each := range fileInformation.imports {
 			paths = append(paths, each.path)
 		}
 		return paths
@@ -103,9 +103,9 @@ func readDifference(read fileInfo, wanted fileInfo) string {
 	if !slices.Equal(importPaths(read), importPaths(wanted)) {
 		return fmt.Sprintf("its imports are %q, want %q", importPaths(read), importPaths(wanted))
 	}
-	embedPatterns := func(info fileInfo) []string {
+	embedPatterns := func(fileInformation fileInfo) []string {
 		var patterns []string
-		for _, each := range info.embeds {
+		for _, each := range fileInformation.embeds {
 			patterns = append(patterns, each.pattern)
 		}
 		return patterns

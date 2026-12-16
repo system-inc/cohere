@@ -77,7 +77,7 @@ func Check(context *rule.Context, block *ast.BlockStmt) {
 			continue
 		}
 		root, isRootName := selectorRoot(selector).(*ast.Ident)
-		if !isRootName || context.TypesInfo.ObjectOf(root) != context.TypesInfo.ObjectOf(first) {
+		if !isRootName || context.TypeInformation.ObjectOf(root) != context.TypeInformation.ObjectOf(first) {
 			continue
 		}
 		if selector.Sel.Name != "Close" {
@@ -93,7 +93,7 @@ func Check(context *rule.Context, block *ast.BlockStmt) {
 // `error`. The original compares the printed type, so any type that prints so counts, and a defined type of another
 // package named error does not, since it prints with its package's path.
 func returnsErrorLast(context *rule.Context, call *ast.CallExpr) bool {
-	signature, isSignature := context.TypesInfo.TypeOf(call.Fun).(*types.Signature)
+	signature, isSignature := context.TypeInformation.TypeOf(call.Fun).(*types.Signature)
 	if !isSignature || signature.Results().Len() < 2 {
 		return false
 	}

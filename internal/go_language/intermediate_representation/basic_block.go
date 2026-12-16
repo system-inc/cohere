@@ -42,7 +42,7 @@ type BasicBlock struct {
 	Instructions             []Instruction  // instructions in order
 	Predecessors, Successors []*BasicBlock  // predecessors and successors
 	successorsSpace          [2]*BasicBlock // initial space for Successors
-	dom                      domInfo        // dominator tree info
+	dom                      domInformation // dominator tree info
 	gaps                     int            // number of nil Instructions (transient)
 }
 

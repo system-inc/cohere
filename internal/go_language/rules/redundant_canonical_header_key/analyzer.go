@@ -136,9 +136,9 @@ func functionNamed(context *rule.Context, function ast.Expr) *types.Func {
 	var object types.Object
 	switch name := name.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return nil
 	}

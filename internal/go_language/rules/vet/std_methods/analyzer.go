@@ -142,7 +142,7 @@ func judgeMethod(context *rule.Context, name *ast.Ident) {
 	if !canonical {
 		return
 	}
-	method, isFunction := context.TypesInfo.Defs[name].(*types.Func)
+	method, isFunction := context.TypeInformation.Defs[name].(*types.Func)
 	if !isFunction {
 		// Invariant: the checker records the *types.Func every method declaration and interface method defines.
 		panic("std_methods: a method's name defines no function")

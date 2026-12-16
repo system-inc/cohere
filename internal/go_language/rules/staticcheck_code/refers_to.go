@@ -19,7 +19,7 @@ func RefersTo(context *rule.Context, expression ast.Expr, object types.Object) b
 		if !isIdentifier {
 			return true
 		}
-		if context.TypesInfo.ObjectOf(identifier) == object {
+		if context.TypeInformation.ObjectOf(identifier) == object {
 			found = true
 			return false
 		}
