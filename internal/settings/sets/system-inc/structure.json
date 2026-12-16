@@ -71,6 +71,7 @@
                 "allowed": [
                     "@project/Project",
                     "@project/ProjectThemeNames",
+                    "@project/ProjectOpsPages.generated",
                     "@project/package.json",
                     "@project/app/_theme/styles/theme.css"
                 ]

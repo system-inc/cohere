@@ -146,7 +146,7 @@ func TestBoundaryNoProjectImportReportsAtTheSpecifier(test *testing.T) {
 
 // cohere:system-inc/structure turns the rule on for every Structure project with its own list (#cwtg6pj), so
 // the options here are read from the real embedded set through a project that extends it, not written by hand:
-// the four files the set allows pass, and any other project import from the Structure library is reported.
+// the five files the set allows pass, and any other project import from the Structure library is reported.
 func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -172,6 +172,7 @@ func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 	allowed := []string{
 		"@project/Project",
 		"@project/ProjectThemeNames",
+		"@project/ProjectOpsPages.generated",
 		"@project/package.json",
 		"@project/app/_theme/styles/theme.css",
 	}
@@ -187,6 +188,8 @@ func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 		"@project/ProjectSettings",
 		"@project/ProjectTheme",
 		"@project/ProjectThemeNamesLocal",
+		"@project/ProjectOpsPages",
+		"@project/app/ops/ProjectOpsPages.generated",
 		"@project/source/Helper",
 		"@project/tailwind.config",
 	}
