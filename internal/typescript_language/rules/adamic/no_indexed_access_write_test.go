@@ -156,3 +156,110 @@ func TestIndexedAccessWriteEdgesStayClean(test *testing.T) {
 		})
 	}
 }
+
+// TestIndexedAccessWriteCorrelatedKey: #p3c4n1g, Adamic.md#shapes.correlated-key-write. A value read at one key and
+// written back at that same key is `T[k]` both times, though the checker types the union `keyof T` as every property
+// at once. Each row is accepted by tsc; the reported ones break one of the four conditions.
+func TestIndexedAccessWriteCorrelatedKey(test *testing.T) {
+	test.Parallel()
+	const definedOver = `function definedOver<T extends object>(base: T, override: Partial<T>, keys: readonly (keyof T)[]): T {
+ const result = { ...base };
+ for(const key of keys) {
+  const value = override[key];
+  if(value !== undefined) {
+   result[key] = value;
+  }
+ }
+ return result;
+}`
+	const read = "const value = override[key];"
+	// secondKey reads the value through another binding of the same key, which breaks only the correlation.
+	secondKey := [2]string{read, "const other = key;\n  const value = override[other];"}
+	for name, fixture := range map[string]struct {
+		edits    [][2]string
+		reported bool
+	}{
+		"the definedOver loop":   {},
+		"an index-signature T":   {edits: [][2]string{{"T extends object", "T extends { [name: string]: number }"}}},
+		"a null test":            {edits: [][2]string{{"value !== undefined", "value != null"}}},
+		"a second key binding":   {edits: [][2]string{secondKey}, reported: true},
+		"a value a let may hold": {edits: [][2]string{{read, "let value = override[key];"}}, reported: true},
+		"a key a let may reassign": {
+			edits: [][2]string{{
+				"for(const key of keys) {\n  " + read,
+				"for(let key of keys) {\n  " + read + "\n  key = keys[0] ?? key;",
+			}},
+			reported: true,
+		},
+		"a source typed U, not T or Partial<T>": {
+			edits: [][2]string{{
+				"<T extends object>(base: T, override: Partial<T>,",
+				"<T extends object, U extends T>(base: T, override: U,",
+			}},
+			reported: true,
+		},
+		// Mapped over T's keys like Partial<T>, but each key may hold any of T's values, so k's value may be another
+		// key's.
+		"a source mapping each key to every value": {
+			edits:    [][2]string{{"override: Partial<T>,", "override: { [P in keyof T]?: T[keyof T] },"}},
+			reported: true,
+		},
+		"T with a readonly index signature": {
+			edits:    [][2]string{{"T extends object", "T extends { readonly [name: string]: number }"}},
+			reported: true,
+		},
+		"a key that is a parameter, not a loop or block const": {
+			edits: [][2]string{
+				{"keys: readonly (keyof T)[]): T {", "key: keyof T): T {"},
+				{"for(const key of keys) {", "{"},
+			},
+			reported: true,
+		},
+		"T with a readonly member": {
+			edits:    [][2]string{{"T extends object", "T extends { readonly id: string }"}},
+			reported: true,
+		},
+		// tsc lets only a test that takes away undefined or null write a Partial<T> read back, so this one reads T.
+		"a test other than undefined or null": {
+			edits: [][2]string{
+				{"override: Partial<T>,", "override: T,"},
+				{"value !== undefined", "typeof value === 'string'"},
+			},
+			reported: true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			edit := func(original string, edits [][2]string) string {
+				edited := original
+				for _, pair := range edits {
+					next := strings.Replace(edited, pair[0], pair[1], 1)
+					if next == edited {
+						test.Fatalf("the fixture does not hold %q", pair[0])
+					}
+					edited = next
+				}
+				return edited
+			}
+			source := edit(definedOver, fixture.edits)
+			if count := typeErrorCount(test, source); count != 0 {
+				test.Fatalf("tsgo diagnostics: %d, want 0", count)
+			}
+			result := runAdamic(test, NoIndexedAccessWrite, source)
+			if fixture.reported {
+				rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
+				expectSpans(test, source, result, "value")
+				return
+			}
+			rule_testing.ExpectClean(test, result)
+			// The control: the same write through a second key binding reports, so the silence is the correlation's.
+			control := edit(source, [][2]string{secondKey})
+			if count := typeErrorCount(test, control); count != 0 {
+				test.Fatalf("control tsgo diagnostics: %d, want 0", count)
+			}
+			controlResult := runAdamic(test, NoIndexedAccessWrite, control)
+			rule_testing.ExpectFindings(test, controlResult, "indexedAccessWrite")
+			expectSpans(test, control, controlResult, "value")
+		})
+	}
+}

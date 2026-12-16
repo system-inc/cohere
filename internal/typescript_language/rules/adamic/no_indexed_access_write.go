@@ -17,6 +17,7 @@ var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", 
 // tsc 6.0.3 / Node 24 probe instantiates 1, stores 2, and throws reading names[one].
 // This is a separate rule: a readonly primitive slot has no mutable container to widen.
 // The wider ruling about all parameter-retaining relations awaits a Node probe per shape.
+// A value read at one key and written back at that same key passes (writesCorrelatedKey, #p3c4n1g).
 var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
@@ -45,7 +46,8 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
-			if readsIndexedAccess(ruleContext.TypeChecker, site.Node, site.Target) {
+			if readsIndexedAccess(ruleContext.TypeChecker, site.Node, site.Target) ||
+				writesCorrelatedKey(ruleContext.TypeChecker, site.Node) {
 				return
 			}
 			sourceRoot = site.Source
@@ -68,6 +70,198 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
+}
+
+/*
+ * writesCorrelatedKey is a write that puts back, at one key, the value read at that key (#p3c4n1g,
+ * Adamic.md#shapes.correlated-key-write):
+ *
+ *     for(const key of keys) { const value = override[key]; if(value !== undefined) { result[key] = value; } }
+ *
+ * The key is the union `keyof T`, so the value is typed `T[keyof T]`, every property's type at once, and the checker
+ * forgets that the read and the write name one key. At run time they do: the key is one name k, the value was read
+ * from the source's k, so it has `T[k]` or `T[k] | undefined` before the test, and it goes back into the target's k.
+ * It passes when all four hold, each decided by symbol and type:
+ *
+ *  1. The key is one binding, a `const` of a loop or a block, so nothing reassigns it between the read and the write.
+ *  2. The value is a `const` initialized by `source[key]` through that same binding, the same symbol, and narrowed at
+ *     the write only by a test that removes `undefined` or `null`, or not at all.
+ *  3. The source is typed T, or T made optional as Partial<T> makes it, and the target is T, the same T.
+ *  4. No member of T is readonly: tsc doesn't check readonly on a write through a union key.
+ *
+ * An index signature in T correlates the same way: V read, V written.
+ */
+func writesCorrelatedKey(typeChecker *checker.Checker, value *ast.Node) bool {
+	write := value.Parent
+	for write != nil && write.Kind == ast.KindParenthesizedExpression {
+		write = write.Parent
+	}
+	if write == nil || write.Kind != ast.KindBinaryExpression ||
+		write.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsToken {
+		return false
+	}
+	slot := ast.SkipParentheses(write.AsBinaryExpression().Left)
+	if slot.Kind != ast.KindElementAccessExpression {
+		return false
+	}
+	keySymbol := correlatedConst(typeChecker, slot.AsElementAccessExpression().ArgumentExpression)
+	valueSymbol := correlatedConst(typeChecker, value)
+	if keySymbol == nil || valueSymbol == nil {
+		return false
+	}
+	read := ast.SkipParentheses(valueSymbol.ValueDeclaration().Initializer())
+	if read.Kind != ast.KindElementAccessExpression ||
+		correlatedConst(typeChecker, read.AsElementAccessExpression().ArgumentExpression) != keySymbol {
+		return false
+	}
+	if !narrowedOnlyPastNullish(
+		typeChecker,
+		typeChecker.GetTypeAtLocation(value),
+		typeChecker.GetTypeOfSymbol(valueSymbol),
+	) {
+		return false
+	}
+	target := typeChecker.GetTypeAtLocation(slot.AsElementAccessExpression().Expression)
+	source := typeChecker.GetTypeAtLocation(read.AsElementAccessExpression().Expression)
+	return target != nil && source != nil &&
+		(checker.CheckerIsTypeIdenticalTo(typeChecker, source, target) ||
+			isOptionalMappingOf(typeChecker, source, target)) &&
+		!hasReadonlyMember(typeChecker, target)
+}
+
+// correlatedConst is the symbol an expression names when it is a `const` declared by name, in a block or a loop's
+// head, and nil for anything else: a parameter, a `let` that may be written again, a destructured binding.
+func correlatedConst(typeChecker *checker.Checker, expression *ast.Node) *ast.Symbol {
+	if expression == nil {
+		return nil
+	}
+	identifier := ast.SkipParentheses(expression)
+	if identifier.Kind != ast.KindIdentifier {
+		return nil
+	}
+	symbol := typeChecker.GetSymbolAtLocation(identifier)
+	if symbol == nil || symbol.ValueDeclaration() == nil {
+		return nil
+	}
+	declaration := symbol.ValueDeclaration()
+	if declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) ||
+		declaration.Name().Kind != ast.KindIdentifier {
+		return nil
+	}
+	return symbol
+}
+
+// narrowedOnlyPastNullish says whether the type a value has where it is read is its declared type, or that type with
+// only `undefined` or `null` taken away. The checker writes a test that removes them as an intersection with `{}`,
+// `{} | null` or `{} | undefined`, distributed over the union, `(V & {}) | (V & null)`, and any other test,
+// `typeof value === 'string'`, as an intersection with what it kept.
+func narrowedOnlyPastNullish(typeChecker *checker.Checker, narrowed *checker.Type, declared *checker.Type) bool {
+	if narrowed == nil || declared == nil {
+		return false
+	}
+	parts := []*checker.Type{narrowed}
+	if narrowed.Flags()&checker.TypeFlagsUnion != 0 {
+		parts = narrowed.Types()
+	}
+	for _, part := range parts {
+		if checker.CheckerIsTypeIdenticalTo(typeChecker, part, declared) {
+			continue
+		}
+		if part.Flags()&checker.TypeFlagsIntersection == 0 {
+			return false
+		}
+		sawDeclared := false
+		for _, member := range part.Types() {
+			if checker.CheckerIsTypeIdenticalTo(typeChecker, member, declared) {
+				sawDeclared = true
+				continue
+			}
+			if !isEmptyObjectOrNullish(typeChecker, member) {
+				return false
+			}
+		}
+		if !sawDeclared {
+			return false
+		}
+	}
+	return true
+}
+
+// isEmptyObjectOrNullish says whether a type is `{}`, an object type with no member at all, `null`, `undefined`, or a
+// union of them: beside the declared type in an intersection, each keeps a part of it and adds nothing.
+func isEmptyObjectOrNullish(typeChecker *checker.Checker, subject *checker.Type) bool {
+	members := []*checker.Type{subject}
+	if subject.Flags()&checker.TypeFlagsUnion != 0 {
+		members = subject.Types()
+	}
+	for _, member := range members {
+		switch {
+		case member.Flags()&(checker.TypeFlagsNull|checker.TypeFlagsUndefined) != 0:
+		case member.Flags()&checker.TypeFlagsObject != 0 &&
+			len(typeChecker.GetPropertiesOfType(member)) == 0 &&
+			len(typeChecker.GetIndexInfosOfType(member)) == 0 &&
+			len(checker.CheckerGetSignaturesOfType(typeChecker, member, checker.SignatureKindCall)) == 0 &&
+			len(checker.CheckerGetSignaturesOfType(typeChecker, member, checker.SignatureKindConstruct)) == 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// isOptionalMappingOf says whether a source is T mapped over its own keys to its own values, as Partial<T> maps it,
+// read off the mapped type the checker built and never off the alias's name: its keys are `keyof T`, it renames none,
+// and each value is `T[P]`, with `undefined` where the mapping made the key optional.
+func isOptionalMappingOf(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
+	if source.ObjectFlags()&checker.ObjectFlagsMapped == 0 {
+		return false
+	}
+	mapped := source.AsMappedType()
+	mapped.ResolveComponents(typeChecker, source)
+	parameter, constraint, template := mapped.TypeParameter(), mapped.ConstraintType(), mapped.TemplateType()
+	if parameter == nil || constraint == nil || template == nil || mapped.NameType() != nil ||
+		constraint.Flags()&checker.TypeFlagsIndex == 0 ||
+		!checker.CheckerIsTypeIdenticalTo(typeChecker, constraint.AsIndexType().Target(), target) {
+		return false
+	}
+	value := template
+	if template.Flags()&checker.TypeFlagsUnion != 0 {
+		value = nil
+		for _, member := range template.Types() {
+			if member.Flags()&checker.TypeFlagsUndefined != 0 {
+				continue
+			}
+			if value != nil {
+				return false
+			}
+			value = member
+		}
+	}
+	if value == nil || value.Flags()&checker.TypeFlagsIndexedAccess == 0 {
+		return false
+	}
+	access := value.AsIndexedAccessType()
+	return checker.CheckerIsTypeIdenticalTo(typeChecker, access.ObjectType(), target) && access.IndexType() == parameter
+}
+
+// hasReadonlyMember says whether any property or index signature T's constraint gives it is readonly, so a write
+// through a union key could reach one.
+func hasReadonlyMember(typeChecker *checker.Checker, subject *checker.Type) bool {
+	apparent := checker.CheckerGetApparentType(typeChecker, subject)
+	if apparent == nil {
+		return false
+	}
+	for _, property := range typeChecker.GetPropertiesOfType(apparent) {
+		if checker.CheckerIsReadonlySymbol(typeChecker, property) {
+			return true
+		}
+	}
+	for _, index := range typeChecker.GetIndexInfosOfType(apparent) {
+		if index.IsReadonly() {
+			return true
+		}
+	}
+	return false
 }
 
 // A dot read is reported by tsgo as the constraint's property type (number),
