@@ -277,9 +277,59 @@ async function load(): Promise<Result> { return pending; }`, "pending",
 		"a promise of an instance": `declare const pending: Promise<Result>; async function load(): Promise<Result> { return pending; }`,
 		"an interface": `interface ResultInterface { success: boolean }
 async function load(): Promise<ResultInterface> { return { success: true }; }`,
-		// A generator's return is an iteration type of its annotation, which no site reads yet, async or not: the
-		// literal is not judged.
-		"an async generator, not a site yet": `async function* load(): AsyncGenerator<never, Result> { return { success: true }; }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NominalClass, resultClass+source))
+		})
+	}
+}
+
+// TestNominalClassJudgesAGeneratorReturnAgainstItsTReturn: #1qjnv19. A generator's return puts the value into the
+// TReturn of its annotation, read from the checker's iteration types and awaited for an async generator, so a literal
+// returned where TReturn is a class is the same hole, however the iterator is spelled.
+func TestNominalClassJudgesAGeneratorReturnAgainstItsTReturn(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"a generator": {
+			`function* load(): Generator<number, Result> { yield 1; return { success: true }; }`, "{ success: true }",
+		},
+		"an async generator": {
+			`async function* load(): AsyncGenerator<number, Result> { yield 1; return { success: true }; }`,
+			"{ success: true }",
+		},
+		"a generator method": {
+			`class Steps { *load(): Generator<number, Result> { yield 1; return { success: true }; } }`,
+			"{ success: true }",
+		},
+		"an Iterator annotation through an alias": {
+			`type Steps<Value> = Iterator<number, Value>;
+function* load(): Steps<Result> { yield 1; return { success: true }; }`, "{ success: true }",
+		},
+		"an async generator returning a promise of a plain object": {
+			`declare const pending: Promise<{ success: boolean }>;
+async function* load(): AsyncGenerator<number, Result> { yield 1; return pending; }`, "pending",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := resultClass + fixture.source
+			result := runAdamic(test, NominalClass, source)
+			rule_testing.ExpectFindings(test, result, "notAnInstance")
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
+	for name, source := range map[string]string{
+		"an instance": `function* load(): Generator<number, Result> { yield 1; return new Result(); }`,
+		"an interface": `interface ResultInterface { success: boolean }
+function* load(): Generator<number, ResultInterface> { yield 1; return { success: true }; }`,
+		"an async generator returning a promise of an instance": `declare const pending: Promise<Result>;
+async function* load(): AsyncGenerator<number, Result> { yield 1; return pending; }`,
+		// A yield is a slot of its own, which no site reads yet.
+		"a yield, not a site yet": `function* load(): Generator<Result, void> { yield { success: true }; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

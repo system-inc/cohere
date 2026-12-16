@@ -58,6 +58,10 @@ type Site struct {
 	// Awaited is a return in an async function (offerAwaited), handed only to a rule that asks for it
 	// (ListenOptions.AwaitedReturns).
 	Awaited bool
+
+	// Generator is a return in a generator, async or not (offerGeneratorReturn), handed only to a rule that asks for
+	// it (ListenOptions.GeneratorReturns).
+	Generator bool
 }
 
 // siteFinders is, by node kind, what offers the sites at a node of that kind into the walker's sites.
@@ -155,10 +159,10 @@ var siteFinders = map[ast.Kind]func(walker *Walker, node *ast.Node){
 //	class { p: T = e }        the annotation
 //	f(x: T = e)               the annotation, and a defaulted binding element likewise
 //	f(e), new C(e)            the argument's contextual type: the resolved parameter, instantiated
-//	return e, (): T => e      the function's annotated return type; an unannotated or generator
-//	                          function has no slot to compare against, and an async one's is the
-//	                          awaited type of its annotation, handed only to a rule that asks
-//	                          (ListenOptions.AwaitedReturns)
+//	return e, (): T => e      the function's annotated return type; an unannotated function has no
+//	                          slot to compare against, an async one's is the awaited type of its
+//	                          annotation, and a generator's is its annotation's TReturn, each
+//	                          handed only to a rule that asks (ListenOptions)
 //	{ p: e }, { p }, [e]      the contextual type of the property or element
 //	{ ...e }, [...e]          the literal's contextual type, as a new container: the literal's own slots are
 //	                          new, and what they hold is e's
@@ -183,6 +187,13 @@ type ListenOptions struct {
 	// where a Result is promised, as the sync form does (#smy9zjy). nominal-class asks for it. The other rules
 	// don't yet: whether their holes reach a caller through the promise is not measured.
 	AwaitedReturns bool
+
+	// GeneratorReturns hands over a return in a generator, against the TReturn of the function's annotated return
+	// (offerGeneratorReturn): `function* steps(): Generator<number, Result> { return { success: true }; }` puts a
+	// plain object where a Result is named, the hole AwaitedReturns closes for an async function (#1qjnv19). A
+	// separate option, since a sync generator's slot is no awaited type. nominal-class asks for it, and the other rules
+	// don't yet, for AwaitedReturns' reason.
+	GeneratorReturns bool
 }
 
 // ListenersWith is Listeners with options.
@@ -197,7 +208,7 @@ func (walker *Walker) ListenersWith(options ListenOptions, visit func(Site)) rul
 			walker.sitesNode = node
 		}
 		for _, site := range walker.sites {
-			if site.Awaited && !options.AwaitedReturns {
+			if site.Awaited && !options.AwaitedReturns || site.Generator && !options.GeneratorReturns {
 				continue
 			}
 			visit(site)
@@ -352,16 +363,15 @@ func (walker *Walker) returned(function *ast.Node, expression *ast.Node) {
 		return
 	}
 	flags := ast.GetFunctionFlags(function)
-	// A generator's return is an iteration type of its annotation, which no site reads yet.
-	if flags&ast.FunctionFlagsGenerator != 0 {
-		return
-	}
 	annotated := checker.CheckerGetReturnTypeFromAnnotation(walker.typeChecker, function)
-	if flags&ast.FunctionFlagsAsync != 0 {
+	switch {
+	case flags&ast.FunctionFlagsGenerator != 0:
+		walker.offerGeneratorReturn(expression, annotated, flags)
+	case flags&ast.FunctionFlagsAsync != 0:
 		walker.offerAwaited(expression, annotated)
-		return
+	default:
+		walker.offer(expression, annotated)
 	}
-	walker.offer(expression, annotated)
 }
 
 /*
@@ -377,11 +387,34 @@ func (walker *Walker) offerAwaited(expression *ast.Node, annotated *checker.Type
 		return
 	}
 	target := checker.CheckerGetAwaitedType(walker.typeChecker, annotated)
+	walker.offerReturned(expression, target, true, Site{Awaited: true})
+}
+
+/*
+ * offerGeneratorReturn adds the site of a return in a generator, as tsc checks it (unwrapReturnType): the returned
+ * value put into the TReturn the checker reads from the annotation's iteration types, so `Generator<number, Result>`,
+ * `Iterator<number, Result>` and an alias of either are one Result slot, and nothing matches the name `Generator`. An
+ * async generator's TReturn is awaited, and so is its returned value, as an async function's is. An annotation the
+ * checker reads no iteration types from is its error type, which has no object part, and is no site. A `yield` is a
+ * slot of its own, which no site reads yet.
+ */
+func (walker *Walker) offerGeneratorReturn(expression *ast.Node, annotated *checker.Type, flags ast.FunctionFlags) {
+	if expression == nil || annotated == nil {
+		return
+	}
+	target := checker.CheckerUnwrapReturnType(walker.typeChecker, annotated, flags)
+	walker.offerReturned(expression, target, flags&ast.FunctionFlagsAsync != 0, Site{Generator: true})
+}
+
+// offerReturned adds the site of a returned value flowing into target, the slot its function's annotation gives
+// it, with the value awaited first when awaited is set. marks is the site's Awaited or Generator, which say which
+// rules it is handed to.
+func (walker *Walker) offerReturned(expression *ast.Node, target *checker.Type, awaited bool, marks Site) {
 	if target == nil || !walker.hasObjectPart(target) {
 		return
 	}
 	source := walker.typeChecker.GetTypeAtLocation(expression)
-	if source != nil {
+	if source != nil && awaited {
 		source = checker.CheckerGetAwaitedType(walker.typeChecker, source)
 	}
 	if source == nil || source == target {
@@ -394,7 +427,7 @@ func (walker *Walker) offerAwaited(expression *ast.Node, annotated *checker.Type
 	walker.sites = append(
 		walker.sites,
 		Site{Node: expression, Source: source, Target: target, Fresh: isFresh(operand),
-			NewContainer: isNewContainer(operand), Awaited: true},
+			NewContainer: isNewContainer(operand), Awaited: marks.Awaited, Generator: marks.Generator},
 	)
 }
 

@@ -744,9 +744,9 @@ func TestInvariantMutableStaysCleanWhereAReadOnlySlotStaysReadOnly(test *testing
 	}
 }
 
-// TestInvariantMutableLeavesAnAsyncReturnUnjudged: a return in an async function is a site only for a rule that
-// asks for it (flow.ListenOptions.AwaitedReturns), and this rule doesn't yet, since whether its hole reaches a caller
-// through the promise is not measured. The sync form stays reported.
+// TestInvariantMutableLeavesAnAsyncReturnUnjudged: a return in an async function or a generator is a site only for a
+// rule that asks for it (flow.ListenOptions), and this rule doesn't yet, since whether its hole reaches a caller
+// through the promise or the iterator is not measured. The sync form stays reported.
 func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
 	test.Parallel()
 	const dogs = animals + "const dogs: Dog[] = [rex];\n"
@@ -761,6 +761,11 @@ func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test,
 			runAdamic(test, InvariantMutable, dogs+`async function all(): Promise<Animal[]> { return dogs; }`))
+	})
+	test.Run("a generator, not measured yet", func(test *testing.T) {
+		test.Parallel()
+		rule_testing.ExpectClean(test,
+			runAdamic(test, InvariantMutable, dogs+`function* all(): Generator<number, Animal[]> { return dogs; }`))
 	})
 }
 
