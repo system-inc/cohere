@@ -88,9 +88,10 @@ var (
  * adamic/no-optional-widening, which refuses an exact source a view through which a key it lacks can be
  * written, and adamic/no-hidden-key-write, which refuses a library call that writes such a key. Any file that
  * reaches the const can add one, so the trust is the whole program's: an exact const is trusted only where
- * the configuration turns both rules on for every file the program lints (rule.Context.RuleOnEverywhere),
- * and otherwise its spread is reported as any value's is. A repository that turns either rule off anywhere,
- * by an override for some of its files, gets no trust in any file until that override goes.
+ * the configuration turns both rules on for every file the program lints (trustsExactConsts, which
+ * adamic/no-type-predicate shares for `Object.hasOwn`), and otherwise its spread is reported as any value's
+ * is. A repository that turns either rule off anywhere, by an override for some of its files, gets no trust
+ * in any file until that override goes.
  *
  * A disable directive on one of their findings doesn't take the trust back. The settings still say the rule
  * is on, and a stated suppression is the consumer's call, as for the trust in `instanceof` (#k4q0q9b).
@@ -123,14 +124,12 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
-		trustsExactConsts := ruleContext.TypeChecker != nil &&
-			ruleContext.RuleOnEverywhere(NoOptionalWidening.Name) &&
-			ruleContext.RuleOnEverywhere(NoHiddenKeyWrite.Name)
+		trustsExact := trustsExactConsts(ruleContext)
 		// carriesExactKeys is a spread operand that carries exactly the keys its type names: a literal, or,
 		// where the trust holds, an exact const.
 		carriesExactKeys := func(expression *ast.Node) bool {
 			return spreadsALiteral(expression) ||
-				(trustsExactConsts && exactConst(ruleContext.TypeChecker, expression))
+				(trustsExact && exactConst(ruleContext.TypeChecker, expression))
 		}
 		return rule.Listeners{
 			ast.KindObjectLiteralExpression: func(node *ast.Node) {

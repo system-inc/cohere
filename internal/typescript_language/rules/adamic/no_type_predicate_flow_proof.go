@@ -3,6 +3,7 @@ package adamic
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -42,7 +43,7 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
  *     prelude, so no `panic`.
  *
- * Three places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
+ * Four places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
  * `instanceof` to its runtime kind. A call to `Array.isArray` or `ArrayBuffer.isView` is trusted as a test of its
@@ -50,7 +51,9 @@ import (
  * form (g). And a claim that differs from what the body proves only by readonly, on arrays, tuples and properties,
  * is proven (sameWithoutReadonly), by Adamic's amendment of Adamic.md#narrowing.proven-predicates on #m9vy9pw:
  * wherever a true return, the union of the true returns or an assertion's return is held to the claim, and the false
- * side starts from the claim with a read-only array read as a mutable one, which holds the same values.
+ * side starts from the claim with a read-only array read as a mutable one, which holds the same values. And a return of
+ * `Object.hasOwn` on a trusted exact const proves the key is one of its declared keys, read by the proof itself since
+ * tsc narrows nothing on the call (no_type_predicate_flow_proof_has_own.go), by Adamic.md#narrowing.has-own-key.
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -87,15 +90,18 @@ type noTypePredicateFlowProof struct {
 }
 
 // predicateBuiltinTrust answers which built-ins the proofs trust, made by newPredicateBuiltinTrust over the rule's
-// program: instance, whether `instanceof` against a symbol is trusted as a built-in's (predicateBuiltinInstance), and
-// predicateCall, whether a call is to a built-in predicate Adamic trusts (predicateBuiltinPredicateCall).
+// program: instance, whether `instanceof` against a symbol is trusted as a built-in's (predicateBuiltinInstance),
+// predicateCall, whether a call is to a built-in predicate Adamic trusts (predicateBuiltinPredicateCall), and
+// hasOwnCall, whether a call is the default library's `Object.hasOwn` (predicateLibraryHasOwnCall).
 type predicateBuiltinTrust struct {
 	instance      func(symbol *ast.Symbol) bool
 	predicateCall func(call *ast.Node) bool
+	hasOwnCall    func(call *ast.Node) bool
 }
 
-// newPredicateBuiltinTrust is predicateBuiltinInstance and predicateBuiltinPredicateCall asked over program, so the
-// read shows at the rule's call site as ctx.Program handed to it. Over no program it trusts nothing.
+// newPredicateBuiltinTrust is predicateBuiltinInstance, predicateBuiltinPredicateCall and predicateLibraryHasOwnCall
+// asked over program, so the read shows at the rule's call site as ctx.Program handed to it. Over no program it trusts
+// nothing.
 func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program) predicateBuiltinTrust {
 	return predicateBuiltinTrust{
 		instance: func(symbol *ast.Symbol) bool {
@@ -103,6 +109,9 @@ func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program
 		},
 		predicateCall: func(call *ast.Node) bool {
 			return program != nil && predicateBuiltinPredicateCall(typeChecker, program, call)
+		},
+		hasOwnCall: func(call *ast.Node) bool {
+			return program != nil && predicateLibraryHasOwnCall(typeChecker, program, call)
 		},
 	}
 }
@@ -312,6 +321,9 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 		return errors.New("return has no boolean check")
 	}
 	expression := ast.SkipParentheses(written)
+	if keys, guard := proof.hasOwnReturn(expression); keys != nil {
+		return proof.returnedHasOwn(guard, keys, paths)
+	}
 	literal := expression.Kind == ast.KindTrueKeyword || expression.Kind == ast.KindFalseKeyword
 	if !literal && !proof.check(expression) {
 		return proof.untrusted("return expression is not a trusted check on " + proof.parameter.Name().Text())
@@ -608,7 +620,7 @@ type predicateBuiltinPredicate struct {
 // claim. `Array.isArray` is true exactly for an Array exotic object, another realm's included, and
 // `ArrayBuffer.isView` exactly for a typed array or a DataView. Only Adamic's ruling adds a name. A library function
 // whose claim is its callback's, such as `every`, `filter` or `find`, is a forwarder and never belongs here.
-// adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateBuiltinPredicateMember), and
+// adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateTrustedLibraryFunction), and
 // the trust holds only beside it.
 var predicateBuiltinPredicates = []predicateBuiltinPredicate{
 	{global: "Array", member: "isArray"},
@@ -671,14 +683,23 @@ func predicateBuiltinPredicateFromLibrary(
 		rule.IsSourceFileDefaultLibrary(program, file)
 }
 
-// predicateBuiltinPredicateMember reports whether symbol is a predicate of predicateBuiltinPredicates as the default
-// library declares it: the property of that name on the type of the global of that name, with a default library's
-// declaration. A write to it is a write to every call's answer, whatever object it is written through.
-func predicateBuiltinPredicateMember(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
+// predicateTrustedLibraryFunctions are the default library's functions whose answer a proof trusts: each built-in
+// predicate, and `Object.hasOwn`, which no_type_predicate_flow_proof_has_own.go reads as a test of a record's keys.
+// adamic/no-instanceof-redefinition reports each write to one (predicateTrustedLibraryFunction), since a program that
+// writes over one makes every proof resting on it lie.
+var predicateTrustedLibraryFunctions = append(
+	slices.Clone(predicateBuiltinPredicates),
+	predicateBuiltinPredicate{global: "Object", member: "hasOwn"},
+)
+
+// predicateTrustedLibraryFunction reports whether symbol is a function of predicateTrustedLibraryFunctions as the
+// default library declares it: the property of that name on the type of the global of that name, with a default
+// library's declaration. A write to it is a write to every call's answer, whatever object it is written through.
+func predicateTrustedLibraryFunction(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, predicate := range predicateBuiltinPredicates {
+	for _, predicate := range predicateTrustedLibraryFunctions {
 		global := checker.GlobalsOfChecker(typeChecker).Get(predicate.global)
 		if global != nil &&
 			typeChecker.GetPropertyOfType(typeChecker.GetTypeOfSymbol(global), predicate.member) == symbol {

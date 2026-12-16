@@ -125,14 +125,14 @@ var instanceofLibraryNames = []string{
  *     state. lib's `Object` is left alone in each: an object made from its prototype is what `new Object()` makes.
  *     Every other read, `Date.prototype.getTime.call(value)` or a comparison with `Object.getPrototypeOf(value)`,
  *     is silent, and so is `Object.setPrototypeOf(this, new.target.prototype)`, which names no constructor.
- *   - `builtinPredicateAssigned`: a write to a predicate no-type-predicate trusts, `Array.isArray` or
- *     `ArrayBuffer.isView` (predicateBuiltinPredicateMember), whatever it writes: as a property, `Array.isArray`,
- *     `globalThis.Array.isArray` or through a `const` bound to the constructor, by the checker's symbol for the
- *     property; by an element key written as a string, `Array['isArray']`; and through a call, by a key written as a
- *     string or a template with no substitution on an object whose type holds the predicate,
+ *   - `builtinPredicateAssigned`: a write to a library function no-type-predicate trusts as proof, `Array.isArray`,
+ *     `ArrayBuffer.isView` or `Object.hasOwn` (predicateTrustedLibraryFunction), whatever it writes: as a property,
+ *     `Array.isArray`, `globalThis.Array.isArray` or through a `const` bound to the constructor, by the checker's
+ *     symbol for the property; by an element key written as a string, `Array['isArray']`; and through a call, by a
+ *     key written as a string or a template with no substitution on an object whose type holds the function,
  *     `Object.defineProperty`, `Reflect.defineProperty` and `Reflect.set` (onto its receiver when one is given), and
  *     each named member of an object literal `Object.assign` copies or `Object.defineProperties` defines. A write to
- *     `Array` or `ArrayBuffer` itself is `globalAssigned`'s. Reading either predicate, or passing it as a callback, is
+ *     `Array` or `ArrayBuffer` itself is `globalAssigned`'s. Reading any of them, or passing it as a callback, is
  *     silent.
  *
  * Each is the default library's own: the global `Symbol`, `Object` and `Reflect` the checker resolves, never a
@@ -448,10 +448,10 @@ func (guard *noInstanceofRedefinition) libraryConstructor(symbol *ast.Symbol) bo
 	return len(guard.ruleContext.TypeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)) > 0
 }
 
-// builtinPredicate reports whether symbol is a built-in predicate no-type-predicate trusts as proof, `Array.isArray`
-// or `ArrayBuffer.isView` as the default library declares it (predicateBuiltinPredicateMember).
+// builtinPredicate reports whether symbol is a library function no-type-predicate trusts as proof, `Array.isArray`,
+// `ArrayBuffer.isView` or `Object.hasOwn` as the default library declares it (predicateTrustedLibraryFunction).
 func (guard *noInstanceofRedefinition) builtinPredicate(symbol *ast.Symbol) bool {
-	return predicateBuiltinPredicateMember(guard.ruleContext.TypeChecker, guard.ruleContext.Program, symbol)
+	return predicateTrustedLibraryFunction(guard.ruleContext.TypeChecker, guard.ruleContext.Program, symbol)
 }
 
 // propertyOn is the property name names on the type of object, past parentheses and type assertions, or nil. A cast
