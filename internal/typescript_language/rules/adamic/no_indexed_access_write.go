@@ -118,7 +118,8 @@ func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool 
 		if len(current.TypeParameters()) != 0 {
 			return false
 		}
-		if signature := typeChecker.GetSignatureFromDeclaration(current); signature != nil &&
+		// A function the checker gives no signature can't be shown free of type parameters, so its site is walked.
+		if signature := typeChecker.GetSignatureFromDeclaration(current); signature == nil ||
 			len(signature.TypeParameters()) != 0 {
 			return false
 		}
