@@ -40,6 +40,14 @@ var Extensions = []Extension{
 			"and cohere carries no boundaries settings, so they are written in the rule's own options",
 	},
 	{
+		Rule:    "class-methods-use-this",
+		Element: 1,
+		Key:     "privateMembersOnly",
+		Reason: "upstream judges every instance member and can't be narrowed to private ones, and a private " +
+			"helper that never touches `this` is a plain function only its class can reach, so a project " +
+			"asks for those alone",
+	},
+	{
 		Rule:    "no-control-regex",
 		Element: 1,
 		Key:     "allowedEscapes",

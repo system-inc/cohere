@@ -339,8 +339,8 @@ func TestEverySchemaAcceptsTheBareSeverity(test *testing.T) {
 func TestExtensionsAreExactlyTheDeclaredOnes(test *testing.T) {
 	test.Parallel()
 
-	if len(Extensions) != 2 {
-		test.Fatalf("there are %d extensions, and exactly 2 are declared", len(Extensions))
+	if len(Extensions) != 3 {
+		test.Fatalf("there are %d extensions, and exactly 3 are declared", len(Extensions))
 	}
 	for _, extension := range Extensions {
 		if extension.Reason == "" {
@@ -409,6 +409,38 @@ func TestTheControlRegexExtensionAcceptsAllowedEscapesAndNothingElse(test *testi
 	}
 	for name, elements := range refused {
 		if checkError := Check("no-control-regex", elements); checkError == nil {
+			test.Errorf("%s is accepted", name)
+		}
+	}
+}
+
+// class-methods-use-this's privateMembersOnly loads through its extension beside upstream's own options,
+// upstream's schema alone refuses it, and the rest of the element is still checked.
+func TestTheClassMethodsExtensionAcceptsPrivateMembersOnlyAndNothingElse(test *testing.T) {
+	test.Parallel()
+
+	withPrivateMembersOnly := []json.RawMessage{
+		json.RawMessage(`{"privateMembersOnly":true,"ignoreOverrideMethods":true}`),
+	}
+	if checkError := Check("class-methods-use-this", withPrivateMembersOnly); checkError != nil {
+		test.Errorf("privateMembersOnly is refused: %v", checkError)
+	}
+	schema, found, optionSchemaForError := For("class-methods-use-this")
+	if optionSchemaForError != nil {
+		test.Fatal(optionSchemaForError)
+	}
+	if !found {
+		test.Fatal("class-methods-use-this has no schema")
+	}
+	if validateError := schema.Validate(withPrivateMembersOnly); validateError == nil {
+		test.Errorf("upstream's schema accepts privateMembersOnly without the extension, so it is not needed")
+	}
+	refused := map[string][]json.RawMessage{
+		"another key beside it": {json.RawMessage(`{"privateMembersOnly":true,"notAnUpstreamKey":true}`)},
+		"a second element":      {json.RawMessage(`{"privateMembersOnly":true}`), json.RawMessage(`{}`)},
+	}
+	for name, elements := range refused {
+		if checkError := Check("class-methods-use-this", elements); checkError == nil {
 			test.Errorf("%s is accepted", name)
 		}
 	}

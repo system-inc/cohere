@@ -32,6 +32,13 @@ type ClassMethodsUseThisOptions struct {
 	// IgnoreClassesWithImplements exempts members of a class that implements an interface, where
 	// the signature is likewise imposed from outside. Upstream's enum is `all` or `public-fields`.
 	IgnoreClassesWithImplements string `json:"ignoreClassesWithImplements"`
+
+	// PrivateMembersOnly judges only a member written private: with TypeScript's `private` modifier or
+	// a `#` name. cohere's own option, which upstream's schema refuses, so it loads through a declared
+	// extension (option_schema.Extensions). A private member is a helper only its class can reach, so
+	// one that never touches `this` is a plain function kept inside the class for no reason, while a
+	// public or protected member may be shaped by what its callers or subclasses expect.
+	PrivateMembersOnly bool `json:"privateMembersOnly"`
 }
 
 // classMethodsUseThisMissingThis builds the finding, naming the member the way upstream does.
@@ -64,7 +71,8 @@ func classMethodsUseThisMissingThis(name string) rule.Message {
 //	invalid: class A { foo = () => {}; }
 //
 // Ported from `class-methods-use-this` in ESLint, read from the clone at
-// `lib/rules/class-methods-use-this.js`. Four options, one message, no fixer.
+// `lib/rules/class-methods-use-this.js`. Four options, and a fifth of cohere's own (below), one
+// message, no fixer.
 //
 // The whole 45-case corpus was extracted from upstream's own tester and replayed against the rule
 // through the ESLint Linter API before any code was written.
@@ -107,6 +115,18 @@ func classMethodsUseThisMissingThis(name string) rule.Message {
 // either. They are implemented against the schema and the reference implementation rather than
 // against fixtures, and each carries its own test written here rather than imported, because a
 // TypeScript tree is exactly where they matter and upstream had no way to write one.
+//
+// # `privateMembersOnly`, cohere's own option
+//
+// A fifth option, which upstream does not have and its schema refuses, so it loads through a
+// declared extension (option_schema.Extensions). Off by default, and off every verdict is upstream's.
+// On, only a member written private is judged, with TypeScript's `private` modifier or a `#` name,
+// read from the declaration's own syntax (classMethodsUseThisIsPrivate). A public or protected member
+// is passed over, as is every static member as before, and the other options still apply to what is
+// left: `exceptMethods`, `ignoreOverrideMethods` and `ignoreClassesWithImplements` each exempt a
+// private member they would have exempted anyway. A private helper is reachable only from its own
+// class, so one that never touches `this` can leave the class as a plain function without a caller
+// outside it noticing, which is not true of a member a caller or a subclass may depend on.
 var ClassMethodsUseThis = rule.Rule[ClassMethodsUseThisOptions]{
 	Name: "class-methods-use-this",
 	Run: func(ruleContext rule.Context, options rule.Given[ClassMethodsUseThisOptions]) rule.Listeners {
@@ -131,6 +151,7 @@ var ClassMethodsUseThis = rule.Rule[ClassMethodsUseThisOptions]{
 					enforceForClassFields: enforceForClassFields,
 					ignoreOverrideMethods: resolved.IgnoreOverrideMethods,
 					ignoreWithImplements:  resolved.IgnoreClassesWithImplements,
+					privateMembersOnly:    resolved.PrivateMembersOnly,
 				}
 				checker.walk(node)
 			},
@@ -279,6 +300,14 @@ func classMethodsUseThisIsPublic(member *ast.Node) bool {
 		return false
 	}
 	return true
+}
+
+// classMethodsUseThisIsPrivate answers whether a member is written private, which privateMembersOnly
+// judges alone: a `#` name, or TypeScript's `private` modifier. Read from the declaration's own syntax,
+// so a member is private by how it is written and never by what it is called.
+func classMethodsUseThisIsPrivate(member *ast.Node) bool {
+	return classMethodsUseThisHasPrivateName(member) ||
+		classMethodsUseThisHasModifier(member, ast.KindPrivateKeyword)
 }
 
 // classMethodsUseThisHasModifier answers whether a member carries a given modifier keyword.

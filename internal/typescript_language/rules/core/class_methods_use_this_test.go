@@ -384,3 +384,136 @@ func TestClassMethodsUseThisSkipsBodilessMembers(test *testing.T) {
 		})
 	}
 }
+
+// TestClassMethodsUseThisJudgesPrivateMembersOnly covers cohere's own privateMembersOnly. With it on, a
+// member written private, by TypeScript's `private` or a `#` name, is judged as upstream judges every
+// member, and every other member is passed over. Each row that reports under the option is run again
+// with it off, and reports there too, so the option only ever narrows what upstream reports.
+func TestClassMethodsUseThisJudgesPrivateMembersOnly(test *testing.T) {
+	test.Parallel()
+
+	privateOnly := `{"privateMembersOnly": true}`
+	privateOnlyIgnoringOverrides := `{"privateMembersOnly": true, "ignoreOverrideMethods": true}`
+	cases := []struct {
+		name    string
+		source  string
+		options string
+		ids     []string
+	}{
+		{
+			name:    "a private method that never touches this",
+			source:  "class A {\n  private format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a hash method that never touches this",
+			source:  "class A {\n  #format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a private field arrow that never touches this",
+			source:  "class A {\n  private format = (value: number): string => String(value);\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a hash field arrow that never touches this",
+			source:  "class A {\n  #format = (value: number): string => String(value);\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a private getter that never touches this",
+			source:  "class A {\n  private get label(): string { return 'a'; }\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name: "a private method beside public and protected ones, reported alone",
+			source: "class A {\n  format(value: number): string { return String(value); }\n" +
+				"  protected parse(value: string): number { return Number(value); }\n" +
+				"  private round(value: number): number { return Math.round(value); }\n}\n",
+			options: privateOnly,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a private method with overrides ignored, which it is not",
+			source:  "class A {\n  private format(value: number): string { return String(value); }\n}\n",
+			options: privateOnlyIgnoringOverrides,
+			ids:     []string{"missingThis"},
+		},
+		{
+			name:    "a public method that never touches this",
+			source:  "class A {\n  format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a method written public that never touches this",
+			source:  "class A {\n  public format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a protected method that never touches this",
+			source:  "class A {\n  protected format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a public field arrow that never touches this",
+			source:  "class A {\n  format = (value: number): string => String(value);\n}\n",
+			options: privateOnly,
+		},
+		{
+			name: "an override with overrides ignored",
+			source: "class Base {\n  protected format(value: number): string { return String(value) + this; }\n}\n" +
+				"class A extends Base {\n  protected override format(value: number): string { return String(value); }\n}\n",
+			options: privateOnlyIgnoringOverrides,
+		},
+		{
+			name:    "a private method using this",
+			source:  "class A {\n  private prefix = 'a';\n  private format(value: number): string { return this.prefix + value; }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a hash method using this",
+			source:  "class A {\n  #prefix = 'a';\n  #format(value: number): string { return this.#prefix + value; }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a private static method, static as upstream has it",
+			source:  "class A {\n  private static format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+		},
+		{
+			name:    "a hash method named in exceptMethods",
+			source:  "class A {\n  #format(value: number): string { return String(value); }\n}\n",
+			options: `{"privateMembersOnly": true, "exceptMethods": ["#format"]}`,
+		},
+		{
+			name:    "a public method with an underscore name, which no modifier makes private",
+			source:  "class A {\n  _format(value: number): string { return String(value); }\n}\n",
+			options: privateOnly,
+		},
+	}
+
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(test, ClassMethodsUseThis, classMethodsUseThisFile,
+				testCase.source, decodedClassMethodsUseThis(test, testCase.options))
+			if len(testCase.ids) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.ids...)
+			// The option narrows and never adds: with it off, upstream's own verdict reports the same member.
+			upstream := rule_testing.RunWithOptions(test, ClassMethodsUseThis, classMethodsUseThisFile,
+				testCase.source, decodedClassMethodsUseThis(test, ""))
+			if len(upstream.Diagnostics) < len(testCase.ids) {
+				test.Errorf("upstream reports %d here, fewer than the option's %d", len(upstream.Diagnostics),
+					len(testCase.ids))
+			}
+		})
+	}
+}
