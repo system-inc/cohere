@@ -12,10 +12,11 @@ import (
 // extends it, both ways: the set's defaults arrive, and a project's own value replaces the set's.
 
 // structureBoundaryOptions is the option element the set gives nexus/boundary-no-project-import, compacted: the
-// Structure library may import, from the project, only the project's module root, its package.json and the
-// theme stylesheet.
+// Structure library may import, from the project, only the project's module root, its theme names module (the
+// lists of theme names each project extends), its package.json and the theme stylesheet.
 const structureBoundaryOptions = `{"libraryDirectory":"/libraries/structure/",` +
-	`"allowed":["@project/Project","@project/package.json","@project/app/_theme/styles/theme.css"]}`
+	`"allowed":["@project/Project","@project/ProjectThemeNames","@project/package.json",` +
+	`"@project/app/_theme/styles/theme.css"]}`
 
 // structureTailwindSettings is the set's settings["better-tailwindcss"], compacted: the block every Structure
 // project wrote in its own file before the set carried it, with detectComponentClasses beside its entry point.

@@ -146,7 +146,7 @@ func TestBoundaryNoProjectImportReportsAtTheSpecifier(test *testing.T) {
 
 // cohere:system-inc/structure turns the rule on for every Structure project with its own list (#cwtg6pj), so
 // the options here are read from the real embedded set through a project that extends it, not written by hand:
-// the three files the set allows pass, and any other project import from the Structure library is reported.
+// the four files the set allows pass, and any other project import from the Structure library is reported.
 func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -169,7 +169,12 @@ func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 		test.Fatalf("the set's options do not decode as the rule reads them: %v", decodeError)
 	}
 
-	allowed := []string{"@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"}
+	allowed := []string{
+		"@project/Project",
+		"@project/ProjectThemeNames",
+		"@project/package.json",
+		"@project/app/_theme/styles/theme.css",
+	}
 	for _, specifier := range allowed {
 		test.Run("allows "+specifier, func(test *testing.T) {
 			test.Parallel()
@@ -178,7 +183,13 @@ func TestBoundaryNoProjectImportUnderTheStructureSet(test *testing.T) {
 			rule_testing.ExpectClean(test, result)
 		})
 	}
-	forbidden := []string{"@project/ProjectSettings", "@project/source/Helper", "@project/tailwind.config"}
+	forbidden := []string{
+		"@project/ProjectSettings",
+		"@project/ProjectTheme",
+		"@project/ProjectThemeNamesLocal",
+		"@project/source/Helper",
+		"@project/tailwind.config",
+	}
 	for _, specifier := range forbidden {
 		test.Run("reports "+specifier, func(test *testing.T) {
 			test.Parallel()
