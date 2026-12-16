@@ -1,0 +1,6 @@
+const make = (): void => {};
+function read(source: { make: () => number | void }): void {
+    const next = source.make();
+    if (next) console.log(next.toFixed(1));
+}
+read({ make });

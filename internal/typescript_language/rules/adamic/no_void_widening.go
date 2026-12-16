@@ -42,8 +42,15 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 			// itself entered through the void-returning member. A `new` hands back what
 			// the constructor returned as a call does, so construct signatures are judged
 			// the same way.
-			if voidSignatureWidened(tc, &proof, pair, checker.SignatureKindCall) ||
-				voidSignatureWidened(tc, &proof, pair, checker.SignatureKindConstruct) {
+			// The site's own value is proven by the expression it comes from, since its
+			// type alone does not remember the function behind it (voidBodyProof.originEmpty).
+			// A value further in is proven by the signature its path reaches, as a Promise's is.
+			var origin *ast.Node
+			if len(pair.Path) == 0 {
+				origin = sourceNode
+			}
+			if voidSignatureWidened(tc, &proof, pair, origin, checker.SignatureKindCall) ||
+				voidSignatureWidened(tc, &proof, pair, origin, checker.SignatureKindConstruct) {
 				return true, false
 			}
 			// Pair the promise's value directly, rather than descending into then's
@@ -86,7 +93,16 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 // that returns void and that tsc could relate the target's signature through, its parameters and its return both
 // assignable. An overload whose void the target refuses, `(): void` beside `(): undefined` handed where the return
 // must be undefined, is never the one a call through the target reaches: tsc relates the set by the other.
-func voidSignatureWidened(tc *checker.Checker, proof *voidBodyProof, pair flow.Pair, kind checker.SignatureKind) bool {
+//
+// A void signature is proven empty by origin, the expression the value comes from, where the pair is the site's own
+// value, and otherwise by the signature's own declaration.
+func voidSignatureWidened(
+	tc *checker.Checker,
+	proof *voidBodyProof,
+	pair flow.Pair,
+	origin *ast.Node,
+	kind checker.SignatureKind,
+) bool {
 	target := checker.CheckerGetSignaturesOfType(tc, pair.Target, kind)
 	if len(target) != 1 || !readsVoidValue(tc, checker.CheckerGetReturnTypeOfSignature(tc, target[0])) {
 		return false
@@ -99,7 +115,10 @@ func voidSignatureWidened(tc *checker.Checker, proof *voidBodyProof, pair flow.P
 		if len(source) > 1 && !checker.CheckerIsSignatureAssignableTo(tc, signature, target[0], false) {
 			continue
 		}
-		if !proof.signatureEmpty(signature) {
+		if origin != nil && !proof.originEmpty(origin, 0) {
+			return true
+		}
+		if origin == nil && !proof.signatureEmpty(signature) {
 			return true
 		}
 	}
