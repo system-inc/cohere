@@ -112,8 +112,10 @@ async function make<` + constraint + `>(): Promise<T['value']> { return pending;
 		})
 	}
 	for name, source := range map[string]string{
-		"the indexed access itself": `async function make<` + constraint + `>(source: T): Promise<T['value']> { return source.value; }`,
-		"no annotated return":       `async function make<` + constraint + `>() { return 2; }`,
+		"the indexed access itself": `async function make<` + constraint + `>(source: T): Promise<T['value']> {
+	return source.value;
+}`,
+		"no annotated return": `async function make<` + constraint + `>() { return 2; }`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

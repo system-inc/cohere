@@ -763,7 +763,8 @@ func TestInvariantMutableJudgesAnAsyncReturnAgainstTheAwaitedType(test *testing.
 		"an async method":   {dogs + `class Kennel { async all(): Promise<Animal[]> { return dogs; } }`, "dogs"},
 		"return await":      {dogs + `async function all(): Promise<Animal[]> { return await dogs; }`, "await dogs"},
 		"a promise of the array": {
-			animals + `declare const pending: Promise<Dog[]>; async function all(): Promise<Animal[]> { return pending; }`,
+			animals + `declare const pending: Promise<Dog[]>;
+async function all(): Promise<Animal[]> { return pending; }`,
 			"pending",
 		},
 	} {

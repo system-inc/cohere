@@ -343,9 +343,13 @@ func TestNoOptionalWideningJudgesAnAsyncReturnAgainstTheAwaitedType(test *testin
 		source string
 		span   string
 	}{
-		"the sync form":     {narrow + `function wide(): { x: number; y?: number } { return narrow; }`, "narrow"},
-		"an async function": {narrow + `async function wide(): Promise<{ x: number; y?: number }> { return narrow; }`, "narrow"},
-		"an async arrow":    {narrow + `const wide = async (): Promise<{ x: number; y?: number }> => narrow;`, "narrow"},
+		"the sync form": {narrow + `function wide(): { x: number; y?: number } { return narrow; }`, "narrow"},
+		"an async function": {
+			narrow + `async function wide(): Promise<{ x: number; y?: number }> { return narrow; }`, "narrow",
+		},
+		"an async arrow": {
+			narrow + `const wide = async (): Promise<{ x: number; y?: number }> => narrow;`, "narrow",
+		},
 		"an async method": {
 			narrow + `class Store { async wide(): Promise<{ x: number; y?: number }> { return narrow; } }`, "narrow",
 		},
