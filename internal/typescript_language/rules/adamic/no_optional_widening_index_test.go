@@ -96,6 +96,20 @@ func TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes(test *testing.T) {
 	}
 }
 
+// TestNoOptionalWideningPassesAKeyTypedAnyOverASourceIndex pins today's answer for a key typed `any`: `any` is
+// assignable both ways, so a source whose index signature applies to the key's name passes it, where a source with no
+// signature still reports it ("A key typed `unknown`"). The question is Adamic's on #wpgc9jy; this row records the
+// answer the code gives until it rules.
+func TestNoOptionalWideningPassesAKeyTypedAnyOverASourceIndex(test *testing.T) {
+	test.Parallel()
+	rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening,
+		`declare const named: Record<string, string>; export const view: { x?: any } = named;`))
+	source := `declare const narrow: { id: string }; export const view: { id: string; x?: any } = narrow;`
+	result := runAdamic(test, NoOptionalWidening, source)
+	rule_testing.ExpectFindings(test, result, "optionalWidening")
+	expectSpans(test, source, result, "narrow")
+}
+
 // TestNoOptionalWideningNotesEachSiteASourceIndexAdmits: a site left clean only because the source's index signature
 // typed a missing key records SourceIndexNote once, so a census can list it, and a site reported anyway, or clean for
 // another reason, records none.
