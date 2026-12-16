@@ -186,7 +186,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 318,
+        "rulesOn": 319,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -785,7 +785,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -1779,7 +1785,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 383,
+        "rulesOn": 384,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2290,7 +2296,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -3638,7 +3650,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 151,
+        "rulesOn": 152,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -3869,7 +3881,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -4429,7 +4447,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 342,
+        "rulesOn": 344,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4949,7 +4967,7 @@
             },
             {
                 "name": "@typescript-eslint/unbound-method",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "@typescript-eslint/unified-signatures",
@@ -5216,7 +5234,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -6555,7 +6579,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 343,
+        "rulesOn": 345,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -6982,7 +7006,7 @@
             },
             {
                 "name": "@typescript-eslint/unbound-method",
-                "severity": "off"
+                "severity": "error"
             },
             {
                 "name": "@typescript-eslint/unified-signatures",
@@ -7147,7 +7171,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -8535,7 +8565,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 307,
+        "rulesOn": 308,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9094,7 +9124,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
@@ -10083,7 +10119,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 295,
+        "rulesOn": 296,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10594,7 +10630,13 @@
             },
             {
                 "name": "class-methods-use-this",
-                "severity": "off"
+                "severity": "error",
+                "options": [
+                    {
+                        "privateMembersOnly": true,
+                        "ignoreOverrideMethods": true
+                    }
+                ]
             },
             {
                 "name": "complexity",
