@@ -442,6 +442,17 @@ var organizedImportsFixCases = []organizedImportsFixCase{
 		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport zebra from 'zebra'; // note about zebra\n",
 	},
 	{
+		// The section ends past the comment trailing its last import, so the fix writes the comment once.
+		name:   "a block comment trailing the last import is written once",
+		source: "import React from 'react';\nimport alpha from 'alpha'; /* x */\n",
+		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport alpha from 'alpha'; /* x */\n",
+	},
+	{
+		name:   "a block comment trailing the last import across lines is written once",
+		source: "import React from 'react';\nimport alpha from 'alpha'; /* one\n   two */\n\nexport const X = 1;\n",
+		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport alpha from 'alpha'; /* one\n   two */\n\nexport const X = 1;\n",
+	},
+	{
 		name:   "a comment above a later import travels with it",
 		source: "import React from 'react';\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
 		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
@@ -655,6 +666,10 @@ var organizedImportsUnfixableCases = []struct {
 	{
 		name:   "a range disable directly above the first import",
 		source: "/* cohere-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
+		name:   "an oxlint range disable directly above the first import",
+		source: "/* oxlint-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
 	{
 		name:   "a file-wide disable at the top of the file",
