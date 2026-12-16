@@ -161,8 +161,8 @@ func (proof *noTypePredicateFlowProof) returnedRecursive(isArray *ast.Node, path
 	claimed := proof.mutableArrays(proof.target)
 	for _, path := range paths {
 		proof.trueTypes = append(proof.trueTypes, arrayMember)
-		remaining := []*checker.Type{proof.narrowed(predicateBranch(path, isArray, false), claimed)}
-		for _, member := range hasOwnMembers(proof.narrowed(predicateBranch(path, isArray, true), claimed)) {
+		remaining := []*checker.Type{proof.narrowed(proof.branch(path, isArray, false), claimed)}
+		for _, member := range hasOwnMembers(proof.narrowed(proof.branch(path, isArray, true), claimed)) {
 			if !proof.recursiveHoldsClaim(member) {
 				remaining = append(remaining, member)
 			}
