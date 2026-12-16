@@ -1005,7 +1005,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
 	}
-	// A run the run cache does not record still replays and records the types section. See typesRecord.
+	// A run the run cache does not record still replays and records the types section. See programCaches.
 	if runTypes {
 		attachTypesCache(invocation, graph, location)
 	}
@@ -1021,12 +1021,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// walk, the two fought over every checker. See program.FusedCheck.
 	var earlyTypeCheck *typeCheck
 	switch {
-	case runTypes && runFix && invocation.cacheOff && activeTypesReuse(invocation) == nil && !*formatOnly &&
+	case runTypes && runFix && invocation.cacheOff && !invocation.baseCaches().hasTypes() && !*formatOnly &&
 		len(projectFiles) > 0:
 		graph.FusedCheck = program.NewFusedCheck()
 	case runTypes && runFix:
 		earlyTypeCheck = startTypeCheck(
 			invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+			invocation.baseCaches(),
 		)
 	}
 
@@ -1413,7 +1414,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			// way, which killed the gate itself (#sm79kfv). Its graph records nothing, and its result is
 			// dropped with the reference.
 			graph.Retire()
-			carryCaches(invocation, graph, rebuiltGraph)
+			carryCaches(invocation.baseCaches(), graph, rebuiltGraph)
 			graph = rebuiltGraph
 			earlyTypeCheck = nil
 			// The scope survives the rebuild. Taking every project file here turned a run scoped to
@@ -1483,6 +1484,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if check == nil {
 			check = startTypeCheck(
 				invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+				invocation.baseCaches(),
 			)
 		}
 		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(

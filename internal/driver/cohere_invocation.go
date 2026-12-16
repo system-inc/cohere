@@ -94,8 +94,9 @@ type cohereInvocation struct {
 	// runCacheCheckStats is what the run cache's check statted this run, nil when no check ran. A pack opened after
 	// it validates against these rather than statting each file again. See program.StatSnapshot.
 	runCacheCheckStats *program.StatSnapshot
-	// pendingTypes is the types section of a run the run cache does not record, nil for every other run.
-	pendingTypes *typesRecord
+	// pendingTypes is the base program's slot for a run the run cache does not record, holding its types section
+	// and shapes, nil for every other run.
+	pendingTypes *programCaches
 
 	// arguments are the run's command line as os.Args spells one, the program's name first.
 	arguments []string
@@ -324,4 +325,13 @@ func (invocation *cohereInvocation) childEnvironment() []string {
 	invocation.environmentLock.Lock()
 	defer invocation.environmentLock.Unlock()
 	return slices.Clone(invocation.environment)
+}
+
+// baseCaches is the base program's slot in this run: the run cache's when the run is recorded, the run's own when
+// only its types section is, nil when the cache is off or the run never reached a walk.
+func (invocation *cohereInvocation) baseCaches() *programCaches {
+	if invocation.runCache != nil {
+		return invocation.runCache.caches
+	}
+	return invocation.pendingTypes
 }
