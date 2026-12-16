@@ -157,6 +157,18 @@ func (judge *noTypePredicateInferredJudge) trustsCallee(call *ast.Node) bool {
 	return false
 }
 
+// provenFunction is the program function declaration a callee names (programFunction) when the gate proves the claim
+// it makes (provenCallee), and nil otherwise: the predicate an object shape's member test calls or hands to `every`
+// (no_type_predicate_flow_proof_object_shape.go). The judge's visiting set is what keeps a cycle of such callees from
+// proving any of them.
+func (judge *noTypePredicateInferredJudge) provenFunction(callee *ast.Node) *ast.Node {
+	declaration := judge.programFunction(callee)
+	if declaration == nil || !judge.provenCallee(declaration) {
+		return nil
+	}
+	return declaration
+}
+
 // programFunction is the function declaration a callee names, bare or as a namespace's member, when it is the
 // program's own and nothing can stand in for it: the callee's symbol is a function merging with nothing, with one
 // declaration and a body, in a module file of the program's own source. Otherwise it is nil. A method, a function
@@ -219,7 +231,9 @@ func (judge *noTypePredicateInferredJudge) proveCallee(declaration *ast.Node) bo
 			!predicateHasBodyToProve(written) {
 			return false
 		}
-		return predicateRefusal(judge.frame(file), judge.trustsBuiltin, written, judge.cells(file)) == nil
+		return predicateRefusal(
+			judge.frame(file), judge.trustsBuiltin, written, judge.cells(file), judge.provenFunction,
+		) == nil
 	}
 	if !predicateInferenceCandidate(declaration) {
 		return false
