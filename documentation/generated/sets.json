@@ -5053,6 +5053,16 @@
                                 "package": "drizzle-orm",
                                 "version": "0.45.4",
                                 "declaration": "UniqueOnConstraintBuilder.on"
+                            },
+                            {
+                                "package": "drizzle-orm",
+                                "version": "0.45.4",
+                                "declaration": "getTableName"
+                            },
+                            {
+                                "package": "drizzle-orm",
+                                "version": "0.45.4",
+                                "declaration": "primaryKey"
                             }
                         ]
                     }
