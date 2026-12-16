@@ -387,8 +387,9 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   add them.
 
 A `Cohere.ts` may name the `runtimes` its TypeScript runs in, each with its own tsconfig and the roots of its
-program. So far cohere only reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by
-file and key, to be printed by `--print-configuration`; nothing is checked per runtime yet (#zbed9xx).
+program. So far cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file
+and key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots; nothing
+is checked per runtime yet (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 
