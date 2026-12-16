@@ -1,6 +1,7 @@
 package settings_file
 
 import (
+	"encoding/json"
 	"reflect"
 	"sort"
 	"strings"
@@ -87,6 +88,10 @@ var ExtendsListType = reflect.TypeOf(extendsList{})
 // ProjectKindType is the type `project` decodes into, whose values are project_kind.Kinds: the schema renders it as
 // a string of those values alone.
 var ProjectKindType = reflect.TypeOf(project_kind.Application)
+
+// RuntimesType is the type `runtimes` decodes into: the block as written, left raw so the loader can name the file and
+// the key of whatever it refuses (internal/settings/runtime.go), which the schema renders from its own shape.
+var RuntimesType = reflect.TypeOf(json.RawMessage{})
 
 // IgnoreEntryListType is the type `ignorePatterns` decodes into: entries that are each a glob, or an object
 // with the glob and why it is ignored. The schema renders each entry as either shape.

@@ -109,13 +109,16 @@ func cohereSource(test *testing.T, replacements map[string]string) string {
 	test.Helper()
 	registered := catalogs(test)
 	keys := []string{
-		"extends", "cohere", "project", "plugins", "jsPlugins", "settings", "output", "rules", "reasons",
+		"extends", "cohere", "project", "runtimes", "plugins", "jsPlugins", "settings", "output", "rules", "reasons",
 		"departures", "overrides", "ignorePatterns", "format", "go", "swift",
 	}
 	values := map[string]string{
-		"extends":    `['cohere:system-inc/structure', './NexusCohere.ts']`,
-		"cohere":     `'^1.0.0'`,
-		"project":    `'Library'`,
+		"extends": `['cohere:system-inc/structure', './NexusCohere.ts']`,
+		"cohere":  `'^1.0.0'`,
+		"project": `'Library'`,
+		"runtimes": `{ WebBrowser: { configuration: './TypeScriptWebBrowser.jsonc', ` +
+			`roots: [{ directive: 'use client' }] }, Node: { configuration: './TypeScriptNode.jsonc', ` +
+			`roots: ['**/*.test.ts', 'Cohere.ts'] } }`,
 		"plugins":    `['react']`,
 		"jsPlugins":  `['./rules/index.js']`,
 		"settings":   `{ 'better-tailwindcss': { entryPoint: './app/theme.css' } }`,

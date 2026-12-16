@@ -84,6 +84,21 @@ export interface CohereConfigurationInterface {
     reasons?: { [Name in CohereRuleKey]?: string };
     /** Each rule's severity, or [severity, ...options] for a rule that takes options. Inside our tiers (a chain extending a cohere:system-inc set), a rule this file sets differently from the file it extends must be named under departures with the reason, and a rule it turns off otherwise says why under reasons. Outside them, turning a rule off needs no reason, and coverage counts each unreasoned off by rule. */
     rules?: CohereRules;
+    /** The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), with the tsconfig it is type-checked under and the roots of its program. Read and printed only, so far: nothing checks with it yet. At least one runtime when written. Only the project's own file may write it, never a file it extends or a set. */
+    runtimes?: {
+        [key: string]: {
+            /** The runtime's tsconfig, a path relative to this file, which must exist. The runtime's files are type-checked under its globals. */
+            configuration: string;
+            /** What roots the runtime's program: a glob, relative to the directory of the settings file cohere reads first, or { directive } for each file whose prologue holds that directive. */
+            roots: (
+                | string
+                | {
+                      /** A directive (use client) whose presence in a file's prologue makes the file a root. */
+                      directive: string;
+                  }
+            )[];
+        };
+    };
     /** Per-plugin settings, read for better-tailwindcss: its rules read settings["better-tailwindcss"] (or "eslint-plugin-better-tailwindcss") between their defaults and their own options, as upstream does, so entryPoint, attributes, callees and variables written here reach every Tailwind rule. A key no rule reads, or a namespace for another plugin, is refused by name. A file another extends may carry them too, a set included, and a file's block for a namespace replaces the inherited one whole. */
     settings?: {
         'better-tailwindcss'?: { [key: string]: unknown };

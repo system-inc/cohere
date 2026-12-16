@@ -216,6 +216,8 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 			kinds = append(kinds, string(kind))
 		}
 		return &schemaNode{Type: "string", Enum: kinds}, nil
+	case fieldType == settings_file.RuntimesType:
+		return runtimesShape(), nil
 	case fieldType == settings_file.IgnoreEntryListType:
 		return &schemaNode{Type: "array", Items: ignoreEntryShape()}, nil
 	case fieldType.Kind() == reflect.String:
@@ -241,6 +243,39 @@ func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 		name,
 		fieldType,
 	)
+}
+
+// runtimesShape is the `runtimes` block, as internal/settings/runtime.go reads it: an object of runtimes named in
+// PascalCase, each with the tsconfig it is checked under and at least one root, a glob or a `{ directive }` object.
+// That a configuration names a file, and that a name is not written twice, the loader checks and the schema cannot.
+func runtimesShape() *schemaNode {
+	root := &schemaNode{OneOf: []*schemaNode{
+		{Type: "string", MinimumLength: 1},
+		{
+			Type:                 "object",
+			AdditionalProperties: noAdditionalProperties,
+			Required:             []string{"directive"},
+			Properties: map[string]*schemaNode{
+				"directive": {Type: "string", MinimumLength: 1, Description: runtimeDescriptions["directive"]},
+			},
+		},
+	}}
+	return &schemaNode{
+		Type: "object",
+		AdditionalProperties: &additionalProperties{schema: &schemaNode{
+			Type:                 "object",
+			AdditionalProperties: noAdditionalProperties,
+			Required:             []string{"configuration", "roots"},
+			Properties: map[string]*schemaNode{
+				"configuration": {
+					Type:          "string",
+					MinimumLength: 1,
+					Description:   runtimeDescriptions["configuration"],
+				},
+				"roots": {Type: "array", MinimumItems: 1, Items: root, Description: runtimeDescriptions["roots"]},
+			},
+		}},
+	}
 }
 
 // goReasonPattern matches a reason that is not blank: one character, at least, outside the White_Space set that

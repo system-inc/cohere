@@ -20,6 +20,7 @@ var examples = map[string]string{
 	"reasons":        `{ "no-continue": "Style, with no bug class behind it." }`,
 	"overrides":      `[{ "files": ["**/*.test.ts"], "rules": { "no-console": "off" }, "reason": "Tests print their fixtures." }]`,
 	"ignorePatterns": `["dist/**", { "pattern": "data/**", "reason": "Exports, kept as given.", "kind": "Input" }]`,
+	"runtimes":       `{ "Node": { "configuration": "./tsconfig.json", "roots": ["**/*.test.ts", { "directive": "use server" }] } }`,
 	"cohere":         `"^1.0.0"`,
 	"project":        `"Library"`,
 	"plugins":        `["react"]`,
@@ -233,7 +234,7 @@ func anchor(name string) string {
 
 func typeName(key settings_file.TopLevelKey) string {
 	switch {
-	case key.Name == FormatKey || key.Name == "settings":
+	case key.Name == FormatKey || key.Name == "settings" || key.Field == settings_file.RuntimesType:
 		return "object"
 	case key.Field == settings_file.ExtendsListType:
 		return "string or array of strings"

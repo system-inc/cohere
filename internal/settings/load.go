@@ -313,6 +313,11 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				"what the project is: a set is never a project, and every project extending %s would inherit "+
 				"the kind. Move it to the project's own file", layer.Path, layer.Path)
 		}
+		if (isBase || settings_file.IsSet(layer.Path)) && layer.Present["runtimes"] {
+			return nil, fmt.Errorf("lint config %s declares \"runtimes\", and only a project's own file may say "+
+				"which runtimes its files run in: a set is never a project, and every project extending %s would "+
+				"inherit them. Move it to the project's own file", layer.Path, layer.Path)
+		}
 		if isBase && layer.Present["output"] {
 			return nil, fmt.Errorf("lint config %s declares \"output\", and it is extended by %s: "+
 				"the run reads \"output\" from the project's own file only, so the value would be ignored "+
@@ -533,6 +538,14 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				own.Path, own.Raw.Project, project_kind.Application, project_kind.Library)
 		}
 		loaded.ProjectKind = own.Raw.Project
+	}
+
+	if own := layers[len(layers)-1]; own.Present["runtimes"] {
+		runtimes, runtimesOfError := runtimesOf(own)
+		if runtimesOfError != nil {
+			return nil, runtimesOfError
+		}
+		loaded.Runtimes = runtimes
 	}
 
 	if own := layers[len(layers)-1]; own.Present["cohere"] {
