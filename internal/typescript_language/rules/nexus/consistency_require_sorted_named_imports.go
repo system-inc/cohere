@@ -162,21 +162,13 @@ func checkSortedNames(ruleContext rule.Context, braces *ast.Node, specifiers []*
 		rule.ReplaceRange(core.NewTextRange(bracesRange.Pos()+1, bracesRange.End()-1), interior))
 }
 
-// compareSpecifiers orders two specifiers by the name the module exports, then by the local name, so two
-// re-exports of one name still have one order.
+// compareSpecifiers orders two specifiers by the name the module exports, then by the local name, each with case
+// folded and bytes breaking a tie (imports.CompareCaseFolded), so two re-exports of one name still have one order.
 func compareSpecifiers(first *ast.Node, second *ast.Node) int {
-	if byExported := compareNames(exportedNameOf(first), exportedNameOf(second)); byExported != 0 {
+	if byExported := imports.CompareCaseFolded(exportedNameOf(first), exportedNameOf(second)); byExported != 0 {
 		return byExported
 	}
-	return compareNames(localNameOf(first), localNameOf(second))
-}
-
-// compareNames compares with case folded, and breaks a tie by bytes, which puts uppercase first.
-func compareNames(first string, second string) int {
-	if folded := strings.Compare(strings.ToLower(first), strings.ToLower(second)); folded != 0 {
-		return folded
-	}
-	return strings.Compare(first, second)
+	return imports.CompareCaseFolded(localNameOf(first), localNameOf(second))
 }
 
 // exportedNameOf is the name a specifier reads from the module: the name before `as`, or its only name.

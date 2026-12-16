@@ -29,7 +29,9 @@ type ConsistentTypeImportsFixStyle string
 const (
 	// ConsistentTypeImportsFixStyleSeparate writes `import type { A } from 'm'`.
 	ConsistentTypeImportsFixStyleSeparate ConsistentTypeImportsFixStyle = "separate-type-imports"
-	// ConsistentTypeImportsFixStyleInline writes `import { type A } from 'm'`.
+	// ConsistentTypeImportsFixStyleInline writes `import { type A, b } from 'm'`, each type name marked in
+	// place beside the value names, and `import type { A } from 'm'` for a declaration with no value name
+	// left, since `import { type A }` alone still loads the module.
 	ConsistentTypeImportsFixStyleInline ConsistentTypeImportsFixStyle = "inline-type-imports"
 )
 
@@ -49,7 +51,7 @@ type ConsistentTypeImportsOptions struct {
 	DisallowTypeAnnotations bool
 
 	// FixStyle selects where the repair puts the keyword: a separate `import type` declaration, or
-	// `type` inline on each specifier.
+	// `type` inline on each specifier that sits beside a value name.
 	FixStyle ConsistentTypeImportsFixStyle
 
 	// Prefer selects the direction. `type-imports` is the default and is what the live config sets.

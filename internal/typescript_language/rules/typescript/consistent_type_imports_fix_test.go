@@ -71,9 +71,11 @@ func lintConsistentTypeImportsFixture(test *testing.T, options string, code stri
 // consistentTypeImportsFixDivergences are the upstream cases whose repair this port writes
 // differently on purpose, each with the output it writes instead.
 //
-// Only one shape diverges: upstream merges moved names into a type-only declaration that already
-// exists elsewhere in the file, which is a second statement and so a second edit, and this port's
-// repair is one edit inside the reported declaration. See consistent_type_imports_fixer.go.
+// Two shapes diverge, each explained in consistent_type_imports_fixer.go. Upstream merges moved names
+// into a type-only declaration that already exists elsewhere in the file, which is a second statement and
+// so a second edit, and this port's repair is one edit inside the reported declaration. And upstream's
+// inline style writes `import { type A }` with no value name beside it, which still loads the module, where
+// this port writes `import type { A }`, the form no-import-type-side-effects asks for.
 var consistentTypeImportsFixDivergences = map[int]string{
 	// Upstream writes `import type { Already1 , B }` and `import type { Already2 , C, D}`, merging into
 	// the two existing declarations. This writes each moved group as its own declaration beside the
@@ -86,6 +88,41 @@ import type { C, D} from 'bar';
 import { E } from 'bar';
 import type { Already2 } from 'bar';
 type T = { b: B; c: C; d: D };
+`,
+	// Upstream marks both names inline, `import { type A, type B }`, leaving no value name.
+	47: `import type { A, B } from 'foo';
+let foo: A;
+let bar: B;
+`,
+	// Upstream writes `import { type A }` and `import { type B }`.
+	50: `import type { A } from 'foo';
+import type { B } from 'foo';
+type T = A;
+type U = B;
+`,
+	// Upstream writes `import { type A }`; the default's repair is upstream's.
+	51: `import type { A } from 'foo';
+import type B from 'foo';
+type T = A;
+type U = B;
+`,
+	// Upstream moves the type names of a declaration whose default is a type into `import {type B, type C}`.
+	53: `import type { B, C } from 'foo';
+import type A from 'foo';
+type T = B;
+type U = C;
+type V = A;
+`,
+	// The same, with an alias: upstream writes `import {type B, type C as D}`.
+	54: `import type { B, C as D } from 'foo';
+import type A from 'foo';
+type T = B;
+type U = D;
+type V = A;
+`,
+	// Upstream writes `import { type A }`.
+	60: `import type { A } from 'foo';
+export = {} as A;
 `,
 }
 
@@ -260,6 +297,24 @@ func TestConsistentTypeImportsFixCases(test *testing.T) {
 			options: `{"fixStyle": "inline-type-imports"}`,
 			code:    "import { /* kept */ A, B } from 'foo';\ntype T = A;\nconst b = B;\n",
 			want:    "import { /* kept */ type A, B } from 'foo';\ntype T = A;\nconst b = B;\n",
+		},
+		{
+			name:    "inline style writes a declaration left with no value name as import type",
+			options: `{"fixStyle": "inline-type-imports"}`,
+			code:    "import { A, type B } from 'foo';\ntype T = A | B;\n",
+			want:    "import type { A, B } from 'foo';\ntype T = A | B;\n",
+		},
+		{
+			name:    "inline style marks the type names in place beside a value name, moving only a type default",
+			options: `{"fixStyle": "inline-type-imports"}`,
+			code:    "import A, { B, C } from 'foo';\ntype T = A | B;\nconst c = C;\n",
+			want:    "import type A from 'foo';\nimport { type B, C } from 'foo';\ntype T = A | B;\nconst c = C;\n",
+		},
+		{
+			name: "separate style moves the type names of a declaration whose default is a type",
+			code: "import A, { B, C } from 'foo';\ntype T = A | B;\nconst c = C;\n",
+			want: "import type { B} from 'foo';\nimport type A from 'foo';\nimport { C } from 'foo';\n" +
+				"type T = A | B;\nconst c = C;\n",
 		},
 		{
 			name:    "no-type-imports removes the declaration keyword",

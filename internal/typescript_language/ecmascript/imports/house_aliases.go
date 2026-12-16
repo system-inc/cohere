@@ -1,8 +1,11 @@
 package imports
 
 import (
+	"slices"
 	"sort"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // isRelativeImportSource reports a path from the importing file, `./`, `../`, or the folder itself.
@@ -39,6 +42,19 @@ func HouseAliasesOf(pathKeys []string) HouseAliases {
 		})
 	}
 	return houseAliases
+}
+
+// HouseAliasesFor reads the aliases a rule's program declares, for a rule that declares ReadsCompilerOptions. A file
+// with no program, which a syntax-only run hands a rule, has none, as a program with no `paths` has none.
+func HouseAliasesFor(ruleContext rule.Context) HouseAliases {
+	if ruleContext.Program == nil {
+		return HouseAliases{}
+	}
+	options := ruleContext.Program.Options()
+	if options == nil {
+		return HouseAliases{}
+	}
+	return HouseAliasesOf(slices.Collect(options.Paths.Keys()))
 }
 
 // aliasHeading names an alias's heading in title case: each word of the name, split at a hyphen, an underscore or a

@@ -28,7 +28,7 @@ const clockTsconfig = `{
 }`
 
 // clockCapabilityFixture stands in for nexus's Clock: the clock in effect behind it, the `Clock` object code calls with
-// every member the rule names, and names a file can import from the module beside it.
+// every member the rule names, also its default, and names a file can import from the module beside it.
 const clockCapabilityFixture = `
 export type ActionType = () => void;
 export interface ClockTimerInterface {
@@ -55,6 +55,7 @@ export const Clock: ClockCapabilityInterface = {
     scheduleRepeating: (work, intervalInMilliseconds) => clockInEffect.schedule(work, intervalInMilliseconds),
     nowAsDate: () => new Date(clockInEffect.nowInMilliseconds()),
 };
+export default Clock;
 `
 
 // clockWorld is what the product's code calls, in a module of its own: a helper, and a value named as a global is.
@@ -72,12 +73,14 @@ const clockPackageFile = "source/types/HelperPackage.d.ts"
 
 const clockPackage = "declare module 'helper-package' {\n    export function helper(value: number): number;\n}\n"
 
-// clockOtherNexus are two more of nexus's modules, one whose specifier sorts before the clock's and one after, so
-// a case can place the import between them.
+// clockOtherNexus are more of nexus's modules: one whose specifier sorts before the clock's and one after, so a case
+// can place the import between them, and one, `Timing`, that sorts before `time` by bytes and after it with case
+// folded, the order the organized rendering sorts a heading by.
 var clockOtherNexus = map[string]string{
 	"libraries/nexus/source/coordination/Delay.ts": "export function delay(milliseconds: number): number {\n" +
 		"    return milliseconds;\n}\n",
-	"libraries/nexus/source/values/Values.ts": "export const zero = 0;\n",
+	"libraries/nexus/source/Timing/Stopwatch.ts": "export const lap = 0;\n",
+	"libraries/nexus/source/values/Values.ts":    "export const zero = 0;\n",
 }
 
 // clockFiles is the fixture's program with source as the subject at subject, and any other files a case adds.
@@ -205,17 +208,21 @@ func TestCorrectnessRequireClockImportsClockOnceForEveryRead(test *testing.T) {
 	expectFixedProgramTypeChecks(test, files, clockSubject, fixed)
 }
 
-// clockImportCase is one file whose fix writes its import in a particular place.
+// clockImportCase is one file whose fix writes its import in a particular place, and whether the fixed file is
+// organized as it stands (expectImportRulesAccept).
 type clockImportCase struct {
-	name   string
-	source string
-	fixed  string
+	name      string
+	source    string
+	fixed     string
+	organized bool
 }
 
 // clockImportCases are each place the import goes: joined into the module's import in the order the names sort,
-// among its names on one line, first of a name a line, and last, beside an import of the module it can't join, among
-// nexus's other imports by specifier, as a new group before a later group's header and after an earlier one's, after
-// the section of a file that writes no headers, and below a file's description.
+// among its names on one line, first of a name a line, and last, into a value import beside a type-only one, into a
+// type-only import that then loads the module, after a default, beside a namespace import it can't join, below a
+// side-effect import, among nexus's imports by module path with case folded, as a new group before a later group's
+// header and after an earlier one's, after the section of a file that writes no headers or the old role headers, and
+// below a file's description.
 func clockImportCases() []clockImportCase {
 	body := "export function stamp(): number {\n    return runWithClock(currentClockOf(), () => Date.now());\n}\n"
 	fixedBody := "export function stamp(): number {\n" +
@@ -229,13 +236,13 @@ func clockImportCases() []clockImportCase {
 				"import { type ActionType, type ClockInterface, runWithClock } from '@nexus/source/time/Clock';\n\n" +
 				local + body,
 			"// Dependencies - Nexus\nimport { type ActionType, Clock, type ClockInterface, runWithClock } " +
-				"from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
+				"from '@nexus/source/time/Clock';\n\n" + local + fixedBody, true},
 		{"joined a name a line",
 			"// Dependencies - Nexus\nimport {\n    type ClockInterface,\n    runWithClock,\n" +
 				"} from '@nexus/source/time/Clock';\n\n" +
 				local + body,
 			"// Dependencies - Nexus\nimport {\n    Clock,\n    type ClockInterface,\n    runWithClock,\n" +
-				"} from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
+				"} from '@nexus/source/time/Clock';\n\n" + local + fixedBody, true},
 		{"joined at the end",
 			"// Dependencies - Nexus\nimport { type ActionType } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(work: ActionType): number {\n" +
@@ -243,20 +250,62 @@ func clockImportCases() []clockImportCase {
 			"// Dependencies - Nexus\n" +
 				"import { type ActionType, Clock } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(work: ActionType): number {\n" +
-				"    work();\n    return Clock.nowInMilliseconds();\n}\n"},
-		{"beside a type-only import of the module",
+				"    work();\n    return Clock.nowInMilliseconds();\n}\n", true},
+		{"joined into the value import beside a type-only one",
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
 				"import { runWithClock } from '@nexus/source/time/Clock';\n\n" + local + body,
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
-				"import { Clock, runWithClock } from '@nexus/source/time/Clock';\n\n" + local + fixedBody},
-		{"after a type-only import it can't join",
+				"import { Clock, runWithClock } from '@nexus/source/time/Clock';\n\n" + local + fixedBody, false},
+		{"joined into a type-only import",
 			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(clock: ClockInterface): number {\n" +
 				"    return clock.nowInMilliseconds() + Date.now();\n}\n",
-			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n" +
-				"import { Clock } from '@nexus/source/time/Clock';\n\n" +
+			"// Dependencies - Nexus\nimport { Clock, type ClockInterface } from '@nexus/source/time/Clock';\n\n" +
 				"export function stamp(clock: ClockInterface): number {\n" +
-				"    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n"},
+				"    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n", true},
+		{"joined into a type-only import written a name a line",
+			"// Dependencies - Nexus\nimport type {\n    ActionType,\n    ClockInterface as Ticking,\n" +
+				"} from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: Ticking, work: ActionType): number {\n" +
+				"    work();\n    return clock.nowInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport {\n    type ActionType,\n    Clock,\n" +
+				"    type ClockInterface as Ticking,\n} from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: Ticking, work: ActionType): number {\n" +
+				"    work();\n    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n", true},
+		{"joined after a default",
+			"// Dependencies - Nexus\nimport WallClock from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(): number {\n    return WallClock.elapsedInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport WallClock, { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(): number {\n" +
+				"    return WallClock.elapsedInMilliseconds() + Clock.nowInMilliseconds();\n}\n", true},
+		{"a module imported twice, a namespace beside a type-only import",
+			"// Dependencies - Nexus\nimport * as ClockModule from '@nexus/source/time/Clock';\n" +
+				"import type { ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface): number {\n" +
+				"    return ClockModule.Clock.elapsedInMilliseconds() + clock.nowInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport * as ClockModule from '@nexus/source/time/Clock';\n" +
+				"import { Clock, type ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface): number {\n" +
+				"    return ClockModule.Clock.elapsedInMilliseconds() + clock.nowInMilliseconds() + " +
+				"Clock.nowInMilliseconds();\n}\n", true},
+		{"below a side-effect import, not beside nexus's imports above it",
+			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n\n" +
+				"// Dependencies - Local\nimport '../world/World';\n\n" +
+				"export function stamp(): number {\n    return delay(1) + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n\n" +
+				"// Dependencies - Local\nimport '../world/World';\n\n" +
+				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(): number {\n    return delay(1) + Clock.nowInMilliseconds();\n}\n", true},
+		{"below a side-effect import, not into a type-only import above it",
+			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"// Dependencies - Local\nimport '../world/World';\n\n" +
+				"export function stamp(clock: ClockInterface): number {\n" +
+				"    return clock.nowInMilliseconds() + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport type { ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+				"// Dependencies - Local\nimport '../world/World';\n\n" +
+				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"export function stamp(clock: ClockInterface): number {\n" +
+				"    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n", false},
 		{"among nexus's imports by specifier",
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
@@ -264,7 +313,13 @@ func clockImportCases() []clockImportCase {
 			"// Dependencies - Nexus\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
 				"import { Clock } from '@nexus/source/time/Clock';\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function stamp(): number {\n    return delay(zero) + Clock.nowInMilliseconds();\n}\n"},
+				"export function stamp(): number {\n    return delay(zero) + Clock.nowInMilliseconds();\n}\n", true},
+		{"among nexus's imports with case folded",
+			"// Dependencies - Nexus\nimport { lap } from '@nexus/source/Timing/Stopwatch';\n\n" +
+				"export function stamp(): number {\n    return lap + Date.now();\n}\n",
+			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n" +
+				"import { lap } from '@nexus/source/Timing/Stopwatch';\n\n" +
+				"export function stamp(): number {\n    return lap + Clock.nowInMilliseconds();\n}\n", true},
 		{"first among nexus's imports, below the group's header",
 			"// Dependencies - Nexus\n" +
 				"// cohere-disable-next-line nexus/import-require-module-alias -- the fixture's own reason\n" +
@@ -273,28 +328,42 @@ func clockImportCases() []clockImportCase {
 			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n" +
 				"// cohere-disable-next-line nexus/import-require-module-alias -- the fixture's own reason\n" +
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
-				"export function stamp(): number {\n    return zero + Clock.nowInMilliseconds();\n}\n"},
+				"export function stamp(): number {\n    return zero + Clock.nowInMilliseconds();\n}\n", true},
 		{"a new group before a later group",
 			"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plain,
 			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
-				"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plainFixed},
+				"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plainFixed, true},
 		{"a new group after an earlier group",
 			"// Dependencies - Third-party\nimport { helper } from 'helper-package';\n\n" + plain,
 			"// Dependencies - Third-party\nimport { helper } from 'helper-package';\n\n" +
-				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" + plainFixed},
+				"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" + plainFixed, true},
 		{"after the section of a file that writes no headers",
 			"import { helper } from '../world/World';\n\n" + plain,
 			"import { helper } from '../world/World';\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
-				plainFixed},
+				plainFixed, false},
+		{"among nexus's imports under the old role headers",
+			"// Dependencies - Utilities\nimport { delay } from '@nexus/source/coordination/Delay';\n\n" +
+				"// Dependencies - Local Components\nimport { helper } from '../world/World';\n\n" +
+				"export function stamp(): number {\n    return helper(delay(1)) + Date.now();\n}\n",
+			"// Dependencies - Utilities\nimport { delay } from '@nexus/source/coordination/Delay';\n" +
+				"import { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"// Dependencies - Local Components\nimport { helper } from '../world/World';\n\n" +
+				"export function stamp(): number {\n    return helper(delay(1)) + Clock.nowInMilliseconds();\n}\n",
+			false},
+		{"a new group under the old role headers, the old Project header first",
+			"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" + plain,
+			"// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+				"// Dependencies - Project\nimport { helper } from '../world/World';\n\n" + plainFixed, false},
 		{"below a file's description",
 			"// Where an order is stamped.\n\n// The time an order was placed.\nexport const placedAt = Date.now();\n",
 			"// Where an order is stamped.\n\n" + clockImport +
-				"// The time an order was placed.\nexport const placedAt = Clock.nowInMilliseconds();\n"},
+				"// The time an order was placed.\nexport const placedAt = Clock.nowInMilliseconds();\n", true},
 	}
 }
 
 // TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt: each fix's import lands where the house's
-// import rules want it, and the fixed program type-checks.
+// import rules want it, the organized rendering and the order of named imports accept the fixed file, and the fixed
+// program type-checks.
 func TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt(test *testing.T) {
 	test.Parallel()
 	for _, importCase := range clockImportCases() {
@@ -304,9 +373,56 @@ func TestCorrectnessRequireClockWritesTheImportWhereTheHouseOrdersIt(test *testi
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
 			rule_testing.ExpectFindings(test, result, "dateNow")
 			rule_testing.ExpectFixedSource(test, result, importCase.fixed)
+			expectImportRulesAccept(test, files, clockSubject, importCase.fixed, importCase.organized)
 			expectFixedProgramTypeChecks(test, files, clockSubject, importCase.fixed)
 		})
 	}
+}
+
+// TestCorrectnessRequireClockLeavesACommentedTypeOnlyImport: a type-only import with a comment inside it isn't
+// joined, since the added name could come between the comment and the name it describes, so the import is written as
+// a statement of its own below it. The organized rendering then reports the file with no fix, as it reports any merge
+// that would move a comment inside a statement, and a reader joins the two by hand.
+func TestCorrectnessRequireClockLeavesACommentedTypeOnlyImport(test *testing.T) {
+	test.Parallel()
+	source := "// Dependencies - Nexus\n" +
+		"import type { /* what a stamp reads */ ClockInterface } from '@nexus/source/time/Clock';\n\n" +
+		"export function stamp(clock: ClockInterface): number {\n" +
+		"    return clock.nowInMilliseconds() + Date.now();\n}\n"
+	files := clockFiles(clockSubject, source, nil)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
+	rule_testing.ExpectFindings(test, result, "dateNow")
+	want := "// Dependencies - Nexus\n" +
+		"import type { /* what a stamp reads */ ClockInterface } from '@nexus/source/time/Clock';\n" +
+		"import { Clock } from '@nexus/source/time/Clock';\n\n" +
+		"export function stamp(clock: ClockInterface): number {\n" +
+		"    return clock.nowInMilliseconds() + Clock.nowInMilliseconds();\n}\n"
+	rule_testing.ExpectFixedSource(test, result, want)
+	expectFixedProgramTypeChecks(test, files, clockSubject, want)
+}
+
+// clockConnectedTsconfig is the fixture's project with an alias beyond the house's five, `@connected/`, whose
+// heading, Connected, renders after Project and so after Nexus.
+var clockConnectedTsconfig = strings.Replace(clockTsconfig,
+	`"paths": { "@nexus/*": ["./libraries/nexus/*"] }`,
+	`"paths": { "@nexus/*": ["./libraries/nexus/*"], "@connected/*": ["./source/*"] }`, 1)
+
+// TestCorrectnessRequireClockPlacesTheGroupAmongTheProgramsHeadings: the new Nexus group goes before the heading of an
+// alias the program declares beyond the house's five, read from its paths as the organized rendering reads them.
+func TestCorrectnessRequireClockPlacesTheGroupAmongTheProgramsHeadings(test *testing.T) {
+	test.Parallel()
+	source := "// Dependencies - Connected\nimport { helper } from '@connected/world/World';\n\n" +
+		"export function stamp(): number {\n    return helper(Date.now());\n}\n"
+	files := clockFiles(clockSubject, source, nil)
+	files["tsconfig.json"] = clockConnectedTsconfig
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, clockSubject)
+	rule_testing.ExpectFindings(test, result, "dateNow")
+	want := "// Dependencies - Nexus\nimport { Clock } from '@nexus/source/time/Clock';\n\n" +
+		"// Dependencies - Connected\nimport { helper } from '@connected/world/World';\n\n" +
+		"export function stamp(): number {\n    return helper(Clock.nowInMilliseconds());\n}\n"
+	rule_testing.ExpectFixedSource(test, result, want)
+	expectImportRulesAccept(test, files, clockSubject, want, true)
+	expectFixedProgramTypeChecks(test, files, clockSubject, want)
 }
 
 // TestCorrectnessRequireClockNeedsNoImportWhereTheNameIsInScope: a file that imports the name already gets the

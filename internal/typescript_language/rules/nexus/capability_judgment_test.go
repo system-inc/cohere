@@ -11,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
 )
 
 // What the tests of nexus/correctness-require-clock, nexus/correctness-require-random and
@@ -95,6 +96,50 @@ func expectFixedProgramTypeChecks(test *testing.T, files map[string]string, subj
 	}
 	if len(diagnostics) > 0 {
 		test.Fatalf("the fixed source:\n%s", fixed)
+	}
+}
+
+// expectImportRulesAccept shows a fix's import lands where the house's import rules take it: the fixed file's names
+// are in the order nexus/consistency-require-sorted-named-imports wants, and
+// structure/consistency-require-organized-imports finds it organized when organized is true. One that is not, a file
+// whose section the organized fix rewrites anyway, comes back clean under both after that one rewrite, so the fix
+// pass settles it on the pass after the fix.
+func expectImportRulesAccept(test *testing.T, files map[string]string, subject string, fixed string, organized bool) {
+	test.Helper()
+	next := map[string]string{}
+	for name, contents := range files {
+		next[name] = contents
+	}
+	next[subject] = fixed
+	expectNamesSorted(test, next, subject)
+	organizedResult := rule_testing.RunTypedFiles(test, structure.ConsistencyRequireOrganizedImports, next, subject)
+	if organized {
+		if len(organizedResult.Diagnostics) != 0 {
+			test.Fatalf("the organized rendering reports the fixed file:\n%s", fixed)
+		}
+		return
+	}
+	if len(organizedResult.Diagnostics) != 1 || len(organizedResult.Diagnostics[0].Fixes) != 1 {
+		test.Fatalf("want the organized rendering's one finding with its fix, got %d findings:\n%s",
+			len(organizedResult.Diagnostics), fixed)
+	}
+	organizedFix := organizedResult.Diagnostics[0].Fixes[0]
+	text := organizedResult.SourceFile.Text()
+	next[subject] = text[:organizedFix.Range.Pos()] + organizedFix.Text + text[organizedFix.Range.End():]
+	expectNamesSorted(test, next, subject)
+	again := rule_testing.RunTypedFiles(test, structure.ConsistencyRequireOrganizedImports, next, subject)
+	if len(again.Diagnostics) != 0 {
+		test.Fatalf("the organized rendering's rewrite is reported again:\n%s", next[subject])
+	}
+}
+
+// expectNamesSorted fails the test when nexus/consistency-require-sorted-named-imports reports the subject.
+func expectNamesSorted(test *testing.T, files map[string]string, subject string) {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(test, ConsistencyRequireSortedNamedImports, files, subject)
+	if len(result.Diagnostics) != 0 {
+		test.Fatalf("the named imports are out of order: %s\n%s",
+			result.Diagnostics[0].Message.Description, files[subject])
 	}
 }
 

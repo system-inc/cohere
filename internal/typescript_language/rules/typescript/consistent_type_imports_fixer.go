@@ -25,7 +25,7 @@ import (
 // proposes the result as a single replacement of the declaration. Every primitive edit upstream makes
 // lands inside its own declaration but one, which is the next section.
 //
-// # The one divergence: no merging into another declaration
+// # The first divergence: no merging into another declaration
 //
 // When the file already has `import type { X } from 'm'`, upstream inserts the moved names into that
 // declaration instead of writing a new one, which is a second statement and so a second edit. Here
@@ -34,6 +34,16 @@ import (
 // keeping the edit inside the reported declaration is what keeps it one edit. Inline style reads the
 // reported declaration as the value import it adds `type` to, where upstream reads the first value
 // import from the module, which differs only when that first import binds no named specifiers.
+//
+// # The second divergence: inline style never writes `import { type A }` alone
+//
+// Under `verbatimModuleSyntax`, `import { type A } from 'm'` compiles to `import {} from 'm'`, a load of
+// the module the original never asked for, which no-import-type-side-effects then reports. Upstream's
+// inline style writes that shape twice: a declaration whose every name is a type is marked inline name by
+// name, and the type names of a declaration whose default is a type are moved into a new
+// `import { type A }`. Here a declaration with no value binding left becomes `import type { .. }`, as
+// separate style writes it, and the type names of a declaration that keeps a value name are marked in
+// place, only its type default moving into a declaration of its own.
 //
 // # What the edit can never do
 //
@@ -203,12 +213,13 @@ func (fixer *consistentTypeImportsFixer) toTypeImportDeclaration(
 	inline := fixStyle == ConsistentTypeImportsFixStyleInline
 
 	// A named-only declaration whose remaining names are already inline `type` would be left as
-	// `import { type X } from 'm'` once the others move out, and under `verbatimModuleSyntax` that
-	// compiles to `import {} from 'm'`, a side-effect import the original never had. So when every name
-	// is a type one way or the other, the whole declaration becomes `import type`, inline keywords
-	// stripped. Upstream counts inline names as neither type nor value and writes the split; phi api's
-	// codemod wrote the whole-declaration form, and the corpus comparison found the four sites.
-	if !inline && specifiers.defaultSpecifier == nil && specifiers.namespaceSpecifier == nil {
+	// `import { type X } from 'm'` once the others move out, or marked so in inline style, and under
+	// `verbatimModuleSyntax` that compiles to `import {} from 'm'`, a side-effect import the original
+	// never had. So when every name is a type one way or the other, the whole declaration becomes
+	// `import type`, inline keywords stripped, in either style. Upstream counts inline names as neither
+	// type nor value and writes the split, or the inline marks; phi api's codemod wrote the
+	// whole-declaration form, and the corpus comparison found the four sites.
+	if specifiers.defaultSpecifier == nil && specifiers.namespaceSpecifier == nil {
 		everyNameIsAType := len(specifiers.namedSpecifiers) > 0
 		for _, named := range specifiers.namedSpecifiers {
 			if !typeSpecifiers[named] && !named.AsImportSpecifier().IsTypeOnly {
@@ -258,27 +269,31 @@ func (fixer *consistentTypeImportsFixer) toTypeImportDeclaration(
 	}
 
 	typeNamedSpecifiers := []*ast.Node{}
+	valueNamedRemains := false
 	for _, named := range specifiers.namedSpecifiers {
 		if typeSpecifiers[named] {
 			typeNamedSpecifiers = append(typeNamedSpecifiers, named)
+		} else if !named.AsImportSpecifier().IsTypeOnly {
+			valueNamedRemains = true
 		}
 	}
 
-	typeNamedSpecifiersText, removals, ok := fixer.namedSpecifierFixes(typeNamedSpecifiers, specifiers.namedSpecifiers)
-	if !ok {
-		return false
-	}
-	if len(typeNamedSpecifiers) > 0 {
-		// No existing `import type { ... }` is merged into; see the file comment.
-		if inline {
-			texts := make([]string, 0, len(typeNamedSpecifiers))
-			for _, named := range typeNamedSpecifiers {
-				texts = append(texts, "type "+fixer.nodeText(named))
-			}
-			fixer.insertBefore(fixer.start, "import {"+strings.Join(texts, ", ")+"} from "+fixer.sourceText()+";\n")
-		} else {
-			fixer.insertBefore(fixer.start, "import type {"+typeNamedSpecifiersText+"} from "+fixer.sourceText()+";\n")
+	removals := []consistentTypeImportsEdit{}
+	if inline && valueNamedRemains {
+		// import Type, {Type1, AValue} from 'foo': the names keep their declaration, marked in place,
+		// and only the type default moves out below.
+		fixer.insertTypeKeywordInNamedSpecifierList(specifiers, typeSpecifiers)
+	} else if len(typeNamedSpecifiers) > 0 {
+		typeNamedSpecifiersText, namedRemovals, ok := fixer.namedSpecifierFixes(
+			typeNamedSpecifiers,
+			specifiers.namedSpecifiers,
+		)
+		if !ok {
+			return false
 		}
+		removals = namedRemovals
+		// No existing `import type { ... }` is merged into; see the file comment.
+		fixer.insertBefore(fixer.start, "import type {"+typeNamedSpecifiersText+"} from "+fixer.sourceText()+";\n")
 	}
 
 	var namespaceRemoval *consistentTypeImportsEdit
