@@ -373,13 +373,6 @@ var uncheckedConditions = []struct {
 		marker: "⚠ 2 rules skipped every file",
 	},
 	{
-		name: "a phase could not run",
-		plant: func(summary *runSummary) {
-			summary.Phases[2] = phaseRecord{Name: phaseLint, Outcome: outcomeNotReached, Detail: "fix bailed"}
-		},
-		marker: "⚠ 👑 lint did not run",
-	},
-	{
 		name: "a reporting phase was skipped",
 		plant: func(summary *runSummary) {
 			summary.Phases[1] = phaseRecord{Name: phaseTypes, Outcome: outcomeSkipped, Detail: "not requested"}
@@ -493,6 +486,60 @@ func TestACrashFailsTheFooterAndKeepsItsMarker(test *testing.T) {
 		if !strings.HasPrefix(got, "✗ ☠️") || !strings.Contains(got, crash.marker) {
 			test.Errorf("%s: the footer is %q, want a failing verdict carrying %q", crash.name, got, crash.marker)
 		}
+	}
+}
+
+// A phase the run would have run and never reached fails the footer and `--json`'s verdict, and the footer still names
+// the phase, so a green mark never sits beside the nonzero exit the run already has (#gbe3vxk).
+func TestAPhaseNotReachedFailsTheFooterAndTheVerdict(test *testing.T) {
+	test.Parallel()
+	for _, notReached := range []struct {
+		name   string
+		plant  func(summary *runSummary)
+		marker string
+	}{
+		{"lint recorded not reached", func(summary *runSummary) {
+			summary.Phases[2] = phaseRecord{Name: phaseLint, Outcome: outcomeNotReached, Detail: "fix bailed"}
+		}, "⚠ 👑 lint did not run"},
+		{"lint named in the phases the run stopped before", func(summary *runSummary) {
+			summary.Gaps.PhasesNotRun = []string{"lint"}
+		}, "⚠ 👑 lint did not run"},
+	} {
+		summary := cleanSummary()
+		notReached.plant(&summary)
+		if !summary.failed() {
+			test.Errorf("%s and the run did not fail", notReached.name)
+		}
+		got := footer(summary, plain, footerOptions{})
+		if !strings.HasPrefix(got, "✗ ☠️") || !strings.Contains(got, notReached.marker) {
+			test.Errorf(
+				"%s: the footer is %q, want a failing verdict carrying %q",
+				notReached.name,
+				got,
+				notReached.marker,
+			)
+		}
+		if verdict := summaryAsJson(summary).Verdict; verdict != "fail" {
+			test.Errorf("%s: the --json verdict is %q, want fail", notReached.name, verdict)
+		}
+	}
+}
+
+// A phase nobody asked for stays a warning on a green run: lint under `--format-only` and an opt-in phase nobody named
+// are skipped, never not reached (#gbe3vxk).
+func TestAPhaseNotRequestedStaysAWarningOnAGreenRun(test *testing.T) {
+	test.Parallel()
+	summary := cleanSummary()
+	summary.Phases[2] = phaseRecord{Name: phaseLint, Outcome: outcomeSkipped, Detail: "not requested"}
+	if summary.failed() {
+		test.Fatal("a phase not requested failed the run")
+	}
+	got := footer(summary, plain, footerOptions{})
+	if !strings.HasPrefix(got, "✓ 💎") || !strings.Contains(got, "⚠ 👑 lint not checked") {
+		test.Errorf("the footer is %q, want a green verdict carrying the lint warning", got)
+	}
+	if verdict := summaryAsJson(summary).Verdict; verdict != "pass" {
+		test.Errorf("the --json verdict is %q, want pass", verdict)
 	}
 }
 
