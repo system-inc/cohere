@@ -16,14 +16,16 @@ var (
 )
 
 /*
- * SingleSpread allows an object literal one spread, as its first member (#drbrp8c), or after named fields
- * when the spread's type declares them and no `undefined` is lost (#ac555w4).
+ * SingleSpread allows an object literal one spread of a value as its first member (#drbrp8c), and a spread of a
+ * value after anything else only when its type declares everything written before it and no `undefined` is lost
+ * (#ac555w4 for a spread after fields, amended for a later spread on #wp47bdd).
  *
- *     invalid: { ...a, ...b }                 b may carry an x of any type, copied over a's
+ *     invalid: { ...a, ...b }                 b's type lacks a's x, so b may carry an x of any type, copied over a's
  *     invalid: { x: 1, ...b }                 the same, over the field, when b's type does not declare x
  *     valid:   { ...tree, left: newLeft }     fields after the spread always win
  *     valid:   { ...base, ...(flag ? { a: 1 } : {}) }   a literal carries exactly its type's keys
  *     valid:   style={{ margin: 0, ...style }}   style declares margin, and the prop's type makes it optional
+ *     valid:   const style: CSSProperties = { ...defaultStyle, ...callerStyle }   both typed CSSProperties
  *
  * # The hole
  *
@@ -35,15 +37,21 @@ var (
  * safe, because a field always overwrites (h08). Adamic 0.1 allows exactly that form; its native objects
  * hold only their type's fields, so beyond the type hole the two backends would also disagree.
  *
- * # A spread after fields (Adamic.md#shapes.spread-after-fields)
+ * # A later spread (Adamic.md#shapes.spread-after-fields, Adamic.md#shapes.single-spread)
  *
- * `{ x: 1, ...b }`, fields and then the literal's one spread of a value, is accepted when two conditions
- * hold, each closing one hole:
+ * `{ x: 1, ...b }` and `{ ...a, ...b }`, a spread of a value after fields or after other spreads, are accepted
+ * when two conditions hold for each such b, each closing one hole:
  *
- *  1. b's type declares every key written before it. Assignability checks every declared property, so a
- *     declared key's value has its declared type, and width subtyping can hide only undeclared ones. For a
- *     union, every member must declare it; a `null` or `undefined` member copies nothing and is passed over.
- *     For an intersection, one member declaring it is enough, since the value is a value of each member.
+ *  1. b's type declares every key written before it (spreadWrites): each field's name, and every key and index
+ *     signature an earlier spread operand's type declares, read by the checker in each member of a union, since
+ *     a value of the union is a value of one of them. Assignability checks every declared property, so a
+ *     declared key's value has its declared type, and width subtyping can hide only undeclared ones. An earlier
+ *     index signature writes any key of its key type, so b's type must have an index signature that applies to
+ *     that key type too. A field with a computed name, or an earlier spread of `any`, `unknown` or a type that
+ *     is or holds a type parameter, writes keys no type can be shown to declare, so no later spread of a value
+ *     is accepted after it. For b's union, every member must declare each key; a `null` or `undefined` member
+ *     copies nothing and is passed over. For an intersection, one member declaring it is enough, since the value
+ *     is a value of each member.
  *  2. No `undefined` is lost. Without exactOptionalPropertyTypes an optional key may be present and
  *     `undefined`, and tsc types `{ x: 1, ...b }` with `x: number` though b.x may overwrite it with
  *     `undefined`. So either that option is on, or the literal is written straight into a slot with a
@@ -58,8 +66,9 @@ var (
  * Parentheses around the literal are passed through, since they change neither its type nor its slot. A
  * literal under `as`, `as const` or `satisfies` is not written straight into a slot: `as` compares loosely
  * rather than assigns, and `as const` and `satisfies` keep the literal at its own type, which is the type
- * that lost the `undefined`. Fields after the spread are fine, as after a leading spread. Two spreads of
- * values, `{ ...a, x: 1, ...b }` included, stay reported.
+ * that lost the `undefined`. Fields after the spread are fine, as after a leading spread. Each later spread of
+ * a value is judged on its own, against everything written before it, so in `{ margin: '0', ...style, ...padded }`
+ * the spread of padded, whose type lacks margin, is reported and the spread of style is not.
  *
  * # What is exempt
  *
@@ -71,10 +80,9 @@ var (
  *
  * An exact const, or a readonly member path into one (exactConst, which says what counts), carries exactly
  * the keys its type names, as a literal does, so its spread is exempt and counts as a field the same way.
- * Every spread after the first may then be a literal or an exact const, and the first may be whatever the
- * rule accepts there without them: a leading spread of any value, or the one spread after fields that meets
- * the two conditions above. `{ ...base, ...First, ...Second }` is accepted for any base; `{ ...base,
- * ...other, ...First }` reports `...other` alone.
+ * A spread of one is accepted wherever it stands, and what it writes, as its type says, is written before
+ * whatever follows it. `{ ...base, ...First, ...Second }` is accepted for any base; `{ ...base, ...other,
+ * ...First }` reports `...other` alone when other's type doesn't declare base's keys.
  *
  * That holds only while nothing gives the const a key its type hides, and two rules keep it so:
  * adamic/no-optional-widening, which refuses an exact source a view through which a key it lacks can be
@@ -130,51 +138,52 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 				if flow.IsDestructuringTarget(node) {
 					return
 				}
-				spread, keys := spreadAfterFields(node, carriesExactKeys)
-				// Without a checker neither condition can be shown, so the spread is reported as before.
-				spreadMessageId := "laterSpread"
-				if spread != nil && ruleContext.TypeChecker != nil {
-					spreadMessageId = judgeSpreadAfterFields(
-						ruleContext.TypeChecker, exactOptionalPropertyTypes, node, spread, keys)
-				}
+				// written is what the members so far can write, which a later spread of a value must declare.
+				var written spreadWrites
 				before := ""
 				for _, member := range node.AsObjectLiteralExpression().Properties.Nodes {
 					if member.Kind != ast.KindSpreadAssignment {
 						if before == "" {
 							before = "a field"
 						}
+						written.field(member)
 						continue
 					}
-					if spreadsALiteral(member.Expression()) {
+					expression := member.Expression()
+					switch {
+					case spreadsALiteral(expression):
 						if before == "" {
 							before = "a spread object literal"
 						}
-						continue
-					}
-					if carriesExactKeys(member.Expression()) {
+					case carriesExactKeys(expression):
 						if before == "" {
 							before = "a spread of an exact const"
 						}
-						continue
+					case before == "":
+						before = "another spread"
+					default:
+						// Without a checker neither condition can be shown, so the spread is reported as before.
+						messageId := "laterSpread"
+						if ruleContext.TypeChecker != nil {
+							messageId = judgeLaterSpread(
+								ruleContext.TypeChecker, exactOptionalPropertyTypes, node, expression, written)
+						}
+						switch messageId {
+						case "hiddenUndefined":
+							ruleContext.ReportNode(member, rule.Message{
+								Id:          "hiddenUndefined",
+								Description: hiddenUndefinedText.Render(nil),
+							})
+						case "laterSpread":
+							ruleContext.ReportNode(member, rule.Message{
+								Id:          "laterSpread",
+								Description: singleSpreadText.Render(map[string]string{"what": before}),
+							})
+						}
 					}
-					if member == spread && spreadMessageId == "" {
-						continue
+					if ruleContext.TypeChecker != nil {
+						written.spread(ruleContext.TypeChecker, expression)
 					}
-					if member == spread && spreadMessageId == "hiddenUndefined" {
-						ruleContext.ReportNode(member, rule.Message{
-							Id:          "hiddenUndefined",
-							Description: hiddenUndefinedText.Render(nil),
-						})
-						continue
-					}
-					if before != "" {
-						ruleContext.ReportNode(member, rule.Message{
-							Id:          "laterSpread",
-							Description: singleSpreadText.Render(map[string]string{"what": before}),
-						})
-						continue
-					}
-					before = "another spread"
 				}
 			},
 		}
@@ -194,70 +203,35 @@ func spreadsALiteral(expression *ast.Node) bool {
 	return false
 }
 
-// spreadAfterFields is the literal's spread after named fields, with the keys those fields write, or nil
-// when the literal is not that shape: one or more fields with names known without evaluating anything,
-// then the literal's only spread of a value, then anything but another such spread. A spread that carries
-// exact keys (a literal, or a trusted exact const) before it is not a named field, so `{ ...{ x: 1 }, ...b }`
-// is not the shape.
-func spreadAfterFields(literal *ast.Node, carriesExactKeys func(expression *ast.Node) bool) (*ast.Node, []string) {
-	var spread *ast.Node
-	var keys []string
-	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
-		if member.Kind == ast.KindSpreadAssignment {
-			if spread == nil && len(keys) == 0 {
-				return nil, nil
-			}
-			if carriesExactKeys(member.Expression()) {
-				if spread == nil {
-					return nil, nil
-				}
-				continue
-			}
-			if spread != nil {
-				return nil, nil
-			}
-			spread = member
-			continue
-		}
-		if spread != nil {
-			continue
-		}
-		key := ast.GetPropertyNameForPropertyNameNode(member.Name())
-		if key == ast.InternalSymbolNameMissing {
-			return nil, nil
-		}
-		keys = append(keys, key)
-	}
-	return spread, keys
-}
-
-// judgeSpreadAfterFields is "" when the spread after fields meets both conditions (#ac555w4), and
-// otherwise the id of the finding for the first it fails: `laterSpread` when its type does not declare a
-// key before it, `hiddenUndefined` when an overwritten key's `undefined` can be lost.
-func judgeSpreadAfterFields(
+// judgeLaterSpread is "" when a spread of a value after other members meets both conditions of
+// Adamic.md#shapes.single-spread (#ac555w4, amended for a later spread on #wp47bdd), and otherwise the id of the
+// finding for the first it fails: `laterSpread` when its type does not declare everything written before it,
+// `hiddenUndefined` when an overwritten key's `undefined` can be lost.
+func judgeLaterSpread(
 	typeChecker *checker.Checker,
 	exactOptionalPropertyTypes bool,
 	literal *ast.Node,
-	spread *ast.Node,
-	keys []string,
+	expression *ast.Node,
+	written spreadWrites,
 ) string {
-	if !declaresEveryKey(typeChecker, typeChecker.GetTypeAtLocation(spread.Expression()), keys) {
+	if written.anything || !declaresEveryKey(typeChecker, typeChecker.GetTypeAtLocation(expression), written) {
 		return "laterSpread"
 	}
 	if exactOptionalPropertyTypes {
 		return ""
 	}
-	if !writtenIntoDeclaredSlot(typeChecker, literal) || !slotKeepsUndefined(typeChecker, literal, keys) {
+	if !writtenIntoDeclaredSlot(typeChecker, literal) || !slotKeepsUndefined(typeChecker, literal, written.keys) {
 		return "hiddenUndefined"
 	}
 	return ""
 }
 
-// declaresEveryKey is condition 1: the spread's type declares each key, in every member of a union. A
-// `null` or `undefined` member copies nothing, so it is passed over. An intersection answers through
-// GetPropertyOfType, which finds a key any member declares, and that is enough: the value is a value of
-// that member too. `any` and `unknown` declare nothing.
-func declaresEveryKey(typeChecker *checker.Checker, spreadType *checker.Type, keys []string) bool {
+// declaresEveryKey is condition 1: the spread's type declares each key written before it, and has an index
+// signature that applies to each earlier index signature's key type, in every member of a union. A `null` or
+// `undefined` member copies nothing, so it is passed over. An intersection answers through GetPropertyOfType, which
+// finds a key any member declares, and that is enough: the value is a value of that member too. `any` and `unknown`
+// declare nothing.
+func declaresEveryKey(typeChecker *checker.Checker, spreadType *checker.Type, written spreadWrites) bool {
 	for part := range type_checking.UnionTypePartsSequence(spreadType) {
 		if part.Flags()&checker.TypeFlagsNullable != 0 {
 			continue
@@ -265,8 +239,15 @@ func declaresEveryKey(typeChecker *checker.Checker, spreadType *checker.Type, ke
 		if part.Flags()&checker.TypeFlagsAnyOrUnknown != 0 {
 			return false
 		}
-		for _, key := range keys {
+		for _, key := range written.keys {
 			if typeChecker.GetPropertyOfType(part, key) == nil {
+				return false
+			}
+		}
+		// An earlier index signature writes any key of its key type, and a key this type leaves undeclared can be
+		// one it holds hidden.
+		for _, index := range written.indexes {
+			if checker.CheckerGetApplicableIndexInfo(typeChecker, part, index.KeyType()) == nil {
 				return false
 			}
 		}
