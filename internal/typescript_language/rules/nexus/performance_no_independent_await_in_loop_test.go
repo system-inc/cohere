@@ -681,6 +681,15 @@ func TestPerformanceNoIndependentAwaitInLoopReadsAnOuterMemberSetBeforeTheAwait(
 			"    const summary = { last: '' };",
 			"    for (const item of items) { await fetchItem(item); summary.last = item; }",
 		), true},
+		// The callback's await runs when the callback is called, not in this iteration, so it follows no write.
+		{"an outer member set after the await, then a callback that awaits", performanceNoIndependentAwaitInLoopSource(
+			"    const summary = { last: '' };",
+			"    for (const item of items) {",
+			"        await fetchItem(item);",
+			"        summary.last = item;",
+			"        callbacks.push(async () => { await fetchItem(item); });",
+			"    }",
+		), true},
 		{"a member of a loop-local set before the await", performanceNoIndependentAwaitInLoopSource(
 			"    for (const item of items) { const settings = { retries: 0 }; settings.retries = 3; await fetchWith(item, settings); }",
 		), true},
