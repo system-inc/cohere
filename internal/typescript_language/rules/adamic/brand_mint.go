@@ -280,10 +280,12 @@ func phantomField(memberType *checker.Type) bool {
 // These inventories are the own names of boxed primitives and their whole prototype chains, Adamic's, observed on
 // Node. The checker's library is smaller than JavaScript's, so its declarations alone cannot prove a name absent.
 var (
+	// Go whitespace: a literal written here, names parted by single spaces.
 	phantomObjectNames = strings.Fields(
 		"__defineGetter__ __defineSetter__ __lookupGetter__ __lookupSetter__ __proto__ constructor hasOwnProperty " +
 			"isPrototypeOf propertyIsEnumerable toLocaleString toString valueOf",
 	)
+	// Go whitespace: a literal written here, names parted by single spaces.
 	phantomStringNames = strings.Fields(
 		"anchor at big blink bold charAt charCodeAt codePointAt concat endsWith fixed fontcolor fontsize includes " +
 			"indexOf isWellFormed italics lastIndexOf length link localeCompare match matchAll normalize padEnd " +
@@ -291,7 +293,7 @@ var (
 			"toLocaleLowerCase toLocaleUpperCase toLowerCase toUpperCase toWellFormed trim trimEnd trimLeft " +
 			"trimRight trimStart",
 	)
-	phantomNumberNames = strings.Fields("toExponential toFixed toPrecision")
+	phantomNumberNames = strings.Fields("toExponential toFixed toPrecision") // Go whitespace: a literal written here
 )
 
 // primitiveMember is a name a primitive of flags has, on itself or its prototype chain, so a brand member by that
