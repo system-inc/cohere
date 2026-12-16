@@ -4334,7 +4334,14 @@
             "origin": "house",
             "category": "adamic",
             "typeAware": true,
-            "messageIds": ["hiddenKey", "hiddenKeyOnFunction", "unknownKey"],
+            "messageIds": [
+                "hiddenKey",
+                "hiddenKeyOnArray",
+                "hiddenKeyOnFunction",
+                "hiddenKeyOnFunctionExpression",
+                "memberBeyondBase",
+                "unknownKey"
+            ],
             "sets": [
                 {
                     "set": "cohere:adamic",
