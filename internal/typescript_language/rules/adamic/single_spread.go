@@ -9,10 +9,22 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's messages, whose wording lives in `policy/messages/single-spread.json`.
+// The rule's messages, whose wording lives in `policy/messages/single-spread.json`, and each one's two ways of
+// saying whether the exact-const trust held: nothing, or why it was withdrawn.
 var (
 	singleSpreadText    = policy.MessageOf("adamic/single-spread", "laterSpread")
 	hiddenUndefinedText = policy.MessageOf("adamic/single-spread", "hiddenUndefined")
+
+	singleSpreadTrust = map[string]map[bool]policy.MessageOption{
+		"laterSpread": {
+			false: singleSpreadText.Option("trust", "held"),
+			true:  singleSpreadText.Option("trust", "withdrawn"),
+		},
+		"hiddenUndefined": {
+			false: hiddenUndefinedText.Option("trust", "held"),
+			true:  hiddenUndefinedText.Option("trust", "withdrawn"),
+		},
+	}
 )
 
 /*
@@ -96,10 +108,15 @@ var (
  * A disable directive on one of their findings doesn't take the trust back. The settings still say the rule
  * is on, and a stated suppression is the consumer's call, as for the trust in `instanceof` (#k4q0q9b).
  *
+ * A withdrawn trust says so (#pcdwwnr). A spread the rule would accept with the trust held is reported with a
+ * sentence naming the guard some linted file turns off, the first such file in path order, and the override
+ * that does it, so a count that grew after one override for one file reads as what it is. Every other finding
+ * reads as it does with the trust held, and `--verbose` lists each withdrawn trust once (rule.Traits.Guards).
+ *
  * The answer is read from the settings, never from the files a run walks, and the findings cache's key holds
- * every settings file's bytes and the rules some linted file has off (findingsCacheKey in
- * internal/driver/run_cache.go). So a change to either rule's setting anywhere, or a file added where one is
- * off, runs this rule again on every file.
+ * every settings file's bytes and the rules some linted file has off, each with the first file it is off for
+ * (findingsCacheKey in internal/driver/run_cache.go). So a change to either rule's setting anywhere, or a file
+ * added where one is off, runs this rule again on every file, and the file a finding names is current.
  *
  * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
  * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
@@ -117,6 +134,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
 	// that declares it: an edit there alone can turn a spread's verdict here.
 	TypeReach: rule.TypeReachContents,
+	Guards:    exactConstGuards,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// With exactOptionalPropertyTypes an optional key is absent or holds its type, so no spread hides an
@@ -124,69 +142,107 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
-		trustsExact := trustsExactConsts(ruleContext)
-		// carriesExactKeys is a spread operand that carries exactly the keys its type names: a literal, or,
-		// where the trust holds, an exact const.
-		carriesExactKeys := func(expression *ast.Node) bool {
-			return spreadsALiteral(expression) ||
-				(trustsExact && exactConst(ruleContext.TypeChecker, expression))
+		trust := trustsExactConsts(ruleContext)
+		// carriesExactKeys is a spread operand that carries exactly the keys its type names: a literal, or, where
+		// trusted is set, an exact const.
+		carriesExactKeys := func(expression *ast.Node, trusted bool) bool {
+			return spreadsALiteral(expression) || (trusted && exactConst(ruleContext.TypeChecker, expression))
 		}
+		carriesUnderTrust := func(expression *ast.Node) bool { return carriesExactKeys(expression, trust.held) }
+		carriesWithTrust := func(expression *ast.Node) bool { return carriesExactKeys(expression, true) }
 		return rule.Listeners{
 			ast.KindObjectLiteralExpression: func(node *ast.Node) {
 				// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
 				if flow.IsDestructuringTarget(node) {
 					return
 				}
-				// written is what the members so far can write, which a later spread of a value must declare.
-				var written spreadWrites
-				before := ""
-				for _, member := range node.AsObjectLiteralExpression().Properties.Nodes {
-					if member.Kind != ast.KindSpreadAssignment {
-						if before == "" {
-							before = "a field"
-						}
-						written.field(member)
-						continue
+				reported := singleSpreadVerdicts(ruleContext.TypeChecker, exactOptionalPropertyTypes, node,
+					carriesUnderTrust)
+				// spared is each reported spread a held trust would accept, which says why the trust is withdrawn.
+				spared := map[*ast.Node]bool{}
+				if trust.withdrawn() && len(reported) > 0 {
+					for _, verdict := range reported {
+						spared[verdict.member] = true
 					}
-					expression := member.Expression()
-					switch {
-					case spreadsALiteral(expression):
-						if before == "" {
-							before = "a spread object literal"
-						}
-					case carriesExactKeys(expression):
-						if before == "" {
-							before = "a spread of an exact const"
-						}
-					case before == "":
-						before = "another spread"
-					default:
-						// Without a checker neither condition can be shown, so the spread is reported as before.
-						messageId := "laterSpread"
-						if ruleContext.TypeChecker != nil {
-							messageId = judgeLaterSpread(
-								ruleContext.TypeChecker, exactOptionalPropertyTypes, node, expression, written)
-						}
-						switch messageId {
-						case "hiddenUndefined":
-							ruleContext.ReportNode(member, rule.Message{
-								Id:          "hiddenUndefined",
-								Description: hiddenUndefinedText.Render(nil),
-							})
-						case "laterSpread":
-							ruleContext.ReportNode(member, rule.Message{
-								Id:          "laterSpread",
-								Description: singleSpreadText.Render(map[string]string{"what": before}),
-							})
-						}
+					for _, verdict := range singleSpreadVerdicts(ruleContext.TypeChecker, exactOptionalPropertyTypes,
+						node, carriesWithTrust) {
+						delete(spared, verdict.member)
 					}
-					if ruleContext.TypeChecker != nil {
-						written.spread(ruleContext.TypeChecker, expression)
+				}
+				for _, verdict := range reported {
+					handle := singleSpreadText
+					values := map[string]string{"what": verdict.what}
+					if verdict.id == "hiddenUndefined" {
+						handle, values = hiddenUndefinedText, map[string]string{}
 					}
+					if spared[verdict.member] {
+						values["guard"], values["where"] = trust.guard, trust.off.Where()
+					}
+					ruleContext.ReportNode(verdict.member, rule.Message{
+						Id:          verdict.id,
+						Description: handle.Render(values, singleSpreadTrust[verdict.id][spared[verdict.member]]),
+					})
 				}
 			},
 		}
 	},
+}
+
+// singleSpreadVerdict is one spread the rule reports: the member, its message id, and for `laterSpread` what it
+// follows.
+type singleSpreadVerdict struct {
+	member *ast.Node
+	id     string
+	what   string
+}
+
+// singleSpreadVerdicts is every spread of the literal the rule reports, in order, with carriesExactKeys saying which
+// spreads carry exactly their type's keys. Without a checker neither condition of a later spread can be shown, so it
+// is reported.
+func singleSpreadVerdicts(
+	typeChecker *checker.Checker,
+	exactOptionalPropertyTypes bool,
+	node *ast.Node,
+	carriesExactKeys func(expression *ast.Node) bool,
+) []singleSpreadVerdict {
+	var verdicts []singleSpreadVerdict
+	// written is what the members so far can write, which a later spread of a value must declare.
+	var written spreadWrites
+	before := ""
+	for _, member := range node.AsObjectLiteralExpression().Properties.Nodes {
+		if member.Kind != ast.KindSpreadAssignment {
+			if before == "" {
+				before = "a field"
+			}
+			written.field(member)
+			continue
+		}
+		expression := member.Expression()
+		switch {
+		case spreadsALiteral(expression):
+			if before == "" {
+				before = "a spread object literal"
+			}
+		case carriesExactKeys(expression):
+			if before == "" {
+				before = "a spread of an exact const"
+			}
+		case before == "":
+			before = "another spread"
+		default:
+			messageId := "laterSpread"
+			if typeChecker != nil {
+				messageId = judgeLaterSpread(typeChecker, exactOptionalPropertyTypes, node, expression, written)
+			}
+			if messageId != "" {
+				verdicts = append(verdicts, singleSpreadVerdict{member: member, id: messageId, what: before})
+			}
+		}
+		if typeChecker != nil {
+			written.spread(typeChecker, expression)
+		}
+	}
+	return verdicts
 }
 
 // spreadsALiteral is an object literal, or a conditional whose branches both are, through parentheses.

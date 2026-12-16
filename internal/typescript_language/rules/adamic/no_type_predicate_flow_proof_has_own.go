@@ -84,12 +84,6 @@ func (proof *noTypePredicateFlowProof) hasOwnKeys(call *ast.Node) *checker.Type 
 		return nil
 	}
 	record := arguments[0]
-	if !trustsExactConsts(proof.ruleContext) {
-		proof.lyingTest = "`Object.hasOwn` proves a key only on an exact const, trusted where " +
-			"adamic/no-optional-widening and adamic/no-hidden-key-write are on for every linted file, and here " +
-			"one of them is off somewhere"
-		return nil
-	}
 	if !exactConst(typeChecker, record) {
 		proof.lyingTest = "`Object.hasOwn` proves a key only on an exact const, an unannotated const bound to an " +
 			"object literal, and this record isn't one"
@@ -109,6 +103,13 @@ func (proof *noTypePredicateFlowProof) hasOwnKeys(call *ast.Node) *checker.Type 
 			return nil
 		}
 		keys = append(keys, typeChecker.GetStringLiteralType(property.Name()))
+	}
+	// Asked last, so the refusal names the trust only when it alone stands between the record and the proof.
+	if trust := trustsExactConsts(proof.ruleContext); !trust.held {
+		proof.lyingTest = "`Object.hasOwn` proves a key only on an exact const, trusted where " +
+			"adamic/no-optional-widening and adamic/no-hidden-key-write are on for every linted file, and the " +
+			"settings turn " + trust.guard + " off for " + trust.off.Where()
+		return nil
 	}
 	return typeChecker.GetUnionType(keys)
 }

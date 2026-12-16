@@ -308,6 +308,14 @@ type Rule[Options any] struct {
 	// too. Over-declaring names a rule that would have survived. Neither is silent, which is what
 	// makes this field cheaper to get wrong than the two above it.
 	ResolvesReactValueTypes bool
+
+	// Guards are the rules whose being on for every file the program lints this rule's verdict trusts
+	// (Context.RuleOnEverywhere and RuleOffSomewhere): single-spread trusts an exact const only while the two rules
+	// that keep one exact are (#m9vy9pw). A repository that turns a guard off for one file withdraws the trust
+	// everywhere, so `--verbose` names each guard of each rule in the run that some linted file turns off, and where
+	// (#pcdwwnr). A rule fixtured with rule_testing.Guards that asks about a rule it doesn't name here panics, so the
+	// list can't fall behind what the rule asks.
+	Guards []string
 }
 
 // Traits is what a rule declares about itself apart from how it runs: the facts the walk, the findings cache,
@@ -322,6 +330,7 @@ type Traits struct {
 	ProgramReads            ProgramRead
 	TypeReach               TypeReach
 	ResolvesReactValueTypes bool
+	Guards                  []string
 
 	// HasProgramFingerprint is whether the rule declares a ProgramFingerprint, which the findings cache reads
 	// before any options are decided.

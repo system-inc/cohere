@@ -1285,13 +1285,15 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the
 // parse. Rule options come from the lint config and the root, both already here.
 //
-// A rule may ask whether another rule is on (rule.Context.RuleOnFor and RuleOnEverywhere), and its verdict then
-// depends on that rule's settings, which no entry's own rule list holds. The key holds them. A settings file is a
-// literal cohere reads as data, so its bytes and its chain's fix every file's resolution, the per-file overrides of
-// every rule included: an override toggled for one file moves the key, and every rule runs again on every file.
-// RuleOnEverywhere also reads which files the program lints, which an added or removed file can change with no
-// settings file changing, so the rules some linted file has off are in the key too (Graph.RulesOffSomewhere). A
-// narrower key, one keeping entries across a settings edit, must keep both answers in it.
+// A rule may ask whether another rule is on (rule.Context.RuleOnFor, RuleOnEverywhere and RuleOffSomewhere), and
+// its verdict and its words then depend on that rule's settings, which no entry's own rule list holds. The key holds
+// them. A settings file is a literal cohere reads as data, so its bytes and its chain's fix every file's resolution,
+// the per-file overrides of every rule included, and so the override a finding names: an override toggled for one
+// file moves the key, and every rule runs again on every file. RuleOffSomewhere also reads which files the program
+// lints, which an added or removed file can change with no settings file changing, both whether a rule is off
+// anywhere and the first file it is off for, which a finding names (#pcdwwnr), so the rules some linted file has
+// off are in the key too, each with that file (Graph.RulesOffSomewhere). A narrower key, one keeping entries across
+// a settings edit, must keep every answer in it.
 func findingsCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,

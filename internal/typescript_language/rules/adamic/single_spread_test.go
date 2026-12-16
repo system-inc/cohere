@@ -3,6 +3,8 @@ package adamic
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -413,6 +415,89 @@ func TestSingleSpreadTrustsAnExactConstOnlyWithBothGuardsOnEverywhere(test *test
 		rule_testing.ExpectFindings(test, result, "laterSpread")
 		expectSpans(test, source, result, "...Second")
 	})
+}
+
+// withdrawnSentence is what a finding the trust would have spared adds, with guard off for the fixture's other file.
+func withdrawnSentence(guard string) string {
+	return " With exact consts trusted this spread would pass, and that trust needs " + guard + " on for every " +
+		"linted file, but the settings turn it off for `" + rule_testing.GuardElsewhereFile +
+		"` by the override for `" + rule_testing.GuardElsewhereFile + "` in `" + rule_testing.GuardSettingsFile + "`."
+}
+
+// laterSpreadText is the laterSpread message as the trust held renders it, for a spread that follows what.
+func laterSpreadText(what string) string {
+	return singleSpreadText.Render(map[string]string{"what": what}, singleSpreadTrust["laterSpread"][false])
+}
+
+// TestSingleSpreadSaysWhenItsTrustIsWithdrawn: #pcdwwnr. A spread the trust would spare, reported because a guard is
+// off for another file, names that guard, the file and the override, the first guard of the two when both are off.
+// Every other finding reads as it does with the trust held, whether the trust is withdrawn or not.
+func TestSingleSpreadSaysWhenItsTrustIsWithdrawn(test *testing.T) {
+	test.Parallel()
+	const declarations = spreadBase + "declare const other: { y: number };\n" +
+		"declare const value: { a?: number; y: number };\nconst Second = { b: 2 };\n"
+	wideningOff := rule_testing.Guards{
+		NoOptionalWidening.Name: rule_testing.GuardOnHereOffElsewhere,
+		NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+	}
+	keyWriteOff := rule_testing.Guards{
+		NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
+		NoHiddenKeyWrite.Name:   rule_testing.GuardOnHereOffElsewhere,
+	}
+	bothOff := rule_testing.Guards{
+		NoOptionalWidening.Name: rule_testing.GuardOnHereOffElsewhere,
+		NoHiddenKeyWrite.Name:   rule_testing.GuardOnHereOffElsewhere,
+	}
+	for name, fixture := range map[string]struct {
+		source string
+		guards rule_testing.Guards
+		want   []string
+	}{
+		"an exact const's spread, no-optional-widening off": {
+			`export const Both = { ...base, ...Second };`, wideningOff,
+			[]string{laterSpreadText("another spread") + withdrawnSentence(NoOptionalWidening.Name)},
+		},
+		"an exact const's spread, no-hidden-key-write off": {
+			`export const Both = { ...base, ...Second };`, keyWriteOff,
+			[]string{laterSpreadText("another spread") + withdrawnSentence(NoHiddenKeyWrite.Name)},
+		},
+		"both off names the first": {
+			`export const Both = { ...base, ...Second };`, bothOff,
+			[]string{laterSpreadText("another spread") + withdrawnSentence(NoOptionalWidening.Name)},
+		},
+		// value declares a, so its spread passes either way, and only Second's needs the trust.
+		"a spread after fields before an exact const": {
+			`export const All = { a: 1, ...value, ...Second };`, wideningOff,
+			[]string{laterSpreadText("a field") + withdrawnSentence(NoOptionalWidening.Name)},
+		},
+		"a spread the trust wouldn't spare, the trust withdrawn": {
+			`export const Both = { ...base, ...other };`, wideningOff, []string{laterSpreadText("another spread")},
+		},
+		"a spread the trust wouldn't spare, the trust held": {
+			`export const Both = { ...base, ...other };`, bothGuardsOn, []string{laterSpreadText("another spread")},
+		},
+		// Only ...other is reported with the trust held, and it reads the same either way.
+		"an exact const before a spread the trust wouldn't spare": {
+			`export const All = { ...base, ...Second, ...other };`, wideningOff,
+			[]string{
+				laterSpreadText("another spread") + withdrawnSentence(NoOptionalWidening.Name),
+				laterSpreadText("another spread"),
+			},
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runGuarded(test, map[string]string{"Case.ts": declarations + fixture.source}, fixture.guards)
+			var got []string
+			for _, diagnostic := range result.Diagnostics {
+				got = append(got, diagnostic.Message.Description)
+			}
+			if !slices.Equal(got, fixture.want) {
+				test.Errorf("the findings read\n%s\nwant\n%s", strings.Join(got, "\n"),
+					strings.Join(fixture.want, "\n"))
+			}
+		})
+	}
 }
 
 // TestSingleSpreadReportsASpreadOfAnInexactConst: with both guards on, each way a const falls short of exact, a

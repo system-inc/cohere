@@ -2,12 +2,18 @@
     "rules": {
         "TypeScript": "adamic/single-spread"
     },
+    "phrases": {
+        "trust": {
+            "held": "",
+            "withdrawn": " With exact consts trusted this spread would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}."
+        }
+    },
     "messages": {
         "laterSpread": {
-            "text": "This spread follows {{what}}, so it can overwrite it with a property its type does not mention: a value typed '{ y: number }' may still carry an `x` of any type at runtime, and the spread copies it over the `x` before it, which the result's type then calls a number. Spread once, first, and write the rest as fields ({ ...base, x: 1 }), or build the object from fields you name."
+            "text": "This spread follows {{what}}, so it can overwrite it with a property its type does not mention: a value typed '{ y: number }' may still carry an `x` of any type at runtime, and the spread copies it over the `x` before it, which the result's type then calls a number. Spread once, first, and write the rest as fields ({ ...base, x: 1 }), or build the object from fields you name.<<trust>>"
         },
         "hiddenUndefined": {
-            "text": "This spread's type declares every field before it, but an optional key it carries may be present and `undefined`, and the literal's type drops that `undefined`: `{ margin: '0', ...style }` is typed `{ margin: string }` though `style.margin` may be `undefined`. Write the literal straight into a declared, non-generic type whose overwritten keys are optional (an annotated variable, a parameter, a property of a declared type or a declared return), or turn on `exactOptionalPropertyTypes`."
+            "text": "This spread's type declares every field before it, but an optional key it carries may be present and `undefined`, and the literal's type drops that `undefined`: `{ margin: '0', ...style }` is typed `{ margin: string }` though `style.margin` may be `undefined`. Write the literal straight into a declared, non-generic type whose overwritten keys are optional (an annotated variable, a parameter, a property of a declared type or a declared return), or turn on `exactOptionalPropertyTypes`.<<trust>>"
         }
     }
 }

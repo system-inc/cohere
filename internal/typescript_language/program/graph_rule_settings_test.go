@@ -206,8 +206,8 @@ func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 	if got := answersByFile(result); !reflect.DeepEqual(got, want) {
 		test.Errorf("a walk of open.ts alone was told\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if off := graph.RulesOffSomewhere(); !reflect.DeepEqual(off, []string{settingsGuardName}) {
-		test.Errorf("RulesOffSomewhere is %v, want the guard alone", off)
+	if off := graph.RulesOffSomewhere(); !reflect.DeepEqual(off, []string{settingsGuardName + " held/held.ts"}) {
+		test.Errorf("RulesOffSomewhere is %v, want the guard alone, with the file it is off for", off)
 	}
 
 	ignoring := ruleSettingsConfiguration(root, true)

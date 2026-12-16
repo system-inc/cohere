@@ -8,7 +8,7 @@ import (
 )
 
 // GuardSetting is how a fixture's configuration has another rule, as the rule under test asks about it through
-// rule.Context.RuleOnFor and RuleOnEverywhere.
+// rule.Context.RuleOnFor, RuleOnEverywhere and RuleOffSomewhere.
 type GuardSetting string
 
 const (
@@ -16,32 +16,31 @@ const (
 	GuardOnEverywhere GuardSetting = "OnEverywhere"
 
 	// GuardOnHereOffElsewhere is a rule on for the fixture's file and off for some other linted file, by an
-	// override there: RuleOnFor answers on and RuleOnEverywhere off.
+	// override there: RuleOnFor answers on and RuleOnEverywhere off. RuleOffSomewhere names that file as
+	// GuardElsewhereFile, turned off by an override naming it in GuardSettingsFile.
 	GuardOnHereOffElsewhere GuardSetting = "OnHereOffElsewhere"
 
 	// GuardOffHere is a rule off for the fixture's file, by an override or at the top: both answer off.
+	// RuleOffSomewhere names the fixture's file, turned off by an override naming it in GuardSettingsFile.
 	GuardOffHere GuardSetting = "OffHere"
 )
 
-// Guards is the settings a fixture hands the rule under test about other rules, by name. It is the rule.RuleSettings
-// the walk would hand the rule for the fixture's file under a configuration that set each named rule that way, so a
+// GuardElsewhereFile is the linted file a GuardOnHereOffElsewhere guard is off for, and GuardSettingsFile the
+// settings file whose override turns a guard off, as RuleOffSomewhere names them to the rule under test.
+const (
+	GuardElsewhereFile = "elsewhere/Elsewhere.ts"
+	GuardSettingsFile  = "Cohere.ts"
+)
+
+// Guards is the settings a fixture hands the rule under test about other rules, by name: the rule.RuleSettings the
+// walk would hand the rule for the fixture's file under a configuration that set each named rule that way, so a
 // rule whose trust hangs on a guard can be fixtured with the guard on and off (#m9vy9pw).
 //
 // A name the fixture did not set panics, the way the walk panics under a test binary on a name the registry does not
 // hold: a fixture says how every guard its rule asks about is set, so a misspelled guard fails the fixture rather than
-// reading as a guard that is never on.
+// reading as a guard that is never on. So does a name the rule doesn't declare among its rule.Traits.Guards, which
+// `--verbose` reads to say which trusts a run withdrew.
 type Guards map[string]GuardSetting
-
-// RuleOnFor reports whether the fixture set ruleName on for its file.
-func (guards Guards) RuleOnFor(ruleName string) bool {
-	setting := guards.settingOf(ruleName)
-	return setting == GuardOnEverywhere || setting == GuardOnHereOffElsewhere
-}
-
-// RuleOnEverywhere reports whether the fixture set ruleName on for every linted file.
-func (guards Guards) RuleOnEverywhere(ruleName string) bool {
-	return guards.settingOf(ruleName) == GuardOnEverywhere
-}
 
 // settingOf is the setting the fixture gave ruleName.
 func (guards Guards) settingOf(ruleName string) GuardSetting {
@@ -52,6 +51,12 @@ func (guards Guards) settingOf(ruleName string) GuardSetting {
 		panic(fmt.Sprintf("the rule asked about %q, which the fixture's guards do not set", ruleName))
 	}
 	return setting
+}
+
+// forFixture is guards as the rule.RuleSettings handed to the rule under test, subject, for the fixture's file,
+// fileName.
+func (guards Guards) forFixture(subject rule.Traits, fileName string) rule.RuleSettings {
+	return guardedSettings{guards: guards, subject: subject, fileName: fileName}
 }
 
 // RunGuarded is RunGiven for a rule that asks about other rules, told what guards says of each. No case it runs is
@@ -66,7 +71,8 @@ func RunGuarded[Options any](
 	guards Guards,
 ) Result {
 	test.Helper()
-	return runParsed(test, rule.Bind(subject, options), fileName, sourceText, nil, guards)
+	bound := rule.Bind(subject, options)
+	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName))
 }
 
 // RunTypedFilesGuarded is RunTypedFilesGiven for a rule that asks about other rules, told what guards says of each.
@@ -80,6 +86,8 @@ func RunTypedFilesGuarded[Options any](
 	guards Guards,
 ) Result {
 	test.Helper()
-	bindAt := func(string) (rule.Bound, *capturedRun) { return rule.Bind(subject, options), nil }
-	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{}, guards)
+	bound := rule.Bind(subject, options)
+	bindAt := func(string) (rule.Bound, *capturedRun) { return bound, nil }
+	return runTypedFiles(test, bindAt, files, subjectFileName, nil, fixtureForm{},
+		guards.forFixture(bound.Traits, subjectFileName))
 }
