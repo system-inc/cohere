@@ -1653,6 +1653,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			LintConfiguration: lintConfiguration,
 			WalkCost:          lintWalkCost,
 			Details:           *showCoverage,
+			TrustsWithdrawn:   graph.WithdrawnTrusts(rules),
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
 		streams.Show(invocation.streams.output)

@@ -19,6 +19,7 @@ const guardProbeName = "probe-guard"
 var guardProbe = rule.Rule[rule.NoOptions]{
 	Name:       "probe-asks-about-a-guard",
 	NoListener: rule.NoListenerAnswersInRun,
+	Guards:     []string{guardProbeName},
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		report := func(messageId string) {
 			ruleContext.ReportRange(core.NewTextRange(0, 0), rule.Message{Id: messageId, Description: messageId})
@@ -28,18 +29,19 @@ var guardProbe = rule.Rule[rule.NoOptions]{
 		} else {
 			report("OffFor")
 		}
-		if ruleContext.RuleOnEverywhere(guardProbeName) {
-			report("OnEverywhere")
+		if where, off := ruleContext.RuleOffSomewhere(guardProbeName); off {
+			report("OffSomewhere " + where.Where())
 		} else {
-			report("OffSomewhere")
+			report("OnEverywhere")
 		}
 		return nil
 	},
 }
 
 // A fixture's guards reach the rule under test through both harnesses, each way: a guard on everywhere answers on
-// to both questions, one on here and off elsewhere answers on for the file and off everywhere, and one off here
-// answers off to both. Without guards the rule is told every rule is off, as a Context built by hand reads.
+// to both questions, one on here and off elsewhere answers on for the file and off somewhere, naming the other file,
+// and one off here answers off to both, naming the fixture's own. Without guards the rule is told every rule is off,
+// with no settings loaded to say where, as a Context built by hand reads.
 func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 	test.Parallel()
 	source := "export const value = 1;\n"
@@ -54,16 +56,22 @@ func TestAFixturesGuardsReachTheRuleBothWays(test *testing.T) {
 			wantIds: []string{"OnFor", "OnEverywhere"},
 		},
 		{
-			name:    "on here, off elsewhere",
-			guards:  Guards{guardProbeName: GuardOnHereOffElsewhere},
-			wantIds: []string{"OnFor", "OffSomewhere"},
+			name:   "on here, off elsewhere",
+			guards: Guards{guardProbeName: GuardOnHereOffElsewhere},
+			wantIds: []string{"OnFor", "OffSomewhere `elsewhere/Elsewhere.ts` by the override for " +
+				"`elsewhere/Elsewhere.ts` in `Cohere.ts`"},
 		},
 		{
-			name:    "off here",
-			guards:  Guards{guardProbeName: GuardOffHere},
-			wantIds: []string{"OffFor", "OffSomewhere"},
+			name:   "off here",
+			guards: Guards{guardProbeName: GuardOffHere},
+			wantIds: []string{"OffFor", "OffSomewhere `value.ts` by the override for `value.ts` in " +
+				"`Cohere.ts`"},
 		},
-		{name: "no guards", guards: nil, wantIds: []string{"OffFor", "OffSomewhere"}},
+		{
+			name:    "no guards",
+			guards:  nil,
+			wantIds: []string{"OffFor", "OffSomewhere every file, since no settings were loaded to turn it on"},
+		},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -108,5 +116,28 @@ func TestAGuardTheFixtureDidNotSetPanics(test *testing.T) {
 		"export const value = 1;\n",
 		rule.Given[rule.NoOptions]{},
 		Guards{"probe-guard-misspelled": GuardOnEverywhere},
+	)
+}
+
+// A guard the rule doesn't declare among its Guards panics, naming the rule and the guard, so the list `--verbose`
+// reads can't fall behind what the rule asks.
+func TestAGuardTheRuleDoesNotDeclarePanics(test *testing.T) {
+	test.Parallel()
+	undeclared := guardProbe
+	undeclared.Guards = nil
+	defer func() {
+		recovered := fmt.Sprint(recover())
+		if !strings.Contains(recovered, guardProbeName) || !strings.Contains(recovered, guardProbe.Name) {
+			test.Errorf("asking about an undeclared guard recovered %v, want a panic naming %q and %q", recovered,
+				guardProbe.Name, guardProbeName)
+		}
+	}()
+	RunGuarded(
+		test,
+		undeclared,
+		"value.ts",
+		"export const value = 1;\n",
+		rule.Given[rule.NoOptions]{},
+		Guards{guardProbeName: GuardOnEverywhere},
 	)
 }

@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -200,4 +201,42 @@ func TestNoTypePredicateTrustsHasOwnOnlyWithBothGuardsOnEverywhere(test *testing
 		test.Parallel()
 		rule_testing.ExpectFindings(test, runAdamic(test, NoTypePredicate, hasOwnButtonVariants), "unprovenPredicate")
 	})
+}
+
+// TestNoTypePredicateSaysWhenHasOwnsTrustIsWithdrawn: #pcdwwnr. A record that meets every other condition is refused
+// with the guard the settings turn off, the file and the override named. A record that falls short anyway names its
+// own shortfall, since the trust held would not have proven it either.
+func TestNoTypePredicateSaysWhenHasOwnsTrustIsWithdrawn(test *testing.T) {
+	test.Parallel()
+	wideningOff := rule_testing.Guards{
+		NoOptionalWidening.Name: rule_testing.GuardOnHereOffElsewhere,
+		NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
+	}
+	for name, fixture := range map[string]struct {
+		source string
+		want   string
+	}{
+		"an exact record": {
+			hasOwnButtonVariants,
+			"the settings turn " + NoOptionalWidening.Name + " off for `" + rule_testing.GuardElsewhereFile +
+				"` by the override for `" + rule_testing.GuardElsewhereFile + "` in `" +
+				rule_testing.GuardSettingsFile + "`",
+		},
+		"a record that isn't exact": {
+			"interface KindsInterface { Open: number; Closed: number }\n" +
+				hasOwnKindCheck("const Kinds: KindsInterface = { Open: 1, Closed: 2 };"),
+			"this record isn't one",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runPredicateGuarded(test, map[string]string{"Case.ts": fixture.source}, wideningOff)
+			rule_testing.ExpectFindings(test, result, "unprovenPredicate")
+			if len(result.Diagnostics) == 1 &&
+				!strings.Contains(result.Diagnostics[0].Message.Description, fixture.want) {
+				test.Errorf("the finding reads %q, want it to say %q", result.Diagnostics[0].Message.Description,
+					fixture.want)
+			}
+		})
+	}
 }

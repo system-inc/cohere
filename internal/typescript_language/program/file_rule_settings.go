@@ -1,6 +1,9 @@
 package program
 
-import "github.com/system-inc/cohere/internal/settings"
+import (
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
 
 // fileRuleSettings is RuleSettingsFor's answer for one file.
 type fileRuleSettings struct {
@@ -16,11 +19,11 @@ func (ruleSettings fileRuleSettings) RuleOnFor(ruleName string) bool {
 	return ruleSettings.resolution.Enabled(ruleName)
 }
 
-// RuleOnEverywhere answers from every file the program lints (Graph.lintedResolutions).
-func (ruleSettings fileRuleSettings) RuleOnEverywhere(ruleName string) bool {
-	if !ruleSettings.graph.registersRule("RuleOnEverywhere", ruleName) ||
+// RuleOffSomewhere answers from every file the program lints (Graph.ruleOffSomewhere).
+func (ruleSettings fileRuleSettings) RuleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
+	if !ruleSettings.graph.registersRule("RuleOffSomewhere", ruleName) ||
 		ruleSettings.graph.LintConfiguration == nil {
-		return false
+		return rule.RuleOff{}, true
 	}
-	return ruleSettings.graph.ruleOnEverywhere(ruleName)
+	return ruleSettings.graph.ruleOffSomewhere(ruleName)
 }

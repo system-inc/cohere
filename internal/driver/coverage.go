@@ -608,6 +608,9 @@ type lintReport struct {
 	WalkCost string
 	// Details is `--coverage`: name every rule once rather than only counting them.
 	Details bool
+	// TrustsWithdrawn is every rule in the run whose trust a guard turned off somewhere withdraws
+	// (Graph.WithdrawnTrusts).
+	TrustsWithdrawn []program.WithdrawnTrust
 }
 
 // writeLintReport prints the findings, the lint line, and the coverage block.
@@ -653,6 +656,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	writeParityCoverage(account, report.Rules, report.LintConfiguration)
 	writeDepartures(account, report.LintConfiguration)
 	writeOverrideReasons(account, report.LintConfiguration)
+	writeWithdrawnTrusts(account, report.TrustsWithdrawn)
 	writeCoverageNotes(account, summary, report.Details)
 	writeUnrunRuleReferences(account, coverage.UnrunRuleReferences)
 
@@ -834,6 +838,16 @@ func writeOverrideReasons(out *bufio.Writer, lintConfiguration *settings.Configu
 		}
 		fmt.Fprintf(out, "  override: %s in %s %s: %s\n",
 			strings.Join(override.Files, ", "), file, strings.Join(says, " and "), override.Reason)
+	}
+}
+
+// writeWithdrawnTrusts names each trust a guard withdraws, once, with the first linted file the settings turn the
+// guard off for and the override that does it (#pcdwwnr). One override for one file withdraws a trust in every file,
+// so a count that grew after it would otherwise read as the settings failing to merge.
+func writeWithdrawnTrusts(out *bufio.Writer, withdrawn []program.WithdrawnTrust) {
+	for _, trust := range withdrawn {
+		fmt.Fprintf(out, "  trust withdrawn: %s trusts %s to be on for every linted file, and the settings turn it "+
+			"off for %s\n", trust.Rule, trust.Guard, trust.Off.Where())
 	}
 }
 

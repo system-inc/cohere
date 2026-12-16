@@ -2,6 +2,7 @@ package program
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"sync"
 	"testing"
@@ -18,19 +19,34 @@ type ruleSettingsMemo struct {
 	registered     map[string]bool
 
 	lintedOnce sync.Once
-	linted     []settings.Resolved
+	linted     []lintedResolution
 
-	// everywhere is RuleOnEverywhere's answer by rule name, filled as rules ask.
-	everywhereMutex sync.Mutex
-	everywhere      map[string]bool
+	// offSomewhere is RuleOffSomewhere's answer by rule name, filled as rules ask.
+	offSomewhereMutex sync.Mutex
+	offSomewhere      map[string]ruleOffAnswer
+}
+
+// lintedResolution is one distinct resolution of the files the program lints, with the first of its files in path
+// order, relative to the project root.
+type lintedResolution struct {
+	file       string
+	path       string
+	resolution settings.Resolved
+}
+
+// ruleOffAnswer is RuleOffSomewhere's answer for one rule: where it is off, and whether it is off anywhere.
+type ruleOffAnswer struct {
+	where rule.RuleOff
+	off   bool
 }
 
 // RuleSettingsFor is the rule.RuleSettings a rule is handed for a file the configuration resolved as resolution.
 //
 // RuleOnFor answers from resolution, the file's own settings with its overrides applied, and never from the rules
 // the walk selected: a rule run only to measure Adamic readiness is selected while the configuration has it off.
-// RuleOnEverywhere answers from the resolution of every file the program lints (lintedResolutions). With no
-// configuration loaded both read every rule as off, since nothing has said any rule is on.
+// RuleOffSomewhere, and RuleOnEverywhere through it, answers from the resolution of every file the program lints
+// (lintedResolutions). With no configuration loaded both read every rule as off, since nothing has said any rule is
+// on.
 func (graph *Graph) RuleSettingsFor(resolution settings.Resolved) rule.RuleSettings {
 	return fileRuleSettings{graph: graph, resolution: resolution}
 }
@@ -61,14 +77,26 @@ func (graph *Graph) registersRule(question string, ruleName string) bool {
 	return false
 }
 
-// lintedResolutions is the resolution of every file the program lints, one for each distinct resolution: each of
-// ProjectFiles that no ignore pattern excludes. The whole program's, never the files a run walks, so a run scoped to
-// one file answers RuleOnEverywhere as a whole run does.
-func (graph *Graph) lintedResolutions() []settings.Resolved {
+// lintedResolutions is the resolution of every file the program lints, one for each distinct resolution, in path
+// order: each of ProjectFiles that no ignore pattern excludes, sorted by its path relative to the project root, with
+// a resolution kept at the first file that has it. The whole program's, never the files a run walks, so a run scoped
+// to one file answers RuleOffSomewhere as a whole run does, and in path order, so the file it names is the same
+// whichever order the compiler lists the program in.
+func (graph *Graph) lintedResolutions() []lintedResolution {
 	graph.ruleSettings.lintedOnce.Do(func() {
-		seen := map[*settings.ResolutionIdentity]bool{}
+		files := make([]lintedResolution, 0, len(graph.ProjectFiles()))
 		for _, sourceFile := range graph.ProjectFiles() {
-			resolution := graph.LintConfiguration.Resolve(sourceFile.FileName().AsString())
+			path := sourceFile.FileName().AsString()
+			relative := path
+			if rooted, relativeError := filepath.Rel(graph.LintConfiguration.Root, path); relativeError == nil {
+				relative = filepath.ToSlash(rooted)
+			}
+			files = append(files, lintedResolution{file: relative, path: path})
+		}
+		sort.Slice(files, func(first, second int) bool { return files[first].file < files[second].file })
+		seen := map[*settings.ResolutionIdentity]bool{}
+		for _, file := range files {
+			resolution := graph.LintConfiguration.Resolve(file.path)
 			if resolution.Ignored {
 				continue
 			}
@@ -79,47 +107,102 @@ func (graph *Graph) lintedResolutions() []settings.Resolved {
 				}
 				seen[identity] = true
 			}
-			graph.ruleSettings.linted = append(graph.ruleSettings.linted, resolution)
+			file.resolution = resolution
+			graph.ruleSettings.linted = append(graph.ruleSettings.linted, file)
 		}
 	})
 	return graph.ruleSettings.linted
 }
 
-// ruleOnEverywhere reports whether every file the program lints has ruleName on. The configuration must be loaded.
-func (graph *Graph) ruleOnEverywhere(ruleName string) bool {
-	graph.ruleSettings.everywhereMutex.Lock()
-	defer graph.ruleSettings.everywhereMutex.Unlock()
-	if answer, answered := graph.ruleSettings.everywhere[ruleName]; answered {
-		return answer
+// ruleOffSomewhere is where ruleName is off for a file the program lints: the first such file in path order, with
+// the override whose setting is in force there when one is (settings.Configuration.OverrideDeciding). The
+// configuration must be loaded.
+func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
+	graph.ruleSettings.offSomewhereMutex.Lock()
+	defer graph.ruleSettings.offSomewhereMutex.Unlock()
+	if answer, answered := graph.ruleSettings.offSomewhere[ruleName]; answered {
+		return answer.where, answer.off
 	}
-	answer := true
-	for _, resolution := range graph.lintedResolutions() {
-		if !resolution.Enabled(ruleName) {
-			answer = false
-			break
+	answer := ruleOffAnswer{}
+	for _, linted := range graph.lintedResolutions() {
+		if linted.resolution.Enabled(ruleName) {
+			continue
 		}
+		answer = ruleOffAnswer{where: rule.RuleOff{File: linted.file}, off: true}
+		if override := graph.LintConfiguration.OverrideDeciding(linted.path, ruleName); override != nil {
+			answer.where.OverrideFiles = override.Files
+			answer.where.OverrideIn = override.File
+			relative, relativeError := filepath.Rel(graph.LintConfiguration.Root, override.File)
+			if relativeError == nil {
+				answer.where.OverrideIn = filepath.ToSlash(relative)
+			}
+		}
+		break
 	}
-	if graph.ruleSettings.everywhere == nil {
-		graph.ruleSettings.everywhere = map[string]bool{}
+	if graph.ruleSettings.offSomewhere == nil {
+		graph.ruleSettings.offSomewhere = map[string]ruleOffAnswer{}
 	}
-	graph.ruleSettings.everywhere[ruleName] = answer
-	return answer
+	graph.ruleSettings.offSomewhere[ruleName] = answer
+	return answer.where, answer.off
 }
 
-// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted: exactly the rules
-// RuleOnEverywhere answers false for. It is what the findings cache's key holds of RuleOnEverywhere, since a file
-// added or removed can change the answer while no settings file and no asked file's bytes change. Nil with no
-// configuration loaded, when RuleOnEverywhere answers false for every rule whatever the key holds.
+// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with the first
+// file it is off for: exactly the rules RuleOffSomewhere answers off for, as `name file`. It is what the findings
+// cache's key holds of RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or
+// the first file one is off for, which a finding may name, while no settings file and no asked file's bytes change.
+// The override it names is fixed by the settings files' bytes, which the key holds already. Nil with no
+// configuration loaded, when RuleOffSomewhere answers off for every rule whatever the key holds.
 func (graph *Graph) RulesOffSomewhere() []string {
 	if graph.LintConfiguration == nil {
 		return nil
 	}
 	off := []string{}
 	for _, name := range graph.RegisteredRuleNames {
-		if !graph.ruleOnEverywhere(name) {
-			off = append(off, name)
+		if where, isOff := graph.ruleOffSomewhere(name); isOff {
+			off = append(off, name+" "+where.File)
 		}
 	}
 	sort.Strings(off)
 	return off
+}
+
+// WithdrawnTrust is a rule whose verdict trusts another rule, its guard, to be on for every file the program lints
+// (rule.Traits.Guards), and where the settings turn that guard off, which withdraws the trust in every file.
+type WithdrawnTrust struct {
+	Rule  string
+	Guard string
+	Off   rule.RuleOff
+}
+
+// WithdrawnTrusts is every trust withdrawn among rules: each guard of each rule the settings turn on for some linted
+// file, where some linted file has that guard off, sorted by rule and then in the order the rule names its guards.
+// `--verbose` lists them, so a count that grew after an override for one file reads as the trust it withdrew
+// (#pcdwwnr). None with no configuration loaded, when no rule is on anywhere to trust anything.
+func (graph *Graph) WithdrawnTrusts(rules []rule.Entry) []WithdrawnTrust {
+	if graph.LintConfiguration == nil {
+		return nil
+	}
+	var withdrawn []WithdrawnTrust
+	for _, subject := range rules {
+		if len(subject.Guards) == 0 || !graph.ruleOnSomewhere(subject.Name) {
+			continue
+		}
+		for _, guard := range subject.Guards {
+			if off, isOff := graph.ruleOffSomewhere(guard); isOff {
+				withdrawn = append(withdrawn, WithdrawnTrust{Rule: subject.Name, Guard: guard, Off: off})
+			}
+		}
+	}
+	sort.SliceStable(withdrawn, func(first, second int) bool { return withdrawn[first].Rule < withdrawn[second].Rule })
+	return withdrawn
+}
+
+// ruleOnSomewhere reports whether some file the program lints has ruleName on. The configuration must be loaded.
+func (graph *Graph) ruleOnSomewhere(ruleName string) bool {
+	for _, linted := range graph.lintedResolutions() {
+		if linted.resolution.Enabled(ruleName) {
+			return true
+		}
+	}
+	return false
 }

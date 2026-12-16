@@ -45,15 +45,15 @@ type Context struct {
 	// harness that builds a Context by hand needs none.
 	RecordNote func(key string)
 
-	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor
-	// and RuleOnEverywhere, which read nil as every rule off, so a harness that builds a Context by hand needs
-	// none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only during
-	// Run and the listeners Run returns, as Report is: it answers for this file.
+	// RuleSettings answers what this rule may ask of the configuration about other rules. Rules call RuleOnFor,
+	// RuleOnEverywhere and RuleOffSomewhere, which read nil as every rule off, so a harness that builds a Context by
+	// hand needs none, and a rule whose trust hangs on a guard being on falls back to reporting there. Good only
+	// during Run and the listeners Run returns, as Report is: it answers for this file.
 	RuleSettings RuleSettings
 }
 
 // RuleSettings is the configuration's answer about other rules, for one file: whether another rule is on for it,
-// and whether another rule is on for every file the program lints.
+// and whether another rule is on for every file the program lints, or else where it is off.
 //
 // It exists for a rule whose verdict is only sound while another rule guards what it trusts: a spread of an exact
 // const is safe only where the rule that keeps the const exact is on (#m9vy9pw). Both answers come from the resolved
@@ -62,14 +62,15 @@ type Context struct {
 //
 // The findings cache holds the answers in its key, so a verdict that asks never replays under settings that would
 // answer otherwise: every settings file's bytes are in the key, which fixes every file's resolution, and the rules
-// off for some linted file are in it too, since adding a file can change that without any settings file changing
-// (findingsCacheKey in internal/driver/run_cache.go).
+// off for some linted file are in it too, each with the first file it is off for, since adding a file can change
+// either without any settings file changing (findingsCacheKey in internal/driver/run_cache.go).
 type RuleSettings interface {
 	// RuleOnFor reports whether the configuration turns ruleName on for this file.
 	RuleOnFor(ruleName string) bool
 
-	// RuleOnEverywhere reports whether the configuration turns ruleName on for every file the program lints.
-	RuleOnEverywhere(ruleName string) bool
+	// RuleOffSomewhere is where the configuration turns ruleName off for a file the program lints, the first such
+	// file in path order, and false when it turns ruleName on for every one.
+	RuleOffSomewhere(ruleName string) (RuleOff, bool)
 }
 
 // RuleOnFor reports whether the configuration turns another rule on for this file, its overrides included.
@@ -89,10 +90,18 @@ func (ruleContext Context) RuleOnFor(ruleName string) bool {
 // project's files that no ignore pattern excludes, whichever of them this run walks. It fails closed as RuleOnFor
 // does.
 func (ruleContext Context) RuleOnEverywhere(ruleName string) bool {
+	_, off := ruleContext.RuleOffSomewhere(ruleName)
+	return !off
+}
+
+// RuleOffSomewhere is where the configuration turns another rule off for a file the program lints, the first in
+// path order, and false when RuleOnEverywhere holds. It fails closed as RuleOnFor does: a context with no
+// RuleSettings reads every rule as off, and says no settings were loaded.
+func (ruleContext Context) RuleOffSomewhere(ruleName string) (RuleOff, bool) {
 	if ruleContext.RuleSettings == nil {
-		return false
+		return RuleOff{}, true
 	}
-	return ruleContext.RuleSettings.RuleOnEverywhere(ruleName)
+	return ruleContext.RuleSettings.RuleOffSomewhere(ruleName)
 }
 
 // ReportNode is the common case: this node is wrong, here is why.

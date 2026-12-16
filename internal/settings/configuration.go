@@ -155,6 +155,32 @@ func (configuration *Configuration) TurnsOffAtTopLevel(ruleName string) bool {
 	return false
 }
 
+// OverrideDeciding is the override whose setting for the rule named ruleName is in force at path: the last one
+// matching path that names the rule by a key reaching it, or a narrowing one after which none does, since a narrowing
+// replaces every rule in force. Nil when no override decides, so the top-level setting is in force, or none at all,
+// and for an ignored path. A report says with it which block turned a rule off for a file.
+func (configuration *Configuration) OverrideDeciding(path string, ruleName string) *Override {
+	if configuration == nil {
+		return nil
+	}
+	if configuration.house != nil {
+		return configuration.house.variantFor(path).OverrideDeciding(path, ruleName)
+	}
+	indices := configuration.Resolve(path).MatchedOverrideIndices()
+	for position := len(indices) - 1; position >= 0; position-- {
+		override := &configuration.Overrides[indices[position]]
+		for key := range override.Rules {
+			if KeyReachesRule(key, ruleName) {
+				return override
+			}
+		}
+		if override.narrowing != nil {
+			return override
+		}
+	}
+	return nil
+}
+
 // RuleKeys returns every rule name the config mentions, in the base block or any override, at any
 // severity, `off` included.
 //
