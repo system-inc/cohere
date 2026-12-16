@@ -1,8 +1,6 @@
 package structure
 
 import (
-	"slices"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
@@ -56,8 +54,8 @@ func messageImportsNotOrganized() rule.Message {
 // an alias the tree does not declare is Third-party, and a program with no `paths` has none
 // (imports.HouseAliases). The headings are emitted in that order, each preceded by `// Dependencies - <Heading>`,
 // with one blank line between consecutive headings and none before the first. An empty heading emits nothing at
-// all. Inside a heading, statements sort by module path (compareModulePaths), with no subheadings and no package
-// first.
+// all. Inside a heading, statements sort by module path (imports.CompareModulePaths), with no subheadings and no
+// package first.
 //
 // One statement per module: a module's imports merge into one, type-only names inline,
 // `import { AnimatedButton, type AnimatedButtonProperties }`, where the language allows it (planMerges).
@@ -241,7 +239,7 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 
 	descriptionBlock := fileDescriptionBlock(sourceFileNode, fileComments, importDeclarations[0], directiveNode)
 
-	houseAliases := houseAliasesOf(ruleContext)
+	houseAliases := imports.HouseAliasesFor(ruleContext)
 	classified := classifyDeclarations(
 		sourceFileNode,
 		sourceText,
@@ -273,17 +271,4 @@ func renderImportSection(ruleContext rule.Context, sourceFile *ast.Node) (organi
 		interleaved:        interleaved,
 		fixable:            fixable,
 	}, true
-}
-
-// houseAliasesOf reads the aliases the file's program declares. A file with no program, which a syntax-only run
-// hands the rule, has none, as a program with no `paths` has none.
-func houseAliasesOf(ruleContext rule.Context) imports.HouseAliases {
-	if ruleContext.Program == nil {
-		return imports.HouseAliases{}
-	}
-	options := ruleContext.Program.Options()
-	if options == nil {
-		return imports.HouseAliases{}
-	}
-	return imports.HouseAliasesOf(slices.Collect(options.Paths.Keys()))
 }

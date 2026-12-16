@@ -607,24 +607,18 @@ func canRenderSafely(interleaved []string) bool {
 	return len(interleaved) == 0
 }
 
-// sortGroup orders one heading's statements, given as indices into `classified`, by module path (compareModulePaths).
+// sortGroup orders one heading's statements, given as indices into `classified`, by module path
+// (imports.CompareModulePaths).
 //
 // A stable sort, so two statements of one module that stay two, a namespace import beside a named one, keep their
 // written order.
 func sortGroup(classified []classifiedImport, groupIndices []int) {
 	sort.SliceStable(groupIndices, func(first, second int) bool {
-		return compareModulePaths(classified[groupIndices[first]].source, classified[groupIndices[second]].source) < 0
+		return imports.CompareModulePaths(
+			classified[groupIndices[first]].source,
+			classified[groupIndices[second]].source,
+		) < 0
 	})
-}
-
-// compareModulePaths is the order of statements under one heading: by module path with case folded, and byte order
-// breaking a tie, the order nexus/consistency-require-sorted-named-imports gives the names inside the braces, so
-// `@nexus/source/Zebra` sorts after `@nexus/source/apple` as `Zebra` sorts after `apple` in a list of names.
-//
-// The order inside a heading waits on Kirk's ruling (D5 on #76rs2g8). Byte order, the other candidate, is
-// strings.Compare here and nothing else.
-func compareModulePaths(first string, second string) int {
-	return imports.CompareCaseFolded(first, second)
 }
 
 // moduleSpecifierText reads an import's module specifier.

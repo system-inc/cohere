@@ -38,14 +38,6 @@ func OrganizedGroupHeader(group string) string {
 	return organizedGroupHeaderPrefix + group
 }
 
-// IsNexusImportSource reports an import through the `@nexus/` alias, the one named_import_edit finds a file's Nexus
-// run by. Only the alias counts: `@nexus-project/` is the product's own layer with a heading of its own, and a
-// relative path through a folder named nexus is the file's neighbour, so both stay out. The alias is matched with its
-// slash so a package that merely shares the prefix, like `@nexus-projects/x`, stays out too.
-func IsNexusImportSource(source string) bool {
-	return strings.HasPrefix(source, "@nexus/")
-}
-
 // nodeBuiltinModules are the bare specifiers that name a Node built-in without the `node:` prefix.
 var nodeBuiltinModules = map[string]bool{
 	"assert": true, "async_hooks": true, "buffer": true, "child_process": true, "cluster": true,
@@ -89,4 +81,15 @@ func CompareCaseFolded(first string, second string) int {
 		return folded
 	}
 	return strings.Compare(first, second)
+}
+
+// CompareModulePaths is the order of statements under one heading: by module path with case folded, and byte order
+// breaking a tie, the order nexus/consistency-require-sorted-named-imports gives the names inside the braces, so
+// `@nexus/source/Zebra` sorts after `@nexus/source/apple` as `Zebra` sorts after `apple` in a list of names. The
+// organized rendering sorts a heading by it, and a fix that adds an import places it by it, so the two agree.
+//
+// The order inside a heading waits on Kirk's ruling (D5 on #76rs2g8). Byte order, the other candidate, is
+// strings.Compare here and nothing else.
+func CompareModulePaths(first string, second string) int {
+	return CompareCaseFolded(first, second)
 }

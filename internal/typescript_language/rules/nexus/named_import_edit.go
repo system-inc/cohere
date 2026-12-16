@@ -1,29 +1,36 @@
 package nexus
 
 import (
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// nexusGroup is the organized group every nexus import sits in (imports.IsNexusImportSource).
-const nexusGroup = "Nexus"
-
 // namedImportEdit is the edit that brings one named export of a module into a file, written the way the house
 // writes imports, for a fix whose replacement calls it.
 //
-// The name joins an import of the module that already names some, `import { runWithClock } from '...'`, in the
-// place its name sorts to as nexus/consistency-require-sorted-named-imports sorts. A file with no such import gets a
-// declaration of its own, placed as structure/consistency-require-organized-imports orders a section: among the
-// file's nexus imports in the order of their specifiers, after an import of the module that names nothing it can
-// join (`import type`, a namespace, a default), under a new `// Dependencies - Nexus` header placed with the house's
-// other headers when the file writes them, and with the header above the file's first statement when it imports
-// nothing yet.
+// The name joins an import of the module the file already writes, so the file keeps the one statement per module
+// structure/consistency-require-organized-imports renders, and lands in the place its name sorts to as
+// nexus/consistency-require-sorted-named-imports sorts. A value import takes it wherever it stands, one that names
+// some, `import { runWithClock } from '...'`, or binds a default alone, `import Thing from '...'`, which gains the
+// braces. With none, a statement-level `import type { ClockInterface } from '...'` takes it and becomes a value
+// import with its names marked inline, `import { Clock, type ClockInterface } from '...'`, as the organized
+// rendering merges the two. It now loads the module, so it takes the name only below the file's last side-effect
+// import, where every new load goes (insertedImport).
+//
+// A file with no import to join gets a declaration of its own, placed as the organized rendering orders a section:
+// under the module's heading, read from the program's aliases as that rule reads it, among the heading's imports in
+// the order of their module paths, after an import of the module it can't join (a namespace, a type-only default),
+// under a new header placed with the file's other headers when it writes them, and with the header above the file's
+// first statement when it imports nothing yet.
 //
 // False when the file is a script, whose top-level names are global: an import would make it a module and change
 // what each of them means.
@@ -46,12 +53,25 @@ func namedImportEdit(ruleContext rule.Context, moduleName string, name string) (
 			declarations = append(declarations, statement)
 		}
 	}
+	// below is the imports written after the file's last side-effect import, all of them in a file with none.
+	below := declarations
+	for index, declaration := range declarations {
+		if declaration.AsImportDeclaration().ImportClause == nil {
+			below = declarations[index+1:]
+		}
+	}
 	for _, declaration := range declarations {
-		if fix, joined := joinedNamedImport(ruleContext, declaration, moduleName, name); joined {
+		if fix, joined := joinedValueImport(ruleContext, declaration, moduleName, name); joined {
 			return fix, true
 		}
 	}
-	return insertedImport(ruleContext, declarations, moduleName, "import { "+name+" } from '"+moduleName+"';"), true
+	for _, declaration := range below {
+		if fix, joined := joinedTypeOnlyImport(ruleContext, declaration, moduleName, name); joined {
+			return fix, true
+		}
+	}
+	importText := "import { " + name + " } from '" + moduleName + "';"
+	return insertedImport(ruleContext, declarations, below, moduleName, importText), true
 }
 
 // importSpecifierText is the module an import declaration names, empty for one written another way.
@@ -63,55 +83,141 @@ func importSpecifierText(declaration *ast.Node) string {
 	return specifier.Text()
 }
 
-// joinedNamedImport is the edit that adds name to the braces of declaration, when it is a value import of the module
-// that names some, `import { a }` or `import Thing, { a }`, and no comment sits inside the braces, which the added
-// name could come between and the thing it describes.
-func joinedNamedImport(
+// joinedValueImport is the edit that adds name to declaration, when it is a value import of the module that names
+// some, `import { a }` or `import Thing, { a }`, or binds a default alone, `import Thing`, and no comment sits inside
+// the braces, which the added name could come between and the thing it describes. A namespace import has no braces to
+// join, and a source phase import binds the module's source rather than its exports.
+func joinedValueImport(
 	ruleContext rule.Context,
 	declaration *ast.Node,
 	moduleName string,
 	name string,
 ) (rule.Fix, bool) {
 	clause := declaration.AsImportDeclaration().ImportClause
-	if importSpecifierText(declaration) != moduleName || clause == nil || clause.AsImportClause().IsTypeOnly() {
+	if importSpecifierText(declaration) != moduleName || clause == nil || clause.AsImportClause().IsTypeOnly() ||
+		clause.AsImportClause().PhaseModifier != ast.KindUnknown {
+		return rule.Fix{}, false
+	}
+	bindings := imports.BindingsOf(declaration)
+	if bindings.Namespace != nil {
 		return rule.Fix{}, false
 	}
 	namedBindings := clause.AsImportClause().NamedBindings
-	if namedBindings == nil || namedBindings.Kind != ast.KindNamedImports {
+	if namedBindings == nil {
+		if bindings.Default == nil {
+			return rule.Fix{}, false
+		}
+		defaultEnd := rule.TokenRange(ruleContext.SourceFile, bindings.Default).End()
+		return rule.ReplaceRange(core.NewTextRange(defaultEnd, defaultEnd), ", { "+name+" }"), true
+	}
+	braces := rule.TokenRange(ruleContext.SourceFile, namedBindings)
+	if holdsComment(ruleContext, braces.Pos(), braces.End()) {
+		return rule.Fix{}, false
+	}
+	if len(bindings.Named) == 0 {
+		return rule.ReplaceRange(core.NewTextRange(braces.Pos()+1, braces.End()-1), " "+name+" "), true
+	}
+	added := nameInsertion(ruleContext, bindings.Named, name)
+	return rule.ReplaceRange(core.NewTextRange(added.position, added.position), added.text), true
+}
+
+// joinedTypeOnlyImport is the edit that adds name to declaration, when it is a statement-level `import type { A }`
+// of the module with no comment anywhere in it, by writing it as a value import with each name it held marked inline:
+// `import { type A, Clock }`. The keyword and the space after it go, and every name keeps its place and its text. A
+// type-only default, `import type Thing`, can't sit beside a value name in one statement (TS1363), so it is left.
+func joinedTypeOnlyImport(
+	ruleContext rule.Context,
+	declaration *ast.Node,
+	moduleName string,
+	name string,
+) (rule.Fix, bool) {
+	clause := declaration.AsImportDeclaration().ImportClause
+	if importSpecifierText(declaration) != moduleName || clause == nil || !clause.AsImportClause().IsTypeOnly() {
+		return rule.Fix{}, false
+	}
+	bindings := imports.BindingsOf(declaration)
+	namedBindings := clause.AsImportClause().NamedBindings
+	if bindings.Default != nil || namedBindings == nil || namedBindings.Kind != ast.KindNamedImports {
 		return rule.Fix{}, false
 	}
 	sourceText := ruleContext.SourceFile.Text()
+	statement := rule.TokenRange(ruleContext.SourceFile, declaration)
+	if holdsComment(ruleContext, statement.Pos(), statement.End()) {
+		return rule.Fix{}, false
+	}
+	typeKeyword := scanner.SkipTrivia(sourceText, statement.Pos()+len("import"))
 	braces := rule.TokenRange(ruleContext.SourceFile, namedBindings)
+	if !strings.HasPrefix(sourceText[typeKeyword:], "type") || braces.Pos() <= typeKeyword {
+		return rule.Fix{}, false
+	}
+
+	// The insertions are written in the order given, so at one position the added name comes before the keyword
+	// that marks the name it is written in front of.
+	insertions := []textInsertion{}
+	if len(bindings.Named) == 0 {
+		insertions = append(insertions, textInsertion{position: braces.Pos() + 1, text: " " + name})
+	} else {
+		insertions = append(insertions, nameInsertion(ruleContext, bindings.Named, name))
+	}
+	for _, element := range bindings.Named {
+		elementStart := rule.TokenRange(ruleContext.SourceFile, element).Pos()
+		insertions = append(insertions, textInsertion{position: elementStart, text: "type "})
+	}
+	sort.SliceStable(insertions, func(first int, second int) bool {
+		return insertions[first].position < insertions[second].position
+	})
+
+	var builder strings.Builder
+	cursor := braces.Pos()
+	for _, insertion := range insertions {
+		builder.WriteString(sourceText[cursor:insertion.position])
+		builder.WriteString(insertion.text)
+		cursor = insertion.position
+	}
+	builder.WriteString(sourceText[cursor:braces.End()])
+	return rule.ReplaceRange(core.NewTextRange(typeKeyword, braces.End()), builder.String()), true
+}
+
+// holdsComment reports a comment written between start and end.
+func holdsComment(ruleContext rule.Context, start int, end int) bool {
 	for _, comment := range comments.ForFile(ruleContext) {
-		if comment.Range.Pos() > braces.Pos() && comment.Range.End() < braces.End() {
-			return rule.Fix{}, false
+		if comment.Range.Pos() > start && comment.Range.End() < end {
+			return true
 		}
 	}
-	elements := imports.BindingsOf(declaration).Named
-	if len(elements) == 0 {
-		return rule.ReplaceRange(core.NewTextRange(braces.Pos()+1, braces.End()-1), " "+name+" "), true
-	}
-	for _, element := range elements {
+	return false
+}
+
+// textInsertion is text written at a position, which moves nothing already there.
+type textInsertion struct {
+	position int
+	text     string
+}
+
+// nameInsertion is where name goes among the named specifiers of one import, and what is written there: before the
+// first it sorts before, with a comma and the whitespace the list wrote before that one, or after the last.
+func nameInsertion(ruleContext rule.Context, named []*ast.Node, name string) textInsertion {
+	sourceText := ruleContext.SourceFile.Text()
+	for _, element := range named {
 		if compareNamedImport(name, element) < 0 {
 			start := rule.TokenRange(ruleContext.SourceFile, element).Pos()
-			return rule.ReplaceRange(core.NewTextRange(start, start), name+","+separatorBefore(sourceText, start)), true
+			return textInsertion{position: start, text: name + "," + separatorBefore(sourceText, start)}
 		}
 	}
-	last := elements[len(elements)-1]
-	lastRange := rule.TokenRange(ruleContext.SourceFile, last)
-	return rule.ReplaceRange(
-		core.NewTextRange(lastRange.End(), lastRange.End()),
-		","+separatorBefore(sourceText, lastRange.Pos())+name,
-	), true
+	lastRange := rule.TokenRange(ruleContext.SourceFile, named[len(named)-1])
+	return textInsertion{
+		position: lastRange.End(),
+		text:     "," + separatorBefore(sourceText, lastRange.Pos()) + name,
+	}
 }
 
 // compareNamedImport orders a name to import, unaliased, against a specifier already written, as
 // nexus/consistency-require-sorted-named-imports orders two: by the name the module exports, then by the local name.
 func compareNamedImport(name string, specifier *ast.Node) int {
-	if byExported := compareNames(name, exportedNameOf(specifier)); byExported != 0 {
+	if byExported := imports.CompareCaseFolded(name, exportedNameOf(specifier)); byExported != 0 {
 		return byExported
 	}
-	return compareNames(name, localNameOf(specifier))
+	return imports.CompareCaseFolded(name, localNameOf(specifier))
 }
 
 // separatorBefore is the whitespace a list wrote before the element at start, so a name added beside it sits as its
@@ -128,97 +234,109 @@ func separatorBefore(sourceText string, start int) string {
 	return sourceText[whitespaceStart:start]
 }
 
-// insertedImport is the edit that writes importText as a declaration of its own, placed as the house orders a
-// section. declarations are the file's top-level imports, in source order.
-func insertedImport(ruleContext rule.Context, declarations []*ast.Node, moduleName string, importText string) rule.Fix {
+// insertedImport is the edit that writes importText as a declaration of its own, placed as the organized rendering
+// orders a section. declarations are the file's top-level imports, in source order, and below those written after
+// its last side-effect import.
+//
+// The import goes among below, never above a side-effect import: one exists to run before what is written under it,
+// a runtime the modules below need entered, so a new load goes where every load already under it waits for it. The
+// organized rendering keeps a side-effect import where it stands and sorts each stretch between them on its own, so
+// it accepts the import there, under a header of its own in the stretch when the stretch has none.
+func insertedImport(
+	ruleContext rule.Context,
+	declarations []*ast.Node,
+	below []*ast.Node,
+	moduleName string,
+	importText string,
+) rule.Fix {
 	sourceText := ruleContext.SourceFile.Text()
-	var lastNexus *ast.Node
-	for _, declaration := range declarations {
+	houseAliases := imports.HouseAliasesFor(ruleContext)
+	heading := houseAliases.HeadingOf(moduleName)
+	headings := houseAliases.Headings()
+	var lastOfHeading *ast.Node
+	for _, declaration := range below {
 		specifier := importSpecifierText(declaration)
-		if !imports.IsNexusImportSource(specifier) {
+		if houseAliases.HeadingOf(specifier) != heading {
 			continue
 		}
-		if specifier > moduleName {
-			position := insertionAbove(ruleContext, declaration)
+		if imports.CompareModulePaths(specifier, moduleName) > 0 {
+			position := insertionAbove(ruleContext, headings, declaration)
 			return rule.ReplaceRange(core.NewTextRange(position, position), importText+"\n")
 		}
-		lastNexus = declaration
+		lastOfHeading = declaration
 	}
-	if lastNexus != nil {
-		position := lineEnd(sourceText, lastNexus.End())
+	if lastOfHeading != nil {
+		position := lineEnd(sourceText, lastOfHeading.End())
 		return rule.ReplaceRange(core.NewTextRange(position, position), "\n"+importText)
 	}
 
-	header := imports.OrganizedGroupHeader(nexusGroup)
+	header := imports.OrganizedGroupHeader(heading)
 	if len(declarations) == 0 {
 		position := firstStatementInsertion(ruleContext)
 		return rule.ReplaceRange(core.NewTextRange(position, position), header+"\n"+importText+"\n\n")
 	}
-	headers := groupHeaders(ruleContext, declarations[len(declarations)-1].End())
+	last := declarations[len(declarations)-1]
+	headers := groupHeaders(ruleContext, headings, last.End())
 	if len(headers) == 0 {
 		// The file writes no headers, so the import joins its section where a person would add one, at the end.
-		position := lineEnd(sourceText, declarations[len(declarations)-1].End())
+		position := lineEnd(sourceText, last.End())
 		return rule.ReplaceRange(core.NewTextRange(position, position), "\n"+importText)
 	}
-	nexusOrder := groupOrder(nexusGroup)
+	belowStart := 0
+	if len(below) < len(declarations) {
+		belowStart = declarations[len(declarations)-len(below)-1].End()
+	}
+	order := slices.Index(headings, heading)
 	for _, groupHeader := range headers {
-		if groupHeader.order > nexusOrder {
+		if groupHeader.start >= belowStart && groupHeader.order > order {
 			return rule.ReplaceRange(
 				core.NewTextRange(groupHeader.start, groupHeader.start),
 				header+"\n"+importText+"\n\n",
 			)
 		}
 	}
-	position := lineEnd(sourceText, declarations[len(declarations)-1].End())
+	position := lineEnd(sourceText, last.End())
 	return rule.ReplaceRange(core.NewTextRange(position, position), "\n\n"+header+"\n"+importText)
 }
 
-// organizedGroupHeader is one `// Dependencies - <Group>` comment a file writes: where it starts, and its group's
-// place in imports.OrganizedGroupOrder.
+// organizedGroupHeader is one `// Dependencies - <Heading>` comment a file writes: where it starts, and its heading's
+// place in the order the program's headings render (imports.HouseAliases.Headings).
 type organizedGroupHeader struct {
 	start int
 	order int
 }
 
-// groupHeaders are the organized group headers written before end, in source order.
-func groupHeaders(ruleContext rule.Context, end int) []organizedGroupHeader {
+// groupHeaders are the headers of headings written before end, in source order.
+func groupHeaders(ruleContext rule.Context, headings []string, end int) []organizedGroupHeader {
 	headers := []organizedGroupHeader{}
 	for _, comment := range comments.ForFile(ruleContext) {
 		if comment.Range.End() > end {
 			break
 		}
-		if order, isHeader := headerOrder(comment.Text); isHeader {
+		if order, isHeader := headerOrder(headings, comment.Text); isHeader {
 			headers = append(headers, organizedGroupHeader{start: comment.Range.Pos(), order: order})
 		}
 	}
 	return headers
 }
 
-// headerOrder is the place in imports.OrganizedGroupOrder of the group a comment is the header of, and false for a
-// comment that is no group's header.
-func headerOrder(commentText string) (int, bool) {
+// headerOrder is the place in headings of the heading a comment is the header of, and false for a comment that is no
+// heading's header. A header the organized rendering no longer writes, `// Dependencies - Utilities`, is no heading's,
+// and the organized fix rewrites the section it sits in.
+func headerOrder(headings []string, commentText string) (int, bool) {
 	trimmed := text.TrimWhitespace(commentText)
-	for order, group := range imports.OrganizedGroupOrder {
-		if trimmed == imports.OrganizedGroupHeader(group) {
+	for order, heading := range headings {
+		if trimmed == imports.OrganizedGroupHeader(heading) {
 			return order, true
 		}
 	}
 	return 0, false
 }
 
-// groupOrder is a group's place in imports.OrganizedGroupOrder.
-func groupOrder(group string) int {
-	for order, candidate := range imports.OrganizedGroupOrder {
-		if candidate == group {
-			return order
-		}
-	}
-	return len(imports.OrganizedGroupOrder)
-}
-
 // insertionAbove is where a line written above a declaration goes: above the comments on the lines over it, which
-// are its own, a `cohere-disable-next-line` among them, and below a group header among them, which is its group's.
-func insertionAbove(ruleContext rule.Context, declaration *ast.Node) int {
+// are its own, a `cohere-disable-next-line` among them, and below the header of one of headings among them, which is
+// its group's.
+func insertionAbove(ruleContext rule.Context, headings []string, declaration *ast.Node) int {
 	sourceText := ruleContext.SourceFile.Text()
 	start := rule.TokenRange(ruleContext.SourceFile, declaration).Pos()
 	insertion := -1
@@ -230,7 +348,7 @@ func insertionAbove(ruleContext rule.Context, declaration *ast.Node) int {
 			// A comment on the line of the statement before is that statement's.
 			continue
 		}
-		if _, isHeader := headerOrder(comment.Text); isHeader {
+		if _, isHeader := headerOrder(headings, comment.Text); isHeader {
 			insertion = -1
 			continue
 		}
