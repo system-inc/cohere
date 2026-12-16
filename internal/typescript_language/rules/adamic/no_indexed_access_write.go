@@ -18,6 +18,9 @@ var indexedAccessWriteText = policy.MessageOf("adamic/no-indexed-access-write", 
 // This is a separate rule: a readonly primitive slot has no mutable container to widen.
 // The wider ruling about all parameter-retaining relations awaits a Node probe per shape.
 // A value read at one key and written back at that same key passes (writesCorrelatedKey, #p3c4n1g).
+// A return in an async function is judged as the sync form is, by the returned value's awaited type
+// against the awaited type of the annotation (flow.ListenOptions.AwaitedReturns, #12qds7t), since
+// `Promise<T['value']>` hands the caller the 2 a `T['value']` return would.
 var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-indexed-access-write",
 	NeedsTypeChecker: true,
@@ -42,7 +45,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
 			return !same, false
 		}
-		return walker.Listeners(func(site flow.Site) {
+		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
