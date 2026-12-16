@@ -20,7 +20,64 @@ func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
 	if signature == nil {
 		return false
 	}
-	declaration := signature.Declaration()
+	return proof.declarationEmpty(implementationOf(signature.Declaration()))
+}
+
+// originEmpty says whether the function an expression evaluates to is proven to return nothing, read from the
+// expression rather than from its type, since a value's type can name a function the value isn't. tsc reduces a
+// conditional's type to the branch the other is a subtype of, so `idle > 0 ? delayed : onFrame` has the type
+// `typeof onFrame` while it may hold the delayed function, and an annotation can name one function's type over
+// another value, `const other: typeof onFrame = () => 'x'`. The origins trusted are a function, arrow or object
+// literal method written there, a function declaration's name, through an import alias too, an inferred const
+// followed to its initializer, a shorthand property followed to the name it reads, and a conditional each of whose
+// branches is one. Any other expression is left unproven: a property read, whose property can be written over, a
+// method read through `this`, which a subclass can override, and a call's result.
+func (proof *voidBodyProof) originEmpty(expression *ast.Node, depth int) bool {
+	if expression == nil || depth > 8 {
+		return false
+	}
+	unwrapped := ast.SkipParentheses(expression)
+	switch unwrapped.Kind {
+	case ast.KindArrowFunction, ast.KindFunctionExpression:
+		return proof.declarationEmpty(unwrapped)
+	case ast.KindConditionalExpression:
+		conditional := unwrapped.AsConditionalExpression()
+		return proof.originEmpty(conditional.WhenTrue, depth+1) && proof.originEmpty(conditional.WhenFalse, depth+1)
+	case ast.KindIdentifier:
+		if unwrapped.Parent != nil && unwrapped.Parent.Kind == ast.KindMethodDeclaration &&
+			unwrapped.Parent.Name() == unwrapped {
+			// An object literal's method written in place, `{ start(controller) { ... } }`, is its site's value,
+			// and the site names it by its name.
+			return proof.declarationEmpty(unwrapped.Parent)
+		}
+		symbol := proof.checker.GetSymbolAtLocation(unwrapped)
+		// `{ run }` holds the value its name reads, not the property it declares.
+		if unwrapped.Parent != nil && unwrapped.Parent.Kind == ast.KindShorthandPropertyAssignment {
+			symbol = proof.checker.GetShorthandAssignmentValueSymbol(unwrapped.Parent)
+		}
+		if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+			symbol = checker.SkipAlias(symbol, proof.checker)
+		}
+		if symbol == nil || symbol.ValueDeclaration() == nil {
+			return false
+		}
+		declaration := symbol.ValueDeclaration()
+		switch declaration.Kind {
+		case ast.KindFunctionDeclaration:
+			return proof.declarationEmpty(implementationOf(declaration))
+		case ast.KindVariableDeclaration:
+			// Only an inferred const keeps its initializer: an annotation names a type over the value, and a
+			// mutable binding could be replaced.
+			return declaration.Parent != nil && declaration.Parent.Flags&ast.NodeFlagsConst != 0 &&
+				declaration.AsVariableDeclaration().Type == nil &&
+				proof.originEmpty(declaration.AsVariableDeclaration().Initializer, depth+1)
+		}
+	}
+	return false
+}
+
+// declarationEmpty says whether a function-like declaration's body proves it returns nothing.
+func (proof *voidBodyProof) declarationEmpty(declaration *ast.Node) bool {
 	if declaration == nil || !ast.IsFunctionLike(declaration) || declaration.Body() == nil {
 		return false
 	}
@@ -43,6 +100,23 @@ func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
 	}
 	proof.empty[declaration] = empty
 	return empty
+}
+
+// implementationOf is the declaration whose body runs for a signature: its own, or for an overload, which has none,
+// the implementation its function or method declares beside it. Every overload of a function runs the one body, so
+// that body proves each overload's result as a function's body proves its own.
+func implementationOf(declaration *ast.Node) *ast.Node {
+	if declaration == nil || declaration.Body() != nil ||
+		(declaration.Kind != ast.KindFunctionDeclaration && declaration.Kind != ast.KindMethodDeclaration) ||
+		declaration.Symbol() == nil {
+		return declaration
+	}
+	for _, sibling := range declaration.Symbol().Declarations() {
+		if sibling.Kind == declaration.Kind && sibling.Body() != nil {
+			return sibling
+		}
+	}
+	return declaration
 }
 
 func (proof *voidBodyProof) expressionEmpty(expression *ast.Node, depth int) bool {
