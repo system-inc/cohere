@@ -1556,6 +1556,18 @@ func TestRulesOfHooksBeyondTheCorpus(test *testing.T) {
 				"multi-statement fixture where one wrong arm is hard to see.",
 		},
 		{
+			name: "aPlainServiceClassMethodIsAClassComponent",
+			source: "import React from 'react';\nexport class NetworkService {\n  useThing() {\n" +
+				"    const reference = React.useRef(null);\n    return reference;\n  }\n}\n",
+			ids: []string{"rulesOfHooksClassComponent"},
+			reason: "Parity with upstream on a plain service class, the shape a Structure probe raised " +
+				"(#madr4s1). eslint-plugin-react-hooks 7.1.1 reports the same call as " +
+				"`React Hook \"React.useRef\" cannot be called in a class component. React Hooks must be " +
+				"called in a React function component or a custom React Hook function.`: it reads any " +
+				"class method as a class component, `use*` name or not. Both name the class-component " +
+				"reason, so the only difference is the house wording of the message.",
+		},
+		{
 			name:   "unreachableHookIsNotThisRulesProblem",
 			source: "function Component() {\n  return;\n  useHook();\n}\n",
 			ids:    nil,
