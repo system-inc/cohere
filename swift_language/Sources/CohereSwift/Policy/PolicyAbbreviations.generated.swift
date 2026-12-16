@@ -595,6 +595,15 @@ enum PolicyAbbreviations {
                     "prefix": { "phase": "late" },
                     "suffix": {},
                     "segment": {}
+                },
+                {
+                    "abbreviation": "info",
+                    "expansions": ["information"],
+                    "reason": "The house spells the word out, as nexus's log does in `Log.information` (#p8vappq), so every form names the one expansion and the Go engine offers it as a rename: the whole name, a late prefix, a suffix as in `getPeriodInfo`, and a segment. Each needs a word boundary after it, so `information`, `Informal` and `Infos` never read as it. A library's spelling, `console.info` called or a type such as Go's os.FileInfo named, keeps it through the allowances every word has. Last in the file, after `max`, so no earlier entry's finding moves.",
+                    "whole": { "style": "orDescriptive" },
+                    "prefix": { "phase": "late" },
+                    "suffix": {},
+                    "segment": {}
                 }
             ],
             "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
