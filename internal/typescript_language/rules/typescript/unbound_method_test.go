@@ -555,6 +555,10 @@ func TestUnboundMethodStaysSilentOnUpstreamPassCases(test *testing.T) {
 // The spans come from replaying each case through the installed build, because upstream records a
 // start column on only three of its sixty-nine findings and a line number alone cannot see a finding
 // anchored on the wrong node on the right line.
+//
+// Seven rows differ from upstream by cohere's inferred `this: void` (#7942kfm), each marked where it sits: six
+// reach an object literal's function that reads no `this` and are silent, and one reaches such a function
+// through a default and keeps a finding through its declared class field, with that arm's short message.
 func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 	test.Parallel()
 
@@ -774,9 +778,12 @@ func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans:  []string{"unbound"},
 		},
 		{
+			// Upstream reports this through the default, an object literal's function, with the long message; cohere
+			// infers `this: void` there (#7942kfm), so the finding comes from the declared Foo, a class field holding a
+			// function expression, which takes the short one.
 			sourceText: "\nclass Foo {\n  unbound = function () {};\n}\ndeclare const bar: Foo;\nfunction foo({ unbound }: Foo = { unbound: function () {} }) {}\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
+			wantIds:    []string{"unbound"},
 			wantSpans:  []string{"unbound"},
 		},
 		{
@@ -852,16 +859,16 @@ func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans:  []string{"unbound"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "const { unbound } = { unbound: function () {} };",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"unbound"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "\nfunction foo(\n  { unbound }: { unbound: () => void } = { unbound: function () {} },\n) {}\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"unbound"},
 		},
 		{
 			sourceText: "\nclass CommunicationError {\n  foo() {}\n}\nconst { foo } = CommunicationError.prototype;\n      ",
@@ -894,28 +901,28 @@ func TestUnboundMethodFiresOnUpstreamFailCases(test *testing.T) {
 			wantSpans:  []string{"super.logThis"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "\nconst values = {\n  a() {},\n  b: () => {},\n};\n\nconst { a, b } = values;\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"a"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "\nconst values = {\n  a() {},\n  b: () => {},\n};\n\nconst { a: c } = values;\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"a"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "\nconst values = {\n  a() {},\n  b: () => {},\n};\n\nconst { b, a } = values;\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"a"},
 		},
 		{
+			// Upstream reports this; cohere infers `this: void` (#7942kfm). The reference resolves to an object
+			// literal's function, which is the one that runs, and its body reads no `this`.
 			sourceText: "\nconst objectLiteral = {\n  f: function () {},\n};\nconst f = objectLiteral.f;\n      ",
 			options:    "",
-			wantIds:    []string{"unboundWithoutThisAnnotation"},
-			wantSpans:  []string{"objectLiteral.f"},
 		},
 		{
 			sourceText: "\nclass Foo {\n  bazz() {}\n}\nclass Bar {\n  bazz = 1;\n}\ndeclare const union: Foo | Bar;\nconst bound = union.bazz;\n      ",
@@ -993,25 +1000,43 @@ func TestUnboundMethodResolvesAcrossAModuleBoundary(test *testing.T) {
 	test.Parallel()
 
 	const moduleFileName = "/repository/source/class.ts"
-	const moduleSource = "export const console = { log() {} };\n"
+	// upstreamModuleSource is upstream's fixture line. Its `log` reads no `this`, so cohere infers `this: void`
+	// and both upstream cases are silent here (#7942kfm). readingModuleSource is the same export with a `log` that
+	// reads `this`, which keeps what the two cases measure: an imported `console` is a module symbol, never
+	// natively bound, so the name table cannot exempt it and both report.
+	const upstreamModuleSource = "export const console = { log() {} };\n"
+	const readingModuleSource = "export const console = { log() { return this; } };\n"
 
 	cases := []struct {
-		name       string
-		sourceText string
-		wantId     string
-		wantSpan   string
+		name         string
+		moduleSource string
+		sourceText   string
+		wantId       string
+		wantSpan     string
 	}{
 		{
-			name:       "member access",
-			sourceText: "\nimport { console } from './class';\nconst x = console.log;\n      ",
-			wantId:     "unboundWithoutThisAnnotation",
-			wantSpan:   "console.log",
+			name:         "member access",
+			moduleSource: readingModuleSource,
+			sourceText:   "\nimport { console } from './class';\nconst x = console.log;\n      ",
+			wantId:       "unboundWithoutThisAnnotation",
+			wantSpan:     "console.log",
 		},
 		{
-			name:       "destructuring",
-			sourceText: "\nimport { console } from './class';\nconst { log } = console;\n      ",
-			wantId:     "unboundWithoutThisAnnotation",
-			wantSpan:   "log",
+			name:         "destructuring",
+			moduleSource: readingModuleSource,
+			sourceText:   "\nimport { console } from './class';\nconst { log } = console;\n      ",
+			wantId:       "unboundWithoutThisAnnotation",
+			wantSpan:     "log",
+		},
+		{
+			name:         "upstream's member access",
+			moduleSource: upstreamModuleSource,
+			sourceText:   "\nimport { console } from './class';\nconst x = console.log;\n      ",
+		},
+		{
+			name:         "upstream's destructuring",
+			moduleSource: upstreamModuleSource,
+			sourceText:   "\nimport { console } from './class';\nconst { log } = console;\n      ",
 		},
 	}
 	for _, testCase := range cases {
@@ -1019,8 +1044,12 @@ func TestUnboundMethodResolvesAcrossAModuleBoundary(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.RunTypedFiles(test, UnboundMethod, map[string]string{
 				unboundMethodFile: testCase.sourceText,
-				moduleFileName:    moduleSource,
+				moduleFileName:    testCase.moduleSource,
 			}, unboundMethodFile)
+			if testCase.wantId == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
 			rule_testing.ExpectFindings(test, result, testCase.wantId)
 			if len(result.Diagnostics) != 1 {
 				test.Fatalf("wanted one finding, got %d", len(result.Diagnostics))
