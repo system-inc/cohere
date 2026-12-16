@@ -68,7 +68,12 @@
             "error",
             {
                 "libraryDirectory": "/libraries/structure/",
-                "allowed": ["@project/Project", "@project/package.json", "@project/app/_theme/styles/theme.css"]
+                "allowed": [
+                    "@project/Project",
+                    "@project/ProjectThemeNames",
+                    "@project/package.json",
+                    "@project/app/_theme/styles/theme.css"
+                ]
             }
         ],
         "nexus/consistency-require-adapter-name": "error",
