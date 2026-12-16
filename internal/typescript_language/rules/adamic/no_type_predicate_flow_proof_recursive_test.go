@@ -116,6 +116,14 @@ func TestNoTypePredicateRefusesARecursionOutsideTheRuling(test *testing.T) {
 				"    ({ isLiteral } = other);\n}\n",
 			reports: 1,
 		},
+		// A shorthand with a default writes the binding too, the default when the source lacks the key.
+		"a predicate whose name is written by shorthand destructuring with a default": {
+			source: recursiveLiteral("readonly LiteralType[]", "Array.isArray(value) && value.every(isLiteral)") +
+				"declare const isAnything: typeof isLiteral;\n" +
+				"export function replace(other: { isLiteral?: typeof isLiteral }): void {\n" +
+				"    ({ isLiteral = isAnything } = other);\n}\n",
+			reports: 1,
+		},
 		"every handed another function": {
 			source: recursiveLiteral("readonly LiteralType[]", "Array.isArray(value) && value.every(isAnything)") +
 				"function isAnything(item: unknown): item is LiteralType {\n    return item !== undefined;\n}\n",

@@ -8,7 +8,8 @@ import (
 // SymbolWrittenUnder reports whether anything under node writes symbol's binding: an assignment of any kind to a name
 // that resolves to it, a destructuring one among them, an increment, or a loop binding it.
 //
-// A shorthand property's name in a destructuring write, `({ isLiteral } = other)`, is the property's to the checker,
+// A shorthand property's name in a destructuring write, `({ isLiteral } = other)` or with a default,
+// `({ isLiteral = fallback } = other)`, is the property's to the checker,
 // so GetSymbolAtLocation names the property and never the binding it writes. There the written binding is read as the
 // shorthand's value symbol. Every rule asking whether a binding is written asks here, so the shorthand case can't be
 // missed by one copy and not another.
