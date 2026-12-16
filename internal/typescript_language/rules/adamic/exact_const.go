@@ -3,7 +3,20 @@ package adamic
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
+
+// trustsExactConsts is whether a rule may trust an exact const to carry exactly the keys its type names: the
+// checker is there to judge one, and both rules that keep it exact, adamic/no-optional-widening and
+// adamic/no-hidden-key-write, are on for every file the program lints. Any file that reaches the const can give it
+// a key its type hides, so the trust is the whole program's, and a repository that turns either rule off anywhere
+// gets none until that override goes. adamic/single-spread trusts a spread of one with it, and
+// adamic/no-type-predicate an `Object.hasOwn` on one.
+func trustsExactConsts(ruleContext rule.Context) bool {
+	return ruleContext.TypeChecker != nil &&
+		ruleContext.RuleOnEverywhere(NoOptionalWidening.Name) &&
+		ruleContext.RuleOnEverywhere(NoHiddenKeyWrite.Name)
+}
 
 /*
  * exactConst is an expression whose value carries exactly the keys its type names
