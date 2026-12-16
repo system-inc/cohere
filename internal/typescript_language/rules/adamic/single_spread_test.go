@@ -22,8 +22,9 @@ func TestSingleSpreadFiresOnEverySpreadAfterAnything(test *testing.T) {
 		// h07
 		"a field, then a spread": {declarations + `const merged = { x: 1, ...b };`, []string{"...b"}},
 		"three spreads":          {declarations + `const merged = { ...a, ...b, ...c };`, []string{"...b", "...c"}},
+		// A literal before the spread writes only its own keys, x here in one branch, and b doesn't declare it.
 		"after a spread literal": {
-			declarations + `const merged = { ...(Math.random() > 0.5 ? { y: 1 } : {}), ...b };`,
+			declarations + `const merged = { ...(Math.random() > 0.5 ? { x: 1 } : {}), ...b };`,
 			[]string{"...b"},
 		},
 		"a method, then a spread": {declarations + `const merged = { run(): void {}, ...b };`, []string{"...b"}},
@@ -209,21 +210,22 @@ const framed: Framed = { margin: '0', ...properties.style };`, "hiddenUndefined"
 	}
 }
 
-// TestSingleSpreadStillRefusesTwoSpreads: a second spread of a value is the original hole whatever the
-// slot, so `{ ...a, x: 1, ...b }` and two spreads after fields stay reported.
-func TestSingleSpreadStillRefusesTwoSpreads(test *testing.T) {
+// TestSingleSpreadRefusesALaterSpreadNotDeclaringWhatCameBefore: a later spread of a value is the original hole
+// whenever its type leaves undeclared a key written before it, by a field or by an earlier spread's type
+// (#wp47bdd), whatever the slot.
+func TestSingleSpreadRefusesALaterSpreadNotDeclaringWhatCameBefore(test *testing.T) {
 	test.Parallel()
 	for name, fixture := range map[string]struct {
 		source string
 		spans  []string
 	}{
 		"a spread, a field, a spread": {
-			`const style: CSSProperties = { ...padded, margin: '0', ...properties.style };`,
-			[]string{"...properties.style"},
+			`const style: CSSProperties = { ...properties.style, margin: '0', ...padded };`,
+			[]string{"...padded"},
 		},
 		"fields, then two spreads": {
 			`const style: CSSProperties = { margin: '0', ...properties.style, ...padded };`,
-			[]string{"...padded", "...properties.style"},
+			[]string{"...padded"},
 		},
 	} {
 		test.Run(name, func(test *testing.T) {
@@ -446,8 +448,9 @@ func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 		"a destructured name": {
 			`const { inner } = { inner: { a: 1 } }; export const Both = { ...base, ...inner };`, []string{"...inner"},
 		},
+		// Spread after a field First's type doesn't declare, so only exactness could pass it, and it isn't exact.
 		"a spread of a value inside": {
-			`const First = { ...base, a: 1 }; export const Both = { ...base, ...First };`, []string{"...First"},
+			`const First = { ...base, a: 1 }; export const Both = { b: 0, ...First };`, []string{"...First"},
 		},
 		"a writable member path": {
 			`const First = { inner: { a: 1 } }; export const Both = { ...base, ...First.inner };`,
@@ -472,10 +475,10 @@ func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 	}
 }
 
-// TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst: a trusted exact const after the one spread after
-// fields keeps the literal that shape, as a literal's spread there does, so the spread is judged on its two
-// conditions and accepted. value declares `a`, and under exactOptionalPropertyTypes that is enough. A const that
-// isn't exact there is a second spread of a value, and both are reported.
+// TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst: a trusted exact const after a spread after fields
+// leaves that spread judged on its two conditions, and accepted: value declares `a`, and under
+// exactOptionalPropertyTypes that is enough. A const that isn't exact there is a later spread of a value, judged in
+// turn, and reported, since its type declares neither `a` nor value's `y`.
 func TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst(test *testing.T) {
 	test.Parallel()
 	const value = "declare const value: { a?: number; y: number };\n"
@@ -488,8 +491,8 @@ func TestSingleSpreadKeepsASpreadAfterFieldsBeforeAnExactConst(test *testing.T) 
 		test.Parallel()
 		source := value + `const First: { b: number } = { b: 2 }; export const All = { a: 1, ...value, ...First };`
 		result := runGuarded(test, map[string]string{"Case.ts": source}, bothGuardsOn)
-		rule_testing.ExpectFindings(test, result, "laterSpread", "laterSpread")
-		expectSpans(test, source, result, "...value", "...First")
+		rule_testing.ExpectFindings(test, result, "laterSpread")
+		expectSpans(test, source, result, "...First")
 	})
 }
 
