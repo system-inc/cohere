@@ -2,12 +2,22 @@
     "rules": {
         "TypeScript": "adamic/nominal-class"
     },
+    "phrases": {
+        "shapes": "tsc compares classes by shape, and it compares a method's parameters in both directions, so a method that takes only a narrower type passes as one that takes any of the wider type, and fails at runtime when it gets one. In Adamic a class type means an instance of that class.",
+        "arguments": "A class's type arguments must match exactly: the class can write through them, and tsc compares its methods' parameters in both directions, so a `Box<Dog>` seen as a `Box<Animal>` can be handed a cat."
+    },
     "messages": {
         "notAnInstance": {
-            "text": "`{{slot}}` is a '{{source}}', accepted here as the class '{{target}}', and it is not an instance of that class. tsc compares classes by shape, and it compares a method's parameters in both directions, so a method that takes only a narrower type passes as one that takes any of the wider type, and fails at runtime when it gets one. In Adamic a class type means an instance of that class. Pass an instance of '{{target}}', or type the slot as an interface whose members are written property-style (`readonly admit: (animal: Animal) => string`), which tsc checks strictly."
+            "text": "`{{slot}}` is a '{{source}}', accepted here as the class '{{target}}', and it is not an instance of that class. <<shapes>> Pass an instance of '{{target}}', or type the slot as an interface whose members are written property-style (`readonly admit: (animal: Animal) => string`), which tsc checks strictly."
         },
         "typeArgumentsDiffer": {
-            "text": "`{{slot}}` is a '{{source}}', accepted here as '{{target}}'. A class's type arguments must match exactly: the class can write through them, and tsc compares its methods' parameters in both directions, so a `Box<Dog>` seen as a `Box<Animal>` can be handed a cat. Use the same type argument, or read the value through an interface with `readonly` members."
+            "text": "`{{slot}}` is a '{{source}}', accepted here as '{{target}}'. <<arguments>> Use the same type argument, or read the value through an interface with `readonly` members."
+        },
+        "constraintNotAnInstance": {
+            "text": "This call takes `{{typeParameter}}` as '{{source}}', at `{{slot}}`, and its constraint '{{target}}' accepts it, though it is not an instance of that class. <<shapes>> A generic function hands its value on as its constraint, so the call is the same hole as passing a '{{source}}' where '{{target}}' is asked for. Pass an instance of '{{target}}', or constrain `{{typeParameter}}` by an interface whose members are written property-style."
+        },
+        "constraintTypeArgumentsDiffer": {
+            "text": "This call takes `{{typeParameter}}` as '{{source}}', at `{{slot}}`, and its constraint '{{target}}' accepts it. <<arguments>> A generic function hands its value on as its constraint, so the call is the same hole as passing a '{{source}}' where '{{target}}' is asked for. Use the same type argument, or constrain `{{typeParameter}}` by an interface with `readonly` members."
         }
     }
 }

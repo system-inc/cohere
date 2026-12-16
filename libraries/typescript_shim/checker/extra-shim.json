@@ -57,7 +57,7 @@
     "ExtraFields": {
         "Type": ["alias", "flags", "symbol", "objectFlags"],
         "TupleType": ["combinedFlags"],
-        "Signature": ["parameters", "declaration"],
+        "Signature": ["parameters", "declaration", "mapper"],
         "Checker": ["numberType", "stringType", "booleanType", "globalRegExpType", "undefinedType", "globals"],
         "InterfaceType": ["thisType"]
     },
