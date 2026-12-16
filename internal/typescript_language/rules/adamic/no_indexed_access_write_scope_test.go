@@ -119,6 +119,8 @@ func TestIndexedAccessWriteKeepsAGenericBodysSlot(test *testing.T) {
 		// Under `satisfies` no enclosing site asks for the function's type, so only the scope check has it checked.
 		"an arrow made generic by satisfies": "export const reset = ((target) => {\n    " + resetBody +
 			"}) satisfies " + resetSignature + ";\n",
+		"a function expression made generic by satisfies": "export const reset = (function (target) {\n    " +
+			resetBody + "}) satisfies " + resetSignature + ";\n",
 		"a method made generic by satisfies": "interface Resetter {\n" +
 			"    reset<T extends { readonly value: number }>(target: T): void;\n}\n" +
 			"export const resetter = {\n    reset(target) {\n        " + resetBody + "    },\n} satisfies Resetter;\n",
