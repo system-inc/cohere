@@ -3,6 +3,7 @@ package nexus
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // narrowCatchConstantDepth is how many constants deep a test is followed to the expression that holds it, `const
@@ -172,7 +173,10 @@ func (narrowing *narrowCatchNarrowing) isParseOfBinding(expression *ast.Node) bo
 	if call.Kind != ast.KindCallExpression || !narrowing.passesBinding(call) {
 		return false
 	}
-	return ast.IsVarConst(declaration) || !narrowing.writtenInBlock(symbol)
+	// A `let` the block writes again may hold something other than the parse's answer, a shorthand destructuring
+	// write among the ways (type_checking.SymbolWrittenUnder).
+	return ast.IsVarConst(declaration) ||
+		!type_checking.SymbolWrittenUnder(narrowing.judgment.ruleContext.TypeChecker, narrowing.block, symbol)
 }
 
 // passesBinding says whether a call is passed the binding itself as one of its arguments.
@@ -187,35 +191,6 @@ func (narrowing *narrowCatchNarrowing) passesBinding(call *ast.Node) bool {
 		}
 	}
 	return false
-}
-
-// writtenInBlock says whether the block writes a local anywhere: an assignment of any kind to it, a destructuring one
-// among them, an increment, or a loop binding it.
-func (narrowing *narrowCatchNarrowing) writtenInBlock(symbol *ast.Symbol) bool {
-	typeChecker := narrowing.judgment.ruleContext.TypeChecker
-	written := false
-	var visit func(node *ast.Node) bool
-	visit = func(node *ast.Node) bool {
-		if written {
-			return true
-		}
-		if node.Kind == ast.KindIdentifier && ast.IsAssignmentTarget(node) {
-			// A shorthand property's name is the property's to the checker; the local it writes, in `({ failure } =
-			// other)`, is its value's symbol.
-			named := typeChecker.GetSymbolAtLocation(node)
-			if parent := node.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
-				named = typeChecker.GetShorthandAssignmentValueSymbol(parent)
-			}
-			if named == symbol {
-				written = true
-				return true
-			}
-		}
-		node.ForEachChild(visit)
-		return written
-	}
-	narrowing.block.ForEachChild(visit)
-	return written
 }
 
 // everyErrorHas says whether the global Error has the member a literal key names, so an `in` check for it holds for
