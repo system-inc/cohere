@@ -43,7 +43,12 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
  *     prelude, so no `panic`.
  *
- * Six places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
+ * Seven places take more than stage 0 does today. A truthiness test of the parameter, `if(c)` or `!c`, is trusted
+ * for any claim when every member of the parameter's type is `true`, `false`, `undefined` or `null`
+ * (predicateExactTruthiness), where stage 0 trusts it only for an assertion of `true`. Its falsy branch then leaves
+ * exactly `false`, `undefined` or `null`, so Nexus's `asserts condition is false` over `if(condition) throw` is
+ * proven, as the spelling `condition !== false` that another rule refuses already was, and stage 0 owes it.
+ * The other six: `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
  * `instanceof` to its runtime kind. A call to `Array.isArray`, `ArrayBuffer.isView` or `Error.isError` is trusted as a
@@ -453,7 +458,9 @@ func (proof *noTypePredicateFlowProof) statement(
 }
 
 // check recognizes only independently trusted narrowing expressions, with no calls, aliases, casts or
-// computed property accesses. The checker still decides what each branch proves.
+// computed property accesses. The checker still decides what each branch proves. A bare reference to the parameter,
+// a truthiness test, is trusted for `asserts condition` and `asserts c is true`, as stage 0 trusts it, and for any
+// claim on a parameter whose truthiness is exact (predicateExactTruthiness), which stage 0 owes.
 func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 	node := ast.SkipParentheses(written)
 	if node.Kind == ast.KindPrefixUnaryExpression &&
@@ -461,6 +468,9 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		return proof.check(node.AsPrefixUnaryExpression().Operand)
 	}
 	if proof.assertion && proof.target == predicateTrueType(proof.ruleContext.TypeChecker) && proof.reference(node) {
+		return true
+	}
+	if proof.reference(node) && predicateExactTruthiness(proof.declared) {
 		return true
 	}
 	if proof.inferred && (proof.provenCall(node) || proof.booleanTag(node)) {
@@ -502,6 +512,25 @@ func (proof *noTypePredicateFlowProof) check(written *ast.Node) bool {
 		return proof.comparison(binary.Left, binary.Right) || proof.comparison(binary.Right, binary.Left)
 	}
 	return false
+}
+
+// predicateExactTruthiness reports whether a truthiness test of a parameter arriving as declared is exact: every
+// member of its type is `true`, `false`, `undefined` or `null`, so the falsy values it can hold are `false`,
+// `undefined` and `null` and nothing else, and what the checker narrows each branch to is exactly what the test
+// decided. A member that is a number, a string, a bigint, an object, `void`, a type parameter or anything else
+// refuses, since `0`, the empty string, `0n` and `NaN` are falsy too and an object can't be read by its truthiness
+// at all. The checker still decides what each branch proves, held to the claim as any trusted test is.
+func predicateExactTruthiness(declared *checker.Type) bool {
+	members := []*checker.Type{declared}
+	if declared.Flags()&checker.TypeFlagsUnion != 0 {
+		members = declared.Types()
+	}
+	for _, member := range members {
+		if member.Flags()&(checker.TypeFlagsBooleanLike|checker.TypeFlagsUndefined|checker.TypeFlagsNull) == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // comparison reports whether `value === far` or `!==` tests the parameter against a value that is one literal:
