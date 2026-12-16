@@ -37,11 +37,25 @@ var (
 // testingRequireStaticRegistrationModule is the module Nexus's Test is exported from, as every test file imports it.
 const testingRequireStaticRegistrationModule = "@nexus/source/testing/Test"
 
+// testingRequireStaticRegistrationRowMembers are Test's members that take rows, the argument before their body:
+// `cases` makes a case of each row, `groups` a group of each, and `table` is `cases` by its old name.
+var testingRequireStaticRegistrationRowMembers = map[string]bool{"cases": true, "groups": true, "table": true}
+
+// testingRequireStaticRegistrationGroupMembers are Test's members whose body is a group's: `group`'s, and
+// `groups`', which runs once for each of its rows.
+var testingRequireStaticRegistrationGroupMembers = map[string]bool{"group": true, "groups": true}
+
 // testingRequireStaticRegistrationMembers are Test's members that register something, each whether its first
 // argument is a name. Test.benchmark registers a case of its own, named as a case is, so it is one of them.
+//
+// `table` is `cases`'s name before Nexus renamed it (#fx409cc). It stays while ahra's and www's Structure carry a
+// Nexus that still has `Test.table`, so their tables are judged as before the day they take this release, and goes
+// once they bump.
 var testingRequireStaticRegistrationMembers = map[string]bool{
 	"group":                 true,
+	"groups":                true,
 	"case":                  true,
+	"cases":                 true,
 	"table":                 true,
 	"benchmark":             true,
 	"beforeAll":             false,
@@ -55,14 +69,15 @@ var testingRequireStaticRegistrationMembers = map[string]bool{
 // (#2wb09jk, Kirk's #cgzb8bs step 5). Nexus's Test is discovered statically: that is the hook Adamic's per-case
 // cache needs, and until Adamic's compiler enforces it, this rule holds it. In a file that imports Test:
 //
-//  1. Every registration (`Test.group`, `case`, `table`, `benchmark`, and the hooks) is an expression statement
-//     at the module's top level, or directly in a `Test.group` body, the block of the function passed as its last
-//     argument. Never inside a loop, an `if`, a helper function, a callback or a case body.
+//  1. Every registration (`Test.group`, `groups`, `case`, `cases`, `benchmark`, and the hooks) is an expression
+//     statement at the module's top level, or directly in a group body: the block of the function passed as the last
+//     argument of `Test.group`, or of `Test.groups`, whose body runs once for each row. Never inside a loop, an `if`,
+//     a helper function, a callback or a case body.
 //
-//  2. A group, case, table or benchmark name, its first argument, is a string literal or a template literal with no
-//     substitutions.
+//  2. A group, groups, case, cases or benchmark name, its first argument, is a string literal or a template literal
+//     with no substitutions.
 //
-//  3. A table's rows, the argument before its body, are an array literal.
+//  3. The rows of `Test.cases` and `Test.groups`, the argument before the body, are an array literal.
 //
 //  4. A group body holds only registrations, function declarations, and `interface` or `type` declarations. Work done
 //     there runs once as the file registers, so every case shares what it makes: state invisible to a per-case cache,
@@ -70,10 +85,14 @@ var testingRequireStaticRegistrationMembers = map[string]bool{
 //
 //     invalid: for(const name of names) { Test.case(name, check); }
 //     invalid: Test.case(`reads ${name}`, check);
-//     invalid: Test.table('reads each form', forms, check);
+//     invalid: Test.cases('reads each form', forms, check);
 //     invalid: Test.group('parse', function() { const parser = new Parser(); Test.case('reads', check); });
-//     valid:   Test.table('reads each form', [{ name: 'empty' }, { name: 'full' }], check);
+//     valid:   Test.cases('reads each form', [{ name: 'empty' }, { name: 'full' }], check);
+//     valid:   Test.groups('each form', [{ name: 'empty' }], function(row) { Test.case('reads', check); });
 //     valid:   Test.group('parse', function() { function make() { return new Parser(); } Test.case('reads', check); });
+//
+// `Test.table` is `Test.cases` by the name it had before Nexus renamed it, judged as `cases` is while a Nexus that
+// still has it is in use (testingRequireStaticRegistrationMembers).
 //
 // # Name
 //
@@ -99,7 +118,7 @@ var testingRequireStaticRegistrationMembers = map[string]bool{
 //
 // An array literal, through parentheses, `as` and `satisfies`, or a name the checker resolves to a const declared at
 // the top of the same file whose initializer is one, and which nothing in the file assigns to. That const is what
-// rule 4's fix makes of data a group body held, and a table reading it is found by reading the file as surely as one
+// rule 4's fix makes of data a group body held, and rows reading it are found by reading the file as surely as rows
 // written inline. A `let`, a const inside a function, one declared in another file, and a call that builds rows are
 // not written out.
 //

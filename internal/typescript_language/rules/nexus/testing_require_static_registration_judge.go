@@ -37,8 +37,8 @@ func (judge testingRequireStaticRegistrationJudge) registration(call *ast.Node) 
 	return answer
 }
 
-// call judges a call to one of Test's registering members: where it stands, its name, a table's rows, and what a
-// group's body holds.
+// call judges a call to one of Test's registering members: where it stands, its name, the rows of `cases` or
+// `groups`, and what a group's body holds.
 func (judge testingRequireStaticRegistrationJudge) call(node *ast.Node) {
 	member := judge.registration(node)
 	if member == "" {
@@ -62,15 +62,17 @@ func (judge testingRequireStaticRegistrationJudge) call(node *ast.Node) {
 			}),
 		})
 	}
-	// A table is (name, rows, body) or (name, options, rows, body), so its rows are always the argument before
-	// its body.
-	if member == "table" && len(arguments) >= 3 && !judge.rowsAreWrittenOut(arguments[len(arguments)-2]) {
+	// Rows are (name, rows, body) or (name, options, rows, body), so they are always the argument before the body.
+	if testingRequireStaticRegistrationRowMembers[member] && len(arguments) >= 3 &&
+		!judge.rowsAreWrittenOut(arguments[len(arguments)-2]) {
 		judge.ruleContext.ReportNode(arguments[len(arguments)-2], rule.Message{
-			Id:          testingRequireStaticRegistrationRowsId,
-			Description: testingRequireStaticRegistrationRowsText.Render(nil),
+			Id: testingRequireStaticRegistrationRowsId,
+			Description: testingRequireStaticRegistrationRowsText.Render(map[string]string{
+				"member": member,
+			}),
 		})
 	}
-	if member == "group" && len(arguments) > 0 {
+	if testingRequireStaticRegistrationGroupMembers[member] && len(arguments) > 0 {
 		judge.groupBody(arguments[len(arguments)-1])
 	}
 }
@@ -92,8 +94,8 @@ func (judge testingRequireStaticRegistrationJudge) standsWhereTheFileLoads(call 
 	return container.Kind == ast.KindBlock && judge.isGroupBody(container.Parent)
 }
 
-// isGroupBody reports whether a function is the body of a call to Test.group: a function expression or an arrow,
-// passed as the call's last argument.
+// isGroupBody reports whether a function is the body of a call to Test.group or Test.groups: a function expression or
+// an arrow, passed as the call's last argument.
 func (judge testingRequireStaticRegistrationJudge) isGroupBody(function *ast.Node) bool {
 	if function == nil || !ast.IsFunctionExpressionOrArrowFunction(function) {
 		return false
@@ -103,7 +105,8 @@ func (judge testingRequireStaticRegistrationJudge) isGroupBody(function *ast.Nod
 		return false
 	}
 	arguments := call.Arguments()
-	return len(arguments) > 0 && arguments[len(arguments)-1] == function && judge.registration(call) == "group"
+	return len(arguments) > 0 && arguments[len(arguments)-1] == function &&
+		testingRequireStaticRegistrationGroupMembers[judge.registration(call)]
 }
 
 // groupBody reports each statement of a group's body that is neither a registration nor a declaration the body may
@@ -134,8 +137,8 @@ func (judge testingRequireStaticRegistrationJudge) groupBody(body *ast.Node) {
 	}
 }
 
-// rowsAreWrittenOut reports whether a table's rows can be read from the file: an array literal, or a name that
-// resolves to a const at the file's top level whose initializer is one, which the file never writes through
+// rowsAreWrittenOut reports whether the rows of `cases` or `groups` can be read from the file: an array literal, or a
+// name that resolves to a const at the file's top level whose initializer is one, which the file never writes through
 // (testingRequireStaticRegistrationOnlyReads).
 //
 // The const is looked for among the file's own top-level statements, then the checker is asked whether the name
@@ -249,8 +252,8 @@ var testingRequireStaticRegistrationMutatingMethods = map[string]bool{
 }
 
 // onlyReads reports whether one use of a rows const leaves the array as it was written (#2wb09jk, Test's author's
-// ruling). It is an allow-list, so a use it does not know refuses the const. A use may be the rows of a `Test.table`,
-// a type query, an element read, `rows[0]`, or a member the array is read through
+// ruling). It is an allow-list, so a use it does not know refuses the const. A use may be the rows of `Test.cases`,
+// `Test.groups` or `Test.table`, a type query, an element read, `rows[0]`, or a member the array is read through
 // (testingRequireStaticRegistrationReadingMembers): `rows.length` read, or `rows.map(...)` whose result goes
 // elsewhere, so long as a callback handed the array can't reach it
 // (testingRequireStaticRegistrationCallbackCannotReach). Along the chain past it, a mutating method and a write or
@@ -269,7 +272,8 @@ func (judge testingRequireStaticRegistrationJudge) onlyReads(use *ast.Node) bool
 		return true
 	case ast.KindCallExpression:
 		arguments := parent.Arguments()
-		return judge.registration(parent) == "table" && len(arguments) >= 3 && arguments[len(arguments)-2] == outer
+		return testingRequireStaticRegistrationRowMembers[judge.registration(parent)] && len(arguments) >= 3 &&
+			arguments[len(arguments)-2] == outer
 	case ast.KindPropertyAccessExpression:
 		if parent.Expression() != outer || !testingRequireStaticRegistrationReadingMembers[parent.Name().Text()] {
 			return false

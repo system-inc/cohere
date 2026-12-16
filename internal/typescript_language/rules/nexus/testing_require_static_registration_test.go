@@ -42,6 +42,14 @@ export interface TestInterface {
         <Row extends TestTableRowInterface>(name: string, rows: readonly Row[], body: (testContext: TestContext, row: Row) => void): void;
         <Row extends TestTableRowInterface>(name: string, options: TestCaseOptionsInterface, rows: readonly Row[], body: (testContext: TestContext, row: Row) => void): void;
     };
+    readonly cases: {
+        <Row extends TestTableRowInterface>(name: string, rows: readonly Row[], body: (testContext: TestContext, row: Row) => void): void;
+        <Row extends TestTableRowInterface>(name: string, options: TestCaseOptionsInterface, rows: readonly Row[], body: (testContext: TestContext, row: Row) => void): void;
+    };
+    readonly groups: {
+        <Row extends TestTableRowInterface>(name: string, rows: readonly Row[], body: (row: Row) => void): void;
+        <Row extends TestTableRowInterface>(name: string, options: TestGroupOptionsInterface, rows: readonly Row[], body: (row: Row) => void): void;
+    };
     readonly benchmark: (name: string, body: (benchmark: { loop(): boolean }) => void) => void;
     readonly beforeAll: (hook: TestHookType) => void;
     readonly afterAll: (hook: TestHookType) => void;
@@ -116,9 +124,9 @@ func TestTestingRequireStaticRegistrationReportsANestedRegistration(test *testin
 		`for(const each of ['a']) { Test.beforeEach(function() {}); }`)
 	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationNestedId, "Test.beforeEach")
 	want := "`Test.beforeEach` is called where it registers only as the file runs, so its cases can't be found by " +
-		"reading the file. Call it as a statement at the module's top level or directly in a `Test.group` body, " +
-		"never in a loop, an `if`, a helper, a callback or a case body, and give values that vary to `Test.table` " +
-		"as rows."
+		"reading the file. Call it as a statement at the module's top level or directly in a `Test.group` or " +
+		"`Test.groups` body, never in a loop, an `if`, a helper, a callback or a case body, and give values that " +
+		"vary to `Test.cases` or `Test.groups` as rows."
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}
@@ -174,7 +182,8 @@ func TestTestingRequireStaticRegistrationReportsAComputedName(test *testing.T) {
 	result := runStaticRegistration(test, staticRegistrationImport+
 		`const name = 'reads'; Test.case(name, function() {});`)
 	want := "`Test.case` is named by a value computed as the file runs. Write its name out as a string literal, so " +
-		"every case can be found without running the file, and give values that vary to `Test.table` as rows."
+		"every case can be found without running the file, and give values that vary to `Test.cases` or " +
+		"`Test.groups` as rows."
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}
@@ -281,9 +290,9 @@ export function register(): void {
 
 	result = runStaticRegistration(test, staticRegistrationImport+
 		`let rows = [{ name: 'empty' }]; Test.table('reads each form', rows, function() {});`)
-	want := "`Test.table`'s rows are computed as the file runs. Write them out as an array literal where the table " +
-		"is registered, or in a const at the module's top level, so each of its cases can be found without running " +
-		"the file."
+	want := "`Test.table`'s rows are computed as the file runs. Write them out as an array literal where it is " +
+		"registered, or in a const at the module's top level, so each of its rows can be found without running the " +
+		"file."
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}
@@ -410,11 +419,11 @@ func TestTestingRequireStaticRegistrationReportsWorkInAGroupBody(test *testing.T
 		"Test.group('parse', { concurrent: true }, () => {\n    const parser = { read: 1 };\n    Test.case('reads', function() {});\n});")
 	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationGroupBodyId,
 		"const parser = { read: 1 };")
-	want := "A `Test.group` body only registers its cases, hooks and groups, beside the functions and types they " +
-		"use. Work here runs once as the file registers, and every case shares what it makes, unseen by a per-case " +
-		"cache and racing under `{ concurrent: true }`. Move immutable data to the module's top level, a per-case " +
-		"fixture into a function the cases call, and an expensive shared one into `Test.beforeAll` with a " +
-		"module-level `let`."
+	want := "A `Test.group` or `Test.groups` body only registers its cases, hooks and groups, beside the " +
+		"functions and types they use. Work here runs once as the file registers, and every case shares what it " +
+		"makes, unseen by a per-case cache and racing under `{ concurrent: true }`. Move immutable data to the " +
+		"module's top level, a per-case fixture into a function the cases call, and an expensive shared one into " +
+		"`Test.beforeAll` with a module-level `let`."
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}
@@ -556,4 +565,68 @@ func TestTestingRequireStaticRegistrationReportsRowsFromAScript(test *testing.T)
 		`Test.table('reads each form', globalForms, function() {});`
 	result := rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.test.ts")
 	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, "globalForms")
+}
+
+// Test.cases and Test.groups (#fx409cc, Nexus's rename of Test.table on Dec 16): each takes rows, which are judged as
+// a table's were, and a groups body is a group's, run once for each row, so it may hold registrations and no work.
+func TestTestingRequireStaticRegistrationJudgesCasesAndGroups(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectClean(test, runStaticRegistration(test, staticRegistrationImport+`
+const forms = [{ name: 'empty' }, { name: 'full' }];
+Test.cases('reads each form', [{ name: 'empty' }, { name: 'full' }], function() {});
+Test.cases('reads each skipped form', { skip: 'later' }, forms, function() {});
+Test.groups('each form', forms, function(row) {
+    function read(): string { return row.name; }
+    Test.beforeEach(function() {});
+    Test.case('reads', function() { read(); });
+    Test.cases('reads again', [{ name: 'again' }], function() {});
+});
+Test.groups('each skipped form', { skip: 'later' }, [{ name: 'empty' }], (row) => {
+    Test.case('reads', function() { row.name; });
+});`))
+
+	for name, given := range map[string][2]string{
+		"cases with rows from a call": {
+			"Test.cases('reads each form', ['a'].map(function(name) { return { name }; }), function() {});",
+			"['a'].map(function(name) { return { name }; })",
+		},
+		"groups with rows from a let": {
+			"let rows = [{ name: 'empty' }];\nTest.groups('each form', rows, function() {});",
+			"rows",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runStaticRegistration(test, staticRegistrationImport+given[0])
+			expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, given[1])
+		})
+	}
+
+	work := runStaticRegistration(test, staticRegistrationImport+
+		"Test.groups('each form', [{ name: 'empty' }], function(row) {\n    const parser = { read: row.name };\n"+
+		"    Test.case('reads', function() { parser.read; });\n});")
+	expectStaticRegistrationFinding(test, work, testingRequireStaticRegistrationGroupBodyId,
+		"const parser = { read: row.name };")
+
+	nested := runStaticRegistration(test, staticRegistrationImport+
+		"for(const each of ['a']) { Test.groups('each form', [{ name: each }], function() {}); }")
+	expectStaticRegistrationFinding(test, nested, testingRequireStaticRegistrationNestedId, "Test.groups")
+
+	// A loop in a groups body is work there, and the case it registers registers only as the file runs.
+	loopInBody := runStaticRegistration(test, staticRegistrationImport+
+		"Test.groups('each form', [{ name: 'empty' }], function(row) {\n"+
+		"    for(const each of ['a']) { Test.case(each, function() { row.name; }); }\n});")
+	rule_testing.ExpectFindings(test, loopInBody, testingRequireStaticRegistrationGroupBodyId,
+		testingRequireStaticRegistrationNestedId, testingRequireStaticRegistrationNameId)
+
+	message := runStaticRegistration(test, staticRegistrationImport+
+		"let rows = [{ name: 'empty' }];\nTest.cases('reads each form', rows, function() {});")
+	expectStaticRegistrationFinding(test, message, testingRequireStaticRegistrationRowsId, "rows")
+	want := "`Test.cases`'s rows are computed as the file runs. Write them out as an array literal where it is " +
+		"registered, or in a const at the module's top level, so each of its rows can be found without running the " +
+		"file."
+	if got := message.Diagnostics[0].Message.Description; got != want {
+		test.Errorf("message = %q, want %q", got, want)
+	}
 }
