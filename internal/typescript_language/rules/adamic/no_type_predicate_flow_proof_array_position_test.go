@@ -72,6 +72,11 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 			"readonly [label: 'none' | null | undefined] | readonly [rows: readonly string[]]",
 			"readonly [rows: readonly string[]]",
 			"    return Array.isArray(parameters[0]);"),
+		// An intersection, not an object type: a function is never an array, even one given an array's members.
+		"a function dressed with array members against an array": arrayPositionCheck(
+			"readonly [run: (() => void) & { length: number }] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
 		"an item that is a class, constructed": arrayPositionPrelude +
 			"declare class Runner {}\n" +
 			"export function hasRowsFirst(\n" +
