@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -23,6 +24,20 @@ type printedOverride struct {
 	Files  []string                     `json:"files"`
 	Reason string                       `json:"reason"`
 	Rules  map[string][]json.RawMessage `json:"rules"`
+}
+
+// printedRuntime is one runtime the project names, and whether the file asked about is one of its roots. Which
+// runtimes hold the file and load it at run time join this once each runtime's program is built (#zbed9xx).
+type printedRuntime struct {
+	Name          string               `json:"name"`
+	Configuration string               `json:"configuration"`
+	Roots         []printedRuntimeRoot `json:"roots"`
+	Root          bool                 `json:"root"`
+}
+
+type printedRuntimeRoot struct {
+	Glob      string `json:"glob,omitempty"`
+	Directive string `json:"directive,omitempty"`
 }
 
 type printedDeparture struct {
@@ -108,6 +123,21 @@ func writeResolvedConfiguration(
 			Rules:  rules,
 		})
 	}
+	runtimes := []printedRuntime{}
+	for _, runtime := range lintConfiguration.Runtimes {
+		roots := make([]printedRuntimeRoot, 0, len(runtime.Roots))
+		for _, root := range runtime.Roots {
+			roots = append(roots, printedRuntimeRoot{Glob: root.Glob, Directive: root.Directive})
+		}
+		runtimes = append(runtimes, printedRuntime{
+			Name:          runtime.Name,
+			Configuration: runtime.Configuration,
+			Roots:         roots,
+			Root: lintConfiguration.Rooted(runtime, absolutePath, func(directive string) bool {
+				return next_js.HasFileDirective(source, directive)
+			}),
+		})
+	}
 	departures := map[string]printedDeparture{}
 	for name, departure := range lintConfiguration.Departures {
 		departures[name] = printedDeparture{File: departure.File, Reason: departure.Reason}
@@ -124,7 +154,10 @@ func writeResolvedConfiguration(
 			Tsconfig   string              `json:"tsconfig"`
 			Globals    map[string][]string `json:"globals"`
 		} `json:"languageOptions"`
-		Overrides   []printedOverride           `json:"overrides"`
+		Overrides []printedOverride `json:"overrides"`
+		// Runtimes is the project's runtimes, left out for a project that names none, so a run with no runtimes
+		// prints what it always has.
+		Runtimes    []printedRuntime            `json:"runtimes,omitempty"`
 		Departures  map[string]printedDeparture `json:"departures"`
 		RuleAliases map[string]string           `json:"ruleAliases"`
 		// UnusedDisable is the child's dead-directive check, set under `unused-disable` in a config's rules
@@ -136,6 +169,7 @@ func writeResolvedConfiguration(
 		ExtendsFrom:   lintConfiguration.SetsAccount(),
 		Settings:      settings,
 		Overrides:     overrides,
+		Runtimes:      runtimes,
 		Departures:    departures,
 		RuleAliases:   resolved.RuleAliases(registeredRuleNames()),
 		UnusedDisable: int(resolved.UnusedDisableSeverity()),

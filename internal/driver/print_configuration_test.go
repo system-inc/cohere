@@ -400,3 +400,53 @@ type printedUnusedDisable struct {
 	severity *int
 	rules    map[string][]json.RawMessage
 }
+
+// `--print-configuration` names the project's runtimes and whether the file asked about is one of each one's roots:
+// by a glob, by the directive its prologue opens with, or by neither. A string that is no prologue directive, sitting
+// below code, roots nothing (#zbed9xx).
+func TestPrintConfigNamesTheRuntimesAFileRoots(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	settings := `{"extends":"cohere:adamic","runtimes":{` +
+		`"WebBrowser":{"configuration":"tsconfig.json","roots":[{"directive":"use client"}]},` +
+		`"Node":{"configuration":"tsconfig.json","roots":["tools/**"]}}}`
+	tsconfig := `{"compilerOptions":{"target":"ES2022","module":"ESNext","lib":["ES2022"],"strict":true},` +
+		`"include":["**/*.ts"]}`
+	writeTree(test, root, map[string]string{
+		"tsconfig.json":   tsconfig,
+		"Client.ts":       "'use client';\nexport const client = 1;\n",
+		"Late.ts":         "export const late = 1;\n'use client';\n",
+		"tools/Script.ts": "export const script = 1;\n",
+		"Cohere.ts":       settings_fixture.CohereTypeScript(settings),
+	})
+	rooted := func(file string) map[string]bool {
+		test.Helper()
+		output, code := runInProcess(test, root, nil, "--print-configuration", file)
+		if code != 0 {
+			test.Fatalf("print-configuration %s: exit %d\n%s", file, code, output)
+		}
+		var document struct {
+			Runtimes []printedRuntime `json:"runtimes"`
+		}
+		if decodeError := json.Unmarshal([]byte(output), &document); decodeError != nil {
+			test.Fatalf("JSON: %v\n%s", decodeError, output)
+		}
+		answers := map[string]bool{}
+		for _, runtime := range document.Runtimes {
+			if !strings.HasSuffix(runtime.Configuration, "/tsconfig.json") || len(runtime.Roots) != 1 {
+				test.Errorf("%s printed as %+v", runtime.Name, runtime)
+			}
+			answers[runtime.Name] = runtime.Root
+		}
+		return answers
+	}
+	for file, want := range map[string]map[string]bool{
+		"Client.ts":       {"Node": false, "WebBrowser": true},
+		"Late.ts":         {"Node": false, "WebBrowser": false},
+		"tools/Script.ts": {"Node": true, "WebBrowser": false},
+	} {
+		if got := rooted(file); !reflect.DeepEqual(got, want) {
+			test.Errorf("%s roots %v, want %v", file, got, want)
+		}
+	}
+}

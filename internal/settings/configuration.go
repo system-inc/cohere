@@ -95,6 +95,11 @@ type Configuration struct {
 	// every project extending it, and a set is never a project.
 	ProjectKind project_kind.Kind
 
+	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
+	// none. Only the project's own file may write them: a runtime's configuration is a path beside that file, and
+	// a set or a file another extends would decide for every project extending it. Nothing checks with them yet.
+	Runtimes []Runtime
+
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. Only
 	// the project's own file may write it, for the reason only it may pin a release: a value in a set
 	// would decide for every project extending it. Which namespaces a run reads, and which keys under

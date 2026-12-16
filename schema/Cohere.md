@@ -61,6 +61,7 @@ something it silently ignores.
 | [`project`](#project)               | string                     | any settings file                                                                                      |
 | [`reasons`](#reasons)               | object of reasons          | any settings file                                                                                      |
 | [`rules`](#rules)                   | object of rule settings    | any settings file                                                                                      |
+| [`runtimes`](#runtimes)             | object                     | any settings file                                                                                      |
 | [`settings`](#settings)             | object                     | the file cohere reads first                                                                            |
 | [`swift`](#swift)                   | object                     | the file beside a Swift project, or the one --lint-configuration names; never a file another extends   |
 
@@ -212,6 +213,18 @@ Each rule's severity, or [severity, ...options] for a rule that takes options. I
 
 ```json
 { "rules": { "no-debugger": "error", "eqeqeq": ["error", "always", { "null": "ignore" }] } }
+```
+
+### `runtimes`
+
+The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), with the tsconfig it is type-checked under and the roots of its program. Read and printed only, so far: nothing checks with it yet. At least one runtime when written. Only the project's own file may write it, never a file it extends or a set.
+
+```json
+{
+    "runtimes": {
+        "Node": { "configuration": "./tsconfig.json", "roots": ["**/*.test.ts", { "directive": "use server" }] }
+    }
+}
 ```
 
 ### `settings`

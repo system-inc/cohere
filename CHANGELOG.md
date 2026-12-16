@@ -386,6 +386,11 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   sum the module lacks as a diagnostic, where it used to write it into the tree without a word. Run `go mod tidy` to
   add them.
 
+A `Cohere.ts` may name the `runtimes` its TypeScript runs in, each with its own tsconfig and the roots of its
+program. So far cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file
+and key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots; nothing
+is checked per runtime yet (#zbed9xx).
+
 ## 0.1.1 (2026-11-03)
 
 No rule set changed.

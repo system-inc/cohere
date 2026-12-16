@@ -93,6 +93,7 @@ type RawConfiguration struct {
 	Overrides      []RawOverride              `json:"overrides"`
 	Cohere         string                     `json:"cohere"`
 	Project        project_kind.Kind          `json:"project"`
+	Runtimes       json.RawMessage            `json:"runtimes"`
 	Settings       map[string]json.RawMessage `json:"settings"`
 }
 
@@ -107,6 +108,7 @@ var parsedTopLevelKeys = map[string]bool{
 	"overrides":      true,
 	"cohere":         true,
 	"project":        true,
+	"runtimes":       true,
 	"settings":       true,
 }
 

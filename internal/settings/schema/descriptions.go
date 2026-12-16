@@ -80,6 +80,11 @@ var topLevelDescriptions = map[string]string{
 		"types, lint) first in the footer's parentheses, as --phases does. Read only from the file cohere reads " +
 		"first, and a key outside this block's is refused.",
 
+	"runtimes": "The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), " +
+		"with the tsconfig it is type-checked under and the roots of its program. Read and printed only, so far: " +
+		"nothing checks with it yet. At least one runtime when written. Only the project's own file may write it, " +
+		"never a file it extends or a set.",
+
 	"settings": "Per-plugin settings, read for better-tailwindcss: its rules read settings[\"better-tailwindcss\"] " +
 		"(or \"eslint-plugin-better-tailwindcss\") between their defaults and their own options, as upstream does, " +
 		"so entryPoint, attributes, callees and variables written here reach every Tailwind rule. A key no rule " +
@@ -101,6 +106,14 @@ var topLevelDescriptions = map[string]string{
 		"Package.swift, project.yml or .xcodeproj), or the file --lint-configuration names, and never follows " +
 		"extends, so a block in a file another extends, or beside no Swift project, is refused by name. Formatting " +
 		"is not configured here: Swift has one house format, and a format key in this block is refused.",
+}
+
+var runtimeDescriptions = map[string]string{
+	"configuration": "The runtime's tsconfig, a path relative to this file, which must exist. The runtime's files " +
+		"are type-checked under its globals.",
+	"roots": "What roots the runtime's program: a glob, relative to the directory of the settings file cohere " +
+		"reads first, or { directive } for each file whose prologue holds that directive.",
+	"directive": "A directive (use client) whose presence in a file's prologue makes the file a root.",
 }
 
 var ignoreEntryDescriptions = map[string]string{
