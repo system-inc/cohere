@@ -5058,6 +5058,11 @@
                                 "package": "drizzle-orm",
                                 "version": "0.45.4",
                                 "declaration": "getTableName"
+                            },
+                            {
+                                "package": "drizzle-orm",
+                                "version": "0.45.4",
+                                "declaration": "primaryKey"
                             }
                         ]
                     }
