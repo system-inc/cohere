@@ -55,12 +55,14 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
 			return !same, false
 		}
-		return walker.Listeners(func(site flow.Site) {
+		listen := &listenProbe{ruleContext: ruleContext}
+		return listen.wrap(walker.Listeners(func(site flow.Site) {
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
 			started := time.Now()
 			probe = newIndexedWriteProbe(ruleContext, site)
+			probe.listen = listen
 			if readsIndexedAccess(ruleContext.TypeChecker, site.Node, site.Target) ||
 				writesCorrelatedKey(ruleContext.TypeChecker, site.Node) {
 				probe.site(started, "early", "-", site)
@@ -92,7 +94,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 					"constraint": constraintText,
 				}),
 			})
-		})
+		}))
 	},
 }
 

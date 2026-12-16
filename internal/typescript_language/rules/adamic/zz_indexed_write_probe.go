@@ -84,6 +84,7 @@ type indexedWriteProbe struct {
 	lastPair    flow.Pair
 	hasLast     bool
 	overhead    time.Duration
+	listen      *listenProbe
 }
 
 func newIndexedWriteProbe(ruleContext rule.Context, site flow.Site) *indexedWriteProbe {
@@ -118,12 +119,69 @@ func (probe *indexedWriteProbe) close(now time.Time) {
 func (probe *indexedWriteProbe) site(started time.Time, outcome string, reason string, site flow.Site) {
 	now := time.Now()
 	elapsed := now.Sub(started) - probe.overhead
-	probe.close(now)
-	if outcome != "walk" {
-		probeLine("ZZS %d %d %s %s %s", elapsed.Microseconds(), probe.pairs, outcome, reason, probe.where)
-		return
+	probe.listen.visit += elapsed
+	switch outcome {
+	case "early":
+		probe.listen.early++
+	case "skip":
+		probe.listen.skipped++
+	default:
+		probe.listen.walked++
 	}
-	probeLine("ZZS %d %d %s %s %s | %s => %s", elapsed.Microseconds(), probe.pairs, outcome, reason,
-		probe.where, probeText(probe.ruleContext.TypeChecker, site.Source),
-		probeText(probe.ruleContext.TypeChecker, site.Target))
+}
+
+// listenProbe times each listener call of one file: the whole call, and the part spent visiting its sites, so the
+// rest is the walker finding them. ZZL us visit-us calls-before kind scope where.
+type listenProbe struct {
+	ruleContext rule.Context
+	visit       time.Duration
+	calls       int
+	early       int
+	skipped     int
+	walked      int
+}
+
+func (listen *listenProbe) wrap(listeners rule.Listeners) rule.Listeners {
+	for kind, listener := range listeners {
+		listeners[kind] = func(node *ast.Node) {
+			listen.visit = 0
+			listen.early, listen.skipped, listen.walked = 0, 0, 0
+			started := time.Now()
+			listener(node)
+			elapsed := time.Since(started)
+			scope := "in"
+			if listenOutOfScope(listen.ruleContext.TypeChecker, node) {
+				scope = "out"
+			}
+			line := scanner.GetECMALineOfPosition(listen.ruleContext.SourceFile, node.Pos()) + 1
+			probeLine("ZZL %d %d %d %s %s %d %d %d %s:%d", elapsed.Nanoseconds(), listen.visit.Nanoseconds(), listen.calls,
+				kind.String(), scope, listen.early, listen.skipped, listen.walked,
+				listen.ruleContext.SourceFile.FileName().AsString(), line)
+			listen.calls++
+		}
+	}
+	return listeners
+}
+
+// listenOutOfScope is outOfTypeParameterScope counting the listened node itself.
+func listenOutOfScope(typeChecker *checker.Checker, node *ast.Node) bool {
+	for current := node; current != nil; current = current.Parent {
+		if ast.IsClassLike(current) || current.Kind == ast.KindInterfaceDeclaration {
+			return false
+		}
+		if current.Kind == ast.KindTypeAliasDeclaration && len(current.TypeParameters()) != 0 {
+			return false
+		}
+		if !ast.IsFunctionLike(current) {
+			continue
+		}
+		if len(current.TypeParameters()) != 0 {
+			return false
+		}
+		if signature := typeChecker.GetSignatureFromDeclaration(current); signature == nil ||
+			len(signature.TypeParameters()) != 0 {
+			return false
+		}
+	}
+	return true
 }
