@@ -659,6 +659,50 @@ func TestNoUnnecessaryTypeParametersFires(test *testing.T) {
 	}
 }
 
+// TestNoUnnecessaryTypeParametersCountsAClassConstructorsSignature pins two parity rows (#pa4f030), which
+// upstream typescript-eslint 8.71.0 reads both ways as here. A class's type parameter used only by a getter is
+// sole, and a written constructor makes it clean: the constructor's signature returns the class's instance,
+// which names the type parameter again, as Base's TypedKey's does. Extending the class is no second use.
+func TestNoUnnecessaryTypeParametersCountsAClassConstructorsSignature(test *testing.T) {
+	test.Parallel()
+
+	const getterOnly = `export class P<V> {
+	get v(): V | undefined {
+		return undefined;
+	}
+}
+`
+	const getterAndConstructor = `export class P<V> {
+	readonly identifier: string;
+	constructor(identifier: string) {
+		this.identifier = identifier;
+	}
+	get v(): V | undefined {
+		return undefined;
+	}
+}
+`
+	for _, testCase := range []struct {
+		name   string
+		source string
+		ids    []string
+	}{
+		{"a type parameter only a getter uses", getterOnly, []string{"sole"}},
+		{"the same getter with a written constructor", getterAndConstructor, nil},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTyped(
+				test,
+				NoUnnecessaryTypeParameters,
+				noUnnecessaryTypeParametersFile,
+				testCase.source,
+			)
+			rule_testing.ExpectFindings(test, result, testCase.ids...)
+		})
+	}
+}
+
 // TestNoUnnecessaryTypeParametersMappedTypeDivergence records the one place this port knowingly
 // disagrees with upstream, so the difference is a measured fact in the suite rather than four cases
 // quietly deleted from the corpus.
