@@ -85,6 +85,45 @@ test<{ readonly value: 1 }>();`,
 
 // Both spread copies and contextual methods can move a concrete value into an
 // indexed generic slot. Each refused file is also a tsc-accepted Node failure.
+// TestIndexedAccessWriteJudgesAnAsyncReturnAgainstTheAwaitedType: a return in an async function is judged as the sync
+// form is, the returned value's awaited type against the awaited type of the annotation (#12qds7t), since the
+// promise hands the caller what the sync return would. A value typed as the indexed access stays silent.
+func TestIndexedAccessWriteJudgesAnAsyncReturnAgainstTheAwaitedType(test *testing.T) {
+	test.Parallel()
+	const constraint = "T extends { readonly value: number }"
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"the sync form":     {`function make<` + constraint + `>(): T['value'] { return 2; }`, "2"},
+		"an async function": {`async function make<` + constraint + `>(): Promise<T['value']> { return 2; }`, "2"},
+		"an async arrow":    {`const make = async <` + constraint + `>(): Promise<T['value']> => 2;`, "2"},
+		"a promise of a number": {
+			`declare const pending: Promise<number>;
+async function make<` + constraint + `>(): Promise<T['value']> { return pending; }`,
+			"pending",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoIndexedAccessWrite, fixture.source)
+			rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+	for name, source := range map[string]string{
+		"the indexed access itself": `async function make<` + constraint + `>(source: T): Promise<T['value']> {
+	return source.value;
+}`,
+		"no annotated return": `async function make<` + constraint + `>() { return 2; }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoIndexedAccessWrite, source))
+		})
+	}
+}
+
 func TestIndexedAccessWriteEdges(test *testing.T) {
 	test.Parallel()
 	for name, span := range map[string]string{

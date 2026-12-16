@@ -61,7 +61,10 @@ var (
  * and Promise's `then` is the same `then` under two promises. A method's return is paired as a function's is
  * (#y0ejf6a): `all(): Dog[] { return this.dogs }` seen as `all(): Animal[]` hands out the array the object still
  * holds. A method whose every return is a literal or a new container builds what it returns, and the library's
- * methods are taken to (an iterator's `next()`), so those returns' own slots are no one else's.
+ * methods are taken to (an iterator's `next()`), so those returns' own slots are no one else's. A return in an async
+ * function is judged as the sync form is, the returned value's awaited type against the awaited type of the annotation
+ * (flow.ListenOptions.AwaitedReturns, #12qds7t): `async (): Promise<Animal[]> => dogs` hands the caller the dogs array
+ * as a wider one, through the promise, as `(): Animal[] => dogs` does directly.
  *
  * It began as identity, by the checker's identity relation, and the four consumers measured why not: an
  * `HTMLElement` seen as an `Element` reported its event handler slots, which differ only in `this` and are
@@ -124,7 +127,7 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			}
 			return wrong, descend
 		}
-		return walker.Listeners(func(site flow.Site) {
+		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			// Object intersections are this rule's to pair, and no other's (#b9a0wgy).
 			found, wrong := walker.WalkWith(
 				site,

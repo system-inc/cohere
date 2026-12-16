@@ -87,6 +87,13 @@ func noOptionalWideningFingerprint(
  * holds `any`, either way, since `any` passes both directions vacuously. A site left clean this way
  * notes SourceIndexNote, so a census can list each one.
  *
+ * # An async return (#12qds7t)
+ *
+ * A return in an async function hands the caller the returned value through the promise, so it is judged as the
+ * sync form is: the returned value's awaited type against the awaited type of the annotation, read by the checker
+ * (flow.ListenOptions.AwaitedReturns). `async (): Promise<{ x: number; y?: number }> => narrow` hides narrow's
+ * undeclared keys behind an optional y as `(): { x: number; y?: number } => narrow` does.
+ *
  * # An exact source (Adamic.md#shapes.optional-widening, amended on #m9vy9pw)
  *
  * An exact const, or a readonly member path into one (exactConst), also carries exactly the keys its type
@@ -232,7 +239,7 @@ var NoOptionalWidening = rule.Rule[NoOptionalWideningOptions]{
 			}
 			return false, true
 		}
-		return walker.Listeners(func(site flow.Site) {
+		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
 				return

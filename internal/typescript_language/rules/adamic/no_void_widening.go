@@ -16,6 +16,10 @@ var voidWideningText = policy.MessageOf("adamic/no-void-widening", "voidWidening
 // () => 'x' to () => void is legal. Relating that function to () => number | void
 // lets a truthiness check expose the string as a number. The fixtures compile under
 // strict tsc and throw in Node. The same hole survives containers and Promise.resolve.
+// A return in an async function is judged as the sync form is, by the returned value's
+// awaited type against the awaited type of the annotation (flow.ListenOptions.AwaitedReturns,
+// #12qds7t): `Promise<() => number | void>` hands the caller the void function as the sync
+// return would.
 //
 // unknown exposes no unchecked value and is deliberately left to Adamic's compiler.
 // Direct void-to-{} is already rejected by tsc. Value-to-void remains legal.
@@ -59,7 +63,7 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 			}
 			return false, true
 		}
-		return walker.Listeners(func(site flow.Site) {
+		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			sourceNode, sourceRoot = site.Node, site.Source
 			found, wrong := walker.Walk(site, judge)
 			if !wrong {

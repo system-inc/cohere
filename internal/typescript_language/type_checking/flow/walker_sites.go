@@ -184,8 +184,10 @@ func (walker *Walker) Listeners(visit func(Site)) rule.Listeners {
 type ListenOptions struct {
 	// AwaitedReturns hands over a return in an async function, against the awaited type of the function's
 	// annotated return (offerAwaited): `async (): Promise<Result> => ({ success: true })` puts a plain object
-	// where a Result is promised, as the sync form does (#smy9zjy). nominal-class asks for it. The other rules
-	// don't yet: whether their holes reach a caller through the promise is not measured.
+	// where a Result is promised, as the sync form does (#smy9zjy). Every rule listening asks for it, since a promise
+	// hands the caller what the sync return would (#12qds7t): nominal-class, invariant-mutable,
+	// no-optional-widening, no-indexed-access-write and no-void-widening. A new flow rule asks too, unless its hole
+	// can't reach a caller through a promise.
 	AwaitedReturns bool
 
 	// GeneratorReturns hands over a return in a generator, against the TReturn of the function's annotated return

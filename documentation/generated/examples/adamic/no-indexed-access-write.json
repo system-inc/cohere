@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "Case.ts",
-        "source": "function make<T extends { readonly value: number }>(source: T): { readonly value: T['value'] } { return source; }\n"
+        "source": "async function make<T extends { readonly value: number }>() { return 2; }\n"
     },
     "assertedMessageIds": ["indexedAccessWrite"]
 }

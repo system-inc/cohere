@@ -746,24 +746,46 @@ func TestInvariantMutableStaysCleanWhereAReadOnlySlotStaysReadOnly(test *testing
 	}
 }
 
-// TestInvariantMutableLeavesAnAsyncReturnUnjudged: a return in an async function or a generator is a site only for a
-// rule that asks for it (flow.ListenOptions), and this rule doesn't yet, since whether its hole reaches a caller
-// through the promise or the iterator is not measured. The sync form stays reported.
-func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
+// TestInvariantMutableJudgesAnAsyncReturnAgainstTheAwaitedType: a return in an async function hands the caller the
+// returned value through the promise, so the awaited type of the value is judged against the awaited type of the
+// annotation as the sync form is (flow.ListenOptions.AwaitedReturns, #12qds7t), in every async form. A generator's
+// return is a site only for a rule that asks for it, and this rule doesn't yet.
+func TestInvariantMutableJudgesAnAsyncReturnAgainstTheAwaitedType(test *testing.T) {
 	test.Parallel()
 	const dogs = animals + "const dogs: Dog[] = [rex];\n"
-	test.Run("the sync form", func(test *testing.T) {
-		test.Parallel()
-		source := dogs + `function all(): Animal[] { return dogs; }`
-		result := runAdamic(test, InvariantMutable, source)
-		rule_testing.ExpectFindings(test, result, "mutableWidening")
-		expectSpans(test, source, result, "dogs")
-	})
-	test.Run("an async function, not measured yet", func(test *testing.T) {
-		test.Parallel()
-		rule_testing.ExpectClean(test,
-			runAdamic(test, InvariantMutable, dogs+`async function all(): Promise<Animal[]> { return dogs; }`))
-	})
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"the sync form":     {dogs + `function all(): Animal[] { return dogs; }`, "dogs"},
+		"an async function": {dogs + `async function all(): Promise<Animal[]> { return dogs; }`, "dogs"},
+		"an async arrow":    {dogs + `const all = async (): Promise<Animal[]> => dogs;`, "dogs"},
+		"an async method":   {dogs + `class Kennel { async all(): Promise<Animal[]> { return dogs; } }`, "dogs"},
+		"return await":      {dogs + `async function all(): Promise<Animal[]> { return await dogs; }`, "await dogs"},
+		"a promise of the array": {
+			animals + `declare const pending: Promise<Dog[]>;
+async function all(): Promise<Animal[]> { return pending; }`,
+			"pending",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, InvariantMutable, fixture.source)
+			rule_testing.ExpectFindings(test, result, "mutableWidening")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+	for name, source := range map[string]string{
+		"a read-only view":    dogs + `async function all(): Promise<readonly Animal[]> { return dogs; }`,
+		"the same type":       dogs + `async function all(): Promise<Dog[]> { return dogs; }`,
+		"a fresh array":       dogs + `async function all(): Promise<Animal[]> { return [rex]; }`,
+		"no annotated return": dogs + `async function all() { return dogs; }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, InvariantMutable, source))
+		})
+	}
 	test.Run("a generator, not measured yet", func(test *testing.T) {
 		test.Parallel()
 		rule_testing.ExpectClean(test,

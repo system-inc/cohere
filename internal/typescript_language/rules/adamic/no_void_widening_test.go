@@ -15,8 +15,8 @@ func TestNoVoidWidening(test *testing.T) {
 	if globError != nil {
 		test.Fatal(globError)
 	}
-	if len(files) != 59 {
-		test.Fatalf("got %d fixtures, want 59", len(files))
+	if len(files) != 61 {
+		test.Fatalf("got %d fixtures, want 61", len(files))
 	}
 	for _, file := range files {
 		test.Run(filepath.Base(file), func(test *testing.T) {

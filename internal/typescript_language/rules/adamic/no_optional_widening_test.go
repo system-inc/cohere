@@ -333,6 +333,51 @@ export const component: ComponentInterface = section;`,
 	}
 }
 
+// TestNoOptionalWideningJudgesAnAsyncReturnAgainstTheAwaitedType: a return in an async function is judged as the sync
+// form is, the returned value's awaited type against the awaited type of the annotation (#12qds7t), in every async
+// form. A literal, the same type and an unannotated return stay silent.
+func TestNoOptionalWideningJudgesAnAsyncReturnAgainstTheAwaitedType(test *testing.T) {
+	test.Parallel()
+	const narrow = "declare const narrow: { x: number };\n"
+	for name, fixture := range map[string]struct {
+		source string
+		span   string
+	}{
+		"the sync form": {narrow + `function wide(): { x: number; y?: number } { return narrow; }`, "narrow"},
+		"an async function": {
+			narrow + `async function wide(): Promise<{ x: number; y?: number }> { return narrow; }`, "narrow",
+		},
+		"an async arrow": {
+			narrow + `const wide = async (): Promise<{ x: number; y?: number }> => narrow;`, "narrow",
+		},
+		"an async method": {
+			narrow + `class Store { async wide(): Promise<{ x: number; y?: number }> { return narrow; } }`, "narrow",
+		},
+		"a promise of the narrow value": {
+			`declare const pending: Promise<{ x: number }>;
+async function wide(): Promise<{ x: number; y?: number }> { return pending; }`,
+			"pending",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, fixture.source)
+			rule_testing.ExpectFindings(test, result, "optionalWidening")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+	for name, source := range map[string]string{
+		"a literal":           `async function wide(): Promise<{ x: number; y?: number }> { return { x: 1 }; }`,
+		"the same type":       narrow + `async function same(): Promise<{ x: number }> { return narrow; }`,
+		"no annotated return": narrow + `async function wide() { return narrow; }`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening, source))
+		})
+	}
+}
+
 // TestNoOptionalWideningStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.
 func TestNoOptionalWideningStaysCleanOnAdamicsPrograms(test *testing.T) {
 	test.Parallel()
