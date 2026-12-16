@@ -57,6 +57,17 @@ func isArgumentOfUncheckedCall(
 		!slices.Contains(call.Arguments(), node) {
 		return false
 	}
+	return isUncheckedCall(program, typeChecker, call, calls)
+}
+
+// isUncheckedCall reports whether call's resolved signature is declared where one of calls names
+// (rule.PackageDeclarationOf), at the version installed.
+func isUncheckedCall(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	call *ast.Node,
+	calls []PackageAllowance,
+) bool {
 	declared, found := rule.PackageDeclarationOf(program, typeChecker.GetResolvedSignature(call))
 	if !found {
 		return false
@@ -117,6 +128,14 @@ const (
  * its source: the checker's own awaited types, as tsc checks the return (flow.ListenOptions.AwaitedReturns), never
  * a match on the name `Promise`. A generator's return, async or not, is no site yet.
  *
+ * # Constraints
+ *
+ * A generic call can carry the same comparison out of sight: `f<T extends Box<Animal>>(value: T)` called with a
+ * Box<Dog> infers T as Box<Dog>, so the argument meets a parameter of its own type, and the constraint, which the
+ * body reads the value as, accepts Box<Dog> by shape. So at every call and `new` the rule judges each type argument,
+ * inferred or written, against its type parameter's constraint as the call instantiates it, as it judges an argument
+ * against a parameter, and reports it as constraintNotAnInstance or constraintTypeArgumentsDiffer (constraintSites).
+ *
  * # uncheckedCalls
  *
  * A dependency can declare a parameter as a class at its widest type arguments and read nothing the
@@ -129,7 +148,7 @@ const (
  * the package is installed at that version. The checker decides which declaration a call reaches, and the
  * compiler which files are a package's, so a function of the program's own spelled the same way, or a callee
  * renamed at its import, is judged as before, and so is the next release until someone reads it again. Only the
- * arguments are left: every other site in the file is judged.
+ * call's arguments and its type arguments are left: every other site in the file is judged.
  *
  * # No fix
  *
@@ -178,7 +197,7 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 			}
 			return false, false
 		}
-		return walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
+		listeners := walker.ListenersWith(flow.ListenOptions{AwaitedReturns: true}, func(site flow.Site) {
 			if site.Spread || site.Method {
 				// A spread into a literal and a literal's method are invariant-mutable's; see flow.Site.
 				return
@@ -201,6 +220,44 @@ var NominalClass = rule.Rule[NominalClassOptions]{
 				}),
 			})
 		})
+		// A call's type arguments are judged against their constraints as well as its arguments against
+		// its parameters (constraintSites), the walker's own sites at the call going first.
+		judgeConstraints := func(call *ast.Node) {
+			if len(settings.UncheckedCalls) != 0 &&
+				isUncheckedCall(ruleContext.Program, typeChecker, call, settings.UncheckedCalls) {
+				return
+			}
+			for _, constraint := range constraintSites(typeChecker, call) {
+				handle = policy.MessageHandle{}
+				found, wrong := walker.Walk(constraint.site, judge)
+				if !wrong {
+					continue
+				}
+				constraintHandle := nominalClassConstraintNotAnInstanceText
+				if handle.Id == nominalClassTypeArgumentsDifferText.Id {
+					constraintHandle = nominalClassConstraintTypeArgumentsDifferText
+				}
+				ruleContext.ReportNode(constraint.site.Node, rule.Message{
+					Id: constraintHandle.Id,
+					Description: constraintHandle.Render(map[string]string{
+						"slot":          slotText(ruleContext.SourceFile, constraint.site.Node, found.Path),
+						"typeParameter": typeChecker.TypeToString(constraint.typeParameter),
+						"source":        typeChecker.TypeToString(found.Source),
+						"target":        typeChecker.TypeToString(found.Target),
+					}),
+				})
+			}
+		}
+		for _, kind := range []ast.Kind{ast.KindCallExpression, ast.KindNewExpression} {
+			argumentSites := listeners[kind]
+			listeners[kind] = func(node *ast.Node) {
+				if argumentSites != nil {
+					argumentSites(node)
+				}
+				judgeConstraints(node)
+			}
+		}
+		return listeners
 	},
 }
 

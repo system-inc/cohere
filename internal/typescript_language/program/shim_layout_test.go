@@ -24,8 +24,8 @@ const layoutDriftAdvice = "\n" +
 // TestShimFieldAccessorsReadTheFieldsTheyName guards every shim accessor that is reached through an
 // unsafe pointer cast rather than through a method.
 //
-// `shim/checker/shim.go` mirrors five upstream structs and reads fourteen of their fields by casting
-// the real struct to that mirror. Those fourteen are the whole unsafe surface: every other accessor in
+// `shim/checker/shim.go` mirrors five upstream structs and reads fifteen of their fields by casting
+// the real struct to that mirror. Those fifteen are the whole unsafe surface: every other accessor in
 // the file is a `//go:linkname` to an upstream method and reads nothing by offset. The cast is only
 // correct while the mirror reproduces upstream's field offsets exactly, and nothing about it fails
 // loudly when it does not: the read returns whatever value happens to sit at the wrong offset, which
@@ -303,6 +303,44 @@ func TestShimFieldAccessorsReadTheFieldsTheyName(test *testing.T) {
 		test.Fatalf("DeclarationOfSignature returned a function declaration named %q rather than "+
 			"\"twoParams\".%s", declarationName(declaration), layoutDriftAdvice)
 	}
+
+	// --- Signature: mapper ------------------------------------------------------------------------
+	//
+	// A signature nothing instantiated has no mapper, so twoParams's reads nil; a shifted read would land on
+	// the resolved return type or the extra, which twoParams has. The call `pick(boxValue)` resolves to pick's
+	// signature instantiated with Choice inferred as Box<string>, so its mapper takes Choice there, which the
+	// checker names independently; a shifted read hands over no mapper or one that maps nothing to Box<string>.
+	if mapper := checker.MapperOfSignature(signatures[0]); mapper != nil {
+		test.Fatalf("MapperOfSignature on a signature nothing instantiated returned a mapper.%s", layoutDriftAdvice)
+	}
+	var pickCall *ast.Node
+	for _, statement := range sourceFile.Statements.Nodes {
+		if statement.Kind != ast.KindVariableStatement {
+			continue
+		}
+		for _, variable := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().
+			Declarations.Nodes {
+			if declarationName(variable) == "pickedValue" {
+				pickCall = variable.Initializer()
+			}
+		}
+	}
+	if pickCall == nil || pickCall.Kind != ast.KindCallExpression {
+		test.Fatal("the fixture has no `const pickedValue = pick(boxValue)` call, so nothing below is measured")
+	}
+	instantiated := fileChecker.GetResolvedSignature(pickCall)
+	if instantiated == nil || instantiated.Target() == nil || len(instantiated.Target().TypeParameters()) != 1 {
+		test.Fatal("the call pick(boxValue) did not resolve to an instantiation of pick's one-parameter signature")
+	}
+	mapper := checker.MapperOfSignature(instantiated)
+	if mapper == nil {
+		test.Fatalf("MapperOfSignature on pick's instantiated signature returned nil.%s", layoutDriftAdvice)
+	}
+	inferred := checker.CheckerInstantiateType(fileChecker, instantiated.Target().TypeParameters()[0], mapper)
+	if got := fileChecker.TypeToString(inferred); got != "Box<string>" {
+		test.Fatalf("MapperOfSignature's mapper took Choice to %q rather than \"Box<string>\".%s", got,
+			layoutDriftAdvice)
+	}
 }
 
 // TestShimFlowTypeOfReferenceNarrowsAlongTheChainItIsHanded guards the linkname to upstream's unexported
@@ -386,7 +424,7 @@ func declarationName(node *ast.Node) string {
 	return "<unnamed>"
 }
 
-// layoutSubjectSource is written so that every one of the fourteen unsafe reads has a subject whose
+// layoutSubjectSource is written so that every one of the fifteen unsafe reads has a subject whose
 // correct value is something the checker will state independently.
 const layoutSubjectSource = `
 export type Pair = [string, number];
@@ -404,6 +442,10 @@ export const restValue: Rest = ["a", 1, 2];
 export const optionalValue: Optional = ["a"];
 export const boxValue: Box<string> = { value: "v", self() { return this; } };
 export const numberLiteralValue = 1;
+export function pick<Choice>(value: Choice): Choice {
+	return value;
+}
+export const pickedValue = pick(boxValue);
 `
 
 func buildLayoutSubject(test *testing.T) (*checker.Checker, *ast.SourceFile, func()) {

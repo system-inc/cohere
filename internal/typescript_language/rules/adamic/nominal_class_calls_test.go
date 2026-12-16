@@ -21,8 +21,9 @@ import (
 // tablesStore is where the fake `tables` package's files sit in the store.
 const tablesStore = "node_modules/.pnpm/tables@1.0.0/node_modules/tables"
 
-// tablesDeclarations is the fake package's main file: a builder class's method, a namespace's class's method,
-// and the functions that hand each out, with a reference that brings tablesAmbient into the program.
+// tablesDeclarations is the fake package's main file: a builder class's method, a generic one that takes its column
+// through a type parameter's constraint, a namespace's class's method, and the functions that hand each out, with a
+// reference that brings tablesAmbient into the program.
 const tablesDeclarations = `/// <reference path="./ambient.d.ts" />
 export declare class Column<Data> {
 	readonly name: string;
@@ -33,6 +34,7 @@ export declare class Index {
 }
 export declare class IndexBuilderOn {
 	on(...columns: [Column<unknown>, ...Column<unknown>[]]): Index;
+	onOne<Picked extends Column<unknown>>(column: Picked): Index;
 }
 export declare function index(name: string): IndexBuilderOn;
 export declare namespace builders {
