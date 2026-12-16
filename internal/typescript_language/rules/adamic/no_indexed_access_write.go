@@ -51,7 +51,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
 			return !same, false
 		}
-		return walker.Listeners(func(site flow.Site) {
+		listeners := walker.Listeners(func(site flow.Site) {
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
@@ -81,7 +81,63 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				}),
 			})
 		})
+		if !passesOutOfScope {
+			return listeners
+		}
+		// Scratch cut (#r6vr7em): a listened node out of every type parameter's scope, itself counted, yields
+		// only sites out of scope, so its sites are never found for this rule.
+		outOfScope := map[*ast.Node]bool{}
+		for kind, listener := range listeners {
+			listeners[kind] = func(node *ast.Node) {
+				if nodeOutOfTypeParameterScope(ruleContext.TypeChecker, node, outOfScope) {
+					return
+				}
+				listener(node)
+			}
+		}
+		return listeners
 	},
+}
+
+// nodeOutOfTypeParameterScope is outOfTypeParameterScope counting node itself, remembered per node.
+func nodeOutOfTypeParameterScope(typeChecker *checker.Checker, node *ast.Node, remembered map[*ast.Node]bool) bool {
+	if node == nil {
+		return true
+	}
+	if answer, known := remembered[node]; known {
+		return answer
+	}
+	answer := !declaresTypeParameter(typeChecker, node) &&
+		nodeOutOfTypeParameterScope(typeChecker, node.Parent, remembered)
+	remembered[node] = answer
+	return answer
+}
+
+// declaresTypeParameter is a node outOfTypeParameterScope stops at.
+func declaresTypeParameter(typeChecker *checker.Checker, node *ast.Node) bool {
+	if ast.IsClassLike(node) || node.Kind == ast.KindInterfaceDeclaration {
+		return true
+	}
+	if node.Kind == ast.KindTypeAliasDeclaration {
+		return len(node.TypeParameters()) != 0
+	}
+	if !ast.IsFunctionLike(node) {
+		return false
+	}
+	if len(node.TypeParameters()) != 0 {
+		return true
+	}
+	// The checker gives a function its contextual signature's type parameters only once it has checked the
+	// function in its context, so that check is asked for first.
+	switch {
+	case node.Kind == ast.KindFunctionExpression || node.Kind == ast.KindArrowFunction:
+		typeChecker.GetTypeAtLocation(node)
+	case node.Kind == ast.KindMethodDeclaration && node.Parent != nil &&
+		node.Parent.Kind == ast.KindObjectLiteralExpression:
+		typeChecker.GetTypeAtLocation(node.Parent)
+	}
+	signature := typeChecker.GetSignatureFromDeclaration(node)
+	return signature == nil || len(signature.TypeParameters()) != 0
 }
 
 /*
@@ -106,21 +162,7 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  */
 func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool {
 	for current := site.Parent; current != nil; current = current.Parent {
-		if ast.IsClassLike(current) || current.Kind == ast.KindInterfaceDeclaration {
-			return false
-		}
-		if current.Kind == ast.KindTypeAliasDeclaration && len(current.TypeParameters()) != 0 {
-			return false
-		}
-		if !ast.IsFunctionLike(current) {
-			continue
-		}
-		if len(current.TypeParameters()) != 0 {
-			return false
-		}
-		// A function the checker gives no signature can't be shown free of type parameters, so its site is walked.
-		if signature := typeChecker.GetSignatureFromDeclaration(current); signature == nil ||
-			len(signature.TypeParameters()) != 0 {
+		if declaresTypeParameter(typeChecker, current) {
 			return false
 		}
 	}
