@@ -46,6 +46,7 @@ export interface TestInterface {
     readonly beforeAll: (hook: TestHookType) => void;
     readonly afterAll: (hook: TestHookType) => void;
     readonly beforeEach: (hook: TestHookType) => void;
+    readonly beforeEachWithContext: (hook: (testContext: TestContext) => void) => void;
     readonly afterEach: (hook: TestHookType) => void;
 }
 export const Test: TestInterface = {} as TestInterface;`,
@@ -134,6 +135,7 @@ Test.afterAll(function() {});
 Test.case('reads at the top', function() {});
 Test.group('parse', function() {
     Test.beforeEach(function() {});
+    Test.beforeEachWithContext(function(testContext) {});
     Test.afterEach(function() {});
     Test.case('reads in a group', function() {});
     Test.table('reads each form', [{ name: 'empty' }], function() {});
