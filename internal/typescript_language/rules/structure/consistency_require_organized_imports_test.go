@@ -184,7 +184,13 @@ var organizedImportsSilentCases = []struct {
 	},
 	{
 		name:   "every group in canonical order, which is the ordering itself under test",
-		source: "// Dependencies - Node\nimport NodePath from 'node:path';\n\n// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\nimport lodash from 'lodash';\n\n// Dependencies - Nexus\nimport n from '@nexus/source/Thing';\n\n// Dependencies - Theme\nimport t from '@structure/source/theme/Theme';\n\n// Dependencies - Types\nimport type { T } from '@structure/source/Thing';\n\n// Dependencies - APIs\nimport api from '@structure/source/api/Api';\n\n// Dependencies - Hooks\nimport h from '@structure/source/hooks/useThing';\n\n// Dependencies - Components\nimport c from '@structure/source/components/Button';\n\n// Dependencies - Local Components\nimport l from './Thing';\n\n// Dependencies - Animations\nimport m from 'motion/react';\n\n// Dependencies - Assets\nimport icon from '@phosphor-icons/react';\n\n// Dependencies - Utilities\nimport u from '@structure/source/utilities/Strings';\n\nexport const X = 1;\n",
+		source: "// Dependencies - Node\nimport NodePath from 'node:path';\n\n// Dependencies - Frameworks\nimport React from 'react';\n\n// Dependencies - Third-party\nimport lodash from 'lodash';\n\n// Dependencies - Nexus\nimport n from '@nexus/source/Thing';\n\n// Dependencies - Base\nimport b from '@base/source/Thing';\n\n// Dependencies - Theme\nimport t from '@structure/source/theme/Theme';\n\n// Dependencies - Types\nimport type { T } from '@structure/source/Thing';\n\n// Dependencies - APIs\nimport api from '@structure/source/api/Api';\n\n// Dependencies - Hooks\nimport h from '@structure/source/hooks/useThing';\n\n// Dependencies - Components\nimport c from '@structure/source/components/Button';\n\n// Dependencies - Local Components\nimport l from './Thing';\n\n// Dependencies - Animations\nimport m from 'motion/react';\n\n// Dependencies - Assets\nimport icon from '@phosphor-icons/react';\n\n// Dependencies - Utilities\nimport u from '@structure/source/utilities/Strings';\n\nexport const X = 1;\n",
+	},
+	{
+		// Base is the house's own framework, built on Nexus, so its imports sit in a group of their own
+		// right after Nexus rather than among the packages from outside.
+		name:   "Third-party, then Nexus, then Base",
+		source: "// Dependencies - Third-party\nimport { eq } from 'drizzle-orm';\n\n// Dependencies - Nexus\nimport { Thing } from '@nexus/source/Thing';\n\n// Dependencies - Base\nimport { BaseThing } from '@base/source/BaseThing';\n\nexport const X = 1;\n",
 	},
 	{
 		// Base's command line, organized. The registration that makes `@nexus` resolvable stays
@@ -306,6 +312,18 @@ var organizedImportsFixCases = []organizedImportsFixCase{
 		name:   "a next-line suppression on the first import stays directly above it",
 		source: "// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\nimport zebra from 'zebra';\nimport alpha from 'alpha';\n",
 		fixed:  "// Dependencies - Node\n// cohere-disable-next-line nexus/import-no-node-builtin -- the loader reads synchronously\nimport * as NodeFileSystem from 'node:fs';\n\n// Dependencies - Third-party\nimport alpha from 'alpha';\nimport zebra from 'zebra';\n",
+	},
+	{
+		name:   "a Base import written among the others renders under its own header after Nexus",
+		source: "import { BaseThing } from '@base/source/BaseThing';\nimport { Thing } from '@nexus/source/Thing';\nimport { eq } from 'drizzle-orm';\n",
+		fixed:  "// Dependencies - Third-party\nimport { eq } from 'drizzle-orm';\n\n// Dependencies - Nexus\nimport { Thing } from '@nexus/source/Thing';\n\n// Dependencies - Base\nimport { BaseThing } from '@base/source/BaseThing';\n",
+	},
+	{
+		// The section a file organized before Base had a group of its own: `@base` sorted first among
+		// the third-party packages.
+		name:   "a Base import under the Third-party header moves under Base",
+		source: "// Dependencies - Third-party\nimport { BaseThing } from '@base/source/BaseThing';\nimport { eq } from 'drizzle-orm';\n\n// Dependencies - Nexus\nimport { Thing } from '@nexus/source/Thing';\n",
+		fixed:  "// Dependencies - Third-party\nimport { eq } from 'drizzle-orm';\n\n// Dependencies - Nexus\nimport { Thing } from '@nexus/source/Thing';\n\n// Dependencies - Base\nimport { BaseThing } from '@base/source/BaseThing';\n",
 	},
 	{
 		// The first import sorts below React and below a third-party module, and its suppression
@@ -642,4 +660,32 @@ func TestConsistencyOrganizeImportsGroupsTheProductNexusWithNexus(test *testing.
 	result := rule_testing.Run(test, ConsistencyRequireOrganizedImports, "ApiWorkerServedSchema.ts",
 		"/*\n * Written by `base graphql schema generate`.\n */\n\n// Dependencies - Nexus\nimport { ApiWorkerSchema } from '@nexus-project/source/workers/api/ApiWorkerSchema';\nimport { BaseFoundationSchema } from '@nexus/source/base/BaseFoundationSchema';\n\nexport const ApiWorkerServedSchema = { ...BaseFoundationSchema, ...ApiWorkerSchema };\n")
 	rule_testing.ExpectClean(test, result)
+}
+
+// TestConsistencyOrganizeImportsGroupsOnlyTheBaseAliasAsBase pins `@base/` in the Base group and keeps out what only
+// looks like it: a package that shares the prefix without its slash, and a relative path through a folder whose name
+// holds the word. A type-only Base import is still Base, as a type-only Nexus import is still Nexus.
+func TestConsistencyOrganizeImportsGroupsOnlyTheBaseAliasAsBase(test *testing.T) {
+	test.Parallel()
+	testCases := []struct {
+		source     string
+		isTypeOnly bool
+		want       string
+	}{
+		{source: "@base/source/BaseThing", want: "Base"},
+		{source: "@base/source/BaseThing", isTypeOnly: true, want: "Base"},
+		{source: "@basement/x", want: "Third-party"},
+		{source: "@base-ui/react", want: "Third-party"},
+		{source: "../base/thing", want: "Local Components"},
+		{source: "../database/x", want: "Local Components"},
+	}
+	for _, testCase := range testCases {
+		test.Run(testCase.source, func(test *testing.T) {
+			test.Parallel()
+			if got := classifyImport(testCase.source, testCase.isTypeOnly, []string{"Thing"}); got != testCase.want {
+				test.Errorf("classifyImport(%q, %v) = %q, want %q",
+					testCase.source, testCase.isTypeOnly, got, testCase.want)
+			}
+		})
+	}
 }
