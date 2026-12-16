@@ -13,9 +13,11 @@ import (
 
 // structureBoundaryOptions is the option element the set gives nexus/boundary-no-project-import, compacted: the
 // Structure library may import, from the project, only the project's module root, its theme names module (the
-// lists of theme names each project extends), its package.json and the theme stylesheet.
+// lists of theme names each project extends), its generated ops pages (the pages its app/ops route tree mounts),
+// its package.json and the theme stylesheet.
 const structureBoundaryOptions = `{"libraryDirectory":"/libraries/structure/",` +
-	`"allowed":["@project/Project","@project/ProjectThemeNames","@project/package.json",` +
+	`"allowed":["@project/Project","@project/ProjectThemeNames","@project/ProjectOpsPages.generated",` +
+	`"@project/package.json",` +
 	`"@project/app/_theme/styles/theme.css"]}`
 
 // structureTailwindSettings is the set's settings["better-tailwindcss"], compacted: the block every Structure
