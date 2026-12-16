@@ -1774,13 +1774,21 @@ func (run *contractRun) countExcludedWhenNothingChecked() {
 }
 
 // writeUnfinished prints the phase line for a run that stopped early, every phase the child never
-// recorded marked not reached, so the last line a reader sees is never a clean bill of health.
+// recorded marked not reached, so the last line a reader sees is never a clean bill of health. An opt-in
+// phase nobody asked for was deprived of nothing by the stop, so it is recorded skipped, as a TypeScript
+// run's bail records it (pipelineReport.markRemainingNotReachedFor), and never names itself as a phase that
+// would have run.
 func (run *contractRun) writeUnfinished(reason string) {
 	if run.mode != contractModeCheck || run.summary != nil {
 		return
 	}
 	for ; run.nextPhase < len(phaseOrder); run.nextPhase++ {
-		run.report.record(phaseOrder[run.nextPhase], outcomeNotReached, 0, reason)
+		name := phaseOrder[run.nextPhase]
+		if optInPhases[name] && !run.requested[name] {
+			run.report.record(name, outcomeSkipped, 0, "not requested")
+			continue
+		}
+		run.report.record(name, outcomeNotReached, 0, reason)
 	}
 	if run.project == nil {
 		run.report.graphNotBuilt = true

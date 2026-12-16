@@ -365,8 +365,32 @@ func TestSwiftRunRendersEachContractFixture(test *testing.T) {
 			requireLines(test, output,
 				"types did not run (cohere-swift exited",
 				"  this run did not check everything",
+				"unused skipped (not requested)",
 			)
+			forbidLines(test, output, "unused did not run")
 		})
+	}
+}
+
+// A contract run that stops early names an opt-in phase it was asked for as one that did not run, and one nobody
+// asked for as skipped, as a TypeScript run's bail does, so a stop never fails a run for a report nobody wanted.
+func TestAnUnfinishedContractRunNamesOnlyRequestedOptInPhases(test *testing.T) {
+	test.Parallel()
+	for _, requested := range []bool{false, true} {
+		var out bytes.Buffer
+		stream := bufio.NewWriter(&out)
+		run := newContractRun(isolatedInvocation(), stream, contractModeCheck, swiftLanguage, "", time.Now())
+		run.requested = map[phaseName]bool{phaseFix: true, phaseTypes: true, phaseLint: true, phaseUnused: requested}
+		run.writeUnfinished("cohere-swift stopped")
+		flushStream(test, stream)
+		output := out.String()
+		if requested {
+			requireLines(test, output, "unused did not run (cohere-swift stopped)")
+		} else {
+			requireLines(test, output, "unused skipped (not requested)")
+			forbidLines(test, output, "unused did not run")
+		}
+		requireLines(test, output, "lint did not run (cohere-swift stopped)")
 	}
 }
 
