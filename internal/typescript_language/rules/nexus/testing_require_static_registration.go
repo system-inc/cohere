@@ -40,21 +40,22 @@ const testingRequireStaticRegistrationModule = "@nexus/source/testing/Test"
 // testingRequireStaticRegistrationMembers are Test's members that register something, each whether its first
 // argument is a name. Test.benchmark registers a case of its own, named as a case is, so it is one of them.
 var testingRequireStaticRegistrationMembers = map[string]bool{
-	"group":      true,
-	"case":       true,
-	"table":      true,
-	"benchmark":  true,
-	"beforeAll":  false,
-	"afterAll":   false,
-	"beforeEach": false,
-	"afterEach":  false,
+	"group":                 true,
+	"case":                  true,
+	"table":                 true,
+	"benchmark":             true,
+	"beforeAll":             false,
+	"afterAll":              false,
+	"beforeEach":            false,
+	"beforeEachWithContext": false,
+	"afterEach":             false,
 }
 
 // TestingRequireStaticRegistration reports a test file whose cases can't all be found without running it
 // (#2wb09jk, Kirk's #cgzb8bs step 5). Nexus's Test is discovered statically: that is the hook Adamic's per-case
 // cache needs, and until Adamic's compiler enforces it, this rule holds it. In a file that imports Test:
 //
-//  1. Every registration (`Test.group`, `case`, `table`, `benchmark`, and the four hooks) is an expression statement
+//  1. Every registration (`Test.group`, `case`, `table`, `benchmark`, and the hooks) is an expression statement
 //     at the module's top level, or directly in a `Test.group` body, the block of the function passed as its last
 //     argument. Never inside a loop, an `if`, a helper function, a callback or a case body.
 //
