@@ -286,8 +286,6 @@ type withheldCgoFile struct {
 	Errors  int    `json:"errors"`
 }
 
-// failed is whether errors, required rewrites, crashes or a missing generated file fail the run. Warnings
-// stay in the finding total without failing it, including when the summary is replayed from the run cache.
 // phasesNotRun are the check's phases this summary has no record of: fix, types and lint, the opt-in phases
 // aside. Asked only of a run that stopped on an error, whose summary holds the phases it reached, if any; a
 // replay records no phase and stopped before nothing.
@@ -308,10 +306,27 @@ func (summary runSummary) phasesNotRun() []string {
 	return missing
 }
 
+// failed is whether errors, required rewrites, crashes, a missing generated file or a phase that never ran fail the
+// run. A phase recorded not reached, or named in Gaps.PhasesNotRun, would have run and did not, so the run exits
+// nonzero and the footer and `--json` agree with the exit. A phase nobody asked for is recorded skipped and stays a
+// warning. Warnings stay in the finding total without failing it, including when the summary is replayed from the
+// run cache.
 func (summary runSummary) failed() bool {
-	return summary.TypeErrors > 0 || summary.Findings > summary.WarningFindings || summary.WouldChange > 0 ||
-		summary.Gaps.CrashedFiles > 0 || summary.Gaps.RuleCrashes > 0 || len(summary.Gaps.MissingGenerated) > 0 ||
+	return summary.TypeErrors > 0 || summary.phaseNotReached() || summary.Findings > summary.WarningFindings ||
+		summary.WouldChange > 0 || summary.Gaps.CrashedFiles > 0 || summary.Gaps.RuleCrashes > 0 ||
+		len(summary.Gaps.MissingGenerated) > 0 ||
 		summary.Gaps.nothingChecked() || len(summary.Gaps.CensusMissed) > 0 || summary.Gaps.Held != nil
+}
+
+// phaseNotReached is whether a phase that would have run never got the chance: recorded not reached, or named in
+// Gaps.PhasesNotRun because the run stopped before it.
+func (summary runSummary) phaseNotReached() bool {
+	for _, record := range summary.Phases {
+		if record.Outcome == outcomeNotReached {
+			return true
+		}
+	}
+	return len(summary.Gaps.PhasesNotRun) > 0
 }
 
 // swiftSummary is what only a Swift run says of itself.

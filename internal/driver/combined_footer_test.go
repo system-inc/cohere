@@ -23,7 +23,7 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 		test.Errorf("two clean projects read %q, want %q", clean, want)
 	}
 
-	// The Swift project's lint never ran: the line stays green, as one project's own would, and says so with its name.
+	// The Swift project's lint never ran: the line turns red, as one project's own would, and says so with its name.
 	notReached := &projectSummary{Summary: runSummary{
 		Rules:        57,
 		FilesInScope: 4,
@@ -34,7 +34,7 @@ func TestTheCombinedFooterSumsProjectsAndNamesEachGap(test *testing.T) {
 		{label: ".", summary: typeScript},
 		{label: "CapturePhone", summary: notReached},
 	}, overallFacts{}, total, textStyle{})
-	if !strings.HasPrefix(gap, "✓ 💎 ") || !strings.HasSuffix(gap, " • ⚠ 👑 lint did not run (CapturePhone)") {
+	if !strings.HasPrefix(gap, "✗ ☠️ ") || !strings.HasSuffix(gap, " • ⚠ 👑 lint did not run (CapturePhone)") {
 		test.Errorf("a project whose lint did not run is not named on the line: %q", gap)
 	}
 
