@@ -4592,7 +4592,12 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["notAnInstance", "typeArgumentsDiffer"],
+            "messageIds": [
+                "constraintNotAnInstance",
+                "constraintTypeArgumentsDiffer",
+                "notAnInstance",
+                "typeArgumentsDiffer"
+            ],
             "sets": [
                 {
                     "set": "cohere:adamic",

@@ -1450,9 +1450,9 @@ type mirrorSignature struct {
 	_           int32                  // resolvedMinArgumentCount
 	declaration *ast.Node
 	parameters  []*ast.Symbol
-	_           *checker.Type         // resolvedReturnType
-	_           *checker.Signature    // target
-	_           *checker.TypeMapper   // mapper
+	_           *checker.Type      // resolvedReturnType
+	_           *checker.Signature // target
+	mapper      *checker.TypeMapper
 	_           *mirrorSignatureExtra // extra
 }
 type mirrorSignatureExtra struct {
@@ -1473,6 +1473,12 @@ func ParametersOfSignature(receiver *checker.Signature) []*ast.Symbol {
 // internal/typescript_language/program/shim_layout_test.go holds the field.
 func DeclarationOfSignature(receiver *checker.Signature) *ast.Node {
 	return ((*mirrorSignature)(unsafe.Pointer(receiver))).declaration
+}
+
+// Unsafe: reads Signature.mapper through mirrorSignature, mirrored from upstream's struct with no stand-ins.
+// internal/typescript_language/program/shim_layout_test.go holds the field.
+func MapperOfSignature(receiver *checker.Signature) *checker.TypeMapper {
+	return ((*mirrorSignature)(unsafe.Pointer(receiver))).mapper
 }
 
 type SignatureCheckMode = checker.SignatureCheckMode
