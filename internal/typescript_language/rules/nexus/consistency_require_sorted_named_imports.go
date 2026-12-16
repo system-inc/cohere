@@ -79,10 +79,12 @@ func messageNamesNotSorted(name string, previous string) rule.Message {
 // specifier, or a comment after the last comma of a one-line list. Each is rare, and each is a list a reader puts
 // in order by hand.
 //
-// The structure/consistency-require-organized-imports fix moves whole import declarations and copies each one's
-// text as written, and its grouping reads whether any name in a declaration is a hook or a provider, which no
-// order changes. So the two never undo each other, and when both fixes touch one file the fix pass applies one per
-// pass and asks the other again over the text that landed, which converges.
+// The structure/consistency-require-organized-imports fix moves whole import declarations. A statement it leaves
+// alone keeps its text as written, and where it merges a module's statements into one it writes their names in this
+// rule's order, by the exported name and then the local name with case folded and `type` ignored. Its headings read
+// only each import's module path, which no order of names changes. So the two never undo each other, and when both
+// fixes touch one file the fix pass applies one per pass and asks the other again over the text that landed, which
+// converges.
 //
 // It reads only the file it is handed, so its findings cache like any one-file rule's.
 var ConsistencyRequireSortedNamedImports = rule.Rule[rule.NoOptions]{

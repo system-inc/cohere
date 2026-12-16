@@ -246,9 +246,9 @@ func workingDirectoryImportCases() []workingDirectoryImportCase {
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				"export function root(): string {\n    return delay(zero) + Process.workingDirectory();\n}\n"},
 		{"a new group before a later group",
-			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plain,
+			"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plain,
 			workingDirectoryImport +
-				"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" + plainFixed},
+				"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" + plainFixed},
 	}
 }
 

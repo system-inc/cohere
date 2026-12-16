@@ -153,9 +153,9 @@ func environmentVariableReadCases() []environmentVariableFixedCase {
 func environmentVariableWriteAndWholeCases() []environmentVariableFixedCase {
 	whole := func(name string, body string, fixedBody string) environmentVariableFixedCase {
 		return environmentVariableFixedCase{name, environmentVariableSubject,
-			"// Dependencies - Utilities\nimport { spawn } from '../world/World';\n\n" + body,
+			"// Dependencies - Local\nimport { spawn } from '../world/World';\n\n" + body,
 			"environmentVariables",
-			environmentVariableImport + "// Dependencies - Utilities\nimport { spawn } from '../world/World';\n\n" +
+			environmentVariableImport + "// Dependencies - Local\nimport { spawn } from '../world/World';\n\n" +
 				fixedBody}
 	}
 	return []environmentVariableFixedCase{

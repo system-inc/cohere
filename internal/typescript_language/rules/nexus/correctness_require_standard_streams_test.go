@@ -241,10 +241,10 @@ func standardStreamsImportCases() []standardStreamsImportCase {
 				"import { zero } from '@nexus/source/values/Values';\n\n" +
 				standardStreamsFunction("", "Log.information(delay(zero));")},
 		{"a new group before a later group",
-			"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" +
+			"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" +
 				standardStreamsFunction("", "console.log(helper('ready'));"),
 			standardStreamsLogImport +
-				"// Dependencies - Utilities\nimport { helper } from '../world/World';\n\n" +
+				"// Dependencies - Local\nimport { helper } from '../world/World';\n\n" +
 				standardStreamsFunction("", "Log.information(helper('ready'));")},
 	}
 }
