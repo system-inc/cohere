@@ -97,10 +97,11 @@ func TestBaseHoldsItsLayersAndItsCommandLinesImportBans(test *testing.T) {
 
 // baseNominalClassOptions is the option element the set gives adamic/nominal-class, compacted: drizzle-orm's two
 // on() declarations, whose columns Base's generated schemas hand over at their own type arguments (#48t0sas), at
-// the version Base installs (#7eb8tyg).
+// the version Base installs (#7eb8tyg), and its getTableName, which reads only a table's name (#ehd1mzc).
 const baseNominalClassOptions = `{"uncheckedCalls":[` +
 	`{"package":"drizzle-orm","version":"0.45.4","declaration":"IndexBuilderOn.on"},` +
-	`{"package":"drizzle-orm","version":"0.45.4","declaration":"UniqueOnConstraintBuilder.on"}]}`
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"UniqueOnConstraintBuilder.on"},` +
+	`{"package":"drizzle-orm","version":"0.45.4","declaration":"getTableName"}]}`
 
 // Base's generator writes each database's drizzle schema to databases/<folder>/<Identifier>Schema.generated.ts, and
 // drizzle-orm types the columns its index builders take at their widest type arguments, so the set names those
