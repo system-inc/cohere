@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // SourceIndexNote is the note no-optional-widening records at a site it leaves alone only because a source's index
@@ -32,6 +33,14 @@ func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, pro
 		return false
 	}
 	key := checker.CheckerGetTypeOfSymbol(typeChecker, property)
+	// A key that is or holds `any` is refused both ways, as ruled on #wpgc9jy: `any` passes K into V vacuously, so a
+	// write through a writable key stores anything under an index its readers trust, and a readonly one stays on
+	// #1144's line, where a hidden value read as `any` is reported.
+	for part := range type_checking.UnionTypePartsSequence(key) {
+		if part.Flags()&checker.TypeFlagsAny != 0 {
+			return false
+		}
+	}
 	if !checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(), key) {
 		return false
 	}

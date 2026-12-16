@@ -96,18 +96,24 @@ func TestNoOptionalWideningJudgesAKeyNoSourceIndexTypes(test *testing.T) {
 	}
 }
 
-// TestNoOptionalWideningPassesAKeyTypedAnyOverASourceIndex pins today's answer for a key typed `any`: `any` is
-// assignable both ways, so a source whose index signature applies to the key's name passes it, where a source with no
-// signature still reports it ("A key typed `unknown`"). The question is Adamic's on #wpgc9jy; this row records the
-// answer the code gives until it rules.
-func TestNoOptionalWideningPassesAKeyTypedAnyOverASourceIndex(test *testing.T) {
+// TestNoOptionalWideningRefusesAKeyTypedAnyOverASourceIndex: a key that is or holds `any` is never typed by a source's
+// index signature, as ruled on #wpgc9jy. `any` passes both directions vacuously, so through a writable key `view.x = 5`
+// stores a number under a string index, and a readonly key stays on #1144's line. Each is reported, as is a source with
+// no index signature.
+func TestNoOptionalWideningRefusesAKeyTypedAnyOverASourceIndex(test *testing.T) {
 	test.Parallel()
-	rule_testing.ExpectClean(test, runAdamic(test, NoOptionalWidening,
-		`declare const named: Record<string, string>; export const view: { x?: any } = named;`))
-	source := `declare const narrow: { id: string }; export const view: { id: string; x?: any } = narrow;`
-	result := runAdamic(test, NoOptionalWidening, source)
-	rule_testing.ExpectFindings(test, result, "optionalWidening")
-	expectSpans(test, source, result, "narrow")
+	for name, source := range map[string]string{
+		"a writable key typed any":         `declare const named: Record<string, string>; export const view: { x?: any } = named;`,
+		"a readonly key typed any":         `declare const named: Record<string, string>; export const view: { readonly x?: any } = named;`,
+		"a source with no index signature": `declare const named: { id: string }; export const view: { id: string; x?: any } = named;`,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, NoOptionalWidening, source)
+			rule_testing.ExpectFindings(test, result, "optionalWidening")
+			expectSpans(test, source, result, "named")
+		})
+	}
 }
 
 // TestNoOptionalWideningNotesEachSiteASourceIndexAdmits: a site left clean only because the source's index signature

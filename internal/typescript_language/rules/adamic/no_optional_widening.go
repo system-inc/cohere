@@ -51,7 +51,8 @@ var (
  * writes the index's readers then read, through a signature that is itself writable. The source's signature, never
  * the target's: the target's says what the view accepts, not what the value holds. A source with no signature for
  * the name, `${number}` against `'en-US'`, one whose value type the key does not accept, `Record<string, number>`
- * against a string key, or a writable key wider than the value type, stays reported. A site left clean this way
+ * against a string key, or a writable key wider than the value type, stays reported, and so does a key that is or
+ * holds `any`, either way, since `any` passes both directions vacuously. A site left clean this way
  * notes SourceIndexNote, so a census can list each one.
  *
  * # An exact source (Adamic.md#shapes.optional-widening, amended on #m9vy9pw)
