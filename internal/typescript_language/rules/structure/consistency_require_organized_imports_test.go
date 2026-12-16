@@ -525,6 +525,22 @@ var organizedImportsMergeCases = []organizedImportsFixCase{
 		fixed:  "// Dependencies - Third-party\nimport { type A, b } from 'alpha';\nimport * as Alpha from 'alpha';\n",
 	},
 	{
+		// A merged statement has nowhere to write the attributes, so the import carrying them stays its own.
+		name:   "an import with attributes stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport { a } from 'alpha' with { type: 'json' };\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport { a } from 'alpha' with { type: 'json' };\n",
+	},
+	{
+		name:   "a source phase import stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport source alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport source alpha from 'alpha';\n",
+	},
+	{
+		name:   "a deferred import stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport defer * as Alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport defer * as Alpha from 'alpha';\n",
+	},
+	{
 		// The comments of every merged statement stack above it, leading then trailing, in source order. The header
 		// puts the first comment inside the section; with none above it, it would be the file's preamble.
 		name:   "the comments of merged statements stack above the merged one",
@@ -680,6 +696,10 @@ var organizedImportsUnfixableCases = []struct {
 	{
 		name:   "a suppression on a statement that would merge",
 		source: "// Dependencies - Platform\n// eslint-disable-next-line no-restricted-imports\nimport Image from 'next/image';\nimport type { ImageProps } from 'next/image';\n",
+	},
+	{
+		name:   "an oxlint suppression on a statement that would merge",
+		source: "// Dependencies - Third-party\nimport { a } from 'alpha';\n// oxlint-disable-next-line no-restricted-imports\nimport type { B } from 'alpha';\n",
 	},
 	{
 		name:   "a TypeScript directive on a statement that would merge",
