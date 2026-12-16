@@ -87,7 +87,8 @@ func TestARuntimeReachesWhatItsRootsLoadAtRunTime(test *testing.T) {
 		test.Errorf("the reach is %v, want %v", reached, want)
 	}
 	if len(reach.UnresolvedDynamicImports) != 1 {
-		test.Fatalf("the unresolved dynamic imports are %+v, want the one `import(name)`", reach.UnresolvedDynamicImports)
+		test.Fatalf("the unresolved dynamic imports are %+v, want the one `import(name)`",
+			reach.UnresolvedDynamicImports)
 	}
 	if gap := reach.UnresolvedDynamicImports[0]; filepath.Base(gap.File) != "root.ts" || gap.Line != 9 ||
 		gap.Specifier != "name" {
