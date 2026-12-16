@@ -65,6 +65,8 @@ type Site struct {
 }
 
 // siteFinders is, by node kind, what offers the sites at a node of that kind into the walker's sites.
+// Each offers its sites at a child of the node or at the node's name, which adamic/no-indexed-access-write's
+// scope cut relies on (#ktfvd7e): a site lies in its node's type parameter scope.
 var siteFinders = map[ast.Kind]func(walker *Walker, node *ast.Node){
 	ast.KindVariableDeclaration: func(walker *Walker, node *ast.Node) {
 		declaration := node.AsVariableDeclaration()

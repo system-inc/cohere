@@ -51,15 +51,12 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				checker.CheckerIsTypeIdenticalTo(ruleContext.TypeChecker, pair.Source, pair.Target)
 			return !same, false
 		}
-		return walker.Listeners(func(site flow.Site) {
+		listeners := walker.Listeners(func(site flow.Site) {
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
 			if readsIndexedAccess(ruleContext.TypeChecker, site.Node, site.Target) ||
 				writesCorrelatedKey(ruleContext.TypeChecker, site.Node) {
-				return
-			}
-			if passesOutOfScope && outOfTypeParameterScope(ruleContext.TypeChecker, site.Node) {
 				return
 			}
 			sourceRoot = site.Source
@@ -81,14 +78,44 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 				}),
 			})
 		})
+		if !passesOutOfScope {
+			return listeners
+		}
+		// A site is passed by before it is found (#ktfvd7e): every site finder offers its sites at a child of the node
+		// it listens on, or at that node's name, so a site's scope is its listened node's, the node itself counted.
+		// Finding is nearly all of the rule's cost where the walk is short, and the scope is answered once per node.
+		outOfScope := map[*ast.Node]bool{}
+		// outOfTypeParameterScope is a node no node at or around it puts in a type parameter's scope
+		// (declaresTypeParameter), each node's answer kept so a file asks once per node.
+		var outOfTypeParameterScope func(node *ast.Node) bool
+		outOfTypeParameterScope = func(node *ast.Node) bool {
+			if node == nil {
+				return true
+			}
+			if answer, known := outOfScope[node]; known {
+				return answer
+			}
+			answer := !declaresTypeParameter(ruleContext.TypeChecker, node) && outOfTypeParameterScope(node.Parent)
+			outOfScope[node] = answer
+			return answer
+		}
+		for kind, listener := range listeners {
+			listeners[kind] = func(node *ast.Node) {
+				if outOfTypeParameterScope(node) {
+					return
+				}
+				listener(node)
+			}
+		}
+		return listeners
 	},
 }
 
 /*
- * outOfTypeParameterScope says whether a site lies outside every type parameter's scope: no function, method, class,
- * interface or type alias around it, however far out, declares a type parameter, no function around it takes one from
- * a generic contextual type, and no class or interface around it holds its polymorphic `this`. It walks every
- * ancestor, so a callback in a generic function is in scope.
+ * declaresTypeParameter is a node that puts what it holds in a type parameter's scope: a function, method or type alias
+ * declaring a type parameter, a function taking one from a generic contextual type, or a class or interface holding
+ * its polymorphic `this`. A node is out of every type parameter's scope when neither it nor any node around it,
+ * however far out, is one (outOfTypeParameterScope in Run), so a callback in a generic function is in scope.
  *
  * A function expression, an arrow or an object literal's method with no type parameter of its own is generic all the
  * same when its contextual type is: `const assign: <T>(target: T, key: keyof T) => void = (target, key) => ...` gives
@@ -97,37 +124,33 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * gives a function its contextual signature's type parameters only once it has checked it in its context, which no
  * enclosing site need have asked (`(target) => ... satisfies <T>(target: T) => void`), so that check is asked first.
  *
- * Such a site's types hold no free type parameter, so the only indexed access into one the walk can meet is a generic
- * signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by Adamic and
- * system_cohere_lint). tsc admits only three sources there: `T[keyof T]` itself, which the walk passes too; `never`,
- * which writes nothing; and `any`, which @typescript-eslint/no-unsafe-return reports. So the site is passed by only
- * while that rule is on for every linted file (RuleOnEverywhere), and walked as before anywhere else.
+ * A site out of scope has types holding no free type parameter, so the only indexed access into one the walk can meet
+ * is a generic signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by
+ * Adamic and system_cohere_lint). tsc admits only three sources there: `T[keyof T]` itself, which the walk passes too;
+ * `never`, which writes nothing; and `any`, which @typescript-eslint/no-unsafe-return reports. So the site is passed by
+ * only while that rule is on for every linted file (RuleOnEverywhere), and walked as before anywhere else.
  *
  * Measured on ahra, the walk judged 788,324 pairs at 248,134 sites to find 4 such slots, nearly all of its cost
- * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved.
+ * relating two instantiations of a generic class method by method. Passed by, the rule's CPU there about halved. On
+ * adamic, finding sites at nodes out of scope was 1,452ms of the rule's 1,567ms, so they are passed by unfound.
  */
-func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool {
-	for current := site.Parent; current != nil; current = current.Parent {
-		if ast.IsClassLike(current) || current.Kind == ast.KindInterfaceDeclaration {
-			return false
-		}
-		if current.Kind == ast.KindTypeAliasDeclaration && len(current.TypeParameters()) != 0 {
-			return false
-		}
-		if !ast.IsFunctionLike(current) {
-			continue
-		}
-		if len(current.TypeParameters()) != 0 {
-			return false
-		}
-		checkInContext(typeChecker, current)
-		// A function the checker gives no signature can't be shown free of type parameters, so its site is walked.
-		if signature := typeChecker.GetSignatureFromDeclaration(current); signature == nil ||
-			len(signature.TypeParameters()) != 0 {
-			return false
-		}
+func declaresTypeParameter(typeChecker *checker.Checker, node *ast.Node) bool {
+	if ast.IsClassLike(node) || node.Kind == ast.KindInterfaceDeclaration {
+		return true
 	}
-	return true
+	if node.Kind == ast.KindTypeAliasDeclaration {
+		return len(node.TypeParameters()) != 0
+	}
+	if !ast.IsFunctionLike(node) {
+		return false
+	}
+	if len(node.TypeParameters()) != 0 {
+		return true
+	}
+	checkInContext(typeChecker, node)
+	// A function the checker gives no signature can't be shown free of type parameters, so its sites are walked.
+	signature := typeChecker.GetSignatureFromDeclaration(node)
+	return signature == nil || len(signature.TypeParameters()) != 0
 }
 
 // checkInContext asks the checker for the type of a function expression or arrow, or of the object literal holding a

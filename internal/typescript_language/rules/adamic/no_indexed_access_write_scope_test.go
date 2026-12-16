@@ -124,6 +124,12 @@ func TestIndexedAccessWriteKeepsAGenericBodysSlot(test *testing.T) {
 		"a method made generic by satisfies": "interface Resetter {\n" +
 			"    reset<T extends { readonly value: number }>(target: T): void;\n}\n" +
 			"export const resetter = {\n    reset(target) {\n        " + resetBody + "    },\n} satisfies Resetter;\n",
+		// The node a site is found at can be the generic function itself: a concise arrow's body is its return.
+		"a concise arrow made generic by its annotation": "export const reset: " +
+			"<T extends { readonly value: number }>(target: T) => number =\n" +
+			"    (target): (typeof target)['value'] => 2;\n",
+		"a concise generic arrow": "export const reset = <T extends { readonly value: number }>(\n" +
+			"    target: T,\n): (typeof target)['value'] => 2;\n",
 		// A class holds its polymorphic `this`, a type parameter, with no type parameter written anywhere.
 		"a class's own this": "export class Box {\n    value = 1;\n" +
 			"    reset(): this['value'] {\n        const value: this['value'] = 2;\n        return value;\n    }\n}\n",
