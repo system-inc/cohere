@@ -32,34 +32,53 @@ const (
 	arrayPositionOptions = "readonly [options: OptionsInterface, body: () => void]"
 	arrayPositionRows    = "readonly [rows: readonly RowInterface[], body: (row: RowInterface) => void]"
 
-	// arrayPositionWritablePair is the same two shapes as writable tuples, whose position can be written.
-	arrayPositionWritablePair = "[options: OptionsInterface, body: () => void] | [rows: RowInterface[], body: () => void]"
+	// arrayPositionBody is a group given its body alone, a function where the other member holds its rows.
+	arrayPositionBody = "readonly [body: () => void]"
+
+	// arrayPositionWritablePair is a body or rows first as writable tuples, whose position can be written.
+	arrayPositionWritablePair = "[body: () => void] | [rows: RowInterface[], body: () => void]"
 )
 
-// TestNoTypePredicateProvesAnArrayPositionDiscriminant: Adamic.md#narrowing.array-position-discriminant.
-// `Array.isArray(p[N])` on a union of tuples, each of whose item at N is decided an array or not, proves the members
-// whose item is an array, both ways, when the claim is exactly those. Every near miss of the four conditions reports.
+// TestNoTypePredicateProvesAnArrayPositionDiscriminant: Adamic.md#narrowing.array-position-discriminant as amended.
+// `Array.isArray(p[N])` on a union of tuples, each of whose item at N is wholly an array or wholly what no array can
+// be, a primitive, a literal, null, undefined or a function, proves the members whose item is an array, both ways,
+// when the claim is exactly those. An object type at N, an options interface included, is undecided, since an array
+// can inhabit any object type, so Test.ts's own shape reports. Every near miss of the four conditions reports.
 func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 	test.Parallel()
-	pair := arrayPositionOptions + " | " + arrayPositionRows
+	bodyOrRows := arrayPositionBody + " | " + arrayPositionRows
 	proven := map[string]string{
-		"Test.ts's shape, rows first": arrayPositionCheck(pair, arrayPositionRows,
+		"a body or rows first, a function against an array": arrayPositionCheck(bodyOrRows, arrayPositionRows,
 			"    return Array.isArray(parameters[0]);"),
-		"options first, under !": arrayPositionCheck(pair, arrayPositionOptions,
+		"a body first, under !": arrayPositionCheck(bodyOrRows, arrayPositionBody,
 			"    return !Array.isArray(parameters[0]);"),
-		"the test as an if's condition": arrayPositionCheck(pair, arrayPositionRows,
+		"a name and count or rows first, a primitive against an array": arrayPositionCheck(
+			"readonly [name: string, count: number] | readonly [rows: readonly string[], each: (row: string) => void]",
+			"readonly [rows: readonly string[], each: (row: string) => void]",
+			"    return Array.isArray(parameters[0]);"),
+		"the test as an if's condition": arrayPositionCheck(bodyOrRows, arrayPositionRows,
 			"    if(Array.isArray(parameters[0])) {",
 			"        return true;",
 			"    }",
 			"    return false;"),
-		"writable tuples with nothing written": arrayPositionCheck(
-			"[options: OptionsInterface, body: () => void] | [rows: RowInterface[], body: () => void]",
+		"writable tuples with nothing written": arrayPositionCheck(arrayPositionWritablePair,
 			"[rows: RowInterface[], body: () => void]",
 			"    return Array.isArray(parameters[0]);"),
 		"an item that is a string or a function": arrayPositionCheck(
-			"readonly [label: string, body: () => void] | readonly [rows: readonly string[]]",
+			"readonly [label: string | (() => void)] | readonly [rows: readonly string[]]",
 			"readonly [rows: readonly string[]]",
 			"    return Array.isArray(parameters[0]);"),
+		"an item that is null, undefined or a literal": arrayPositionCheck(
+			"readonly [label: 'none' | null | undefined] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item that is a class, constructed": arrayPositionPrelude +
+			"declare class Runner {}\n" +
+			"export function hasRowsFirst(\n" +
+			"    parameters: readonly [kind: typeof Runner] | readonly [rows: readonly string[]],\n" +
+			"): parameters is readonly [rows: readonly string[]] {\n" +
+			"    return Array.isArray(parameters[0]);\n" +
+			"}\n",
 		"a later index every member has": arrayPositionCheck(
 			"readonly [name: string, rows: readonly string[]] | readonly [name: string, label: string]",
 			"readonly [name: string, rows: readonly string[]]",
@@ -70,7 +89,7 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 			"    return Array.isArray(parameters[0]);"),
 		"an assertion over if(!test) throw": arrayPositionPrelude +
 			"export function assertRowsFirst(\n" +
-			"    parameters: " + pair + ",\n" +
+			"    parameters: " + bodyOrRows + ",\n" +
 			"): asserts parameters is " + arrayPositionRows + " {\n" +
 			"    if(!Array.isArray(parameters[0])) {\n" +
 			"        throw new Error('expected rows first');\n" +
@@ -87,12 +106,69 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 		})
 	}
 
+	optionsOrRows := arrayPositionOptions + " | " + arrayPositionRows
 	refused := map[string]string{
+		// Condition 2 as amended: an object type at the index, whatever its shape, can hold an array.
+		"Test.ts's shape, a weak options interface against rows": arrayPositionCheck(optionsOrRows,
+			arrayPositionRows,
+			"    return Array.isArray(parameters[0]);"),
+		"an options interface an array inhabits through Object.assign": "interface OptionsInterface {\n" +
+			"    readonly timeout: number;\n" +
+			"}\n" +
+			"type CallParameters =\n" +
+			"    | readonly [options: OptionsInterface, body: () => void]\n" +
+			"    | readonly [rows: readonly string[], body: () => void];\n" +
+			"export function hasRowsFirst(\n" +
+			"    parameters: CallParameters,\n" +
+			"): parameters is readonly [rows: readonly string[], body: () => void] {\n" +
+			"    return Array.isArray(parameters[0]);\n" +
+			"}\n" +
+			"export const lying: CallParameters = [Object.assign(['a'], { timeout: 1 }), () => undefined];\n",
+		"options first, under !": arrayPositionCheck(optionsOrRows, arrayPositionOptions,
+			"    return !Array.isArray(parameters[0]);"),
+		"an item typed unknown": arrayPositionCheck(
+			"readonly [value: unknown] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed with a length": arrayPositionCheck(
+			"readonly [value: { length: number }] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed object": arrayPositionCheck(
+			"readonly [value: object] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed ArrayLike of a string": arrayPositionCheck(
+			"readonly [value: ArrayLike<string>] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed Iterable of a string": arrayPositionCheck(
+			"readonly [value: Iterable<string>] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed with a numeric key": arrayPositionCheck(
+			"readonly [value: { 0: string }] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed void, whatever a function returned": arrayPositionCheck(
+			"readonly [value: void] | readonly [rows: readonly string[]]",
+			"readonly [rows: readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item holding an array beside a string": arrayPositionCheck(
+			"readonly [value: string | readonly string[]] | readonly [label: number]",
+			"readonly [value: string | readonly string[]]",
+			"    return Array.isArray(parameters[0]);"),
+		"an item typed by a type parameter": arrayPositionPrelude +
+			"export function hasRowsFirst<Value>(\n" +
+			"    parameters: readonly [value: Value] | readonly [rows: readonly string[]],\n" +
+			"): parameters is readonly [rows: readonly string[]] {\n" +
+			"    return Array.isArray(parameters[0]);\n" +
+			"}\n",
 		// Condition 1: a literal index every member has.
 		"a non-literal index": arrayPositionPrelude +
 			"const first = 0 as number;\n" +
 			"export function hasRowsFirst(\n" +
-			"    parameters: " + pair + ",\n" +
+			"    parameters: " + bodyOrRows + ",\n" +
 			"): parameters is " + arrayPositionRows + " {\n" +
 			"    return Array.isArray(parameters[first]);\n" +
 			"}\n",
@@ -109,49 +185,14 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 			"readonly (readonly string[])[] | readonly [label: string]",
 			"readonly (readonly string[])[]",
 			"    return Array.isArray(parameters[0]);"),
-		// Condition 2: each member's item at the index decided.
-		"an item typed unknown": arrayPositionCheck(
-			"readonly [value: unknown] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed with a length": arrayPositionCheck(
-			"readonly [value: { length: number }] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed object": arrayPositionCheck(
-			"readonly [value: object] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed ArrayLike of a string, which readonly unknown[] isn't assignable to": arrayPositionCheck(
-			"readonly [value: ArrayLike<string>] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed Iterable of a string, which readonly unknown[] isn't assignable to": arrayPositionCheck(
-			"readonly [value: Iterable<string>] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed with a numeric key": arrayPositionCheck(
-			"readonly [value: { 0: string }] | readonly [rows: readonly string[]]",
-			"readonly [rows: readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item holding an array beside a string": arrayPositionCheck(
-			"readonly [value: string | readonly string[]] | readonly [label: number]",
-			"readonly [value: string | readonly string[]]",
-			"    return Array.isArray(parameters[0]);"),
-		"an item typed by a type parameter": arrayPositionPrelude +
-			"export function hasRowsFirst<Value>(\n" +
-			"    parameters: readonly [value: Value] | readonly [rows: readonly string[]],\n" +
-			"): parameters is readonly [rows: readonly string[]] {\n" +
-			"    return Array.isArray(parameters[0]);\n" +
-			"}\n",
 		// Condition 3: the claim exactly the members whose item is an array.
-		"a claim one member too wide": arrayPositionCheck(pair, pair,
+		"a claim one member too wide": arrayPositionCheck(bodyOrRows, bodyOrRows,
 			"    return Array.isArray(parameters[0]);"),
 		"a claim one member too narrow": arrayPositionCheck(
-			pair+" | readonly [rows: readonly string[]]",
+			bodyOrRows+" | readonly [rows: readonly string[]]",
 			arrayPositionRows,
 			"    return Array.isArray(parameters[0]);"),
-		"the claim of the other side": arrayPositionCheck(pair, arrayPositionOptions,
+		"the claim of the other side": arrayPositionCheck(bodyOrRows, arrayPositionBody,
 			"    return Array.isArray(parameters[0]);"),
 		// Condition 4: the position not written between the test and its use.
 		"a writable tuple written between": arrayPositionPrelude +
@@ -159,19 +200,19 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 			"    parameters: " + arrayPositionWritablePair + ",\n" +
 			"): parameters is [rows: RowInterface[], body: () => void] {\n" +
 			"    if(Array.isArray(parameters[0])) {\n" +
-			"        parameters[0] = { skip: 'written' };\n" +
+			"        parameters[0] = () => undefined;\n" +
 			"        return true;\n" +
 			"    }\n" +
 			"    return false;\n" +
 			"}\n",
 		// A check after the write marks the path checked again and throws on its other side, so only the dropped test
-		// stands between the write and a proof: both members have two elements.
+		// stands between the write and a proof.
 		"a writable tuple written between the test and a later check": arrayPositionPrelude +
 			"export function hasRowsFirst(\n" +
-			"    parameters: " + arrayPositionWritablePair + ",\n" +
+			"    parameters: [name: string, body: () => void] | [rows: RowInterface[], body: () => void],\n" +
 			"): parameters is [rows: RowInterface[], body: () => void] {\n" +
 			"    if(Array.isArray(parameters[0])) {\n" +
-			"        parameters[0] = { skip: 'written' };\n" +
+			"        parameters[0] = 'written';\n" +
 			"        if(parameters.length !== 2) {\n" +
 			"            throw new Error('a group takes two arguments');\n" +
 			"        }\n" +
@@ -180,7 +221,7 @@ func TestNoTypePredicateProvesAnArrayPositionDiscriminant(test *testing.T) {
 			"    return false;\n" +
 			"}\n",
 		// The test only as a whole condition or value: inside && it narrows nothing.
-		"the test inside &&": arrayPositionCheck(pair, arrayPositionRows,
+		"the test inside &&": arrayPositionCheck(bodyOrRows, arrayPositionRows,
 			"    return parameters.length === 2 && Array.isArray(parameters[0]);"),
 	}
 	for name, source := range refused {
