@@ -12,6 +12,10 @@ func minValueOf(values []int) int { // want `Identifier "minValueOf" should not 
 	return min(values[0], 0)
 }
 
+// A product function can't borrow a rule's name, max-lines' here: only a test function in a _test.go file is read for
+// one, so this is judged whole.
+func TestMaxLinesOptions() {} // want `Identifier "TestMaxLinesOptions" abbreviates "Max"\. Use "TestMaximumLinesOptions"\.`
+
 // Full words that open with `max`'s or `min`'s letters are no abbreviation.
 type session struct {
 	maximumAge    int

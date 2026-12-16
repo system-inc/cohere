@@ -26,12 +26,14 @@ func TestASynchronizationWordNamesThreeMeaningsAndThePackageIsLeftAlone(test *te
 // `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix, each with its one
 // spelling, which the Go engine offers as a rename (#p8vappq). maxwords.go also builds net/http's Cookie with its
 // MaxAge and calls the built-in max and min, Go's spellings, and declares full words that open with the same letters,
-// none carrying a want, so a rule that judged them fails on a finding no want expects.
+// none carrying a want, so a rule that judged them fails on a finding no want expects. Its TestMaxLinesOptions is a
+// product function, not a test, so it borrows no rule's name and is judged whole.
 func TestMaximumAndMinimumBetweenWordsAreRenamedAndGosSpellingsAreLeft(test *testing.T) {
 	test.Parallel()
 	want := []string{
 		`Rename "getMaxAgeInMilliseconds" to "getMaximumAgeInMilliseconds" at its declaration and at every reference.`,
 		`Rename "minValueOf" to "minimumValueOf" at its declaration and at every reference.`,
+		`Rename "TestMaxLinesOptions" to "TestMaximumLinesOptions" at its declaration and at every reference.`,
 	}
 	if got := renames(test, "maxwords"); !slices.Equal(got, want) {
 		test.Errorf("renames %q, want %q", got, want)
