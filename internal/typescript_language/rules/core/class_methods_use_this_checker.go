@@ -12,6 +12,7 @@ type classMethodsUseThisChecker struct {
 	enforceForClassFields bool
 	ignoreOverrideMethods bool
 	ignoreWithImplements  string
+	privateMembersOnly    bool
 
 	// stack mirrors upstream's array of booleans: one frame per function-like construct that has
 	// its own `this`. An arrow function deliberately pushes no frame; see the rule doc.
@@ -117,6 +118,10 @@ func (checker *classMethodsUseThisChecker) isIncludedInstanceMember(node *ast.No
 		return false
 	}
 	if !checker.isInstanceMember(member) {
+		return false
+	}
+	// cohere's own option, off by default, so with it off every verdict is upstream's.
+	if checker.privateMembersOnly && !classMethodsUseThisIsPrivate(member) {
 		return false
 	}
 
