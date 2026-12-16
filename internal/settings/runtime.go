@@ -150,6 +150,8 @@ func runtimeOf(own settings_file.Layer, name string, block json.RawMessage) (Run
 
 // runtimeRootOf decodes one root: a non-empty glob, or an object whose only key is a non-empty `directive`.
 func runtimeRootOf(rawRoot json.RawMessage) (RuntimeRoot, error) {
+	// Go whitespace: rawRoot is JSON the settings reader wrote, whose whitespace (space, tab, line feed, carriage
+	// return) Go's set holds whole, and no JavaScript tool reads it.
 	trimmed := bytes.TrimSpace(rawRoot)
 	if len(trimmed) > 0 && trimmed[0] == '"' {
 		var glob string
