@@ -189,8 +189,8 @@ func (narrowing *narrowCatchNarrowing) passesBinding(call *ast.Node) bool {
 	return false
 }
 
-// writtenInBlock says whether the block writes a local anywhere: an assignment of any kind to it, an increment, or a
-// loop binding it.
+// writtenInBlock says whether the block writes a local anywhere: an assignment of any kind to it, a destructuring one
+// among them, an increment, or a loop binding it.
 func (narrowing *narrowCatchNarrowing) writtenInBlock(symbol *ast.Symbol) bool {
 	typeChecker := narrowing.judgment.ruleContext.TypeChecker
 	written := false
@@ -199,10 +199,17 @@ func (narrowing *narrowCatchNarrowing) writtenInBlock(symbol *ast.Symbol) bool {
 		if written {
 			return true
 		}
-		if node.Kind == ast.KindIdentifier && ast.IsAssignmentTarget(node) &&
-			typeChecker.GetSymbolAtLocation(node) == symbol {
-			written = true
-			return true
+		if node.Kind == ast.KindIdentifier && ast.IsAssignmentTarget(node) {
+			// A shorthand property's name is the property's to the checker; the local it writes, in `({ failure } =
+			// other)`, is its value's symbol.
+			named := typeChecker.GetSymbolAtLocation(node)
+			if parent := node.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
+				named = typeChecker.GetShorthandAssignmentValueSymbol(parent)
+			}
+			if named == symbol {
+				written = true
+				return true
+			}
 		}
 		node.ForEachChild(visit)
 		return written

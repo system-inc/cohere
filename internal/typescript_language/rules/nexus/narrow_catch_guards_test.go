@@ -18,11 +18,14 @@ export function failureOf(value: unknown): Failure | undefined {
 export function isText(value: unknown): value is string {
     return typeof value === 'string';
 }
+export function attemptsOf(value: unknown): number | undefined {
+    return value instanceof Error && 'attempts' in value && typeof value.attempts === 'number' ? value.attempts : undefined;
+}
 `
 
 // narrowCatchGuarded is a read whose catch binds `error` and runs body, with the parses imported beside the world.
 func narrowCatchGuarded(body string) string {
-	return "// Dependencies - Local Components\nimport { failureOf, isText } from '../world/Failures';\n" +
+	return "// Dependencies - Local Components\nimport { attemptsOf, failureOf, isText } from '../world/Failures';\n" +
 		narrowCatchLoad("error", body)
 }
 
@@ -123,6 +126,25 @@ func TestCorrectnessRequireNarrowCatchReadsAGuardOrAParse(test *testing.T) {
 			name: "a local reassigned between the parse and the test",
 			body: "let failure = failureOf(error);\nfailure = failureOf(path);\n" +
 				"if(failure === undefined) {\n    throw error;\n}\nreturn failure.message;\n",
+			kind: narrowCatchDrops,
+		},
+		{
+			name: "a local written by a destructuring assignment between the parse and the test",
+			body: "let failure = failureOf(error);\nconst other = { failure: failureOf(path) };\n" +
+				"({ failure } = other);\nif(failure === undefined) {\n    throw error;\n}\nreturn failure.message;\n",
+			kind: narrowCatchDrops,
+		},
+		{
+			name: "a local rebound by a for-of loop between the parse and the test",
+			body: "let failure = failureOf(error);\nconst candidates = [failureOf(path)];\n" +
+				"for(failure of candidates) {}\n" +
+				"if(failure === undefined) {\n    throw error;\n}\nreturn failure.message;\n",
+			kind: narrowCatchDrops,
+		},
+		{
+			name: "a local incremented between the parse and the test",
+			body: "let attempts = attemptsOf(error);\nif(attempts !== undefined) {\n    attempts++;\n}\n" +
+				"if(attempts === undefined) {\n    throw error;\n}\nreturn String(attempts);\n",
 			kind: narrowCatchDrops,
 		},
 		{
