@@ -12,6 +12,9 @@
         "brandMintOutsideItsModule": {
             "text": "'{{source}}' can't be minted as the brand '{{target}}' here: a brand is minted only in the module that declares it, {{module}}, so every value that carries it came through that module's own check. Call the function there that validates the value and then mints it, and use what it returns."
         },
+        "brandKeyDeclaredInManyModules": {
+            "text": "'{{source}}' can't be minted as the brand '{{target}}' here: its phantom key '{{key}}' is declared as a brand member in more than one module, {{modules}}, and a brand is structural, so a value minted in any of them carries the key and no one module seals it. Keep the key's one declaration in the module that mints the brand, and give every other brand a key of its own."
+        },
         "uncheckedDowncast": {
             "text": "'{{source}}' can't be cast to '{{target}}' here: this program runs on tsc, which emits no runtime check behind a cast, so nothing confirms the value is '{{target}}' and every use after it inherits the guess. Narrow it with a type guard instead, a typeof, instanceof or discriminant test the checker narrows on, as `if (typeof value === 'string')` or `if (shape.kind === 'Circle')`, and use the value inside it with no cast."
         }

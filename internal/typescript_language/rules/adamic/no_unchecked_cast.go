@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"strings"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -22,6 +24,10 @@ var noUncheckedDowncastText = policy.MessageOf("adamic/no-unchecked-cast", "unch
 // brandMintOutsideItsModuleText is the message for a mint of a primitive's brand outside the module that declares
 // it, from the same file, naming that module.
 var brandMintOutsideItsModuleText = policy.MessageOf("adamic/no-unchecked-cast", "brandMintOutsideItsModule")
+
+// brandKeyDeclaredInManyModulesText is the message for a mint of a brand whose phantom key a module other than its
+// own declares too, from the same file, naming the key and every file that declares it.
+var brandKeyDeclaredInManyModulesText = policy.MessageOf("adamic/no-unchecked-cast", "brandKeyDeclaredInManyModules")
 
 // uncheckedCastText is the message for a cast nothing could check, chosen from the option here and nowhere
 // else: Adamic's names the union downcast it checks as the way out, and tsc's names a type guard instead.
@@ -88,8 +94,10 @@ const CheckedDowncastNote = "checked downcast"
  *   EmailAddressType is `string & { readonly __emailAddress: undefined }` declared in the same file. Recognized
  *   by Adamic's predicate (brandMintOf), admitted only over a primitive base, and named in the run's account
  *   (rule.Context.BrandMinted), so a program can count its mints. The same mint in any other file is reported,
- *   naming the module that may mint it (#gvecn08, ruled on #c9cnbv3). A mint checks nothing on Adamic or on
- *   tsc alike, so runtimeChecksEmitted leaves it as it is.
+ *   naming the module that may mint it (#gvecn08, ruled on #c9cnbv3). So is a mint whose phantom key another
+ *   module declares too, since a brand is structural (phantomKeyIndex), which makes the verdict read every file
+ *   and keys it on the program fingerprint. A mint checks nothing on Adamic or on tsc alike, so
+ *   runtimeChecksEmitted leaves it as it is.
  *
  * # runtimeChecksEmitted
  *
@@ -114,7 +122,12 @@ const CheckedDowncastNote = "checked downcast"
 var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	Name:             "adamic/no-unchecked-cast",
 	NeedsTypeChecker: true,
-	TypeReach:        rule.TypeReachShapes,
+	// A mint's verdict reads which files declare its phantom keys, every file the program holds
+	// (phantomKeysOf), and the fingerprint keys its findings on exactly that, named from the current directory.
+	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
+	// the fingerprint, as every rule with a program fingerprint and the checker is.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: noUncheckedCastFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUncheckedCastOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
@@ -146,19 +159,10 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 			}
 			// A primitive's brand is minted in the one module that declares it, and only there; an object's
 			// brand, or one no single module declares, keeps the refusal every unchecked cast gets below.
-			if mint, minted := brandMintOf(typeChecker, node, target); minted && mint.overPrimitive() {
-				if module := mint.declaringModule(); module == ruleContext.SourceFile {
-					ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
-					return
-				} else if module != nil {
-					ruleContext.ReportNode(node, rule.Message{
-						Id: brandMintOutsideItsModuleText.Id,
-						Description: brandMintOutsideItsModuleText.Render(map[string]string{
-							"source": typeChecker.TypeToString(mint.value),
-							"target": typeChecker.TypeToString(target),
-							"module": modulePathFrom(ruleContext.SourceFile, module),
-						}),
-					})
+			if mint, minted := brandMintOf(typeChecker, node, target); minted && mint.overPrimitive() &&
+				ruleContext.Program != nil {
+				if module := mint.declaringModule(); module != nil {
+					judgeBrandMint(ruleContext, node, target, mint, module)
 					return
 				}
 			}
@@ -201,6 +205,49 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 			ast.KindTypeAssertionExpression: judge,
 		}
 	},
+}
+
+// judgeBrandMint admits a recognized mint of a primitive's brand, declared whole in module, when the key seal holds
+// and the mint is module's own, and names it in the run's account. A key declared in another module refuses it
+// first, naming every file that declares the key, since no one module seals it; a mint in any other file is refused
+// naming the module that may make it.
+func judgeBrandMint(
+	ruleContext rule.Context,
+	node *ast.Node,
+	target *checker.Type,
+	mint brandMint,
+	module *ast.SourceFile,
+) {
+	typeChecker := ruleContext.TypeChecker
+	sealed, key, files := phantomKeysOf(ruleContext.Program).declaredOnlyIn(mint.keys, module.FileName().AsString())
+	if !sealed {
+		modules := make([]string, 0, len(files))
+		for _, file := range files {
+			modules = append(modules, modulePathFrom(ruleContext.SourceFile, file))
+		}
+		ruleContext.ReportNode(node, rule.Message{
+			Id: brandKeyDeclaredInManyModulesText.Id,
+			Description: brandKeyDeclaredInManyModulesText.Render(map[string]string{
+				"source":  typeChecker.TypeToString(mint.value),
+				"target":  typeChecker.TypeToString(target),
+				"key":     key,
+				"modules": strings.Join(modules, ", "),
+			}),
+		})
+		return
+	}
+	if module != ruleContext.SourceFile {
+		ruleContext.ReportNode(node, rule.Message{
+			Id: brandMintOutsideItsModuleText.Id,
+			Description: brandMintOutsideItsModuleText.Render(map[string]string{
+				"source": typeChecker.TypeToString(mint.value),
+				"target": typeChecker.TypeToString(target),
+				"module": modulePathFrom(ruleContext.SourceFile, module.FileName().AsString()),
+			}),
+		})
+		return
+	}
+	ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
 }
 
 // checkedDowncast is a cast from a union to some of its members that the runtime can check.
