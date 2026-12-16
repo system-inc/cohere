@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"time"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -36,7 +38,9 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 		// so a site there is passed by while no-unsafe-return reports what that leaves (outOfTypeParameterScope).
 		passesOutOfScope := ruleContext.RuleOnEverywhere(noIndexedAccessWriteGuard)
 		var sourceRoot *checker.Type
+		var probe *indexedWriteProbe
 		judge := func(pair flow.Pair) (bool, bool) {
+			probe.pair(pair)
 			if !flow.IsTypeParameterIndexedAccess(pair.Target) {
 				return false, true
 			}
@@ -55,15 +59,23 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
 			// Spreads can copy a concrete property into T[K]; contextual methods can
 			// return one or accept one through a bivariant parameter. Their Node probes
 			// are spread.ts, method-return.ts and method-argument.ts (#xzpba0r).
+			started := time.Now()
+			probe = newIndexedWriteProbe(ruleContext, site)
 			if readsIndexedAccess(ruleContext.TypeChecker, site.Node, site.Target) ||
 				writesCorrelatedKey(ruleContext.TypeChecker, site.Node) {
+				probe.site(started, "early", "-", site)
 				return
 			}
 			if passesOutOfScope && outOfTypeParameterScope(ruleContext.TypeChecker, site.Node) {
+				probe.site(started, "skip", "-", site)
 				return
 			}
+			scopeStarted := time.Now()
+			reason := probeScopeReason(ruleContext.TypeChecker, site.Node)
+			started = started.Add(time.Since(scopeStarted))
 			sourceRoot = site.Source
 			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{Methods: true})
+			probe.site(started, "walk", reason, site)
 			if !wrong {
 				return
 			}
