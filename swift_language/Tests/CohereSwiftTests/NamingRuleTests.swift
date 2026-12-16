@@ -50,7 +50,7 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-                "auth", "authn", "authz", "impl", "sync",
+                "auth", "authn", "authz", "impl", "sync", "min", "max",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +58,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 217 in all. */
+    /* The Go test's count: every form of every entry judged once, 219 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 217)
+        #expect(judged == 219)
     }
 
     @Test(arguments: [
@@ -285,6 +285,43 @@ struct NamingRuleTests {
         )
     }
 
+    /* `max` and `min` between two words name their one spelling, and `MaxLen` still reports `Len`: Go's `TestFindJudgesMaximumAndMinimumBetweenWords`. */
+    @Test(arguments: [
+        (
+            "getMaxAgeInMilliseconds",
+            #"Identifier "getMaxAgeInMilliseconds" abbreviates "Max". Use "getMaximumAgeInMilliseconds"."#,
+        ),
+        ("minValueOf", #"Identifier "minValueOf" should not be abbreviated. Use "minimumValueOf"."#),
+        ("MaxLen", #"Identifier "MaxLen" abbreviates "Len". Use "MaxLength"."#),
+    ])
+    func maximumAndMinimumBetweenWordsNameTheirSpelling(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that open with `max`'s or `min`'s letters are no abbreviation. */
+    @Test(arguments: ["getMaximumAge", "Maxwell", "readMinutes", "AdminPanel", "MintColor"])
+    func maximumAndMinutesAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A library's `maxAge` read and `Swift.max` called declare nothing, so only this file's names are judged (#p8vappq). */
+    @Test func aLibrarysCookieAgeAndMaximumCallAreNotJudged() throws {
+        let source = """
+            struct Session {
+                let getMaxAgeInMilliseconds: Int
+                func refresh(cookie: HTTPCookie) -> Int {
+                    max(cookie.maxAge, 1)
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "getMaxAgeInMilliseconds:2"
+            ]
+        )
+    }
+
     /*
      `Var` and `Vars` can mean JavaScript's var keyword, as a rule against it is named `NoVar`, which no word spells
      out, so they offer no name: Go's `TestFindAsksWhetherAWordMeansTheKeyword`.
@@ -390,8 +427,8 @@ struct NamingRuleTests {
     /*
      A word is judged once, whatever case its first letter is in (#1t86wcj): `CharCodeAt` opens with the word
      `charCodeAt` opens with, its suggestion keeps the capital, and an advice-style prefix names the word as the name
-     spells it. A capitalized name meets its prefix only where no other form reports, so `CfgLoader` and `DbValue`
-     keep their segment and `CharProps` its suffix, and an early prefix keeps its allowed-segment guard while a name
+     spells it. A capitalized name meets its prefix only where no other form reports, so `CfgLoader`, `DbValue` and
+     `MaxWidth` keep their segment and `CharProps` its suffix, and an early prefix keeps its allowed-segment guard while a name
      holding an allowed segment still meets a prefix whose letters it does not hold. Each text is cohere-go's for the
      same name, so the two engines read one verdict.
      */
@@ -405,7 +442,8 @@ struct NamingRuleTests {
             #"Identifier "Arg" should not be abbreviated. Use "argument", "commandArgument", or a more descriptive name."#,
         ),
         ("MsgPrinter", "prefix", "msg", #"Identifier "MsgPrinter" should not be abbreviated. Use "MessagePrinter"."#),
-        ("MaxWidth", "prefix", "max", #"Identifier "MaxWidth" should not be abbreviated. Use "MaximumWidth"."#),
+        /* `max` has a segment form (#p8vappq), so `MaxWidth` keeps its segment as `CfgLoader` does. */
+        ("MaxWidth", "segment", "max", #"Identifier "MaxWidth" abbreviates "Max". Use "MaximumWidth"."#),
         (
             "ResBody", "prefix", "res",
             #"Identifier "ResBody" should not be abbreviated. Use "ResultBody", "ResponseBody", "ResourceBody" or "ReserveBody", whichever it means."#,

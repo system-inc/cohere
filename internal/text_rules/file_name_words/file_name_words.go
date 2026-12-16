@@ -202,15 +202,15 @@ func Words(fileName string, language Language) ([]string, bool) {
 	}
 	words := []string{}
 	for _, part := range parts {
-		words = append(words, wordsOf(part)...)
+		words = append(words, WordsOf(part)...)
 	}
 	return words, true
 }
 
-// wordsOf is text cut into words: each run of ASCII letters, cut again before a capital where
+// WordsOf is text cut into words: each run of ASCII letters, cut again before a capital where
 // folder_words.IsCaseBoundary says a word ends. Anything else, an underscore, a hyphen, a plus, a digit, separates two
 // words and is none, so a name's leading underscores and its digits are never part of a word.
-func wordsOf(text string) []string {
+func WordsOf(text string) []string {
 	words := []string{}
 	start := -1
 	for index := 0; index <= len(text); index++ {
@@ -306,7 +306,7 @@ func isInitialism(word string) bool {
 
 // Abbreviated is what policy/Abbreviations.json says of a file name's words, read as one identifier (Identifier), and
 // failing that what policy/NameWords.json says, and false when neither says anything. A run of words that spells a
-// registered rule's name is the rule's, so only the words around it are judged (withoutRuleName). The finding's entry
+// registered rule's name is the rule's, so only the words around it are judged (WithoutRuleName). The finding's entry
 // names the word and how to spell it out; its message and values are the identifier rule's, and a file-name rule
 // renders its own from the entry (Advice).
 //
@@ -315,7 +315,7 @@ func isInitialism(word string) bool {
 // Each list's allowed segments pass only its own words: `googleDocsApi` holds Google Docs and passes `docs`, and a
 // `Cfg` beside the brand is still the shared vocabulary's to report.
 func Abbreviated(words []string, ruleNames RuleNames) (abbreviation.Finding, bool) {
-	ownWords := ruleNames.withoutRuleName(words)
+	ownWords := ruleNames.WithoutRuleName(words)
 	if len(ownWords) == 0 {
 		return abbreviation.Finding{}, false
 	}
@@ -327,7 +327,7 @@ func Abbreviated(words []string, ruleNames RuleNames) (abbreviation.Finding, boo
 }
 
 // FolderAbbreviated is what policy/NameWords.json says of a folder's name, the folder alone without its path, and
-// false when it says nothing: its words cut as a file stem's are (wordsOf), every one of them, since a folder has no
+// false when it says nothing: its words cut as a file stem's are (WordsOf), every one of them, since a folder has no
 // extension or role marker, with a registered rule's name set aside, and read as one identifier. `docs` and
 // `api-docs` are judged, and `documentation` and `doc` pass.
 //
@@ -340,7 +340,7 @@ func Abbreviated(words []string, ruleNames RuleNames) (abbreviation.Finding, boo
 // identifier, hold one of NameWords' allowed segments, the folder is named for the brand and passes, so google/docs
 // is Google Docs and a docs/ anywhere else is not. parent is the folder's parent's name, empty at the project's root.
 func FolderAbbreviated(parent string, folder string, ruleNames RuleNames) (abbreviation.Finding, bool) {
-	words := ruleNames.withoutRuleName(wordsOf(folder))
+	words := ruleNames.WithoutRuleName(WordsOf(folder))
 	if len(words) == 0 {
 		return abbreviation.Finding{}, false
 	}
@@ -348,7 +348,7 @@ func FolderAbbreviated(parent string, folder string, ruleNames RuleNames) (abbre
 	if !found || parent == "" {
 		return finding, found
 	}
-	if abbreviation.NameWords.ContainsAllowedSegment(Identifier(append(wordsOf(parent), words...))) {
+	if abbreviation.NameWords.ContainsAllowedSegment(Identifier(append(WordsOf(parent), words...))) {
 		return abbreviation.Finding{}, false
 	}
 	return finding, true

@@ -25,15 +25,16 @@ func NewRuleNames(names []string) RuleNames {
 	return ruleNames
 }
 
-// withoutRuleName is a file name's words with the longest run of them that spells a registered rule's name taken out,
-// the earliest where two are as long, and the words as they were where none does. What is left is the file's own
-// words, which are judged: no_var_cfg.go is no-var's name and `cfg`, and MaxClassesPerFileRule.ts is
-// max-classes-per-file's name and `Rule`, a word in full that needs no list of its own.
+// WithoutRuleName is a name's words with the longest run of them that spells a registered rule's name taken out, the
+// earliest where two are as long, and the words as they were where none does. What is left is the name's own words,
+// which are judged: no_var_cfg.go is no-var's name and `cfg`, MaxClassesPerFileRule.ts is max-classes-per-file's name
+// and `Rule`, a word in full that needs no list of its own, and cohere-go reads a Go test function's name the same
+// way, so TestMaxLinesOptions is max-lines' name and `Test` and `Options`.
 //
 // A rule named in one word, `boundaries/dependencies` or `react-hooks/config`, is never set aside: its name is an
 // ordinary word too, so a file that spells it, config.ts, is named for what it holds, and that a rule shares the word
 // is a coincidence. Only a name of two words or more says a file is named for a rule.
-func (ruleNames RuleNames) withoutRuleName(words []string) []string {
+func (ruleNames RuleNames) WithoutRuleName(words []string) []string {
 	lowered := make([]string, len(words))
 	for index, word := range words {
 		lowered[index] = strings.ToLower(word)

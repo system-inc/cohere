@@ -78,6 +78,12 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			`File name "UserSync.ts" abbreviates "sync". Spell it out as "synchronize", "synchronous" or ` +
 				`"synchronization", whichever it means.`,
 		},
+		// `max` between two words (#p8vappq).
+		{
+			"/project/source/SessionMaxAge.ts",
+			"abbreviatedFileName",
+			`File name "SessionMaxAge.ts" abbreviates "max". Spell it out as "maximum".`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -116,6 +122,9 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		// Words that hold `sync`'s letters (#h8xahnf).
 		"/project/source/UserSynchronization.ts",
 		"/project/source/AsyncQueue.ts",
+		// Words that hold `max`'s and `min`'s letters (#p8vappq).
+		"/project/source/SessionMaximumAge.ts",
+		"/project/source/AdminPanel.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

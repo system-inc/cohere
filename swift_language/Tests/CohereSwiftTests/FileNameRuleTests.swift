@@ -139,6 +139,16 @@ struct FileNameRuleTests {
         #expect(try Self.abbreviationFindings(path) == ["1:1-1:1 \(expected) \(Self.reasoning)"])
     }
 
+    /* `max` between two words (#p8vappq), apart so the list above type-checks in time. */
+    @Test func maximumBetweenWordsIsFound() throws {
+        let expected = #"File name "SessionMaxAge.swift" abbreviates "max". Spell it out as "maximum"."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/SessionMaxAge.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -151,6 +161,9 @@ struct FileNameRuleTests {
         /* Words that hold `sync`'s letters (#h8xahnf). */
         "/project/Sources/Fixture/UserSynchronization.swift",
         "/project/Sources/Fixture/AsyncQueue.swift",
+        /* Words that hold `max`'s and `min`'s letters (#p8vappq). */
+        "/project/Sources/Fixture/SessionMaximumAge.swift",
+        "/project/Sources/Fixture/AdminPanel.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",
@@ -192,7 +205,7 @@ struct FileNameRuleTests {
         #expect(FileNameWords.words(ofName: fileName) == words)
     }
 
-    /* A registered rule's name is set aside, and the words beside it are judged, as Go's `withoutRuleName` does. */
+    /* A registered rule's name is set aside, and the words beside it are judged, as Go's `WithoutRuleName` does. */
     @Test func aRegisteredRulesNameIsSetAside() {
         let names = FileNameWords.ruleNames(["max-lines", "cohere-swift/force-unwrapping", "no-var"])
         #expect(FileNameWords.withoutRuleName(["Max", "Lines", "Rule"], ruleNames: names) == ["Rule"])
