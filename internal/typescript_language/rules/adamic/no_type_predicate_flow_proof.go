@@ -3,6 +3,7 @@ package adamic
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -640,7 +641,7 @@ type predicateBuiltinPredicate struct {
 // claim. `Array.isArray` is true exactly for an Array exotic object, another realm's included, and
 // `ArrayBuffer.isView` exactly for a typed array or a DataView. Only Adamic's ruling adds a name. A library function
 // whose claim is its callback's, such as `every`, `filter` or `find`, is a forwarder and never belongs here.
-// adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateBuiltinPredicateMember), and
+// adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateTrustedLibraryFunction), and
 // the trust holds only beside it.
 var predicateBuiltinPredicates = []predicateBuiltinPredicate{
 	{global: "Array", member: "isArray"},
@@ -703,14 +704,23 @@ func predicateBuiltinPredicateFromLibrary(
 		rule.IsSourceFileDefaultLibrary(program, file)
 }
 
-// predicateBuiltinPredicateMember reports whether symbol is a predicate of predicateBuiltinPredicates as the default
-// library declares it: the property of that name on the type of the global of that name, with a default library's
-// declaration. A write to it is a write to every call's answer, whatever object it is written through.
-func predicateBuiltinPredicateMember(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
+// predicateTrustedLibraryFunctions are the default library's functions whose answer a proof trusts: each built-in
+// predicate, and `Object.hasOwn`, which no_type_predicate_flow_proof_has_own.go reads as a test of a record's keys.
+// adamic/no-instanceof-redefinition reports each write to one (predicateTrustedLibraryFunction), since a program that
+// writes over one makes every proof resting on it lie.
+var predicateTrustedLibraryFunctions = append(
+	slices.Clone(predicateBuiltinPredicates),
+	predicateBuiltinPredicate{global: "Object", member: "hasOwn"},
+)
+
+// predicateTrustedLibraryFunction reports whether symbol is a function of predicateTrustedLibraryFunctions as the
+// default library declares it: the property of that name on the type of the global of that name, with a default
+// library's declaration. A write to it is a write to every call's answer, whatever object it is written through.
+func predicateTrustedLibraryFunction(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
-	for _, predicate := range predicateBuiltinPredicates {
+	for _, predicate := range predicateTrustedLibraryFunctions {
 		global := checker.GlobalsOfChecker(typeChecker).Get(predicate.global)
 		if global != nil &&
 			typeChecker.GetPropertyOfType(typeChecker.GetTypeOfSymbol(global), predicate.member) == symbol {

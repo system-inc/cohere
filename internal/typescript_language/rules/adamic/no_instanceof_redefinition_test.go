@@ -324,6 +324,16 @@ func TestNoInstanceofRedefinitionReportsEachRedefinition(test *testing.T) {
 			source: "Array.isArray = (value: unknown): value is unknown[] => value !== undefined;",
 			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Array.isArray"}},
 		},
+		// no-type-predicate reads `Object.hasOwn` as a test of a record's keys, so a write over it makes every such
+		// proof lie.
+		"an assignment to Object.hasOwn": {
+			source: "Object.hasOwn = (record: object, key: PropertyKey): boolean => key !== '';",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "Object.hasOwn"}},
+		},
+		"Object.defineProperty of Object.hasOwn": {
+			source: "declare const value: ObjectConstructor['hasOwn'];\nObject.defineProperty(Object, 'hasOwn', { value });",
+			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "'hasOwn'"}},
+		},
 		"an assignment to Array.isArray through globalThis": {
 			source: "declare const accept: ArrayConstructor['isArray'];\nglobalThis.Array.isArray = accept;",
 			want:   []instanceofGuardFinding{{"builtinPredicateAssigned", "globalThis.Array.isArray"}},
@@ -598,6 +608,14 @@ func TestNoInstanceofRedefinitionStaysSilentWhereNothingIsRedefined(test *testin
 			source: "const values: readonly unknown[] = [[1], new Uint8Array(1)];\n" +
 				"export const lists = values.filter(Array.isArray);\n" +
 				"export const views = values.filter(ArrayBuffer.isView);",
+		},
+		"reading Object.hasOwn": {
+			source: "const record = { open: 1 };\nexport const check = Object.hasOwn;\n" +
+				"export const owned = Object.hasOwn(record, 'open');",
+		},
+		"a program's own hasOwn": {
+			source: "const lookup = { hasOwn: (record: object, key: PropertyKey): boolean => key !== '' };\n" +
+				"lookup.hasOwn = (record: object, key: PropertyKey): boolean => key === '';",
 		},
 		"a program's own isArray": {
 			source: "const registry = { isArray: (value: unknown): boolean => value !== undefined };\n" +
