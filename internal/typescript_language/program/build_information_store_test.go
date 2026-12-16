@@ -10,8 +10,8 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/incremental"
 )
 
-// writeBuildInfoProject writes files under directory and builds the tsconfig.json at its root.
-func writeBuildInfoProject(test *testing.T, directory string, files map[string]string) *Graph {
+// writeBuildInformationProject writes files under directory and builds the tsconfig.json at its root.
+func writeBuildInformationProject(test *testing.T, directory string, files map[string]string) *Graph {
 	test.Helper()
 	for name, text := range files {
 		path := filepath.Join(directory, name)
@@ -30,7 +30,7 @@ func writeBuildInfoProject(test *testing.T, directory string, files map[string]s
 }
 
 // checkAndKeep runs a session over graph in store and writes its build info, failing the test when there is none.
-func checkAndKeep(test *testing.T, graph *Graph, store BuildInfoStore) {
+func checkAndKeep(test *testing.T, graph *Graph, store BuildInformationStore) {
 	test.Helper()
 	session := graph.NewIncrementalSession(store)
 	if session == nil {
@@ -45,26 +45,27 @@ func checkAndKeep(test *testing.T, graph *Graph, store BuildInfoStore) {
 const incrementalStoreConfiguration = `{"compilerOptions":{"incremental":true,"noEmit":true,"strict":true},` +
 	`"include":["*.ts"]}`
 
-// sharedBuildInfoConfiguration is a config in a folder beside another's, both naming one build-info path above them.
-const sharedBuildInfoConfiguration = `{"compilerOptions":{"incremental":true,"noEmit":true,"strict":true,` +
+// sharedBuildInformationConfiguration is a config in a folder beside another's, both naming one build-info path above
+// them.
+const sharedBuildInformationConfiguration = `{"compilerOptions":{"incremental":true,"noEmit":true,"strict":true,` +
 	`"tsBuildInfoFile":"../shared/x.tsbuildinfo"},"include":["*.ts"]}`
 
 // A build info another cohere wrote is never read: the compiler's own version check compares a constant every build
 // shares, so only the name can tell two binaries' texts apart, and a new binary starts cold.
-func TestABuildInfoAnotherBinaryWroteIsNeverRead(test *testing.T) {
+func TestABuildInformationAnotherBinaryWroteIsNeverRead(test *testing.T) {
 	test.Parallel()
-	graph := writeBuildInfoProject(test, test.TempDir(), map[string]string{
+	graph := writeBuildInformationProject(test, test.TempDir(), map[string]string{
 		"tsconfig.json": incrementalStoreConfiguration,
 		"main.ts":       "export const answer = 42;\n",
 	})
 	directory := test.TempDir()
-	written := BuildInfoStore{Directory: directory, Binary: "cohere 0.2.785"}
+	written := BuildInformationStore{Directory: directory, Binary: "cohere 0.2.785"}
 	checkAndKeep(test, graph, written)
 	if _, statError := os.Stat(written.File(graph)); statError != nil {
 		test.Fatalf("the writing binary kept no build info, so the read below proves nothing: %v", statError)
 	}
 
-	upgraded := BuildInfoStore{Directory: directory, Binary: "cohere 0.2.806"}
+	upgraded := BuildInformationStore{Directory: directory, Binary: "cohere 0.2.806"}
 	if upgraded.File(graph) == written.File(graph) {
 		test.Fatalf("two binaries keep one build info, %s, so the new one reads the old one's verdicts",
 			written.File(graph))
@@ -76,19 +77,19 @@ func TestABuildInfoAnotherBinaryWroteIsNeverRead(test *testing.T) {
 
 // The names inside a build info are read against the config's build-info path as it is now, so a config whose
 // tsBuildInfoFile moved reads none of the build info kept under the old one.
-func TestABuildInfoIsKeyedByTheConfigsBuildInfoPath(test *testing.T) {
+func TestABuildInformationIsKeyedByTheConfigsBuildInformationPath(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
-	before := writeBuildInfoProject(test, directory, map[string]string{
+	before := writeBuildInformationProject(test, directory, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"incremental":true,"noEmit":true,` +
 			`"tsBuildInfoFile":"./one/x.tsbuildinfo"},"include":["*.ts"]}`,
 		"main.ts": "export const answer = 42;\n",
 	})
-	after := writeBuildInfoProject(test, directory, map[string]string{
+	after := writeBuildInformationProject(test, directory, map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"incremental":true,"noEmit":true,` +
 			`"tsBuildInfoFile":"./two/x.tsbuildinfo"},"include":["*.ts"]}`,
 	})
-	store := BuildInfoStore{Directory: test.TempDir(), Binary: "test"}
+	store := BuildInformationStore{Directory: test.TempDir(), Binary: "test"}
 	if store.File(before) == store.File(after) {
 		test.Errorf("moving tsBuildInfoFile keeps one build info, %s, whose names are then read against the new "+
 			"folder", store.File(before))
@@ -98,21 +99,21 @@ func TestABuildInfoIsKeyedByTheConfigsBuildInfoPath(test *testing.T) {
 // Two configs whose runs share a cache directory each keep their own build info: after the other's run writes, each
 // still reads back a build info that names its own files, not the other's. Both name one tsBuildInfoFile, so only
 // the config's own path tells their build infos apart.
-func TestTwoConfigsInOneCacheDirectoryKeepTheirOwnBuildInfo(test *testing.T) {
+func TestTwoConfigsInOneCacheDirectoryKeepTheirOwnBuildInformation(test *testing.T) {
 	test.Parallel()
 	parent := test.TempDir()
-	first := writeBuildInfoProject(test, filepath.Join(parent, "first"), map[string]string{
-		"tsconfig.json": sharedBuildInfoConfiguration,
+	first := writeBuildInformationProject(test, filepath.Join(parent, "first"), map[string]string{
+		"tsconfig.json": sharedBuildInformationConfiguration,
 		"first.ts":      "export const first = 1;\n",
 	})
-	second := writeBuildInfoProject(test, filepath.Join(parent, "second"), map[string]string{
-		"tsconfig.json": sharedBuildInfoConfiguration,
+	second := writeBuildInformationProject(test, filepath.Join(parent, "second"), map[string]string{
+		"tsconfig.json": sharedBuildInformationConfiguration,
 		"second.ts":     "export const second = 2;\n",
 	})
 	if first.Configuration.GetBuildInfoFileName() != second.Configuration.GetBuildInfoFileName() {
 		test.Fatal("the two configs name different build-info paths, so this cannot show the config path keys them")
 	}
-	store := BuildInfoStore{Directory: test.TempDir(), Binary: "test"}
+	store := BuildInformationStore{Directory: test.TempDir(), Binary: "test"}
 	checkAndKeep(test, first, store)
 	checkAndKeep(test, second, store)
 
@@ -121,15 +122,15 @@ func TestTwoConfigsInOneCacheDirectoryKeepTheirOwnBuildInfo(test *testing.T) {
 		own   string
 		other string
 	}{{first, "first.ts", "second.ts"}, {second, "second.ts", "first.ts"}} {
-		buildInfo := incremental.StoredBuildInfoReader(func() ([]byte, bool) {
+		buildInformation := incremental.StoredBuildInformationReader(func() ([]byte, bool) {
 			text, readError := os.ReadFile(store.File(kept.graph))
 			return text, readError == nil
 		}).ReadBuildInfo(kept.graph.Configuration)
-		if buildInfo == nil {
+		if buildInformation == nil {
 			test.Fatalf("the config holding %s kept no build info it can read", kept.own)
 		}
 		names := ""
-		for _, name := range buildInfo.FileNames {
+		for _, name := range buildInformation.FileNames {
 			names += string(name) + " "
 		}
 		if !strings.Contains(names, kept.own) || strings.Contains(names, kept.other) {

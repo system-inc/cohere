@@ -71,7 +71,7 @@ func Check(context *rule.Context, expression *ast.BinaryExpr) {
 	// The division's own recorded value, converted to an integer as the original converts it, since a result that
 	// lands in a float type may be recorded as a float. A negative result, such as -3 / 2, has no unsigned value and
 	// is not zero.
-	quotient := constant.ToInt(context.TypesInfo.Types[expression].Value)
+	quotient := constant.ToInt(context.TypeInformation.Types[expression].Value)
 	if value, isUnsigned := constant.Uint64Val(quotient); !isUnsigned || value != 0 {
 		return
 	}

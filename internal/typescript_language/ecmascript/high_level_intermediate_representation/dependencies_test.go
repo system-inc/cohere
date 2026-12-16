@@ -460,8 +460,8 @@ func TestScopesCloseAtTheirFallthrough(test *testing.T) {
 
 	terminals := scopeBlockTraversal(function)
 	ends := 0
-	for _, info := range terminals {
-		if !info.begins {
+	for _, scopeBlockInformation := range terminals {
+		if !scopeBlockInformation.begins {
 			ends++
 		}
 	}
@@ -469,7 +469,7 @@ func TestScopesCloseAtTheirFallthrough(test *testing.T) {
 		test.Fatal("the traversal recorded no scope-end blocks, so this test measured nothing")
 	}
 
-	collect := func(infos map[static_single_assignment.BlockId]scopeBlockInfo) int {
+	collect := func(infos map[static_single_assignment.BlockId]scopeBlockInformation) int {
 		usedOutside := findTemporariesUsedOutsideDeclaringScope(function, infos)
 		result := &ScopeDependencies{}
 		collector := &dependencyCollector{
@@ -489,10 +489,10 @@ func TestScopesCloseAtTheirFallthrough(test *testing.T) {
 		return total
 	}
 
-	beginsOnly := map[static_single_assignment.BlockId]scopeBlockInfo{}
-	for id, info := range terminals {
-		if info.begins {
-			beginsOnly[id] = info
+	beginsOnly := map[static_single_assignment.BlockId]scopeBlockInformation{}
+	for id, scopeBlockInformation := range terminals {
+		if scopeBlockInformation.begins {
+			beginsOnly[id] = scopeBlockInformation
 		}
 	}
 

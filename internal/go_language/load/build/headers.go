@@ -49,9 +49,9 @@ type sharedHeader struct {
 // sharedRead is one read of a file's header: readGoInfo's result, compacted, and the errors opening and reading the
 // file.
 type sharedRead struct {
-	info      fileInfo
-	openError error
-	readError error
+	fileInformation fileInfo
+	openError       error
+	readError       error
 }
 
 // NewHeaders is headers no listing has read yet.

@@ -75,5 +75,5 @@ func (snapshot *StatSnapshot) identityOf(path string) (fileIdentity, bool) {
 	if !present || information.IsDir() {
 		return fileIdentity{}, false
 	}
-	return identityFromInfo(information)
+	return identityFromInformation(information)
 }

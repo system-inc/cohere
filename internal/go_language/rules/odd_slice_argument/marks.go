@@ -101,7 +101,7 @@ func ownerOf(home *fact_resolver.Package, parameter *types.Var) *parameterOwner 
 				// A function literal at package level runs in the package's initializer.
 				return literalOwner(home, parameter, declaration, nil)
 			}
-			declared, isDeclared := home.Info().Defs[function.Name].(*types.Func)
+			declared, isDeclared := home.Information().Defs[function.Name].(*types.Func)
 			if !isDeclared {
 				return nil
 			}
@@ -147,7 +147,7 @@ func declares(home *fact_resolver.Package, fields *ast.FieldList, parameter *typ
 	}
 	for _, field := range fields.List {
 		for _, name := range field.Names {
-			if home.Info().Defs[name] == types.Object(parameter) {
+			if home.Information().Defs[name] == types.Object(parameter) {
 				return true
 			}
 		}

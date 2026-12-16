@@ -17,8 +17,8 @@ package intermediate_representation
 // https://jgaa.info/accepted/2006/GeorgiadisTarjanWerneck2006.10.1.pdf
 // to avoid the need for buckets of size > 1.
 
-// domInfo contains a BasicBlock's dominance information.
-type domInfo struct {
+// domInformation contains a BasicBlock's dominance information.
+type domInformation struct {
 	idom      *BasicBlock   // immediate dominator (parent in domtree)
 	children  []*BasicBlock // nodes immediately dominated by this one
 	pre, post int32         // pre- and post-order numbering within domtree
@@ -29,14 +29,14 @@ type domInfo struct {
 //
 // The core's dominator tree goes here (#0scefye). This is go/ir's own until static_single_assignment's
 // tree, built in go/ir's Successors order, lands on main and is proven equal to it, block for block,
-// Recover's second root included; then this function and the domInfo it fills give way to it.
+// Recover's second root included; then this function and the domInformation it fills give way to it.
 func buildDominatorTree(function *Function) {
 	// The step numbers refer to the original LT paper; the
 	// reordering is due to Georgiadis.
 
-	// Clear any previous domInfo.
+	// Clear any previous domInformation.
 	for _, block := range function.Blocks {
-		block.dom = domInfo{}
+		block.dom = domInformation{}
 	}
 
 	blockCount := len(function.Blocks)

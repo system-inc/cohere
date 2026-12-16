@@ -379,8 +379,8 @@ func literalsOf(
 
 // valueOf is the type and exact constant value the type checker gave literal, or a placeholder when it gave none, as
 // it gives none for an import path or a struct tag.
-func valueOf(info *types.Info, literal *ast.BasicLit) string {
-	typeAndValue, found := info.Types[literal]
+func valueOf(typeInformation *types.Info, literal *ast.BasicLit) string {
+	typeAndValue, found := typeInformation.Types[literal]
 	if !found || typeAndValue.Value == nil {
 		return "no constant value"
 	}

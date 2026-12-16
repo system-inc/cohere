@@ -69,7 +69,7 @@ func typeCheck(test *testing.T, source string) local_rename.Package {
 	if parseError != nil {
 		test.Fatalf("parsing: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -79,11 +79,16 @@ func typeCheck(test *testing.T, source string) local_rename.Package {
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	configuration := types.Config{Importer: fixtureImporter{}}
-	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking: %v", checkError)
 	}
-	return local_rename.Package{FileSet: fileSet, Types: packageTypes, Info: info, Files: []*ast.File{file}}
+	return local_rename.Package{
+		FileSet:     fileSet,
+		Types:       packageTypes,
+		Information: typeInformation,
+		Files:       []*ast.File{file},
+	}
 }
 
 // TestWordnamesRenamesLocalsAsTheFormsSay runs each fixture through planPackage and global_rename, and checks
@@ -424,7 +429,7 @@ func (cfg configuration) get() int { return cfg.value }`, "cfg", "", otherGenera
 			}
 
 			var object types.Object
-			for identifier, defined := range renamePackage.Info.Defs {
+			for identifier, defined := range renamePackage.Information.Defs {
 				if identifier.Name == testCase.local && defined != nil {
 					object = defined
 				}

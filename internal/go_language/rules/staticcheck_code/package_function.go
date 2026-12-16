@@ -26,9 +26,9 @@ func PackageFunction(context *rule.Context, callee ast.Expr, path string) (*type
 	var object types.Object
 	switch named := named.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.Uses[named]
+		object = context.TypeInformation.Uses[named]
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.Uses[named.Sel]
+		object = context.TypeInformation.Uses[named.Sel]
 	default:
 		return nil, false
 	}

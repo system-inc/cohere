@@ -26,7 +26,7 @@ func (graph *graph) embeddedField(syntax ast.Node, by types.Object) *types.Var {
 		switch step := current.(type) {
 		case *ast.Ident:
 			// field is the field
-			field, isField := graph.typesInfo.ObjectOf(step).(*types.Var)
+			field, isField := graph.typeInformation.ObjectOf(step).(*types.Var)
 			if !isField {
 				return nil
 			}
@@ -36,11 +36,12 @@ func (graph *graph) embeddedField(syntax ast.Node, by types.Object) *types.Var {
 				graph.read(each, field)
 			}
 
-			if typeName, isTypeName := graph.typesInfo.Uses[step].(*types.TypeName); isTypeName && typeName.IsAlias() {
+			if typeName, isTypeName := graph.typeInformation.Uses[step].(*types.TypeName); isTypeName &&
+				typeName.IsAlias() {
 				// When embedding an alias we want to use the alias, not what the alias points to.
 				graph.use(typeName, field)
 			} else {
-				switch stepType := typeutil.Dereference(graph.typesInfo.TypeOf(step)).(type) {
+				switch stepType := typeutil.Dereference(graph.typeInformation.TypeOf(step)).(type) {
 				case *types.Named:
 					// (7.2) fields use their types
 					graph.use(stepType.Obj(), field)
@@ -117,7 +118,7 @@ func (graph *graph) namedType(typeName *types.TypeName, specification ast.Expr) 
 	// The struct's own type, which each field's search for exported fields starts having seen. The original asks for it
 	// once a field; the syntax is the same each time and the walk never writes typesInfo, so asking once gives the
 	// same type to every field.
-	declaredStruct, isDeclaredStruct := graph.typesInfo.TypeOf(structSyntax).(*types.Struct)
+	declaredStruct, isDeclaredStruct := graph.typeInformation.TypeOf(structSyntax).(*types.Struct)
 
 	// Named structs are special in that their unexported fields are only used if they're being written to. That is,
 	// the fields are not used by the named type itself, nor are the types of the fields.
@@ -163,7 +164,7 @@ func (graph *graph) namedType(typeName *types.TypeName, specification ast.Expr) 
 			}
 		} else {
 			for _, name := range field.Names {
-				declared := graph.typesInfo.ObjectOf(name)
+				declared := graph.typeInformation.ObjectOf(name)
 				graph.see(declared, typeName)
 				// (7.2) fields use their types
 				//
@@ -200,7 +201,7 @@ func (graph *graph) namedType(typeName *types.TypeName, specification ast.Expr) 
 		//
 		// For now, we require a struct to have a field of type structs.HostLayout or an alias of it, where the field
 		// itself may be embedded. We don't handle fields whose types are type parameters.
-		if fieldType, isNamed := types.Unalias(graph.typesInfo.TypeOf(field.Type)).(*types.Named); isNamed {
+		if fieldType, isNamed := types.Unalias(graph.typeInformation.TypeOf(field.Type)).(*types.Named); isNamed {
 			if fieldType.Obj().Name() == "HostLayout" && fieldType.Obj().Pkg().Path() == "structs" {
 				hasHostLayout = true
 			}

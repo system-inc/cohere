@@ -120,7 +120,7 @@ func (shared *SharedReads) readsOf(path string) *SharedReads {
 
 // readDirectory is a build.Context's ReadDir: directory's entries as os.ReadDir reads them, read once for every
 // listing. go/build reads only an entry's name, whether it is a directory and its type, so an entry is given as
-// that, with no stat of its own (entryInfo).
+// that, with no stat of its own (entryInformation).
 func (shared *SharedReads) readDirectory(directory string) ([]fs.FileInfo, error) {
 	if reads := shared.readsOf(directory); reads != shared {
 		return reads.readDirectory(directory)
@@ -162,7 +162,7 @@ func readEntries(directory string) ([]fs.FileInfo, error) {
 	}
 	infos := make([]fs.FileInfo, len(entries))
 	for index, entry := range entries {
-		infos[index] = entryInfo{entry}
+		infos[index] = entryInformation{entry}
 	}
 	return infos, nil
 }
@@ -300,8 +300,8 @@ func (shared *SharedReads) isDirectory(path string) bool {
 		return reads.isDirectory(path)
 	}
 	if shared.passesThrough {
-		info, statError := os.Stat(path)
-		return statError == nil && info.IsDir()
+		fileInformation, statError := os.Stat(path)
+		return statError == nil && fileInformation.IsDir()
 	}
 	if stored, found := shared.isDirectories.Load(path); found {
 		// Only isDirectory stores here, and only bools, so a value of another type is never met.
@@ -310,8 +310,8 @@ func (shared *SharedReads) isDirectory(path string) bool {
 		}
 	}
 	shared.ofToolchain.counted(KindRead, path)
-	info, statError := os.Stat(path)
-	answer := statError == nil && info.IsDir()
+	fileInformation, statError := os.Stat(path)
+	answer := statError == nil && fileInformation.IsDir()
 	if statError != nil && shared.ofToolchain != nil {
 		// As resolvedLinks: not kept.
 		return answer

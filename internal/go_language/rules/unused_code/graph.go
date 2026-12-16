@@ -136,8 +136,8 @@ import (
 type graph struct {
 	// typesPackage is the package the graph is of. An object of another package is never a node.
 	typesPackage *types.Package
-	// typesInfo is the package's type information, which resolves the syntax to its objects.
-	typesInfo *types.Info
+	// typeInformation is the package's type information, which resolves the syntax to its objects.
+	typeInformation *types.Info
 	// files is the package's syntax.
 	files []*ast.File
 	// fileSet holds the positions of the package's syntax and objects.
@@ -281,30 +281,30 @@ func newGraph(
 	fileSet *token.FileSet,
 	files []*ast.File,
 	typesPackage *types.Package,
-	typesInfo *types.Info,
+	typeInformation *types.Info,
 	directives []lint.Directive,
 	generatedFiles map[string]generated.Generator,
 ) *graph {
-	// Almost every node is an object a declaration in the package names, each in typesInfo.Defs. Over cohere's own
-	// packages the nodes and the ownerships come to a little under one per declaration, and the uses to about one and
-	// a half, under two in nearly every package. Sized so up front, the node list, its first owners and the maps
+	// Almost every node is an object a declaration in the package names, each in typeInformation.Defs. Over cohere's
+	// own packages the nodes and the ownerships come to a little under one per declaration, and the uses to about one
+	// and a half, under two in nearly every package. Sized so up front, the node list, its first owners and the maps
 	// seldom grow while the walk fills them. The lists of links grow by append, where room left over is a copy, not a
 	// rehash, so they take what nine packages in ten need: the uses one and a half a declaration, the ownerships one. A
 	// size is only room: it changes no node, no order and no edge, so no finding.
-	declared := len(typesInfo.Defs)
+	declared := len(typeInformation.Defs)
 	return &graph{
-		typesPackage: typesPackage,
-		typesInfo:    typesInfo,
-		files:        files,
-		directives:   directives,
-		generated:    generatedFiles,
-		fileSet:      fileSet,
-		nodes:        make([]node, 1, declared+1),
-		firstOwners:  make([]nodeIndex, 1, declared+1),
-		uses:         make([]edgeLink, 1, declared+declared/2+1),
-		owns:         make([]edgeLink, 1, declared+1),
-		usedEdges:    make(map[uint64]struct{}, 2*declared),
-		objects:      make(map[unsafe.Pointer]nodeIndex, declared),
+		typesPackage:    typesPackage,
+		typeInformation: typeInformation,
+		files:           files,
+		directives:      directives,
+		generated:       generatedFiles,
+		fileSet:         fileSet,
+		nodes:           make([]node, 1, declared+1),
+		firstOwners:     make([]nodeIndex, 1, declared+1),
+		uses:            make([]edgeLink, 1, declared+declared/2+1),
+		owns:            make([]edgeLink, 1, declared+1),
+		usedEdges:       make(map[uint64]struct{}, 2*declared),
+		objects:         make(map[unsafe.Pointer]nodeIndex, declared),
 	}
 }
 

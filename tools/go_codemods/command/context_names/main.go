@@ -96,7 +96,7 @@ type definition struct {
 // that reuses it, which go/types records in Uses), var declarations, increments, range keys and values. A
 // write inside a closure is a write like any other. Taking the address marks the variable, since a write
 // through the pointer is invisible here.
-func findWrites(info *types.Info, files []*ast.File) writeSites {
+func findWrites(typeInformation *types.Info, files []*ast.File) writeSites {
 	sites := writeSites{
 		count:        map[*types.Var]int{},
 		addressTaken: map[*types.Var]bool{},
@@ -108,7 +108,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 		if !isIdentifier {
 			return nil, nil
 		}
-		variable, isVariable := info.ObjectOf(identifier).(*types.Var)
+		variable, isVariable := typeInformation.ObjectOf(identifier).(*types.Var)
 		if !isVariable {
 			return nil, nil
 		}
@@ -120,7 +120,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 		}
 		for _, field := range fields.List {
 			for _, name := range field.Names {
-				if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 					sites.signature[variable] = kind
 				}
 			}
@@ -141,13 +141,13 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 						continue
 					}
 					sites.count[variable]++
-					if info.Defs[identifier] == variable {
+					if typeInformation.Defs[identifier] == variable {
 						sites.definitions[variable] = definition{values: typed.Rhs}
 					}
 				}
 			case *ast.ValueSpec:
 				for _, name := range typed.Names {
-					if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+					if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 						sites.count[variable]++
 						sites.definitions[variable] = definition{values: typed.Values}
 					}
@@ -166,7 +166,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 						continue
 					}
 					sites.count[variable]++
-					if info.Defs[identifier] == variable {
+					if typeInformation.Defs[identifier] == variable {
 						sites.definitions[variable] = definition{fromRange: true}
 					}
 				}
@@ -310,12 +310,12 @@ func ownContextName(typeObject *types.TypeName, ownModule string, words origin_n
 // findCandidates decides, for every local named ctx declared in files, its new name or why it has none.
 func findCandidates(
 	packageTypes *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	files []*ast.File,
 	ownModule string,
 	words origin_names.Vocabulary,
 ) []candidate {
-	sites := findWrites(info, files)
+	sites := findWrites(typeInformation, files)
 	var candidates []candidate
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -323,12 +323,18 @@ func findCandidates(
 			if !isIdentifier || identifier.Name != "ctx" {
 				return true
 			}
-			variable, isVariable := info.Defs[identifier].(*types.Var)
+			variable, isVariable := typeInformation.Defs[identifier].(*types.Var)
 			if !isVariable || !local_rename.IsLocal(variable, packageTypes) {
 				return true
 			}
 			decided := candidate{variable: variable}
-			decided.newName, decided.category, decided.call = contextName(info, sites, variable, ownModule, words)
+			decided.newName, decided.category, decided.call = contextName(
+				typeInformation,
+				sites,
+				variable,
+				ownModule,
+				words,
+			)
 			candidates = append(candidates, decided)
 			return true
 		})
@@ -339,7 +345,7 @@ func findCandidates(
 // contextName is one ctx's new name, or the category that keeps it, and the producing call (or, for one of
 // our own Context types, the type) when there is one.
 func contextName(
-	info *types.Info,
+	typeInformation *types.Info,
 	sites writeSites,
 	variable *types.Var,
 	ownModule string,
@@ -366,7 +372,7 @@ func contextName(
 	if call == nil {
 		return "", category, ""
 	}
-	return origin_names.ContextCallName(info, call)
+	return origin_names.ContextCallName(typeInformation, call)
 }
 
 // declarationRecord is one candidate's outcome, keyed by where it is declared, so a file seen by two

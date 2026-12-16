@@ -111,7 +111,7 @@ func Check(context *rule.Context, assignment *ast.AssignStmt) {
 // judged as written, as the original's astutil.IsBlank judges them, so a parenthesized one, `for (_) = range s`, is
 // not one.
 func CheckRange(context *rule.Context, rangeStatement *ast.RangeStmt) {
-	ranged := context.TypesInfo.TypeOf(rangeStatement.X)
+	ranged := context.TypeInformation.TypeOf(rangeStatement.X)
 	if ranged == nil {
 		// A ranged expression of no recorded type is one no package that type-checks holds, and both sides judge
 		// only those; the original would crash on it, and the port reports nothing.

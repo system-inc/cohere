@@ -182,8 +182,8 @@ func binaryProvenance(binary string) (bench_results.Cohere, error) {
 		return cohere, fmt.Errorf("%s was built from %s, which this repository does not have", binary, short)
 	}
 	cohere.Commit = strings.TrimSpace(string(full))
-	if info, readFileError := buildinfo.ReadFile(binary); readFileError == nil {
-		for _, setting := range info.Settings {
+	if buildInformation, readFileError := buildinfo.ReadFile(binary); readFileError == nil {
+		for _, setting := range buildInformation.Settings {
 			if setting.Key == "vcs.modified" && setting.Value == "true" {
 				cohere.Dirty = true
 			}

@@ -75,7 +75,7 @@ func judgeSwitch(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if subject == nil {
 		return
 	}
-	sealed, sealing := sealedInterface(context.TypesInfo.TypeOf(subject))
+	sealed, sealing := sealedInterface(context.TypeInformation.TypeOf(subject))
 	if sealed == nil || !sealedInOwnModule(context, sealing) {
 		return
 	}
@@ -210,7 +210,7 @@ func caseTypesOf(context *rule.Context, typeSwitch *ast.TypeSwitchStmt) []types.
 			continue
 		}
 		for _, expression := range clause.List {
-			recorded, isRecorded := context.TypesInfo.Types[expression]
+			recorded, isRecorded := context.TypeInformation.Types[expression]
 			// A package that fails to type-check is never run, so every case is recorded. One that somehow is not
 			// names nothing the rule can read.
 			if isRecorded && !recorded.IsNil() {

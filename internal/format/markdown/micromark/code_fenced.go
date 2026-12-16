@@ -16,8 +16,8 @@ func tokenizeCodeFenced(self *Self, effects *Effects, ok State, nok State) State
 	var start State
 	var beforeSequenceOpen State
 	var sequenceOpen State
-	var infoBefore State
-	var info State
+	var informationBefore State
+	var information State
 	var metaBefore State
 	var meta State
 	var atNonLazyBreak State
@@ -141,13 +141,13 @@ func tokenizeCodeFenced(self *Self, effects *Effects, ok State, nok State) State
 
 		effects.Exit(TypeCodeFencedFenceSequence)
 		if markdownSpace(code) {
-			return factorySpace(effects, infoBefore, TypeWhitespace, 0)(code)
+			return factorySpace(effects, informationBefore, TypeWhitespace, 0)(code)
 		}
-		return infoBefore(code)
+		return informationBefore(code)
 	}
 
 	// In opening fence, after the sequence (and optional whitespace), before info.
-	infoBefore = func(code Code) State {
+	informationBefore = func(code Code) State {
 		if code == CodeEof || markdownLineEnding(code) {
 			effects.Exit(TypeCodeFencedFence)
 			if self.IsInterrupt() {
@@ -158,15 +158,15 @@ func tokenizeCodeFenced(self *Self, effects *Effects, ok State, nok State) State
 
 		effects.Enter(TypeCodeFencedFenceInfo, nil)
 		effects.Enter(TypeChunkString, &Token{ContentType: ContentTypeString})
-		return info(code)
+		return information(code)
 	}
 
 	// In info.
-	info = func(code Code) State {
+	information = func(code Code) State {
 		if code == CodeEof || markdownLineEnding(code) {
 			effects.Exit(TypeChunkString)
 			effects.Exit(TypeCodeFencedFenceInfo)
-			return infoBefore(code)
+			return informationBefore(code)
 		}
 
 		if markdownSpace(code) {
@@ -180,13 +180,13 @@ func tokenizeCodeFenced(self *Self, effects *Effects, ok State, nok State) State
 		}
 
 		effects.Consume(code)
-		return info
+		return information
 	}
 
 	// In opening fence, after info and whitespace, before meta.
 	metaBefore = func(code Code) State {
 		if code == CodeEof || markdownLineEnding(code) {
-			return infoBefore(code)
+			return informationBefore(code)
 		}
 
 		effects.Enter(TypeCodeFencedFenceMeta, nil)
@@ -199,7 +199,7 @@ func tokenizeCodeFenced(self *Self, effects *Effects, ok State, nok State) State
 		if code == CodeEof || markdownLineEnding(code) {
 			effects.Exit(TypeChunkString)
 			effects.Exit(TypeCodeFencedFenceMeta)
-			return infoBefore(code)
+			return informationBefore(code)
 		}
 
 		if code == CodeGraveAccent && code == marker {

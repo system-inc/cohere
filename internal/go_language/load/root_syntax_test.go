@@ -65,17 +65,17 @@ func rootSyntaxLoads(test *testing.T) (lean *Loaded, whole *Loaded, packagesOf f
 
 // typeMapSizes is how many entries each map and InitOrder of info hold, by name, so a test names the one that is not
 // as it wants.
-func typeMapSizes(info *types.Info) map[string]int {
+func typeMapSizes(typeInformation *types.Info) map[string]int {
 	return map[string]int{
-		"Types":        len(info.Types),
-		"Defs":         len(info.Defs),
-		"Uses":         len(info.Uses),
-		"Implicits":    len(info.Implicits),
-		"Instances":    len(info.Instances),
-		"Scopes":       len(info.Scopes),
-		"Selections":   len(info.Selections),
-		"FileVersions": len(info.FileVersions),
-		"InitOrder":    len(info.InitOrder),
+		"Types":        len(typeInformation.Types),
+		"Defs":         len(typeInformation.Defs),
+		"Uses":         len(typeInformation.Uses),
+		"Implicits":    len(typeInformation.Implicits),
+		"Instances":    len(typeInformation.Instances),
+		"Scopes":       len(typeInformation.Scopes),
+		"Selections":   len(typeInformation.Selections),
+		"FileVersions": len(typeInformation.FileVersions),
+		"InitOrder":    len(typeInformation.InitOrder),
 	}
 }
 

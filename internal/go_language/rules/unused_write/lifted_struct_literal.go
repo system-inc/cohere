@@ -79,7 +79,7 @@ func gatherJudgedStructLiterals(context *rule.Context, node ast.Node, judged map
 		if !isIdentifier || !isLiteral {
 			return
 		}
-		if _, isVariable := context.TypesInfo.ObjectOf(identifier).(*types.Var); isVariable {
+		if _, isVariable := context.TypeInformation.ObjectOf(identifier).(*types.Var); isVariable {
 			judged[literal] = true
 		}
 	}
@@ -129,7 +129,7 @@ func pointerOperand(context *rule.Context, expression ast.Expr) ast.Expr {
 	for {
 		switch wrapper := operand.(type) {
 		case *ast.CallExpr:
-			if len(wrapper.Args) != 1 || !context.TypesInfo.Types[wrapper.Fun].IsType() {
+			if len(wrapper.Args) != 1 || !context.TypeInformation.Types[wrapper.Fun].IsType() {
 				return operand
 			}
 			operand = ast.Unparen(wrapper.Args[0])
@@ -167,7 +167,7 @@ var panicBuiltin = types.Universe.Lookup("panic")
 func mayLoadThrough(context *rule.Context, syntax ast.Node, literal *ast.CompositeLit) bool {
 	graph := cfg.New(functionBody(syntax), func(call *ast.CallExpr) bool {
 		callee, isIdentifier := ast.Unparen(call.Fun).(*ast.Ident)
-		return !isIdentifier || context.TypesInfo.Uses[callee] != panicBuiltin
+		return !isIdentifier || context.TypeInformation.Uses[callee] != panicBuiltin
 	})
 	// holding is, at the start of each block, the variables that may hold the pointer there, and nil for a block no
 	// path from the entry reaches.
@@ -253,7 +253,7 @@ func heldAfter(
 		if !isIdentifier {
 			continue
 		}
-		variable, isVariable := context.TypesInfo.ObjectOf(identifier).(*types.Var)
+		variable, isVariable := context.TypeInformation.ObjectOf(identifier).(*types.Var)
 		if !isVariable {
 			continue
 		}
@@ -272,7 +272,7 @@ func mayHold(context *rule.Context, expression ast.Expr, held map[*types.Var]boo
 	if !isIdentifier {
 		return false
 	}
-	variable, isVariable := context.TypesInfo.Uses[identifier].(*types.Var)
+	variable, isVariable := context.TypeInformation.Uses[identifier].(*types.Var)
 	return isVariable && held[variable]
 }
 
@@ -316,7 +316,7 @@ func usesThrough(context *rule.Context, node ast.Node, held map[*types.Var]bool)
 			}
 			found.load = true
 		case *ast.SelectorExpr:
-			selection, isSelection := context.TypesInfo.Selections[expression]
+			selection, isSelection := context.TypeInformation.Selections[expression]
 			if isSelection && selection.Kind() != types.FieldVal && mayHold(context, expression.X, held) {
 				found.methodCall = true
 			}

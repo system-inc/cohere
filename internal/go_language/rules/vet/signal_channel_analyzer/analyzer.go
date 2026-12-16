@@ -120,9 +120,9 @@ func gather(context *rule.Context, node ast.Node, _ []ast.Node) {
 	}
 	switch heard := node.(type) {
 	case *ast.AssignStmt:
-		state.declarations.recordAssignment(context.TypesInfo, heard)
+		state.declarations.recordAssignment(context.TypeInformation, heard)
 	case *ast.ValueSpec:
-		state.declarations.recordSpecification(context.TypesInfo, heard)
+		state.declarations.recordSpecification(context.TypeInformation, heard)
 	case *ast.CallExpr:
 		state.calls = append(state.calls, heard)
 	}
@@ -144,7 +144,7 @@ func judge(context *rule.Context) {
 // judgeCall reports call when it passes Notify a channel declared as make with one argument, with a fix that gives
 // make a second argument, 1.
 func judgeCall(context *rule.Context, state *packageState, call *ast.CallExpr) {
-	if !callsNotify(context.TypesInfo, state.declarations, state.notify, call) {
+	if !callsNotify(context.TypeInformation, state.declarations, state.notify, call) {
 		return
 	}
 	// A call to Notify that type-checks passes its channel, and the pass runs only over packages that type-check, so
@@ -163,8 +163,8 @@ func judgeCall(context *rule.Context, state *packageState, call *ast.CallExpr) {
 	// is a second argument, and any other call's channel may hold any number. An assignment to the variable after its
 	// declaration is not read, as the original reads none: the declaration proves the channel unbuffered when
 	// declared, and judging what is assigned later would need flow analysis.
-	made, isCall := ast.Unparen(state.declarations.valueOf(context.TypesInfo, channel)).(*ast.CallExpr)
-	if !isCall || !isBuiltinMake(context.TypesInfo, made) || len(made.Args) != 1 {
+	made, isCall := ast.Unparen(state.declarations.valueOf(context.TypeInformation, channel)).(*ast.CallExpr)
+	if !isCall || !isBuiltinMake(context.TypeInformation, made) || len(made.Args) != 1 {
 		return
 	}
 	replacement, formatted := withBuffer(made)

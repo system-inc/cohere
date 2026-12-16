@@ -75,7 +75,7 @@ func restatesZeroValue(context *rule.Context, spec *ast.ValueSpec) bool {
 	if spec.Type == nil || len(spec.Values) == 0 || len(spec.Values) != len(spec.Names) {
 		return false
 	}
-	declared := context.TypesInfo.TypeOf(spec.Type)
+	declared := context.TypeInformation.TypeOf(spec.Type)
 	if declared == nil {
 		return false
 	}
@@ -91,7 +91,7 @@ func restatesZeroValue(context *rule.Context, spec *ast.ValueSpec) bool {
 // sees it is: the predeclared nil, or a literal or the predeclared false whose constant value is the zero of a basic
 // type.
 func isZeroValueOf(context *rule.Context, value ast.Expr, declared types.Type) bool {
-	typeAndValue, recorded := context.TypesInfo.Types[value]
+	typeAndValue, recorded := context.TypeInformation.Types[value]
 	if !recorded {
 		return false
 	}
@@ -114,7 +114,7 @@ func isZeroValueOf(context *rule.Context, value ast.Expr, declared types.Type) b
 		// A package may declare its own false, and one that holds false, `const false = 1 == 2`, is a named constant
 		// like any other, so the identifier counts only when it resolves to the universe's. A local variable named
 		// false holds no constant and was already turned away above.
-		if context.TypesInfo.Uses[written] != types.Universe.Lookup("false") {
+		if context.TypeInformation.Uses[written] != types.Universe.Lookup("false") {
 			return false
 		}
 	default:

@@ -68,7 +68,7 @@ func typeCheckFixture(
 		}
 		files = append(files, file)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:      map[*ast.Ident]types.Object{},
 		Uses:      map[*ast.Ident]types.Object{},
 		Implicits: map[ast.Node]types.Object{},
@@ -76,11 +76,11 @@ func typeCheckFixture(
 		Types:     map[ast.Expr]types.TypeAndValue{},
 	}
 	configuration := types.Config{Importer: importer.Default()}
-	packageTypes, checkError := configuration.Check("fixture", fileSet, files, info)
+	packageTypes, checkError := configuration.Check("fixture", fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking: %v", checkError)
 	}
-	return fileSet, packageTypes, info, files
+	return fileSet, packageTypes, typeInformation, files
 }
 
 // planFixture writes sources (filename to source) as one package, plans its receivers with every file but
@@ -96,7 +96,7 @@ func planFixture(test *testing.T, sources map[string]string, skipped ...string) 
 		filenames = append(filenames, filename)
 	}
 	sort.Strings(filenames)
-	fileSet, packageTypes, info, files := typeCheckFixture(test, directory, filenames)
+	fileSet, packageTypes, typeInformation, files := typeCheckFixture(test, directory, filenames)
 	var editableFiles []*ast.File
 	for index, file := range files {
 		isSkipped := false
@@ -109,7 +109,12 @@ func planFixture(test *testing.T, sources map[string]string, skipped ...string) 
 			editableFiles = append(editableFiles, file)
 		}
 	}
-	renamePackage := local_rename.Package{FileSet: fileSet, Types: packageTypes, Info: info, Files: editableFiles}
+	renamePackage := local_rename.Package{
+		FileSet:     fileSet,
+		Types:       packageTypes,
+		Information: typeInformation,
+		Files:       editableFiles,
+	}
 	plan := planReceivers(renamePackage, files, fixtureVocabulary)
 	for filename, edits := range local_rename.GroupByFile(local_rename.Edits(renamePackage, plan.accepted)) {
 		_, rewritten, rewriteError := local_rename.RewriteFile(filename, edits)

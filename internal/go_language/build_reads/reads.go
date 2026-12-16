@@ -341,9 +341,9 @@ func (reads *Reads) ScopeLookup(own *types.Package, declaring *types.Package, na
 
 // RecordTypes claims and runs the walk of own's type information, info, and its syntax, files, at once (see Claim and
 // Record). A package already marked never is not walked, nor one whose walk another has claimed.
-func (reads *Reads) RecordTypes(own *types.Package, info *types.Info, files []*ast.File) {
+func (reads *Reads) RecordTypes(own *types.Package, typeInformation *types.Info, files []*ast.File) {
 	if reads.Claim() {
-		reads.Record(own, info, files)
+		reads.Record(own, typeInformation, files)
 	}
 }
 
@@ -372,15 +372,15 @@ func (reads *Reads) Claimed() bool {
 // and the kind of each use, and in the same pass, when asked (RecordFunctionUses), for what each top-level declaration
 // uses (see collectTypeReads), and publishes what it collected, marking the reads recorded. The caller holds the
 // walk's claim (Claim), and the syntax is whole: the kinds are read from where each expression sits.
-func (reads *Reads) Record(own *types.Package, info *types.Info, files []*ast.File) {
+func (reads *Reads) Record(own *types.Package, typeInformation *types.Info, files []*ast.File) {
 	reads.lock.Lock()
 	recordsFunctionUses, fileSet, namedTypes := reads.recordsFunctionUses, reads.bodyFileSet, reads.bodyNamedTypes
 	reads.lock.Unlock()
-	reads.publishTypes(collectTypeReads(own, info, files, recordsFunctionUses))
+	reads.publishTypes(collectTypeReads(own, typeInformation, files, recordsFunctionUses))
 	if fileSet == nil {
 		return
 	}
-	rendered := RenderBodies(fileSet, own, info, files, nil, namedTypes)
+	rendered := RenderBodies(fileSet, own, typeInformation, files, nil, namedTypes)
 	reads.lock.Lock()
 	defer reads.lock.Unlock()
 	reads.bodyRenderings = rendered

@@ -68,8 +68,8 @@ func (fixture *repositoryFixture) copiedAt(path string, library string, pin stri
 func (fixture *repositoryFixture) copiedAtPlace(path string, place string, library string, pin string) {
 	fixture.test.Helper()
 	copied := filepath.Join(path, filepath.FromSlash(place))
-	info, statError := os.Lstat(copied)
-	if statError != nil || info.Mode()&fs.ModeSymlink != 0 || !info.IsDir() {
+	fileInformation, statError := os.Lstat(copied)
+	if statError != nil || fileInformation.Mode()&fs.ModeSymlink != 0 || !fileInformation.IsDir() {
 		fixture.test.Fatalf("the worktree's submodule is not a directory of its own (%v)", statError)
 	}
 	listed := fixture.git(library, "worktree", "list", "--porcelain")
@@ -206,14 +206,14 @@ func TestAMovedWorktreeKeepsTheModificationTimesOfFilesThatDidNotChange(test *te
 	); readError != nil || string(contents) != "changed\n" {
 		test.Errorf("the changed file holds %q (%v), want origin/main's new content", contents, readError)
 	}
-	info, statError := os.Stat(filepath.Join(path, "base.txt"))
+	fileInformation, statError := os.Stat(filepath.Join(path, "base.txt"))
 	if statError != nil {
 		test.Fatal(statError)
 	}
-	if !info.ModTime().Equal(past) {
+	if !fileInformation.ModTime().Equal(past) {
 		test.Errorf(
 			"the file the move did not change was rewritten: its modification time is %s, want %s",
-			info.ModTime(),
+			fileInformation.ModTime(),
 			past,
 		)
 	}

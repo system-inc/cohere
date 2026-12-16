@@ -126,7 +126,7 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		}
 		// Defs holds an identifier only where it declares, so a use of a name declared elsewhere, another package's
 		// included, is never judged here.
-		object := context.TypesInfo.Defs[declaring]
+		object := context.TypeInformation.Defs[declaring]
 		if object == nil {
 			return
 		}
@@ -210,7 +210,7 @@ func directedObjects(context *rule.Context) map[types.Object]bool {
 			for _, comment := range function.Doc.List {
 				named, isExport := strings.CutPrefix(comment.Text, "//export ")
 				if isExport && named == function.Name.Name {
-					if object := context.TypesInfo.Defs[function.Name]; object != nil {
+					if object := context.TypeInformation.Defs[function.Name]; object != nil {
 						directed[object] = true
 					}
 				}

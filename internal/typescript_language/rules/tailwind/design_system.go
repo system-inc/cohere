@@ -296,8 +296,8 @@ func FindEntryPoint(projectRoot string, fileExists func(path string) bool) strin
 
 // diskFileExists is fileExists for callers with no program to ask, which is the tests.
 func diskFileExists(path string) bool {
-	info, statError := os.Stat(path)
-	return statError == nil && !info.IsDir()
+	fileInformation, statError := os.Stat(path)
+	return statError == nil && !fileInformation.IsDir()
 }
 
 // findTailwindPackageRoot walks up from a directory looking for an installed `tailwindcss`.

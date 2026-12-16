@@ -89,22 +89,22 @@ type spanRead struct {
 
 // readOf is readGoInfo's read of contents.
 func readOf(contents []byte) spanRead {
-	info := fileInfo{name: "span.go", fset: token.NewFileSet()}
+	fileInformation := fileInfo{name: "span.go", fset: token.NewFileSet()}
 	var read spanRead
-	if readError := readGoInfo(bytes.NewReader(contents), &info); readError != nil {
+	if readError := readGoInfo(bytes.NewReader(contents), &fileInformation); readError != nil {
 		read.readError = readError.Error()
 	}
-	read.header = string(info.header)
-	if info.parseErr != nil {
-		read.parseError = info.parseErr.Error()
+	read.header = string(fileInformation.header)
+	if fileInformation.parseErr != nil {
+		read.parseError = fileInformation.parseErr.Error()
 	}
-	for _, imported := range info.imports {
-		read.imports = append(read.imports, imported.path+" at "+info.fset.Position(imported.pos).String())
+	for _, imported := range fileInformation.imports {
+		read.imports = append(read.imports, imported.path+" at "+fileInformation.fset.Position(imported.pos).String())
 	}
-	for _, embedded := range info.embeds {
+	for _, embedded := range fileInformation.embeds {
 		read.embeds = append(read.embeds, embedded.pattern+" at "+embedded.pos.String())
 	}
-	for _, directive := range info.directives {
+	for _, directive := range fileInformation.directives {
 		read.directives = append(read.directives, directive.Text+" at "+directive.Pos.String())
 	}
 	return read
@@ -176,7 +176,7 @@ func spanCorpus(test *testing.T) map[string][]byte {
 // Every file's span holds all readGoInfo reads of it: a span short of the file ends on the byte past the header
 // readGoInfo keeps, and readGoInfo reads the same of the span alone, and of the span followed by any tail in place of
 // the rest, field by field, so nothing past the span moves what go/build reads (#11p0bcc). A whole span is the file.
-func TestAHeaderSpanHoldsAllReadGoInfoReads(test *testing.T) {
+func TestAHeaderSpanHoldsAllReadGoInformationReads(test *testing.T) {
 	test.Parallel()
 	for name, contents := range spanCorpus(test) {
 		end, whole := HeaderSpan(contents)
@@ -214,7 +214,7 @@ func TestAHeaderSpanHoldsAllReadGoInfoReads(test *testing.T) {
 
 // A span is whole in each case readGoInfo reads on past the header, a header that does not read, a NUL in it, a file
 // that ends inside it and one that imports "embed", and in no other.
-func TestAHeaderSpanIsWholeWhereReadGoInfoReadsOn(test *testing.T) {
+func TestAHeaderSpanIsWholeWhereReadGoInformationReadsOn(test *testing.T) {
 	test.Parallel()
 	for _, each := range spanCases {
 		if _, whole := HeaderSpan([]byte(each.source)); whole != each.whole {
@@ -267,7 +267,7 @@ func headerReadsOf(header string) string {
 // with its run cut to one newline, followed by the rest or by any tail, as of the file, the header's own bytes aside,
 // wherever HeaderKeyed keys the two alike, as does go/build's read of the import comment and constraint lines. Where
 // the two read differently, HeaderKeyed keys them apart.
-func TestASkippedRunHoldsNothingReadGoInfoRecordsButItsParseError(test *testing.T) {
+func TestASkippedRunHoldsNothingReadGoInformationRecordsButItsParseError(test *testing.T) {
 	test.Parallel()
 	collapsedApart := 0
 	for name, contents := range spanCorpus(test) {

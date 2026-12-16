@@ -102,7 +102,9 @@ func waitForClock(test *testing.T, path string) {
 		if writeError := os.WriteFile(probe, nil, 0o644); writeError != nil {
 			test.Fatalf("writing the clock probe: %v", writeError)
 		}
-		if info, statError := os.Stat(probe); statError == nil && info.ModTime().After(before.ModTime()) {
+		if fileInformation, statError := os.Stat(
+			probe,
+		); statError == nil && fileInformation.ModTime().After(before.ModTime()) {
 			return
 		}
 	}

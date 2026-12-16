@@ -55,7 +55,7 @@ func resolveEmbedPatterns(directory string, patterns []string) ([]string, string
 // embeddedMatch is the files one glob match embeds: the file, or every file below the directory, or a doubt.
 func embeddedMatch(directory string, file string, all bool) ([]string, string) {
 	relative := filepath.ToSlash(strings.TrimPrefix(file, directory+string(filepath.Separator)))
-	info, statError := os.Lstat(file)
+	fileInformation, statError := os.Lstat(file)
 	if statError != nil {
 		return nil, statError.Error()
 	}
@@ -64,7 +64,7 @@ func embeddedMatch(directory string, file string, all bool) ([]string, string) {
 			return nil, fmt.Sprintf("%s is in another module", relative)
 		}
 		if each != file {
-			if eachInfo, eachError := os.Lstat(each); eachError == nil && !eachInfo.IsDir() {
+			if eachInformation, eachError := os.Lstat(each); eachError == nil && !eachInformation.IsDir() {
 				return nil, fmt.Sprintf("%s is in something not a directory", relative)
 			}
 		}
@@ -73,9 +73,9 @@ func embeddedMatch(directory string, file string, all bool) ([]string, string) {
 		}
 	}
 	switch {
-	case info.Mode().IsRegular():
+	case fileInformation.Mode().IsRegular():
 		return []string{relative}, ""
-	case info.IsDir():
+	case fileInformation.IsDir():
 		return embeddedDirectory(directory, file, all)
 	}
 	// A symbolic link is embedded only under a `GODEBUG` setting, and the lister answers only with none set.

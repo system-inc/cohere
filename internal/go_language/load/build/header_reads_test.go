@@ -147,11 +147,11 @@ func TestABuildReadsAFileBeingReadItself(test *testing.T) {
 const heldSource = "// Package held is read.\npackage held\n\nimport (\n\t// The doc of fmt's import.\n\t\"fmt\"\n" +
 	"\t\"strings\"\n)\n\n// The lone import's doc.\nimport \"os\"\n\nvar _, _, _ = fmt.Sprint, strings.Cut, os.Exit\n"
 
-// The one read readGoInfoOnce shares is the one every build holds, and compacted and resolved cut and resolve only a
-// read their caller gave up. A build that finds the file unread reads it, and before it shares its read another build
-// reads and shares the file first, through the hook: the second compacts its own read, drops it, and takes the shared
-// one, which the build already holding it still reads as it was handed out. Without headers the read is the caller's
-// whole, as upstream's matchFile reads it: the syntax tree and each import's doc kept, each position resolved.
+// The one read readGoInformationOnce shares is the one every build holds, and compacted and resolved cut and resolve
+// only a read their caller gave up. A build that finds the file unread reads it, and before it shares its read another
+// build reads and shares the file first, through the hook: the second compacts its own read, drops it, and takes the
+// shared one, which the build already holding it still reads as it was handed out. Without headers the read is the
+// caller's whole, as upstream's matchFile reads it: the syntax tree and each import's doc kept, each position resolved.
 func TestACompactedReadIsNoReadACallerStillHolds(test *testing.T) {
 	test.Parallel()
 	file := filepath.Join(test.TempDir(), "held.go")
@@ -191,13 +191,13 @@ func TestACompactedReadIsNoReadACallerStillHolds(test *testing.T) {
 		if calls != 1 {
 			return
 		}
-		read, openError, readError := context.readGoInfoOnce(file, token.NewFileSet())
+		read, openError, readError := context.readGoInformationOnce(file, token.NewFileSet())
 		if openError != nil || readError != nil {
 			test.Fatalf("the first build to share the read opened with %v, read with %v", openError, readError)
 		}
 		first, firstHeld = read, holding(read)
 	}
-	second, openError, readError := context.readGoInfoOnce(file, token.NewFileSet())
+	second, openError, readError := context.readGoInformationOnce(file, token.NewFileSet())
 	if openError != nil || readError != nil {
 		test.Fatalf("the build that lost the race opened with %v, read with %v", openError, readError)
 	}
@@ -212,7 +212,8 @@ func TestACompactedReadIsNoReadACallerStillHolds(test *testing.T) {
 	if held := holding(first); held != firstHeld {
 		test.Errorf("the shared read moved under the build holding it, from\n%s\nto\n%s", firstHeld, held)
 	}
-	// Compacted through readGoInfoOnce: the tree's name and doc kept and nothing else, no import's doc, no file set.
+	// Compacted through readGoInformationOnce: the tree's name and doc kept and nothing else, no import's doc, no file
+	// set.
 	if first.fset != nil || first.parsed.Name.Name != "held" || first.parsed.Doc.Text() != "Package held is read.\n" ||
 		first.parsed.Decls != nil || first.parsed.Imports != nil || first.imports[0].doc != nil {
 		test.Errorf("the shared read is not compacted: %s", firstHeld)
@@ -220,7 +221,7 @@ func TestACompactedReadIsNoReadACallerStillHolds(test *testing.T) {
 	if !slices.Equal(positions(first), wantPositions) {
 		test.Errorf("the shared read's imports sit at %q, want %q", positions(first), wantPositions)
 	}
-	third, thirdOpenError, thirdReadError := context.readGoInfoOnce(file, token.NewFileSet())
+	third, thirdOpenError, thirdReadError := context.readGoInformationOnce(file, token.NewFileSet())
 	if thirdOpenError != nil || thirdReadError != nil || third.parsed != first.parsed {
 		test.Errorf("a build after both opened with %v, read with %v, and read %s, not the shared read",
 			thirdOpenError, thirdReadError, holding(third))
@@ -230,7 +231,7 @@ func TestACompactedReadIsNoReadACallerStillHolds(test *testing.T) {
 	}
 
 	fileSet := token.NewFileSet()
-	whole, wholeOpenError, wholeReadError := (&Context{Context: build.Default}).readGoInfoOnce(file, fileSet)
+	whole, wholeOpenError, wholeReadError := (&Context{Context: build.Default}).readGoInformationOnce(file, fileSet)
 	if wholeOpenError != nil || wholeReadError != nil {
 		test.Fatalf("the read without headers opened with %v, read with %v", wholeOpenError, wholeReadError)
 	}

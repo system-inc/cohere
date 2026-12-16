@@ -32,11 +32,11 @@ func TestWalkingALiteralsElementsHoldsNoContextForEach(test *testing.T) {
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{},
+	typeInformation := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{},
 		Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Instances: map[*ast.Ident]types.Instance{}}
 	checked, checkError := (&types.Config{Importer: importer.Default()}).Check("table", fileSet, []*ast.File{file},
-		info)
+		typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
@@ -46,7 +46,7 @@ func TestWalkingALiteralsElementsHoldsNoContextForEach(test *testing.T) {
 		var before runtime.MemStats
 		var after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		walkUses(&collected, checked, info, []*ast.File{file}, true)
+		walkUses(&collected, checked, typeInformation, []*ast.File{file}, true)
 		runtime.ReadMemStats(&after)
 		least = min(least, after.TotalAlloc-before.TotalAlloc)
 	}

@@ -16,8 +16,8 @@ import (
 // future version, when it recorded none that is valid. go/ir calls x/tools' internal
 // versions.FileVersion here, which a module outside x/tools can't import; this is that function on
 // go/version.
-func fileGoVersion(info *types.Info, file *ast.File) string {
-	if fileVersion := info.FileVersions[file]; version.IsValid(fileVersion) {
+func fileGoVersion(typeInformation *types.Info, file *ast.File) string {
+	if fileVersion := typeInformation.FileVersions[file]; version.IsValid(fileVersion) {
 		return fileVersion
 	}
 	return ""

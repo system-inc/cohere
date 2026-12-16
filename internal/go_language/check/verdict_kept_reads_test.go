@@ -64,7 +64,7 @@ func checkedKeptWorld(test *testing.T) keptWorld {
 		return checked
 	}
 	hostShapes, buildShapes := checkShapes(), checkShapes()
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -79,13 +79,13 @@ func checkedKeptWorld(test *testing.T) keptWorld {
 		return nil, fmt.Errorf("no package %s", path)
 	})}
 	userFiles := []*ast.File{parse(keptUserPath)}
-	hostUser, userError := configuration.Check(keptUserPath, fileSet, userFiles, info)
+	hostUser, userError := configuration.Check(keptUserPath, fileSet, userFiles, typeInformation)
 	if userError != nil {
 		test.Fatal(userError)
 	}
 	valueFactType := reflect.TypeFor[*valueFact]()
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(hostUser, info, userFiles)
+	reads.RecordTypes(hostUser, typeInformation, userFiles)
 	reads.AddFacts([]build_reads.Fact{
 		{Object: hostShapes.Scope().Lookup("New"), Package: hostShapes, FactType: valueFactType, Found: true,
 			Value: &valueFact{Count: 1}},

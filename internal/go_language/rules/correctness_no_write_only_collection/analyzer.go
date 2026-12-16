@@ -92,7 +92,7 @@ func hearNode(context *rule.Context, node ast.Node, stack []ast.Node) {
 	default:
 		for _, found := range freshCollections(context, node) {
 			// Defs holds only a new variable, which freshCollections has already asked of each name.
-			if variable, isVariable := context.TypesInfo.Defs[found.name].(*types.Var); isVariable {
+			if variable, isVariable := context.TypeInformation.Defs[found.name].(*types.Var); isVariable {
 				state.byVariable[variable] = found
 			}
 			state.collections = append(state.collections, found)
@@ -123,7 +123,7 @@ func freshCollections(context *rule.Context, declaration ast.Node) []*collection
 	var collections []*collection
 	consider := func(name *ast.Ident, initializer ast.Expr) {
 		// Defs holds only a new variable: a := that reuses a name records it in Uses, and the blank name has none.
-		variable, isVariable := context.TypesInfo.Defs[name].(*types.Var)
+		variable, isVariable := context.TypeInformation.Defs[name].(*types.Var)
 		if !isVariable || !isCollection(variable.Type()) || !isFresh(context, initializer) {
 			return
 		}
@@ -202,7 +202,7 @@ func judgeReference(
 		return
 	}
 	// Uses, by object, so a shadowing variable of the same name in an inner scope is never this one.
-	variable, isVariable := context.TypesInfo.Uses[identifier].(*types.Var)
+	variable, isVariable := context.TypeInformation.Uses[identifier].(*types.Var)
 	if !isVariable {
 		return
 	}
@@ -296,7 +296,7 @@ func rightIndex(assignment *ast.AssignStmt, call *ast.CallExpr) int {
 // refersTo is whether expression is the bare name of variable.
 func refersTo(context *rule.Context, expression ast.Expr, variable *types.Var) bool {
 	identifier, isIdentifier := expression.(*ast.Ident)
-	return isIdentifier && context.TypesInfo.Uses[identifier] == variable
+	return isIdentifier && context.TypeInformation.Uses[identifier] == variable
 }
 
 // builtinName is the name of the builtin function expression names, or "" when it names anything else, so a local
@@ -306,7 +306,7 @@ func builtinName(context *rule.Context, expression ast.Expr) string {
 	if !isIdentifier {
 		return ""
 	}
-	builtin, isBuiltin := context.TypesInfo.Uses[identifier].(*types.Builtin)
+	builtin, isBuiltin := context.TypeInformation.Uses[identifier].(*types.Builtin)
 	if !isBuiltin {
 		return ""
 	}

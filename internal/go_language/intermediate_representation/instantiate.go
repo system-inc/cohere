@@ -96,22 +96,22 @@ func createInstance(function *Function, rtargs, targs []types.Type) *Function {
 
 	/* generic instance or instantiation wrapper */
 	ret := &Function{
-		name:           name,
-		object:         object,
-		Signature:      sig,
-		Synthetic:      synthetic,
-		syntax:         function.syntax,    // \
-		info:           function.info,      //  } empty for non-created packages
-		goversion:      function.goversion, // /
-		build:          build,
-		topLevelOrigin: function,
-		position:       object.Pos(),
-		Package:        nil,
-		Program:        function.Program,
-		recvtypeparams: function.recvtypeparams, // share with origin
-		recvtypeargs:   rtargs,
-		typeparams:     function.typeparams, // share with origin
-		typeargs:       targs,
+		name:            name,
+		object:          object,
+		Signature:       sig,
+		Synthetic:       synthetic,
+		syntax:          function.syntax,          // \
+		typeInformation: function.typeInformation, //  } empty for non-created packages
+		goversion:       function.goversion,       // /
+		build:           build,
+		topLevelOrigin:  function,
+		position:        object.Pos(),
+		Package:         nil,
+		Program:         function.Program,
+		recvtypeparams:  function.recvtypeparams, // share with origin
+		recvtypeargs:    rtargs,
+		typeparams:      function.typeparams, // share with origin
+		typeargs:        targs,
 	}
 	return ret
 }

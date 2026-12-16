@@ -35,7 +35,7 @@ func TestALoadReadsTheOverlayInPlaceOfTheFile(test *testing.T) {
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
-	if len(clean.Roots) != 1 || len(clean.Roots[0].Errors) > 0 || clean.Roots[0].TypesInfo == nil {
+	if len(clean.Roots) != 1 || len(clean.Roots[0].Errors) > 0 || clean.Roots[0].TypeInformation == nil {
 		test.Fatalf("the fixture did not load clean from disk: %+v", clean.Roots)
 	}
 	if clean.Roots[0].Types.Scope().Lookup("Count") == nil {
@@ -189,10 +189,10 @@ func TestEachPackageIsCheckedAtTheLanguageGoChecksItAt(test *testing.T) {
 		if loadError != nil {
 			test.Fatal(loadError)
 		}
-		if len(loaded.Roots) != 1 || loaded.Roots[0].TypesInfo == nil {
+		if len(loaded.Roots) != 1 || loaded.Roots[0].TypeInformation == nil {
 			test.Fatalf("%s loaded no one root with its types: %+v", testCase.pattern, loaded.Roots)
 		}
-		for file, fileVersion := range loaded.Roots[0].TypesInfo.FileVersions {
+		for file, fileVersion := range loaded.Roots[0].TypeInformation.FileVersions {
 			if fileVersion != testCase.want {
 				test.Errorf("%s's %s is checked at %q, want %q", testCase.pattern,
 					loaded.Roots[0].FileSet.Position(file.Pos()).Filename, fileVersion, testCase.want)

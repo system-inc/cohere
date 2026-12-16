@@ -109,7 +109,7 @@ func checkLiteral(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	// A literal the checker could not type is left alone.
-	literalType := context.TypesInfo.Types[literal].Type
+	literalType := context.TypeInformation.Types[literal].Type
 	if literalType == nil {
 		return
 	}

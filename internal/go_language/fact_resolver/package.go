@@ -22,10 +22,10 @@ type Package struct {
 	// crosses into it from (see Visible).
 	imports map[*types.Package]bool
 
-	fileSet  *token.FileSet
-	files    []*ast.File
-	info     *types.Info
-	noReturn func(*types.Func) bool
+	fileSet         *token.FileSet
+	files           []*ast.File
+	typeInformation *types.Info
+	noReturn        func(*types.Func) bool
 
 	// forReaders is whether build_intermediate_representation runs on the package in the graph ctrlflow finished in,
 	// so its functions build in the readers' package (see ReadersPackage), and readsExpressions whether that
@@ -70,9 +70,9 @@ func (resolved *Package) Files() []*ast.File {
 	return resolved.files
 }
 
-// Info is the package's type information, kept past the checker's release.
-func (resolved *Package) Info() *types.Info {
-	return resolved.info
+// Information is the package's type information, kept past the checker's release.
+func (resolved *Package) Information() *types.Info {
+	return resolved.typeInformation
 }
 
 // NoReturn reports whether ctrlflow found that function never returns, as the package's analysis read it: a function
@@ -138,7 +138,7 @@ func (resolved *Package) created() *intermediate_representation.Package {
 	}
 	if resolved.forReaders {
 		irPackage := build_intermediate_representation.NewPackage(resolved.fileSet, resolved.Types, resolved.files,
-			resolved.info, resolved.noReturn, resolved.readsExpressions)
+			resolved.typeInformation, resolved.noReturn, resolved.readsExpressions)
 		resolved.irPackage.Store(irPackage)
 		return irPackage
 	}

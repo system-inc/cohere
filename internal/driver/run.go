@@ -1026,7 +1026,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		graph.FusedCheck = program.NewFusedCheck()
 	case runTypes && runFix:
 		earlyTypeCheck = startTypeCheck(
-			invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+			invocation, backgroundContext, graph, typesBuildInformationStore(invocation, location.Root),
 		)
 	}
 
@@ -1482,7 +1482,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		check := earlyTypeCheck
 		if check == nil {
 			check = startTypeCheck(
-				invocation, backgroundContext, graph, typesBuildInfoStore(invocation, location.Root),
+				invocation, backgroundContext, graph, typesBuildInformationStore(invocation, location.Root),
 			)
 		}
 		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(

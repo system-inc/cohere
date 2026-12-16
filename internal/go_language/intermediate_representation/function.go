@@ -251,9 +251,9 @@ type Function struct {
 	syntax    ast.Node
 
 	// source information
-	Synthetic string      // provenance of synthetic function; "" for true source functions
-	info      *types.Info // type annotations (if syntax != nil)
-	goversion string      // Go version of syntax (NB: init is special)
+	Synthetic       string      // provenance of synthetic function; "" for true source functions
+	typeInformation *types.Info // type annotations (if syntax != nil)
+	goversion       string      // Go version of syntax (NB: init is special)
 
 	parent  *Function // enclosing function if anon; nil if global
 	Package *Package  // enclosing package; nil for shared funcs (wrappers and error.Error)
@@ -509,7 +509,7 @@ func (function *Function) subrtargs(method *types.Func) []types.Type {
 
 // subtargs returns fn's type parameters substituted with (possibly implied) type arguments
 func (function *Function) subtargs(id *ast.Ident) []types.Type {
-	return instanceArguments(function.info, id)
+	return instanceArguments(function.typeInformation, id)
 }
 
 // targstr returns a comma-separated string of the types in targs
@@ -551,7 +551,7 @@ func (function *Function) Operands(rands []*Value) []*Value { return rands }
 // Like ObjectOf, but panics instead of returning nil.
 // Only valid during f's create and build phases.
 func (function *Function) objectOf(id *ast.Ident) types.Object {
-	if object := function.info.ObjectOf(id); object != nil {
+	if object := function.typeInformation.ObjectOf(id); object != nil {
 		return object
 	}
 	// Invariant: callers pass identifiers that declare or use an object in syntax go/types checked, and go/types
@@ -563,7 +563,7 @@ func (function *Function) objectOf(id *ast.Ident) types.Object {
 // Like TypeOf, but panics instead of returning nil.
 // Only valid during f's create and build phases.
 func (function *Function) typeOf(expression ast.Expr) types.Type {
-	if resolvedType := function.info.TypeOf(expression); resolvedType != nil {
+	if resolvedType := function.typeInformation.TypeOf(expression); resolvedType != nil {
 		return function.instantiatedType(resolvedType)
 	}
 	// Invariant: callers pass expressions of syntax go/types checked, and go/types records the type of each such
@@ -581,7 +581,7 @@ func (function *Function) instantiatedType(declaredType types.Type) types.Type {
 // If id is an Instance, returns info.Instances[id].Type.
 // Otherwise returns f.typeOf(id).
 func (function *Function) instanceType(id *ast.Ident) types.Type {
-	if instance, ok := function.info.Instances[id]; ok {
+	if instance, ok := function.typeInformation.Instances[id]; ok {
 		return instance.Type
 	}
 	return function.typeOf(id)
@@ -590,7 +590,7 @@ func (function *Function) instanceType(id *ast.Ident) types.Type {
 // selection returns a *selection corresponding to f.info.Selections[selector]
 // with potential updates for type substitution.
 func (function *Function) selection(selector *ast.SelectorExpr) *selection {
-	typesSelection := function.info.Selections[selector]
+	typesSelection := function.typeInformation.Selections[selector]
 	if typesSelection == nil {
 		return nil
 	}
@@ -1135,7 +1135,7 @@ func (function *Function) Syntax() ast.Node { return function.syntax }
 
 // identVariable returns the variable defined by id.
 func identVariable(function *Function, id *ast.Ident) *types.Var {
-	object := function.info.Defs[id]
+	object := function.typeInformation.Defs[id]
 	variable, isVariable := object.(*types.Var)
 	if !isVariable {
 		// Invariant: callers pass identifiers that a receiver, parameter, result, var spec, short variable

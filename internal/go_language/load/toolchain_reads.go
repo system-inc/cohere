@@ -153,7 +153,9 @@ func (toolchain *ToolchainReads) resolvedPath(path string) string {
 	}
 	resolved := ""
 	if directory := toolchain.resolvedPath(filepath.Dir(path)); directory != "" {
-		if info, statError := os.Lstat(path); statError == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if fileInformation, statError := os.Lstat(
+			path,
+		); statError == nil && fileInformation.Mode()&fs.ModeSymlink != 0 {
 			// Ignored: a link that cannot be resolved leaves the path unresolved, as a path that is not there.
 			resolved, _ = filepath.EvalSymlinks(path)
 		} else if statError == nil {

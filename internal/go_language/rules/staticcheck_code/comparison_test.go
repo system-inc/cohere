@@ -208,7 +208,7 @@ func handCheckedQuestions(
 		files = append(files, file)
 		tokenFiles[fileSet.File(file.FileStart)] = file
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Instances:    map[*ast.Ident]types.Instance{},
 		Defs:         map[*ast.Ident]types.Object{},
@@ -219,7 +219,7 @@ func handCheckedQuestions(
 		FileVersions: map[*ast.File]string{},
 	}
 	configuration := types.Config{Sizes: types.SizesFor("gc", runtime.GOARCH)}
-	checked, checkError := configuration.Check(fixture.patterns[0], fileSet, files, info)
+	checked, checkError := configuration.Check(fixture.patterns[0], fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking %s: %v", fixture.directory, checkError)
 	}
@@ -228,7 +228,7 @@ func handCheckedQuestions(
 		Fset:       fileSet,
 		Files:      files,
 		Pkg:        checked,
-		TypesInfo:  info,
+		TypesInfo:  typeInformation,
 		TypesSizes: configuration.Sizes,
 		ReadFile:   os.ReadFile,
 		ResultOf: map[*analysis.Analyzer]any{

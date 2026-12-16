@@ -122,9 +122,9 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	var converter types.Object
 	switch named := call.Fun.(type) {
 	case *ast.Ident:
-		converter = context.TypesInfo.Uses[named]
+		converter = context.TypeInformation.Uses[named]
 	case *ast.SelectorExpr:
-		converter = context.TypesInfo.Uses[named.Sel]
+		converter = context.TypeInformation.Uses[named.Sel]
 	}
 	// A call of a function, a method or a value of function type is no conversion.
 	target, isTypeName := converter.(*types.TypeName)
@@ -154,7 +154,7 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	// Next, the first type in V's set whose underlying type is an integer that is neither a byte nor a rune. types.Byte
 	// and types.Rune are the kinds of uint8 and int32, so those are passed over too.
 	argument := call.Args[0]
-	sourceType := context.TypesInfo.TypeOf(argument)
+	sourceType := context.TypeInformation.TypeOf(argument)
 	sourceTypes := typeSetOf(sourceType)
 	var sourceInteger types.Type
 	for _, candidate := range sourceTypes {
@@ -204,7 +204,7 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	// applies, the finding offers no fix at all.
 	_, sourceIsParameter := types.Unalias(sourceType).(*types.TypeParam)
 	switch {
-	case runeIsExact(context.TypesInfo, argument, sourceTypes):
+	case runeIsExact(context.TypeInformation, argument, sourceTypes):
 		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
 			Message: "Convert a single rune to a string",
 			TextEdits: []analysis.TextEdit{
@@ -212,10 +212,10 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 				{Pos: argument.End(), End: argument.End(), NewText: []byte(")")},
 			},
 		})
-	case sprintfAllowed && !sourceIsParameter && !isUntypedConstant(context.TypesInfo, argument):
+	case sprintfAllowed && !sourceIsParameter && !isUntypedConstant(context.TypeInformation, argument):
 		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
 			Message:   "Convert single rune to string (preserves behavior)",
-			TextEdits: sprintfEdits(context.TypesInfo, file, call, target.Type(), "c"),
+			TextEdits: sprintfEdits(context.TypeInformation, file, call, target.Type(), "c"),
 		})
 	default:
 		context.Report(diagnostic)
@@ -231,7 +231,7 @@ func checkConversion(context *rule.Context, file *ast.File, call *ast.CallExpr) 
 	if sprintfAllowed && !printsItself(sourceType) {
 		diagnostic.SuggestedFixes = append(diagnostic.SuggestedFixes, analysis.SuggestedFix{
 			Message:   "Format number as decimal (changes behavior)",
-			TextEdits: sprintfEdits(context.TypesInfo, file, call, target.Type(), "d"),
+			TextEdits: sprintfEdits(context.TypeInformation, file, call, target.Type(), "d"),
 		})
 	}
 	context.Report(diagnostic)

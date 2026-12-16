@@ -61,9 +61,9 @@ func checkComparison(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// The side compared with the predeclared nil. When both sides are nil, the comparison does not type-check.
 	var compared ast.Expr
 	switch {
-	case context.TypesInfo.Types[comparison.X].IsNil():
+	case context.TypeInformation.Types[comparison.X].IsNil():
 		compared = comparison.Y
-	case context.TypesInfo.Types[comparison.Y].IsNil():
+	case context.TypeInformation.Types[comparison.Y].IsNil():
 		compared = comparison.X
 	default:
 		return
@@ -71,7 +71,10 @@ func checkComparison(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// A function variable or field is a *types.Var, and may be nil, so only a declared function or method, or a
 	// method value or expression, which Uses records as its *types.Func, is always non-nil. Uses holds nothing for a
 	// nil identifier, so a side that names no identifier is left alone.
-	function, isFunction := context.TypesInfo.Uses[usedIdentifier(context.TypesInfo, compared)].(*types.Func)
+	function, isFunction := context.TypeInformation.Uses[usedIdentifier(
+		context.TypeInformation,
+		compared,
+	)].(*types.Func)
 	if !isFunction {
 		return
 	}

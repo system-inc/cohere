@@ -58,14 +58,14 @@ func soleTypeKind(goType types.Type) types.BasicInfo {
 	// iteration, which executes at least once.
 	state := types.IsBoolean | types.IsInteger | types.IsString
 	underIs(goType, func(ut types.Type) bool {
-		var info types.BasicInfo
+		var basicInformation types.BasicInfo
 		if basic, ok := ut.(*types.Basic); ok {
-			info = basic.Info()
+			basicInformation = basic.Info()
 		}
-		if info&types.IsNumeric != 0 { // int/float/complex
-			info = types.IsInteger
+		if basicInformation&types.IsNumeric != 0 { // int/float/complex
+			basicInformation = types.IsInteger
 		}
-		state &= info
+		state &= basicInformation
 		return state != 0
 	})
 	return state

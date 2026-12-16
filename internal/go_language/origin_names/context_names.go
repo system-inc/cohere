@@ -38,8 +38,8 @@ func IsContext(resolvedType types.Type) bool {
 
 // ContextCallName names the context call returns, by the table. It returns the call's name for a report, and a
 // category when the call names nothing: one with no declared function behind it, or one outside the table.
-func ContextCallName(info *types.Info, call *ast.CallExpr) (string, string, string) {
-	function, receivers, category := ProducingFunction(info, call)
+func ContextCallName(typeInformation *types.Info, call *ast.CallExpr) (string, string, string) {
+	function, receivers, category := ProducingFunction(typeInformation, call)
 	if function == nil {
 		return "", category, ""
 	}

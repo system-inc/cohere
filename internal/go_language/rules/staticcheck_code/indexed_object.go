@@ -33,12 +33,14 @@ func IndexedPackage(context *rule.Context, path string) *types.Package {
 	}
 	for _, file := range context.Files {
 		for _, specification := range file.Imports {
-			if imported := context.TypesInfo.PkgNameOf(specification); imported != nil && held(imported.Imported()) {
+			if imported := context.TypeInformation.PkgNameOf(
+				specification,
+			); imported != nil && held(imported.Imported()) {
 				return imported.Imported()
 			}
 		}
 	}
-	for _, object := range context.TypesInfo.Uses {
+	for _, object := range context.TypeInformation.Uses {
 		// The index takes a used object's package only for a field or a method: a package-level object's package is
 		// one the package imports, or its own, which the index never holds.
 		if isPackageLevel(object) {

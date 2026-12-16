@@ -89,8 +89,8 @@ func PlanPrune(paths Paths, keep []string, currentCompiler string, now time.Time
 		if _, named := prunedByName[name]; named || kept[name] {
 			continue
 		}
-		information, infoError := entry.Info()
-		if infoError != nil {
+		information, informationError := entry.Info()
+		if informationError != nil {
 			// Gone between the listing and the stat, most likely renamed into place by a build.
 			continue
 		}
@@ -171,8 +171,8 @@ func planStaleDirectories(parent string, current string, now time.Time) ([]Prune
 		if entry.Name() == current || !entry.IsDir() {
 			continue
 		}
-		information, infoError := entry.Info()
-		if infoError != nil || now.Sub(information.ModTime()) < pruneInFlightWindow {
+		information, informationError := entry.Info()
+		if informationError != nil || now.Sub(information.ModTime()) < pruneInFlightWindow {
 			continue
 		}
 		stale = append(
@@ -192,7 +192,7 @@ func directoryBytes(directory string) int64 {
 		if pathError != nil || entry.IsDir() {
 			return nil
 		}
-		if information, infoError := entry.Info(); infoError == nil {
+		if information, informationError := entry.Info(); informationError == nil {
 			total += information.Size()
 		}
 		return nil

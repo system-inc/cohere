@@ -21,7 +21,7 @@ func lockPathOfValue(context *rule.Context, value ast.Expr) locks.Path {
 		}
 	}
 	// A type or a package name is no value, and Types holds nothing for an expression the checker could not type.
-	if typeAndValue, isTyped := context.TypesInfo.Types[unparenthesized]; isTyped && typeAndValue.IsValue() {
+	if typeAndValue, isTyped := context.TypeInformation.Types[unparenthesized]; isTyped && typeAndValue.IsValue() {
 		return locks.Of(typeAndValue.Type)
 	}
 	return nil

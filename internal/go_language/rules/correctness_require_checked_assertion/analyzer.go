@@ -49,7 +49,7 @@ func judgeAssertion(context *rule.Context, node ast.Node, stack []ast.Node) {
 	if !isAssertion || assertion.Type == nil {
 		return
 	}
-	recorded, isRecorded := context.TypesInfo.Types[assertion]
+	recorded, isRecorded := context.TypeInformation.Types[assertion]
 	// A package that fails to type-check is never run, so every assertion is recorded. One that somehow is not is
 	// left alone, since a finding guessed without types is worse than none.
 	if !isRecorded {
@@ -99,7 +99,7 @@ func matchedOperand(
 	if !isIdentifier {
 		return nil
 	}
-	operandVariable, isVariable := context.TypesInfo.Uses[operand].(*types.Var)
+	operandVariable, isVariable := context.TypeInformation.Uses[operand].(*types.Var)
 	if !isVariable {
 		return nil
 	}
@@ -119,7 +119,7 @@ func matchedOperand(
 			if !isTypeSwitch || typeSwitchSubject(context, typeSwitch) != operandVariable {
 				continue
 			}
-			caseType := context.TypesInfo.TypeOf(parent.List[0])
+			caseType := context.TypeInformation.TypeOf(parent.List[0])
 			if caseType != nil && types.Identical(caseType, target) {
 				return operand
 			}
@@ -150,6 +150,6 @@ func typeSwitchSubject(context *rule.Context, typeSwitch *ast.TypeSwitchStmt) *t
 	if !isIdentifier {
 		return nil
 	}
-	subjectVariable, _ := context.TypesInfo.Uses[subject].(*types.Var)
+	subjectVariable, _ := context.TypeInformation.Uses[subject].(*types.Var)
 	return subjectVariable
 }

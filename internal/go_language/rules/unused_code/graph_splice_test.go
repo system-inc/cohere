@@ -18,12 +18,12 @@ import (
 // checkedPackage is what a graph of one package is built from: its syntax in its file set, its types, and its
 // generated files.
 type checkedPackage struct {
-	name           string
-	fileSet        *token.FileSet
-	files          []*ast.File
-	typesPackage   *types.Package
-	typesInfo      *types.Info
-	generatedFiles map[string]generated.Generator
+	name            string
+	fileSet         *token.FileSet
+	files           []*ast.File
+	typesPackage    *types.Package
+	typeInformation *types.Info
+	generatedFiles  map[string]generated.Generator
 }
 
 // checkShapes parses and type-checks sources as one package, each file in generatedNames a generated one. Every call
@@ -38,7 +38,7 @@ func checkShapes(test *testing.T, name string, sources []recordedSource, generat
 		}
 		checked.files = append(checked.files, file)
 	}
-	checked.typesInfo = &types.Info{
+	checked.typeInformation = &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -49,7 +49,7 @@ func checkShapes(test *testing.T, name string, sources []recordedSource, generat
 	}
 	configuration := &types.Config{Importer: unsafeImporter{}}
 	typesPackage, checkError := configuration.Check("example.com/shape", checked.fileSet, checked.files,
-		checked.typesInfo)
+		checked.typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the package: %v", checkError)
 	}
@@ -80,12 +80,12 @@ func fixturePackages(test *testing.T) []checkedPackage {
 			test.Fatalf("the generated files of %s are %T", loaded, answer)
 		}
 		checked = append(checked, checkedPackage{
-			name:           loaded.ID,
-			fileSet:        loaded.Fset,
-			files:          loaded.Syntax,
-			typesPackage:   loaded.Types,
-			typesInfo:      loaded.TypesInfo,
-			generatedFiles: generatedFiles,
+			name:            loaded.ID,
+			fileSet:         loaded.Fset,
+			files:           loaded.Syntax,
+			typesPackage:    loaded.Types,
+			typeInformation: loaded.TypesInfo,
+			generatedFiles:  generatedFiles,
 		})
 	}
 	return checked
@@ -94,11 +94,11 @@ func fixturePackages(test *testing.T) []checkedPackage {
 // build is a graph of the package, entered, recording its bodies when records says to, and taking each of taken in
 // place of walking its body, over the package's types without the instances those bodies write.
 func (checked checkedPackage) build(records bool, taken []bodyRecord) (*graph, error) {
-	typesInfo := checked.typesInfo
+	typeInformation := checked.typeInformation
 	if taken != nil {
-		typesInfo = checked.withoutInstancesOf(taken)
+		typeInformation = checked.withoutInstancesOf(taken)
 	}
-	built := newGraph(checked.fileSet, checked.files, checked.typesPackage, typesInfo,
+	built := newGraph(checked.fileSet, checked.files, checked.typesPackage, typeInformation,
 		parseDirectives(checked.files, checked.fileSet), checked.generatedFiles)
 	if records {
 		built.recordBodies()
@@ -145,9 +145,9 @@ func (checked checkedPackage) withoutInstancesOf(taken []bodyRecord) *types.Info
 			}
 		}
 	}
-	stripped := *checked.typesInfo
-	stripped.Instances = make(map[*ast.Ident]types.Instance, len(checked.typesInfo.Instances))
-	for identifier, instance := range checked.typesInfo.Instances {
+	stripped := *checked.typeInformation
+	stripped.Instances = make(map[*ast.Ident]types.Instance, len(checked.typeInformation.Instances))
+	for identifier, instance := range checked.typeInformation.Instances {
 		if !slices.ContainsFunc(bodies, func(body *ast.BlockStmt) bool {
 			return body.Lbrace < identifier.Pos() && identifier.Pos() < body.Rbrace
 		}) {

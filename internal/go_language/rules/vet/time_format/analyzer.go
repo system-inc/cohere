@@ -91,7 +91,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if !isCall {
 		return
 	}
-	callee := typeutil.Callee(context.TypesInfo, call)
+	callee := typeutil.Callee(context.TypeInformation, call)
 	if !isMethodNamed(callee, "time", "Time", "Format") && !isFunctionNamed(callee, "time", "Parse") {
 		return
 	}
@@ -99,14 +99,14 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// type-checks always has it. The original's guard is kept for a package with type errors, whose calls may be
 	// missing arguments.
 	layoutIndex := 0
-	if isMethodExpression(context.TypesInfo, call.Fun) {
+	if isMethodExpression(context.TypeInformation, call.Fun) {
 		layoutIndex = 1
 	}
 	if len(call.Args) <= layoutIndex {
 		return
 	}
 	layout := call.Args[layoutIndex]
-	badAt := badFormatAt(context.TypesInfo, layout)
+	badAt := badFormatAt(context.TypeInformation, layout)
 	if badAt < 0 {
 		return
 	}

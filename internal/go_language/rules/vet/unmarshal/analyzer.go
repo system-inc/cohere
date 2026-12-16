@@ -91,7 +91,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if state.isLeftAlone {
 		return
 	}
-	function := typeutil.StaticCallee(context.TypesInfo, call)
+	function := typeutil.StaticCallee(context.TypeInformation, call)
 	if function == nil {
 		return // Not a static call: a call of a function value, an interface's method, a conversion or a builtin.
 	}
@@ -102,13 +102,13 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// writtenIndex is where the call writes the argument decoded into: one later in a method expression, which writes
 	// the receiver first. The original reads decodedIndex there too, which is the receiver.
 	writtenIndex := decodedIndex
-	if isMethodExpression(context.TypesInfo, call) {
+	if isMethodExpression(context.TypeInformation, call) {
 		writtenIndex++
 	}
 	if len(call.Args) < writtenIndex+1 {
 		return // Too few arguments written, as when the call spreads another call's results, `Unmarshal(read())`.
 	}
-	decoded, recorded := context.TypesInfo.Types[call.Args[writtenIndex]]
+	decoded, recorded := context.TypeInformation.Types[call.Args[writtenIndex]]
 	if !recorded {
 		// Types records every expression of a package that type-checks, and a pass runs only over such a package,
 		// so this cannot fire. The original would panic here instead.

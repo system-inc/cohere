@@ -119,7 +119,7 @@ func judgePanics(context *rule.Context, walk *syntaxWalk, comments *marker.Index
 // isBuiltin is whether call calls the predeclared builtin of that name, found by its object, so a function or
 // variable of the same name declared anywhere is never mistaken for it.
 func isBuiltin(context *rule.Context, call *ast.CallExpr, name string) bool {
-	callee := typeutil.Callee(context.TypesInfo, call)
+	callee := typeutil.Callee(context.TypeInformation, call)
 	return callee != nil && callee == types.Universe.Lookup(name)
 }
 
@@ -200,7 +200,7 @@ func reportMustCall(context *rule.Context, node ast.Node) bool {
 
 // mustCallee is the function call calls, and whether it is a Must function.
 func mustCallee(context *rule.Context, call *ast.CallExpr) (*types.Func, bool) {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	return function, isFunction && isMustName(function.Name())
 }
 

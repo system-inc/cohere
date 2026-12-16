@@ -81,10 +81,10 @@ func (fileSystem *MemoryFileSystem) GetAccessibleEntries(directory tspath.Rooted
 func (fileSystem *MemoryFileSystem) Stat(rooted tspath.RootedPath) vfs.FileInfo {
 	name := path.Clean(rooted.AsString())
 	if contents, exists := fileSystem.files[name]; exists {
-		return memoryFileInfo{name: path.Base(name), size: int64(len(contents))}
+		return memoryFileInformation{name: path.Base(name), size: int64(len(contents))}
 	}
 	if _, exists := fileSystem.directories[name]; exists {
-		return memoryFileInfo{name: path.Base(name), directory: true}
+		return memoryFileInformation{name: path.Base(name), directory: true}
 	}
 	return nil
 }

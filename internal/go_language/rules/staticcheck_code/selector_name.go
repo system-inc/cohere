@@ -16,14 +16,14 @@ import (
 // its package named by its full path. It is staticcheck's code.SelectorName, from honnef.co/go/tools@v0.8.1
 // analysis/code/code.go.
 func SelectorName(context *rule.Context, selector *ast.SelectorExpr) string {
-	selection := context.TypesInfo.Selections[selector]
+	selection := context.TypeInformation.Selections[selector]
 	if selection == nil {
 		// A selector the type checker recorded no selection of is a qualified identifier, a package's member.
 		switch qualifier := selector.X.(type) {
 		case *ast.Ident:
-			imported, isPackageName := context.TypesInfo.ObjectOf(qualifier).(*types.PkgName)
+			imported, isPackageName := context.TypeInformation.ObjectOf(qualifier).(*types.PkgName)
 			if !isPackageName {
-				return fmt.Sprintf("(%s).%s", context.TypesInfo.TypeOf(qualifier), selector.Sel.Name)
+				return fmt.Sprintf("(%s).%s", context.TypeInformation.TypeOf(qualifier), selector.Sel.Name)
 			}
 			return fmt.Sprintf("%s.%s", imported.Imported().Path(), selector.Sel.Name)
 		case *ast.SelectorExpr:

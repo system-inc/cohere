@@ -463,9 +463,9 @@ func markAlignedList(ast *Node, originalText string, tabWidth int) *Node {
 			secondItem = list.Children[1]
 		}
 
-		firstInfo := getOrderedListItemInfo(firstItem, originalText)
+		firstInformation := getOrderedListItemInformation(firstItem, originalText)
 
-		if utf16Length(firstInfo.leadingSpaces) > 1 {
+		if utf16Length(firstInformation.leadingSpaces) > 1 {
 			// 1.   123
 			//
 			// 1.   123
@@ -520,8 +520,8 @@ func markAlignedList(ast *Node, originalText string, tabWidth int) *Node {
 		//
 		// 1. 123
 		// 2. 123
-		secondInfo := getOrderedListItemInfo(secondItem, originalText)
-		return utf16Length(secondInfo.leadingSpaces) > 1
+		secondInformation := getOrderedListItemInformation(secondItem, originalText)
+		return utf16Length(secondInformation.leadingSpaces) > 1
 	}
 
 	return mapAst(ast, func(node *Node, index int, parentStack []*Node) *Node {

@@ -94,7 +94,7 @@ func Check(context *rule.Context, literal *ast.CompositeLit, isAddressOperand bo
 	if literal.Type == nil {
 		return
 	}
-	literalType, literalNamed, isLiteralNamed := namedType(context.TypesInfo.TypeOf(literal.Type))
+	literalType, literalNamed, isLiteralNamed := namedType(context.TypeInformation.TypeOf(literal.Type))
 	if !isLiteralNamed {
 		return
 	}
@@ -121,12 +121,12 @@ func Check(context *rule.Context, literal *ast.CompositeLit, isAddressOperand bo
 		if !isIdentifier {
 			return
 		}
-		identifierType := context.TypesInfo.TypeOf(identifier)
+		identifierType := context.TypeInformation.TypeOf(identifier)
 		if identifierType == nil {
 			return
 		}
 		// All fields are copied from one object, compared by identity, so two variables spelled alike are two.
-		if source != nil && context.TypesInfo.ObjectOf(source) != context.TypesInfo.ObjectOf(identifier) {
+		if source != nil && context.TypeInformation.ObjectOf(source) != context.TypeInformation.ObjectOf(identifier) {
 			return
 		}
 		// One object has one type, so each element's is the first's, and a pointer, a type parameter or an unnamed

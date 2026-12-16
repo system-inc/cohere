@@ -242,13 +242,13 @@ func appendSplitOnCjk(parts []string, token string) []string {
 
 var orderedListItemPattern = regexp.MustCompile(`^[` + javaScriptSpace + `]*(\d+)(\.|\))([` + javaScriptSpace + `]*)`)
 
-// orderedListItemInfo is getOrderedListItemInfo: the item's number and the spaces after its marker.
-type orderedListItemInfo struct {
+// orderedListItemInformation is getOrderedListItemInformation: the item's number and the spaces after its marker.
+type orderedListItemInformation struct {
 	number        int
 	leadingSpaces string
 }
 
-func getOrderedListItemInfo(orderListItem *Node, originalText string) orderedListItemInfo {
+func getOrderedListItemInformation(orderListItem *Node, originalText string) orderedListItemInformation {
 	text := originalText[orderListItem.Position.Start.Offset:orderListItem.Position.End.Offset]
 	if len(orderListItem.Children) > 0 {
 		firstChild := orderListItem.Children[0]
@@ -264,7 +264,7 @@ func getOrderedListItemInfo(orderListItem *Node, originalText string) orderedLis
 	// Ignored: the pattern matched only digits, so the one error is a range error, and ParseFloat then
 	// returns infinity, as JavaScript's Number does for the same digits.
 	number, _ := strconv.ParseFloat(match[1], 64)
-	return orderedListItemInfo{number: int(number), leadingSpaces: match[3]}
+	return orderedListItemInformation{number: int(number), leadingSpaces: match[3]}
 }
 
 func hasGitDiffFriendlyOrderedList(node *Node, originalText string) bool {
@@ -272,19 +272,19 @@ func hasGitDiffFriendlyOrderedList(node *Node, originalText string) bool {
 		return false
 	}
 
-	secondNumber := getOrderedListItemInfo(node.Children[1], originalText).number
+	secondNumber := getOrderedListItemInformation(node.Children[1], originalText).number
 
 	if secondNumber != 1 {
 		return false
 	}
 
-	firstNumber := getOrderedListItemInfo(node.Children[0], originalText).number
+	firstNumber := getOrderedListItemInformation(node.Children[0], originalText).number
 
 	if firstNumber != 0 {
 		return true
 	}
 
-	return len(node.Children) > 2 && getOrderedListItemInfo(node.Children[2], originalText).number == 1
+	return len(node.Children) > 2 && getOrderedListItemInformation(node.Children[2], originalText).number == 1
 }
 
 // mapAst is upstream's mapAst: a preorder walk that replaces each node with what the handler returns and

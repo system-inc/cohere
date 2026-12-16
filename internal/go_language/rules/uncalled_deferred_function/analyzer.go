@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(
 func Check(context *rule.Context, deferred *ast.DeferStmt) {
 	// The type checker records a type for every call of a package that type-checks, the empty tuple for a call that
 	// returns nothing, so the type is never missing here, as the original assumes too.
-	if _, isFunction := context.TypesInfo.TypeOf(deferred.Call).Underlying().(*types.Signature); isFunction {
+	if _, isFunction := context.TypeInformation.TypeOf(deferred.Call).Underlying().(*types.Signature); isFunction {
 		staticcheck_report.Report(context, deferred, "deferred return function not called")
 	}
 }

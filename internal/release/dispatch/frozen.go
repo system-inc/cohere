@@ -66,8 +66,8 @@ func ResolveFrozen(paths Paths) (FrozenBinary, error) {
 			continue
 		}
 
-		information, infoError := entry.Info()
-		if infoError != nil {
+		information, informationError := entry.Info()
+		if informationError != nil {
 			continue
 		}
 		// A binary the operating system will refuse to execute is not a candidate, and skipping it

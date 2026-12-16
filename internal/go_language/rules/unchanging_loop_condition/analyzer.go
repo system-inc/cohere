@@ -81,7 +81,7 @@ func Check(context *rule.Context, function *intermediate_representation.Function
 		if !isAssignedName {
 			return true
 		}
-		if context.TypesInfo.ObjectOf(compared) != context.TypesInfo.ObjectOf(assigned) {
+		if context.TypeInformation.ObjectOf(compared) != context.TypeInformation.ObjectOf(assigned) {
 			return true
 		}
 		if _, isIncrement := loop.Post.(*ast.IncDecStmt); !isIncrement {

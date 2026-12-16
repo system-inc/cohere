@@ -240,7 +240,7 @@ func (packageBuilder *builder) builtin(
 
 	case "new":
 		allocation := emitNew(function, dereference(resultType), source, "new")
-		if !function.info.Types[arguments[0]].IsType() {
+		if !function.typeInformation.Types[arguments[0]].IsType() {
 			// new(expr), requires go1.26
 			value := packageBuilder.expression(function, arguments[0])
 			emitStore(function, allocation, value, source)
@@ -527,7 +527,7 @@ func (packageBuilder *builder) assign(
 func (packageBuilder *builder) expression(function *Function, expression ast.Expr) Value {
 	unparenthesized := ast.Unparen(expression)
 
-	tv := function.info.Types[unparenthesized]
+	tv := function.typeInformation.Types[unparenthesized]
 
 	// Is expression a constant?
 	if tv.Value != nil {
@@ -572,20 +572,20 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 			))
 		}
 		fn2 := &Function{
-			name:           fmt.Sprintf("%s$%d", function.Name(), 1+len(function.AnonymousFunctions)),
-			Signature:      signature,
-			position:       typed.Type.Func,
-			parent:         function,
-			anonymousIndex: int32(len(function.AnonymousFunctions)),
-			Package:        function.Package,
-			Program:        function.Program,
-			syntax:         typed,
-			info:           function.info,
-			goversion:      function.goversion,
-			build:          (*builder).buildFromSyntax,
-			topLevelOrigin: nil,                 // use anonIdx to lookup an anon instance's origin.
-			typeparams:     function.typeparams, // share the parent's type parameters.
-			typeargs:       function.typeargs,   // share the parent's type arguments.
+			name:            fmt.Sprintf("%s$%d", function.Name(), 1+len(function.AnonymousFunctions)),
+			Signature:       signature,
+			position:        typed.Type.Func,
+			parent:          function,
+			anonymousIndex:  int32(len(function.AnonymousFunctions)),
+			Package:         function.Package,
+			Program:         function.Program,
+			syntax:          typed,
+			typeInformation: function.typeInformation,
+			goversion:       function.goversion,
+			build:           (*builder).buildFromSyntax,
+			topLevelOrigin:  nil,                 // use anonIdx to lookup an anon instance's origin.
+			typeparams:      function.typeparams, // share the parent's type parameters.
+			typeargs:        function.typeargs,   // share the parent's type arguments.
 		}
 		fn2.uniq = function.uniq // start from parent's unique values
 		function.AnonymousFunctions = append(function.AnonymousFunctions, fn2)
@@ -613,7 +613,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 		)
 
 	case *ast.CallExpr:
-		if function.info.Types[typed.Fun].IsType() {
+		if function.typeInformation.Types[typed.Fun].IsType() {
 			// Explicit type conversion, e.g. string(x) or big.Int(x)
 			x := packageBuilder.expression(function, typed.Args[0])
 			y := emitConv(function, x, function.instantiatedType(tv.Type), typed)
@@ -621,7 +621,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 		}
 		// Call to "intrinsic" built-ins, e.g. new, make, panic.
 		if id, ok := ast.Unparen(typed.Fun).(*ast.Ident); ok {
-			if object, ok := function.info.Uses[id].(*types.Builtin); ok {
+			if object, ok := function.typeInformation.Uses[id].(*types.Builtin); ok {
 				if value := packageBuilder.builtin(
 					function,
 					object,
@@ -746,7 +746,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 		return function.emit(slice, typed)
 
 	case *ast.Ident:
-		object := function.info.Uses[typed]
+		object := function.typeInformation.Uses[typed]
 		// Universal built-in or nil?
 		switch typedObject := object.(type) {
 		case *types.Builtin:
@@ -796,7 +796,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 		selection := function.selection(typed)
 		if selection == nil {
 			// builtin unsafe.{Add,Slice}
-			if object, ok := function.info.Uses[typed.Sel].(*types.Builtin); ok {
+			if object, ok := function.typeInformation.Uses[typed.Sel].(*types.Builtin); ok {
 				signature, isSignature := function.instantiatedType(tv.Type).(*types.Signature)
 				if !isSignature {
 					// Invariant: unsafe.Add and unsafe.Slice reach expression only as the callee of a call, and
@@ -891,7 +891,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 
 	case *ast.IndexListExpr:
 		// f[X, Y] must be a generic function
-		if !instance(function.info, typed.X) {
+		if !instance(function.typeInformation, typed.X) {
 			// Invariant: go/types accepts an index list expression only as an instantiation, and in a value
 			// position only of a generic function.
 			panic("unexpected expression-could not match index list to instantiation")
@@ -902,7 +902,7 @@ func (packageBuilder *builder) expression0(function *Function, expression ast.Ex
 		) // Handle instantiation within the *Ident or *SelectorExpr cases.
 
 	case *ast.IndexExpr:
-		if instance(function.info, typed.X) {
+		if instance(function.typeInformation, typed.X) {
 			// Handle instantiation within the *Ident or *SelectorExpr cases.
 			return packageBuilder.expression(function, typed.X)
 		}

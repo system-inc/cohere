@@ -15,7 +15,7 @@ func ownersByWalk(home *fact_resolver.Package) map[*types.Var]parameterOwner {
 	add := func(fields *ast.FieldList, owner parameterOwner) {
 		for _, field := range fields.List {
 			for _, name := range field.Names {
-				if variable, isVariable := home.Info().Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := home.Information().Defs[name].(*types.Var); isVariable {
 					owners[variable] = owner
 				}
 			}
@@ -36,7 +36,7 @@ func ownersByWalk(home *fact_resolver.Package) map[*types.Var]parameterOwner {
 				addLiterals(declaration, nil)
 				continue
 			}
-			declared, isDeclared := home.Info().Defs[function.Name].(*types.Func)
+			declared, isDeclared := home.Information().Defs[function.Name].(*types.Func)
 			if !isDeclared {
 				continue
 			}

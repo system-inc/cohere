@@ -169,7 +169,7 @@ func newConfiguration() *configuration {
 			"characterReference":                  onExitCharacterReference,
 			"codeFenced":                          closer(onExitCodeFenced),
 			"codeFencedFence":                     onExitCodeFencedFence,
-			"codeFencedFenceInfo":                 onExitCodeFencedFenceInfo,
+			"codeFencedFenceInfo":                 onExitCodeFencedFenceInformation,
 			"codeFencedFenceMeta":                 onExitCodeFencedFenceMeta,
 			"codeFlowValue":                       onExitData,
 			"codeIndented":                        closer(onExitCodeIndented),
@@ -484,7 +484,7 @@ func parseIntPrefix(text string) int {
 	return value
 }
 
-func onExitCodeFencedFenceInfo(context *compileContext, _ *micromark.Token) {
+func onExitCodeFencedFenceInformation(context *compileContext, _ *micromark.Token) {
 	data := context.resume()
 	context.top().Lang = &data
 }

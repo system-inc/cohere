@@ -38,7 +38,7 @@ func writesOf(context *rule.Context) map[*types.Var]*variableWrites {
 		if !isIdentifier {
 			return nil, nil
 		}
-		variable, isVariable := context.TypesInfo.ObjectOf(identifier).(*types.Var)
+		variable, isVariable := context.TypeInformation.ObjectOf(identifier).(*types.Var)
 		if !isVariable {
 			return nil, nil
 		}
@@ -69,7 +69,7 @@ func writesOf(context *rule.Context) map[*types.Var]*variableWrites {
 						continue
 					}
 					writes[variable].count++
-					if context.TypesInfo.Defs[identifier] == variable {
+					if context.TypeInformation.Defs[identifier] == variable {
 						writes[variable].defined = true
 						writes[variable].values = typed.Rhs
 					}
@@ -123,7 +123,7 @@ func originName(
 	writes func() map[*types.Var]*variableWrites,
 	identifier *ast.Ident,
 ) (string, string, bool) {
-	variable, isVariable := context.TypesInfo.Defs[identifier].(*types.Var)
+	variable, isVariable := context.TypeInformation.Defs[identifier].(*types.Var)
 	if !isVariable || variable.IsField() || variable.Parent() == nil || variable.Parent() == context.Package.Scope() {
 		return "", "", false
 	}
@@ -132,7 +132,7 @@ func originName(
 	switch {
 	case types.Identical(variable.Type(), types.Universe.Lookup("error").Type()):
 		if call, isOne := singleCall(written); isOne {
-			newName, _, _ = origin_names.CallErrorName(context.TypesInfo, call, errorNameWords)
+			newName, _, _ = origin_names.CallErrorName(context.TypeInformation, call, errorNameWords)
 			messageId = namedForItsCall
 		}
 	case origin_names.IsContext(variable.Type()) && written != nil && written.parameter:
@@ -143,7 +143,7 @@ func originName(
 		}
 	case origin_names.IsContext(variable.Type()):
 		if call, isOne := singleCall(written); isOne {
-			newName, _, _ = origin_names.ContextCallName(context.TypesInfo, call)
+			newName, _, _ = origin_names.ContextCallName(context.TypeInformation, call)
 			messageId = contextNamedForItsOrigin
 		}
 	}

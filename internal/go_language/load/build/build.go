@@ -12,7 +12,7 @@
 // name and by build constraint, depends on the build. go/build has no hook
 // for the parse, so this copy carries the part of Import after the package
 // is found, and the reads it calls, and reads each Go file's header once
-// for the run (readGoInfoOnce, in context.go). go/build itself still finds
+// for the run (readGoInformationOnce, in context.go). go/build itself still finds
 // the package (Context.ImportDir with FindOnly, in context.go's
 // ImportDirectory), and every build still matches each file by its own
 // context.
@@ -320,7 +320,7 @@ func (ctxt *Context) importFiles(p *Package, mode ImportMode) (*Package, error) 
 		*fileList = append(*fileList, name)
 		if importMap != nil {
 			for _, imp := range info.imports {
-				// cohere: the position the read resolved once, in its own file set (readGoInfoOnce, in context.go), so
+				// cohere: the position the read resolved once, in its own file set (readGoInformationOnce, in context.go), so
 				// cohere: no build reads a position through another build's file set, or locks it to.
 				importMap[imp.path] = append(importMap[imp.path], imp.position)
 			}
@@ -519,7 +519,7 @@ type fileImport struct {
 	path string
 	pos  token.Pos
 	doc  *ast.CommentGroup
-	// cohere: pos resolved in the file set the file was read into, once, by readGoInfoOnce (context.go).
+	// cohere: pos resolved in the file set the file was read into, once, by readGoInformationOnce (context.go).
 	position token.Position
 }
 
@@ -567,7 +567,7 @@ func (ctxt *Context) matchFile(dir, name string, allTags map[string]bool, binary
 		return info, nil
 	}
 
-	// cohere: a Go file is opened by readGoInfoOnce (in context.go), and only by the build that reads its header
+	// cohere: a Go file is opened by readGoInformationOnce (in context.go), and only by the build that reads its header
 	// cohere: first, since every other build takes that read; this opens every other file, as upstream opens it.
 	var f io.ReadCloser
 	var err, openErr error
@@ -580,7 +580,7 @@ func (ctxt *Context) matchFile(dir, name string, allTags map[string]bool, binary
 
 	if strings.HasSuffix(name, ".go") {
 		// cohere: the header is read once for the run, and its open's failure is returned as the open's above.
-		if *info, openErr, err = ctxt.readGoInfoOnce(info.name, info.fset); openErr != nil {
+		if *info, openErr, err = ctxt.readGoInformationOnce(info.name, info.fset); openErr != nil {
 			return nil, openErr
 		}
 		if strings.HasSuffix(name, "_test.go") {

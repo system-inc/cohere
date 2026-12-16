@@ -133,7 +133,7 @@ func checkNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		// checker recorded none, and then the file is not judged either.
 		state.fileVersion = ""
 		if !ast.IsGenerated(visited) {
-			state.fileVersion = version.Lang(recordedFileVersion(context.TypesInfo, visited))
+			state.fileVersion = version.Lang(recordedFileVersion(context.TypeInformation, visited))
 		}
 		// tooNewSymbols keeps only a symbol whose version the file's is before, and no symbol of the table is newer
 		// than its newest, so in a file at or past that version every package's too-new symbols are none, and its
@@ -143,7 +143,7 @@ func checkNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		if !state.fileIsBeforeTable {
 			return
 		}
-		used, isUsed := context.TypesInfo.Uses[visited]
+		used, isUsed := context.TypeInformation.Uses[visited]
 		if !isUsed || used.Pkg() == nil {
 			return
 		}

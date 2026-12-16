@@ -116,7 +116,7 @@ func TestARunWritesNoBuildOutputIntoTheTree(test *testing.T) {
 // build of cohere shares, so a new cohere that read the old one's build info would take its checker's verdicts for
 // every file whose text has not moved. Two runs keyed on two binaries, as an upgrade is, each keep a build info of
 // their own, so the second reads nothing the first wrote and checks cold.
-func TestARunUnderAnotherBinaryKeepsABuildInfoOfItsOwn(test *testing.T) {
+func TestARunUnderAnotherBinaryKeepsABuildInformationOfItsOwn(test *testing.T) {
 	test.Parallel()
 	root := fixtureProject(test)
 	binaries := test.TempDir()

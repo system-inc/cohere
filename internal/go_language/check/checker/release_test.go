@@ -185,7 +185,7 @@ func TestADependencysSyntaxIsReleasedOnceItsLastActionFinishesAndAGivenPackagesI
 		test.Fatalf("want lower loaded from source as upper's dependency, got %+v", loaded.Roots[0].Imports)
 	}
 	lowerFile := weak.Make(lower.Syntax[0])
-	lowerTypesInfo := weak.Make(lower.TypesInfo)
+	lowerTypeInformation := weak.Make(lower.TypesInfo)
 
 	graph, analyzeError := Analyze([]*analysis.Analyzer{declaredAnalyzer}, loaded.Roots, nil)
 	if analyzeError != nil {
@@ -200,7 +200,7 @@ func TestADependencysSyntaxIsReleasedOnceItsLastActionFinishesAndAGivenPackagesI
 			lower.TypesInfo)
 	}
 	runtime.GC()
-	if lowerFile.Value() != nil || lowerTypesInfo.Value() != nil {
+	if lowerFile.Value() != nil || lowerTypeInformation.Value() != nil {
 		test.Errorf("want lower's syntax tree and type information collected while the graph is alive, and the " +
 			"graph still holds them")
 	}

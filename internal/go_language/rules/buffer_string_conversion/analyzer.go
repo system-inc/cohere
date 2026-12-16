@@ -93,7 +93,7 @@ func Check(context *rule.Context, call *ast.CallExpr, parent ast.Node) {
 	// The conversion's type is read through aliases alone, and compared by identity with the universe's string and
 	// byte, so a defined type over either is not one, and nor is `[]uint8`, whose element is the universe's uint8,
 	// a type distinct from byte's even as the two are identical.
-	converted := types.Unalias(context.TypesInfo.TypeOf(call.Fun))
+	converted := types.Unalias(context.TypeInformation.TypeOf(call.Fun))
 	if converted == types.Universe.Lookup("string").Type() &&
 		staticcheck_code.IsCallTo(context, inner, "(*bytes.Buffer).Bytes") {
 		// The parent is the walk's, the node that holds the conversion directly, of any of its fields: a
@@ -122,7 +122,7 @@ func Check(context *rule.Context, call *ast.CallExpr, parent ast.Node) {
 // drops that finding. The receiver's method was already found to be the buffer's, so the receiver is a value with a
 // type, and it is addressable or a pointer, so its other method, of the same pointer receiver, is in reach alike.
 func isBuffersOwn(context *rule.Context, receiver ast.Expr, method string) bool {
-	receiverType := context.TypesInfo.TypeOf(receiver)
+	receiverType := context.TypeInformation.TypeOf(receiver)
 	if receiverType == nil {
 		// Invariant: the receiver's Bytes or String was named a method of bytes.Buffer through its selection, which
 		// the type checker records only on an operand it typed.

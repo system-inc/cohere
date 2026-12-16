@@ -60,10 +60,14 @@ func TestASyntaxOnlyContextHoldsNothingPastItsFile(test *testing.T) {
 	if !context.IsSyntaxOnly() {
 		test.Error("a syntax-only context says it is not one")
 	}
-	if context.Package != nil || context.TypesInfo != nil || context.TypesSizes != nil || context.ReadFile != nil ||
-		context.Files != nil || context.IsGenerated != nil {
+	if context.Package != nil ||
+		context.TypeInformation != nil ||
+		context.TypesSizes != nil ||
+		context.ReadFile != nil ||
+		context.Files != nil ||
+		context.IsGenerated != nil {
 		test.Errorf("a syntax-only context holds Package %v, TypesInfo %v, TypesSizes %v, ReadFile %t, Files %d, "+
-			"IsGenerated %t, want none", context.Package, context.TypesInfo, context.TypesSizes,
+			"IsGenerated %t, want none", context.Package, context.TypeInformation, context.TypesSizes,
 			context.ReadFile != nil, len(context.Files), context.IsGenerated != nil)
 	}
 	if context.FileSet != pass.Fset {
@@ -93,7 +97,7 @@ func TestASyntaxOnlyContextHoldsNothingPastItsFile(test *testing.T) {
 		func(string, analysis.Diagnostic) {
 			test.Error("a context that reports nothing handed the sink a finding")
 		})
-	if ordinary.IsSyntaxOnly() || ordinary.TypesInfo == nil || ordinary.Package == nil ||
+	if ordinary.IsSyntaxOnly() || ordinary.TypeInformation == nil || ordinary.Package == nil ||
 		ordinary.IsGenerated == nil || ordinary.ResultOf(plantedAnalyzer) != "planted's result" {
 		test.Error("a file-local context that is not syntax-only dropped what a syntax-only one drops")
 	}

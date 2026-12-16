@@ -152,7 +152,7 @@ func reportLiteral(context *rule.Context, node ast.Expr) {
 // float32. A conversion whose name resolves to no type, a variable or a function the code declares, is reported as a
 // -0.0, as the original reports it.
 func reportConversion(context *rule.Context, node ast.Expr, conversion *ast.Ident, literal ast.Expr) {
-	typeName, isTypeName := context.TypesInfo.ObjectOf(conversion).(*types.TypeName)
+	typeName, isTypeName := context.TypeInformation.ObjectOf(conversion).(*types.TypeName)
 	if !isTypeName {
 		reportLiteral(context, node)
 		return

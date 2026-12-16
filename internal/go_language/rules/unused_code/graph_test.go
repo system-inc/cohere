@@ -82,18 +82,18 @@ func newStorageGraph() storageGraph {
 	typesPackage := types.NewPackage("example.com/storage", "storage")
 	typeName := types.NewTypeName(token.NoPos, typesPackage, "Storage", nil)
 	named := types.NewNamed(typeName, types.NewStruct(nil, nil), nil)
-	typesInfo := &types.Info{Defs: map[*ast.Ident]types.Object{}}
+	typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}}
 	methods := make([]types.Object, 0, storageMethods)
 	for index := range storageMethods {
 		receiver := types.NewParam(token.NoPos, typesPackage, "storage", types.NewPointer(named))
 		signature := types.NewSignatureType(receiver, nil, nil, nil, nil, false)
 		name := fmt.Sprintf("method%d", index)
 		method := types.NewFunc(token.NoPos, typesPackage, name, signature)
-		typesInfo.Defs[ast.NewIdent(name)] = method
+		typeInformation.Defs[ast.NewIdent(name)] = method
 		methods = append(methods, method)
 	}
 	return storageGraph{
-		graph:   newGraph(token.NewFileSet(), nil, typesPackage, typesInfo, nil, nil),
+		graph:   newGraph(token.NewFileSet(), nil, typesPackage, typeInformation, nil, nil),
 		methods: methods,
 	}
 }

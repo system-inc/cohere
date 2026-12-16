@@ -49,7 +49,7 @@ var Analyzer = dispatch.RuleAnalyzer(rule.Namespace+Name, Name, Doc, &Listener)
 func checkFunction(context *rule.Context, node ast.Node, stack []ast.Node) {
 	switch function := node.(type) {
 	case *ast.FuncDecl:
-		declared, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func)
+		declared, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func)
 		// The type checker defines a function for every declaration of a package that checks, as the intermediate
 		// representation's own creation assumes, so this is never met.
 		if !isFunction {
@@ -61,7 +61,7 @@ func checkFunction(context *rule.Context, node ast.Node, stack []ast.Node) {
 			return
 		}
 		// The type the literal's builder gives its anonymous function, the type of the literal's function type.
-		signature, isSignature := context.TypesInfo.TypeOf(function.Type).(*types.Signature)
+		signature, isSignature := context.TypeInformation.TypeOf(function.Type).(*types.Signature)
 		// A literal of a package that checks has a signature, so this is never met.
 		if !isSignature {
 			return
@@ -75,7 +75,7 @@ func checkFunction(context *rule.Context, node ast.Node, stack []ast.Node) {
 func insideConstant(context *rule.Context, stack []ast.Node) bool {
 	for _, ancestor := range stack {
 		expression, isExpression := ancestor.(ast.Expr)
-		if isExpression && context.TypesInfo.Types[expression].Value != nil {
+		if isExpression && context.TypeInformation.Types[expression].Value != nil {
 			return true
 		}
 	}

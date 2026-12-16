@@ -99,7 +99,7 @@ func (graph *graph) recordBodies() {
 		placeFileIndexes: map[string]uint32{},
 	}
 	// The same test entry puts to each instance, so a body is flagged for exactly the instances entry would read.
-	for identifier, instance := range graph.typesInfo.Instances {
+	for identifier, instance := range graph.typeInformation.Instances {
 		if named, isNamed := instance.Type.(*types.Named); isNamed && named.Obj().Pkg() == graph.typesPackage {
 			if _, isInterface := named.Underlying().(*types.Interface); isInterface {
 				recorder.interfaceInstances = append(recorder.interfaceInstances, identifier.Pos())
@@ -360,8 +360,8 @@ func (graph *graph) definedAt(place recordedPlace) types.Object {
 		slices.SortFunc(parsedFiles, func(one parsedFile, other parsedFile) int {
 			return cmp.Compare(one.start, other.start)
 		})
-		graph.defined = make(map[recordedPlace]types.Object, len(graph.typesInfo.Defs))
-		for identifier, defined := range graph.typesInfo.Defs {
+		graph.defined = make(map[recordedPlace]types.Object, len(graph.typeInformation.Defs))
+		for identifier, defined := range graph.typeInformation.Defs {
 			if defined == nil {
 				// The package clause's name and a type switch's symbolic variable declare no object.
 				continue

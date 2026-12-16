@@ -123,9 +123,9 @@ func judgeFunction(context *rule.Context, graphs *ctrlflow.CFGs, function ast.No
 	var scope *types.Scope
 	switch declared := function.(type) {
 	case *ast.FuncLit:
-		scope = context.TypesInfo.Scopes[declared.Type]
+		scope = context.TypeInformation.Scopes[declared.Type]
 	case *ast.FuncDecl:
-		scope = context.TypesInfo.Scopes[declared.Type]
+		scope = context.TypeInformation.Scopes[declared.Type]
 	}
 	variables, definitions := cancelVariables(context, scope, function)
 	if len(variables) == 0 {
@@ -140,7 +140,7 @@ func judgeFunction(context *rule.Context, graphs *ctrlflow.CFGs, function ast.No
 		// The original reads the declaration's type through Defs without a check, and would panic where Defs held no
 		// object for its name. A type-checked declaration always has one, so the port, which judges nothing then,
 		// never differs from it.
-		declaredFunction, isFunction := context.TypesInfo.Defs[declared.Name].(*types.Func)
+		declaredFunction, isFunction := context.TypeInformation.Defs[declared.Name].(*types.Func)
 		if !isFunction {
 			return
 		}
@@ -151,7 +151,7 @@ func judgeFunction(context *rule.Context, graphs *ctrlflow.CFGs, function ast.No
 		}
 		graph = graphs.FuncDecl(declared)
 	case *ast.FuncLit:
-		literalSignature, isSignature := context.TypesInfo.Types[declared.Type].Type.(*types.Signature)
+		literalSignature, isSignature := context.TypeInformation.Types[declared.Type].Type.(*types.Signature)
 		if !isSignature {
 			// Missing type information, which the original also leaves unjudged.
 			return
@@ -162,7 +162,7 @@ func judgeFunction(context *rule.Context, graphs *ctrlflow.CFGs, function ast.No
 
 	for _, variable := range variables {
 		definition := definitions[variable]
-		returned := lostCancelPath(context.TypesInfo, graph, variable, definition, signature)
+		returned := lostCancelPath(context.TypeInformation, graph, variable, definition, signature)
 		if returned == nil {
 			continue
 		}
@@ -220,7 +220,7 @@ func cancelVariables(
 		// The original asks only that the selector's parent be a call, not that the selector be what it calls, so a
 		// selector passed as an argument, `ctx, cancel := apply(context.WithCancel)`, is judged too, as here. The
 		// selector is never function itself, and its parent call never a function's root, so stack holds both.
-		selector := contextWithCancel(context.TypesInfo, node)
+		selector := contextWithCancel(context.TypeInformation, node)
 		if selector == nil || !isCall(stack[len(stack)-1]) {
 			return true
 		}
@@ -251,11 +251,11 @@ func cancelVariables(
 		}
 		// Uses holds a variable assigned with `=`, and Defs one defined with `:=` or `var`. A variable assigned
 		// whose declaration lies outside function is left alone, without falling back to Defs, as in the original.
-		if used, isVariable := context.TypesInfo.Uses[identifier].(*types.Var); isVariable {
+		if used, isVariable := context.TypeInformation.Uses[identifier].(*types.Var); isVariable {
 			if scope.Contains(used.Pos()) {
 				record(used, statement)
 			}
-		} else if defined, isVariable := context.TypesInfo.Defs[identifier].(*types.Var); isVariable {
+		} else if defined, isVariable := context.TypeInformation.Defs[identifier].(*types.Var); isVariable {
 			record(defined, statement)
 		}
 		return true

@@ -55,7 +55,7 @@ func (resolver *Resolver) PlacedIn(home *Package, digestOf func(parsed string) (
 			}
 		}
 	}
-	places := DeclarationPlaces(home.fileSet, home.files, home.info)
+	places := DeclarationPlaces(home.fileSet, home.files, home.typeInformation)
 	var placed []PlacedAnswer
 	for _, answer := range heldOnce(within(&resolver.answers), within(&resolver.kept)) {
 		place, isPlaced := places[answer.Object]
@@ -101,9 +101,9 @@ type Place struct {
 // never placed there and never found there, on either side, since PlacedIn and a reader both place through here.
 // cmd/cgo writes `//line <user file>:N` inside _cgo_gotypes.go, so a function it generates there can share the user
 // file's name and an offset with one the user wrote (#k7k3wwc), as build_dependence's file table knows.
-func DeclarationPlaces(fileSet *token.FileSet, files []*ast.File, info *types.Info) map[types.Object]Place {
+func DeclarationPlaces(fileSet *token.FileSet, files []*ast.File, typeInformation *types.Info) map[types.Object]Place {
 	places := map[types.Object]Place{}
-	if info == nil {
+	if typeInformation == nil {
 		return places
 	}
 	// Each function's place, by its file and offset, with how many functions are declared there.
@@ -118,7 +118,7 @@ func DeclarationPlaces(fileSet *token.FileSet, files []*ast.File, info *types.In
 			if !isFunction {
 				continue
 			}
-			object, isDeclared := info.Defs[function.Name].(*types.Func)
+			object, isDeclared := typeInformation.Defs[function.Name].(*types.Func)
 			tokenFile := fileSet.File(function.Pos())
 			if !isDeclared || tokenFile == nil {
 				continue

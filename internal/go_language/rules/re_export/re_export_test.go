@@ -127,9 +127,9 @@ func TestAnObjectOfTheCheckedPackageIsNoReExport(test *testing.T) {
 	if !re_export.Declares(context, identifier) {
 		test.Fatal("the same declaration naming upstream's MaxID reads as no re-export, so the case proves nothing")
 	}
-	for used := range context.TypesInfo.Uses {
+	for used := range context.TypeInformation.Uses {
 		if used.Name == "MaxID" {
-			context.TypesInfo.Uses[used] = context.TypesInfo.Defs[identifier]
+			context.TypeInformation.Uses[used] = context.TypeInformation.Defs[identifier]
 		}
 	}
 	if re_export.Declares(context, identifier) {
@@ -141,7 +141,7 @@ func TestAnObjectOfTheCheckedPackageIsNoReExport(test *testing.T) {
 func TestAUseIsNoReExport(test *testing.T) {
 	test.Parallel()
 	context := checkedContextOf(test, "package reexports\n\nimport \"upstream\"\n\nconst MaxID = upstream.MaxID\n")
-	for used := range context.TypesInfo.Uses {
+	for used := range context.TypeInformation.Uses {
 		if re_export.Declares(context, used) {
 			test.Errorf("the use %s reads as a re-export", used.Name)
 		}
@@ -158,13 +158,13 @@ func checkedContextOf(test *testing.T, source string) *rule.Context {
 		test.Fatalf("checking upstream: %v", upstreamError)
 	}
 	file := parse(test, fileSet, "case.go", source)
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
 	configuration := &types.Config{Importer: upstreamImporter{upstream: upstream}}
-	checked, checkError := configuration.Check("reexports", fileSet, []*ast.File{file}, info)
+	checked, checkError := configuration.Check("reexports", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("checking the case: %v", checkError)
 	}
-	return &rule.Context{Package: checked, TypesInfo: info, FileSet: fileSet, Files: []*ast.File{file}}
+	return &rule.Context{Package: checked, TypeInformation: typeInformation, FileSet: fileSet, Files: []*ast.File{file}}
 }
 
 func parse(test *testing.T, fileSet *token.FileSet, name string, source string) *ast.File {
@@ -179,7 +179,7 @@ func parse(test *testing.T, fileSet *token.FileSet, name string, source string) 
 // declaringIdentifier is the identifier that declares name in the context's file.
 func declaringIdentifier(test *testing.T, context *rule.Context, name string) *ast.Ident {
 	test.Helper()
-	for identifier, object := range context.TypesInfo.Defs {
+	for identifier, object := range context.TypeInformation.Defs {
 		if identifier.Name == name && object != nil {
 			return identifier
 		}

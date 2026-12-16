@@ -169,7 +169,7 @@ func dependenceRestoring(test *testing.T, host dependenceWorld, user string) Res
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -186,12 +186,12 @@ func dependenceRestoring(test *testing.T, host dependenceWorld, user string) Res
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	checked, checkError := configuration.Check(dependencePath("user"), fileSet, []*ast.File{file}, info)
+	checked, checkError := configuration.Check(dependencePath("user"), fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the %s user on the host: %v", user, checkError)
 	}
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(checked, info, []*ast.File{file})
+	reads.RecordTypes(checked, typeInformation, []*ast.File{file})
 	imports := make([]string, 0, len(checked.Imports()))
 	for _, imported := range checked.Imports() {
 		imports = append(imports, imported.Path())

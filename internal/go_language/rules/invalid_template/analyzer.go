@@ -107,7 +107,7 @@ var parseMethods = []string{"(*text/template.Template).Parse", "(*html/template.
 // Or of the two methods match it, or nil when method names neither. A method's full name spells its receiver, so a
 // function, a variable or another type's Parse is neither.
 func parseOf(context *rule.Context, method *ast.SelectorExpr) func(text string) error {
-	function, isFunction := context.TypesInfo.ObjectOf(method.Sel).(*types.Func)
+	function, isFunction := context.TypeInformation.ObjectOf(method.Sel).(*types.Func)
 	if !isFunction {
 		return nil
 	}

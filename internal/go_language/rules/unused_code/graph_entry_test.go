@@ -54,7 +54,7 @@ func TestEntryAsksNoFileWhereNoFileDecides(test *testing.T) {
 	if parseError != nil {
 		test.Fatalf("parsing the package: %v", parseError)
 	}
-	typesInfo := &types.Info{
+	typeInformation := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -64,13 +64,13 @@ func TestEntryAsksNoFileWhereNoFileDecides(test *testing.T) {
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	files := []*ast.File{file}
-	typesPackage, checkError := (&types.Config{}).Check("example.com/walked", fileSet, files, typesInfo)
+	typesPackage, checkError := (&types.Config{}).Check("example.com/walked", fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the package: %v", checkError)
 	}
 	build := func(graphFileSet *token.FileSet) (verdict result, panicked any) {
 		defer func() { panicked = recover() }()
-		built := newGraph(graphFileSet, files, typesPackage, typesInfo, nil, map[string]generated.Generator{})
+		built := newGraph(graphFileSet, files, typesPackage, typeInformation, nil, map[string]generated.Generator{})
 		if entryError := built.entry(); entryError != nil {
 			test.Fatalf("building the graph: %v", entryError)
 		}

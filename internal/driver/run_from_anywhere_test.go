@@ -50,8 +50,9 @@ func typesBuildInfos(test *testing.T, root string) []string {
 	return kept
 }
 
-// keptTypesBuildInfo is the one build info a writing run at root kept, failing the test when there is none or more.
-func keptTypesBuildInfo(test *testing.T, root string) string {
+// keptTypesBuildInformation is the one build info a writing run at root kept, failing the test when there is none or
+// more.
+func keptTypesBuildInformation(test *testing.T, root string) string {
 	test.Helper()
 	kept := typesBuildInfos(test, root)
 	if len(kept) != 1 {
@@ -526,12 +527,12 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		if output, code := runCohereInProcess(test, root, "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
-		buildInfo := keptTypesBuildInfo(test, root)
-		before, readError := os.ReadFile(buildInfo)
+		buildInformation := keptTypesBuildInformation(test, root)
+		before, readError := os.ReadFile(buildInformation)
 		if readError != nil {
 			test.Fatalf("a writing run left no build info, so this fixture cannot tell writing from not: %v", readError)
 		}
-		information, statError := os.Stat(buildInfo)
+		information, statError := os.Stat(buildInformation)
 		if statError != nil {
 			test.Fatal(statError)
 		}
@@ -548,14 +549,16 @@ func TestCohereRunsFromAnywhere(test *testing.T) {
 		if output, code := runCohereInProcess(test, root, "--no-fix", "--types"); code != 0 {
 			test.Fatalf("exit %d:\n%s", code, output)
 		}
-		after, readError := os.ReadFile(buildInfo)
+		after, readError := os.ReadFile(buildInformation)
 		if readError != nil {
 			test.Fatal(readError)
 		}
 		if !bytes.Equal(before, after) {
 			test.Error("a --no-fix run rewrote the build info")
 		}
-		if information, statError := os.Stat(buildInfo); statError != nil || !information.ModTime().Equal(modified) {
+		if information, statError := os.Stat(
+			buildInformation,
+		); statError != nil || !information.ModTime().Equal(modified) {
 			test.Errorf(
 				"a --no-fix run touched the build info: mtime %v, was %v (stat: %v)",
 				information.ModTime(),
@@ -619,10 +622,10 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	ownInvocation := isolatedInvocation()
 	root := fixtureProject(test)
 	cacheDirectory := test.TempDir()
-	store := program.BuildInfoStore{Directory: cacheDirectory, Binary: "a test's binary"}
+	store := program.BuildInformationStore{Directory: cacheDirectory, Binary: "a test's binary"}
 	// The build info is kept in the cache directory alone, and the config's own path in the tree stays empty.
-	treeBuildInfo := filepath.Join(root, "tsconfig.tsbuildinfo")
-	keptBuildInfo := func() string {
+	treeBuildInformation := filepath.Join(root, "tsconfig.tsbuildinfo")
+	keptBuildInformation := func() string {
 		test.Helper()
 		kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
 		if globError != nil {
@@ -647,17 +650,17 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 
 	graph := build()
 	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, false)
-	if kept := keptBuildInfo(); kept != "" {
+	if kept := keptBuildInformation(); kept != "" {
 		test.Fatalf("persist=false wrote the build info %s", kept)
 	}
 
 	graph = build()
 	collectTypeDiagnostics(ownInvocation, context.Background(), graph, graph.ProjectFiles(), store, true)
-	buildInfo := keptBuildInfo()
-	if _, statError := os.Stat(treeBuildInfo); !os.IsNotExist(statError) {
+	buildInformation := keptBuildInformation()
+	if _, statError := os.Stat(treeBuildInformation); !os.IsNotExist(statError) {
 		test.Fatalf("persist=true wrote the build info into the tree it judged (stat: %v)", statError)
 	}
-	before, readError := os.ReadFile(buildInfo)
+	before, readError := os.ReadFile(buildInformation)
 	if readError != nil {
 		test.Fatalf("persist=true wrote nothing, so the assertion above cannot distinguish the flag: %v", readError)
 	}
@@ -675,7 +678,7 @@ func TestTheTypePhaseReadsButDoesNotWriteWhenAskedNotTo(test *testing.T) {
 	if len(diagnostics) == 0 {
 		test.Error("a planted type error was not found by a run that read a build info and did not write one")
 	}
-	after, readError := os.ReadFile(buildInfo)
+	after, readError := os.ReadFile(buildInformation)
 	if readError != nil {
 		test.Fatal(readError)
 	}

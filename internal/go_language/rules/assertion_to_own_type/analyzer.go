@@ -55,8 +55,8 @@ func Check(context *rule.Context, assertion *ast.TypeAssertExpr) {
 	if assertion.Type == nil {
 		return
 	}
-	asserted := context.TypesInfo.TypeOf(assertion.Type)
-	value := context.TypesInfo.TypeOf(assertion.X)
+	asserted := context.TypeInformation.TypeOf(assertion.Type)
+	value := context.TypeInformation.TypeOf(assertion.X)
 	// A package that type-checks records both, and one that doesn't is no place to judge; the original would panic
 	// in types.IsInterface on a missing asserted type.
 	if asserted == nil || value == nil {

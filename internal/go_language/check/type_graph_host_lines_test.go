@@ -94,7 +94,7 @@ func hostLinesChecked(
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -108,12 +108,12 @@ func hostLinesChecked(
 		}
 		return nil, fmt.Errorf("no package %s", imported)
 	})}
-	checked, checkError := configuration.Check(path, fileSet, []*ast.File{file}, info)
+	checked, checkError := configuration.Check(path, fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking %s: %v", path, checkError)
 	}
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(checked, info, []*ast.File{file})
+	reads.RecordTypes(checked, typeInformation, []*ast.File{file})
 	importPaths := make([]string, 0, len(checked.Imports()))
 	for _, imported := range checked.Imports() {
 		importPaths = append(importPaths, imported.Path())

@@ -15,7 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-type ConstraintTypeInfo struct {
+type ConstraintTypeInformation struct {
 	ConstraintType  *checker.Type
 	IsTypeParameter bool
 }
@@ -41,7 +41,7 @@ type ConstraintTypeInfo struct {
  * @internal
  *
  */
-func GetConstraintInfo(
+func GetConstraintInformation(
 	typeChecker *checker.Checker,
 	subjectType *checker.Type,
 ) (constraintType *checker.Type, isTypeParameter bool) {
@@ -64,7 +64,7 @@ func NeedsToBeAwaited(
 	node *ast.Node,
 	subjectType *checker.Type,
 ) TypeAwaitable {
-	constraintType, isTypeParameter := GetConstraintInfo(typeChecker, subjectType)
+	constraintType, isTypeParameter := GetConstraintInformation(typeChecker, subjectType)
 
 	// unconstrained generic types should be treated as unknown
 	if isTypeParameter && constraintType == nil {

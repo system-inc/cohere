@@ -248,18 +248,18 @@ func (context *TokenizeContext) exit(tokenType string) *Token {
 	return token
 }
 
-func (context *TokenizeContext) onSuccessfulConstruct(construct *Construct, info *storeInfo) {
-	context.addResult(resolvable{construct: construct}, info.from)
+func (context *TokenizeContext) onSuccessfulConstruct(construct *Construct, storeInformation *storeInformation) {
+	context.addResult(resolvable{construct: construct}, storeInformation.from)
 }
 
-func (context *TokenizeContext) onSuccessfulCheck(_ *Construct, info *storeInfo) {
-	info.restore()
+func (context *TokenizeContext) onSuccessfulCheck(_ *Construct, storeInformation *storeInformation) {
+	storeInformation.restore()
 }
 
 // constructFactory is upstream's constructFactory: attempt, check and interrupt differ in what happens on
 // success and in whether constructs see `interrupt: true`.
 func (context *TokenizeContext) constructFactory(
-	onReturn func(*Construct, *storeInfo),
+	onReturn func(*Construct, *storeInformation),
 	interrupt bool,
 ) func(Constructs, State, State) State {
 	return func(constructs Constructs, returnState State, bogusState State) State {
@@ -307,8 +307,8 @@ func (context *TokenizeContext) addResult(entry resolvable, from int) {
 	}
 }
 
-func (context *TokenizeContext) store() storeInfo {
-	return storeInfo{
+func (context *TokenizeContext) store() storeInformation {
+	return storeInformation{
 		from:             len(context.Events),
 		context:          context,
 		point:            context.Now(),

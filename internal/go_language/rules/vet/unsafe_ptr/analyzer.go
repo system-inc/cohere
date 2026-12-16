@@ -81,22 +81,22 @@ func checkNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		// A conversion to unsafe.Pointer, or to a type defined on it, takes one argument; a call of a function value
 		// has a signature, never a basic type, so only a conversion is judged.
 		if len(inspectedNode.Args) == 1 &&
-			hasBasicType(context.TypesInfo, inspectedNode.Fun, types.UnsafePointer) &&
-			hasBasicType(context.TypesInfo, inspectedNode.Args[0], types.Uintptr) &&
-			!isSafeUintptr(context.TypesInfo, inspectedNode.Args[0]) {
+			hasBasicType(context.TypeInformation, inspectedNode.Fun, types.UnsafePointer) &&
+			hasBasicType(context.TypeInformation, inspectedNode.Args[0], types.Uintptr) &&
+			!isSafeUintptr(context.TypeInformation, inspectedNode.Args[0]) {
 			context.ReportRangef(inspectedNode, "possible misuse of unsafe.Pointer")
 		}
 	case *ast.StarExpr:
 		// A dereference of a pointer to a header has the header's type, and the pointer type written as a type
 		// expression, `*reflect.SliceHeader`, has the pointer's, so only the dereference is judged.
-		if dereferenced := context.TypesInfo.Types[inspectedNode].Type; isReflectHeader(dereferenced) {
+		if dereferenced := context.TypeInformation.Types[inspectedNode].Type; isReflectHeader(dereferenced) {
 			context.ReportRangef(inspectedNode, "possible misuse of %s", dereferenced)
 		}
 	case *ast.UnaryExpr:
 		if inspectedNode.Op != token.AND {
 			return
 		}
-		if addressed := context.TypesInfo.Types[inspectedNode.X].Type; isReflectHeader(addressed) {
+		if addressed := context.TypeInformation.Types[inspectedNode.X].Type; isReflectHeader(addressed) {
 			context.ReportRangef(inspectedNode, "possible misuse of %s", addressed)
 		}
 	}

@@ -124,7 +124,7 @@ func checkPackage(
 			}
 		},
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -134,7 +134,7 @@ func checkPackage(
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	// Ignored: Check returns the first of the type errors, and the Error callback above has kept every one.
-	checked, _ := configuration.Check(goPackage.Types.Path(), goPackage.Fset, files, info)
+	checked, _ := configuration.Check(goPackage.Types.Path(), goPackage.Fset, files, typeInformation)
 	for _, typeError := range typeErrors {
 		position := typeError.Fset.PositionFor(typeError.Pos, false)
 		if !edited[position.Filename] {
@@ -166,7 +166,7 @@ func checkPackage(
 		nil,
 	)
 	local_rename.Expect(expected, offsets, newNames, retargets, insertions)
-	actual := local_rename.Fingerprint(goPackage.Fset, checked, info, files, "", nil)
+	actual := local_rename.Fingerprint(goPackage.Fset, checked, typeInformation, files, "", nil)
 	for filename, expectedRecords := range expected {
 		actualRecords := actual[filename]
 		if len(expectedRecords) != len(actualRecords) {

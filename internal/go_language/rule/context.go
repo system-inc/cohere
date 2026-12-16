@@ -19,8 +19,8 @@ import (
 type Context struct {
 	// Package is the package the check judges.
 	Package *types.Package
-	// TypesInfo is the type information of the package's syntax.
-	TypesInfo *types.Info
+	// TypeInformation is the type information of the package's syntax.
+	TypeInformation *types.Info
 	// FileSet holds the positions of the package's files.
 	FileSet *token.FileSet
 	// Files is the package's syntax, one file for each of its Go files.
@@ -40,10 +40,10 @@ type Context struct {
 	TypesSizes types.Sizes
 
 	// FileGoVersions and PackageGoVersion are a syntax-only context's alone (NewSyntaxOnlyContext): each of the
-	// package's files' Go version, as the type checker recorded it in TypesInfo.FileVersions, by the file's token.File,
-	// and the package's, Package.GoVersion(), both read before TypesInfo and Package are dropped, so the version gates
-	// of a check ported from staticcheck read them there (staticcheck_report.LanguageVersion). Any other context leaves
-	// them empty, its checks reading TypesInfo and Package.
+	// package's files' Go version, as the type checker recorded it in TypeInformation.FileVersions, by the file's
+	// token.File, and the package's, Package.GoVersion(), both read before TypeInformation and Package are dropped, so
+	// the version gates of a check ported from staticcheck read them there (staticcheck_report.LanguageVersion). Any
+	// other context leaves them empty, its checks reading TypeInformation and Package.
 	FileGoVersions   map[*token.File]string
 	PackageGoVersion string
 
@@ -92,18 +92,18 @@ func NewContext(
 	sink func(ruleName string, diagnostic analysis.Diagnostic),
 ) *Context {
 	return &Context{
-		Package:     pass.Pkg,
-		TypesInfo:   pass.TypesInfo,
-		FileSet:     pass.Fset,
-		Files:       pass.Files,
-		ReadFile:    pass.ReadFile,
-		IsGenerated: isGenerated,
-		TypesSizes:  pass.TypesSizes,
-		ruleName:    ruleName,
-		sink:        sink,
-		resultOf:    pass.ResultOf,
-		requires:    requires,
-		options:     options,
+		Package:         pass.Pkg,
+		TypeInformation: pass.TypesInfo,
+		FileSet:         pass.Fset,
+		Files:           pass.Files,
+		ReadFile:        pass.ReadFile,
+		IsGenerated:     isGenerated,
+		TypesSizes:      pass.TypesSizes,
+		ruleName:        ruleName,
+		sink:            sink,
+		resultOf:        pass.ResultOf,
+		requires:        requires,
+		options:         options,
 	}
 }
 
@@ -125,7 +125,7 @@ func NewFileLocalContext(
 
 // NewSyntaxOnlyContext is NewFileLocalContext's context for a listener marked SyntaxOnly, whose findings on a file must
 // depend on nothing but the file's bytes and the rule's settings, so a build may take the host's findings of the rule
-// on a file rather than walk it again (#y6q1x2j). It holds nothing that reads past the file: Package, TypesInfo,
+// on a file rather than walk it again (#y6q1x2j). It holds nothing that reads past the file: Package, TypeInformation,
 // TypesSizes, ReadFile and Files are nil, State panics as a file-local run's does, ResultOf answers only what
 // AnswersSyntaxOnly names, and LookupIn and Reads panic. IsGenerated is nil too: staticcheck's judgment is a lookup in
 // the generated files of the package as this build compiled it, asked by a finding's display file, which a `//line`
@@ -147,7 +147,7 @@ func NewSyntaxOnlyContext(
 	context.FileGoVersions = make(map[*token.File]string, len(pass.Files))
 	for _, file := range pass.Files {
 		// A pass of a package whose type check never ran holds no type information, and its files no version, as a
-		// file the type checker recorded none of reads "" from TypesInfo.FileVersions.
+		// file the type checker recorded none of reads "" from TypeInformation.FileVersions.
 		if pass.TypesInfo != nil {
 			context.FileGoVersions[pass.Fset.File(file.FileStart)] = pass.TypesInfo.FileVersions[file]
 		}
@@ -155,7 +155,8 @@ func NewSyntaxOnlyContext(
 	if pass.Pkg != nil {
 		context.PackageGoVersion = pass.Pkg.GoVersion()
 	}
-	context.Package, context.TypesInfo, context.TypesSizes, context.ReadFile, context.Files = nil, nil, nil, nil, nil
+	context.Package, context.TypeInformation, context.TypesSizes = nil, nil, nil
+	context.ReadFile, context.Files = nil, nil
 	context.IsGenerated = nil
 	return context
 }

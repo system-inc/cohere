@@ -44,8 +44,10 @@ func designSystemKeyFromReads(reads []rule.FileRead, anchor PathAnchor) (*Design
 	key := &DesignSystemKey{Reads: make([]DesignSystemKeyRead, 0, len(reads))}
 	for _, read := range reads {
 		if read.Present {
-			info, statError := os.Stat(read.Path)
-			if statError != nil || info.Size() != read.Size || info.ModTime().UnixNano() != read.ModifiedNanoseconds {
+			fileInformation, statError := os.Stat(read.Path)
+			if statError != nil ||
+				fileInformation.Size() != read.Size ||
+				fileInformation.ModTime().UnixNano() != read.ModifiedNanoseconds {
 				return nil, false
 			}
 		}
@@ -87,7 +89,7 @@ func (key *DesignSystemKey) stillHolds(anchor PathAnchor) bool {
 // than risking a stale replay.
 func readDesignSystemPath(path string) (DesignSystemKeyRead, error) {
 	read := DesignSystemKeyRead{Path: path}
-	info, statError := os.Lstat(path)
+	fileInformation, statError := os.Lstat(path)
 	if errors.Is(statError, fs.ErrNotExist) {
 		return read, nil
 	}
@@ -96,18 +98,18 @@ func readDesignSystemPath(path string) (DesignSystemKeyRead, error) {
 	}
 	read.Present = true
 	hash := sha256.New()
-	if info.Mode()&fs.ModeSymlink != 0 {
+	if fileInformation.Mode()&fs.ModeSymlink != 0 {
 		target, resolveSymlinksError := filepath.EvalSymlinks(path)
 		if resolveSymlinksError != nil {
 			return read, resolveSymlinksError
 		}
 		hash.Write([]byte("link\x00" + target + "\x00"))
 		var statError error
-		if info, statError = os.Stat(path); statError != nil {
+		if fileInformation, statError = os.Stat(path); statError != nil {
 			return read, statError
 		}
 	}
-	if info.IsDir() {
+	if fileInformation.IsDir() {
 		read.Directory = true
 		entries, readDirectoryError := os.ReadDir(path)
 		if readDirectoryError != nil {

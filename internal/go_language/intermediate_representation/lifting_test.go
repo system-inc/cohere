@@ -247,7 +247,7 @@ func liftingBuild(test *testing.T, source string) (*intermediate_representation.
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	built.Build()
 	return built, violations, rounds
 }
@@ -283,7 +283,7 @@ func TestLiftingIsTheDefault(test *testing.T) {
 	test.Parallel()
 	unit := differentialCheck(test, "form", liftingForms["if"])
 	program := intermediate_representation.NewProgram(unit.fileSet)
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	built.Build()
 	if intermediate_representation.HasLiftingOptionsForTest(program) {
 		test.Fatal("the program carries lifting options no test set")
@@ -361,7 +361,7 @@ func placedViewBuild(test *testing.T, unit differentialUnit, dropStores bool) (p
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	program.CreatePackage(unit.types, unit.files, unit.typeInfo, false).Build()
+	program.CreatePackage(unit.types, unit.files, unit.typeInformation, false).Build()
 	return problems, rounds, places
 }
 

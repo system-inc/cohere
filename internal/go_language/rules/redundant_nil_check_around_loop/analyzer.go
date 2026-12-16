@@ -82,7 +82,7 @@ func Check(context *rule.Context, statement *ast.IfStmt) {
 		return
 	}
 	// The binding holds the identifier's object, and a nil object is one the pattern's second x never equals.
-	checkedObject := context.TypesInfo.ObjectOf(checked)
+	checkedObject := context.TypeInformation.ObjectOf(checked)
 	if checkedObject == nil {
 		return
 	}
@@ -130,9 +130,9 @@ func soleRange(statements []ast.Stmt) (*ast.RangeStmt, bool) {
 func namesObject(context *rule.Context, ranged ast.Expr, object types.Object) bool {
 	switch ranged := ast.Unparen(ranged).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.ObjectOf(ranged) == object
+		return context.TypeInformation.ObjectOf(ranged) == object
 	case *ast.SelectorExpr:
-		return context.TypesInfo.ObjectOf(ranged.Sel) == object
+		return context.TypeInformation.ObjectOf(ranged.Sel) == object
 	default:
 		return false
 	}

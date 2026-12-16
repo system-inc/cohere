@@ -61,7 +61,7 @@ func TestCheckAllocatesOnlyItsWalkerWithoutATaggedSwitch(test *testing.T) {
 	if parseError != nil {
 		test.Fatalf("parsing the source: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
@@ -69,11 +69,11 @@ func TestCheckAllocatesOnlyItsWalkerWithoutATaggedSwitch(test *testing.T) {
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Scopes:     map[ast.Node]*types.Scope{},
 	}
-	packageTypes, checkError := (&types.Config{}).Check("allocations", fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := (&types.Config{}).Check("allocations", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the source: %v", checkError)
 	}
-	built := build_intermediate_representation.NewPackage(fileSet, packageTypes, []*ast.File{file}, info,
+	built := build_intermediate_representation.NewPackage(fileSet, packageTypes, []*ast.File{file}, typeInformation,
 		func(*types.Func) bool { return false }, true)
 	built.Build()
 	notGenerated := func(token.Pos) (generated.Generator, bool) { return 0, false }

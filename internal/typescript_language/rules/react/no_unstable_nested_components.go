@@ -77,9 +77,9 @@ func DecodeNoUnstableNestedComponentsOptions(raw []byte) (NoUnstableNestedCompon
 	return options, nil
 }
 
-// componentAsPropsInfo is appended to the message when the component sits in a prop and the option
+// componentAsPropsInformation is appended to the message when the component sits in a prop and the option
 // that would allow it is off. Copied byte for byte from upstream's constant of the same name.
-const componentAsPropsInfo = " If you want to allow component creation in props, set allowAsProps option to true."
+const componentAsPropsInformation = " If you want to allow component creation in props, set allowAsProps option to true."
 
 // NoUnstableNestedComponents keeps a component from being defined inside another component's render.
 //

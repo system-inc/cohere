@@ -85,7 +85,7 @@ func Check(context *rule.Context, call *ast.CallExpr, stack []ast.Node) {
 		format != "%s" {
 		return
 	}
-	argumentType := context.TypesInfo.TypeOf(argument)
+	argumentType := context.TypeInformation.TypeOf(argument)
 	if argumentType == nil {
 		// The type checker records a type for every argument of a call it checks, so no package that type-checks
 		// holds one without; the original would crash on it.

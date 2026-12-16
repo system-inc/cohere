@@ -99,9 +99,9 @@ func Check(context *rule.Context, comparison *ast.BinaryExpr) {
 func calledFunction(context *rule.Context, function ast.Expr) types.Object {
 	switch named := ast.Unparen(function).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.ObjectOf(named)
+		return context.TypeInformation.ObjectOf(named)
 	case *ast.SelectorExpr:
-		return context.TypesInfo.ObjectOf(named.Sel)
+		return context.TypeInformation.ObjectOf(named.Sel)
 	}
 	return nil
 }

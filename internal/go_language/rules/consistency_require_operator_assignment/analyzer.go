@@ -118,8 +118,8 @@ func judge(context *rule.Context, file *ast.File, assignment *ast.AssignStmt) {
 func isSameReference(context *rule.Context, left ast.Expr, right ast.Expr) bool {
 	unwrappedLeft := ast.Unparen(left)
 	unwrappedRight := ast.Unparen(right)
-	leftValue := context.TypesInfo.Types[unwrappedLeft]
-	rightValue := context.TypesInfo.Types[unwrappedRight]
+	leftValue := context.TypeInformation.Types[unwrappedLeft]
+	rightValue := context.TypeInformation.Types[unwrappedRight]
 	if leftValue.Value != nil || rightValue.Value != nil {
 		// A key of interface type keeps its dynamic type, so `byKey[int8(1)]` and `byKey[1]` are two entries. The
 		// types are compared before the values for a second reason: constant.Compare reads a string against a number
@@ -136,19 +136,19 @@ func isSameReference(context *rule.Context, left ast.Expr, right ast.Expr) bool 
 		}
 		// Only a variable is a place; a function or a type of the same name is not, and the blank identifier has no
 		// object at all.
-		variable, isVariable := context.TypesInfo.ObjectOf(leftNode).(*types.Var)
-		return isVariable && context.TypesInfo.ObjectOf(rightNode) == variable
+		variable, isVariable := context.TypeInformation.ObjectOf(leftNode).(*types.Var)
+		return isVariable && context.TypeInformation.ObjectOf(rightNode) == variable
 	case *ast.SelectorExpr:
 		rightNode, isSelector := unwrappedRight.(*ast.SelectorExpr)
 		if !isSelector {
 			return false
 		}
-		leftSelection, leftIsSelection := context.TypesInfo.Selections[leftNode]
-		rightSelection, rightIsSelection := context.TypesInfo.Selections[rightNode]
+		leftSelection, leftIsSelection := context.TypeInformation.Selections[leftNode]
+		rightSelection, rightIsSelection := context.TypeInformation.Selections[rightNode]
 		if !leftIsSelection && !rightIsSelection {
 			// A qualified identifier, another package's variable, has no selection; its name resolves to it.
-			variable, isVariable := context.TypesInfo.Uses[leftNode.Sel].(*types.Var)
-			return isVariable && context.TypesInfo.Uses[rightNode.Sel] == variable
+			variable, isVariable := context.TypeInformation.Uses[leftNode.Sel].(*types.Var)
+			return isVariable && context.TypeInformation.Uses[rightNode.Sel] == variable
 		}
 		return leftIsSelection && rightIsSelection &&
 			leftSelection.Kind() == types.FieldVal && rightSelection.Kind() == types.FieldVal &&

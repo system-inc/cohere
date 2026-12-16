@@ -58,16 +58,16 @@ func TestARecordingFileSystemNotesEveryPathAndRefusesWrites(test *testing.T) {
 
 	// A present file keeps the size and modification time it had when read, so a cache hashing it
 	// later can tell it moved in between; an absent one has neither.
-	info, statError := os.Stat(project + "/source/theme.css")
+	fileInformation, statError := os.Stat(project + "/source/theme.css")
 	if statError != nil {
 		test.Fatal(statError)
 	}
 	for _, read := range recording.Reads() {
 		switch {
 		case strings.HasSuffix(read.Path, "/source/theme.css"):
-			if read.Size != info.Size() || read.ModifiedNanoseconds != info.ModTime().UnixNano() {
+			if read.Size != fileInformation.Size() || read.ModifiedNanoseconds != fileInformation.ModTime().UnixNano() {
 				test.Errorf("the stylesheet recorded size %d and time %d, want %d and %d",
-					read.Size, read.ModifiedNanoseconds, info.Size(), info.ModTime().UnixNano())
+					read.Size, read.ModifiedNanoseconds, fileInformation.Size(), fileInformation.ModTime().UnixNano())
 			}
 		case !read.Present:
 			if read.Size != 0 || read.ModifiedNanoseconds != 0 {

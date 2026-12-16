@@ -205,7 +205,14 @@ func enterSpliced(
 // side of the comparison (#xeafx79, machine 2), which holds while the build still type-checks every body, so it is
 // built only on a pass that holds a standing answer and a usable record, and never on a plain run.
 func builtRecords(built *graph) (map[recordedPlace]bodyRecord, error) {
-	own := newGraph(built.fileSet, built.files, built.typesPackage, built.typesInfo, built.directives, built.generated)
+	own := newGraph(
+		built.fileSet,
+		built.files,
+		built.typesPackage,
+		built.typeInformation,
+		built.directives,
+		built.generated,
+	)
 	own.recordBodies()
 	if entryError := own.entry(); entryError != nil {
 		return nil, entryError

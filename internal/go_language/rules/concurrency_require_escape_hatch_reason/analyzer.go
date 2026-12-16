@@ -120,12 +120,12 @@ func judgeCall(context *rule.Context, node ast.Node, stack []ast.Node) {
 // its types, so a named type whose underlying type is unsafe.Pointer is one too, and a call by the object it
 // resolves to, so a function or field named Pointer or String elsewhere is never mistaken for package unsafe's.
 func hatchSpelling(context *rule.Context, call *ast.CallExpr, escaping map[types.Object]bool) string {
-	if function, isTypeAndValue := context.TypesInfo.Types[call.Fun]; isTypeAndValue && function.IsType() {
+	if function, isTypeAndValue := context.TypeInformation.Types[call.Fun]; isTypeAndValue && function.IsType() {
 		if len(call.Args) != 1 {
 			return ""
 		}
-		target := context.TypesInfo.TypeOf(call)
-		source := context.TypesInfo.TypeOf(call.Args[0])
+		target := context.TypeInformation.TypeOf(call)
+		source := context.TypeInformation.TypeOf(call.Args[0])
 		if target == nil || source == nil {
 			return ""
 		}
@@ -139,7 +139,7 @@ func hatchSpelling(context *rule.Context, call *ast.CallExpr, escaping map[types
 		}
 		return "Converting from `unsafe.Pointer`"
 	}
-	callee := typeutil.Callee(context.TypesInfo, call)
+	callee := typeutil.Callee(context.TypeInformation, call)
 	if callee == nil || !escaping[callee] {
 		return ""
 	}

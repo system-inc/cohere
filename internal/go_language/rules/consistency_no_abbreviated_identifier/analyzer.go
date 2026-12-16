@@ -221,7 +221,7 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 			}
 		}
 	case *ast.Ident:
-		object, isDefinition := context.TypesInfo.Defs[typed]
+		object, isDefinition := context.TypeInformation.Defs[typed]
 		// Only a declaration: every other identifier is a use, the declaring code's spelling. A definition with no
 		// object is the package clause's name or the type switch variable handled above.
 		if !isDefinition || object == nil {

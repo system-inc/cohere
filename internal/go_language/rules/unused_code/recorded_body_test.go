@@ -40,7 +40,7 @@ func recordedPass(test *testing.T, sources []recordedSource, asked *bool, unread
 		Fset:      checked.fileSet,
 		Files:     checked.files,
 		Pkg:       checked.typesPackage,
-		TypesInfo: checked.typesInfo,
+		TypesInfo: checked.typeInformation,
 		ResultOf:  resultOf,
 		Report: func(analysis.Diagnostic) {
 			// What U1000 reports is not what these tests read: its result is.

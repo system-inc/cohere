@@ -100,7 +100,7 @@ func genericRestoringInto(
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -114,11 +114,11 @@ func genericRestoringInto(
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	checked, checkError := configuration.Check(genericPrefix+user, fileSet, []*ast.File{file}, info)
+	checked, checkError := configuration.Check(genericPrefix+user, fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the %s user: %v", user, checkError)
 	}
-	reads.RecordTypes(checked, info, []*ast.File{file})
+	reads.RecordTypes(checked, typeInformation, []*ast.File{file})
 	imports := make([]string, 0, len(checked.Imports()))
 	for _, imported := range checked.Imports() {
 		imports = append(imports, imported.Path())

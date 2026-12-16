@@ -40,11 +40,11 @@ func messageIdTexts(test *testing.T) (staticTexts map[string]map[string]struct{}
 
 	root := filepath.Join("..", "rules")
 	walked := 0
-	walkError := filepath.Walk(root, func(path string, info os.FileInfo, pathError error) error {
+	walkError := filepath.Walk(root, func(path string, fileInformation os.FileInfo, pathError error) error {
 		if pathError != nil {
 			return pathError
 		}
-		if info.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if fileInformation.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
 		walked++

@@ -26,7 +26,7 @@ func (checker checker) returnsError(call *ast.CallExpr) bool {
 	if !checker.isFunctionCall(call) {
 		return false
 	}
-	switch result := checker.context.TypesInfo.TypeOf(call).(type) {
+	switch result := checker.context.TypeInformation.TypeOf(call).(type) {
 	case *types.Tuple:
 		for index := range result.Len() {
 			if checker.isError(result.At(index).Type()) {
@@ -50,7 +50,7 @@ func (checker checker) callsDroppingError(left []ast.Expr, right []ast.Expr) []*
 			return calls
 		}
 		// A map index, a channel receive or a type assertion fills two names too, and is no call.
-		results, isTuple := checker.context.TypesInfo.TypeOf(call).(*types.Tuple)
+		results, isTuple := checker.context.TypeInformation.TypeOf(call).(*types.Tuple)
 		if !isTuple {
 			return calls
 		}
@@ -72,7 +72,7 @@ func (checker checker) callsDroppingError(left []ast.Expr, right []ast.Expr) []*
 		if !isCall || !isBlank(name) || !checker.isFunctionCall(call) {
 			continue
 		}
-		if checker.isError(checker.context.TypesInfo.TypeOf(call)) && !checker.isExempt(call) {
+		if checker.isError(checker.context.TypeInformation.TypeOf(call)) && !checker.isExempt(call) {
 			calls = append(calls, call)
 		}
 	}
@@ -82,7 +82,7 @@ func (checker checker) callsDroppingError(left []ast.Expr, right []ast.Expr) []*
 // isFunctionCall is whether call calls a function, rather than converting to a type or calling a builtin, neither
 // of which returns an error of its own.
 func (checker checker) isFunctionCall(call *ast.CallExpr) bool {
-	callee, known := checker.context.TypesInfo.Types[call.Fun]
+	callee, known := checker.context.TypeInformation.Types[call.Fun]
 	return known && !callee.IsType() && !callee.IsBuiltin()
 }
 
@@ -93,7 +93,7 @@ func (checker checker) isError(candidate types.Type) bool {
 
 // isExempt is whether call is one of the callees above whose error need not be checked at the call.
 func (checker checker) isExempt(call *ast.CallExpr) bool {
-	function, isFunction := typeutil.Callee(checker.context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(checker.context.TypeInformation, call).(*types.Func)
 	if !isFunction {
 		return false
 	}
@@ -115,7 +115,7 @@ func (checker checker) isExempt(call *ast.CallExpr) bool {
 		return false
 	}
 	// The writer's static type: an io.Writer that happens to hold a Builder promises nothing at the call.
-	writer := checker.context.TypesInfo.TypeOf(call.Args[0])
+	writer := checker.context.TypeInformation.TypeOf(call.Args[0])
 	if isExemptWriterType(writer) {
 		return true
 	}
@@ -134,7 +134,7 @@ func (checker checker) isHashReceiver(call *ast.CallExpr) bool {
 	}
 	// A method value, hasher.Write(data), or a method expression, hash.Hash.Write(hasher, data); either way the
 	// selection's receiver is the type written to.
-	selection, isSelection := checker.context.TypesInfo.Selections[selector]
+	selection, isSelection := checker.context.TypeInformation.Selections[selector]
 	if !isSelection {
 		return false
 	}
@@ -192,7 +192,7 @@ func (checker checker) isAtGoVersion(since string) bool {
 // calleeName is how the message names what call calls: a function or method by its package and receiver type,
 // with this package's own names left bare, and anything else, a function value or literal, as written.
 func (checker checker) calleeName(call *ast.CallExpr) string {
-	function, isFunction := typeutil.Callee(checker.context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(checker.context.TypeInformation, call).(*types.Func)
 	if !isFunction {
 		return types.ExprString(call.Fun)
 	}

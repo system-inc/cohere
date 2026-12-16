@@ -129,7 +129,7 @@ func readsHoldAcross(
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
@@ -142,12 +142,12 @@ func readsHoldAcross(
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	user, checkError := configuration.Check("example.com/user", fileSet, []*ast.File{file}, info)
+	user, checkError := configuration.Check("example.com/user", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(user, info, nil)
+	reads.RecordTypes(user, typeInformation, nil)
 	restoring := Restoring{Path: user.Path(), Imports: []string{importedPath}, Reads: reads, Assembly: assembly}
 	host, build := NewReadsBuild(), NewReadsBuild()
 	host.measureBy(sizes)

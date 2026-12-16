@@ -250,12 +250,15 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 			if literal := commandLiteral(context, result); literal != nil {
 				commands.literalReturned[literal] = true
 			}
-			if named, isNamed := commandOf(context, result); isNamed && isCommand(context.TypesInfo.TypeOf(result)) {
+			if named, isNamed := commandOf(
+				context,
+				result,
+			); isNamed && isCommand(context.TypeInformation.TypeOf(result)) {
 				commands.returned[named] = true
 			}
 		}
 	case *ast.CompositeLit:
-		if !isCommand(context.TypesInfo.TypeOf(node)) {
+		if !isCommand(context.TypeInformation.TypeOf(node)) {
 			return
 		}
 		for _, element := range node.Elts {
@@ -267,7 +270,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 			if !isIdentifier {
 				continue
 			}
-			field, isVariable := context.TypesInfo.Uses[key].(*types.Var)
+			field, isVariable := context.TypeInformation.Uses[key].(*types.Var)
 			if !isVariable || !isCommandField(context, field) {
 				continue
 			}
@@ -277,19 +280,19 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 				commands.delays = append(commands.delays, delay{identifier: key, command: named, reached: reached,
 					literal: node})
 			case "Stdout", "Stderr":
-				if buffers(context.TypesInfo.Types[pair.Value]) {
+				if buffers(context.TypeInformation.Types[pair.Value]) {
 					commands.literalBuffered[node] = true
 				}
 			}
 		}
 	case *ast.CallExpr:
-		if cureBuffers(state.cure, typeutil.StaticCallee(context.TypesInfo, node)) {
+		if cureBuffers(state.cure, typeutil.StaticCallee(context.TypeInformation, node)) {
 			for _, argument := range node.Args {
 				if literal := commandLiteral(context, argument); literal != nil {
 					commands.literalBuffered[literal] = true
 				}
 				named, isNamed := commandOf(context, argument)
-				if isNamed && isCommand(context.TypesInfo.TypeOf(argument)) {
+				if isNamed && isCommand(context.TypeInformation.TypeOf(argument)) {
 					commands.buffered[named] = true
 				}
 			}
@@ -378,16 +381,16 @@ func excusedLines(table *positions.Table, file *ast.File) map[int]excuse {
 func commandOf(context *rule.Context, expression ast.Expr) (command, bool) {
 	switch expression := ast.Unparen(expression).(type) {
 	case *ast.Ident:
-		object := context.TypesInfo.ObjectOf(expression)
+		object := context.TypeInformation.ObjectOf(expression)
 		if object == nil {
 			return command{}, false
 		}
 		return command{root: object}, true
 	case *ast.SelectorExpr:
-		selection, isSelection := context.TypesInfo.Selections[expression]
+		selection, isSelection := context.TypeInformation.Selections[expression]
 		if !isSelection {
 			// A qualified identifier: a package-level variable of another package.
-			object := context.TypesInfo.ObjectOf(expression.Sel)
+			object := context.TypeInformation.ObjectOf(expression.Sel)
 			if object == nil {
 				return command{}, false
 			}
@@ -418,7 +421,7 @@ func commandLiteral(context *rule.Context, expression ast.Expr) *ast.CompositeLi
 		unwrapped = ast.Unparen(unary.X)
 	}
 	literal, isLiteral := unwrapped.(*ast.CompositeLit)
-	if !isLiteral || !isCommand(context.TypesInfo.TypeOf(literal)) {
+	if !isLiteral || !isCommand(context.TypeInformation.TypeOf(literal)) {
 		return nil
 	}
 	return literal
@@ -427,10 +430,10 @@ func commandLiteral(context *rule.Context, expression ast.Expr) *ast.CompositeLi
 // assignedType is the type of the value an assignment gives its index'th target, a call's result included.
 func assignedType(context *rule.Context, assignment *ast.AssignStmt, index int) types.TypeAndValue {
 	if len(assignment.Lhs) == len(assignment.Rhs) {
-		return context.TypesInfo.Types[assignment.Rhs[index]]
+		return context.TypeInformation.Types[assignment.Rhs[index]]
 	}
 	if len(assignment.Rhs) == 1 {
-		tuple, isTuple := context.TypesInfo.TypeOf(assignment.Rhs[0]).(*types.Tuple)
+		tuple, isTuple := context.TypeInformation.TypeOf(assignment.Rhs[0]).(*types.Tuple)
 		if isTuple && index < tuple.Len() {
 			return types.TypeAndValue{Type: tuple.At(index).Type()}
 		}
@@ -500,7 +503,7 @@ func isCommandField(context *rule.Context, field *types.Var) bool {
 
 // commandField is the name of the exec.Cmd field a selector reaches, an embedded exec.Cmd's included, or "".
 func commandField(context *rule.Context, selector *ast.SelectorExpr) string {
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.FieldVal {
 		return ""
 	}
@@ -523,7 +526,7 @@ func cureBuffers(cure string, callee *types.Func) bool {
 
 // commandMethod is the name of the exec.Cmd method a selector calls, or "".
 func commandMethod(context *rule.Context, selector *ast.SelectorExpr) string {
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return ""
 	}

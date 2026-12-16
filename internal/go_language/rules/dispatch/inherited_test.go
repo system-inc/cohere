@@ -72,7 +72,7 @@ func TestASyntaxOnlyListenerHearsNoInheritedFileAndReportsTheHostsFindings(test 
 					FileLocal:  true,
 					SyntaxOnly: true,
 					FileEnter: func(context *rule.Context, file *ast.File) {
-						context.Reportf(file.Pos(), "defines %v", context.TypesInfo.Defs[file.Name])
+						context.Reportf(file.Pos(), "defines %v", context.TypeInformation.Defs[file.Name])
 					},
 				})
 			inheritance := plantedInheritance{ruleName: inheritingName,

@@ -131,7 +131,7 @@ func NewPackage(
 	fileSet *token.FileSet,
 	packageTypes *types.Package,
 	files []*ast.File,
-	info *types.Info,
+	typeInformation *types.Info,
 	noReturn func(*types.Func) bool,
 	readsExpressions bool,
 ) *intermediate_representation.Package {
@@ -140,7 +140,7 @@ func NewPackage(
 	for _, imported := range packageTypes.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	created := program.CreatePackage(packageTypes, files, info, false)
+	created := program.CreatePackage(packageTypes, files, typeInformation, false)
 	created.SetDebugMode(readsExpressions)
 	return created
 }

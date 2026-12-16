@@ -13,7 +13,7 @@ import (
 
 // instance returns whether an expression is a simple or qualified identifier
 // that is a generic instantiation.
-func instance(info *types.Info, expression ast.Expr) bool {
+func instance(typeInformation *types.Info, expression ast.Expr) bool {
 	// Compare the logic here against go/types.instantiatedIdent,
 	// which also handles  *IndexExpr and *IndexListExpr.
 	var id *ast.Ident
@@ -25,13 +25,13 @@ func instance(info *types.Info, expression ast.Expr) bool {
 	default:
 		return false
 	}
-	_, ok := info.Instances[id]
+	_, ok := typeInformation.Instances[id]
 	return ok
 }
 
 // instanceArguments returns the Instance[id].TypeArgs as a slice.
-func instanceArguments(info *types.Info, id *ast.Ident) []types.Type {
-	targList := info.Instances[id].TypeArgs
+func instanceArguments(typeInformation *types.Info, id *ast.Ident) []types.Type {
+	targList := typeInformation.Instances[id].TypeArgs
 	if targList == nil {
 		return nil
 	}

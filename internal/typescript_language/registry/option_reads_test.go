@@ -101,7 +101,7 @@ func findUnreadOptionFields(
 				if !isCall {
 					return true
 				}
-				_, target := optionDecodeTarget(loadedPackage.TypesInfo, call)
+				_, target := optionDecodeTarget(loadedPackage.TypeInformation, call)
 				if target != nil {
 					collectOptionFields(target, loadedPackage.FileSet, rulesRoot, fields, map[types.Type]bool{})
 				}
@@ -113,7 +113,7 @@ func findUnreadOptionFields(
 	read := map[*types.Var]bool{}
 	for _, loadedPackage := range loaded {
 		for _, file := range nonTestFiles(loadedPackage) {
-			markOptionReads(file, loadedPackage.TypesInfo, fields, read)
+			markOptionReads(file, loadedPackage.TypeInformation, fields, read)
 		}
 	}
 
@@ -218,7 +218,12 @@ func collectOptionStructFields(
 // markOptionReads walks one file and marks each option field it reads.
 //
 // Mutates: read each field the file reads is marked, so one set gathers the reads of every file
-func markOptionReads(file *ast.File, info *types.Info, fields map[*types.Var]optionField, read map[*types.Var]bool) {
+func markOptionReads(
+	file *ast.File,
+	typeInformation *types.Info,
+	fields map[*types.Var]optionField,
+	read map[*types.Var]bool,
+) {
 	// The selectors that are not reads: plain assignment targets, and the conditions of a defaulting if.
 	notReads := map[*ast.SelectorExpr]bool{}
 	ast.Inspect(file, func(node ast.Node) bool {
@@ -239,7 +244,7 @@ func markOptionReads(file *ast.File, info *types.Info, fields map[*types.Var]opt
 					continue
 				}
 				for _, target := range assignment.Lhs {
-					if field := selectedField(info, target); field != nil {
+					if field := selectedField(typeInformation, target); field != nil {
 						assigned[field] = true
 					}
 				}
@@ -249,7 +254,7 @@ func markOptionReads(file *ast.File, info *types.Info, fields map[*types.Var]opt
 			}
 			ast.Inspect(statement.Cond, func(conditionNode ast.Node) bool {
 				if selector, isSelector := conditionNode.(*ast.SelectorExpr); isSelector {
-					if field := selectedField(info, selector); field != nil && assigned[field] {
+					if field := selectedField(typeInformation, selector); field != nil && assigned[field] {
 						notReads[selector] = true
 					}
 				}
@@ -265,13 +270,13 @@ func markOptionReads(file *ast.File, info *types.Info, fields map[*types.Var]opt
 			if notReads[expression] {
 				return true
 			}
-			if field := selectedField(info, expression); field != nil {
+			if field := selectedField(typeInformation, expression); field != nil {
 				if _, isOption := fields[field]; isOption {
 					read[field] = true
 				}
 			}
 		case *ast.CallExpr:
-			markConversionReads(expression, info, fields, read)
+			markConversionReads(expression, typeInformation, fields, read)
 		}
 		return true
 	})
@@ -285,12 +290,12 @@ func markOptionReads(file *ast.File, info *types.Info, fields map[*types.Var]opt
 //
 // Mutates: read each field the conversion copies is marked, into the set markOptionReads fills
 func markConversionReads(
-	call *ast.CallExpr, info *types.Info, fields map[*types.Var]optionField, read map[*types.Var]bool,
+	call *ast.CallExpr, typeInformation *types.Info, fields map[*types.Var]optionField, read map[*types.Var]bool,
 ) {
-	if len(call.Args) != 1 || !info.Types[call.Fun].IsType() {
+	if len(call.Args) != 1 || !typeInformation.Types[call.Fun].IsType() {
 		return
 	}
-	operandType := types.Unalias(info.TypeOf(call.Args[0]))
+	operandType := types.Unalias(typeInformation.TypeOf(call.Args[0]))
 	if pointer, isPointer := operandType.(*types.Pointer); isPointer {
 		operandType = types.Unalias(pointer.Elem())
 	}
@@ -307,12 +312,12 @@ func markConversionReads(
 }
 
 // selectedField is the field a selector expression selects, at its generic origin, or nil.
-func selectedField(info *types.Info, expression ast.Expr) *types.Var {
+func selectedField(typeInformation *types.Info, expression ast.Expr) *types.Var {
 	selector, isSelector := ast.Unparen(expression).(*ast.SelectorExpr)
 	if !isSelector {
 		return nil
 	}
-	selection := info.Selections[selector]
+	selection := typeInformation.Selections[selector]
 	if selection == nil || selection.Kind() != types.FieldVal {
 		return nil
 	}

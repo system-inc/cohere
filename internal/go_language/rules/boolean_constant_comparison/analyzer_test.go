@@ -181,7 +181,7 @@ func TestPortMovedFixesCompile(test *testing.T) {
 func TestCheckAsksTheFileOnlyOfAComparisonWithABooleanConstant(test *testing.T) {
 	test.Parallel()
 	sample := checkedSample(test)
-	context := &rule.Context{Package: sample.checked, TypesInfo: sample.information, Files: sample.files}
+	context := &rule.Context{Package: sample.checked, TypeInformation: sample.information, Files: sample.files}
 	asked := []string{}
 	for index, file := range sample.files {
 		ast.Inspect(file, func(node ast.Node) bool {

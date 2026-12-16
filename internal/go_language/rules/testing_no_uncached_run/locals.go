@@ -35,7 +35,7 @@ func (known locals) sequence(context *rule.Context, expression ast.Expr) ([]argu
 	case *ast.CallExpr:
 		return known.appended(context, shape)
 	case *ast.Ident:
-		variable, isVariable := context.TypesInfo.Uses[shape].(*types.Var)
+		variable, isVariable := context.TypeInformation.Uses[shape].(*types.Var)
 		if !isVariable || variable.Parent() == context.Package.Scope() || known.written[variable] {
 			return nil, false
 		}
@@ -56,7 +56,7 @@ func (known locals) appended(context *rule.Context, call *ast.CallExpr) ([]argum
 	if !isIdentifier || len(call.Args) == 0 {
 		return nil, false
 	}
-	builtin, isBuiltin := context.TypesInfo.Uses[identifier].(*types.Builtin)
+	builtin, isBuiltin := context.TypeInformation.Uses[identifier].(*types.Builtin)
 	if !isBuiltin || builtin.Name() != "append" {
 		return nil, false
 	}

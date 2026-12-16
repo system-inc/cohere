@@ -390,7 +390,7 @@ func planReceivers(renamePackage local_rename.Package, allFiles []*ast.File, voc
 				}
 				continue
 			}
-			variable, isVariable := renamePackage.Info.Defs[field.Names[0]].(*types.Var)
+			variable, isVariable := renamePackage.Information.Defs[field.Names[0]].(*types.Var)
 			if !isVariable {
 				continue
 			}
@@ -567,7 +567,7 @@ func prepareGroup(renamePackage local_rename.Package, group *receiverGroup, voca
 	}
 	importNames := map[string]bool{}
 	for file := range eligibleFiles {
-		for name := range fileImportNames(renamePackage.Info, file) {
+		for name := range fileImportNames(renamePackage.Information, file) {
 			importNames[name] = true
 		}
 	}
@@ -677,7 +677,7 @@ func receiverTypeName(variable *types.Var) *types.TypeName {
 }
 
 // fileImportNames is every name an import of file can go by: its alias, its package name, and its path base.
-func fileImportNames(info *types.Info, file *ast.File) map[string]bool {
+func fileImportNames(typeInformation *types.Info, file *ast.File) map[string]bool {
 	names := map[string]bool{}
 	for _, spec := range file.Imports {
 		if spec.Name != nil && spec.Name.Name != "_" && spec.Name.Name != "." {
@@ -685,9 +685,9 @@ func fileImportNames(info *types.Info, file *ast.File) map[string]bool {
 		}
 		var packageName *types.PkgName
 		if spec.Name != nil {
-			packageName, _ = info.Defs[spec.Name].(*types.PkgName)
+			packageName, _ = typeInformation.Defs[spec.Name].(*types.PkgName)
 		} else {
-			packageName, _ = info.Implicits[spec].(*types.PkgName)
+			packageName, _ = typeInformation.Implicits[spec].(*types.PkgName)
 		}
 		if packageName != nil {
 			names[packageName.Imported().Name()] = true

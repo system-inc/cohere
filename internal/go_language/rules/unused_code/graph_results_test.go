@@ -31,18 +31,18 @@ func TestUnusedAreInPositionOrder(test *testing.T) {
 	if parseError != nil {
 		test.Fatalf("parsing the package: %v", parseError)
 	}
-	typesInfo := &types.Info{
+	typeInformation := &types.Info{
 		Defs:   map[*ast.Ident]types.Object{},
 		Uses:   map[*ast.Ident]types.Object{},
 		Scopes: map[ast.Node]*types.Scope{},
 		Types:  map[ast.Expr]types.TypeAndValue{},
 	}
 	files := []*ast.File{file}
-	typesPackage, checkError := (&types.Config{}).Check("example.com/unordered", fileSet, files, typesInfo)
+	typesPackage, checkError := (&types.Config{}).Check("example.com/unordered", fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the package: %v", checkError)
 	}
-	built := newGraph(fileSet, files, typesPackage, typesInfo, nil, nil)
+	built := newGraph(fileSet, files, typesPackage, typeInformation, nil, nil)
 	if entryError := built.entry(); entryError != nil {
 		test.Fatalf("building the graph: %v", entryError)
 	}

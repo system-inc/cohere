@@ -25,7 +25,7 @@ func runPass(test *testing.T, source string) passResult {
 	checked := typeCheck(test, source)
 	candidates := findCandidates(
 		checked.packageTypes,
-		checked.info,
+		checked.typeInformation,
 		checked.fileSet,
 		checked.files,
 		fixtureWords(test),
@@ -37,12 +37,12 @@ func runPass(test *testing.T, source string) passResult {
 		imports[imported.Path()] = &packages.Package{Types: imported}
 	}
 	goPackage := &packages.Package{ID: "fixture", PkgPath: "fixture", Fset: checked.fileSet, Syntax: checked.files,
-		Types: checked.packageTypes, TypesInfo: checked.info, Imports: imports}
+		Types: checked.packageTypes, TypesInfo: checked.typeInformation, Imports: imports}
 	renamePackage := local_rename.Package{
-		FileSet: checked.fileSet,
-		Types:   checked.packageTypes,
-		Info:    checked.info,
-		Files:   checked.files,
+		FileSet:     checked.fileSet,
+		Types:       checked.packageTypes,
+		Information: checked.typeInformation,
+		Files:       checked.files,
 	}
 	decided := decidePackage(goPackage, renamePackage, candidates)
 	if decided.checkError != nil {
@@ -766,7 +766,7 @@ func callers() {
 	finalNames := map[string]string{}
 	candidates := findCandidates(
 		checked.packageTypes,
-		checked.info,
+		checked.typeInformation,
 		checked.fileSet,
 		checked.files,
 		fixtureWords(test),
@@ -777,7 +777,7 @@ func callers() {
 		Fset:      checked.fileSet,
 		Syntax:    checked.files,
 		Types:     checked.packageTypes,
-		TypesInfo: checked.info,
+		TypesInfo: checked.typeInformation,
 	}
 	sites := map[string]map[int][]string{}
 	callSites(goPackage, finalNames, fixtureWords(test), sites)

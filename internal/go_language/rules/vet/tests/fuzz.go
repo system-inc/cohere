@@ -56,7 +56,7 @@ func checkFuzzCall(context *rule.Context, function *ast.FuncDecl) *types.Tuple {
 			return true
 		}
 		target := call.Args[0]
-		targetType := context.TypesInfo.Types[target].Type
+		targetType := context.TypeInformation.Types[target].Type
 		if targetType == nil {
 			return true
 		}
@@ -139,7 +139,7 @@ func checkAddCalls(context *rule.Context, function *ast.FuncDecl, parameters *ty
 		}
 		mismatched := []int{}
 		for index, value := range values {
-			valueType := context.TypesInfo.Types[value].Type
+			valueType := context.TypeInformation.Types[value].Type
 			// A call that type-checks records every argument's type; the original's guard is kept.
 			if valueType == nil {
 				return true
@@ -159,13 +159,13 @@ func checkAddCalls(context *rule.Context, function *ast.FuncDecl, parameters *ty
 			value := values[mismatched[0]]
 			context.ReportRangef(
 				value, "mismatched type in call to (*testing.F).Add: %v, fuzz target expects %v",
-				context.TypesInfo.Types[value].Type, parameters.At(mismatched[0]+1).Type(),
+				context.TypeInformation.Types[value].Type, parameters.At(mismatched[0]+1).Type(),
 			)
 		case len(mismatched) > 1:
 			got := []types.Type{}
 			want := []types.Type{}
 			for index, value := range values {
-				got = append(got, context.TypesInfo.Types[value].Type)
+				got = append(got, context.TypeInformation.Types[value].Type)
 				want = append(want, parameters.At(index+1).Type())
 			}
 			context.ReportRangef(
@@ -184,7 +184,8 @@ func addedValues(context *rule.Context, call *ast.CallExpr) []ast.Expr {
 	if !isSelector || len(call.Args) == 0 {
 		return call.Args
 	}
-	if selection := context.TypesInfo.Selections[selector]; selection != nil && selection.Kind() == types.MethodExpr {
+	if selection := context.TypeInformation.Selections[selector]; selection != nil &&
+		selection.Kind() == types.MethodExpr {
 		return call.Args[1:]
 	}
 	return call.Args
@@ -194,7 +195,7 @@ func addedValues(context *rule.Context, call *ast.CallExpr) []ast.Expr {
 // empty. x/tools' isFuzzTargetDot, with its isFuzzTargetDotFuzz and isFuzzTargetDotAdd folded in.
 func isFuzzTargetDot(context *rule.Context, call *ast.CallExpr, name string) bool {
 	selector, isSelector := call.Fun.(*ast.SelectorExpr)
-	if !isSelector || !isTestingType(context.TypesInfo.Types[selector.X].Type, "F") {
+	if !isSelector || !isTestingType(context.TypeInformation.Types[selector.X].Type, "F") {
 		return false
 	}
 	return name == "" || selector.Sel.Name == name

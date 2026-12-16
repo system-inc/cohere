@@ -96,7 +96,7 @@ func differentialCorpusUnits(test *testing.T) []differentialUnit {
 			continue
 		}
 		units = append(units, differentialUnit{path: each.PkgPath, fileSet: each.Fset, types: each.Types,
-			files: each.Syntax, typeInfo: each.TypesInfo})
+			files: each.Syntax, typeInformation: each.TypesInfo})
 	}
 	return units
 }
@@ -108,7 +108,7 @@ func differentialBuildTheirs(unit differentialUnit, mode ir.BuilderMode) *ir.Pac
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	built.Build()
 	return built
 }
@@ -126,7 +126,7 @@ func differentialBuildOursIn(program *intermediate_representation.Program, unit 
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true).SetDebugMode(debug)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	built.SetDebugMode(debug)
 	built.Build()
 	return built

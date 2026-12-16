@@ -17,7 +17,7 @@ func recordedUses(test *testing.T, checked checkedFixturePackage) *FunctionUses 
 
 	reads := &Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(checked.own, checked.source.info, checked.source.files)
+	reads.RecordTypes(checked.own, checked.source.typeInformation, checked.source.files)
 	uses, recorded := reads.FunctionUses()
 	if !recorded {
 		test.Fatalf("want %s's function uses recorded", checked.own.Path())
@@ -241,7 +241,7 @@ func handRecorded(
 
 	_, packagesChecked := checkedFixture(test, handSources)
 	checked := packagesChecked[0]
-	recorder := newFunctionUsesRecorder(checked.own, checked.source.info, checked.source.files)
+	recorder := newFunctionUsesRecorder(checked.own, checked.source.typeInformation, checked.source.files)
 	recorder.startFile(checked.source.files[0])
 	var read *ast.FuncDecl
 	for _, declaration := range checked.source.files[0].Decls {
@@ -305,7 +305,7 @@ func TestASelectionFromAnUnknownReceiverMarksItsPartUnknown(test *testing.T) {
 
 	declared := handRecorded(test, recordNothing, func(recorder *functionUsesRecorder, checked checkedFixturePackage) {
 		var local *types.TypeName
-		for _, defined := range checked.source.info.Defs {
+		for _, defined := range checked.source.typeInformation.Defs {
 			if typeName, isTypeName := defined.(*types.TypeName); isTypeName && typeName.Name() == "local" {
 				local = typeName
 			}

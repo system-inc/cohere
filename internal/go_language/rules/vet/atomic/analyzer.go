@@ -104,7 +104,7 @@ func checkAssignment(context *rule.Context, node ast.Node, _ []ast.Node) {
 		if !isCall {
 			continue
 		}
-		if isFunctionNamed(typeutil.Callee(context.TypesInfo, call), "sync/atomic", addFunctions...) {
+		if isFunctionNamed(typeutil.Callee(context.TypeInformation, call), "sync/atomic", addFunctions...) {
 			checkAtomicAddAssignment(context, assignment.Lhs[index], call)
 		}
 	}

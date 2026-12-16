@@ -11,7 +11,7 @@ import (
 // originalPosition is where x/tools reports instruction. staticcheck's instruction holds the syntax it came from, and
 // its position is that syntax's start, where x/tools' is mostly the token the syntax turns on, which
 // designatedPosition finds. The rest differ by instruction.
-func originalPosition(typesInfo *types.Info, instruction intermediate_representation.Instruction) token.Pos {
+func originalPosition(typeInformation *types.Info, instruction intermediate_representation.Instruction) token.Pos {
 	switch instruction := instruction.(type) {
 	case *intermediate_representation.FieldAddress:
 		// staticcheck gives an explicit selection the selected name as its syntax and an implicit one, through an
@@ -35,7 +35,7 @@ func originalPosition(typesInfo *types.Info, instruction intermediate_representa
 	case *intermediate_representation.MapUpdate:
 		return locationPosition(instruction, func(expression ast.Expr) bool {
 			index, isIndex := expression.(*ast.IndexExpr)
-			return isIndex && isMap(typesInfo, index.X)
+			return isIndex && isMap(typeInformation, index.X)
 		})
 	default:
 		// Every other instruction sits where x/tools puts most: the token designatedPosition finds in its syntax.
@@ -140,7 +140,7 @@ func assignedFrom(function *intermediate_representation.Function, literal *ast.C
 }
 
 // isMap is whether expression is of map type.
-func isMap(typesInfo *types.Info, expression ast.Expr) bool {
-	_, isMapType := coreType(typesInfo.TypeOf(expression)).(*types.Map)
+func isMap(typeInformation *types.Info, expression ast.Expr) bool {
+	_, isMapType := coreType(typeInformation.TypeOf(expression)).(*types.Map)
 	return isMapType
 }

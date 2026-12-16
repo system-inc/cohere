@@ -60,7 +60,7 @@ func checkFile(context *rule.Context, file *ast.File) {
 			if !isTypeSpecification || typeSpecification.Name.Name == "_" {
 				continue
 			}
-			typeName, isTypeName := context.TypesInfo.Defs[typeSpecification.Name].(*types.TypeName)
+			typeName, isTypeName := context.TypeInformation.Defs[typeSpecification.Name].(*types.TypeName)
 			// An alias declares no type of its own, and the original keeps no member that is one.
 			if !isTypeName || typeName.IsAlias() {
 				continue

@@ -62,9 +62,9 @@ func (operator booleanOperator) checkSuspect(context *rule.Context, operands []a
 		// catches a repeated left side, the way most code is written.
 		var tested ast.Expr
 		switch {
-		case context.TypesInfo.Types[comparison.Y].Value != nil:
+		case context.TypeInformation.Types[comparison.Y].Value != nil:
 			tested = comparison.X
-		case context.TypesInfo.Types[comparison.X].Value != nil:
+		case context.TypeInformation.Types[comparison.X].Value != nil:
 			tested = comparison.Y
 		default:
 			continue

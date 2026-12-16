@@ -28,7 +28,7 @@ func judge(context *rule.Context, region ast.Node, startedAt map[ast.Node][]*asy
 		if !isCall {
 			return true
 		}
-		receiver, selection, method := forbiddenMethod(context.TypesInfo, call)
+		receiver, selection, method := forbiddenMethod(context.TypeInformation, call)
 		if receiver == nil {
 			return true
 		}

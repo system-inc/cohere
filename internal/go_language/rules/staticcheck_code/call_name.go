@@ -33,13 +33,13 @@ func CallName(context *rule.Context, call *ast.CallExpr) string {
 	case *ast.SelectorExpr:
 		// A builtin of package unsafe, such as unsafe.Sizeof, is a selector whose object is no function, and has no
 		// name here, as staticcheck's has none.
-		function, isFunction := context.TypesInfo.ObjectOf(callee.Sel).(*types.Func)
+		function, isFunction := context.TypeInformation.ObjectOf(callee.Sel).(*types.Func)
 		if !isFunction {
 			return ""
 		}
 		return typeutil.FuncName(function)
 	case *ast.Ident:
-		switch object := context.TypesInfo.ObjectOf(callee).(type) {
+		switch object := context.TypeInformation.ObjectOf(callee).(type) {
 		case *types.Func:
 			return typeutil.FuncName(object)
 		case *types.Builtin:
@@ -67,13 +67,13 @@ func CallIndex(context *rule.Context, call *ast.CallExpr, names ...string) int {
 	}
 	switch callee := callee.(type) {
 	case *ast.SelectorExpr:
-		function, isFunction := context.TypesInfo.ObjectOf(callee.Sel).(*types.Func)
+		function, isFunction := context.TypeInformation.ObjectOf(callee.Sel).(*types.Func)
 		if !isFunction {
 			return slices.Index(names, "")
 		}
 		return function_name.Index(function, names...)
 	case *ast.Ident:
-		switch object := context.TypesInfo.ObjectOf(callee).(type) {
+		switch object := context.TypeInformation.ObjectOf(callee).(type) {
 		case *types.Func:
 			return function_name.Index(object, names...)
 		case *types.Builtin:

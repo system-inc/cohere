@@ -101,7 +101,7 @@ func yieldsEveryName(context *rule.Context, valueSpec *ast.ValueSpec) bool {
 	if len(valueSpec.Values) != 1 {
 		return false
 	}
-	_, isTuple := context.TypesInfo.TypeOf(valueSpec.Values[0]).(*types.Tuple)
+	_, isTuple := context.TypeInformation.TypeOf(valueSpec.Values[0]).(*types.Tuple)
 	return isTuple
 }
 
@@ -123,7 +123,7 @@ func countsWithIota(context *rule.Context, general *ast.GenDecl) bool {
 			counts := false
 			ast.Inspect(value, func(node ast.Node) bool {
 				identifier, isIdentifier := node.(*ast.Ident)
-				if isIdentifier && context.TypesInfo.Uses[identifier] == predeclared {
+				if isIdentifier && context.TypeInformation.Uses[identifier] == predeclared {
 					counts = true
 				}
 				return !counts

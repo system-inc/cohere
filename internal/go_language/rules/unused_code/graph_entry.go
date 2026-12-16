@@ -78,7 +78,7 @@ func (graph *graph) entry() error {
 	for _, interfaceType := range graph.interfaceTypes {
 		allInterfaces[interfaceType] = struct{}{}
 	}
-	for _, instance := range graph.typesInfo.Instances {
+	for _, instance := range graph.typeInformation.Instances {
 		if named, isNamed := instance.Type.(*types.Named); isNamed && named.Obj().Pkg() == graph.typesPackage {
 			if interfaceType, isInterface := named.Underlying().(*types.Interface); isInterface {
 				allInterfaces[interfaceType] = struct{}{}

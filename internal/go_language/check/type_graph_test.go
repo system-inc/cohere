@@ -210,7 +210,7 @@ func deepWorld(test *testing.T) (*types.Package, *types.Package, *types.Info) {
 	if deepError != nil {
 		test.Fatal(deepError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Uses:       map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -218,11 +218,11 @@ func deepWorld(test *testing.T) (*types.Package, *types.Package, *types.Info) {
 	}
 	configuration := types.Config{Importer: importerFunction(func(string) (*types.Package, error) { return deep, nil })}
 	user, userError := configuration.Check("example.com/user", fileSet, []*ast.File{parse("user.go", deepUser())},
-		info)
+		typeInformation)
 	if userError != nil {
 		test.Fatal(userError)
 	}
-	return deep, user, info
+	return deep, user, typeInformation
 }
 
 // A whole verdict over a package that reads eighty objects of another package, every one reaching one deep chain of
@@ -232,10 +232,10 @@ func deepWorld(test *testing.T) (*types.Package, *types.Package, *types.Info) {
 func TestAVerdictRendersEachNamedTypeOncePerBuild(test *testing.T) {
 	test.Parallel()
 
-	_, user, info := deepWorld(test)
+	_, user, typeInformation := deepWorld(test)
 	built, _, _ := deepWorld(test)
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(user, info, nil)
+	reads.RecordTypes(user, typeInformation, nil)
 	if objects := len(reads.Uses()); objects < 80 {
 		test.Fatalf("the user read %d objects of deep, want every one of its 80", objects)
 	}

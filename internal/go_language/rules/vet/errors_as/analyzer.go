@@ -108,7 +108,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 		// A spread call, `errors.As(pair())`, whose second argument is a result the call's one argument returns.
 		return
 	}
-	message := targetProblem(context.TypesInfo, call.Args[1])
+	message := targetProblem(context.TypeInformation, call.Args[1])
 	if message == "" {
 		return
 	}
@@ -120,7 +120,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 // Index.Object("errors", "As"): the callee typeutil.Callee resolves is the object package errors declares as As in
 // its scope, a look recorded in the context's reads (#b2t9xmf).
 func callsErrorsAs(context *rule.Context, call *ast.CallExpr) bool {
-	callee := typeutil.Callee(context.TypesInfo, call)
+	callee := typeutil.Callee(context.TypeInformation, call)
 	// A builtin's object has no package, and a conversion has no callee.
 	if callee == nil || callee.Pkg() == nil || callee.Pkg().Path() != "errors" {
 		return false

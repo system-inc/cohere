@@ -143,17 +143,17 @@ func checkLoop(context *rule.Context, loop ast.Node) {
 	switch statement := loop.(type) {
 	case *ast.RangeStmt:
 		body = statement.Body
-		variables = appendLoopVariable(context.TypesInfo, variables, statement.Key)
-		variables = appendLoopVariable(context.TypesInfo, variables, statement.Value)
+		variables = appendLoopVariable(context.TypeInformation, variables, statement.Key)
+		variables = appendLoopVariable(context.TypeInformation, variables, statement.Value)
 	case *ast.ForStmt:
 		body = statement.Body
 		switch post := statement.Post.(type) {
 		case *ast.AssignStmt:
 			for _, assigned := range post.Lhs {
-				variables = appendLoopVariable(context.TypesInfo, variables, assigned)
+				variables = appendLoopVariable(context.TypeInformation, variables, assigned)
 			}
 		case *ast.IncDecStmt:
-			variables = appendLoopVariable(context.TypesInfo, variables, post.X)
+			variables = appendLoopVariable(context.TypeInformation, variables, post.X)
 		}
 	}
 	if len(variables) == 0 {
@@ -170,7 +170,7 @@ func checkLoop(context *rule.Context, loop ast.Node) {
 			statements = functionLiteralStatements(launched.Call.Fun)
 		case *ast.ExprStmt:
 			if call, isCall := launched.X.(*ast.CallExpr); isCall {
-				statements = functionLiteralStatements(asynchronousFunction(context.TypesInfo, call))
+				statements = functionLiteralStatements(asynchronousFunction(context.TypeInformation, call))
 			}
 		}
 		for _, statement := range statements {
@@ -188,7 +188,7 @@ func checkLoop(context *rule.Context, loop ast.Node) {
 		if !isCall {
 			continue
 		}
-		for _, concurrent := range parallelSubtest(context.TypesInfo, call) {
+		for _, concurrent := range parallelSubtest(context.TypeInformation, call) {
 			reportCaptured(context, variables, concurrent)
 		}
 	}
@@ -220,7 +220,7 @@ func reportCaptured(context *rule.Context, variables []types.Object, statement a
 		}
 		// An identifier Uses holds nothing for matches none of variables, which appendLoopVariable keeps free of nil,
 		// so the original's skip of a nil use needs no line of its own.
-		used := context.TypesInfo.Uses[identifier]
+		used := context.TypeInformation.Uses[identifier]
 		for _, variable := range variables {
 			if variable == used {
 				context.ReportRangef(identifier, "loop variable %s captured by func literal", identifier.Name)

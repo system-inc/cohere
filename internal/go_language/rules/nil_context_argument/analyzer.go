@@ -109,9 +109,9 @@ func symbolFunction(context *rule.Context, function ast.Expr) *types.Func {
 	var object types.Object
 	switch named := named.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(named)
+		object = context.TypeInformation.ObjectOf(named)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(named.Sel)
+		object = context.TypeInformation.ObjectOf(named.Sel)
 	default:
 		return nil
 	}

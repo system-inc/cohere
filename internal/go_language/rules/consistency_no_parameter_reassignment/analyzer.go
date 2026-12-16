@@ -122,7 +122,7 @@ func collectParameters(context *rule.Context, parameters map[*types.Var]bool, fi
 	}
 	for _, field := range fields.List {
 		for _, name := range field.Names {
-			if parameter, isVariable := context.TypesInfo.Defs[name].(*types.Var); isVariable {
+			if parameter, isVariable := context.TypeInformation.Defs[name].(*types.Var); isVariable {
 				parameters[parameter] = true
 			}
 		}
@@ -158,7 +158,7 @@ func parameterNamed(
 	if !isIdentifier {
 		return nil, nil
 	}
-	parameter, isVariable := context.TypesInfo.Uses[identifier].(*types.Var)
+	parameter, isVariable := context.TypeInformation.Uses[identifier].(*types.Var)
 	if !isVariable || !parameters[parameter] {
 		return nil, nil
 	}

@@ -402,7 +402,7 @@ func requireDepartures(test *testing.T, found held, want []string) {
 // parametersOf is every named parameter of every function and function literal in home's syntax, receivers left out.
 func parametersOf(home *fact_resolver.Package) []*types.Var {
 	var parameters []*types.Var
-	for _, defined := range home.Info().Defs {
+	for _, defined := range home.Information().Defs {
 		parameter, isParameter := defined.(*types.Var)
 		if isParameter && !parameter.IsField() && parameter.Kind() == types.ParamVar {
 			parameters = append(parameters, parameter)

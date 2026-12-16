@@ -132,7 +132,10 @@ func Check(context *rule.Context, isPure func(function *types.Func) bool, statem
 	if staticcheck_code.MayHaveSideEffects(context, matched.destination, isPure) {
 		return
 	}
-	if !types.Identical(context.TypesInfo.TypeOf(matched.source), context.TypesInfo.TypeOf(matched.destination)) {
+	if !types.Identical(
+		context.TypeInformation.TypeOf(matched.source),
+		context.TypeInformation.TypeOf(matched.destination),
+	) {
 		return
 	}
 	// The replacement is the original's own tree: the bound nodes as they are, a synthetic append, and a spread whose
@@ -199,7 +202,7 @@ func matchValueLoop(context *rule.Context, statement *ast.RangeStmt) (loopAppend
 		return loopAppend{}, false
 	}
 	// `(Object _)` binds the identifier's object, which may be nil, and a nil object is one its recall never equals.
-	valueObject := context.TypesInfo.ObjectOf(value)
+	valueObject := context.TypeInformation.ObjectOf(value)
 	if len(statement.Body.List) != 1 {
 		return loopAppend{}, false
 	}
@@ -243,7 +246,7 @@ func matchDefiningIndexLoop(context *rule.Context, statement *ast.RangeStmt) (lo
 	if !isValue || !isElement(context, definition.Rhs[0], source, indexObject) {
 		return loopAppend{}, false
 	}
-	valueObject := context.TypesInfo.ObjectOf(value)
+	valueObject := context.TypeInformation.ObjectOf(value)
 	destination, call, isAppend := appendAssignment(context, statement.Body.List[1])
 	if !isAppend || !namesObject(context, call.Args[1], valueObject) {
 		return loopAppend{}, false
@@ -261,7 +264,7 @@ func indexLoop(context *rule.Context, statement *ast.RangeStmt) (source ast.Expr
 	if !isKey || statement.Value != nil {
 		return nil, nil, false
 	}
-	return ast.Unparen(statement.X), context.TypesInfo.ObjectOf(key), true
+	return ast.Unparen(statement.X), context.TypeInformation.ObjectOf(key), true
 }
 
 // appendAssignment is the statement every alternative ends with, `(AssignStmt [lhs] "=" [(CallExpr (Builtin
@@ -303,9 +306,9 @@ func namesObject(context *rule.Context, expression ast.Expr, object types.Object
 	}
 	switch expression := ast.Unparen(expression).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.ObjectOf(expression) == object
+		return context.TypeInformation.ObjectOf(expression) == object
 	case *ast.SelectorExpr:
-		return context.TypesInfo.ObjectOf(expression.Sel) == object
+		return context.TypeInformation.ObjectOf(expression.Sel) == object
 	default:
 		return false
 	}

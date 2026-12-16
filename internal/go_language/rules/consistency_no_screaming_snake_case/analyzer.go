@@ -155,7 +155,7 @@ func hearNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 	case *ast.Ident:
 		// Defs holds an identifier only where it declares, so a use is never judged, and a name another package
 		// declared, `syscall.O_RDONLY` or `unix.Stat_t`, is never reported here.
-		object := context.TypesInfo.Defs[heard]
+		object := context.TypeInformation.Defs[heard]
 		if !isJudged(object) {
 			return
 		}
@@ -614,7 +614,7 @@ func markAssignedConstants(context *rule.Context, declaration *ast.GenDecl, mirr
 		for index, name := range valueSpecification.Names {
 			if index < len(valueSpecification.Values) &&
 				mentionsSystemConstant(context, valueSpecification.Values[index], name.Name) {
-				mirrored[context.TypesInfo.Defs[name]] = true
+				mirrored[context.TypeInformation.Defs[name]] = true
 			}
 		}
 	}
@@ -625,7 +625,7 @@ func mentionsSystemConstant(context *rule.Context, expression ast.Expr, name str
 	found := false
 	ast.Inspect(expression, func(node ast.Node) bool {
 		identifier, isIdentifier := node.(*ast.Ident)
-		if isIdentifier && identifier.Name == name && isSystemConstant(context.TypesInfo.Uses[identifier]) {
+		if isIdentifier && identifier.Name == name && isSystemConstant(context.TypeInformation.Uses[identifier]) {
 			found = true
 		}
 		return !found
@@ -645,9 +645,9 @@ func isComparison(operator token.Token) bool {
 func constantOf(context *rule.Context, operand ast.Expr) types.Object {
 	switch named := ast.Unparen(operand).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.Uses[named]
+		return context.TypeInformation.Uses[named]
 	case *ast.SelectorExpr:
-		return context.TypesInfo.Uses[named.Sel]
+		return context.TypeInformation.Uses[named.Sel]
 	}
 	return nil
 }
@@ -705,11 +705,11 @@ func initializerOf(values []ast.Expr, index int, count int) ast.Expr {
 // reads nothing from outside, so it mirrors no key.
 func readsKey(context *rule.Context, expression ast.Expr, name string) bool {
 	call, isCall := ast.Unparen(expression).(*ast.CallExpr)
-	if !isCall || context.TypesInfo.Types[call.Fun].IsType() {
+	if !isCall || context.TypeInformation.Types[call.Fun].IsType() {
 		return false
 	}
 	for _, argument := range call.Args {
-		value := context.TypesInfo.Types[argument].Value
+		value := context.TypeInformation.Types[argument].Value
 		if value != nil && value.Kind() == constant.String && constant.StringVal(value) == name {
 			return true
 		}
@@ -722,7 +722,7 @@ func readsKey(context *rule.Context, expression ast.Expr, name string) bool {
 //
 // Mutates: mirrored gains identifier's object, for the caller to leave unreported
 func markDeclared(context *rule.Context, identifier *ast.Ident, mirrored map[types.Object]bool) {
-	if object := context.TypesInfo.Defs[identifier]; object != nil {
+	if object := context.TypeInformation.Defs[identifier]; object != nil {
 		mirrored[object] = true
 	}
 }

@@ -61,7 +61,7 @@ func typeCheck(test *testing.T, filename string) checked {
 	if parseError != nil {
 		test.Fatalf("parsing: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:      map[*ast.Ident]types.Object{},
 		Uses:      map[*ast.Ident]types.Object{},
 		Implicits: map[ast.Node]types.Object{},
@@ -69,20 +69,25 @@ func typeCheck(test *testing.T, filename string) checked {
 		Types:     map[ast.Expr]types.TypeAndValue{},
 	}
 	configuration := types.Config{Importer: importer.Default()}
-	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := configuration.Check("fixture", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking: %v", checkError)
 	}
 	return checked{
-		loadedPackage: Package{FileSet: fileSet, Types: packageTypes, Info: info, Files: []*ast.File{file}},
-		filename:      filename,
+		loadedPackage: Package{
+			FileSet:     fileSet,
+			Types:       packageTypes,
+			Information: typeInformation,
+			Files:       []*ast.File{file},
+		},
+		filename: filename,
 	}
 }
 
 // proposeTestingT proposes every variable named t of type *testing.T, fields and all, as test.
 func proposeTestingT(loadedPackage Package) []Proposal {
 	var proposals []Proposal
-	for identifier, object := range loadedPackage.Info.Defs {
+	for identifier, object := range loadedPackage.Information.Defs {
 		variable, isVariable := object.(*types.Var)
 		if isVariable && identifier.Name == "t" && variable.Type().String() == "*testing.T" {
 			proposals = append(proposals, Proposal{Object: variable, NewName: "test"})
@@ -95,7 +100,7 @@ func proposeTestingT(loadedPackage Package) []Proposal {
 func proposeByName(newNames map[string]string) func(Package) []Proposal {
 	return func(loadedPackage Package) []Proposal {
 		var proposals []Proposal
-		for identifier, object := range loadedPackage.Info.Defs {
+		for identifier, object := range loadedPackage.Information.Defs {
 			newName, wanted := newNames[identifier.Name]
 			if variable, isVariable := object.(*types.Var); wanted &&
 				isVariable &&
@@ -129,7 +134,7 @@ func renameFixtureProposing(test *testing.T, source string, propose func(Package
 	expected := Fingerprint(
 		before.loadedPackage.FileSet,
 		before.loadedPackage.Types,
-		before.loadedPackage.Info,
+		before.loadedPackage.Information,
 		before.loadedPackage.Files,
 		"",
 		nil,
@@ -154,7 +159,7 @@ func renameFixtureProposing(test *testing.T, source string, propose func(Package
 	actual := Fingerprint(
 		after.loadedPackage.FileSet,
 		after.loadedPackage.Types,
-		after.loadedPackage.Info,
+		after.loadedPackage.Information,
 		after.loadedPackage.Files,
 		"",
 		nil,
@@ -356,7 +361,7 @@ func TestTable(t *testing.T) {
 		test.Fatalf("handles alone: accepted %d, want both rejected", len(handlesOnly.Accepted))
 	}
 	proposals := proposeTestingT(fixture.loadedPackage)
-	for identifier, object := range fixture.loadedPackage.Info.Defs {
+	for identifier, object := range fixture.loadedPackage.Information.Defs {
 		if identifier.Name == "test" {
 			proposals = append(proposals, Proposal{Object: object, NewName: "testCase"})
 		}

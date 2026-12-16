@@ -75,7 +75,7 @@ func WritesHeader(context *rule.Context, assignment *ast.AssignStmt) bool {
 	for _, left := range assignment.Lhs {
 		// Only an index written as one counts; a parenthesized one is visited as any other index is.
 		index, isIndex := left.(*ast.IndexExpr)
-		if isIndex && typeutil.IsTypeWithName(context.TypesInfo.TypeOf(index.X), headerType) {
+		if isIndex && typeutil.IsTypeWithName(context.TypeInformation.TypeOf(index.X), headerType) {
 			return true
 		}
 	}
@@ -85,7 +85,7 @@ func WritesHeader(context *rule.Context, assignment *ast.AssignStmt) bool {
 // CheckIndex judges one index expression: an http.Header read by a constant string key that is not canonical is
 // reported, with a fix when the key is a literal or an identifier.
 func CheckIndex(context *rule.Context, index *ast.IndexExpr) {
-	if !typeutil.IsTypeWithName(context.TypesInfo.TypeOf(index.X), headerType) {
+	if !typeutil.IsTypeWithName(context.TypeInformation.TypeOf(index.X), headerType) {
 		return
 	}
 	key, isString := staticcheck_code.ExpressionToString(context, index.Index)

@@ -143,7 +143,7 @@ func programIndexOf(context *rule.Context, call *ast.CallExpr) (int, bool) {
 
 // isFunction is whether call resolves to the package-level function name in the package at packagePath.
 func isFunction(context *rule.Context, call *ast.CallExpr, packagePath string, name string) bool {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	return isFunction && function.Pkg() != nil && function.Pkg().Path() == packagePath &&
 		function.Signature().Recv() == nil && function.Name() == name
 }
@@ -170,7 +170,7 @@ func argumentsOf(call *ast.CallExpr, programIndex int) []ast.Expr {
 
 // constantString is expression's value when the type checker knows it as a constant string.
 func constantString(context *rule.Context, expression ast.Expr) (string, bool) {
-	value := context.TypesInfo.Types[expression].Value
+	value := context.TypeInformation.Types[expression].Value
 	if value == nil || value.Kind() != constant.String {
 		return "", false
 	}
@@ -254,7 +254,7 @@ func isBuilt(context *rule.Context, expression ast.Expr, depth int) bool {
 		return false
 	}
 	unwrapped := ast.Unparen(expression)
-	if context.TypesInfo.Types[unwrapped].Value != nil {
+	if context.TypeInformation.Types[unwrapped].Value != nil {
 		return false
 	}
 	switch built := unwrapped.(type) {
@@ -301,7 +301,7 @@ func flatten(context *rule.Context, expression ast.Expr, depth int, pieces []pie
 	}
 	unwrapped := ast.Unparen(expression)
 	gathered := pieces
-	if value := context.TypesInfo.Types[unwrapped].Value; value != nil {
+	if value := context.TypeInformation.Types[unwrapped].Value; value != nil {
 		// A numeric constant handed to Sprintf prints digits, which hold no shell syntax and no <<.
 		if value.Kind() == constant.String {
 			gathered = append(gathered, piece{text: constant.StringVal(value)})
@@ -324,7 +324,7 @@ func flatten(context *rule.Context, expression ast.Expr, depth int, pieces []pie
 			return gathered, true
 		}
 	case *ast.BinaryExpr:
-		if built.Op == token.ADD && isString(context.TypesInfo.TypeOf(built)) {
+		if built.Op == token.ADD && isString(context.TypeInformation.TypeOf(built)) {
 			var isFlattened bool
 			if gathered, isFlattened = flatten(context, built.X, depth+1, gathered); !isFlattened {
 				return nil, false
@@ -346,10 +346,10 @@ func flatten(context *rule.Context, expression ast.Expr, depth int, pieces []pie
 // the shell parses: a string, a named string type, an error, an interface that may hold a string, a slice, a struct
 // or a pointer, which print their contents.
 func judge(context *rule.Context, value ast.Expr) verdict {
-	if inert_value.Is(context.TypesInfo, value) {
+	if inert_value.Is(context.TypeInformation, value) {
 		return safe
 	}
-	valueType := context.TypesInfo.TypeOf(value)
+	valueType := context.TypeInformation.TypeOf(value)
 	if valueType == nil {
 		return unknown
 	}
@@ -374,7 +374,7 @@ func isString(candidate types.Type) bool {
 // ever holds: declared with := or var and one value for each name, never assigned again, and its address never taken.
 // A package-level variable may be assigned from any file, so it is never followed. Nil otherwise.
 func onlyValue(context *rule.Context, identifier *ast.Ident) ast.Expr {
-	variable, isVariable := context.TypesInfo.Uses[identifier].(*types.Var)
+	variable, isVariable := context.TypeInformation.Uses[identifier].(*types.Var)
 	if !isVariable || variable.IsField() || variable.Pkg() == nil || variable.Parent() == nil ||
 		variable.Parent() == variable.Pkg().Scope() {
 		return nil
@@ -398,30 +398,30 @@ func onlyValue(context *rule.Context, identifier *ast.Ident) ast.Expr {
 				if !isName {
 					continue
 				}
-				if context.TypesInfo.Defs[name] == variable && statement.Tok == token.DEFINE &&
+				if context.TypeInformation.Defs[name] == variable && statement.Tok == token.DEFINE &&
 					len(statement.Lhs) == len(statement.Rhs) {
 					initializer = statement.Rhs[index]
 				}
 				// A redeclaration in a later :=, `script, readError := ...`, records the name as a use.
-				if context.TypesInfo.Uses[name] == variable {
+				if context.TypeInformation.Uses[name] == variable {
 					isAssignedAgain = true
 				}
 			}
 		case *ast.ValueSpec:
 			for index, name := range statement.Names {
-				if context.TypesInfo.Defs[name] == variable && len(statement.Names) == len(statement.Values) {
+				if context.TypeInformation.Defs[name] == variable && len(statement.Names) == len(statement.Values) {
 					initializer = statement.Values[index]
 				}
 			}
 		case *ast.UnaryExpr:
 			// A pointer to the variable may be written through anywhere.
 			if name, isName := ast.Unparen(statement.X).(*ast.Ident); isName && statement.Op == token.AND &&
-				context.TypesInfo.Uses[name] == variable {
+				context.TypeInformation.Uses[name] == variable {
 				isAssignedAgain = true
 			}
 		case *ast.RangeStmt:
 			for _, target := range []ast.Expr{statement.Key, statement.Value} {
-				if name, isName := target.(*ast.Ident); isName && context.TypesInfo.Uses[name] == variable {
+				if name, isName := target.(*ast.Ident); isName && context.TypeInformation.Uses[name] == variable {
 					isAssignedAgain = true
 				}
 			}

@@ -120,7 +120,7 @@ func judgeNode(context *rule.Context, node ast.Node, stack []ast.Node) {
 // named print, a method named Println on any type, a *log.Logger's included, and a package of another path that is
 // also called fmt are none of them.
 func standardOutputCall(context *rule.Context, identifier *ast.Ident) (string, bool) {
-	switch object := context.TypesInfo.Uses[identifier].(type) {
+	switch object := context.TypeInformation.Uses[identifier].(type) {
 	case *types.Builtin:
 		if object.Name() == "print" || object.Name() == "println" {
 			return object.Name(), true
@@ -147,7 +147,7 @@ func standardStreamWrite(context *rule.Context, call *ast.CallExpr) (string, boo
 	if len(call.Args) == 0 {
 		return "", false
 	}
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction || function.Pkg() == nil || function.Pkg().Path() != "fmt" || !writerFunctions[function.Name()] {
 		return "", false
 	}
@@ -161,7 +161,7 @@ func standardStreamWrite(context *rule.Context, call *ast.CallExpr) (string, boo
 	default:
 		return "", false
 	}
-	variable, isVariable := context.TypesInfo.Uses[writer].(*types.Var)
+	variable, isVariable := context.TypeInformation.Uses[writer].(*types.Var)
 	if !isVariable || variable.Pkg() == nil || variable.Pkg().Path() != "os" || !standardStreams[variable.Name()] {
 		return "", false
 	}

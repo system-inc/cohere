@@ -383,7 +383,7 @@ func loadedPackage(test *testing.T, directory string, packagePath string) *packa
 // tests that reach the root, sorted. Rule four reads loaded's own bodies and others' too, each a package whose
 // functions start children.
 func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Package) ([]string, []string) {
-	info := loaded.TypesInfo
+	typeInformation := loaded.TypesInfo
 	where := func(node ast.Node) string {
 		position := loaded.Fset.Position(node.Pos())
 		return fmt.Sprintf("%s:%d:%d", filepath.Base(position.Filename), position.Line, position.Column)
@@ -410,11 +410,11 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 		for _, declaration := range file.Decls {
 			switch declared := declaration.(type) {
 			case *ast.FuncDecl:
-				if function, isFunction := info.Defs[declared.Name].(*types.Func); isFunction {
+				if function, isFunction := typeInformation.Defs[declared.Name].(*types.Func); isFunction {
 					declarations[function] = declared
 					for _, field := range declared.Type.Params.List {
 						for _, name := range field.Names {
-							if parameter, isParameter := info.Defs[name].(*types.Var); isParameter {
+							if parameter, isParameter := typeInformation.Defs[name].(*types.Var); isParameter {
 								parameterOwners[parameter] = function
 							}
 						}
@@ -429,7 +429,7 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 					for _, name := range values.Names {
 						// A package variable's whole initializer is read for each name, which reads a pair's
 						// initializer twice and misses nothing.
-						if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+						if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 							initializers[variable] = values.Values
 						}
 					}
@@ -453,13 +453,13 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 					written[name] = true
 				}
 			case *ast.SelectorExpr:
-				if selection := info.Selections[spelled]; selection != nil {
+				if selection := typeInformation.Selections[spelled]; selection != nil {
 					selections[spelled.Sel] = selection
 				}
 			case *ast.FuncLit:
 				for _, field := range spelled.Type.Params.List {
 					for _, name := range field.Names {
-						if parameter, isParameter := info.Defs[name].(*types.Var); isParameter {
+						if parameter, isParameter := typeInformation.Defs[name].(*types.Var); isParameter {
 							literalParameters[parameter] = true
 						}
 					}
@@ -471,7 +471,7 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 	// takenAsValue are the test files' functions some name takes as a value rather than calls, which a function
 	// outside the test files may then call with arguments of its own.
 	takenAsValue := map[*types.Func]bool{}
-	for identifier, used := range info.Uses {
+	for identifier, used := range typeInformation.Uses {
 		function, isFunction := used.(*types.Func)
 		if isFunction && declarations[function.Origin()] != nil && callees[identifier] == nil {
 			takenAsValue[function.Origin()] = true
@@ -515,7 +515,7 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 			if name == nil {
 				return true
 			}
-			function, isFunction := info.Uses[name].(*types.Func)
+			function, isFunction := typeInformation.Uses[name].(*types.Func)
 			if !isFunction || function.Pkg() == nil {
 				return true
 			}
@@ -526,7 +526,7 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 					enclosing, full))
 			}
 			if (full == "os.Getenv" || full == "os.LookupEnv") && len(call.Args) == 1 &&
-				constantString(info, call.Args[0]) == "PWD" {
+				constantString(typeInformation, call.Args[0]) == "PWD" {
 				found = append(found, fmt.Sprintf("%s: %s reads the working directory from PWD", where(call),
 					enclosing))
 			}
@@ -593,7 +593,7 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 				if !isIdentifier {
 					return true
 				}
-				switch used := info.Uses[identifier].(type) {
+				switch used := typeInformation.Uses[identifier].(type) {
 				case *types.Func:
 					if declarations[used.Origin()] != nil {
 						references[function] = append(references[function], used.Origin())
@@ -669,11 +669,11 @@ func (guard treeGuard) findings(loaded *packages.Package, others ...*packages.Pa
 				if !isIdentifier {
 					return true
 				}
-				switch used := info.Uses[identifier].(type) {
+				switch used := typeInformation.Uses[identifier].(type) {
 				case *types.Func:
 					callee := used.Origin()
 					if declarations[callee] != nil || callee.Pkg() == nil || valueOnly(callee) ||
-						headerParse(info, callee, callees[identifier]) {
+						headerParse(typeInformation, callee, callees[identifier]) {
 						return true
 					}
 					visit(identifier, callee)
@@ -803,10 +803,10 @@ type childSite struct {
 // childBody is a function whose body rule four reads: its declaration, the types it was read with and where, and
 // whether it is the test files'.
 type childBody struct {
-	declaration *ast.FuncDecl
-	info        *types.Info
-	fileSet     *token.FileSet
-	test        bool
+	declaration     *ast.FuncDecl
+	typeInformation *types.Info
+	fileSet         *token.FileSet
+	test            bool
 }
 
 // directoryOrigin is what a child's directory is made from: the indexes of its function's parameters, the fields of a
@@ -851,7 +851,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 					continue
 				}
 				if defined, isDefined := each.TypesInfo.Defs[function.Name].(*types.Func); isDefined {
-					bodies[defined.FullName()] = childBody{declaration: function, info: each.TypesInfo,
+					bodies[defined.FullName()] = childBody{declaration: function, typeInformation: each.TypesInfo,
 						fileSet: each.Fset, test: test}
 				}
 			}
@@ -888,7 +888,9 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 		body := bodies[name]
 		values := map[*types.Var][]ast.Expr{}
 		give := func(identifier *ast.Ident, value ast.Expr) {
-			if variable, isVariable := body.info.ObjectOf(identifier).(*types.Var); isVariable && value != nil {
+			if variable, isVariable := body.typeInformation.ObjectOf(
+				identifier,
+			).(*types.Var); isVariable && value != nil {
 				values[variable] = append(values[variable], value)
 			}
 		}
@@ -940,7 +942,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 		case *ast.UnaryExpr:
 			literals = literalsOf(name, spelled.X, seen)
 		case *ast.Ident:
-			variable, isVariable := bodies[name].info.Uses[spelled].(*types.Var)
+			variable, isVariable := bodies[name].typeInformation.Uses[spelled].(*types.Var)
 			if !isVariable || seen[variable] {
 				return nil
 			}
@@ -969,23 +971,23 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 		}
 		body := bodies[name]
 		unparenthesized := ast.Unparen(expression)
-		if value := body.info.Types[unparenthesized].Value; value != nil && value.Kind() == constant.String {
+		if value := body.typeInformation.Types[unparenthesized].Value; value != nil && value.Kind() == constant.String {
 			origin.relative = !filepath.IsAbs(constant.StringVal(value))
 			return origin
 		}
 		switch spelled := unparenthesized.(type) {
 		case *ast.CallExpr:
-			callee, isFunction := body.info.Uses[calledName(spelled.Fun)].(*types.Func)
+			callee, isFunction := body.typeInformation.Uses[calledName(spelled.Fun)].(*types.Func)
 			if isFunction && slices.Contains(pathFunctions, callee.FullName()) && len(spelled.Args) > 0 {
 				return originOf(name, spelled.Args[0], seen)
 			}
 		case *ast.Ident:
-			variable, isVariable := body.info.Uses[spelled].(*types.Var)
+			variable, isVariable := body.typeInformation.Uses[spelled].(*types.Var)
 			if !isVariable || seen[variable] {
 				return origin
 			}
 			seen[variable] = true
-			if defined, isDefined := body.info.Defs[body.declaration.Name].(*types.Func); isDefined {
+			if defined, isDefined := body.typeInformation.Defs[body.declaration.Name].(*types.Func); isDefined {
 				for index := range defined.Signature().Params().Len() {
 					if defined.Signature().Params().At(index) == variable {
 						origin.parameters[index] = true
@@ -999,7 +1001,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 				origin.relative = origin.relative || from.relative
 			}
 		case *ast.SelectorExpr:
-			selection := body.info.Selections[spelled]
+			selection := body.typeInformation.Selections[spelled]
 			if selection == nil || selection.Kind() != types.FieldVal {
 				return origin
 			}
@@ -1047,7 +1049,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 		ast.Inspect(body.declaration, func(node ast.Node) bool {
 			switch spelled := node.(type) {
 			case *ast.CallExpr:
-				callee, isFunction := body.info.Uses[calledName(spelled.Fun)].(*types.Func)
+				callee, isFunction := body.typeInformation.Uses[calledName(spelled.Fun)].(*types.Func)
 				if !isFunction {
 					return true
 				}
@@ -1070,7 +1072,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 					made[typeName] = spelled
 				}
 			case *ast.CompositeLit:
-				typeName := types.TypeString(body.info.TypeOf(spelled), nil)
+				typeName := types.TypeString(body.typeInformation.TypeOf(spelled), nil)
 				starter, isStarter := structs[typeName]
 				if !isStarter {
 					return true
@@ -1094,10 +1096,10 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 				}
 				for index, left := range spelled.Lhs {
 					selector, isSelector := left.(*ast.SelectorExpr)
-					if !isSelector || body.info.Selections[selector] == nil {
+					if !isSelector || body.typeInformation.Selections[selector] == nil {
 						continue
 					}
-					receiver := body.info.Selections[selector].Recv()
+					receiver := body.typeInformation.Selections[selector].Recv()
 					if pointer, isPointer := receiver.(*types.Pointer); isPointer {
 						receiver = pointer.Elem()
 					}
@@ -1144,7 +1146,7 @@ func (guard treeGuard) childrenInTheTree(loaded *packages.Package, others []*pac
 				if !isCall {
 					return true
 				}
-				callee, isFunction := body.info.Uses[calledName(call.Fun)].(*types.Func)
+				callee, isFunction := body.typeInformation.Uses[calledName(call.Fun)].(*types.Func)
 				if isFunction && (guard.primitives[callee.Origin().FullName()] != "" ||
 					starts[callee.Origin().FullName()]) {
 					starts[name], changed = true, true
@@ -1288,12 +1290,12 @@ func calledName(function ast.Expr) *ast.Ident {
 
 // headerParse reports whether callee, called as call, is go/parser's parse of one file or one directory under a mode
 // that is a constant reading the package clause or the imports alone, which reads only the header of what it parses.
-func headerParse(info *types.Info, callee *types.Func, call *ast.CallExpr) bool {
+func headerParse(typeInformation *types.Info, callee *types.Func, call *ast.CallExpr) bool {
 	if callee.Pkg().Path() != "go/parser" || callee.Name() != "ParseFile" && callee.Name() != "ParseDir" ||
 		call == nil || len(call.Args) != 4 {
 		return false
 	}
-	mode := info.Types[call.Args[3]].Value
+	mode := typeInformation.Types[call.Args[3]].Value
 	if mode == nil {
 		return false
 	}
@@ -1302,8 +1304,8 @@ func headerParse(info *types.Info, callee *types.Func, call *ast.CallExpr) bool 
 }
 
 // constantString is expression's value when it is a constant string, and empty otherwise.
-func constantString(info *types.Info, expression ast.Expr) string {
-	if value := info.Types[expression].Value; value != nil && value.Kind() == constant.String {
+func constantString(typeInformation *types.Info, expression ast.Expr) string {
+	if value := typeInformation.Types[expression].Value; value != nil && value.Kind() == constant.String {
 		return constant.StringVal(value)
 	}
 	return ""

@@ -591,20 +591,20 @@ func (packageBuilder *builder) rangeFunction(function *Function, x Value, rng *a
 
 	/* synthetic yield function for body of range-over-func loop */
 	y := &Function{
-		name:           fmt.Sprintf("%s$%d", function.Name(), anonymousIndex+1),
-		Signature:      ysig,
-		Synthetic:      "range-over-func yield",
-		position:       rng.Range,
-		parent:         function,
-		anonymousIndex: int32(len(function.AnonymousFunctions)),
-		Package:        function.Package,
-		Program:        function.Program,
-		syntax:         rng,
-		info:           function.info,
-		build:          (*builder).buildYieldFunction,
-		topLevelOrigin: nil,
-		typeparams:     function.typeparams,
-		typeargs:       function.typeargs,
+		name:            fmt.Sprintf("%s$%d", function.Name(), anonymousIndex+1),
+		Signature:       ysig,
+		Synthetic:       "range-over-func yield",
+		position:        rng.Range,
+		parent:          function,
+		anonymousIndex:  int32(len(function.AnonymousFunctions)),
+		Package:         function.Package,
+		Program:         function.Program,
+		syntax:          rng,
+		typeInformation: function.typeInformation,
+		build:           (*builder).buildYieldFunction,
+		topLevelOrigin:  nil,
+		typeparams:      function.typeparams,
+		typeargs:        function.typeargs,
 	}
 	y.goversion = function.goversion
 	y.jump = jump

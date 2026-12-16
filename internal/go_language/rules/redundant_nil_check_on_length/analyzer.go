@@ -113,7 +113,7 @@ func Check(context *rule.Context, outer *ast.BinaryExpr) {
 	if !isRedundant(context, isEqualNil, lengthCheck.Op, ast.Unparen(lengthCheck.Y)) {
 		return
 	}
-	nilKinds, isNillable := nilKindsOf(context.TypesInfo.TypeOf(checked))
+	nilKinds, isNillable := nilKindsOf(context.TypeInformation.TypeOf(checked))
 	if !isNillable {
 		return
 	}
@@ -151,13 +151,13 @@ func isRedundant(context *rule.Context, isEqualNil bool, operator token.Token, b
 	switch bound := bound.(type) {
 	case *ast.BasicLit:
 	case *ast.Ident:
-		if _, isConstant := context.TypesInfo.ObjectOf(bound).(*types.Const); !isConstant {
+		if _, isConstant := context.TypeInformation.ObjectOf(bound).(*types.Const); !isConstant {
 			return false
 		}
 	default:
 		return false
 	}
-	recorded := context.TypesInfo.Types[bound].Value
+	recorded := context.TypeInformation.Types[bound].Value
 	if recorded == nil {
 		return false
 	}

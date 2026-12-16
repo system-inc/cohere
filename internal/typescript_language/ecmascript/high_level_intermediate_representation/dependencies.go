@@ -386,8 +386,10 @@ func collectTemporariesInto(
 // cannot be treated as a rename of what it loaded, because the scope boundary means the two are
 // separately memoized. Keyed by `DeclarationId` rather than `IdentifierId` so that a binding
 // reassigned inside a scope is one subject rather than several.
-func findTemporariesUsedOutsideDeclaringScope(function *Function,
-	terminals map[static_single_assignment.BlockId]scopeBlockInfo) map[static_single_assignment.DeclarationId]bool {
+func findTemporariesUsedOutsideDeclaringScope(
+	function *Function,
+	terminals map[static_single_assignment.BlockId]scopeBlockInformation,
+) map[static_single_assignment.DeclarationId]bool {
 	declaringScope := map[static_single_assignment.DeclarationId]ScopeId{}
 	usedOutside := map[static_single_assignment.DeclarationId]bool{}
 	var active []ScopeId
@@ -418,9 +420,9 @@ func findTemporariesUsedOutsideDeclaringScope(function *Function,
 		if block == nil {
 			continue
 		}
-		if info, ok := terminals[block.Id]; ok {
-			if info.begins {
-				active = append(active, info.scope)
+		if scopeBlockInformation, ok := terminals[block.Id]; ok {
+			if scopeBlockInformation.begins {
+				active = append(active, scopeBlockInformation.scope)
 			} else if len(active) > 0 {
 				active = active[:len(active)-1]
 			}
@@ -458,14 +460,14 @@ func findTemporariesUsedOutsideDeclaringScope(function *Function,
 // The scope traversal, and the walk that collects
 // ---------------------------------------------------------------------------
 
-// scopeBlockInfo marks a block as the start or the end of a reactive scope's body.
+// scopeBlockInformation marks a block as the start or the end of a reactive scope's body.
 //
 // Upstream's `ScopeBlockInfo`, a two-variant union of `begin` and `end`. The `pruned` flag it also
 // carries is absent here: it is set only for a `PrunedScope` terminal, which this tree does not
 // declare because nothing constructs one (see `ScopeTerminalsGapPrunedScope`). Its two uses upstream
 // are both skips -- exclude the scope from `usedOutsideDeclaringScope`, and do not record its deps
 // -- so a uniformly-false flag records every scope rather than wrongly dropping any.
-type scopeBlockInfo struct {
+type scopeBlockInformation struct {
 	scope  ScopeId
 	begins bool
 }
@@ -477,15 +479,15 @@ type scopeBlockInfo struct {
 // `Scope` terminal in the graph rather than by consulting a table, so before
 // `BuildReactiveScopeTerminals` landed it returned an empty map on every function and every
 // consumer of it silently produced nothing.
-func scopeBlockTraversal(function *Function) map[static_single_assignment.BlockId]scopeBlockInfo {
-	infos := map[static_single_assignment.BlockId]scopeBlockInfo{}
+func scopeBlockTraversal(function *Function) map[static_single_assignment.BlockId]scopeBlockInformation {
+	infos := map[static_single_assignment.BlockId]scopeBlockInformation{}
 	for _, block := range function.Blocks {
 		if block == nil {
 			continue
 		}
 		if scope, ok := block.Terminal.(*Scope); ok {
-			infos[scope.Block] = scopeBlockInfo{scope: scope.Scope, begins: true}
-			infos[scope.Fallthrough] = scopeBlockInfo{scope: scope.Scope}
+			infos[scope.Block] = scopeBlockInformation{scope: scope.Scope, begins: true}
+			infos[scope.Fallthrough] = scopeBlockInformation{scope: scope.Scope}
 		}
 	}
 	return infos
