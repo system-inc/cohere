@@ -129,6 +129,16 @@ func TestNoTypePredicateProvesExactTruthiness(test *testing.T) {
 			"): condition is false {\n" +
 			"    return !condition;\n" +
 			"}\n",
+		// The checker keeps void whole on the falsy side, so the claim matches it exactly, but a void value is
+		// whatever a function returned, `0` among them, which its truthiness can't tell apart: only the type test
+		// refuses it.
+		"a boolean or void asserted false or void, only the gate refusing": "export function assertFalse(\n" +
+			"    condition: boolean | void,\n" +
+			"): asserts condition is false | void {\n" +
+			"    if(condition) {\n" +
+			"        throw new Error('expected false');\n" +
+			"    }\n" +
+			"}\n",
 		"a generic boolean asserted false": "export function assertFalse<Condition extends boolean>(\n" +
 			"    condition: Condition,\n" +
 			"): asserts condition is Condition & false {\n" +
