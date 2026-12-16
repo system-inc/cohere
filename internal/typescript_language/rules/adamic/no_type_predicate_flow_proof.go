@@ -526,7 +526,7 @@ func predicateBuiltinInstance(typeChecker *checker.Checker, program rule.Program
 		return nil
 	}
 	instance := typeChecker.GetTypeOfSymbol(prototype)
-	if !predicateWidestInstance(typeChecker, declared, instance) {
+	if !predicateWidestInstance(typeChecker, program, declared, instance) {
 		return nil
 	}
 	signatures := typeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)
@@ -561,7 +561,11 @@ func predicateInstanceOf(proven, declared *checker.Type) bool {
 // predicateWidestInstance reports whether instance is the interface declared at its widest: the interface itself
 // when it isn't generic, and otherwise a reference to it whose every type argument is identical to its type
 // parameter's constraint (predicateConstraint), with no `any` anywhere in an argument.
-func predicateWidestInstance(typeChecker *checker.Checker, declared, instance *checker.Type) bool {
+func predicateWidestInstance(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	declared, instance *checker.Type,
+) bool {
 	if !predicateGenericReference(typeChecker, declared) {
 		return instance == declared
 	}
@@ -576,7 +580,7 @@ func predicateWidestInstance(typeChecker *checker.Checker, declared, instance *c
 	for index, parameter := range parameters {
 		widest := predicateConstraint(typeChecker, parameter)
 		if !checker.CheckerIsTypeIdenticalTo(typeChecker, arguments[index], widest) ||
-			type_checking.HoldsAny(typeChecker, arguments[index]) {
+			type_checking.HoldsAny(typeChecker, program, arguments[index]) {
 			return false
 		}
 	}

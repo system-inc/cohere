@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
@@ -23,7 +24,12 @@ const SourceIndexNote = "missing key typed by the source's index signature"
 //     is the readonly-to-writable widening it always was.
 //
 // The name is asked as the checker asks it, a symbol-named key as a symbol (getApplicableIndexInfo).
-func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, property *ast.Symbol) bool {
+func sourceIndexTypesKey(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	source *checker.Type,
+	property *ast.Symbol,
+) bool {
 	keyType := typeChecker.GetStringLiteralType(property.Name())
 	if strings.HasPrefix(property.Name(), ast.InternalSymbolNamePrefix+"@") {
 		keyType = typeChecker.GetESSymbolType()
@@ -37,7 +43,7 @@ func sourceIndexTypesKey(typeChecker *checker.Checker, source *checker.Type, pro
 	// passes K into V vacuously, at the top or nested, so through a writable `x?: any[]` over a `string[]` index,
 	// `view.x = [5]` stores numbers its readers read as strings, and a readonly one stays on #1144's line, where a
 	// hidden value read as `any` is reported.
-	if type_checking.HoldsAny(typeChecker, key) {
+	if type_checking.HoldsAny(typeChecker, program, key) {
 		return false
 	}
 	if !checker.CheckerIsTypeAssignableTo(typeChecker, index.ValueType(), key) {

@@ -1,21 +1,34 @@
 package type_checking
 
-import "github.com/microsoft/TypeScript/tsc/shim/checker"
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
 
 // HoldsAny reports whether a type is `any` or holds it anywhere a value of the type can carry one, at any depth: a
 // member of a union or an intersection, a type argument of a reference (`any[]`, `Promise<any>`), and, for an object
-// type that is no reference (a type literal, a non-generic interface), the type of each property and each index
-// signature's value, and, for an anonymous one (`() => any`, a method's type), each call or construct signature's
-// parameters and return. A reference's own members are not walked, so `string[]` doesn't answer for the `thisArg?:
-// any` the default library gives Array's methods; its arguments are what a value of it holds. It isn't vendored, as
-// the rest of the package is.
-func HoldsAny(typeChecker *checker.Checker, subject *checker.Type) bool {
-	return holdsAny(typeChecker, subject, map[*checker.Type]bool{})
+// type, the type of each property, each index signature's value, and each call or construct signature's parameters
+// and return, so `{ a: any }`, `() => any` and an `interface Holder<T> { get(): any }` answer too.
+//
+// A type the default library declares is not walked into, only its type arguments, decided by its declarations'
+// source files as rule.IsSymbolFromDefaultLibrary decides it: lib gives Array's methods a `thisArg?: any` and Date's
+// toJSON a `key?: any` no value of ours carries, so `string[]` and `Date` hold none. A package's declaration files are
+// walked as the program's are. With no program, nothing is taken for lib's and everything is walked.
+//
+// The rule asking declares ReadsDefaultLibrary. It isn't vendored, as the rest of the package is.
+func HoldsAny(typeChecker *checker.Checker, program rule.Program, subject *checker.Type) bool {
+	return holdsAny(typeChecker, program, subject, map[*checker.Type]bool{})
 }
 
 // holdsAny is HoldsAny over the types already asked.
 // Mutates: seen holds the types already asked, so a recursive type is asked once
-func holdsAny(typeChecker *checker.Checker, subject *checker.Type, seen map[*checker.Type]bool) bool {
+func holdsAny(
+	typeChecker *checker.Checker,
+	program rule.Program,
+	subject *checker.Type,
+	seen map[*checker.Type]bool,
+) bool {
 	if subject == nil || seen[subject] {
 		return false
 	}
@@ -26,7 +39,7 @@ func holdsAny(typeChecker *checker.Checker, subject *checker.Type, seen map[*che
 	}
 	if flags&(checker.TypeFlagsUnion|checker.TypeFlagsIntersection) != 0 {
 		for _, member := range subject.Types() {
-			if holdsAny(typeChecker, member, seen) {
+			if holdsAny(typeChecker, program, member, seen) {
 				return true
 			}
 		}
@@ -35,37 +48,46 @@ func holdsAny(typeChecker *checker.Checker, subject *checker.Type, seen map[*che
 	if flags&checker.TypeFlagsObject == 0 {
 		return false
 	}
+	declared := subject.Symbol()
 	if subject.ObjectFlags()&checker.ObjectFlagsReference != 0 {
 		for _, argument := range typeChecker.GetTypeArguments(subject) {
-			if holdsAny(typeChecker, argument, seen) {
+			if holdsAny(typeChecker, program, argument, seen) {
 				return true
 			}
 		}
+		if subject.Target() != nil {
+			declared = subject.Target().Symbol()
+		}
+	}
+	if program != nil && declaredInDefaultLibrary(program, declared) {
 		return false
 	}
 	for _, property := range typeChecker.GetPropertiesOfType(subject) {
-		if holdsAny(typeChecker, checker.CheckerGetTypeOfSymbol(typeChecker, property), seen) {
+		if holdsAny(typeChecker, program, checker.CheckerGetTypeOfSymbol(typeChecker, property), seen) {
 			return true
 		}
 	}
 	for _, index := range typeChecker.GetIndexInfosOfType(subject) {
-		if holdsAny(typeChecker, index.ValueType(), seen) {
+		if holdsAny(typeChecker, program, index.ValueType(), seen) {
 			return true
 		}
-	}
-	if subject.ObjectFlags()&checker.ObjectFlagsAnonymous == 0 {
-		return false
 	}
 	for _, signature := range append(GetCallSignatures(typeChecker, subject), GetConstructSignatures(typeChecker,
 		subject)...) {
 		for _, parameter := range signature.Parameters() {
-			if holdsAny(typeChecker, checker.CheckerGetTypeOfSymbol(typeChecker, parameter), seen) {
+			if holdsAny(typeChecker, program, checker.CheckerGetTypeOfSymbol(typeChecker, parameter), seen) {
 				return true
 			}
 		}
-		if holdsAny(typeChecker, typeChecker.GetReturnTypeOfSignature(signature), seen) {
+		if holdsAny(typeChecker, program, typeChecker.GetReturnTypeOfSignature(signature), seen) {
 			return true
 		}
 	}
 	return false
+}
+
+// declaredInDefaultLibrary reports whether a type's symbol has a declaration in a default library file, as
+// rule.IsSymbolFromDefaultLibrary decides it. A type with no symbol is no library's.
+func declaredInDefaultLibrary(program rule.Program, symbol *ast.Symbol) bool {
+	return symbol != nil && rule.IsSymbolFromDefaultLibrary(program, symbol)
 }

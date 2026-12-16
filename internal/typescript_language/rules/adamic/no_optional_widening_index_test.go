@@ -29,6 +29,9 @@ func TestNoOptionalWideningSkipsAKeyTheSourceIndexTypes(test *testing.T) {
 		// An array holds no `any` for the default library's `thisArg?: any` on its methods.
 		"an array key over a matching index": `declare const named: Record<string, string[]>;` +
 			` export const view: { x?: string[] } = named;`,
+		// A recursive generic with no `any` is walked once per type, so the walk ends and answers no.
+		"a recursive generic key with no any": `interface Tree<T> { children: Tree<T>[]; v: T }` +
+			` declare const named: Record<string, Tree<string>>; export const view: { x?: Tree<string> } = named;`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -112,6 +115,11 @@ func TestNoOptionalWideningRefusesAKeyTypedAnyOverASourceIndex(test *testing.T) 
 		"a key holding any in an array":            `declare const named: Record<string, string[]>; export const view: { x?: any[] } = named;`,
 		"a key holding any in a property":          `declare const named: Record<string, { a: string }>; export const view: { x?: { a: any } } = named;`,
 		"a key holding any in a function's return": `declare const named: Record<string, () => string>; export const view: { x?: () => any } = named;`,
+		// A generic interface of the program's own hides `any` behind its own members, not its type arguments.
+		"a key holding any in a generic interface's property": `interface Holder<T> { a: any; v: T }` +
+			` declare const named: Record<string, Holder<string>>; export const view: { x?: Holder<string> } = named;`,
+		"a key holding any in a generic interface's method": `interface Holder<T> { get(): any; v: T }` +
+			` declare const named: Record<string, Holder<string>>; export const view: { x?: Holder<string> } = named;`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

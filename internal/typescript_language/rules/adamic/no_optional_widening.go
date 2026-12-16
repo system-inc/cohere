@@ -152,7 +152,7 @@ var NoOptionalWidening = rule.Rule[rule.NoOptions]{
 					continue
 				}
 				// The source's own index signature already types whatever it holds under this key's name.
-				if sourceIndexTypesKey(typeChecker, apparent, property) {
+				if sourceIndexTypesKey(typeChecker, ruleContext.Program, apparent, property) {
 					indexTyped = true
 					continue
 				}
