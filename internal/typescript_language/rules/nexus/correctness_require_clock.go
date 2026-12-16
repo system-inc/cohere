@@ -109,14 +109,18 @@ var clockTexts = func() map[string]policy.MessageHandle {
 // what it did until a run hands in another clock.
 //
 // The fix writes the import of `Clock` when the file has none (namedImportEdit), joined with the replacement into one
-// fix so a call never lands without its import. A run lands the first read of a file that needs the import, and every
-// read once `Clock` is imported: the rule needs the type checker, so it proposes on a run's first pass only, and a file
-// settles on the next run.
+// fix so a call never lands without its import. A file that imports `Clock` type-only, `import type { Clock }` or
+// `import { type Clock }`, can't call it, so the fix makes that import a value import instead
+// (typeOnlyImportMadeValue). A run lands the first read of a file that needs the import, and every read once `Clock`
+// is imported: the rule needs the type checker, so it proposes on a run's first pass only, and a file settles on the
+// next run.
 //
-// It offers no fix where `Clock` already means something else at the call, a local `Clock`; where a comment sits inside
-// the read; in a script, which an import would make a module; in a `.cjs` or `.cts` file, CommonJS by its extension,
-// where the import can't go; and in the clock's own module, where `Clock` is defined, so a read rewritten to call it
-// could call itself. Each is counted under a note that says why.
+// It offers no fix where `Clock` already means something else at the call, a local `Clock` or a type of that name;
+// where `Clock` is imported type-only in a way the fix can't make a value, through a re-export written `export type`
+// or by a statement above a side-effect import; where a comment sits inside the read; in a script, which an import
+// would make a module; in a `.cjs` or `.cts` file, CommonJS by its extension, where the import can't go; and in the
+// clock's own module, where `Clock` is defined, so a read rewritten to call it could call itself. Each is counted
+// under a note that says why.
 //
 // A timer has no fix. The clock runs work once with `Clock.schedule(work, delayInMilliseconds)`, given
 // `{ holdsProcess: false }` for a wait that shouldn't hold the process open, and every interval with

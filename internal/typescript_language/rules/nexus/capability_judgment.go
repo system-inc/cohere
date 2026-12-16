@@ -190,7 +190,7 @@ func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rul
 		}
 	}
 	replaced := ruleContext.ReplaceNode(node, replacement)
-	inScope, usable := judgment.capabilityNameAt(node)
+	inScope, usable, typeOnly := judgment.capabilityNameAt(node)
 	if !usable {
 		ruleContext.Note("no fix: " + judgment.name + " names something else here")
 		return rule.Fix{}, false
@@ -201,6 +201,14 @@ func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rul
 	if tspath.FileExtensionIsOneOf(fileName, commonJsExtensions) {
 		ruleContext.Note("no fix: a CommonJS file by its extension")
 		return rule.Fix{}, false
+	}
+	if typeOnly != nil {
+		valueEdit, madeValue := typeOnlyImportMadeValue(ruleContext, typeOnly, judgment.module, judgment.name)
+		if !madeValue {
+			ruleContext.Note("no fix: " + judgment.name + " is imported type-only where the fix can't make it a value")
+			return rule.Fix{}, false
+		}
+		return ruleContext.MergeFixes([]rule.Fix{valueEdit, replaced})
 	}
 	importEdit, writable := namedImportEdit(ruleContext, judgment.module, judgment.name)
 	if !writable {
@@ -213,24 +221,35 @@ func (judgment *capabilityJudgment) fix(node *ast.Node, replacement string) (rul
 // capabilityNameAt says what the capability's name means at a node: in scope already when it resolves, through any
 // import alias, to the module's own declaration, and usable when it is that or resolves to nothing, so an import can
 // bring it in. A name that resolves to anything else, a local of the same name, can't be called as the capability.
-func (judgment *capabilityJudgment) capabilityNameAt(at *ast.Node) (bool, bool) {
+// Nor can a name the file binds as a type alone, an interface or a type-only import of one, which resolves to nothing
+// as a value and which an import of the same name would collide with.
+//
+// A name that resolves to the module's declaration through a type-only import, `import type { Clock }` or
+// `import { type Clock }`, or a re-export written `export type`, is usable but not in scope, since a type-only name
+// can't be used as a value (TS1361), and typeOnly is the declaration that makes it type-only, which the fix makes a
+// value import.
+func (judgment *capabilityJudgment) capabilityNameAt(at *ast.Node) (bool, bool, *ast.Node) {
 	typeChecker := judgment.ruleContext.TypeChecker
 	symbol := typeChecker.ResolveName(judgment.name, at, ast.SymbolFlagsValue, false)
 	if symbol == nil {
-		return false, true
+		// A file that declares nothing at its top level has no table, which reads as empty.
+		boundAsType := judgment.ruleContext.SourceFile.AsNode().Locals().Get(judgment.name) != nil
+		return false, !boundAsType, nil
 	}
+	var typeOnly *ast.Node
 	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		typeOnly = typeChecker.GetTypeOnlyAliasDeclaration(symbol)
 		symbol = checker.SkipAlias(symbol, typeChecker)
 	}
 	if symbol == nil || len(symbol.Declarations()) == 0 {
-		return false, false
+		return false, false, nil
 	}
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
 		if file == nil ||
 			!mapped_module.IsFile(judgment.modulePaths, judgment.caseSensitive, file.FileName().AsString()) {
-			return false, false
+			return false, false, nil
 		}
 	}
-	return true, true
+	return typeOnly == nil, true, typeOnly
 }
