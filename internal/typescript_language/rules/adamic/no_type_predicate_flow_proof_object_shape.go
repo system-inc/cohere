@@ -301,9 +301,13 @@ func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeRetur
 	for name := range members {
 		return errors.New("`" + name + "` is tested, and the claim has no such member")
 	}
-	// Asked last, so the refusal names the guard only when it alone stands between the body and the proof. Only
-	// `!Array.isArray(value)` leans on it: the object test turns no function away, and with no such conjunct an array
-	// carrying the claim's members passes every test and is a value of the claim.
+	// The guard is asked only beside `!Array.isArray(value)`, and last, so its refusal names it only when it alone
+	// stands between the body and the proof. It exists because a test that turns every array away must be sure no
+	// array is a value of the claim: the array probe above sees what the claim's type says, and the guard keeps an
+	// array from gaining a member the claim names that its type never showed. Without the conjunct an array is
+	// admitted, and each member test reads what the array actually holds, so true is the right answer for it, whatever
+	// an intersection hid from its type. The primitive probe applies either way, since the object test always turns
+	// every primitive away.
 	if off, isOff := proof.ruleContext.RuleOffSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isOff {
 		return errors.New("`!Array.isArray(value)` turns away no value of the claim only where " +
 			NoHiddenKeyWrite.Name + " is on for every linted file, since it alone keeps an array from carrying a " +
