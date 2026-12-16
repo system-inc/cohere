@@ -84,8 +84,13 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 // takes the edge a narrowing test of the binding takes when the test holds. The tests that narrow are `binding
 // instanceof X`; a call that tests the binding, passed it and answering a type predicate on it or a boolean,
 // `isNotFound(error)`, its signature resolved through the checker; a property read off the binding, through any cast,
-// compared with a literal, `error.code === 'ENOENT'`; and a `switch` on such a property, whose `case` literals narrow
-// into their bodies, so its default, or the fall into it, must rethrow. A constant the block declares stands for the
+// compared with a literal, `error.code === 'ENOENT'`; a member check on the binding for a member Error lacks,
+// `'errors' in error`, and a type predicate on a property of it that the property's own type doesn't already meet,
+// `Array.isArray(error.errors)`, so a guard joining them to `instanceof Error` narrows as esbuild's BuildFailure, with
+// no name or code, needs (#gbea7wf); a parse of the binding compared with `undefined`,
+// `const failure = failureOf(error)`, a local the block declares and never writes again, which narrows where its
+// answer is defined; and a `switch` on such a property, whose `case` literals narrow into their bodies, so its default,
+// or the fall into it, must rethrow. A constant the block declares stands for the
 // test it holds, `const isGone = isNotFound(error)`, so a test named once and read at the branch narrows there. A test
 // whose type takes every Error narrows nothing, read through the checker: `instanceof Error` or `Object`, or a
 // predicate to `Record<string, unknown>`, holds for every error the catch could meet. A subclass of Error narrows even

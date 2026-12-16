@@ -56,10 +56,13 @@ func (narrowing *narrowCatchNarrowing) narrowsCase(clause *ast.Node) bool {
 // is of a kind the expression names, and whether its failing does.
 //
 // The tests that narrow are `binding instanceof X`; a call that tests the binding, passed it and answering a boolean
-// or a type predicate on it, `isNotFound(error)`; and a property read off the binding compared with a literal, which
-// narrows where it holds for `===` and `==` and where it fails for `!==` and `!=`. `!` swaps the two, an `&&` holds
-// narrowed when either side does and fails narrowed when both do, and an `||` the other way round. A constant the
-// block declares stands for the expression it holds, so a test named once and read at the branch narrows there.
+// or a type predicate on it, `isNotFound(error)`, or answering a type predicate on a property of it,
+// `Array.isArray(error.errors)`; a member check on it, `'errors' in error`; a property read off the binding compared
+// with a literal, which narrows where it holds for `===` and `==` and where it fails for `!==` and `!=`; and a parse
+// of the binding compared with `undefined`, which narrows where the parse's answer is defined. `!` swaps the two, an
+// `&&` holds narrowed when either side does and fails narrowed when both do, and an `||` the other way round. A
+// constant the block declares stands for the expression it holds, so a test named once and read at the branch narrows
+// there.
 func (narrowing *narrowCatchNarrowing) narrowingOf(expression *ast.Node, depth int) (bool, bool) {
 	if expression == nil || depth > narrowCatchConstantDepth {
 		return false, false
@@ -87,9 +90,22 @@ func (narrowing *narrowCatchNarrowing) narrowingOf(expression *ast.Node, depth i
 		case ast.KindInstanceOfKeyword:
 			return narrowing.judgment.isBinding(binary.Left, narrowing.bindingSymbol) &&
 				!narrowing.instancesTakeEveryError(binary.Right), false
+		case ast.KindInKeyword:
+			// `'errors' in error` holds only for the errors carrying that member, and `'message' in error` for every
+			// one. A key that isn't a literal can't be told from a member every Error has.
+			return isNarrowingLiteral(binary.Left) &&
+				narrowing.judgment.isBinding(binary.Right, narrowing.bindingSymbol) &&
+				!narrowing.everyErrorHas(binary.Left), false
 		case ast.KindEqualsEqualsEqualsToken, ast.KindEqualsEqualsToken:
+			// A parse's answer narrows where it is not undefined, so a test that it is narrows where it fails.
+			if narrowing.comparesParseWithUndefined(binary) {
+				return false, true
+			}
 			return narrowing.comparesPropertyWithLiteral(binary), false
 		case ast.KindExclamationEqualsEqualsToken, ast.KindExclamationEqualsToken:
+			if narrowing.comparesParseWithUndefined(binary) {
+				return true, false
+			}
 			return false, narrowing.comparesPropertyWithLiteral(binary)
 		}
 	case ast.KindCallExpression:
@@ -126,6 +142,93 @@ func (narrowing *narrowCatchNarrowing) comparesPropertyWithLiteral(binary *ast.B
 		narrowing.isPropertyOfBinding(binary.Right) && isNarrowingLiteral(binary.Left)
 }
 
+// comparesParseWithUndefined says whether a comparison sets a parse of the binding against `undefined`, either way
+// round: `failure === undefined`, where `const failure = failureOf(error)`. A parse answers undefined for an error it
+// doesn't recognize, so where its answer is defined the binding is one it handles.
+func (narrowing *narrowCatchNarrowing) comparesParseWithUndefined(binary *ast.BinaryExpression) bool {
+	return narrowing.isParseOfBinding(binary.Left) && narrowing.isUndefined(binary.Right) ||
+		narrowing.isParseOfBinding(binary.Right) && narrowing.isUndefined(binary.Left)
+}
+
+// isParseOfBinding says whether an expression names a local the block declares, bound to a call the binding is
+// passed to, and never written after its declaration: a `const`, or a `let` the block assigns nowhere. A local
+// written again may hold something other than the parse's answer by the time the test reads it.
+func (narrowing *narrowCatchNarrowing) isParseOfBinding(expression *ast.Node) bool {
+	identifier := skipCasts(expression)
+	if identifier.Kind != ast.KindIdentifier {
+		return false
+	}
+	symbol := narrowing.judgment.ruleContext.TypeChecker.GetSymbolAtLocation(identifier)
+	if symbol == nil || symbol.ValueDeclaration() == nil {
+		return false
+	}
+	declaration := symbol.ValueDeclaration()
+	if declaration.Kind != ast.KindVariableDeclaration || declaration.Name().Kind != ast.KindIdentifier ||
+		declaration.Pos() < narrowing.block.Pos() || declaration.End() > narrowing.block.End() ||
+		declaration.Initializer() == nil {
+		return false
+	}
+	call := skipCasts(declaration.Initializer())
+	if call.Kind != ast.KindCallExpression || !narrowing.passesBinding(call) {
+		return false
+	}
+	return ast.IsVarConst(declaration) || !narrowing.writtenInBlock(symbol)
+}
+
+// passesBinding says whether a call is passed the binding itself as one of its arguments.
+func (narrowing *narrowCatchNarrowing) passesBinding(call *ast.Node) bool {
+	arguments := call.AsCallExpression().Arguments
+	if arguments == nil {
+		return false
+	}
+	for _, argument := range arguments.Nodes {
+		if narrowing.judgment.isBinding(argument, narrowing.bindingSymbol) {
+			return true
+		}
+	}
+	return false
+}
+
+// writtenInBlock says whether the block writes a local anywhere: an assignment of any kind to it, an increment, or a
+// loop binding it.
+func (narrowing *narrowCatchNarrowing) writtenInBlock(symbol *ast.Symbol) bool {
+	typeChecker := narrowing.judgment.ruleContext.TypeChecker
+	written := false
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if written {
+			return true
+		}
+		if node.Kind == ast.KindIdentifier && ast.IsAssignmentTarget(node) &&
+			typeChecker.GetSymbolAtLocation(node) == symbol {
+			written = true
+			return true
+		}
+		node.ForEachChild(visit)
+		return written
+	}
+	narrowing.block.ForEachChild(visit)
+	return written
+}
+
+// everyErrorHas says whether the global Error has the member a literal key names, so an `in` check for it holds for
+// every error.
+func (narrowing *narrowCatchNarrowing) everyErrorHas(key *ast.Node) bool {
+	errorType := narrowing.globalErrorType()
+	return errorType != nil &&
+		narrowing.judgment.ruleContext.TypeChecker.GetPropertyOfType(errorType, ast.SkipParentheses(key).Text()) != nil
+}
+
+// isUndefined says whether an expression is the global `undefined`, by the checker's reading of its type.
+func (narrowing *narrowCatchNarrowing) isUndefined(expression *ast.Node) bool {
+	identifier := ast.SkipParentheses(expression)
+	if identifier.Kind != ast.KindIdentifier || identifier.Text() != "undefined" {
+		return false
+	}
+	identifierType := narrowing.judgment.ruleContext.TypeChecker.GetTypeAtLocation(identifier)
+	return identifierType != nil && identifierType.Flags()&checker.TypeFlagsUndefined != 0
+}
+
 // isPropertyOfBinding says whether an expression reads a property off the binding, through any chain of property
 // reads, optional or not, element reads by a literal key, and casts: `error.code`, `error?.response.status`,
 // `error['code']`, `(error as NodeJS.ErrnoException).code`.
@@ -160,7 +263,9 @@ func (narrowing *narrowCatchNarrowing) isPropertyOfBinding(expression *ast.Node)
 // type predicates (adamic/no-type-predicate), so a boolean test is how most catches name what they handle. An
 // assertion signature, `asserts value is T`, is no test, and neither is a predicate to a type every Error is, such
 // as `value is Record<string, unknown>`. A boolean test's answer can't be read, so one that holds for every error,
-// `isObjectRecord(error): boolean`, still narrows: a known limit, which only its name gives away.
+// `isObjectRecord(error): boolean`, still narrows: a known limit, which only its name gives away. A type predicate on
+// a property of the binding, `Array.isArray(error.errors)`, tests it too; a boolean call on one,
+// `Boolean(error.message)`, doesn't, so the known limit stays where it was.
 func (narrowing *narrowCatchNarrowing) isTestOfBinding(call *ast.Node) bool {
 	arguments := call.AsCallExpression().Arguments
 	if arguments == nil || len(arguments.Nodes) == 0 {
@@ -176,8 +281,17 @@ func (narrowing *narrowCatchNarrowing) isTestOfBinding(call *ast.Node) bool {
 			return false
 		}
 		index := int(predicate.ParameterIndex())
-		return index >= 0 && index < len(arguments.Nodes) &&
-			narrowing.judgment.isBinding(arguments.Nodes[index], narrowing.bindingSymbol) &&
+		if index < 0 || index >= len(arguments.Nodes) {
+			return false
+		}
+		// A predicate on a property of the binding, `Array.isArray(error.errors)`, holds only for the errors whose
+		// property is of its type.
+		if narrowing.isPropertyOfBinding(arguments.Nodes[index]) {
+			// One the property's own type already meets, `isText(error.message)`, holds for every error.
+			propertyType := typeChecker.GetTypeAtLocation(arguments.Nodes[index])
+			return propertyType != nil && !typeChecker.IsTypeAssignableTo(propertyType, predicate.Type())
+		}
+		return narrowing.judgment.isBinding(arguments.Nodes[index], narrowing.bindingSymbol) &&
 			!narrowing.takesEveryError(predicate.Type())
 	}
 	if typeChecker.GetReturnTypeOfSignature(signature).Flags()&checker.TypeFlagsBooleanLike == 0 {
