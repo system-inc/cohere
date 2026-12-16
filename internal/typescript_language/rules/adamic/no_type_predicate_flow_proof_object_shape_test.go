@@ -217,6 +217,22 @@ func TestNoTypePredicateProvesAnObjectShapeFieldByField(test *testing.T) {
 				"    return typeof value === 'object' && value !== null &&\n" +
 				"        (value.note === undefined || typeof value.note === 'string');\n}\n",
 		},
+		// Presence is said of the parameter itself: an `in` on another object, or on a binding holding the parameter,
+		// says nothing of whether the parameter has the member.
+		"a required member said present on another object": {
+			source: "export interface IdInterface {\n    id: string | undefined;\n}\n" +
+				"declare const other: object;\n" +
+				"export function hasId(value: { id?: unknown }): value is IdInterface {\n" +
+				"    return typeof value === 'object' && value !== null && 'id' in other &&\n" +
+				"        (value.id === undefined || typeof value.id === 'string');\n}\n",
+		},
+		"a required member said present through an alias of the parameter": {
+			source: "export interface IdInterface {\n    id: string | undefined;\n}\n" +
+				"export function hasId(value: { id?: unknown }): value is IdInterface {\n" +
+				"    const alias = value;\n" +
+				"    return typeof value === 'object' && value !== null && 'id' in alias &&\n" +
+				"        (value.id === undefined || typeof value.id === 'string');\n}\n",
+		},
 		"an optional member said present by in": {
 			source: objectShapeNamedTests("'name' in value && typeof value.name === 'string' && " +
 				"'nickname' in value && (value.nickname === undefined || typeof value.nickname === 'string')"),
