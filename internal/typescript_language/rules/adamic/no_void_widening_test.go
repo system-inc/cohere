@@ -15,8 +15,8 @@ func TestNoVoidWidening(test *testing.T) {
 	if globError != nil {
 		test.Fatal(globError)
 	}
-	if len(files) != 73 {
-		test.Fatalf("got %d fixtures, want 73", len(files))
+	if len(files) != 83 {
+		test.Fatalf("got %d fixtures, want 83", len(files))
 	}
 	for _, file := range files {
 		test.Run(filepath.Base(file), func(test *testing.T) {
@@ -52,6 +52,10 @@ func TestNoVoidWidening(test *testing.T) {
 				span = "wrap"
 			case "received.ts":
 				span = "consume"
+			case "method-body.ts":
+				span = "object.make"
+			case "arrow-origin.ts":
+				span = "(): void => hidden()"
 			}
 			expectSpans(test, source, result, span)
 			if len(result.Diagnostics) == 1 {
@@ -62,6 +66,36 @@ func TestNoVoidWidening(test *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// TestNoVoidWideningProvesAnImportedFunctionByItsDeclaration: an imported name is followed through its alias to what
+// the other module declares, so a function declaration there is proven by its body, and a const annotated void there
+// is not.
+func TestNoVoidWideningProvesAnImportedFunctionByItsDeclaration(test *testing.T) {
+	test.Parallel()
+	exporting := "export function onFrame(): void {}\nexport const hidden: () => void = () => 'x';\n"
+	for _, importCase := range []struct {
+		name     string
+		imported string
+		wantIds  []string
+	}{
+		{"a function declaration, proven", "onFrame", nil},
+		{"a const annotated void, unproven", "hidden", []string{"voidWidening"}},
+	} {
+		test.Run(importCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := "import { " + importCase.imported + " as make } from './Frames.ts';\n" +
+				"const wider: () => number | void = make;\nwider();\n"
+			result := rule_testing.RunTypedFilesWithSetup(
+				test,
+				NoVoidWidening,
+				map[string]string{"Case.ts": source, "Frames.ts": exporting},
+				"Case.ts",
+				writeAdamicSupport(test),
+			)
+			rule_testing.ExpectFindings(test, result, importCase.wantIds...)
 		})
 	}
 }
