@@ -4549,7 +4549,7 @@
             "options": {
                 "elements": "one"
             },
-            "messageIds": ["uncheckedCast", "uncheckedCastUnderTsc", "uncheckedDowncast"],
+            "messageIds": ["brandMintOutsideItsModule", "uncheckedCast", "uncheckedCastUnderTsc", "uncheckedDowncast"],
             "sets": [
                 {
                     "set": "cohere:adamic",

@@ -19,6 +19,10 @@ var noUncheckedCastUnderTscText = policy.MessageOf("adamic/no-unchecked-cast", "
 // noUncheckedDowncastText is the message for a union downcast when no runtime check is emitted, from the same file.
 var noUncheckedDowncastText = policy.MessageOf("adamic/no-unchecked-cast", "uncheckedDowncast")
 
+// brandMintOutsideItsModuleText is the message for a mint of a primitive's brand outside the module that declares
+// it, from the same file, naming that module.
+var brandMintOutsideItsModuleText = policy.MessageOf("adamic/no-unchecked-cast", "brandMintOutsideItsModule")
+
 // uncheckedCastText is the message for a cast nothing could check, chosen from the option here and nowhere
 // else: Adamic's names the union downcast it checks as the way out, and tsc's names a type guard instead.
 func uncheckedCastText(settings NoUncheckedCastOptions) policy.MessageHandle {
@@ -69,6 +73,7 @@ const CheckedDowncastNote = "checked downcast"
  *     valid:   shape as Circle                 a union member with a discriminant: a checked downcast
  *     valid:   dog as Animal                   an upcast; invariant-mutable judges what it widens
  *     valid:   [1, 2] as const
+ *     valid:   text as unknown as EmailAddressType   a brand's mint, in the module that declares the brand
  *
  * # What is allowed, and what Adamic does with it
  *
@@ -79,6 +84,12 @@ const CheckedDowncastNote = "checked downcast"
  *   tell every kept member from every dropped one, by a property whose unit literal differs between them,
  *   by typeof, or by instanceof. Adamic compiles it to a check that panics (adamic docs/0.1.md, decision
  *   5), so it is no hole. It is counted as a note, CheckedDowncastNote, and not reported.
+ * - A brand mint in the module that declares the brand: `text as unknown as EmailAddressType`, where
+ *   EmailAddressType is `string & { readonly __emailAddress: undefined }` declared in the same file. Recognized
+ *   by Adamic's predicate (brandMintOf), admitted only over a primitive base, and named in the run's account
+ *   (rule.Context.BrandMinted), so a program can count its mints. The same mint in any other file is reported,
+ *   naming the module that may mint it (#gvecn08, ruled on #c9cnbv3). A mint checks nothing on Adamic or on
+ *   tsc alike, so runtimeChecksEmitted leaves it as it is.
  *
  * # runtimeChecksEmitted
  *
@@ -132,6 +143,24 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 			target := checker.CheckerGetTypeFromTypeNode(typeChecker, typeNode)
 			if source == nil || target == nil || source == target {
 				return
+			}
+			// A primitive's brand is minted in the one module that declares it, and only there; an object's
+			// brand, or one no single module declares, keeps the refusal every unchecked cast gets below.
+			if mint, minted := brandMintOf(typeChecker, node, target); minted && mint.overPrimitive() {
+				if module := mint.declaringModule(); module == ruleContext.SourceFile {
+					ruleContext.BrandMinted(node, typeChecker.TypeToString(target))
+					return
+				} else if module != nil {
+					ruleContext.ReportNode(node, rule.Message{
+						Id: brandMintOutsideItsModuleText.Id,
+						Description: brandMintOutsideItsModuleText.Render(map[string]string{
+							"source": typeChecker.TypeToString(mint.value),
+							"target": typeChecker.TypeToString(target),
+							"module": modulePathFrom(ruleContext.SourceFile, module),
+						}),
+					})
+					return
+				}
 			}
 			// An `any` anywhere in the source (`any`, `any[]`, `Promise<any>`) is assignable to everything, so
 			// the upcast test would pass it: the cast is the only claim the value's type gets, and nothing

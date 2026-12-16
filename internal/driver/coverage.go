@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/settings"
@@ -657,6 +658,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	writeDepartures(account, report.LintConfiguration)
 	writeOverrideReasons(account, report.LintConfiguration)
 	writeWithdrawnTrusts(account, report.TrustsWithdrawn)
+	writeBrandMints(account, brandMintsIn(report.Result.Notes))
 	writeCoverageNotes(account, summary, report.Details)
 	writeUnrunRuleReferences(account, coverage.UnrunRuleReferences)
 
@@ -848,6 +850,71 @@ func writeWithdrawnTrusts(out *bufio.Writer, withdrawn []program.WithdrawnTrust)
 	for _, trust := range withdrawn {
 		fmt.Fprintf(out, "  trust withdrawn: %s trusts %s to be on for every linted file, and the settings turn it "+
 			"off for %s\n", trust.Rule, trust.Guard, trust.Off.Where())
+	}
+}
+
+// brandMint is one cast a rule admitted as a brand's mint (rule.Context.BrandMinted): where it is and what it mints.
+type brandMint struct {
+	Rule   string
+	Path   string
+	Line   int
+	Column int
+	Brand  string
+}
+
+// brandMintsIn gathers, from every file's notes, each mint a rule admitted, sorted by file, position and rule so the
+// account reads the same way every run.
+func brandMintsIn(notes map[string]program.RuleNotes) []brandMint {
+	var mints []brandMint
+	for fileName, fileNotes := range notes {
+		for ruleName, counts := range fileNotes {
+			for key := range counts {
+				minted, isMint := strings.CutPrefix(key, rule.BrandMintedNotePrefix)
+				if !isMint {
+					continue
+				}
+				separator := strings.LastIndex(minted, rule.BrandMintedPositionSeparator)
+				if separator < 0 {
+					continue
+				}
+				lineText, columnText, _ := strings.Cut(minted[separator+len(rule.BrandMintedPositionSeparator):], ":")
+				// Ignored: the key is rule.Context.BrandMinted's own, `<brand> at <line>:<column>`, so a line that
+				// fails to parse reads as 0 rather than dropping the mint from the account.
+				line, _ := strconv.Atoi(lineText)
+				// Ignored: as the line's, a column that fails to parse reads as 0 and the mint is still named.
+				column, _ := strconv.Atoi(columnText)
+				mints = append(mints, brandMint{
+					Rule:   ruleName,
+					Path:   fileName,
+					Line:   line,
+					Column: column,
+					Brand:  minted[:separator],
+				})
+			}
+		}
+	}
+	sort.Slice(mints, func(left, right int) bool {
+		if mints[left].Path != mints[right].Path {
+			return mints[left].Path < mints[right].Path
+		}
+		if mints[left].Line != mints[right].Line {
+			return mints[left].Line < mints[right].Line
+		}
+		if mints[left].Column != mints[right].Column {
+			return mints[left].Column < mints[right].Column
+		}
+		return mints[left].Rule < mints[right].Rule
+	})
+	return mints
+}
+
+// writeBrandMints names each mint a rule admitted, one line each with its file, line and column, so a program that
+// means to mint a brand in one place can count its mints from the account (#gvecn08). A mint is the one claim about a
+// branded value no check holds, and the one module that makes it is the seal, so a second line is the thing to read.
+func writeBrandMints(out *bufio.Writer, mints []brandMint) {
+	for _, mint := range mints {
+		fmt.Fprintf(out, "  brand minted: %s:%d:%d mints %s, which %s admits in the module that declares it\n",
+			mint.Path, mint.Line, mint.Column, mint.Brand, mint.Rule)
 	}
 }
 

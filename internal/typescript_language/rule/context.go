@@ -1,9 +1,12 @@
 package rule
 
 import (
+	"strconv"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/scanner"
 )
 
 // Context is what a rule is handed for one file.
@@ -160,6 +163,16 @@ func (ruleContext Context) SkipCovered(cover Cover, reason string) {
 // restricting pattern that ran out of time may have missed a finding, and that must never read as clean (#s4dy4e0).
 func (ruleContext Context) PatternTimedOut(pattern string) {
 	ruleContext.Note(PatternTimedOutNotePrefix + pattern)
+}
+
+// BrandMinted records that the rule admitted a cast that mints brand at node, so the run's account names each mint,
+// its file, line and column, and a reader can count them: a mint is the one claim about a branded value no check
+// holds, so a program that means to mint a brand once proves it by the account (#gvecn08).
+func (ruleContext Context) BrandMinted(node *ast.Node, brand string) {
+	line, column := scanner.GetLineAndCharacterOfPosition(ruleContext.SourceFile,
+		TokenRange(ruleContext.SourceFile, node).Pos())
+	ruleContext.Note(BrandMintedNotePrefix + brand + BrandMintedPositionSeparator +
+		strconv.Itoa(line+1) + ":" + strconv.Itoa(column+1))
 }
 
 func (ruleContext Context) ReportNode(node *ast.Node, message Message) {
