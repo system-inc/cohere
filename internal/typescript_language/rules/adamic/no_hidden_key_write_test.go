@@ -189,10 +189,10 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 				"}",
 			want: "This writes a key from `key` onto `First`",
 		},
-		"a key onto a function, with a direct assignment for advice": {
+		"a key onto a function, with an object with a call method for advice": {
 			source: "function Root(): number {\n    return 1;\n}\n" +
 				"export const Compound = Object.assign(Root, { Header: 2 });",
-			want: "assign the key directly (Root.Header = value)",
+			want: "Make an object with a call method ({ run: Root, Header: value })",
 		},
 		"a target spread into the arguments": {
 			source: "declare const parts: [{ a: number }, { b: number }];\nObject.assign(...parts);",
@@ -218,10 +218,10 @@ func TestNoHiddenKeyWriteNamesTheKeyAndTheTarget(test *testing.T) {
 
 // TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared: a call whose every key the target's type declares, by a
 // property, through a class's `this` and a type parameter's constraint, by an index signature, or as a key
-// constrained to the target type's `keyof`, writes no hidden key; neither does one onto a fresh target, an object or
-// array literal, a function, arrow function or class expression, `new` or `Object.create`, which nothing else
-// holds. A class instance's methods live on its prototype, which `Object.assign` never copies, and a program's
-// own `Object.assign` is none of lib's. Sources spread after a named target leave the target known.
+// constrained to the target type's `keyof`, writes no hidden key; neither does one onto a fresh target, an object
+// literal, `new` or `Object.create`, which nothing else holds. A class instance's methods live on its prototype,
+// which `Object.assign` never copies, and a program's own `Object.assign` is none of lib's. Sources spread after a
+// named target leave the target known.
 func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 	test.Parallel()
 	for name, source := range map[string]string{
@@ -264,7 +264,6 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			"export const made = Object.assign(First, { b: 2 });",
 		"Object.assign onto Object.create":                     "export const made: unknown = Object.assign(Object.create(null), { b: 2 });",
 		"Object.assign onto a new object":                      "class Box {}\nexport const made = Object.assign(new Box(), { b: 2 });",
-		"Object.assign onto an array literal by a named key":   "export const made = Object.assign([1], { b: 2 });",
 		"Object.assign onto a parenthesized cast of a literal": "export const made = Object.assign(({} as object), { b: 2 });",
 		"Object.assign of a numeric key onto an array":         "const list = [1];\nObject.assign(list, { 0: 2 });",
 		"Object.assign of a class instance whose methods live on its prototype": "class Point {\n" +
@@ -289,17 +288,6 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 			"const tagged = { [tag]: 1 };\n" +
 			"Reflect.set(tagged, tag, 2);",
 		"a target typed any": "declare const loose: any;\nObject.assign(loose, { b: 2 });",
-		"Object.assign onto an arrow function": "export const Verify = Object.assign(\n" +
-			"    (value: string) => value.length,\n" +
-			"    { check: (value: string): boolean => value.length > 0 },\n" +
-			");",
-		"Object.assign onto a function expression": "export const thenable = Object.assign(\n" +
-			"    function(): undefined {\n" +
-			"        return undefined;\n" +
-			"    },\n" +
-			"    { then: 1 },\n" +
-			");",
-		"Object.assign onto a class expression": "export const Tagged = Object.assign(class {}, { tag: 'box' });",
 		"sources spread after a target that declares their keys": "const registry: Record<string, number> = {};\n" +
 			"export function merge(sources: Array<Record<string, number>>): void {\n" +
 			"    Object.assign(registry, ...sources);\n" +
@@ -321,27 +309,28 @@ func TestNoHiddenKeyWriteStaysSilentWhereEveryKeyIsDeclared(test *testing.T) {
 	}
 }
 
-// TestNoHiddenKeyWriteFunctionAdviceCompiles: what hiddenKeyOnFunction advises holds under tsc. A direct assignment
-// onto a function declared in the same file compiles, and tsc adds the key to the function's type with the type of
-// what was assigned: read back as a number it compiles, read as a string it is refused. The rule is silent on it. A
-// class takes no key by a direct assignment, so for one the key is declared as a `static` field.
+// TestNoHiddenKeyWriteFunctionAdviceCompiles: what hiddenKeyOnFunction advises holds under tsc, and the rule is
+// silent on it. An object with a call method carries the member beside the call, read back by its type; a class
+// takes the member as a `static` field, which a later write keeps. The expando the advice replaces compiles too, tsc
+// adding the member to the function's type, and is reported (Adamic.md#shapes.expandos).
 func TestNoHiddenKeyWriteFunctionAdviceCompiles(test *testing.T) {
 	test.Parallel()
-	root := "function Root(): number {\n    return 1;\n}\nRoot.Header = 2;\n"
-	typed := root + "export const header: number = Root.Header;"
-	if sourceErrors := runAdamic(test, predicateCompileProbe, typed).MessageIds(); len(sourceErrors) != 0 {
-		test.Fatalf("the advised assignment carries %v, want one that compiles", sourceErrors)
-	}
-	rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, typed))
-	mistyped := root + "export const header: string = Root.Header;"
-	rule_testing.ExpectFindings(test, runAdamic(test, predicateCompileProbe, mistyped), "TS2322")
-	// A class's type is its declaration's, so the advice for one is a `static` field.
-	class := "class Box {}\nBox.label = 'box';"
-	rule_testing.ExpectFindings(test, runAdamic(test, predicateCompileProbe, class), "TS2339")
+	advised := "function root(): number {\n    return 1;\n}\n" +
+		"export const Root = { run: root, Header: 2 };\n" +
+		"export const header: number = Root.Header + Root.run();"
 	declared := "class Box {\n    static label = '';\n}\nBox.label = 'box';"
-	if sourceErrors := runAdamic(test, predicateCompileProbe, declared).MessageIds(); len(sourceErrors) != 0 {
-		test.Fatalf("the static field carries %v, want one that compiles", sourceErrors)
+	for _, source := range []string{advised, declared} {
+		if sourceErrors := runAdamic(test, predicateCompileProbe, source).MessageIds(); len(sourceErrors) != 0 {
+			test.Fatalf("the advised shape carries %v, want one that compiles", sourceErrors)
+		}
+		rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, source))
 	}
+	expando := "function Root(): number {\n    return 1;\n}\nRoot.Header = 2;\n" +
+		"export const header: number = Root.Header;"
+	if sourceErrors := runAdamic(test, predicateCompileProbe, expando).MessageIds(); len(sourceErrors) != 0 {
+		test.Fatalf("the expando carries %v, want one that compiles", sourceErrors)
+	}
+	rule_testing.ExpectFindings(test, runAdamic(test, NoHiddenKeyWrite, expando), "hiddenKeyOnFunction")
 }
 
 // TestNoHiddenKeyWriteLeavesAGlobalSymbolSlotAlone: a process-wide slot defined on the global object is not reported

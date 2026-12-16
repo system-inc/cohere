@@ -10,13 +10,20 @@
                 "endLine": 2,
                 "endColumn": 33,
                 "messageId": "hiddenKeyOnFunction",
-                "message": "This writes `label` onto the function `Box`, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. A spread of a function also loses its call, so don't rebuild it as an object: assign the key directly (Box.label = value), which TypeScript adds to the type of a function declared in the same file, or declare the key in the function's type, as a `static` field for a class."
+                "message": "This writes `label` onto the function `Box`, a member beyond a function's own, which Adamic refuses whether or not the function's type declares it (Adamic.md#shapes.expandos). Make an object with a call method ({ run: Box, label: value }), or keep `label` in a namespace beside the function; for a class, declare it as a `static` field."
             }
         ]
     },
     "clean": {
         "file": "Case.ts",
-        "source": "const list = [1];\nObject.assign(list, { 0: 2 });\n"
+        "source": "export class Bytes extends Uint8Array {}\n"
     },
-    "assertedMessageIds": ["hiddenKey", "hiddenKeyOnFunction", "unknownKey"]
+    "assertedMessageIds": [
+        "hiddenKey",
+        "hiddenKeyOnArray",
+        "hiddenKeyOnFunction",
+        "hiddenKeyOnFunctionExpression",
+        "memberBeyondBase",
+        "unknownKey"
+    ]
 }

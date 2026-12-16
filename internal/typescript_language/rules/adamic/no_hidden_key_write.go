@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -10,12 +11,15 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// hiddenKeyText, hiddenKeyOnFunctionText and unknownKeyText are the rule's messages, whose wording lives in
-// `policy/messages/no-hidden-key-write.json`.
+// The rule's messages, whose wording lives in `policy/messages/no-hidden-key-write.json`.
 var (
-	hiddenKeyText           = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
-	hiddenKeyOnFunctionText = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnFunction")
-	unknownKeyText          = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+	hiddenKeyText                     = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKey")
+	hiddenKeyOnArrayText              = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnArray")
+	hiddenKeyOnFunctionText           = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnFunction")
+	hiddenKeyOnFunctionExpressionText = policy.MessageOf("adamic/no-hidden-key-write",
+		"hiddenKeyOnFunctionExpression")
+	unknownKeyText       = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+	memberBeyondBaseText = policy.MessageOf("adamic/no-hidden-key-write", "memberBeyondBase")
 )
 
 // hiddenKeyWriteNames are the default library's functions that write keys the rule asks libraryFunction about, and
@@ -24,6 +28,27 @@ var (
 	hiddenKeyWriteNames = []string{"assign", "defineProperty", "defineProperties", "set"}
 	freshTargetNames    = []string{"create"}
 	symbolForNames      = []string{"for"}
+)
+
+// arrayCarriers are the default library's typed arrays, whose values are arrays the checker's own array test doesn't
+// name, and functionCarrier the global whose values are functions, each a carrier no member beyond its own may be
+// added to, by name. `Array` and `ReadonlyArray` are the checker's own (libraryCarrier).
+var (
+	arrayCarriers = []string{
+		"Int8Array", "Uint8Array", "Uint8ClampedArray", "Int16Array", "Uint16Array", "Int32Array", "Uint32Array",
+		"Float16Array", "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array",
+	}
+	functionCarrier = "Function"
+)
+
+// carrierKind is what a value the rule never lets carry a member beyond its own is: an array, a typed array among
+// them, or a function, a class among them. carrierNone is any other value.
+type carrierKind int
+
+const (
+	carrierNone carrierKind = iota
+	carrierArray
+	carrierFunction
 )
 
 /*
@@ -35,9 +60,14 @@ var (
  *     invalid: Object.defineProperty(First, key, { value: 2 });     key a `string`, which can be any key
  *     invalid: Object.assign(target, source);     source typed `any`, `unknown` or with an index signature
  *     invalid: Object.assign(...parts);     the target is whatever the spread holds first
+ *     invalid: Object.assign(['a'], { timeout: 1 });     an array is never fresh enough to carry a member
+ *     invalid: Object.assign((value: string) => rule(value), { check });     nor is a function
+ *     invalid: function Root() {}  Root.Header = Header;     an expando, though tsc adds it to Root's type
+ *     invalid: class Rows extends Array<Row> { total = 0; }     an array carrying `total`
+ *     valid:   class Rules { static check = check; }     a static is a class's own
  *     valid:   Object.assign(this, props);     the class declares every key props' type names
  *     valid:   Object.assign({}, defaults, overrides);     a fresh object has no type to hide a key from
- *     valid:   Object.assign((value: string) => rule(value), { check });     a fresh function too
+ *     valid:   class Rows extends Array<Row> { static of(): Rows; }     a static lives on the class
  *     valid:   Object.defineProperty(record, 'a', { value: 1 });     record's type names `a`
  *     valid:   Object.assign(registry, { b: 2 });     registry typed `Record<string, number>`
  *     valid:   Object.defineProperty(globalThis, Symbol.for('app.registry'), { value: registry });     a slot
@@ -50,15 +80,46 @@ var (
  * holding a `b`, and a later `{ c: 1, ...First }` copies that `b` over whatever a declared `b` held. The same goes
  * for any value whose type a spread relies on, so the rule asks it of every target, not only exact consts.
  *
+ * # A guard
+ *
+ * The rule is also the guard for Adamic.md#narrowing.object-shape: in the closed world an array or a function never
+ * gains a member by a write or a subclass. adamic/no-type-predicate's object-shape proof (#dgzsng8) trusts that for
+ * arrays only while this rule is on for every file the program lints (rule.Context.RuleOnEverywhere). A probe of the
+ * value's type can't hold it, since an intersection, `string[] & { timeout: number }`, hides the array from one; a
+ * guard on every write that could add the member can. So the rule reports a key written onto an array or a function
+ * whatever the target's freshness, and a class that extends one and declares a member beyond its base (#83cdhyj).
+ *
+ * The guard leaves to the proof's own conditions what no write adds: lib's own members, an array's `length` and
+ * methods or a function's `name` and `length`, which its probe of the claimed type sees exactly. Functions are left
+ * to the proof's object test, not to this guard: a class's statics make `typeof Rules` carry a member with no write
+ * at all, so the test admits functions, `typeof value === 'function'` beside `'object'`, and a function that has
+ * every member is rightly one. The function half of the rule stands on Adamic.md#shapes.expandos alone.
+ *
  * # What it reports
  *
  * The default library's own `Object.assign`, `Object.defineProperty`, `Object.defineProperties`, `Reflect.set` and
  * `Reflect.defineProperty`, resolved through the checker (libraryFunction), so a program's own `assign` is none of
  * them. The target is the first argument, or `Reflect.set`'s receiver, its fourth, when one is given, since that
- * is where the write lands. A fresh target is never reported: past parentheses and type assertions, an object or
- * array literal, a function, arrow function or class expression, a `new` expression or a call of lib's
- * `Object.create`, which no other code holds yet, so only the call's result, typed with every key it writes, reaches
- * anything.
+ * is where the write lands. A fresh target is never reported: past parentheses and type assertions, an object
+ * literal, a `new` expression or a call of lib's `Object.create`, which no other code holds yet, so only the call's
+ * result, typed with every key it writes, reaches anything.
+ *
+ * A carrier is never fresh (judgedTarget): a target whose type is an array, a tuple, lib's `ReadonlyArray` or a typed
+ * array, or a function, one with a call or construct signature or lib's `Function`, an instance of a class deriving
+ * from any of them included, by the checker's own global declared in a default library (libraryCarrier). An array
+ * literal and a function, arrow function or class expression are carriers, as is `new Array(3)`. A target that is a
+ * carrier past parentheses and type assertions is judged by its own type, so `list as any` takes no key `list`'s type
+ * doesn't name.
+ *
+ * A class declaration or expression that extends lib's `Array`, a typed array or `Function`, directly or through
+ * another class, reports each instance member it declares that its base type doesn't name, a field, method,
+ * accessor or parameter property, at the member's name (memberBeyondBase). An override adds nothing; a static member
+ * lives on the class, whose type declares it; and a `#private` member is no property a read, an `in` test or a
+ * spread outside the class sees.
+ *
+ * An assignment of a member to a function by a name as written, `Root.Header = Header` or `Root['Header'] = Header`,
+ * is reported when the member is none of the function's own (expando), as Adamic.md#shapes.expandos refuses it,
+ * though tsc adds it to the type of a function declared in the same file.
  *
  * The keys a call writes:
  *   - `Object.assign`: every key of each source after the target. `Object.defineProperties`: every key of its map.
@@ -86,12 +147,20 @@ var (
  * property of that name, through its apparent type so a type parameter's constraint and `this`'s class count, or
  * an index signature the key fits. A key the rule can't name is declared only by an index signature that covers
  * it, and a key that can be any key needs both a string and a symbol index signature. A target typed `any` names
- * every key. The first key that isn't declared is reported at the call:
+ * every key. On a function, a member of the target's type that is a function, a key is declared only when it is
+ * one of the function's own (functionCarries): lib's or an installed package's, a class's static or `prototype`,
+ * or a merged namespace's. Whatever else the function's type declares, an interface's member beside its call
+ * signature or a key tsc took from an expando, is the published-shape member Adamic.md#shapes.expandos refuses.
+ * The first key that isn't declared is reported at the call:
  *   - `hiddenKey`: a key the rule can name, named in the message.
- *   - `hiddenKeyOnFunction`: the same onto a function, whose type has a call or construct signature. A spread of a
- *     function loses its call, so the message advises a direct property assignment, `Root.Header = Header`, which
- *     tsc adds to the type of a function declared in the same file, or declaring the key in the function's type, as
- *     a `static` field for a class, whose type a direct assignment doesn't change.
+ *   - `hiddenKeyOnArray`: the same onto an array, which the message advises keeping beside the key in an object of
+ *     their own. On an array, an object type intersected with it declares nothing (declaringTypes), so
+ *     `string[] & { timeout?: number }` takes no `timeout` either.
+ *   - `hiddenKeyOnFunction`: the same onto a function, by a call or an expando. The message names the fixes
+ *     Adamic.md#shapes.expandos gives: an object with a call method, `{ run: Root, Header }`, or a namespace beside
+ *     the function, and for a class a `static` field.
+ *   - `hiddenKeyOnFunctionExpression`: the same onto a function made in place (madeInPlace), whose message has no
+ *     name to quote.
  *   - `unknownKey`: a key it can't, with the expression it comes from. A target spread into the arguments,
  *     `Object.assign(...parts)` or `Reflect.set(First, 'b', ...rest)` with the receiver in rest, is one too, whatever
  *     the keys: the rule can't read which object the write lands on, so any key may be one its type hides.
@@ -109,9 +178,10 @@ var (
 var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 	Name: "adamic/no-hidden-key-write",
 	// The checker resolves each callee to the default library's own function, and the compiler options' `lib`
-	// with the library read answer whether a declaration is lib's.
+	// with the library read answer whether a declaration is lib's. Module resolution answers whether a function's
+	// member is declared by an installed package (functionCarries).
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	// Everything the rule reads past its own file is a type, a property or an index signature, which a shape
 	// covers.
 	TypeReach: rule.TypeReachShapes,
@@ -153,7 +223,8 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				if written == "Reflect.set" && len(arguments) > 3 {
 					target = arguments[3]
 				}
-				if writes.fresh(target) || writes.globalSymbolSlot(written, arguments) {
+				targetType, carrier := writes.judgedTarget(target)
+				if (carrier == carrierNone && writes.fresh(target)) || writes.globalSymbolSlot(written, arguments) {
 					return
 				}
 				var keys []writtenKey
@@ -167,15 +238,33 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				case "ObjectConstructor.defineProperty", "Reflect.defineProperty", "Reflect.set":
 					keys = writes.keyArgument(arguments[1])
 				}
-				targetType := ruleContext.TypeChecker.GetTypeAtLocation(target)
 				for _, key := range keys {
-					if writes.declares(targetType, key) {
+					if writes.declares(targetType, key, carrier) {
 						continue
 					}
-					if key.named && writes.callable(targetType) {
+					if key.named && carrier == carrierFunction && madeInPlace(target) {
+						ruleContext.ReportNode(node, rule.Message{
+							Id: "hiddenKeyOnFunctionExpression",
+							Description: hiddenKeyOnFunctionExpressionText.Render(map[string]string{
+								"key": type_checking.StablePropertyName(key.name),
+							}),
+						})
+						return
+					}
+					if key.named && carrier == carrierFunction {
 						ruleContext.ReportNode(node, rule.Message{
 							Id: "hiddenKeyOnFunction",
 							Description: hiddenKeyOnFunctionText.Render(map[string]string{
+								"key":    type_checking.StablePropertyName(key.name),
+								"target": ruleContext.NodeText(target),
+							}),
+						})
+						return
+					}
+					if key.named && carrier == carrierArray {
+						ruleContext.ReportNode(node, rule.Message{
+							Id: "hiddenKeyOnArray",
+							Description: hiddenKeyOnArrayText.Render(map[string]string{
 								"key":    type_checking.StablePropertyName(key.name),
 								"target": ruleContext.NodeText(target),
 							}),
@@ -202,6 +291,9 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 					return
 				}
 			},
+			ast.KindBinaryExpression: writes.expando,
+			ast.KindClassDeclaration: writes.membersBeyondBase,
+			ast.KindClassExpression:  writes.membersBeyondBase,
 		}
 	},
 }
@@ -247,17 +339,13 @@ func spreadTarget(written string, arguments []*ast.Node) *ast.Node {
 }
 
 // fresh reports whether a target, past parentheses and type assertions, is an object no other code holds yet: an
-// object or array literal, a function, arrow function or class expression, a `new` expression, or a call of the
-// default library's `Object.create`.
+// object literal, a `new` expression, or a call of the default library's `Object.create`. An array literal and a
+// function, arrow function or class expression are never fresh, and neither is a `new` of an array or a function
+// carrier: the caller asks only of a target that is no carrier (judgedTarget).
 func (writes noHiddenKeyWrite) fresh(target *ast.Node) bool {
 	value := ast.SkipOuterExpressions(target, ast.OEKParentheses|ast.OEKAssertions)
 	switch value.Kind {
-	case ast.KindObjectLiteralExpression,
-		ast.KindArrayLiteralExpression,
-		ast.KindFunctionExpression,
-		ast.KindArrowFunction,
-		ast.KindClassExpression,
-		ast.KindNewExpression:
+	case ast.KindObjectLiteralExpression, ast.KindNewExpression:
 		return true
 	case ast.KindCallExpression:
 		return libraryFunction(
@@ -542,7 +630,7 @@ func (writes noHiddenKeyWrite) anyKey(from *ast.Node) []writtenKey {
 // declares reports whether every member of the target's type, `null` and `undefined` passed over, declares key: a
 // property of its name on the member's apparent type, or an index signature the key's type fits. `any` declares
 // every key, and a generic `keyof T` key declares itself on T.
-func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey) bool {
+func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey, carrier carrierKind) bool {
 	typeChecker := writes.ruleContext.TypeChecker
 	for part := range type_checking.UnionTypePartsSequence(targetType) {
 		if part.Flags()&(checker.TypeFlagsNullable|checker.TypeFlagsAny) != 0 {
@@ -551,33 +639,324 @@ func (writes noHiddenKeyWrite) declares(targetType *checker.Type, key writtenKey
 		if key.keyType.Flags()&checker.TypeFlagsIndex != 0 && key.keyType.AsIndexType().Target() == part {
 			continue
 		}
-		apparent := checker.CheckerGetApparentType(typeChecker, part)
-		if key.named && typeChecker.GetPropertyOfType(apparent, key.name) != nil {
+		if carrier == carrierFunction && writes.carrierOf(part) == carrierFunction {
+			if !key.named || !writes.functionCarries(part, key.name) {
+				return false
+			}
 			continue
 		}
-		if checker.CheckerGetApplicableIndexInfo(typeChecker, apparent, key.keyType) == nil {
+		if !slices.ContainsFunc(writes.declaringTypes(part, carrier), func(declaring *checker.Type) bool {
+			return key.named && typeChecker.GetPropertyOfType(declaring, key.name) != nil ||
+				checker.CheckerGetApplicableIndexInfo(typeChecker, declaring, key.keyType) != nil
+		}) {
 			return false
 		}
 	}
 	return true
 }
 
-// callable reports whether the target is a function: a member of its type, `null` and `undefined` passed over, has a
-// call or construct signature on its apparent type. A spread of a function copies its keys and loses its call, so
-// such a target is told to declare the key instead of being rebuilt as an object.
-func (writes noHiddenKeyWrite) callable(targetType *checker.Type) bool {
+// functionCarries reports whether a function of type part may carry name, a member a function has of its own rather
+// than one added to its published shape, which Adamic.md#shapes.expandos refuses: one a library declares
+// (rule.IsDeclaredByLibrary), lib's Function's `name` and `length`, or an installed package's, `Error.stackTraceLimit`
+// from a host's types or a component's `displayName`, a shape the program writes and never publishes; a class's
+// `prototype` or static member; or a member a namespace merged with the function declares. A key the program's own
+// declarations put on the function's type any other way, an interface beside its call signature, an intersection or
+// the expando tsc adds for `F.check = ...`, is one more member, never its own.
+func (writes noHiddenKeyWrite) functionCarries(part *checker.Type, name string) bool {
 	typeChecker := writes.ruleContext.TypeChecker
-	for part := range type_checking.UnionTypePartsSequence(targetType) {
+	property := typeChecker.GetPropertyOfType(checker.CheckerGetApparentType(typeChecker, part), name)
+	if property == nil {
+		return false
+	}
+	if property.Flags()&ast.SymbolFlagsPrototype != 0 ||
+		rule.IsDeclaredByLibrary(writes.ruleContext.Program, property) {
+		return true
+	}
+	for _, declaration := range property.Declarations() {
+		if declaration.Parent != nil && ast.IsClassLike(declaration.Parent) && ast.IsStatic(declaration) {
+			return true
+		}
+		if namespaceMember(declaration) {
+			return true
+		}
+	}
+	return false
+}
+
+// namespaceMember reports whether a declaration is a statement of a namespace's body, `export const check = ...`
+// inside `namespace F { }`, as against an assignment that tsc reads as declaring a member.
+func namespaceMember(declaration *ast.Node) bool {
+	statement := declaration
+	switch declaration.Kind {
+	case ast.KindVariableDeclaration:
+		if declaration.Parent == nil {
+			return false
+		}
+		statement = declaration.Parent.Parent
+	case ast.KindFunctionDeclaration, ast.KindClassDeclaration, ast.KindModuleDeclaration, ast.KindEnumDeclaration:
+	default:
+		return false
+	}
+	return statement != nil && statement.Parent != nil && statement.Parent.Kind == ast.KindModuleBlock
+}
+
+// expando reports an assignment that writes a member onto a function by a name as written, `F.check = ...` or
+// `F['check'] = ...`, the expando tsc adds to the type of a function declared in the same file, when the member is
+// none of the function's own (functionCarries): Adamic.md#shapes.expandos refuses it as it does a call that writes
+// one. The target is a function by a call or construct signature on its apparent type, in any member of a union.
+// A `#private` name, `Cell.#made = ...`, is never an expando: only the class that declares it can name it, and tsc
+// refuses one it doesn't declare, so the write lands on a member the class already has.
+func (writes noHiddenKeyWrite) expando(node *ast.Node) {
+	binary := node.AsBinaryExpression()
+	if binary.OperatorToken.Kind != ast.KindEqualsToken {
+		return
+	}
+	written := ast.SkipParentheses(binary.Left)
+	var name string
+	var object *ast.Node
+	switch written.Kind {
+	case ast.KindPropertyAccessExpression:
+		if ast.IsPrivateIdentifier(written.Name()) {
+			return
+		}
+		name, object = written.Name().Text(), written.Expression()
+	case ast.KindElementAccessExpression:
+		argument := ast.SkipParentheses(written.AsElementAccessExpression().ArgumentExpression)
+		switch argument.Kind {
+		case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral, ast.KindNumericLiteral:
+			name, object = argument.Text(), written.Expression()
+		default:
+			return
+		}
+	default:
+		return
+	}
+	typeChecker := writes.ruleContext.TypeChecker
+	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(object)) {
+		apparent := checker.CheckerGetApparentType(typeChecker, part)
+		if len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindCall)) == 0 &&
+			len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindConstruct)) == 0 ||
+			writes.functionCarries(part, name) {
+			continue
+		}
+		writes.ruleContext.ReportNode(node, rule.Message{
+			Id: "hiddenKeyOnFunction",
+			Description: hiddenKeyOnFunctionText.Render(map[string]string{
+				"key":    type_checking.StablePropertyName(name),
+				"target": writes.ruleContext.NodeText(object),
+			}),
+		})
+		return
+	}
+}
+
+// declaringTypes is the types whose members declare a key on a member of a target's type: its apparent type, or, on
+// an array target, only the array members of an intersection, `string[]` of `string[] & { timeout?: number }`. An
+// object type intersected with an array names a member the array carries, the very one the rule keeps an array
+// from carrying, so it declares nothing; the intersection is how a type hides the array from a probe.
+func (writes noHiddenKeyWrite) declaringTypes(part *checker.Type, carrier carrierKind) []*checker.Type {
+	typeChecker := writes.ruleContext.TypeChecker
+	apparent := checker.CheckerGetApparentType(typeChecker, part)
+	if carrier != carrierArray || !type_checking.IsIntersectionType(apparent) {
+		return []*checker.Type{apparent}
+	}
+	var arrays []*checker.Type
+	for _, member := range type_checking.IntersectionTypeParts(apparent) {
+		if writes.libraryCarrier(member, map[*ast.Symbol]bool{}) == carrierArray {
+			arrays = append(arrays, member)
+		}
+	}
+	if len(arrays) == 0 {
+		return []*checker.Type{apparent}
+	}
+	return arrays
+}
+
+// judgedTarget is the type a call's target is judged by and the carrier it is (carrierOf). A target that is an array
+// or a function past parentheses and type assertions is judged by that value's own type, so a cast, `list as any` or
+// `[] as unknown as Record<string, number>`, never lets an array or a function take a key its own type doesn't name.
+// Any other target is judged by its type as written, cast and all.
+func (writes noHiddenKeyWrite) judgedTarget(target *ast.Node) (*checker.Type, carrierKind) {
+	typeChecker := writes.ruleContext.TypeChecker
+	targetType := typeChecker.GetTypeAtLocation(target)
+	if carrier := writes.carrierOf(targetType); carrier != carrierNone {
+		return targetType, carrier
+	}
+	value := ast.SkipOuterExpressions(target, ast.OEKParentheses|ast.OEKAssertions)
+	if value == target {
+		return targetType, carrierNone
+	}
+	valueType := typeChecker.GetTypeAtLocation(value)
+	if carrier := writes.carrierOf(valueType); carrier != carrierNone {
+		return valueType, carrier
+	}
+	return targetType, carrierNone
+}
+
+// carrierOf is the carrier a value of a type is. A function when a member of the type, `null` and `undefined` passed
+// over, has a call or construct signature on its apparent type; otherwise what libraryCarrier makes of the member,
+// a type parameter read through its constraint, its apparent type. The first function found decides, and an array
+// decides only when no member is a function.
+func (writes noHiddenKeyWrite) carrierOf(subjectType *checker.Type) carrierKind {
+	typeChecker := writes.ruleContext.TypeChecker
+	found := carrierNone
+	for part := range type_checking.UnionTypePartsSequence(subjectType) {
 		if part.Flags()&checker.TypeFlagsNullable != 0 {
 			continue
 		}
 		apparent := checker.CheckerGetApparentType(typeChecker, part)
 		if len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindCall)) > 0 ||
 			len(typeChecker.GetSignaturesOfType(apparent, checker.SignatureKindConstruct)) > 0 {
-			return true
+			return carrierFunction
+		}
+		switch writes.libraryCarrier(apparent, map[*ast.Symbol]bool{}) {
+		case carrierFunction:
+			return carrierFunction
+		case carrierArray:
+			found = carrierArray
 		}
 	}
+	return found
+}
+
+// libraryCarrier is the carrier an object type is: an array for an array, a read-only one or a tuple, by the
+// checker's own `Array` and `ReadonlyArray`, and otherwise by the default library's global it is an instance of, or
+// that a class or interface it derives from is, through every base: lib's `Function`, or one of arrayCarriers, so a
+// class extending `Array<Row>` is an array by its base. A member of an intersection carries for the whole, so
+// `string[] & { tag: string }` is an array, as is a class whose base is a mixin's intersection over `Array`. A
+// global is matched by its declared type, the checker's own global declared in a default library, so a program's own
+// `Array` is none.
+// Mutates: seen the walk marks each class or interface it passes, so one reached twice is walked once
+func (writes noHiddenKeyWrite) libraryCarrier(objectType *checker.Type, seen map[*ast.Symbol]bool) carrierKind {
+	typeChecker := writes.ruleContext.TypeChecker
+	if checker.CheckerIsArrayOrTupleType(typeChecker, objectType) {
+		return carrierArray
+	}
+	if type_checking.IsIntersectionType(objectType) {
+		found := carrierNone
+		for _, member := range type_checking.IntersectionTypeParts(objectType) {
+			switch writes.libraryCarrier(member, seen) {
+			case carrierFunction:
+				return carrierFunction
+			case carrierArray:
+				found = carrierArray
+			}
+		}
+		return found
+	}
+	if objectType.Flags()&checker.TypeFlagsObject == 0 {
+		return carrierNone
+	}
+	symbol := classSymbol(objectType)
+	if symbol == nil || seen[symbol] {
+		return carrierNone
+	}
+	seen[symbol] = true
+	declared := declaredClassType(typeChecker, objectType)
+	if writes.libraryGlobalType(functionCarrier, declared) {
+		return carrierFunction
+	}
+	for _, name := range arrayCarriers {
+		if writes.libraryGlobalType(name, declared) {
+			return carrierArray
+		}
+	}
+	if declared.ObjectFlags()&(checker.ObjectFlagsClass|checker.ObjectFlagsInterface) == 0 {
+		return carrierNone
+	}
+	for _, base := range checker.CheckerGetBaseTypes(typeChecker, declared) {
+		if carrier := writes.libraryCarrier(base, seen); carrier != carrierNone {
+			return carrier
+		}
+	}
+	return carrierNone
+}
+
+// libraryGlobalType reports whether declared is the declared type of the checker's global named name, when that
+// global is the default library's.
+func (writes noHiddenKeyWrite) libraryGlobalType(name string, declared *checker.Type) bool {
+	typeChecker := writes.ruleContext.TypeChecker
+	global := checker.GlobalsOfChecker(typeChecker).Get(name)
+	return global != nil &&
+		rule.IsSymbolFromDefaultLibrary(writes.ruleContext.Program, global) &&
+		checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, global) == declared
+}
+
+// madeInPlace reports whether a target, past parentheses and type assertions, is a function, arrow function or class
+// expression, a function with no name a later direct assignment can reach.
+func madeInPlace(target *ast.Node) bool {
+	switch ast.SkipOuterExpressions(target, ast.OEKParentheses|ast.OEKAssertions).Kind {
+	case ast.KindFunctionExpression, ast.KindArrowFunction, ast.KindClassExpression:
+		return true
+	}
 	return false
+}
+
+// membersBeyondBase reports each instance member a class declares beyond its base when the base is an array or a
+// function carrier (libraryCarrier), lib's `Array`, a typed array or `Function` or a class deriving from one: a field,
+// a method, an accessor or a constructor's parameter property whose name the base type has no property of, at the
+// member's name. A member the base names overrides it and adds nothing. A static member lives on the class, a function
+// whose type declares it, and a `#private` member is no property a read, an `in` test or a spread outside the class
+// sees, so neither is reported.
+func (writes noHiddenKeyWrite) membersBeyondBase(class *ast.Node) {
+	typeChecker := writes.ruleContext.TypeChecker
+	heritage := ast.GetClassExtendsHeritageElement(class)
+	if heritage == nil || class.Symbol() == nil {
+		return
+	}
+	declared := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, class.Symbol())
+	if declared == nil || declared.ObjectFlags()&checker.ObjectFlagsClass == 0 {
+		return
+	}
+	bases := checker.CheckerGetBaseTypes(typeChecker, declared)
+	if len(bases) == 0 {
+		return
+	}
+	base := bases[0]
+	carrier := writes.libraryCarrier(base, map[*ast.Symbol]bool{})
+	if carrier == carrierNone {
+		return
+	}
+	carried := "an array"
+	if carrier == carrierFunction {
+		carried = "a function"
+	}
+	className := "this class"
+	if name := class.Name(); name != nil {
+		className = name.Text()
+	}
+	for _, property := range typeChecker.GetPropertiesOfType(declared) {
+		declaration := declaredIn(property, class)
+		if declaration == nil || declaration.Name() == nil || ast.IsPrivateIdentifier(declaration.Name()) ||
+			typeChecker.GetPropertyOfType(base, property.Name()) != nil {
+			continue
+		}
+		writes.ruleContext.ReportNode(declaration.Name(), rule.Message{
+			Id: "memberBeyondBase",
+			Description: memberBeyondBaseText.Render(map[string]string{
+				"class":   className,
+				"base":    writes.ruleContext.NodeText(heritage.Expression()),
+				"member":  writes.ruleContext.NodeText(declaration.Name()),
+				"carrier": carried,
+			}),
+		})
+	}
+}
+
+// declaredIn is a property's first declaration in class's own body, a member of it or a parameter property of its
+// constructor, and nil when the class declares none of it and inherits it instead.
+func declaredIn(property *ast.Symbol, class *ast.Node) *ast.Node {
+	for _, declaration := range property.Declarations() {
+		if declaration.Parent == class {
+			return declaration
+		}
+		if declaration.Kind == ast.KindParameter &&
+			ast.IsParameterPropertyDeclaration(declaration, declaration.Parent) &&
+			declaration.Parent.Parent == class {
+			return declaration
+		}
+	}
+	return nil
 }
 
 // hiddenKeyOnPrototype reports whether a property lives on a class's prototype or is the class's own `prototype`,
