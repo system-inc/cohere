@@ -109,6 +109,13 @@ func TestNoTypePredicateRefusesARecursionOutsideTheRuling(test *testing.T) {
 				"export function replace(other: typeof isLiteral): void {\n    isLiteral = other;\n}\n",
 			reports: 1,
 		},
+		// A shorthand destructuring write names the property to the checker, and still writes the binding.
+		"a predicate whose name is written by shorthand destructuring": {
+			source: recursiveLiteral("readonly LiteralType[]", "Array.isArray(value) && value.every(isLiteral)") +
+				"export function replace(other: { isLiteral: typeof isLiteral }): void {\n" +
+				"    ({ isLiteral } = other);\n}\n",
+			reports: 1,
+		},
 		"every handed another function": {
 			source: recursiveLiteral("readonly LiteralType[]", "Array.isArray(value) && value.every(isAnything)") +
 				"function isAnything(item: unknown): item is LiteralType {\n    return item !== undefined;\n}\n",

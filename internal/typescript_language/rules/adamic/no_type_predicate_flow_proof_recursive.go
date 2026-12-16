@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 /*
@@ -99,7 +100,9 @@ func (proof *noTypePredicateFlowProof) recursiveSelf(written *ast.Node) bool {
 		if function.Name() == nil || typeChecker.GetSymbolAtLocation(function.Name()) != symbol {
 			return false
 		}
-		return !recursiveNameWritten(typeChecker, ast.GetSourceFileOfNode(function).AsNode(), symbol)
+		// A function declaration's binding can be written within its scope, a shorthand destructuring write among
+		// them, and a call through a written name may reach another function.
+		return !type_checking.SymbolWrittenUnder(typeChecker, ast.GetSourceFileOfNode(function).AsNode(), symbol)
 	}
 	holder := function.Parent
 	for holder != nil && holder.Kind == ast.KindParenthesizedExpression {
@@ -110,24 +113,6 @@ func (proof *noTypePredicateFlowProof) recursiveSelf(written *ast.Node) bool {
 		ast.IsVarConst(holder) &&
 		holder.Name().Kind == ast.KindIdentifier &&
 		typeChecker.GetSymbolAtLocation(holder.Name()) == symbol
-}
-
-// recursiveNameWritten reports whether anything under node assigns to symbol's name, which a function declaration's
-// binding allows within its scope, so a call through it may reach another function.
-func recursiveNameWritten(typeChecker *checker.Checker, node *ast.Node, symbol *ast.Symbol) bool {
-	written := false
-	var visit ast.Visitor
-	visit = func(current *ast.Node) bool {
-		if current.Kind == ast.KindIdentifier &&
-			ast.IsAssignmentTarget(current) &&
-			typeChecker.GetSymbolAtLocation(current) == symbol {
-			written = true
-			return true
-		}
-		return current.ForEachChild(visit)
-	}
-	node.ForEachChild(visit)
-	return written
 }
 
 // recursiveArrayMember is the claim's array member that holds the claim itself, an array whose one type argument is
