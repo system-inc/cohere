@@ -64,6 +64,9 @@ type cohereInvocation struct {
 	// untracedWorkers is a line for each worker whose `main` the program doesn't hold, for the summary's gaps
 	// (runGaps.UntracedWorkers), and nil when every worker the run found is traced.
 	untracedWorkers []string
+	// knownBuilds is a line for each worker that runs a build cohere knows, Next's as OpenNext writes it, for the
+	// summary (runSummary.KnownBuilds), and nil when no worker runs one.
+	knownBuilds []string
 	// namedRunLeftOutExtensions are the extensions a run that names its project, rather than one discovery started,
 	// leaves out of its format walk under the two flags, set by run; a project's run one of several reads its own from
 	// its yield instead.

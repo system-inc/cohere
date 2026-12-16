@@ -1002,6 +1002,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
 		noteUntracedWorkers(invocation, lintConfiguration)
+		noteKnownBuilds(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
 		attachFindingsCache(invocation, graph, location)
 	}

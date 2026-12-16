@@ -1,6 +1,8 @@
 package driver
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -76,6 +78,51 @@ func TestAWorkerWhoseMainTheProgramDoesntHoldIsANamedGap(test *testing.T) {
 	line := "worker site runs .open-next/worker.js, which cohere can't trace, so nothing is judged as its code\n"
 	if exit != 0 || !strings.Contains(output, line) || !strings.Contains(output, "⚠ 1 worker not traced") {
 		test.Errorf("the run exited %d, want 0 with the line %q and the footer's count:\n%s", exit, line, output)
+	}
+}
+
+// A worker that runs Next's build as OpenNext writes it, with Node's globals, is a known build and never a gap: the
+// default view says nothing of it and counts no untraced worker, --verbose names it once, and --json carries it in
+// the summary's knownBuilds, with no untracedWorkers among the gaps.
+func TestAWorkerRunningNextsBuildIsAKnownBuildAndNoGap(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write("wrangler.toml", "name = \"site\"\nmain = \".open-next/worker.js\"\n"+
+		"compatibility_date = \"2026-07-26\"\ncompatibility_flags = [\"nodejs_compat\"]\n")
+	fixture.write("open-next.config.ts", "export default {};\n")
+	fixture.commit()
+	line := "worker site runs .open-next/worker.js, Next's build of the app, which no workerd rule judges"
+
+	plain, plainExit := fixture.runAs(inProcessRun{}, fixture.root, nil, "--no-fix", "--no-format", "--no-cache")
+	if plainExit != 0 || strings.Contains(plain, "worker site") || strings.Contains(plain, "not traced") {
+		test.Errorf("the default run exited %d, want 0 saying nothing of the worker:\n%s", plainExit, plain)
+	}
+	verbose, _ := fixture.runAs(inProcessRun{}, fixture.root, nil, "--no-fix", "--no-format", "--no-cache",
+		"--verbose")
+	if strings.Count(verbose, line) != 1 || strings.Contains(verbose, "can't trace") {
+		test.Errorf("--verbose said %q %d times, want once, and no gap:\n%s", line, strings.Count(verbose, line),
+			verbose)
+	}
+	jsonOutput, _ := fixture.runAs(inProcessRun{}, fixture.root, nil, "--no-fix", "--no-format", "--no-cache",
+		"--json")
+	var summary struct {
+		Kind        string   `json:"kind"`
+		KnownBuilds []string `json:"knownBuilds"`
+		Gaps        struct {
+			UntracedWorkers []string `json:"untracedWorkers"`
+		} `json:"gaps"`
+	}
+	for _, record := range strings.Split(strings.TrimSpace(jsonOutput), "\n") {
+		if strings.Contains(record, `"kind":"summary"`) {
+			if decodeError := json.Unmarshal([]byte(record), &summary); decodeError != nil {
+				test.Fatalf("the summary is no JSON: %v\n%s", decodeError, record)
+			}
+		}
+	}
+	if summary.Kind != "summary" || !reflect.DeepEqual(summary.KnownBuilds, []string{line}) ||
+		summary.Gaps.UntracedWorkers != nil {
+		test.Errorf("the --json summary carries %+v, want the one known build and no untraced worker:\n%s", summary,
+			jsonOutput)
 	}
 }
 

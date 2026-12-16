@@ -163,6 +163,7 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	summary.Gaps.FolderCheckSkipped = invocation.folderCheckSkipped
 	summary.Gaps.TestSupportFilesNotJudged = invocation.testSupportFilesNotJudged
 	summary.Gaps.UntracedWorkers = invocation.untracedWorkers
+	summary.KnownBuilds = invocation.knownBuilds
 	// In a repository with several projects each is its own run, told its path, the root's as ".".
 	if label := invocation.environmentValue(projectLabelVariable); label != "" {
 		summary.Label = label

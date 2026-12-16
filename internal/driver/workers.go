@@ -71,3 +71,17 @@ func noteUntracedWorkers(invocation *cohereInvocation, lintConfiguration *settin
 		fmt.Fprintln(invocation.streams.output, gap)
 	}
 }
+
+// noteKnownBuilds keeps, for the summary (runSummary.KnownBuilds), each worker that runs Next's build as OpenNext
+// writes it (settings_file.Workers.NextBuildLines), and says each once under --verbose. It is never a gap and never a
+// line of the default view: no workerd rule judges a build's output, and this one is known, so a line on every run
+// would only train a reader to skip it. Written to the run's output, as the untraced workers are, so a replay says it.
+//
+// Mutates: invocation the run's summary holds the known builds
+func noteKnownBuilds(invocation *cohereInvocation, lintConfiguration *settings.Configuration) {
+	invocation.knownBuilds = lintConfiguration.Workers.NextBuildLines(lintConfiguration.Root)
+	out := accountOutput(invocation, invocation.streams.output)
+	for _, line := range invocation.knownBuilds {
+		fmt.Fprintln(out, line)
+	}
+}

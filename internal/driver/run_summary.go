@@ -68,6 +68,10 @@ type runSummary struct {
 	// because the two differ (#10jd42n), nil when they match and for every other run. Neither a gap nor a failure, so
 	// it is apart from Gaps. A replay listed nothing, so it carries none.
 	GoVersionsDiffer *goVersionsDiffer
+	// KnownBuilds is a line for each worker that runs a build cohere knows, Next's as OpenNext writes it
+	// (settings_file.Workers.NextBuildLines), nil when none does. No workerd rule judges a build's output, and this
+	// one is known, so it is neither a gap nor a failure, and is apart from Gaps.
+	KnownBuilds []string
 	// Builds is every build a Go run checked when it checked more than one, the host's first, nil for a run of one
 	// build and every other run. A replay keeps them, since the verdict it repeats was merged from them.
 	Builds []checkedBuild
