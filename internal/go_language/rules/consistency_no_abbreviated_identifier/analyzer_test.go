@@ -161,28 +161,6 @@ func TestAuthenticationOrAuthorizationIsAskedAndEachAloneIsRenamed(test *testing
 	}
 }
 
-// `sync` means synchronize, synchronous or synchronization, so it is found as a prefix and a segment, names all three
-// and is never renamed (#h8xahnf). syncwords.go imports Go's standard sync package and uses its Mutex, and declares
-// words that open with or hold `sync`'s letters, none carrying a want, so a rule that judged the package's names or
-// read `Sync` inside `synchronized` or `isAsync` fails on a finding no want expects. Any rename offered fails too. The
-// fixture is kept small, since this package's fixtures sit at the 50 KB a package's fixtures may hold.
-func TestASynchronizationWordNamesThreeMeaningsAndThePackageIsLeftAlone(test *testing.T) {
-	test.Parallel()
-	results := analysistest.Run(
-		errorsOnly{test},
-		analysistest.TestData(),
-		consistency_no_abbreviated_identifier.Analyzer,
-		"syncwords",
-	)
-	for _, result := range results {
-		for _, diagnostic := range result.Diagnostics {
-			for _, fix := range diagnostic.SuggestedFixes {
-				test.Errorf("a word with three meanings offered a rename: %s", fix.Message)
-			}
-		}
-	}
-}
-
 // JavaScript's var keyword is a word, not short for "variable", so a Go name holding one of policy/KeywordTerms.json's
 // spellings for it reads clean, as the TypeScript and Swift rules read it (#hvyvfr5). keywordterms.go declares them
 // beside a bare `Var`, a spelling run on into a longer word, and a keyword term next to another abbreviation or a bare

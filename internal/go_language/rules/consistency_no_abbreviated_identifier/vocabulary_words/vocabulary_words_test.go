@@ -1,0 +1,81 @@
+// Package vocabulary_words holds cohere-go/consistency-no-abbreviated-identifier's rows for the words
+// policy/Abbreviations.json has learned since its fixtures reached the 50 KB a test package's fixtures may hold, each
+// word's fixture a package of its own here, beside the rule's reading of a test function named for a registered rule.
+package vocabulary_words
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/go_language/check/analysistest"
+	"github.com/system-inc/cohere/internal/go_language/rules/consistency_no_abbreviated_identifier"
+)
+
+// `sync` means synchronize, synchronous or synchronization, so it is found as a prefix and a segment, names all three
+// and is never renamed (#h8xahnf). syncwords.go imports Go's standard sync package and uses its Mutex and WaitGroup,
+// and declares full words that open with or hold `sync`'s letters, none carrying a want, so a rule that judged the
+// package's names or read `Sync` inside `Synchronized` fails on a finding no want expects. Any rename offered fails
+// too.
+func TestASynchronizationWordNamesThreeMeaningsAndThePackageIsLeftAlone(test *testing.T) {
+	test.Parallel()
+	for _, rename := range renames(test, "syncwords") {
+		test.Errorf("a word with three meanings offered a rename: %s", rename)
+	}
+}
+
+// `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix, each with its one
+// spelling, which the Go engine offers as a rename (#p8vappq). maxwords.go also builds net/http's Cookie with its
+// MaxAge and calls the built-in max and min, Go's spellings, and declares full words that open with the same letters,
+// none carrying a want, so a rule that judged them fails on a finding no want expects. Its TestMaxLinesOptions is a
+// product function, not a test, so it borrows no rule's name and is judged whole.
+func TestMaximumAndMinimumBetweenWordsAreRenamedAndGosSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "getMaxAgeInMilliseconds" to "getMaximumAgeInMilliseconds" at its declaration and at every reference.`,
+		`Rename "minValueOf" to "minimumValueOf" at its declaration and at every reference.`,
+		`Rename "TestMaxLinesOptions" to "TestMaximumLinesOptions" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "maxwords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
+// A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
+// than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
+// name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a
+// helper beside them, which is no test function.
+func TestATestNamedForARuleHoldsTheRulesName(test *testing.T) {
+	test.Parallel()
+	renames(test, "rulenamed")
+}
+
+// renames runs the rule over one fixture package, failing on any finding its wants do not expect, and answers the
+// renames its findings offer, in order.
+func renames(test *testing.T, fixture string) []string {
+	test.Helper()
+	results := analysistest.Run(
+		errorsOnly{test},
+		analysistest.TestData(),
+		consistency_no_abbreviated_identifier.Analyzer,
+		fixture,
+	)
+	offered := []string{}
+	for _, result := range results {
+		for _, diagnostic := range result.Diagnostics {
+			for _, fix := range diagnostic.SuggestedFixes {
+				offered = append(offered, fix.Message)
+			}
+		}
+	}
+	return offered
+}
+
+// errorsOnly hands analysistest.Run a reporter that isn't a testing.TB. Given a testing.TB, Run first proves the go
+// command works by building a throwaway program, and a runner of prebuilt test binaries refuses a test that builds.
+// Loading the fixtures needs only go list.
+type errorsOnly struct{ test *testing.T }
+
+func (reporter errorsOnly) Errorf(format string, arguments ...any) {
+	reporter.test.Helper()
+	reporter.test.Errorf(format, arguments...)
+}

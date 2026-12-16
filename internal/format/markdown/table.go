@@ -19,15 +19,15 @@ func printTable(path *astPath, options *options, print printFunction) doc.Doc {
 	settings := settingsOf(options)
 	layout := doc.Options{PrintWidth: settings.printWidth, TabWidth: settings.tabWidth, UseTabs: settings.useTabs}
 
-	var columnMaxWidths []int
+	var columnMaximumWidths []int
 	contents := printing.Map(path, func(path *astPath, _ int) []tableCell {
 		return printing.Map(path, func(path *astPath, columnIndex int) tableCell {
 			text := doc.Print(print("", nil), layout)
 			width := doc.StringWidth(text)
-			for len(columnMaxWidths) <= columnIndex {
-				columnMaxWidths = append(columnMaxWidths, 3) // minimum width = 3 (---, :--, :-:, --:)
+			for len(columnMaximumWidths) <= columnIndex {
+				columnMaximumWidths = append(columnMaximumWidths, 3) // minimum width = 3 (---, :--, :-:, --:)
 			}
-			columnMaxWidths[columnIndex] = max(columnMaxWidths[columnIndex], width)
+			columnMaximumWidths[columnIndex] = max(columnMaximumWidths[columnIndex], width)
 			return tableCell{text: text, width: width}
 		}, "children")
 	}, "children")
@@ -41,7 +41,7 @@ func printTable(path *astPath, options *options, print printFunction) doc.Doc {
 
 	printAlign := func(isCompact bool) []string {
 		var aligns []string
-		for index, width := range columnMaxWidths {
+		for index, width := range columnMaximumWidths {
 			if index >= len(contents[0]) {
 				// The header row must match the delimiter row in the number of cells. If not, a table
 				// will not be recognized: https://github.github.com/gfm/#example-203
@@ -71,7 +71,7 @@ func printTable(path *astPath, options *options, print printFunction) doc.Doc {
 				row[columnIndex] = cell.text
 				continue
 			}
-			spaces := columnMaxWidths[columnIndex] - cell.width
+			spaces := columnMaximumWidths[columnIndex] - cell.width
 			align := alignAt(columnIndex)
 			before := 0
 			if align == "right" {

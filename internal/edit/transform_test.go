@@ -35,7 +35,7 @@ func TestTransformRunsAfterFixesAndSeesTheFixedText(test *testing.T) {
 		fileName,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		transform,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("unexpected error: %v", fixAndTransformFileError)
@@ -77,7 +77,7 @@ func TestATransformProducingInvalidSyntaxIsRefused(test *testing.T) {
 		fileName,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		breaking,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("unexpected error: %v", fixAndTransformFileError)
@@ -127,7 +127,7 @@ func TestATransformThatErrorsDoesNotBlockFixes(test *testing.T) {
 		fileName,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		failing,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("a transform error must not fail the whole file: %v", fixAndTransformFileError)
@@ -173,7 +173,7 @@ func TestTransformRunsWhenNoFixLanded(test *testing.T) {
 		func(_ string, text string, _ *ast.SourceFile) (string, error) {
 			return "export " + text, nil
 		},
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("unexpected error: %v", fixAndTransformFileError)
@@ -215,7 +215,7 @@ func TestAnIdentityTransformDoesNotTouchTheFile(test *testing.T) {
 		func(_ string, text string, _ *ast.SourceFile) (string, error) {
 			return text, nil
 		},
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("unexpected error: %v", fixAndTransformFileError)
@@ -300,7 +300,7 @@ func TestFixFileIsFixAndTransformWithNoTransform(test *testing.T) {
 		rootOf(test, withFixFile),
 		withFixFile,
 		proposeWhileContains("'old'", "'new'", "renamer"),
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixFileError != nil {
 		test.Fatal(fixFileError)
@@ -310,7 +310,7 @@ func TestFixFileIsFixAndTransformWithNoTransform(test *testing.T) {
 		withNilTransform,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		nil,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatal(fixAndTransformFileError)
@@ -370,7 +370,7 @@ func TestATransformCanSkipAFileAndTheSkipIsRecorded(test *testing.T) {
 		fileName,
 		proposeOnce(),
 		skipping,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("a skip must not be an error: %v", fixAndTransformFileError)
@@ -474,7 +474,7 @@ func TestASkipWithNoReasonIsStillCounted(test *testing.T) {
 		func(_ string, _ string, _ *ast.SourceFile) (string, error) {
 			return "", ErrorSkipped
 		},
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatalf("unexpected error: %v", fixAndTransformFileError)
@@ -590,7 +590,7 @@ func TestCheckFileComputesTheWriteAndLeavesTheFile(test *testing.T) {
 		checked,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		transform,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if checkFileError != nil {
 		test.Fatal(checkFileError)
@@ -600,7 +600,7 @@ func TestCheckFileComputesTheWriteAndLeavesTheFile(test *testing.T) {
 		written,
 		proposeWhileContains("'old'", "'new'", "renamer"),
 		transform,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformFileError != nil {
 		test.Fatal(fixAndTransformFileError)
@@ -657,7 +657,7 @@ func TestAFixThePrintedTextTriggersLandsInTheSameRun(test *testing.T) {
 		"register(() => { run(); });\n",
 		repairMultilineArrow,
 		breakArrow,
-		DefaultMaxPasses,
+		DefaultMaximumPasses,
 	)
 	if fixAndTransformTextError != nil {
 		test.Fatal(fixAndTransformTextError)
@@ -683,7 +683,13 @@ func TestFixAndFormatThatUndoEachOtherAreBounded(test *testing.T) {
 	toDouble := proposeWhileContains(`'a'`, `"a"`, "prefer-double")
 	source := "const value = \"a\";\n"
 
-	result, fixAndTransformTextError := FixAndTransformText("probe.ts", source, toDouble, toSingle, DefaultMaxPasses)
+	result, fixAndTransformTextError := FixAndTransformText(
+		"probe.ts",
+		source,
+		toDouble,
+		toSingle,
+		DefaultMaximumPasses,
+	)
 	if fixAndTransformTextError != nil {
 		test.Fatal(fixAndTransformTextError)
 	}
@@ -721,7 +727,7 @@ func TestAFormattedNonTypeScriptFileIsNotLintedAgain(test *testing.T) {
 		return strings.ReplaceAll(text, "*  ", "- "), nil
 	}
 
-	result, fixAndTransformTextError := FixAndTransformText("Notes.md", "*  one\n", propose, tidy, DefaultMaxPasses)
+	result, fixAndTransformTextError := FixAndTransformText("Notes.md", "*  one\n", propose, tidy, DefaultMaximumPasses)
 	if fixAndTransformTextError != nil {
 		test.Fatal(fixAndTransformTextError)
 	}

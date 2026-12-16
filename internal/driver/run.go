@@ -188,7 +188,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	)
 	maximumFixPasses := commandLine.Int(
 		"fix-passes",
-		edit.DefaultMaxPasses,
+		edit.DefaultMaximumPasses,
 		"how many times a file may be re-linted while fixes keep landing",
 	)
 	// Readiness is measured only when asked (#9tgm3dq): unasked, none of cohere:adamic's measure-only rules runs,

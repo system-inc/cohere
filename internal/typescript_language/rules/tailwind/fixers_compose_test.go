@@ -73,7 +73,7 @@ func TestTailwindFixersComposeInOnePass(test *testing.T) {
 				"/Component.tsx",
 				testCase.source,
 				proposeFromTailwindFixers(test),
-				edit.DefaultMaxPasses,
+				edit.DefaultMaximumPasses,
 			)
 			if fixTextError != nil {
 				test.Fatalf("unexpected error: %v", fixTextError)

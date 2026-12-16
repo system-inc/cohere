@@ -10,7 +10,9 @@
 // embedded field named for its type, a method whose name another package's interface fixes, the local name of a
 // //go:linkname, which the linker matches by name, or a package-level alias, constant or variable that re-exports
 // another package's object under that object's own name (internal/go_language/rules/re_export), judged where that
-// object is declared, is not ours to rename, and is decided by types rather than by spelling.
+// object is declared, is not ours to rename, and is decided by types rather than by spelling. A test function named for
+// a registered rule, TestMaxLinesOptions for max-lines, holds the rule's name, which is judged no more than the file
+// named for it is; its own words are (isTestNamedForARule).
 //
 // A whole word whose expansion Go already uses, as `err`'s `error` and `ctx`'s `context` are, asks for a descriptive
 // name. Where the value came from gives one (internal/go_language/origin_names, which the errornames and contextnames
@@ -25,7 +27,9 @@ import (
 	"go/token"
 	"go/types"
 	"iter"
+	"strings"
 	"sync"
+	"unicode"
 
 	"golang.org/x/tools/go/analysis"
 
@@ -35,7 +39,9 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/link_names"
 	"github.com/system-inc/cohere/internal/go_language/rules/load_memo"
 	"github.com/system-inc/cohere/internal/go_language/rules/re_export"
+	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/text_rules/abbreviation"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -225,7 +231,7 @@ func judgeNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		// a name the vocabulary finds abbreviated, and asking it walks the import closure's methods and records a
 		// lookup the package's verdict then depends on (#fbh45hm).
 		finding, found := abbreviatedName(typed)
-		if !found {
+		if !found || isTestNamedForARule(context, typed, object) {
 			return
 		}
 		state := rule.State[packageState](context)
@@ -247,6 +253,35 @@ func abbreviatedName(identifier *ast.Ident) (abbreviation.Finding, bool) {
 		return abbreviation.Finding{}, false
 	}
 	return abbreviation.Policy.Find(identifier.Name)
+}
+
+// registeredRuleNames are every language's rule names, from internal/rule_names, read once, the names
+// cohere-go/consistency-no-abbreviated-file-name sets aside in a file's name.
+var registeredRuleNames = sync.OnceValue(func() file_name_words.RuleNames {
+	return file_name_words.NewRuleNames(rule_names.RuleNames())
+})
+
+// isTestNamedForARule is whether a declared name is a Go test function's, TestXxx in a _test.go file, whose words hold
+// a registered rule's name of two words or more and whose other words the vocabulary finds nothing in. The rule's name
+// is the registry's, upstream's for a port, and not the test's author's to spell out, as the file it tests is named for
+// it: TestMaxLinesOptions tests max-lines, and passes, while TestMaxLinesCfg is still reported, since its own words
+// hold `Cfg`. The words are read as a file name's are (file_name_words.WordsOf and WithoutRuleName), so the two
+// rules set aside the same names, read from the registry and never from a list.
+func isTestNamedForARule(context *rule.Context, identifier *ast.Ident, object types.Object) bool {
+	function, isFunction := object.(*types.Func)
+	name := identifier.Name
+	if !isFunction || function.Signature().Recv() != nil || !strings.HasPrefix(name, "Test") ||
+		len(name) == len("Test") || unicode.IsLower(rune(name[len("Test")])) ||
+		!strings.HasSuffix(context.FileSet.Position(identifier.Pos()).Filename, "_test.go") {
+		return false
+	}
+	words := file_name_words.WordsOf(name)
+	ownWords := registeredRuleNames().WithoutRuleName(words)
+	if len(ownWords) == len(words) {
+		return false
+	}
+	_, found := abbreviation.Policy.Find(strings.Join(ownWords, ""))
+	return !found
 }
 
 // isOurs is whether a declared object's name is this package's to choose.

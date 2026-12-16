@@ -108,7 +108,7 @@ enum FileNameWords {
 
     /*
      The words with the longest run that spells a registered rule's name taken out, the earliest where two are as
-     long, and the words as they were where none does: Go's `withoutRuleName`. A file named for a rule holds the
+     long, and the words as they were where none does: Go's `WithoutRuleName`. A file named for a rule holds the
      rule's name, upstream's for a port, and only the words beside it are the file's own to judge. A rule named in one
      word is never set aside: the word is an ordinary one, and a file spelling it is named for what it holds.
      */

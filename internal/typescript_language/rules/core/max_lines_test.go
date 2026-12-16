@@ -136,7 +136,7 @@ func TestMaxLinesDecodesUpstreamsShapes(test *testing.T) {
 		{`{"max": 10, "skipComments": true}`, MaximumLinesOptions{Maximum: 10, SkipComments: true}},
 	}
 	for _, testCase := range cases {
-		decoded, decodeMaximumLinesOptionsError := DecodeMaxLinesOptions([]byte(testCase.raw))
+		decoded, decodeMaximumLinesOptionsError := DecodeMaximumLinesOptions([]byte(testCase.raw))
 		if decodeMaximumLinesOptionsError != nil {
 			test.Errorf("%q: %v", testCase.raw, decodeMaximumLinesOptionsError)
 			continue
@@ -145,7 +145,8 @@ func TestMaxLinesDecodesUpstreamsShapes(test *testing.T) {
 			test.Errorf("%q decoded to %+v, want %+v", testCase.raw, decoded, testCase.want)
 		}
 	}
-	if _, decodeMaximumLinesOptionsError := DecodeMaxLinesOptions([]byte("-1")); decodeMaximumLinesOptionsError == nil {
+	_, decodeMaximumLinesOptionsError := DecodeMaximumLinesOptions([]byte("-1"))
+	if decodeMaximumLinesOptionsError == nil {
 		test.Error("a negative maximum was accepted")
 	}
 }

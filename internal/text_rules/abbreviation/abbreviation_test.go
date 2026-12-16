@@ -91,6 +91,9 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"healthDataSyncEnabled", []string{
 			"healthDataSynchronizeEnabled", "healthDataSynchronousEnabled", "healthDataSynchronizationEnabled",
 		}},
+		// `max` and `min` between two words name their one spelling (#p8vappq).
+		{"getMaxAgeInMilliseconds", []string{"getMaximumAgeInMilliseconds"}},
+		{"minValueOf", []string{"minimumValueOf"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -345,6 +348,35 @@ func TestFindAsksWhichSynchronizationWordIsMeant(test *testing.T) {
 	for _, name := range []string{
 		"synchronize", "Synchronize", "synchronous", "isSynchronous", "synchronization", "SynchronizationState",
 		"isSynchronized", "synchronizeHealthData", "async", "Async", "isAsync", "AsyncLocalStorage", "asynchronous",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `max` and `min` are judged between two words as well as whole, as a prefix and as a suffix (#p8vappq). The segment
+// form sits after every earlier segment word, so `MaxLen` still reports `Len`. Each form needs a word boundary after
+// the word, so the spelled-out words, and the words that only hold the letters, read clean.
+func TestFindJudgesMaximumAndMinimumBetweenWords(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"getMaxAgeInMilliseconds", `Identifier "getMaxAgeInMilliseconds" abbreviates "Max". ` +
+			`Use "getMaximumAgeInMilliseconds".`},
+		{"readMinValue", `Identifier "readMinValue" abbreviates "Min". Use "readMinimumValue".`},
+		{"minValueOf", `Identifier "minValueOf" should not be abbreviated. Use "minimumValueOf".`},
+		{"MaxLen", `Identifier "MaxLen" abbreviates "Len". Use "MaxLength".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"getMaximumAge", "Maxwell", "readMinutes", "isMinimum", "AdminPanel", "MintColor",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])

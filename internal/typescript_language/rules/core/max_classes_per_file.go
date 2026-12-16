@@ -9,10 +9,10 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
-// messageMaxClassesPerFileId is the id, kept separate because the message itself is built per
+// messageMaximumClassesPerFileId is the id, kept separate because the message itself is built per
 // finding: the rendered text carries the count and the limit, so there is no single constant to
 // report and nothing a reader could compare a diagnostic against by identity.
-const messageMaxClassesPerFileId = "maximumExceeded"
+const messageMaximumClassesPerFileId = "maximumExceeded"
 
 // maximumClassesPerFileMessage renders the finding.
 //
@@ -22,7 +22,7 @@ const messageMaxClassesPerFileId = "maximumExceeded"
 // the wrong order, and that swap renders as a grammatical sentence.
 func maximumClassesPerFileMessage(classCount int, maximum int) rule.Message {
 	return rule.Message{
-		Id: messageMaxClassesPerFileId,
+		Id: messageMaximumClassesPerFileId,
 		Description: fmt.Sprintf("File has too many classes (%d). Maximum allowed is %d. "+
 			"A file holding several classes makes the reader hold several vocabularies at once, "+
 			"and the import that names the file no longer says which one it wanted. Split them "+
@@ -45,8 +45,8 @@ type MaximumClassesPerFileOptions struct {
 	IgnoreExpressions *bool
 }
 
-// DefaultMaxClassesPerFileSettings is upstream's `defaultOptions: [1]`.
-func DefaultMaxClassesPerFileSettings() MaximumClassesPerFileOptions {
+// DefaultMaximumClassesPerFileSettings is upstream's `defaultOptions: [1]`.
+func DefaultMaximumClassesPerFileSettings() MaximumClassesPerFileOptions {
 	maximum := 1
 	ignoreExpressions := false
 	return MaximumClassesPerFileOptions{Maximum: &maximum, IgnoreExpressions: &ignoreExpressions}
@@ -59,7 +59,7 @@ type maximumClassesPerFileObjectShape struct {
 	IgnoreExpressions *bool `json:"ignoreExpressions"`
 }
 
-// DecodeMaxClassesPerFileOptions turns the configured value into options.
+// DecodeMaximumClassesPerFileOptions turns the configured value into options.
 //
 // Hand-rolled rather than `rule.DecodeOptionsInto` because the wire value is polymorphic and the
 // default is not the zero value. Three things have to be right and none of them falls out of a
@@ -80,19 +80,19 @@ type maximumClassesPerFileObjectShape struct {
 // A maximum below 1 is refused, which is upstream's `minimum: 1` in the schema. Measured: eslint
 // rejects both `0` and `{max: 0}` at configuration load rather than at lint time, so refusing here
 // is the same decision arriving through the only surface this port has.
-func DecodeMaxClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOptions, error) {
+func DecodeMaximumClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOptions, error) {
 	if len(raw) == 0 {
-		return DefaultMaxClassesPerFileSettings(), nil
+		return DefaultMaximumClassesPerFileSettings(), nil
 	}
 
-	settings := DefaultMaxClassesPerFileSettings()
+	settings := DefaultMaximumClassesPerFileSettings()
 
 	// The integer arm first, because it is the narrower shape: a JSON number cannot also decode as
 	// an object, so trying it first cannot swallow a case belonging to the other arm.
 	var configuredMaximum int
 	if decodeError := json.Unmarshal(raw, &configuredMaximum); decodeError == nil {
 		if configuredMaximum < 1 {
-			return DefaultMaxClassesPerFileSettings(), fmt.Errorf(
+			return DefaultMaximumClassesPerFileSettings(), fmt.Errorf(
 				"max-classes-per-file takes a maximum of at least 1, got %d", configuredMaximum)
 		}
 		settings.Maximum = &configuredMaximum
@@ -101,12 +101,12 @@ func DecodeMaxClassesPerFileOptions(raw []byte) (MaximumClassesPerFileOptions, e
 
 	var object maximumClassesPerFileObjectShape
 	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &object); unmarshalOptionsError != nil {
-		return DefaultMaxClassesPerFileSettings(), unmarshalOptionsError
+		return DefaultMaximumClassesPerFileSettings(), unmarshalOptionsError
 	}
 	// A nil Max is upstream's `option.max || 1` and stays at the default rather than becoming zero.
 	if object.Maximum != nil {
 		if *object.Maximum < 1 {
-			return DefaultMaxClassesPerFileSettings(), fmt.Errorf(
+			return DefaultMaximumClassesPerFileSettings(), fmt.Errorf(
 				"max-classes-per-file takes a maximum of at least 1, got %d", *object.Maximum)
 		}
 		settings.Maximum = object.Maximum
@@ -173,7 +173,7 @@ var MaximumClassesPerFile = rule.Rule[MaximumClassesPerFileOptions]{
 		// struct whose pointers are nil. Falling back matters more here than usual: a nil Maximum
 		// read as 0 would report every file holding one class.
 		settings, _ := options.Read()
-		defaults := DefaultMaxClassesPerFileSettings()
+		defaults := DefaultMaximumClassesPerFileSettings()
 		if settings.Maximum == nil {
 			settings.Maximum = defaults.Maximum
 		}

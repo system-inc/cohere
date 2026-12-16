@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/edit/write_root"
 )
 
-// DefaultMaxPasses bounds convergence.
+// DefaultMaximumPasses bounds convergence.
 //
 // A fix can expose a violation that was not visible before it landed, so one pass is not enough and
 // a loop with no ceiling is not an option: two rules that undo each other would spin forever, on a
@@ -19,7 +19,7 @@ import (
 // healthy file needs and far below anything a person would wait through. A file that reaches the
 // ceiling is reported rather than silently left half-fixed, because a file needing ten passes is
 // telling you something about the rules rather than about the file.
-const DefaultMaxPasses = 10
+const DefaultMaximumPasses = 10
 
 // FileResult is what the fix pass did to one file.
 //
@@ -145,7 +145,7 @@ func fixText(
 ) (FileResult, *ast.SourceFile, error) {
 	passBudget := maximumPasses
 	if passBudget <= 0 {
-		passBudget = DefaultMaxPasses
+		passBudget = DefaultMaximumPasses
 	}
 
 	result := FileResult{FileName: fileName, Text: text}

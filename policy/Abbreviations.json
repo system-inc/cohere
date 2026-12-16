@@ -162,20 +162,6 @@
             "suffix": {}
         },
         {
-            "abbreviation": "min",
-            "expansions": ["minimum"],
-            "whole": { "style": "orDescriptive" },
-            "prefix": { "phase": "late" },
-            "suffix": {}
-        },
-        {
-            "abbreviation": "max",
-            "expansions": ["maximum"],
-            "whole": { "style": "orDescriptive" },
-            "prefix": { "phase": "late" },
-            "suffix": {}
-        },
-        {
             "abbreviation": "ctx",
             "expansions": ["context"],
             "reason": "An early prefix: judged before any suffix, so a name starting with it reports the prefix even when it also ends with an abbreviation.",
@@ -583,6 +569,24 @@
             "reason": "Names are spelled out (#h8xahnf), as `async` became asynchronous on #tqzf8gn, and `sync` stands in for a verb, an adjective or a noun, so every message names all three and asks for the one it means, and the Go engine renames nothing. Each form needs a word boundary after it, so `synchronize`, `Synchronous` and `isSynchronized` never read as it, and a segment needs a lowercase letter, a digit or no letter before it, so `async` and `Async` never do. Names this house does not declare keep their spelling through the allowances every word has: a library's `readFileSync` called or declared by a contract, an External type's keys, and Go's standard `sync` package, which is imported rather than named here. Last in the file, after `impl`, so no earlier entry's finding moves.",
             "whole": { "style": "orDescriptive" },
             "prefix": { "phase": "late" },
+            "segment": {}
+        },
+        {
+            "abbreviation": "min",
+            "expansions": ["minimum"],
+            "reason": "Its segment form (#p8vappq) judges `Min` between two words, as `getMinAgeInMilliseconds` holds it, which the whole name, the prefix and the suffix never reached. It needs a word boundary after it, so `Minute`, `Minimum`, `Mint` and `Admin` never read as it. It sits after `sync`, with `max`, so a name holding an earlier segment word as well, `MinLen`, still reports that word.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "max",
+            "expansions": ["maximum"],
+            "reason": "Its segment form (#p8vappq) judges `Max` between two words, as `getMaxAgeInMilliseconds` holds it, which the whole name, the prefix and the suffix never reached. It needs a word boundary after it, so `Maximum` and `Maxwell` never read as it. A library's spelling, a cookie's `maxAge` or `Math.max`, keeps it through the allowances every word has. It sits after `min`, so a name holding an earlier segment word as well, `MaxLen`, still reports that word.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
             "segment": {}
         }
     ],

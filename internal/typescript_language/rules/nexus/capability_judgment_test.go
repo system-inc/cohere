@@ -53,7 +53,7 @@ func fixedThroughTheFixPass[Options any](
 			ran := rule_testing.RunTypedFiles(test, capabilityRule, next, subject)
 			return edit.ProposalsFrom(ran.Diagnostics), nil
 		},
-		edit.DefaultMaxPasses,
+		edit.DefaultMaximumPasses,
 	)
 	if fixTextError != nil {
 		test.Fatalf("the fix pass failed: %v", fixTextError)

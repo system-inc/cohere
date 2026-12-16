@@ -15,6 +15,6 @@ import "github.com/system-inc/cohere/internal/typescript_language/rule"
 func init() {
 	rule.Register(rule.Registration[MaximumDepthSettings]{
 		Rule:   MaximumDepth,
-		Decode: DecodeMaxDepthOptions,
+		Decode: DecodeMaximumDepthOptions,
 	})
 }
