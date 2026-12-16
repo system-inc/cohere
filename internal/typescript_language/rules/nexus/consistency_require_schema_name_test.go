@@ -200,6 +200,9 @@ func schemaNameFiringCases() []schemaNameCase {
 		{"a function that answers a schema or a record, named Schema",
 			"export const eitherSchema = (flag: boolean) => (flag ? makeAccount() : makeRow());\n",
 			"eitherSchema", schemaNameNotSchemaId},
+		{"a function whose first overload answers a schema and a later one doesn't, named Schema",
+			"export declare const pickSchema: { (): StringSchema; (flag: boolean): ReturnType<typeof makeRow> };\n",
+			"pickSchema", schemaNameNotSchemaId},
 		{"a maybe schema named Schema",
 			"export const AccountSchema: SchemaInterface<string> | undefined = undefined;\n",
 			"AccountSchema", schemaNameNotSchemaId},
@@ -314,6 +317,8 @@ func schemaNameQuietCases() []schemaNameCase {
 				"export const account = () => makeAccount();\n"},
 		{name: "a function that answers a schema or nothing, named Schema",
 			source: "export const maybeSchema = (flag: boolean) => (flag ? makeAccount() : null);\n"},
+		{name: "a function whose every overload answers a schema, named Schema",
+			source: "export declare const pickSchema: { (): StringSchema; (flag: boolean): StringSchema };\n"},
 		{name: "a function that may not be there, named Schema",
 			source: "export const loadSchema: (() => StringSchema) | undefined = undefined;\n"},
 		{name: "a function declaration", source: "export function accountSchema() {\n    return makeRow();\n}\n" +
