@@ -900,8 +900,8 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		if session.declared && session.declined == "" {
 			recorded = session.record(exitCode)
 		}
-		if answered {
-			graduateSignatures(invocation, session.directory, session.shapesGraph, session.shapes)
+		if answered && session.caches != nil {
+			graduateSignatures(invocation, session.directory, session.caches.shapesGraph, session.caches.shapes)
 		}
 		session.write(recorded)
 		release()
@@ -912,7 +912,7 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		if sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode))) {
 			record.computedShapes += graduateSignatures(invocation, record.directory, record.shapesGraph, record.shapes)
 		}
-		record.write()
+		record.write(invocation)
 		release()
 	}
 }
@@ -1155,36 +1155,41 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		return
 	}
 	key := sha256.Sum256([]byte(parts.Key()))
-	session.findingsKeyParts = parts
-	switch previous := session.table.Findings; {
+	session.caches = &programCaches{
+		directory:        session.directory,
+		anchor:           session.anchor,
+		table:            session.table,
+		findingsKeyParts: parts,
+	}
+	switch previous := session.caches.table.Findings; {
 	case previous == nil:
-		session.findingsMissed = "no findings are on record"
+		session.caches.findingsMissed = "no findings are on record"
 	case previous.Key != key:
-		session.findingsMissed = "the findings on record were taken under another key: " +
+		session.caches.findingsMissed = "the findings on record were taken under another key: " +
 			parts.Changed(previous.KeyParts)
 	}
-	session.findings = program.NewFindingsReuse(key, session.table.Findings, session.anchor)
+	session.caches.findings = program.NewFindingsReuse(key, session.caches.table.Findings, session.anchor)
 
 	// Shapes cost a declaration emit for each file whose bytes changed, so they are computed only when some
 	// rule is keyed on them. They start from the table's, then from the compiler's own buildinfo, so only
 	// what changed since either is computed.
 	if anyRuleKeyedOnShapes(registry.All()) {
-		shapes, _ := graph.Signatures(context.Background(), graph.SeedSignatures(session.table.Signatures))
+		shapes, _ := graph.Signatures(context.Background(), graph.SeedSignatures(session.caches.table.Signatures))
 		graph.Shapes = shapes
-		session.shapes, session.shapesGraph = shapes, graph
+		session.caches.shapes, session.caches.shapesGraph = shapes, graph
 	}
-	graph.FindingsReuse = session.findings
+	graph.FindingsReuse = session.caches.findings
 	// An entry recorded by a run that did not measure readiness was never measured, so a run that does must
 	// miss on it rather than replay it as clean (#drbrp8c).
 	if graph.Readiness != nil {
-		session.findings.MeasureReadiness()
+		session.caches.findings.MeasureReadiness()
 	}
 	if typesKey, typesCacheKeyError := typesCacheKey(
 		invocation,
 		graph,
 		location,
 	); typesCacheKeyError == nil {
-		session.types = program.NewTypeDiagnosticsReuse(session.table.Types, typesKey)
+		session.caches.types = program.NewTypeDiagnosticsReuse(session.caches.table.Types, typesKey)
 	}
 }
 
@@ -1198,32 +1203,20 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 // findings cache is per file on bytes and fingerprints, so the one cache serves both graphs.
 //
 // Mutates: rebuilt the graph the caller lints after the fix is handed the caches the replaced graph had
-func carryCaches(invocation *cohereInvocation, replaced *program.Graph, rebuilt *program.Graph) {
+//
+// Mutates: caches the slot's shapes are the rebuilt graph's, so the verdict graduates the ones it describes
+func carryCaches(caches *programCaches, replaced *program.Graph, rebuilt *program.Graph) {
 	rebuilt.FindingsReuse = replaced.FindingsReuse
 	if replaced.Shapes == nil {
 		return
 	}
 	shapes, computed := rebuilt.Signatures(context.Background(), replaced.Shapes)
 	rebuilt.Shapes = shapes
-	if session := invocation.runCache; session != nil && session.shapes != nil {
-		session.shapes, session.shapesGraph = shapes, rebuilt
+	// The graph has shapes only when the slot was given them with it, so a slot is here whenever they are.
+	if caches != nil {
+		caches.shapes, caches.shapesGraph = shapes, rebuilt
+		caches.computedShapes += computed
 	}
-	if record := invocation.pendingTypes; record != nil {
-		record.shapes, record.shapesGraph = shapes, rebuilt
-		record.computedShapes += computed
-	}
-}
-
-// activeTypesReuse is the types section a check in this run reads and records, nil when the cache is off
-// or the run never reached a check.
-func activeTypesReuse(invocation *cohereInvocation) *program.TypeDiagnosticsReuse {
-	if invocation.runCache != nil {
-		return invocation.runCache.types
-	}
-	if invocation.pendingTypes != nil {
-		return invocation.pendingTypes.reuse
-	}
-	return nil
 }
 
 // attachTypesCache gives a run the run cache does not record the types section, and the shapes it is keyed
@@ -1253,19 +1246,19 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		anchor,
 	)
 	release()
-	record := &typesRecord{
-		invocation: invocation,
-		directory:  directory,
-		anchor:     anchor,
-		reuse:      program.NewTypeDiagnosticsReuse(table.Types, typesKey),
+	caches := &programCaches{
+		directory: directory,
+		anchor:    anchor,
+		table:     table,
+		types:     program.NewTypeDiagnosticsReuse(table.Types, typesKey),
 	}
-	record.shapes, record.computedShapes = graph.Signatures(
+	caches.shapes, caches.computedShapes = graph.Signatures(
 		context.Background(),
 		graph.SeedSignatures(table.Signatures),
 	)
-	record.shapesGraph = graph
-	graph.Shapes = record.shapes
-	invocation.pendingTypes = record
+	caches.shapesGraph = graph
+	graph.Shapes = caches.shapes
+	invocation.pendingTypes = caches
 }
 
 // anyRuleKeyedOnShapes reports whether any rule declares rule.TypeReachShapes.

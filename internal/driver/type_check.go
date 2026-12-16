@@ -52,7 +52,7 @@ func collectTypeDiagnostics(
 	return finishTypeCheck(
 		invocation,
 		callerContext,
-		startTypeCheck(invocation, callerContext, graph, buildInfo),
+		startTypeCheck(invocation, callerContext, graph, buildInfo, invocation.baseCaches()),
 		files,
 		persist,
 	)
@@ -96,9 +96,13 @@ func startTypeCheck(
 	callerContext context.Context,
 	graph *program.Graph,
 	buildInfo program.BuildInfoStore,
+	caches *programCaches,
 ) *typeCheck {
 	checkContext := callerContext
-	check := &typeCheck{graph: graph, done: make(chan struct{}), reuse: activeTypesReuse(invocation)}
+	check := &typeCheck{graph: graph, done: make(chan struct{})}
+	if caches != nil {
+		check.reuse = caches.types
+	}
 	// One session across check-then-write. The build info has to be emitted from the same
 	// incremental program that did the checking: that program's snapshot is what records which
 	// files were checked, and emitting from a second one writes a build info that skips nothing

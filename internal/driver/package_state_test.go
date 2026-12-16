@@ -21,7 +21,7 @@ type packageState struct {
 	runCacheClock              time.Time
 	runCacheClockUnstamped     string
 	runCacheCheckStats         *program.StatSnapshot
-	pendingTypes               *typesRecord
+	pendingTypes               *programCaches
 	cacheOff                   bool
 	open                       *openReport
 	contentPack                *program.ContentPack

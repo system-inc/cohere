@@ -14,7 +14,7 @@ type runCacheSession struct {
 
 	// directory is where this root's cache table lives, tableInvocation the name this run's record goes under
 	// in it, and table what was read from it when the run began: this invocation's run and the sections a
-	// walk reuses.
+	// walk reuses, which the base program's slot reads from.
 	directory       string
 	tableInvocation string
 	table           *program.CacheTable
@@ -29,14 +29,9 @@ type runCacheSession struct {
 	// keyParts is key's parts, recorded with the run so a later one under another key can say which moved.
 	keyParts program.RunCacheKeyParts
 
-	// missed is why this run was not replayed whole, and findingsMissed why its files' findings were not, when
-	// the findings section as a whole was missing or under another key. Each is said in --verbose and --json, so
-	// a run that could have replayed and did not explains itself (#547dhjz).
-	missed         string
-	findingsMissed string
-
-	// findingsKeyParts is the findings key's parts, recorded with the section. See keyParts.
-	findingsKeyParts program.RunCacheKeyParts
+	// missed is why this run was not replayed whole, said in --verbose and --json, so a run that could have
+	// replayed and did not explains itself (#547dhjz). The slot says the same of its findings.
+	missed string
 
 	// readSince is when the run began reading its inputs. An input changed at or after it keeps the run from
 	// being recorded.
@@ -81,20 +76,9 @@ type runCacheSession struct {
 	// declined is the reason this run must not be recorded, empty while it may be.
 	declined string
 
-	// findings is the findings cache this run consults and records, the run cache's second layer. Nil
-	// when the graph never reached a walk.
-	findings *program.FindingsReuse
-
-	// shapes is every project file's shape this run, recorded so the next computes only what changed. Nil
-	// when no rule is keyed on shapes, since then nothing reads them and computing them would be waste.
-	shapes map[string]program.SignatureEntry
-	// shapesGraph is the graph shapes describe, the one rebuilt after a fix rewrite when there was one, kept so
-	// the shapes still keyed on content can graduate after the verdict. See graduateSignatures.
-	shapesGraph *program.Graph
-
-	// types is the types phase's section, what the table held and what this run records. Nil when the
-	// graph never reached a walk.
-	types *program.TypeDiagnosticsReuse
+	// caches is the base program's slot in the table: its findings, shapes and types. Nil until the graph is
+	// configured, and then nothing of the three is recorded.
+	caches *programCaches
 
 	// summary is the run's summary, encoded, which a replay renders its footer from. See recordRunSummary.
 	summary []byte
@@ -185,19 +169,12 @@ func (session *runCacheSession) write(recorded *program.RunCache) {
 		table.Runs[session.tableInvocation] = recorded
 		sections.Runs = []string{session.tableInvocation}
 	}
-	if session.findings != nil {
-		table.Findings = session.findings.Recorded()
-		table.Findings.KeyParts = session.findingsKeyParts
-		sections.Findings = true
-	}
-	if session.shapes != nil {
-		table.Signatures = session.shapes
-		sections.Signatures = true
-	}
-	if session.types != nil {
-		if recorded := session.types.Recorded(); recorded != nil {
-			table.Types = recorded
-			sections.Types = true
+	if session.caches != nil {
+		table.Findings, table.Types = session.caches.recorded()
+		sections.Findings, sections.Types = table.Findings != nil, table.Types != nil
+		if session.caches.shapes != nil {
+			table.Signatures = session.caches.shapes
+			sections.Signatures = true
 		}
 	}
 	if writeCacheTableError := program.WriteCacheTable(
