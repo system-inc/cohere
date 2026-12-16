@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
 // animals is the probes' shared vocabulary: a Dog is an Animal that barks, and a cat written through an
@@ -762,6 +764,183 @@ func TestInvariantMutableLeavesAnAsyncReturnUnjudged(test *testing.T) {
 		rule_testing.ExpectClean(test,
 			runAdamic(test, InvariantMutable, dogs+`async function all(): Promise<Animal[]> { return dogs; }`))
 	})
+}
+
+// TestInvariantMutableJudgesAnAccessorPairPerDirection: #sjmasfj, Adamic's amendment to
+// classes.mutable-location-invariance. An accessor pair is no one storage: its getter says what a read gets and its
+// setter what a write may send, so where the source's member is a class's own get and set, or the default library's
+// declaration of a host object, the getter is judged covariantly against the target's read type and the setter
+// contravariantly against its write type. Any other source, a field or an accessor pair no body or platform stands
+// behind, is one type both ways, against the target's read and write types alike. Each row but the wider getter is
+// accepted by strict tsc; the class rows' reported shapes throw in Node, and the silent class row runs clean.
+func TestInvariantMutableJudgesAnAccessorPairPerDirection(test *testing.T) {
+	test.Parallel()
+	const label = `class Label {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string | null) { this.#text = value ?? ''; }
+}
+`
+	for name, fixture := range map[string]struct {
+		source string
+		// span is the finding's text, empty where the row is silent.
+		span string
+	}{
+		// The repro: Element narrows Node's textContent getter to string, its setter still taking string | null.
+		"an element seen as a Node": {`/// <reference lib="dom" />
+function walk(root: Node): void { root.textContent = null; }
+walk(document.createElement('div'));`, ""},
+		"an element a Node is asked about": {`/// <reference lib="dom" />
+declare const parent: Node;
+parent.contains(document.createElement('div'));`, ""},
+		// `window` is Window & typeof globalThis, whose location the checker builds from Window's pair and the global
+		// `var location: Location`, no accessor of its own and taking only Location; the one host attribute behind both
+		// takes a string, so the wider view's `string | Location` lands in the platform's setter (loom, #sjmasfj).
+		"the window seen as an interface extending Window": {`/// <reference lib="dom" />
+interface Bridged extends Window { bridge?: { post(message: string): void } }
+const bridged = window as Bridged;
+bridged.bridge?.post('ready');`, ""},
+		// The same property built with a program's field beside the library's pair: no platform contract covers the
+		// field, so the property is one type both ways and the wider view's string is no Location.
+		"a window joined to a field seen as a Window": {`/// <reference lib="dom" />
+declare const shown: Window & { location: Location };
+const view: Window = shown;`, "shown"},
+		// The probe's shape in program code: the write through the wider view lands in the class's own setter.
+		"a class's accessor pair seen through a field": {label + `
+function clear(view: { text: string | null }): void { view.text = null; }
+const shown = new Label();
+clear(shown);
+shown.text.toUpperCase();`, ""},
+		"a setter narrower than the target's write type": {`class Label {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string) { this.#text = value; }
+}
+function clear(view: { text: string | null }): void { view.text = null; }
+const shown = new Label();
+clear(shown);
+shown.text.toUpperCase();`, "shown"},
+		// tsc refuses this one too, relating the getter to the read type; the row pins the rule's own covariant check.
+		"a getter wider than the target's read type": {`class Label {
+	#text: string | null = '';
+	get text(): string | null { return this.#text; }
+	set text(value: string | null) { this.#text = value; }
+}
+declare const shown: Label;
+const view: { get text(): string; set text(value: string | null) } = shown;`, "shown"},
+		// The accessor pair is met first with the field's two read types, so it must not stand in for the field's pair.
+		"a field after an accessor pair of the same read types": {`class Note {
+	#text = '';
+	get text(): string { return this.#text; }
+	set text(value: string | null) { this.#text = value ?? ''; }
+	note: string = '';
+}
+declare const shown: Note;
+const view: { text: string | null; note: string | null } = shown;`, "shown"},
+		"a field a subclass narrows": {`class Base { value: string | null = null; }
+class Narrowed extends Base { override value: string = ''; }
+declare const narrowed: Narrowed;
+const view: { value: string | null } = narrowed;`, "narrowed"},
+		// Adamic's row: tsc relates properties by read type alone, so a field taken as a split pair would take null.
+		"a field seen as a split accessor pair": {`
+interface Labelled { get text(): string; set text(value: string | null); }
+class Field { text = 'a'; }
+const seen: Labelled = new Field();
+seen.text = null;`, "new Field()"},
+		// An interface's pair and an ambient class's have no body that keeps them coherent: a plain object may stand
+		// behind either, so each is one type both ways.
+		"an interface's accessor pair": {`
+interface Labelled { get text(): string; set text(value: string | null); }
+declare const labelled: Labelled;
+const view: { text: string | null } = labelled;`, "labelled"},
+		"an ambient class's accessor pair": {`
+declare class Labelled { get text(): string; set text(value: string | null); }
+declare const labelled: Labelled;
+const view: { text: string | null } = labelled;`, "labelled"},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Case.ts": fixture.source}
+			if name == "a getter wider than the target's read type" {
+				if diagnostics := ambientSemanticDiagnostics(test, files); len(diagnostics) == 0 {
+					test.Error("tsc accepted a getter wider than the target's read type")
+				}
+			} else {
+				ambientCheckTypes(test, files)
+			}
+			result := rule_testing.RunTypedFilesWithSetup(
+				test,
+				InvariantMutable,
+				files,
+				"Case.ts",
+				ambientSetup(test, files),
+			)
+			if fixture.span == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "mutableWidening")
+			expectSpans(test, fixture.source, result, fixture.span)
+		})
+	}
+}
+
+// writeTypedPairs is a rule that walks every site with options and reports each site whose walk offers its judge a
+// pair that is mutable or carries a write type, so a test can see which walks WalkOptions.WriteTypes reaches. No
+// other rule's judge reads either, so this stands in for one that would.
+func writeTypedPairs(options flow.WalkOptions) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:             "adamic/write-typed-pairs",
+		NeedsTypeChecker: true,
+		Run: func(ruleContext rule.Context, given rule.Given[rule.NoOptions]) rule.Listeners {
+			if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
+				return nil
+			}
+			walker := flow.WalkerFor(ruleContext)
+			judge := func(pair flow.Pair) (bool, bool) {
+				return pair.Mutable || pair.SourceWrite != nil || pair.TargetWrite != nil, true
+			}
+			return walker.Listeners(func(site flow.Site) {
+				if _, wrong := walker.WalkWith(site, judge, options); wrong {
+					ruleContext.ReportNode(site.Node, rule.Message{Id: "writeTyped", Description: "write-typed"})
+				}
+			})
+		},
+	}
+}
+
+// TestOnlyAWalkAskingForWriteTypesSeesThem: the option is invariant-mutable's alone. Adamic's field built with `new`
+// and seen as a split pair offers no mutable pair and no write type to the plain walk, nor to no-indexed-access-write's
+// options; asked for write types, the walk offers the split pair, mutable, since its view reads back what it writes.
+func TestOnlyAWalkAskingForWriteTypesSeesThem(test *testing.T) {
+	test.Parallel()
+	source := `interface Labelled { get text(): string; set text(value: string | null); }
+class Field { text = 'a'; }
+const seen: Labelled = new Field();`
+	for name, fixture := range map[string]struct {
+		options flow.WalkOptions
+		seen    bool
+	}{
+		"the plain walk":                    {flow.WalkOptions{}, false},
+		"no-indexed-access-write's options": {flow.WalkOptions{Methods: true}, false},
+		"invariant-mutable's other options": {flow.WalkOptions{ObjectIntersections: true, Methods: true}, false},
+		"a walk asking for write types":     {flow.WalkOptions{WriteTypes: true}, true},
+		"invariant-mutable's own options": {
+			flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
+			true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, writeTypedPairs(fixture.options), source)
+			if !fixture.seen {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, "writeTyped")
+			expectSpans(test, source, result, "new Field()")
+		})
+	}
 }
 
 // TestInvariantMutableStaysCleanOnAdamicsPrograms: Adamic 0.1 compiles all ten.

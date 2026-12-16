@@ -43,7 +43,9 @@ var (
  * proved the other direction when it accepted the site, so together the slot is invariant. That catches a
  * literal widened in a mutable slot (`{ kind: 'Circle' }` into `{ kind: string }`) and a callback slot
  * narrowed the wrong way, and leaves alone a slot whose two types differ only where writing back is safe, as
- * a DOM event handler's `this` does on every element seen as `Element`.
+ * a DOM event handler's `this` does on every element seen as `Element`. An accessor pair a class's body or the
+ * default library keeps coherent is judged per direction instead (#sjmasfj, throughWiderType): an `HTMLElement` seen
+ * as a `Node` reads its textContent as string and takes string | null through either.
  *
  * A read-only source slot made writable is the same hole one step removed (#gvzdft9): `readonly pet: Animal`
  * is covariant, so it may hold a Dog, and `{ pet: Animal }` over it writes a Cat there. tsc accepts a read-only
@@ -113,9 +115,8 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			if pair.Narrowable {
 				return true, false
 			}
-			// Writing through the wider type stores a target value where the original reads a source
-			// value, so every target value must be a source value too.
-			wrong := readonlyMadeWritable(ruleContext.Program, pair) || !walker.IsAssignable(pair.Target, pair.Source)
+			wrong := readonlyMadeWritable(ruleContext.Program, pair) ||
+				!throughWiderType(ruleContext.Program, typeChecker, walker, pair)
 			if wrong && !descend && nominalReports(typeChecker, pair.Source, pair.Target) {
 				// Not an instance of the class, or one with other type arguments: nominal-class's finding, on
 				// this pair, and one hole is one finding.
@@ -125,7 +126,11 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 		}
 		return walker.Listeners(func(site flow.Site) {
 			// Object intersections are this rule's to pair, and no other's (#b9a0wgy).
-			found, wrong := walker.WalkWith(site, judge, flow.WalkOptions{ObjectIntersections: true, Methods: true})
+			found, wrong := walker.WalkWith(
+				site,
+				judge,
+				flow.WalkOptions{ObjectIntersections: true, Methods: true, WriteTypes: true},
+			)
 			if !wrong {
 				return
 			}
@@ -148,6 +153,94 @@ var InvariantMutable = rule.Rule[rule.NoOptions]{
 			})
 		})
 	},
+}
+
+/*
+ * throughWiderType is a mutable slot that the wider type reads and writes soundly. A field is one storage, so
+ * writing through the wider type stores a target value where the original reads a source value: every value the
+ * target reads or writes must be a source value too, one type both ways. An accessor pair is not one storage
+ * (#sjmasfj, Adamic.md#classes.mutable-location-invariance): its getter says what a read gets and its setter what a
+ * write may send, so its getter is judged covariantly against the target's read type and its setter contravariantly
+ * against the target's write type. Element's textContent reads string and takes string | null, and seen as a Node's,
+ * string | null both ways, a read gets a string and a write sends what the element's own setter takes.
+ *
+ * Only where something keeps the pair coherent: a class's own get and set, whose body tsc checks, or the default
+ * library's declaration of a host object, the platform's contract. An interface's pair or an ambient class's may
+ * have a plain field behind it, since tsc relates a field to a split pair by its read type alone, so `{ text: 'a' }`
+ * passes as `{ get text(): string; set text(value: string | null) }` and then takes null.
+ */
+func throughWiderType(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	walker *flow.Walker,
+	pair flow.Pair,
+) bool {
+	sourceWrite, targetWrite := pair.Source, pair.Target
+	if pair.SourceWrite != nil {
+		sourceWrite, targetWrite = pair.SourceWrite, pair.TargetWrite
+	}
+	if setterWrites, coherent := coherentWrites(program, typeChecker, pair.SourceProperty, sourceWrite); coherent {
+		if !walker.IsAssignable(pair.Source, pair.Target) {
+			return false
+		}
+		for _, setterWrite := range setterWrites {
+			if !walker.IsAssignable(targetWrite, setterWrite) {
+				return false
+			}
+		}
+		return true
+	}
+	return walker.IsAssignable(pair.Target, pair.Source) && walker.IsAssignable(targetWrite, pair.Source)
+}
+
+/*
+ * coherentWrites is what a write through the wider type lands in, where the source's member is an accessor pair kept
+ * coherent, and false where it is not one. A property with a setter whose every declaration is a class's own accessor,
+ * outside any ambient context, or the default library's, takes its own write type.
+ *
+ * A property the checker builds from an intersection has no accessor flag of its own, and its write type is every
+ * part's at once. `window` is `Window & typeof globalThis`, so its `location` is built from Window's pair, which takes
+ * string | Location, and the global `var location: Location`, and takes only Location, while the one host attribute
+ * behind both takes a string and navigates. Where each such declaration is the default library's, the platform's own
+ * setter is what a write reaches, so each setter declared there is what must take it.
+ */
+func coherentWrites(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	property *ast.Symbol,
+	sourceWrite *checker.Type,
+) ([]*checker.Type, bool) {
+	if property == nil {
+		return nil, false
+	}
+	library := func(declaration *ast.Node) bool {
+		file := ast.GetSourceFileOfNode(declaration)
+		return file != nil && program != nil && rule.IsSourceFileDefaultLibrary(program, file)
+	}
+	if property.Flags()&ast.SymbolFlagsSetAccessor != 0 {
+		for _, declaration := range property.Declarations() {
+			if library(declaration) {
+				continue
+			}
+			if (declaration.Kind != ast.KindGetAccessor && declaration.Kind != ast.KindSetAccessor) ||
+				declaration.Parent == nil ||
+				!ast.IsClassLike(declaration.Parent) ||
+				declaration.Flags&ast.NodeFlagsAmbient != 0 {
+				return nil, false
+			}
+		}
+		return []*checker.Type{sourceWrite}, true
+	}
+	var setterWrites []*checker.Type
+	for _, declaration := range property.Declarations() {
+		if !library(declaration) {
+			return nil, false
+		}
+		if declaration.Kind == ast.KindSetAccessor && declaration.Symbol() != nil {
+			setterWrites = append(setterWrites, checker.CheckerGetWriteTypeOfSymbol(typeChecker, declaration.Symbol()))
+		}
+	}
+	return setterWrites, len(setterWrites) != 0
 }
 
 /*

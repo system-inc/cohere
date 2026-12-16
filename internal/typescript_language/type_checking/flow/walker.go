@@ -42,6 +42,9 @@ type Step struct {
 // covariant, so the value behind `readonly pet: Animal` may be a Dog, and a mutable target slot over it lets
 // the wider type write a Cat there (#gvzdft9). tsc refuses a read-only array, tuple or map as its mutable form,
 // so only a property sets it, and SourceProperty is that property, for a judge that asks where it was declared.
+//
+// SourceWrite and TargetWrite are a property's write types, under WalkOptions.WriteTypes, where either side's
+// differs from its read type, Source and Target; both are nil where neither does.
 type Pair struct {
 	Source         *checker.Type
 	Target         *checker.Type
@@ -49,6 +52,8 @@ type Pair struct {
 	Mutable        bool
 	SourceReadonly bool
 	SourceProperty *ast.Symbol
+	SourceWrite    *checker.Type
+	TargetWrite    *checker.Type
 
 	// Method is a pair of two methods' types (WalkOptions.Methods, or a literal's method site): the walk pairs
 	// their parameters, each a MethodParameter, since tsc compares a method's parameters both ways, and their
@@ -147,6 +152,14 @@ type WalkOptions struct {
 	// asks for it and judges the parameters. The other rules don't: a method's class-typed parameter would
 	// be the same hole again for nominal-class.
 	Methods bool
+
+	// WriteTypes pairs a property's write types beside its read types, Pair.SourceWrite and Pair.TargetWrite, where an
+	// accessor pair splits them (#sjmasfj): Element's textContent reads string and takes string | null.
+	// invariant-mutable asks for it and judges each direction. Such a pair is also judged where its read types are
+	// one type, stays mutable in a container just built, and is never recorded as met (see relate). The other rules
+	// judge what a slot holds, its read type, and none of their judges reads Mutable or a write type, so they don't
+	// ask; TestOnlyAWalkAskingForWriteTypesSeesThem pins that a walk without it is offered neither.
+	WriteTypes bool
 }
 
 // WalkWith is Walk with options.
@@ -159,6 +172,7 @@ func (walker *Walker) WalkWith(site Site, judge Judge, options WalkOptions) (Pai
 	walker.judge, walker.newContainer, walker.freshElements = judge, site.NewContainer, site.FreshElements
 	walker.objectIntersections = options.ObjectIntersections
 	walker.methods = options.Methods
+	walker.writeTypes = options.WriteTypes
 	walker.overridden = site.Overridden
 	walker.visited, walker.path = walker.visited[:0], walker.path[:0]
 	if len(walker.visitedSet) > 0 {
@@ -188,6 +202,7 @@ type Walker struct {
 	freshElements       bool
 	objectIntersections bool
 	methods             bool
+	writeTypes          bool
 	// overridden is the walk in progress's top-level target properties the value does not reach. See
 	// Site.Overridden.
 	overridden []string
@@ -283,11 +298,14 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 	if pair.Source == nil || pair.Target == nil || depth > maximumDepth {
 		return Pair{}, false
 	}
+	// A pair whose write types split from its read types is more than its two read types, so it is judged even where
+	// those are one type, and never recorded as met: met, it would hide a field's pair of the same read types.
+	splitWrites := pair.SourceWrite != nil || pair.TargetWrite != nil
 	if pair.Source == pair.Target {
 		// Two of one type have no part that differs, so the walk goes no further. The slot itself is still
 		// judged when a read-only source slot is made writable here: the value behind it may be narrower than
-		// the one type both name.
-		if !pair.Mutable || !pair.SourceReadonly {
+		// the one type both name, and where a write type differs from the type both read.
+		if !pair.Mutable || (!pair.SourceReadonly && !splitWrites) {
 			return Pair{}, false
 		}
 		if wrong, _ := walker.judge(pair); wrong {
@@ -296,7 +314,7 @@ func (walker *Walker) relate(pair Pair, depth int) (Pair, bool) {
 		}
 		return Pair{}, false
 	}
-	if walker.meet([2]*checker.Type{pair.Source, pair.Target}) {
+	if !splitWrites && walker.meet([2]*checker.Type{pair.Source, pair.Target}) {
 		return Pair{}, false
 	}
 
@@ -792,7 +810,7 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 		}
 		step := Step{Kind: StepProperty, Name: property.Name(), Index: -1}
 		built, literals := walker.partOf(pair.Literals, step)
-		if found, wrong := walker.into(pair, Pair{
+		part := Pair{
 			Source:         checker.CheckerGetTypeOfSymbol(walker.typeChecker, sourceProperty),
 			Target:         checker.CheckerGetTypeOfSymbol(walker.typeChecker, property),
 			Mutable:        ownSlotsShared && !readonly,
@@ -800,11 +818,35 @@ func (walker *Walker) parts(pair Pair, depth int) (Pair, bool) {
 			SourceProperty: sourceProperty,
 			Built:          built,
 			Literals:       literals,
-		}, step, depth); wrong {
+		}
+		if walker.writeTypes {
+			part.SourceWrite, part.TargetWrite = walker.writeTypesOf(part, sourceProperty, property)
+			// A container just built is held by no other name, but a split pair's view is two names in itself: what
+			// it writes, it reads back as another type (Adamic's `new Field()` seen as a split pair, then given null).
+			part.Mutable = part.Mutable || (part.SourceWrite != nil && !readonly)
+		}
+		if found, wrong := walker.into(pair, part, step, depth); wrong {
 			return found, true
 		}
 	}
 	return Pair{}, false
+}
+
+// writeTypesOf is a property pair's two write types where either differs from its read type, and nil for both where
+// neither does. Only an accessor pair's can: a field reads and takes one type.
+func (walker *Walker) writeTypesOf(part Pair, sourceProperty *ast.Symbol, property *ast.Symbol) (
+	*checker.Type,
+	*checker.Type,
+) {
+	if (sourceProperty.Flags()|property.Flags())&ast.SymbolFlagsSetAccessor == 0 {
+		return nil, nil
+	}
+	sourceWrite := checker.CheckerGetWriteTypeOfSymbol(walker.typeChecker, sourceProperty)
+	targetWrite := checker.CheckerGetWriteTypeOfSymbol(walker.typeChecker, property)
+	if sourceWrite == part.Source && targetWrite == part.Target {
+		return nil, nil
+	}
+	return sourceWrite, targetWrite
 }
 
 /*
