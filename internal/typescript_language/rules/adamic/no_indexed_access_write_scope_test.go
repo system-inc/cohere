@@ -116,6 +116,12 @@ func TestIndexedAccessWriteKeepsAGenericBodysSlot(test *testing.T) {
 			"export const resetter: Resetter = {\n    reset(target) {\n        " + resetBody + "    },\n};\n",
 		"a callback handed to a generic parameter": "declare function each(visit: " + resetSignature + "): void;\n" +
 			"each((target) => {\n    " + resetBody + "});\n",
+		// Under `satisfies` no enclosing site asks for the function's type, so only the scope check has it checked.
+		"an arrow made generic by satisfies": "export const reset = ((target) => {\n    " + resetBody +
+			"}) satisfies " + resetSignature + ";\n",
+		"a method made generic by satisfies": "interface Resetter {\n" +
+			"    reset<T extends { readonly value: number }>(target: T): void;\n}\n" +
+			"export const resetter = {\n    reset(target) {\n        " + resetBody + "    },\n} satisfies Resetter;\n",
 		// A class holds its polymorphic `this`, a type parameter, with no type parameter written anywhere.
 		"a class's own this": "export class Box {\n    value = 1;\n" +
 			"    reset(): this['value'] {\n        const value: this['value'] = 2;\n        return value;\n    }\n}\n",

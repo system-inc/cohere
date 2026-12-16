@@ -93,7 +93,9 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  * A function expression, an arrow or an object literal's method with no type parameter of its own is generic all the
  * same when its contextual type is: `const assign: <T>(target: T, key: keyof T) => void = (target, key) => ...` gives
  * the arrow T, and a write into `target[key]` there is a generic body's. So each function on the chain that declares
- * none is asked for the signature the checker gives it, one question per function and never per pair.
+ * none is asked for the signature the checker gives it, one question per function and never per pair. The checker
+ * gives a function its contextual signature's type parameters only once it has checked it in its context, which no
+ * enclosing site need have asked (`(target) => ... satisfies <T>(target: T) => void`), so that check is asked first.
  *
  * Such a site's types hold no free type parameter, so the only indexed access into one the walk can meet is a generic
  * signature's own, `get<T>(o: T, k: keyof T): T[keyof T]` met through an interface (#r6vr7em, ruled by Adamic and
@@ -118,6 +120,7 @@ func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool 
 		if len(current.TypeParameters()) != 0 {
 			return false
 		}
+		checkInContext(typeChecker, current)
 		// A function the checker gives no signature can't be shown free of type parameters, so its site is walked.
 		if signature := typeChecker.GetSignatureFromDeclaration(current); signature == nil ||
 			len(signature.TypeParameters()) != 0 {
@@ -125,6 +128,18 @@ func outOfTypeParameterScope(typeChecker *checker.Checker, site *ast.Node) bool 
 		}
 	}
 	return true
+}
+
+// checkInContext asks the checker for the type of a function expression or arrow, or of the object literal holding a
+// method, which checks the function in its context and so gives it its contextual signature's type parameters.
+func checkInContext(typeChecker *checker.Checker, function *ast.Node) {
+	switch {
+	case function.Kind == ast.KindFunctionExpression || function.Kind == ast.KindArrowFunction:
+		typeChecker.GetTypeAtLocation(function)
+	case function.Kind == ast.KindMethodDeclaration && function.Parent != nil &&
+		function.Parent.Kind == ast.KindObjectLiteralExpression:
+		typeChecker.GetTypeAtLocation(function.Parent)
+	}
 }
 
 /*
