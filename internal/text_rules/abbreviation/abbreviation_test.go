@@ -94,6 +94,9 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		// `max` and `min` between two words name their one spelling (#p8vappq).
 		{"getMaxAgeInMilliseconds", []string{"getMaximumAgeInMilliseconds"}},
 		{"minValueOf", []string{"minimumValueOf"}},
+		// `info` in every form names its one spelling (#p8vappq).
+		{"getPeriodInfo", []string{"getPeriodInformation"}},
+		{"userInfoPanel", []string{"userInformationPanel"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -378,6 +381,32 @@ func TestFindJudgesMaximumAndMinimumBetweenWords(test *testing.T) {
 	for _, name := range []string{
 		"getMaximumAge", "Maxwell", "readMinutes", "isMinimum", "AdminPanel", "MintColor",
 	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `info` is judged in every form, spelled `information` as nexus's `Log.information` spells it (#p8vappq): the whole
+// name, a prefix, a suffix and a segment, each naming its one spelling. Each form needs a word boundary after the word,
+// so `information` itself and the words that only hold its letters read clean.
+func TestFindJudgesInformationInEveryForm(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"info", `Identifier "info" should not be abbreviated. Use "information" or a more descriptive name.`},
+		{"infoPanel", `Identifier "infoPanel" should not be abbreviated. Use "informationPanel".`},
+		{"getPeriodInfo", `Identifier "getPeriodInfo" should not end with "Info". Use "getPeriodInformation".`},
+		{"userInfoPanel", `Identifier "userInfoPanel" abbreviates "Info". Use "userInformationPanel".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{"information", "getPeriodInformation", "isInformal", "readInfos", "Informant"} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
 		}
