@@ -1391,7 +1391,37 @@
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/no-dynamic-delete",
             "typeAware": false,
-            "messageIds": ["dynamicDelete"]
+            "messageIds": ["dynamicDelete"],
+            "sets": [
+                {
+                    "set": "cohere:next",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:react",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:style",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:tailwind",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:typescript",
+                    "severity": "error"
+                }
+            ]
         },
         {
             "name": "@typescript-eslint/no-empty-object-type",
