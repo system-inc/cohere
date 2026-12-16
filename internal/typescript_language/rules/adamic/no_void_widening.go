@@ -39,13 +39,11 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 		judge := func(pair flow.Pair) (bool, bool) {
 			// Judge the whole callable union before the walker chooses a safe member.
 			// Its call result includes the value-returning member even when the value
-			// itself entered through the void-returning member.
-			source := checker.CheckerGetSignaturesOfType(tc, pair.Source, checker.SignatureKindCall)
-			target := checker.CheckerGetSignaturesOfType(tc, pair.Target, checker.SignatureKindCall)
-			if len(source) == 1 && len(target) == 1 &&
-				checker.CheckerGetReturnTypeOfSignature(tc, source[0]).Flags()&checker.TypeFlagsVoid != 0 &&
-				readsVoidValue(tc, checker.CheckerGetReturnTypeOfSignature(tc, target[0])) &&
-				!proof.signatureEmpty(source[0]) {
+			// itself entered through the void-returning member. A `new` hands back what
+			// the constructor returned as a call does, so construct signatures are judged
+			// the same way.
+			if voidSignatureWidened(tc, &proof, pair, checker.SignatureKindCall) ||
+				voidSignatureWidened(tc, &proof, pair, checker.SignatureKindConstruct) {
 				return true, false
 			}
 			// Pair the promise's value directly, rather than descending into then's
@@ -79,6 +77,33 @@ var NoVoidWidening = rule.Rule[rule.NoOptions]{
 			)
 		})
 	},
+}
+
+// voidSignatureWidened says whether a pair hands a signature of kind returning void, not proven empty, where the
+// target's one signature of that kind returns a type that reads the value void may hide. Every type that carries the
+// signature is read alike: a function type, an interface or type literal with a call signature, an intersection
+// holding one. A source with one signature is judged as tsc relates it. An overloaded one is judged by each overload
+// that returns void and that tsc could relate the target's signature through, its parameters and its return both
+// assignable. An overload whose void the target refuses, `(): void` beside `(): undefined` handed where the return
+// must be undefined, is never the one a call through the target reaches: tsc relates the set by the other.
+func voidSignatureWidened(tc *checker.Checker, proof *voidBodyProof, pair flow.Pair, kind checker.SignatureKind) bool {
+	target := checker.CheckerGetSignaturesOfType(tc, pair.Target, kind)
+	if len(target) != 1 || !readsVoidValue(tc, checker.CheckerGetReturnTypeOfSignature(tc, target[0])) {
+		return false
+	}
+	source := checker.CheckerGetSignaturesOfType(tc, pair.Source, kind)
+	for _, signature := range source {
+		if checker.CheckerGetReturnTypeOfSignature(tc, signature).Flags()&checker.TypeFlagsVoid == 0 {
+			continue
+		}
+		if len(source) > 1 && !checker.CheckerIsSignatureAssignableTo(tc, signature, target[0], false) {
+			continue
+		}
+		if !proof.signatureEmpty(signature) {
+			return true
+		}
+	}
+	return false
 }
 
 // Only any or a union exposing a readable value is this hole. In particular,

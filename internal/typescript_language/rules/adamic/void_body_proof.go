@@ -20,7 +20,7 @@ func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
 	if signature == nil {
 		return false
 	}
-	declaration := signature.Declaration()
+	declaration := implementationOf(signature.Declaration())
 	if declaration == nil || !ast.IsFunctionLike(declaration) || declaration.Body() == nil {
 		return false
 	}
@@ -43,6 +43,23 @@ func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
 	}
 	proof.empty[declaration] = empty
 	return empty
+}
+
+// implementationOf is the declaration whose body runs for a signature: its own, or for an overload, which has none,
+// the implementation its function or method declares beside it. Every overload of a function runs the one body, so
+// that body proves each overload's result as a function's body proves its own.
+func implementationOf(declaration *ast.Node) *ast.Node {
+	if declaration == nil || declaration.Body() != nil ||
+		(declaration.Kind != ast.KindFunctionDeclaration && declaration.Kind != ast.KindMethodDeclaration) ||
+		declaration.Symbol() == nil {
+		return declaration
+	}
+	for _, sibling := range declaration.Symbol().Declarations() {
+		if sibling.Kind == declaration.Kind && sibling.Body() != nil {
+			return sibling
+		}
+	}
+	return declaration
 }
 
 func (proof *voidBodyProof) expressionEmpty(expression *ast.Node, depth int) bool {
