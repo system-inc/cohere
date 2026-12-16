@@ -111,6 +111,12 @@ func TestNoTypePredicateRefusesHasOwnOutsideTheRuling(test *testing.T) {
 		"a __proto__ method": hasOwnKindCheck("const Kinds = { __proto__(): number { return 1; }, Open: 1 };"),
 		"an annotated const": "interface KindsInterface { Open: number; Closed: number }\n" +
 			hasOwnKindCheck("const Kinds: KindsInterface = { Open: 1, Closed: 2 };"),
+		// hasOwn compares a key's text, and a string enum's member is a value whose text only happens to match, so
+		// a key whose type holds one is refused whole, even where its plain literals alone would meet the claim.
+		"a key whose union holds a string enum": "enum KindName { Open = 'Open', Closed = 'Closed' }\n" +
+			"const Kinds = { Open: 1, Closed: 2 };\n" +
+			"export function isKind(kind: KindName | 'Open' | 'Closed'): kind is 'Open' | 'Closed' {\n" +
+			"    return Object.hasOwn(Kinds, kind);\n}\n",
 		"a let":                hasOwnKindCheck("let Kinds = { Open: 1, Closed: 2 };"),
 		"a record from a call": hasOwnKindCheck("const Kinds = Object.freeze({ Open: 1, Closed: 2 });"),
 		"a local hasOwn look-alike": "const Kinds = { Open: 1, Closed: 2 };\n" +
