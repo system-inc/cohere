@@ -30,10 +30,10 @@ const (
 // methodWorld is one build of a method fixture: foreign as goos's build context matches its files, and user over it,
 // with user's type information and syntax, which a step that records user's type reads walks.
 type methodWorld struct {
-	foreign    *types.Package
-	user       *types.Package
-	userInfo   *types.Info
-	userSyntax []*ast.File
+	foreign         *types.Package
+	user            *types.Package
+	userInformation *types.Info
+	userSyntax      []*ast.File
 }
 
 // checkedMethodWorld type-checks foreign from foreignFiles, by file name, for goos, over one and two, and user from
@@ -99,14 +99,19 @@ func checkedMethodWorld(test *testing.T, goos string, foreignFiles map[string]st
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{},
+	typeInformation := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{},
 		Uses: map[*ast.Ident]types.Object{}, Implicits: map[ast.Node]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Instances: map[*ast.Ident]types.Instance{}}
-	user, checkError := configuration.Check(methodUserPath, fileSet, []*ast.File{userSyntax}, info)
+	user, checkError := configuration.Check(methodUserPath, fileSet, []*ast.File{userSyntax}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking user for %s: %v", goos, checkError)
 	}
-	return methodWorld{foreign: foreign, user: user, userInfo: info, userSyntax: []*ast.File{userSyntax}}
+	return methodWorld{
+		foreign:         foreign,
+		user:            user,
+		userInformation: typeInformation,
+		userSyntax:      []*ast.File{userSyntax},
+	}
 }
 
 // methodUser is the user package every method fixture shares but where a step says otherwise: Mine, whose Close and
@@ -295,8 +300,10 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 		{
 			name: "a windows-only concrete method beside an Interface lookup of an interface's method, held, since " +
 				"initialism indexes interfaces alone",
-			files: map[string]string{"foreign.go": methodForeign,
-				"handle_windows.go": "package foreign\n\ntype Handle struct{}\n\nfunc (Handle) Close() error { return nil }\n"},
+			files: map[string]string{
+				"foreign.go":        methodForeign,
+				"handle_windows.go": "package foreign\n\ntype Handle struct{}\n\nfunc (Handle) Close() error { return nil }\n",
+			},
 			user:   closingMine,
 			lookup: unanswered(build_reads.QueryInterface, "Close"),
 		},
@@ -832,7 +839,7 @@ func TestAMethodLookupHoldsUnlessItsRulesBitCouldFlip(test *testing.T) {
 			// No syntax and no type information: Mine's reads are none, and the lookup is what each step is about,
 			// unless the step is about what the type reads catch.
 			if step.typeReads {
-				reads.RecordTypes(host.user, host.userInfo, host.userSyntax)
+				reads.RecordTypes(host.user, host.userInformation, host.userSyntax)
 			} else {
 				reads.RecordTypes(host.user, &types.Info{}, nil)
 			}

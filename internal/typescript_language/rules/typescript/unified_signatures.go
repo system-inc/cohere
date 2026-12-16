@@ -246,18 +246,18 @@ func unifiedSignaturesOverloadKey(ruleContext rule.Context, node *ast.Node) stri
 		}
 	}
 
-	info := ""
+	information := ""
 	switch {
 	case name == nil:
-		info = "identifier_"
+		information = "identifier_"
 	case name.Kind == ast.KindIdentifier:
-		info = "identifier_" + name.AsIdentifier().Text
+		information = "identifier_" + name.AsIdentifier().Text
 	case name.Kind == ast.KindPrivateIdentifier:
-		info = "private_identifier_" + name.AsPrivateIdentifier().Text
+		information = "private_identifier_" + name.AsPrivateIdentifier().Text
 	default:
-		info = unifiedSignaturesNodeText(ruleContext, name)
+		information = unifiedSignaturesNodeText(ruleContext, name)
 	}
-	return computed + staticness + info
+	return computed + staticness + information
 }
 
 // unifiedSignaturesNodeText is upstream's `sourceCode.getText(node)`.

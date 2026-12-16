@@ -96,7 +96,7 @@ func checkComparison(context *rule.Context, node ast.Node, _ []ast.Node) {
 // -(2+3). A named constant, true and false, nil, a conversion and a call to len are each written with an identifier,
 // so none is truly constant, whatever its value.
 func isTrulyConstant(context *rule.Context, expression ast.Expr) bool {
-	typeAndValue, isRecorded := context.TypesInfo.Types[expression]
+	typeAndValue, isRecorded := context.TypeInformation.Types[expression]
 	if !isRecorded || typeAndValue.Value == nil {
 		return false
 	}

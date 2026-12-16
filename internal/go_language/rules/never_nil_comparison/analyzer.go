@@ -105,7 +105,7 @@ func Check(context *rule.Context, function *intermediate_representation.Function
 func checkIf(context *rule.Context, function *intermediate_representation.Function, statement *ast.IfStmt) {
 	comparison, isComparison := ast.Unparen(statement.Cond).(*ast.BinaryExpr)
 	if !isComparison || comparison.Op != token.EQL && comparison.Op != token.NEQ ||
-		!isUniverseNil(context.TypesInfo, comparison.Y) {
+		!isUniverseNil(context.TypeInformation, comparison.Y) {
 		return
 	}
 	compared := ast.Unparen(comparison.X)
@@ -134,7 +134,7 @@ func checkIf(context *rule.Context, function *intermediate_representation.Functi
 	identifier, isIdentifier := compared.(*ast.Ident)
 	isVariable := false
 	if isIdentifier {
-		_, isVariable = context.TypesInfo.ObjectOf(identifier).(*types.Var)
+		_, isVariable = context.TypeInformation.ObjectOf(identifier).(*types.Var)
 	}
 	if isVariable {
 		if value.Parent() == function {
@@ -151,9 +151,11 @@ func checkIf(context *rule.Context, function *intermediate_representation.Functi
 
 // isUniverseNil is whether expression is the identifier nil, parentheses stripped, naming the universe's nil and not
 // a declaration that shadows it.
-func isUniverseNil(typesInfo *types.Info, expression ast.Expr) bool {
+func isUniverseNil(typeInformation *types.Info, expression ast.Expr) bool {
 	identifier, isIdentifier := ast.Unparen(expression).(*ast.Ident)
-	return isIdentifier && identifier.Name == "nil" && typesInfo.ObjectOf(identifier) == types.Universe.Lookup("nil")
+	return isIdentifier &&
+		identifier.Name == "nil" &&
+		typeInformation.ObjectOf(identifier) == types.Universe.Lookup("nil")
 }
 
 // neverNilValues is whether value is never nil, because the function made it as an allocation, a make, a function

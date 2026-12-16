@@ -356,12 +356,12 @@ func isDescentAccessor(name string) bool {
 
 // isOwnSourceFile reports whether an expression is the rule context's own file, `<context>.SourceFile`,
 // whose text a rule may read in full: its own bytes are in every key it has.
-func isOwnSourceFile(expression ast.Expr, info *types.Info) bool {
+func isOwnSourceFile(expression ast.Expr, typeInformation *types.Info) bool {
 	selector, ok := expression.(*ast.SelectorExpr)
 	if !ok || selector.Sel.Name != "SourceFile" {
 		return false
 	}
-	selection := info.Selections[selector]
+	selection := typeInformation.Selections[selector]
 	if selection == nil {
 		return false
 	}
@@ -380,38 +380,40 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 	test.Helper()
 
 	type body struct {
-		node ast.Node
-		info *types.Info
+		node            ast.Node
+		typeInformation *types.Info
 	}
 	bodies := map[types.Object]body{}
 	trustedBodies := map[string]body{}
 	type ruleFile struct {
-		path string
-		file *ast.File
-		info *types.Info
+		path            string
+		file            *ast.File
+		typeInformation *types.Info
 	}
 	var ruleFiles []ruleFile
 	for _, loadedPackage := range loaded {
 		for _, file := range loadedPackage.Syntax {
 			path := loadedPackage.FileSet.Position(file.Pos()).Filename
 			if strings.Contains(path, tree.rulesDirectory) && !strings.HasSuffix(path, "_test.go") {
-				ruleFiles = append(ruleFiles, ruleFile{path, file, loadedPackage.TypesInfo})
+				ruleFiles = append(ruleFiles, ruleFile{path, file, loadedPackage.TypeInformation})
 			}
 			for _, declaration := range file.Decls {
 				switch typed := declaration.(type) {
 				case *ast.FuncDecl:
-					if object := loadedPackage.TypesInfo.Defs[typed.Name]; object != nil && typed.Body != nil {
-						bodies[object] = body{typed, loadedPackage.TypesInfo}
+					if object := loadedPackage.TypeInformation.Defs[typed.Name]; object != nil && typed.Body != nil {
+						bodies[object] = body{typed, loadedPackage.TypeInformation}
 						if typed.Recv == nil && ownFileDeclarationReaders[object.Pkg().Name()+"."+object.Name()] {
-							trustedBodies[object.Pkg().Name()+"."+object.Name()] = body{typed, loadedPackage.TypesInfo}
+							trustedBodies[object.Pkg().Name()+
+								"."+
+								object.Name()] = body{typed, loadedPackage.TypeInformation}
 						}
 					}
 				case *ast.GenDecl:
 					for _, spec := range typed.Specs {
 						if value, ok := spec.(*ast.ValueSpec); ok {
 							for _, name := range value.Names {
-								if object := loadedPackage.TypesInfo.Defs[name]; object != nil {
-									bodies[object] = body{value, loadedPackage.TypesInfo}
+								if object := loadedPackage.TypeInformation.Defs[name]; object != nil {
+									bodies[object] = body{value, loadedPackage.TypeInformation}
 								}
 							}
 						}
@@ -450,14 +452,14 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 				return false
 			}
 			memo[object] = 1
-			found := walk(target.node, target.info)
+			found := walk(target.node, target.typeInformation)
 			memo[object] = 2
 			if found {
 				memo[object] = 3
 			}
 			return found
 		}
-		walk = func(node ast.Node, info *types.Info) bool {
+		walk = func(node ast.Node, typeInformation *types.Info) bool {
 			found := false
 			ast.Inspect(node, func(child ast.Node) bool {
 				if found {
@@ -465,18 +467,20 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 				}
 				switch typed := child.(type) {
 				case *ast.CallExpr:
-					if matchesCall != nil && matchesCall(typed, info) {
+					if matchesCall != nil && matchesCall(typed, typeInformation) {
 						found = true
 					}
 				case *ast.SelectorExpr:
-					selection := info.Selections[typed]
-					if selection != nil && matchesSelector != nil && matchesSelector(typed, selection, info) {
+					selection := typeInformation.Selections[typed]
+					if selection != nil &&
+						matchesSelector != nil &&
+						matchesSelector(typed, selection, typeInformation) {
 						found = true
 					} else if selection != nil && compiler(selection.Obj()) && matches(selection.Obj()) {
 						found = true
 					}
 				case *ast.Ident:
-					object := info.Uses[typed]
+					object := typeInformation.Uses[typed]
 					if compiler(object) && matches(object) {
 						found = true
 					} else if object != nil && follow(object) {
@@ -494,26 +498,26 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 			return isImportedDeclarationField(selection)
 		},
 		// The trusted reader is trusted only when handed the rule's own file.
-		func(call *ast.CallExpr, info *types.Info) bool {
+		func(call *ast.CallExpr, typeInformation *types.Info) bool {
 			selector, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok {
 				return false
 			}
-			object := info.Uses[selector.Sel]
+			object := typeInformation.Uses[selector.Sel]
 			if object == nil ||
 				object.Pkg() == nil ||
 				(object.Pkg().Name()+"."+object.Name() != "rule.DeclarationsIn" &&
 					object.Pkg().Name()+"."+object.Name() != "rule.IsReactPragmaBinding") {
 				return false
 			}
-			return len(call.Args) == 0 || !isOwnSourceFile(call.Args[0], info)
+			return len(call.Args) == 0 || !isOwnSourceFile(call.Args[0], typeInformation)
 		})
-	readsForeignText := func(selector *ast.SelectorExpr, selection *types.Selection, info *types.Info) bool {
+	readsForeignText := func(selector *ast.SelectorExpr, selection *types.Selection, typeInformation *types.Info) bool {
 		return selector.Sel.Name == "Text" &&
 			compiler(selection.Obj()) &&
 			selection.Kind() == types.MethodVal &&
 			strings.Contains(types.TypeString(selection.Recv(), nil), "SourceFile") &&
-			!isOwnSourceFile(selector.X, info)
+			!isOwnSourceFile(selector.X, typeInformation)
 	}
 	reachesDescent := reaches(func(object types.Object) bool { return isDescentAccessor(object.Name()) },
 		readsForeignText, nil)
@@ -529,7 +533,7 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 			return isOtherFileProgramRead(selection)
 		}, nil)
 	reachesNodeInterface := reaches(func(types.Object) bool { return false },
-		func(selector *ast.SelectorExpr, selection *types.Selection, info *types.Info) bool {
+		func(selector *ast.SelectorExpr, selection *types.Selection, typeInformation *types.Info) bool {
 			if selection.Kind() != types.MethodVal || !types.IsInterface(selection.Recv()) {
 				return false
 			}
@@ -557,7 +561,7 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		switch {
 		case !found:
 			scan.missingTrustedReaders = append(scan.missingTrustedReaders, name)
-		case reachesReaderDescent(reader.node, reader.info):
+		case reachesReaderDescent(reader.node, reader.typeInformation):
 			scan.trustedReadersReachingBodies = append(scan.trustedReadersReachingBodies, name)
 		}
 	}
@@ -571,14 +575,14 @@ func scanTypeReach(test *testing.T, tree lintTree, loaded []*go_types.Package) t
 		if claimsShapes {
 			scan.claims = append(scan.claims, name)
 		}
-		if reachesDeclaration(entry.file, entry.info) && reachesDescent(entry.file, entry.info) {
+		if reachesDeclaration(entry.file, entry.typeInformation) && reachesDescent(entry.file, entry.typeInformation) {
 			scan.mayReadImportedBodies[name] = true
 			scan.reason[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
 		}
-		if reachesOtherFiles(entry.file, entry.info) {
+		if reachesOtherFiles(entry.file, entry.typeInformation) {
 			scan.readsOtherFiles[name] = filepath.Base(filepath.Dir(entry.path)) + "/" + filepath.Base(entry.path)
 		}
-		if reachesNodeInterface(entry.file, entry.info) {
+		if reachesNodeInterface(entry.file, entry.typeInformation) {
 			scan.callsNodeInterfaces = append(
 				scan.callsNodeInterfaces,
 				filepath.Base(filepath.Dir(entry.path))+"/"+filepath.Base(entry.path),

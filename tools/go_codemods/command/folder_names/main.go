@@ -322,10 +322,10 @@ func (plan *plan) planLoad(
 			continue
 		}
 		renamePackage := local_rename.Package{
-			FileSet: rootsPackage.Fset,
-			Types:   rootsPackage.Types,
-			Info:    rootsPackage.TypesInfo,
-			Files:   files,
+			FileSet:     rootsPackage.Fset,
+			Types:       rootsPackage.Types,
+			Information: rootsPackage.TypesInfo,
+			Files:       files,
 		}
 		checked := local_rename.Check(renamePackage, proposals)
 		for _, rejection := range checked.Rejections {

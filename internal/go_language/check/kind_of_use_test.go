@@ -126,7 +126,7 @@ func kindRestoring(test *testing.T, user string) Restoring {
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -143,12 +143,12 @@ func kindRestoring(test *testing.T, user string) Restoring {
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	checked, checkError := configuration.Check(kindUser, fileSet, []*ast.File{file}, info)
+	checked, checkError := configuration.Check(kindUser, fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the %s user on the host: %v", user, checkError)
 	}
 	reads := &build_reads.Reads{}
-	reads.RecordTypes(checked, info, []*ast.File{file})
+	reads.RecordTypes(checked, typeInformation, []*ast.File{file})
 	if closureOnly := reads.ClosureOnly() != ""; closureOnly != (user == "linknamed") {
 		test.Fatalf("the %s user's reads are judged by closure alone %t, %q, want %t", user, closureOnly,
 			reads.ClosureOnly(), user == "linknamed")

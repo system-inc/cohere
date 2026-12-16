@@ -88,7 +88,7 @@ func Check(context *rule.Context, typeSwitch *ast.TypeSwitchStmt) {
 	if !isIdentifier {
 		return
 	}
-	switchedObject := context.TypesInfo.ObjectOf(switched)
+	switchedObject := context.TypeInformation.ObjectOf(switched)
 	// The assertions the binding can replace: those in a case's body, where the binding is declared. The original
 	// gathers every offender, those in a case's type too, which the port leaves as they are.
 	var bodyOffenders []*ast.TypeAssertExpr
@@ -177,13 +177,16 @@ func offendersOf(
 			return true
 		}
 		asserted, isIdentifier := assertion.X.(*ast.Ident)
-		if !isIdentifier || context.TypesInfo.ObjectOf(asserted) != switchedObject {
+		if !isIdentifier || context.TypeInformation.ObjectOf(asserted) != switchedObject {
 			hasUnrelatedAssertion = true
 			return false
 		}
 		// The types are compared by identity, so an alias of the case's type is the case's type. A nested type
 		// switch's guard has no type expression, whose type is nil, which is identical to no case's.
-		if !types.Identical(context.TypesInfo.TypeOf(clause.List[0]), context.TypesInfo.TypeOf(assertion.Type)) {
+		if !types.Identical(
+			context.TypeInformation.TypeOf(clause.List[0]),
+			context.TypeInformation.TypeOf(assertion.Type),
+		) {
 			hasUnrelatedAssertion = true
 			return false
 		}
@@ -224,7 +227,7 @@ func commaOkValuesOf(typeSwitch *ast.TypeSwitchStmt) map[*ast.TypeAssertExpr]ast
 func isWrittenIn(context *rule.Context, typeSwitch *ast.TypeSwitchStmt, switchedObject types.Object) bool {
 	isSwitched := func(expression ast.Expr) bool {
 		identifier, isIdentifier := ast.Unparen(expression).(*ast.Ident)
-		return isIdentifier && context.TypesInfo.ObjectOf(identifier) == switchedObject
+		return isIdentifier && context.TypeInformation.ObjectOf(identifier) == switchedObject
 	}
 	isWritten := false
 	ast.Inspect(typeSwitch.Body, func(node ast.Node) bool {
@@ -252,7 +255,7 @@ func isWrittenIn(context *rule.Context, typeSwitch *ast.TypeSwitchStmt, switched
 // shadows the binding, which compiles.
 func isNameDeclaredInClause(context *rule.Context, typeSwitch *ast.TypeSwitchStmt, name string) bool {
 	for _, entry := range typeSwitch.Body.List {
-		scope, hasScope := context.TypesInfo.Scopes[entry]
+		scope, hasScope := context.TypeInformation.Scopes[entry]
 		if hasScope && scope.Lookup(name) != nil {
 			return true
 		}

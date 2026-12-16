@@ -64,7 +64,7 @@ func TestInstructionCommentsStayOnTheKindsThatCarryThem(test *testing.T) {
 		_ []static_single_assignment.StaticSingleAssignmentViolation, _ []string, _ int) {
 		read(function)
 	})
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	built.Build()
 	for _, function := range differentialOurSourceFunctions(built) {
 		read(function)

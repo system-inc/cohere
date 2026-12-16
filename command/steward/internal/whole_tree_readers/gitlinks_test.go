@@ -29,7 +29,7 @@ const gitlinkPackage = "github.com/system-inc/cohere/internal/go_language/projec
 // pointer alike, but the target of a plain assignment, which writes it; a key of a composite literal is no selection
 // and writes it too. What reads every field at once, a comparison, a conversion or a value handed to fmt, is not one
 // it sees.
-func gitlinkPinReads(fileSet *token.FileSet, files []*ast.File, info *types.Info) []string {
+func gitlinkPinReads(fileSet *token.FileSet, files []*ast.File, typeInformation *types.Info) []string {
 	written := map[*ast.SelectorExpr]bool{}
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -45,7 +45,7 @@ func gitlinkPinReads(fileSet *token.FileSet, files []*ast.File, info *types.Info
 		})
 	}
 	var reads []string
-	for selector, selection := range info.Selections {
+	for selector, selection := range typeInformation.Selections {
 		if selection.Kind() != types.FieldVal || written[selector] || !isGitlinkPin(selection.Obj()) {
 			continue
 		}
@@ -187,12 +187,17 @@ func TestThePinFinderSeesEachRead(test *testing.T) {
 		if parseError != nil {
 			test.Fatal(parseError)
 		}
-		info := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
-		checked, checkError := (&types.Config{Importer: imports}).Check(path, fileSet, []*ast.File{file}, info)
+		typeInformation := &types.Info{Selections: map[*ast.SelectorExpr]*types.Selection{}}
+		checked, checkError := (&types.Config{Importer: imports}).Check(
+			path,
+			fileSet,
+			[]*ast.File{file},
+			typeInformation,
+		)
 		if checkError != nil {
 			test.Fatal(checkError)
 		}
-		return checked, file, info
+		return checked, file, typeInformation
 	}
 	project, _, _ := check(gitlinkPackage, `package project
 
@@ -203,7 +208,7 @@ type Gitlink struct {
 
 type Elsewhere struct{ Pin string }
 `, importer.Default())
-	_, file, info := check("example.com/planted", `package planted
+	_, file, typeInformation := check("example.com/planted", `package planted
 
 import "github.com/system-inc/cohere/internal/go_language/project"
 
@@ -221,7 +226,7 @@ func plant(link project.Gitlink, pointer *project.Gitlink, outer wrapped, mine o
 	_ = []string{link.Path, outer.Pin, *address, link.Pin}
 }
 `, checkedPackages{gitlinkPackage: project})
-	found := gitlinkPinReads(fileSet, []*ast.File{file}, info)
+	found := gitlinkPinReads(fileSet, []*ast.File{file}, typeInformation)
 	want := []string{"planted.go:14:7: link.Pin", "planted.go:15:22: pointer.Pin", "planted.go:16:32: outer.Pin",
 		"planted.go:16:52: link.Pin"}
 	if !slices.Equal(found, want) {

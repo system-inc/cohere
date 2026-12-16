@@ -156,7 +156,7 @@ func localsDeclaredWith(
 			return
 		}
 		for index, name := range names {
-			variable, isVariable := context.TypesInfo.Defs[name].(*types.Var)
+			variable, isVariable := context.TypeInformation.Defs[name].(*types.Var)
 			if isVariable && !written[variable] && holds(values[index]) {
 				declared[variable] = true
 			}
@@ -193,7 +193,7 @@ func writtenVariables(context *rule.Context, body *ast.BlockStmt) map[*types.Var
 		// A declaration's own name is in Defs, never Uses, so only a later write is marked. A define that redeclares
 		// a variable records it in Uses, which marks it too.
 		if name, isIdentifier := ast.Unparen(expression).(*ast.Ident); isIdentifier {
-			if variable, isVariable := context.TypesInfo.Uses[name].(*types.Var); isVariable {
+			if variable, isVariable := context.TypeInformation.Uses[name].(*types.Var); isVariable {
 				written[variable] = true
 			}
 		}
@@ -230,7 +230,7 @@ func isMeasurement(context *rule.Context, expression ast.Expr, readings map[*typ
 	if !isCall {
 		return false
 	}
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction || function.Pkg() == nil || function.Pkg().Path() != "time" {
 		return false
 	}
@@ -246,7 +246,7 @@ func isMeasurement(context *rule.Context, expression ast.Expr, readings map[*typ
 		// start), passes it as the first argument, which the arguments already hold.
 		operands := call.Args
 		if selector, isSelector := ast.Unparen(call.Fun).(*ast.SelectorExpr); isSelector {
-			if selection, isSelection := context.TypesInfo.Selections[selector]; isSelection &&
+			if selection, isSelection := context.TypeInformation.Selections[selector]; isSelection &&
 				selection.Kind() == types.MethodVal {
 				operands = append([]ast.Expr{selector.X}, call.Args...)
 			}
@@ -265,10 +265,10 @@ func isMeasurement(context *rule.Context, expression ast.Expr, readings map[*typ
 func isClockReading(context *rule.Context, expression ast.Expr, readings map[*types.Var]bool) bool {
 	switch value := ast.Unparen(expression).(type) {
 	case *ast.Ident:
-		variable, isVariable := context.TypesInfo.Uses[value].(*types.Var)
+		variable, isVariable := context.TypeInformation.Uses[value].(*types.Var)
 		return isVariable && readings[variable]
 	case *ast.CallExpr:
-		function, isFunction := typeutil.Callee(context.TypesInfo, value).(*types.Func)
+		function, isFunction := typeutil.Callee(context.TypeInformation, value).(*types.Func)
 		return isFunction && function.Pkg() != nil && function.Pkg().Path() == "time" && function.Name() == "Now" &&
 			function.Signature().Recv() == nil
 	}
@@ -278,7 +278,7 @@ func isClockReading(context *rule.Context, expression ast.Expr, readings map[*ty
 // isMeasured is whether operand is a measured duration: the measuring call itself, or a local holding one.
 func isMeasured(context *rule.Context, operand ast.Expr, clock clockLocals) bool {
 	if name, isIdentifier := ast.Unparen(operand).(*ast.Ident); isIdentifier {
-		variable, isVariable := context.TypesInfo.Uses[name].(*types.Var)
+		variable, isVariable := context.TypeInformation.Uses[name].(*types.Var)
 		return isVariable && clock.measured[variable]
 	}
 	return isMeasurement(context, operand, clock.readings)
@@ -366,7 +366,7 @@ func failsTestDirectly(context *rule.Context, body *ast.BlockStmt) bool {
 		}
 		// A method value only, read by the type it is called on: Error and its siblings are declared on testing's
 		// unexported common and promoted to *testing.T, so the receiver is what says it is a test's.
-		selection, isSelection := context.TypesInfo.Selections[selector]
+		selection, isSelection := context.TypeInformation.Selections[selector]
 		if !isSelection || selection.Kind() != types.MethodVal || !isPointerToTestingT(selection.Recv()) {
 			return true
 		}
@@ -384,7 +384,7 @@ func isTest(context *rule.Context, function *ast.FuncDecl) bool {
 	if function.Recv != nil || function.Body == nil || !isTestName(function.Name.Name) {
 		return false
 	}
-	object, isFunction := context.TypesInfo.Defs[function.Name].(*types.Func)
+	object, isFunction := context.TypeInformation.Defs[function.Name].(*types.Func)
 	if !isFunction {
 		return false
 	}

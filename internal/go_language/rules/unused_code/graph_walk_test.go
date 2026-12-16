@@ -31,13 +31,18 @@ func TestReadResolvesAnIdentifierAsObjectOfDoes(test *testing.T) {
 	if parseError != nil {
 		test.Fatalf("parsing the package: %v", parseError)
 	}
-	typesInfo := &types.Info{
+	typeInformation := &types.Info{
 		Defs:   map[*ast.Ident]types.Object{},
 		Uses:   map[*ast.Ident]types.Object{},
 		Scopes: map[ast.Node]*types.Scope{},
 		Types:  map[ast.Expr]types.TypeAndValue{},
 	}
-	typesPackage, checkError := (&types.Config{}).Check("example.com/defined", fileSet, []*ast.File{file}, typesInfo)
+	typesPackage, checkError := (&types.Config{}).Check(
+		"example.com/defined",
+		fileSet,
+		[]*ast.File{file},
+		typeInformation,
+	)
 	if checkError != nil {
 		test.Fatalf("type-checking the package: %v", checkError)
 	}
@@ -49,21 +54,21 @@ func TestReadResolvesAnIdentifierAsObjectOfDoes(test *testing.T) {
 			case "parameter":
 				identifiers["the definition"] = identifier
 			case "shared":
-				if _, isUse := typesInfo.Uses[identifier]; isUse {
+				if _, isUse := typeInformation.Uses[identifier]; isUse {
 					identifiers["the use"] = identifier
 				}
 			}
 		}
 		return true
 	})
-	if _, isUse := typesInfo.Uses[identifiers["the definition"]]; isUse {
+	if _, isUse := typeInformation.Uses[identifiers["the definition"]]; isUse {
 		test.Fatal("the function literal's parameter is in Uses, so it proves nothing of the fallback")
 	}
 
 	for name, identifier := range identifiers {
-		built := newGraph(fileSet, []*ast.File{file}, typesPackage, typesInfo, nil, nil)
+		built := newGraph(fileSet, []*ast.File{file}, typesPackage, typeInformation, nil, nil)
 		built.read(identifier, reader)
-		readObject := typesInfo.ObjectOf(identifier)
+		readObject := typeInformation.ObjectOf(identifier)
 		if readObject == nil {
 			test.Fatalf("%s, %s, resolves to no object", name, identifier.Name)
 		}

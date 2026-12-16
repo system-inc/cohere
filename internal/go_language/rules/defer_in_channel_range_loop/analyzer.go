@@ -58,7 +58,7 @@ var Analyzer = dispatch.RuleAnalyzer(
 // Check judges one range loop: one over a channel whose body, closures aside, the walk does not judge might end has
 // every defer in its body reported.
 func Check(context *rule.Context, loop *ast.RangeStmt) {
-	if _, isChannel := core_type.Of(context.TypesInfo.TypeOf(loop.X)).(*types.Chan); !isChannel {
+	if _, isChannel := core_type.Of(context.TypeInformation.TypeOf(loop.X)).(*types.Chan); !isChannel {
 		return
 	}
 	defers := []*ast.DeferStmt{}

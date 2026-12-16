@@ -231,17 +231,17 @@ func (collector *dependencyCollector) scopeIsActive(scope ScopeId) bool {
 // the work is linear in the graph and the loops are over slices fixed before the walk begins.
 func (collector *dependencyCollector) walk(
 	function *Function,
-	terminals map[static_single_assignment.BlockId]scopeBlockInfo,
+	terminals map[static_single_assignment.BlockId]scopeBlockInformation,
 ) {
 	for _, block := range function.Blocks {
 		if block == nil {
 			continue
 		}
-		if info, ok := terminals[block.Id]; ok {
-			if info.begins {
-				collector.enterScope(info.scope)
+		if scopeBlockInformation, ok := terminals[block.Id]; ok {
+			if scopeBlockInformation.begins {
+				collector.enterScope(scopeBlockInformation.scope)
 			} else {
-				collector.exitScope(info.scope)
+				collector.exitScope(scopeBlockInformation.scope)
 			}
 		}
 

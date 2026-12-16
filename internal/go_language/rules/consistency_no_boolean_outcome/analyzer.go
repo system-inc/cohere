@@ -158,7 +158,7 @@ func judgeTypeSpec(context *rule.Context, node ast.Node, _ []ast.Node) {
 // checker so that bool is the predeclared type and not a spelling. It is nil when the checker has no struct for the
 // literal, which only broken code gives.
 func structFields(context *rule.Context, structType *ast.StructType) []field {
-	checked, isStruct := context.TypesInfo.TypeOf(structType).(*types.Struct)
+	checked, isStruct := context.TypeInformation.TypeOf(structType).(*types.Struct)
 	if !isStruct {
 		return nil
 	}

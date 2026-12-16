@@ -1053,9 +1053,9 @@ func hasGoFiles(directory string) bool {
 		if entry.Type().IsRegular() {
 			return true
 		}
-		if info, statError := os.Stat(
+		if fileInformation, statError := os.Stat(
 			filepath.Join(directory, entry.Name()),
-		); statError == nil && info.Mode().IsRegular() {
+		); statError == nil && fileInformation.Mode().IsRegular() {
 			return true
 		}
 	}

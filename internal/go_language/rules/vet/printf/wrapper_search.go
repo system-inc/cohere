@@ -98,24 +98,24 @@ func findPrintLike(pass *analysis.Pass, kinds wrapperKinds) {
 // assigned to a variable, a field or an imported variable, or each method of an interface in a file of go1.26 or
 // later.
 func (search *wrapperSearch) gather(cursor inspector.Cursor) {
-	info := search.pass.TypesInfo
+	typeInformation := search.pass.TypesInfo
 	switch node := cursor.Node().(type) {
 	case *ast.FuncDecl:
 		// func wrapf(format string, args ...any) {...}
 		if node.Body == nil {
 			return
 		}
-		if function, isFunction := info.Defs[node.Name].(*types.Func); isFunction {
+		if function, isFunction := typeInformation.Defs[node.Name].(*types.Func); isFunction {
 			search.add(function, function.Signature(), cursor.ChildAt(edge.FuncDecl_Body, -1))
 		}
 	case *ast.FuncLit:
 		// var wrapf = func(format string, args ...any) {...}, wrapf := func..., or wrapf = func..., where wrapf may
 		// also be a field, x.wrapf, or an imported variable, pkg.Wrapf.
-		variable := assignedVariable(info, cursor)
+		variable := assignedVariable(typeInformation, cursor)
 		if variable == nil {
 			return
 		}
-		if signature, isSignature := info.TypeOf(node).(*types.Signature); isSignature {
+		if signature, isSignature := typeInformation.TypeOf(node).(*types.Signature); isSignature {
 			search.add(variable, signature, cursor.ChildAt(edge.FuncLit_Body, -1))
 		}
 	case *ast.InterfaceType:
@@ -124,7 +124,7 @@ func (search *wrapperSearch) gather(cursor inspector.Cursor) {
 		if !fileUsesGoVersion(search.pass, enclosingFile(cursor), go126) {
 			return
 		}
-		declared, isInterface := info.TypeOf(node).(*types.Interface)
+		declared, isInterface := typeInformation.TypeOf(node).(*types.Interface)
 		if !isInterface {
 			return
 		}
@@ -136,7 +136,7 @@ func (search *wrapperSearch) gather(cursor inspector.Cursor) {
 
 // assignedVariable is the variable, field or imported variable the function literal at cursor is assigned to as a
 // whole, in a var declaration or an assignment, or nil.
-func assignedVariable(info *types.Info, cursor inspector.Cursor) *types.Var {
+func assignedVariable(typeInformation *types.Info, cursor inspector.Cursor) *types.Var {
 	var assigned ast.Expr
 	switch parentEdge, index := cursor.ParentEdge(); parentEdge {
 	case edge.ValueSpec_Values:
@@ -151,16 +151,16 @@ func assignedVariable(info *types.Info, cursor inspector.Cursor) *types.Var {
 	switch target := assigned.(type) {
 	case *ast.Ident:
 		// A variable: wrapf = func(...).
-		variable, _ := info.ObjectOf(target).(*types.Var)
+		variable, _ := typeInformation.ObjectOf(target).(*types.Var)
 		return variable
 	case *ast.SelectorExpr:
-		if selection, isSelection := info.Selections[target]; isSelection {
+		if selection, isSelection := typeInformation.Selections[target]; isSelection {
 			// A field: x.wrapf = func(...).
 			field, _ := selection.Obj().(*types.Var)
 			return field
 		}
 		// An imported variable: pkg.Wrapf = func(...).
-		imported, _ := info.Uses[target.Sel].(*types.Var)
+		imported, _ := typeInformation.Uses[target.Sel].(*types.Var)
 		return imported
 	}
 	return nil
@@ -182,26 +182,28 @@ func (search *wrapperSearch) add(object types.Object, signature *types.Signature
 // that may change the format or the arguments, an assignment to either or its address taken, since a candidate that
 // does so is no simple wrapper. Only a change before the call is seen (issue 26555).
 func (search *wrapperSearch) scanBody(candidate *wrapper) {
-	info := search.pass.TypesInfo
+	typeInformation := search.pass.TypesInfo
 	for cursor := range candidate.body.Preorder((*ast.AssignStmt)(nil), (*ast.UnaryExpr)(nil), (*ast.CallExpr)(nil)) {
 		switch node := cursor.Node().(type) {
 		case *ast.AssignStmt:
 			for _, assigned := range node.Lhs {
-				if candidate.format != nil && matchesParameter(info, assigned, candidate.format) ||
-					matchesParameter(info, assigned, candidate.arguments) {
+				if candidate.format != nil && matchesParameter(typeInformation, assigned, candidate.format) ||
+					matchesParameter(typeInformation, assigned, candidate.arguments) {
 					return
 				}
 			}
 		case *ast.UnaryExpr:
-			if node.Op == token.AND && (candidate.format != nil && matchesParameter(info, node.X, candidate.format) ||
-				matchesParameter(info, node.X, candidate.arguments)) {
+			if node.Op == token.AND &&
+				(candidate.format != nil && matchesParameter(typeInformation, node.X, candidate.format) ||
+					matchesParameter(typeInformation, node.X, candidate.arguments)) {
 				return
 			}
 		case *ast.CallExpr:
-			if len(node.Args) == 0 || !matchesParameter(info, node.Args[len(node.Args)-1], candidate.arguments) {
+			if len(node.Args) == 0 ||
+				!matchesParameter(typeInformation, node.Args[len(node.Args)-1], candidate.arguments) {
 				continue
 			}
-			if callee := typeutil.Callee(info, node); callee != nil {
+			if callee := typeutil.Callee(typeInformation, node); callee != nil {
 				search.forward(candidate, callee, node)
 			}
 		}
@@ -340,9 +342,9 @@ func methodImplementations(pass *analysis.Pass) map[*types.Func]map[*types.Func]
 }
 
 // matchesParameter reports whether expression is an identifier naming parameter.
-func matchesParameter(info *types.Info, expression ast.Expr, parameter *types.Var) bool {
+func matchesParameter(typeInformation *types.Info, expression ast.Expr, parameter *types.Var) bool {
 	identifier, isIdentifier := expression.(*ast.Ident)
-	return isIdentifier && info.ObjectOf(identifier) == parameter
+	return isIdentifier && typeInformation.ObjectOf(identifier) == parameter
 }
 
 // enclosingFile is the file cursor is in: x/tools' astutil.EnclosingFile.

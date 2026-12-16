@@ -244,23 +244,28 @@ func TestDeclarationPlacesLeavesOutAFunctionWithNoObject(test *testing.T) {
 	if parseError != nil {
 		test.Fatalf("parsing the fixture: %v", parseError)
 	}
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}}
+	typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}}
 	configuration := types.Config{Error: func(error) {
 		// Here to keep go/types checking past the redeclaration, as a load that reports errors does; Check still
 		// returns the first error, which the test reads below.
 	}}
-	if _, checkError := configuration.Check("redeclared", fileSet, []*ast.File{file}, info); checkError == nil {
+	if _, checkError := configuration.Check(
+		"redeclared",
+		fileSet,
+		[]*ast.File{file},
+		typeInformation,
+	); checkError == nil {
 		test.Fatal("want go/types to report twice declared twice")
 	}
 	second, isFunction := file.Decls[len(file.Decls)-1].(*ast.FuncDecl)
 	if !isFunction {
 		test.Fatal("the fixture's last declaration is no function")
 	}
-	if _, isDeclared := info.Defs[second.Name].(*types.Func); isDeclared {
+	if _, isDeclared := typeInformation.Defs[second.Name].(*types.Func); isDeclared {
 		test.Fatal("go/types recorded the second twice, so the fixture no longer reaches a function with no object")
 	}
 	var named []string
-	for object, place := range fact_resolver.DeclarationPlaces(fileSet, []*ast.File{file}, info) {
+	for object, place := range fact_resolver.DeclarationPlaces(fileSet, []*ast.File{file}, typeInformation) {
 		named = append(named, fmt.Sprintf("%s %s %d %d", object.Name(), place.File, place.Offset, place.Parameter))
 	}
 	slices.Sort(named)

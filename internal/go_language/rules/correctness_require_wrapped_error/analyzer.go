@@ -63,7 +63,7 @@ func judgeCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if !isCall || len(call.Args) == 0 {
 		return
 	}
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	// Package functions only, so a method that happens to be named New or Errorf is never mistaken for them.
 	if !isFunction || function.Pkg() == nil || function.Signature().Recv() != nil {
 		return
@@ -80,7 +80,7 @@ func judgeCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 // the call builds from. A format that is not a constant is no format the rule can read, but it may still be an
 // error's text, fmt.Errorf(readError.Error()), which is the rebuild.
 func judgeErrorf(context *rule.Context, call *ast.CallExpr) {
-	format := context.TypesInfo.Types[call.Args[0]].Value
+	format := context.TypeInformation.Types[call.Args[0]].Value
 	if format == nil || format.Kind() != constant.String {
 		reportRebuilds(context, call.Args[0])
 		return
@@ -161,7 +161,7 @@ func errorTextReceiver(context *rule.Context, expression ast.Expr) ast.Expr {
 		return nil
 	}
 	// A method value only: a method expression, error.Error(readError), names its receiver as an argument.
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal || selection.Obj().Name() != "Error" {
 		return nil
 	}
@@ -174,7 +174,7 @@ func errorTextReceiver(context *rule.Context, expression ast.Expr) ast.Expr {
 // isError is whether expression's static type implements error. The untyped nil implements nothing, and a value
 // held in an any is not known to be an error, so neither is judged.
 func isError(context *rule.Context, expression ast.Expr) bool {
-	recorded, isRecorded := context.TypesInfo.Types[expression]
+	recorded, isRecorded := context.TypeInformation.Types[expression]
 	if !isRecorded || !recorded.IsValue() || recorded.IsNil() {
 		return false
 	}
@@ -201,16 +201,16 @@ func sameValue(context *rule.Context, left ast.Expr, right ast.Expr) bool {
 		if !isIdentifier {
 			return false
 		}
-		object := context.TypesInfo.Uses[leftNode]
+		object := context.TypeInformation.Uses[leftNode]
 		_, isVariable := object.(*types.Var)
-		return isVariable && object == context.TypesInfo.Uses[rightNode]
+		return isVariable && object == context.TypeInformation.Uses[rightNode]
 	case *ast.SelectorExpr:
 		rightNode, isSelector := unwrappedRight.(*ast.SelectorExpr)
 		if !isSelector {
 			return false
 		}
-		leftSelection, leftIsSelection := context.TypesInfo.Selections[leftNode]
-		rightSelection, rightIsSelection := context.TypesInfo.Selections[rightNode]
+		leftSelection, leftIsSelection := context.TypeInformation.Selections[leftNode]
+		rightSelection, rightIsSelection := context.TypeInformation.Selections[rightNode]
 		// Fields only: a method call may answer differently each time, so two calls are never the same value.
 		if !leftIsSelection || !rightIsSelection || leftSelection.Kind() != types.FieldVal {
 			return false

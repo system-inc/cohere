@@ -67,7 +67,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// Callee looks through parentheses around the called name, `(append)(values)`, and resolves it through Uses, so a
 	// package's own function or a local variable named append is not the builtin, and a conversion, which calls
 	// nothing, resolves to no object at all.
-	builtin, isBuiltin := typeutil.Callee(context.TypesInfo, call).(*types.Builtin)
+	builtin, isBuiltin := typeutil.Callee(context.TypeInformation, call).(*types.Builtin)
 	if !isBuiltin || builtin.Name() != "append" || len(call.Args) != 1 {
 		return
 	}

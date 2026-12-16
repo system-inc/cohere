@@ -124,14 +124,15 @@ func Check(context *rule.Context, loop *ast.ForStmt) {
 	// it as the limit, `i < i`, the loop never runs, so neither is a slide, and the fix would name a counter its
 	// header declared where it is declared no longer. The port drops both, by object, though the body of one
 	// statement declares nothing, so an identifier spelled as the counter is the counter.
-	counterObject := context.TypesInfo.ObjectOf(counter)
-	if context.TypesInfo.ObjectOf(offset) == counterObject || context.TypesInfo.ObjectOf(limit) == counterObject {
+	counterObject := context.TypeInformation.ObjectOf(counter)
+	if context.TypeInformation.ObjectOf(offset) == counterObject ||
+		context.TypeInformation.ObjectOf(limit) == counterObject {
 		return
 	}
 	// The query never asks the slice's type, so the original reads it of the identifier the query bound, and every
 	// type in its type set must be a slice: an array, a pointer to one, a map, or a type parameter that admits any of
 	// them, is left alone. An identifier with no type is one only a package that fails to type-check holds.
-	sliceType := context.TypesInfo.TypeOf(slice)
+	sliceType := context.TypeInformation.TypeOf(slice)
 	if sliceType == nil || !typeutil.All(sliceType, typeutil.IsSlice) {
 		return
 	}

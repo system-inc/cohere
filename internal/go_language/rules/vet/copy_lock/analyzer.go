@@ -97,7 +97,7 @@ type walkState struct {
 func checkNode(context *rule.Context, node ast.Node, stack []ast.Node) {
 	switch node := node.(type) {
 	case *ast.File:
-		rule.State[walkState](context).currentFileVersion = fileVersion(context.TypesInfo, node)
+		rule.State[walkState](context).currentFileVersion = fileVersion(context.TypeInformation, node)
 	case *ast.RangeStmt:
 		checkRange(context, node)
 	case *ast.FuncDecl:
@@ -150,7 +150,7 @@ func checkAssignment(context *rule.Context, assignment *ast.AssignStmt, currentF
 		}
 		// Defs holds nothing for a name `:=` redeclares rather than declares, which a for init cannot do, and the
 		// object's type is missing only in code that does not type-check.
-		object := context.TypesInfo.Defs[identifier]
+		object := context.TypeInformation.Defs[identifier]
 		if object == nil || object.Type() == nil {
 			continue
 		}
@@ -228,7 +228,7 @@ func checkCall(context *rule.Context, call *ast.CallExpr) {
 	case *ast.SelectorExpr:
 		called = function.Sel
 	}
-	if builtin, isBuiltin := context.TypesInfo.Uses[called].(*types.Builtin); isBuiltin {
+	if builtin, isBuiltin := context.TypeInformation.Uses[called].(*types.Builtin); isBuiltin {
 		switch builtin.Name() {
 		case "len", "cap", "Sizeof", "Offsetof", "Alignof":
 			// The argument of this operation is used only for its type, `len(array)`, or the operation does not
@@ -254,7 +254,7 @@ func checkCall(context *rule.Context, call *ast.CallExpr) {
 func checkFunction(context *rule.Context, name string, receiver *ast.FieldList, signature *ast.FuncType) {
 	if receiver != nil && len(receiver.List) > 0 {
 		receiverType := receiver.List[0].Type
-		if path := locks.Of(context.TypesInfo.Types[receiverType].Type); path != nil {
+		if path := locks.Of(context.TypeInformation.Types[receiverType].Type); path != nil {
 			context.ReportRangef(receiverType, "%s passes lock by value: %v", name, path)
 		}
 	}
@@ -262,7 +262,7 @@ func checkFunction(context *rule.Context, name string, receiver *ast.FieldList, 
 		return
 	}
 	for _, field := range signature.Params.List {
-		if path := locks.Of(context.TypesInfo.Types[field.Type].Type); path != nil {
+		if path := locks.Of(context.TypeInformation.Types[field.Type].Type); path != nil {
 			context.ReportRangef(field.Type, "%s passes lock by value: %v", name, path)
 		}
 	}
@@ -292,13 +292,13 @@ func checkRangeVariable(context *rule.Context, operator token.Token, variable as
 		if !isIdentifier {
 			return
 		}
-		object := context.TypesInfo.Defs[identifier]
+		object := context.TypeInformation.Defs[identifier]
 		if object == nil {
 			return
 		}
 		variableType = object.Type()
 	} else {
-		variableType = context.TypesInfo.Types[variable].Type
+		variableType = context.TypeInformation.Types[variable].Type
 	}
 	if variableType == nil {
 		return

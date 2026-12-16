@@ -21,8 +21,8 @@ type syntaxTreeWriteScan struct {
 }
 
 // read scans one package's files, with their types, adding what it finds to the scan.
-func (scan *syntaxTreeWriteScan) read(fileSet *token.FileSet, info *types.Info, files []*ast.File) {
-	reader := &syntaxTreeWriteReader{scan: scan, fileSet: fileSet, info: info}
+func (scan *syntaxTreeWriteScan) read(fileSet *token.FileSet, typeInformation *types.Info, files []*ast.File) {
+	reader := &syntaxTreeWriteReader{scan: scan, fileSet: fileSet, typeInformation: typeInformation}
 	reader.freshness(files)
 	for _, file := range files {
 		scan.files++

@@ -118,7 +118,7 @@ func judgeSelector(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// this package declared, outside a generated file: a dot-imported variable is another package's name, reached
 	// bare.
 	state := rule.State[packageState](context)
-	variable, isVariable := context.TypesInfo.Uses[base].(*types.Var)
+	variable, isVariable := context.TypeInformation.Uses[base].(*types.Var)
 	if !isVariable || variable.Pkg() != context.Package ||
 		state.generatedFiles[state.table.Position(variable.Pos()).Filename] {
 		return

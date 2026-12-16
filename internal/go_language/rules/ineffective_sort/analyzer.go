@@ -129,7 +129,7 @@ func Check(context *rule.Context, assignment *ast.AssignStmt) {
 	if sliceType == nil {
 		return
 	}
-	if _, isSlice := types.Unalias(context.TypesInfo.TypeOf(target)).(*types.Slice); !isSlice {
+	if _, isSlice := types.Unalias(context.TypeInformation.TypeOf(target)).(*types.Slice); !isSlice {
 		// The original avoids flagging x = sort.StringSlice(x) where x is a sort.StringSlice already.
 		return
 	}
@@ -169,9 +169,9 @@ func symbolType(context *rule.Context, function ast.Expr) *types.TypeName {
 	var object types.Object
 	switch name := name.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return nil
 	}

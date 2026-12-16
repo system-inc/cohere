@@ -101,7 +101,7 @@ func checkStruct(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	// Type information may be incomplete, since the pass runs despite errors.
-	structure, isStruct := context.TypesInfo.Types[structType].Type.(*types.Struct)
+	structure, isStruct := context.TypeInformation.Types[structType].Type.(*types.Struct)
 	if !isStruct {
 		return
 	}

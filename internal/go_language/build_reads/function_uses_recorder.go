@@ -23,9 +23,9 @@ import (
 // It judges no entry's identity as it goes: whether one renders unknown is told when the record is first read
 // (FunctionUses.judge), which only the packages a build checks from source ever are.
 type functionUsesRecorder struct {
-	own    *types.Package
-	info   *types.Info
-	record FunctionUses
+	own             *types.Package
+	typeInformation *types.Info
+	record          FunctionUses
 
 	// objectEntries and selectionEntries are each entry's index in the record's objects and selections, and indexes
 	// each index path once, so every selection of one path shares one string.
@@ -77,12 +77,16 @@ type functionUsesRecorder struct {
 // newFunctionUsesRecorder is a recorder of own's declarations by info, own's type information, or nil when files, the
 // syntax, or any of the maps a use is read from is missing: a use could go unseen, so nothing is recorded, which is
 // unknown, never empty.
-func newFunctionUsesRecorder(own *types.Package, info *types.Info, files []*ast.File) *functionUsesRecorder {
-	if len(files) == 0 || info.Types == nil || info.Uses == nil || info.Defs == nil || info.Selections == nil ||
-		info.Instances == nil {
+func newFunctionUsesRecorder(own *types.Package, typeInformation *types.Info, files []*ast.File) *functionUsesRecorder {
+	if len(files) == 0 ||
+		typeInformation.Types == nil ||
+		typeInformation.Uses == nil ||
+		typeInformation.Defs == nil ||
+		typeInformation.Selections == nil ||
+		typeInformation.Instances == nil {
 		return nil
 	}
-	return &functionUsesRecorder{own: own, info: info, objectEntries: map[types.Object]uint32{},
+	return &functionUsesRecorder{own: own, typeInformation: typeInformation, objectEntries: map[types.Object]uint32{},
 		selectionEntries: map[usedSelection]uint32{}, indexes: map[string]string{},
 		namedReached: map[types.Type][]*types.TypeName{}, lookedReached: map[types.Type][]*types.TypeName{},
 		visited: map[types.Type]bool{}, inherited: -1}
@@ -105,7 +109,9 @@ func (recorder *functionUsesRecorder) beginFunction(declaration *ast.FuncDecl) {
 	}
 	var objects []types.Object
 	isInit := declaration.Recv == nil && declaration.Name.Name == "init"
-	if defined := recorder.info.Defs[declaration.Name]; defined != nil && !isInit && declaration.Name.Name != "_" {
+	if defined := recorder.typeInformation.Defs[declaration.Name]; defined != nil &&
+		!isInit &&
+		declaration.Name.Name != "_" {
 		objects = []types.Object{defined}
 	}
 	recorder.begin(indexOfFunction, declaration.Name.Name, objects, declaration.Pos(), declaration.End())
@@ -134,7 +140,7 @@ func (recorder *functionUsesRecorder) beginSpec(keyword token.Token, spec ast.Sp
 	switch spec := spec.(type) {
 	case *ast.TypeSpec:
 		var objects []types.Object
-		if defined := recorder.info.Defs[spec.Name]; defined != nil && spec.Name.Name != "_" {
+		if defined := recorder.typeInformation.Defs[spec.Name]; defined != nil && spec.Name.Name != "_" {
 			objects = []types.Object{defined}
 		}
 		recorder.begin(indexOfType, spec.Name.Name, objects, spec.Pos(), spec.End())
@@ -142,7 +148,7 @@ func (recorder *functionUsesRecorder) beginSpec(keyword token.Token, spec ast.Sp
 		var objects []types.Object
 		var blank bool
 		for _, name := range spec.Names {
-			if defined := recorder.info.Defs[name]; defined != nil && name.Name != "_" {
+			if defined := recorder.typeInformation.Defs[name]; defined != nil && name.Name != "_" {
 				objects = append(objects, defined)
 				continue
 			}
@@ -253,14 +259,14 @@ func (recorder *functionUsesRecorder) reach(node ast.Node) {
 	if !isIdentifier {
 		return
 	}
-	if used := recorder.info.Uses[identifier]; used != nil {
+	if used := recorder.typeInformation.Uses[identifier]; used != nil {
 		kinds := UsedNamed
 		if _, isConstant := used.(*types.Const); isConstant {
 			kinds |= UsedConstant
 		}
 		recorder.add(used, kinds)
 	}
-	if instance, instantiated := recorder.info.Instances[identifier]; instantiated {
+	if instance, instantiated := recorder.typeInformation.Instances[identifier]; instantiated {
 		for index := range instance.TypeArgs.Len() {
 			recorder.addNamed(instance.TypeArgs.At(index), UsedTypeArgument)
 		}

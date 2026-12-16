@@ -82,12 +82,12 @@ func Check(context *rule.Context, node ast.Node) {
 		return
 	}
 
-	keyObject := context.TypesInfo.ObjectOf(copied.key)
+	keyObject := context.TypeInformation.ObjectOf(copied.key)
 	// The second range alternative and the for statement bind no value, and the original compares each identifier's
 	// object with a nil one then, so an identifier with no object counts as the loop's, as it does there.
 	var valueObject types.Object
 	if copied.value != nil {
-		valueObject = context.TypesInfo.ObjectOf(copied.value)
+		valueObject = context.TypeInformation.ObjectOf(copied.value)
 	}
 	if !isInvariant(context, keyObject, valueObject, copied.destination) {
 		return
@@ -97,8 +97,8 @@ func Check(context *rule.Context, node ast.Node) {
 		return
 	}
 
-	sourceType := context.TypesInfo.TypeOf(copied.source)
-	destinationType := context.TypesInfo.TypeOf(copied.destination)
+	sourceType := context.TypeInformation.TypeOf(copied.source)
+	destinationType := context.TypeInformation.TypeOf(copied.destination)
 	// Every expression of a package that type-checks has a type, and the original would crash on one without.
 	if sourceType == nil || destinationType == nil {
 		return
@@ -281,7 +281,7 @@ func isInvariant(context *rule.Context, keyObject types.Object, valueObject type
 		if !isIdentifier {
 			return true
 		}
-		object := context.TypesInfo.ObjectOf(identifier)
+		object := context.TypeInformation.ObjectOf(identifier)
 		if object == keyObject || object == valueObject {
 			invariant = false
 			return false

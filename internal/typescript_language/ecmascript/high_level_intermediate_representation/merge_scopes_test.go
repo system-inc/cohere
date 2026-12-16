@@ -366,7 +366,7 @@ func TestMergeIsASingleSweep(test *testing.T) {
 	function, scopes := buildMergeCase(test, testCase)
 
 	state := &mergeSweepState{rangeOf: scopes.RangeOf}
-	state.starts, state.ends = collectScopeInfo(function, scopes)
+	state.starts, state.ends = collectScopeInformation(function, scopes)
 	memberRanges := scopes.MemberRanges()
 	for _, block := range function.Blocks {
 		for _, instructionId := range block.Instructions {

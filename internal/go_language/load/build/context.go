@@ -126,19 +126,19 @@ func importFound(
 	return built, false, importError
 }
 
-// readGoInfoOnce is what readGoInfo reads of the file at name into fileSet, read once for the run, or once for a test
-// process for a file of the Go installation the run does not hold (Headers.readerOf), with the error opening the file
-// and the error reading it apart, as matchFile returns them apart, and each import's position resolved (resolved). The
-// first build to finish reading the file keeps of the read what Import reads (compacted), and every build after takes
-// that. A build that finds the file being read by another reads it itself rather than wait, into a file set of its own,
-// and takes whichever read finished first: the two read the same bytes, the held bytes being the ones the shared read
-// was made for (Headers.header), so either answers alike. Without headers it opens and reads the file into fileSet, as
-// upstream's matchFile does.
+// readGoInformationOnce is what readGoInfo reads of the file at name into fileSet, read once for the run, or once for
+// a test process for a file of the Go installation the run does not hold (Headers.readerOf), with the error opening
+// the file and the error reading it apart, as matchFile returns them apart, and each import's position resolved
+// (resolved). The first build to finish reading the file keeps of the read what Import reads (compacted), and every
+// build after takes that. A build that finds the file being read by another reads it itself rather than wait, into a
+// file set of its own, and takes whichever read finished first: the two read the same bytes, the held bytes being the
+// ones the shared read was made for (Headers.header), so either answers alike. Without headers it opens and reads the
+// file into fileSet, as upstream's matchFile does.
 //
 // The receiver is named ctxt, as every method of Context in the copied files names it.
-func (ctxt *Context) readGoInfoOnce(name string, fileSet *token.FileSet) (fileInfo, error, error) {
+func (ctxt *Context) readGoInformationOnce(name string, fileSet *token.FileSet) (fileInfo, error, error) {
 	if ctxt.headers == nil {
-		read, openError, readError := ctxt.openAndReadGoInfo(name, fileSet)
+		read, openError, readError := ctxt.openAndReadGoInformation(name, fileSet)
 		return resolved(read), openError, readError
 	}
 	var source []byte
@@ -149,37 +149,37 @@ func (ctxt *Context) readGoInfoOnce(name string, fileSet *token.FileSet) (fileIn
 	headers := ctxt.headers.readerOf(name, held)
 	shared := headers.header(name, held, source)
 	if finished := shared.read.Load(); finished != nil {
-		return finished.info, finished.openError, finished.readError
+		return finished.fileInformation, finished.openError, finished.readError
 	}
 	if headers.reading != nil {
 		headers.reading(name)
 	}
 	// A file set of the read's own, which no other build reads a position through: every position Import reads is
 	// resolved before the read is shared.
-	read, openError, readError := ctxt.openAndReadGoInfo(name, token.NewFileSet())
+	read, openError, readError := ctxt.openAndReadGoInformation(name, token.NewFileSet())
 	headers.parsed.Add(1)
-	ours := &sharedRead{info: compacted(resolved(read)), openError: openError, readError: readError}
+	ours := &sharedRead{fileInformation: compacted(resolved(read)), openError: openError, readError: readError}
 	if headers.forgetsFailures && (openError != nil || readError != nil) {
 		// Not shared, so the next build to ask reads the file again (Headers.forgetsFailures).
-		return ours.info, ours.openError, ours.readError
+		return ours.fileInformation, ours.openError, ours.readError
 	}
 	if shared.read.CompareAndSwap(nil, ours) {
-		return ours.info, ours.openError, ours.readError
+		return ours.fileInformation, ours.openError, ours.readError
 	}
 	// Another build finished first. Every field the read set is one a build reads and never writes, the slices
 	// included: Import only appends their elements to its own Package's lists.
 	kept := shared.read.Load()
-	return kept.info, kept.openError, kept.readError
+	return kept.fileInformation, kept.openError, kept.readError
 }
 
-// bufferedReaders are the buffered readers openAndReadGoInfo reads a file through, each at bufio's default size, which
-// readGoInfo's bufio.NewReader takes as it is rather than wrapping in a buffer of its own: one read's buffer is the
-// next read's, where readGoInfo made one for every file.
+// bufferedReaders are the buffered readers openAndReadGoInformation reads a file through, each at bufio's default
+// size, which readGoInfo's bufio.NewReader takes as it is rather than wrapping in a buffer of its own: one read's
+// buffer is the next read's, where readGoInfo made one for every file.
 var bufferedReaders = sync.Pool{New: func() any { return bufio.NewReader(nil) }}
 
-// openAndReadGoInfo opens the file at name and reads it as readGoInfo reads it, into fileSet, then closes it, as
+// openAndReadGoInformation opens the file at name and reads it as readGoInfo reads it, into fileSet, then closes it, as
 // upstream's matchFile does, with the open's error and the read's apart.
-func (ctxt *Context) openAndReadGoInfo(name string, fileSet *token.FileSet) (fileInfo, error, error) {
+func (ctxt *Context) openAndReadGoInformation(name string, fileSet *token.FileSet) (fileInfo, error, error) {
 	read := fileInfo{name: name, fset: fileSet}
 	reader, openError := ctxt.openFile(name)
 	if openError != nil {
@@ -187,7 +187,7 @@ func (ctxt *Context) openAndReadGoInfo(name string, fileSet *token.FileSet) (fil
 	}
 	buffered, pooled := bufferedReaders.Get().(*bufio.Reader)
 	if !pooled {
-		// Only openAndReadGoInfo puts into bufferedReaders, and only what its New makes, so this is never met.
+		// Only openAndReadGoInformation puts into bufferedReaders, and only what its New makes, so this is never met.
 		buffered = bufio.NewReader(nil)
 	}
 	buffered.Reset(reader)
@@ -209,9 +209,9 @@ func (ctxt *Context) openAndReadGoInfo(name string, fileSet *token.FileSet) (fil
 // 2.4 KB.
 //
 // The syntax tree's root and the imports are cut in place: both are the read's own, made by this read's readGoInfo
-// and held by nothing else until the read is shared (readGoInfoOnce), and readGoInfo made the imports at the length
-// the parse counted, so cutting them in place keeps no more of them than a copy would. The caller gives up read: it
-// reads only what compacted returns, since the tree and the imports it passed are the ones cut.
+// and held by nothing else until the read is shared (readGoInformationOnce), and readGoInfo made the imports at the
+// length the parse counted, so cutting them in place keeps no more of them than a copy would. The caller gives up
+// read: it reads only what compacted returns, since the tree and the imports it passed are the ones cut.
 func compacted(read fileInfo) fileInfo {
 	read.header = bytes.Clone(read.header)
 	if read.parsed != nil {

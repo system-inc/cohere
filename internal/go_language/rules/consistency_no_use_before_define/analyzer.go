@@ -51,7 +51,7 @@ func judgeIdentifier(context *rule.Context, node ast.Node, stack []ast.Node) {
 	}
 	// Uses, not the spelling: a local of the same name, a struct field or another package's name resolves to an
 	// object of its own, and only one that lives in the package's own scope is judged.
-	object := context.TypesInfo.Uses[identifier]
+	object := context.TypeInformation.Uses[identifier]
 	if object == nil || object.Parent() != context.Package.Scope() {
 		return
 	}

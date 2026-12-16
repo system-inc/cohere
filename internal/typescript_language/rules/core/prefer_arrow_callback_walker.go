@@ -93,7 +93,7 @@ func (walker *preferArrowCallbackWalker) judge(node *ast.Node, frame *preferArro
 		return
 	}
 
-	callback := preferArrowCallbackInfoFor(node)
+	callback := preferArrowCallbackInformationFor(node)
 	if !callback.isCallback {
 		return
 	}

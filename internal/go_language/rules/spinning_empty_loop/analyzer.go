@@ -64,7 +64,7 @@ func Check(context *rule.Context, loop *ast.ForStmt) {
 			return
 		}
 		if identifier, isIdentifier := loop.Cond.(*ast.Ident); isIdentifier {
-			constantCondition, isConstant := context.TypesInfo.ObjectOf(identifier).(*types.Const)
+			constantCondition, isConstant := context.TypeInformation.ObjectOf(identifier).(*types.Const)
 			// `for false {}` is left alone, a loop switched off for debugging. A `false` the code declares itself is a
 			// variable, and is judged like any other.
 			if isConstant && !constant.BoolVal(constantCondition.Val()) {

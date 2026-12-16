@@ -146,7 +146,7 @@ type definition struct {
 // that reuses it, which go/types records in Uses), var declarations, increments, range keys and values. A
 // write inside a closure is a write like any other. Taking the address marks the variable, since a write
 // through the pointer is invisible here.
-func findWrites(info *types.Info, files []*ast.File) writeSites {
+func findWrites(typeInformation *types.Info, files []*ast.File) writeSites {
 	sites := writeSites{
 		count:        map[*types.Var]int{},
 		addressTaken: map[*types.Var]bool{},
@@ -159,7 +159,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 		if !isIdentifier {
 			return nil, nil
 		}
-		variable, isVariable := info.ObjectOf(identifier).(*types.Var)
+		variable, isVariable := typeInformation.ObjectOf(identifier).(*types.Var)
 		if !isVariable {
 			return nil, nil
 		}
@@ -171,7 +171,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 		}
 		for _, field := range fields.List {
 			for _, name := range field.Names {
-				if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 					sites.signature[variable] = kind
 					if owner != nil {
 						sites.owners[variable] = owner
@@ -202,13 +202,13 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 						continue
 					}
 					sites.count[variable]++
-					if info.Defs[identifier] == variable {
+					if typeInformation.Defs[identifier] == variable {
 						sites.definitions[variable] = definition{values: typed.Rhs}
 					}
 				}
 			case *ast.ValueSpec:
 				for _, name := range typed.Names {
-					if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+					if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 						sites.count[variable]++
 						sites.definitions[variable] = definition{values: typed.Values}
 					}
@@ -227,7 +227,7 @@ func findWrites(info *types.Info, files []*ast.File) writeSites {
 						continue
 					}
 					sites.count[variable]++
-					if info.Defs[identifier] == variable {
+					if typeInformation.Defs[identifier] == variable {
 						sites.definitions[variable] = definition{fromRange: true}
 					}
 				}
@@ -280,7 +280,7 @@ const walkCallbackErrorName = "pathError"
 // isErrorCandidate reports whether a local is named like an error this pass names from its producer: `err`,
 // a single-letter `e` of type error, or a walk callback's error parameter named for the walk (`walkErr`,
 // `walkError`), which reads as the walk's own result and is the error related to its path instead.
-func isErrorCandidate(info *types.Info, sites writeSites, variable *types.Var) bool {
+func isErrorCandidate(typeInformation *types.Info, sites writeSites, variable *types.Var) bool {
 	errorType := types.Universe.Lookup("error").Type()
 	switch variable.Name() {
 	case "err":
@@ -291,7 +291,7 @@ func isErrorCandidate(info *types.Info, sites writeSites, variable *types.Var) b
 		if sites.signature[variable] != "parameter" || !types.Identical(variable.Type(), errorType) {
 			return false
 		}
-		newName, _, _ := parameterErrorName(info, sites.owners[variable], variable)
+		newName, _, _ := parameterErrorName(typeInformation, sites.owners[variable], variable)
 		return newName == walkCallbackErrorName
 	}
 	return false
@@ -306,29 +306,29 @@ func isErrorCandidate(info *types.Info, sites writeSites, variable *types.Var) b
 // position, for the parameter stage to read its callers' arguments by.
 func findCandidates(
 	packageTypes *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	fileSet *token.FileSet,
 	files []*ast.File,
 	words origin_names.Vocabulary,
 	fixup bool,
 	finalNames map[string]string,
 ) []candidate {
-	sites := findWrites(info, files)
-	bindings := literalBindings(info, files)
+	sites := findWrites(typeInformation, files)
+	bindings := literalBindings(typeInformation, files)
 	errorType := types.Universe.Lookup("error").Type()
 	analysis := &splitter{
-		fileSet:      fileSet,
-		packageTypes: packageTypes,
-		info:         info,
-		functions:    newFunctionIndex(files),
-		occurrences:  map[*types.Var][]*ast.Ident{},
-		words:        words,
-		files:        files,
+		fileSet:         fileSet,
+		packageTypes:    packageTypes,
+		typeInformation: typeInformation,
+		functions:       newFunctionIndex(files),
+		occurrences:     map[*types.Var][]*ast.Ident{},
+		words:           words,
+		files:           files,
 	}
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			if identifier, isIdentifier := node.(*ast.Ident); isIdentifier {
-				if variable, isVariable := info.ObjectOf(
+				if variable, isVariable := typeInformation.ObjectOf(
 					identifier,
 				).(*types.Var); isVariable && variable.Pkg() == packageTypes {
 					analysis.occurrences[variable] = append(analysis.occurrences[variable], identifier)
@@ -344,7 +344,7 @@ func findCandidates(
 			if !isIdentifier {
 				return true
 			}
-			variable, isVariable := info.Defs[identifier].(*types.Var)
+			variable, isVariable := typeInformation.Defs[identifier].(*types.Var)
 			if !isVariable || !local_rename.IsLocal(variable, packageTypes) {
 				return true
 			}
@@ -352,7 +352,7 @@ func findCandidates(
 			switch {
 			case fixup && fixupNames[identifier.Name]:
 				decided.newName, decided.category, decided.call = errorName(
-					info,
+					typeInformation,
 					sites,
 					variable,
 					errorType,
@@ -361,9 +361,9 @@ func findCandidates(
 				)
 			case fixup:
 				return true
-			case isErrorCandidate(info, sites, variable):
+			case isErrorCandidate(typeInformation, sites, variable):
 				decided.newName, decided.category, decided.call = errorName(
-					info,
+					typeInformation,
 					sites,
 					variable,
 					errorType,
@@ -373,11 +373,15 @@ func findCandidates(
 				var parameter *parameterHost
 				if decided.category == "parameter written in its body" {
 					parameter = &parameterHost{owner: sites.owners[variable]}
-					parameter.newName, parameter.category, _ = parameterErrorName(info, parameter.owner, variable)
+					parameter.newName, parameter.category, _ = parameterErrorName(
+						typeInformation,
+						parameter.owner,
+						variable,
+					)
 					if parameter.newName == "" {
 						// No walk names it: its callers do, once every package's locals are decided.
 						parameter = nil
-						decided.pending = pendParameter(info, sites, bindings, analysis, variable)
+						decided.pending = pendParameter(typeInformation, sites, bindings, analysis, variable)
 					}
 				}
 				if sites.signature[variable] == "named result" &&
@@ -414,7 +418,7 @@ func findCandidates(
 				decided.newName, decided.category = newName, category
 			}
 			if decided.category == "parameter" && decided.pending == nil {
-				decided.pending = pendParameter(info, sites, bindings, analysis, variable)
+				decided.pending = pendParameter(typeInformation, sites, bindings, analysis, variable)
 			}
 			candidates = append(candidates, decided)
 			return true
@@ -470,7 +474,7 @@ type literalBinding struct {
 
 // literalBindings finds every function literal assigned to one variable, and every one given as a go/types
 // Config's Error callback.
-func literalBindings(info *types.Info, files []*ast.File) map[*ast.FuncLit]literalBinding {
+func literalBindings(typeInformation *types.Info, files []*ast.File) map[*ast.FuncLit]literalBinding {
 	bindings := map[*ast.FuncLit]literalBinding{}
 	bind := func(names []ast.Expr, values []ast.Expr) {
 		if len(names) != len(values) {
@@ -482,7 +486,7 @@ func literalBindings(info *types.Info, files []*ast.File) map[*ast.FuncLit]liter
 			if !isLiteral || !isIdentifier {
 				continue
 			}
-			if variable, isVariable := info.ObjectOf(identifier).(*types.Var); isVariable {
+			if variable, isVariable := typeInformation.ObjectOf(identifier).(*types.Var); isVariable {
 				bindings[literal] = literalBinding{variable: variable}
 			}
 		}
@@ -500,7 +504,7 @@ func literalBindings(info *types.Info, files []*ast.File) map[*ast.FuncLit]liter
 				bind(names, typed.Values)
 			case *ast.CompositeLit:
 				configuration := origin_names.TypeName{PackagePath: "go/types", Name: "Config"}
-				if origin_names.NamedTypeOf(info.TypeOf(typed)) != configuration {
+				if origin_names.NamedTypeOf(typeInformation.TypeOf(typed)) != configuration {
 					return true
 				}
 				for _, element := range typed.Elts {
@@ -524,7 +528,7 @@ func literalBindings(info *types.Info, files []*ast.File) map[*ast.FuncLit]liter
 // pendParameter records what the parameter stage needs to name an error parameter: whom its callers call,
 // at which argument, the function's job, and how to settle it under a name.
 func pendParameter(
-	info *types.Info,
+	typeInformation *types.Info,
 	sites writeSites,
 	bindings map[*ast.FuncLit]literalBinding,
 	analysis *splitter,
@@ -552,7 +556,7 @@ func pendParameter(
 	index := 0
 	for _, field := range functionType.Params.List {
 		for _, name := range field.Names {
-			if info.Defs[name] == variable {
+			if typeInformation.Defs[name] == variable {
 				pending.index = index
 			}
 			index++
@@ -562,9 +566,10 @@ func pendParameter(
 		}
 	}
 	// A literal's type is recorded on the literal; a declared function's on its object, never on its FuncType.
-	signatureType := info.TypeOf(functionType)
-	if declaration, isDeclaration := owner.(*ast.FuncDecl); isDeclaration && info.Defs[declaration.Name] != nil {
-		signatureType = info.Defs[declaration.Name].Type()
+	signatureType := typeInformation.TypeOf(functionType)
+	if declaration, isDeclaration := owner.(*ast.FuncDecl); isDeclaration &&
+		typeInformation.Defs[declaration.Name] != nil {
+		signatureType = typeInformation.Defs[declaration.Name].Type()
 	}
 	if signature, isSignature := signatureType.(*types.Signature); isSignature {
 		results := signature.Results()
@@ -684,7 +689,7 @@ func nameParameter(pending *pendingParameter, sites map[string]map[int][]string)
 // A parameter and a named result are named from their function. With fixup, only a New, For or Of call
 // names it, by the qualifier rule.
 func errorName(
-	info *types.Info,
+	typeInformation *types.Info,
 	sites writeSites,
 	variable *types.Var,
 	errorType types.Type,
@@ -697,7 +702,7 @@ func errorName(
 	if !fixup {
 		switch sites.signature[variable] {
 		case "named result":
-			return resultErrorName(info, sites.owners[variable], words)
+			return resultErrorName(typeInformation, sites.owners[variable], words)
 		case "parameter":
 			if sites.addressTaken[variable] {
 				return "", "parameter whose address is taken", ""
@@ -706,7 +711,7 @@ func errorName(
 				// Split instead: a rename would rewrite its reassignment finding's message.
 				return "", "parameter written in its body", ""
 			}
-			return parameterErrorName(info, sites.owners[variable], variable)
+			return parameterErrorName(typeInformation, sites.owners[variable], variable)
 		}
 	}
 	call, category := definingCall(sites, variable)
@@ -719,7 +724,7 @@ func errorName(
 		return "", category, ""
 	}
 	if fixup {
-		function, _, category := origin_names.ProducingFunction(info, call)
+		function, _, category := origin_names.ProducingFunction(typeInformation, call)
 		if function == nil {
 			return "", category, ""
 		}
@@ -730,7 +735,7 @@ func errorName(
 		newName, category := origin_names.QualifiedErrorName(function, words)
 		return newName, category, callName
 	}
-	return origin_names.CallErrorName(info, call, words)
+	return origin_names.CallErrorName(typeInformation, call, words)
 }
 
 // receivedErrorName names an error received from a channel by the channel, where its name says what it
@@ -764,12 +769,16 @@ func receivedErrorName(value ast.Expr) string {
 // resultErrorName names a named result from its function: the declared function's name in full words plus
 // Error, by the same rule as a call's (`func (writer *Writer) Close() (closeError error)`). A literal's or a
 // function type's result has no function name to take.
-func resultErrorName(info *types.Info, owner ast.Node, words origin_names.Vocabulary) (string, string, string) {
+func resultErrorName(
+	typeInformation *types.Info,
+	owner ast.Node,
+	words origin_names.Vocabulary,
+) (string, string, string) {
 	declaration, isDeclaration := owner.(*ast.FuncDecl)
 	if !isDeclaration {
 		return "", "named result of a function literal or type", ""
 	}
-	function, isFunction := info.Defs[declaration.Name].(*types.Func)
+	function, isFunction := typeInformation.Defs[declaration.Name].(*types.Func)
 	if !isFunction {
 		return "", "named result of a function literal or type", ""
 	}
@@ -780,12 +789,12 @@ func resultErrorName(info *types.Info, owner ast.Node, words origin_names.Vocabu
 // parameterErrorName names an error parameter. A walk callback's third parameter, a function literal taking
 // a path, the path's entry or information, and the error related to that path, and returning an error, is
 // pathError. Every other parameter waits on a naming rule.
-func parameterErrorName(info *types.Info, owner ast.Node, variable *types.Var) (string, string, string) {
+func parameterErrorName(typeInformation *types.Info, owner ast.Node, variable *types.Var) (string, string, string) {
 	literal, isLiteral := owner.(*ast.FuncLit)
 	if !isLiteral {
 		return "", "parameter", ""
 	}
-	signature, isSignature := info.TypeOf(literal).(*types.Signature)
+	signature, isSignature := typeInformation.TypeOf(literal).(*types.Signature)
 	if !isSignature || !isWalkCallback(signature) || signature.Params().At(2) != variable {
 		return "", "parameter", ""
 	}

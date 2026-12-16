@@ -107,7 +107,7 @@ func importsGoFlags(context *rule.Context) bool {
 // Check judges the tag of each field of one struct type: whether it parses, whether it names a key twice, and its
 // `json` and `xml` values. importsGoFlags is whether the struct's package imports go-flags.
 func Check(context *rule.Context, structure *ast.StructType, importsGoFlags bool) {
-	structType, isStruct := context.TypesInfo.TypeOf(structure).(*types.Struct)
+	structType, isStruct := context.TypeInformation.TypeOf(structure).(*types.Struct)
 	if !isStruct {
 		// Invariant: the type checker records every struct type expression of a package it checked as a struct.
 		panic("invalid_struct_tag: a struct type has no struct type recorded")

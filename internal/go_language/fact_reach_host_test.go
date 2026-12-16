@@ -24,12 +24,12 @@ import (
 // in the order declared, file by file in the order of their names, read from the syntax and never from the record under
 // test.
 type factReachFixture struct {
-	fileSet  *token.FileSet
-	own      *types.Package
-	info     *types.Info
-	record   *build_reads.FunctionUses
-	places   map[string]fact_reach.Place
-	declared []fact_reach.Place
+	fileSet         *token.FileSet
+	own             *types.Package
+	typeInformation *types.Info
+	record          *build_reads.FunctionUses
+	places          map[string]fact_reach.Place
+	declared        []fact_reach.Place
 }
 
 // checkedFactReachFixture is the package of path in directory, a directory of the fact-reach fixture, empty for its
@@ -89,7 +89,7 @@ func checkedFactReachFixture(
 			fixture.declared = append(fixture.declared, place)
 		}
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -97,14 +97,14 @@ func checkedFactReachFixture(
 		Implicits:  map[ast.Node]types.Object{},
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
-	own, checkError := (&types.Config{Importer: importer}).Check(path, fixture.fileSet, files, info)
+	own, checkError := (&types.Config{Importer: importer}).Check(path, fixture.fileSet, files, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking %s: %v", path, checkError)
 	}
-	fixture.own, fixture.info = own, info
+	fixture.own, fixture.typeInformation = own, typeInformation
 	reads := &build_reads.Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(own, info, files)
+	reads.RecordTypes(own, typeInformation, files)
 	record, isRecorded := reads.FunctionUses()
 	if !isRecorded {
 		test.Fatalf("want %s's function uses recorded", path)
@@ -549,7 +549,7 @@ func TestAnAnswerAboutAnInitIsLeftOutByItsMarkAlone(test *testing.T) {
 
 	fixture := checkedFactReachFixture(test, "initialized", "example.com/facts/initialized")
 	var initializer *types.Func
-	for identifier, object := range fixture.info.Defs {
+	for identifier, object := range fixture.typeInformation.Defs {
 		if function, isFunction := object.(*types.Func); isFunction && identifier.Name == "init" {
 			initializer = function
 		}

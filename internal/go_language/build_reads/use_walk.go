@@ -91,11 +91,11 @@ type useContext struct {
 // than one for every expression of the package: kept, it was 1.74 GB of a cold run's allocation at cohere's root
 // (#954dadc). keepsContexts keeps every one, for a test that the walk reads alike without letting them go.
 type useWalk struct {
-	own           *types.Package
-	info          *types.Info
-	collected     *typeReads
-	contexts      map[ast.Expr]useContext
-	keepsContexts bool
+	own             *types.Package
+	typeInformation *types.Info
+	collected       *typeReads
+	contexts        map[ast.Expr]useContext
+	keepsContexts   bool
 
 	// emptyInterface is the universe's any, the destination of a value handed to panic.
 	emptyInterface types.Type
@@ -120,11 +120,11 @@ type useWalk struct {
 func walkUses(
 	collected *typeReads,
 	own *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	files []*ast.File,
 	recordsFunctionUses bool,
 ) {
-	walkUsesKeeping(collected, own, info, files, false, recordsFunctionUses)
+	walkUsesKeeping(collected, own, typeInformation, files, false, recordsFunctionUses)
 }
 
 // walkUsesKeeping is walkUses, keeping every context it set when keepsContexts is set (useWalk), and returns the walk.
@@ -137,16 +137,23 @@ func walkUses(
 func walkUsesKeeping(
 	collected *typeReads,
 	own *types.Package,
-	info *types.Info,
+	typeInformation *types.Info,
 	files []*ast.File,
 	keepsContexts bool,
 	recordsFunctionUses bool,
 ) *useWalk {
-	walk := &useWalk{own: own, info: info, collected: collected, contexts: map[ast.Expr]useContext{},
-		keepsContexts: keepsContexts, emptyInterface: types.Universe.Lookup("any").Type(),
-		seen: map[*types.Named]bool{}, wholeOperands: map[*ast.SelectorExpr]bool{}}
+	walk := &useWalk{
+		own:             own,
+		typeInformation: typeInformation,
+		collected:       collected,
+		contexts:        map[ast.Expr]useContext{},
+		keepsContexts:   keepsContexts,
+		emptyInterface:  types.Universe.Lookup("any").Type(),
+		seen:            map[*types.Named]bool{},
+		wholeOperands:   map[*ast.SelectorExpr]bool{},
+	}
 	if recordsFunctionUses {
-		walk.recorder = newFunctionUsesRecorder(own, info, files)
+		walk.recorder = newFunctionUsesRecorder(own, typeInformation, files)
 	}
 	for _, file := range files {
 		walk.recorder.startFile(file)
@@ -154,7 +161,7 @@ func walkUsesKeeping(
 			switch declaration := declaration.(type) {
 			case *ast.FuncDecl:
 				var results *types.Tuple
-				if declared, isFunction := info.Defs[declaration.Name].(*types.Func); isFunction {
+				if declared, isFunction := typeInformation.Defs[declaration.Name].(*types.Func); isFunction {
 					results = declared.Signature().Results()
 				}
 				walk.recorder.beginFunction(declaration)
@@ -173,7 +180,7 @@ func walkUsesKeeping(
 		}
 	}
 	collected.functionUses = walk.recorder.finish()
-	for identifier, instance := range info.Instances {
+	for identifier, instance := range typeInformation.Instances {
 		walk.instance(identifier, instance)
 	}
 	return walk
@@ -195,7 +202,7 @@ func (walk *useWalk) visit(node ast.Node, isRoot bool, results *types.Tuple) boo
 		// The literal's own value is placed before its body is walked with its own results.
 		walk.apply(literal)
 		var literalResults *types.Tuple
-		if signature, isSignature := walk.info.TypeOf(literal).(*types.Signature); isSignature {
+		if signature, isSignature := walk.typeInformation.TypeOf(literal).(*types.Signature); isSignature {
 			literalResults = signature.Results()
 		}
 		walk.inspect(literal.Type, nil)
@@ -225,7 +232,7 @@ func (walk *useWalk) moved(expression ast.Expr, destination types.Type) {
 
 // isType reports whether expression is a type expression.
 func (walk *useWalk) isType(expression ast.Expr) bool {
-	typeAndValue, recorded := walk.info.Types[expression]
+	typeAndValue, recorded := walk.typeInformation.Types[expression]
 	return recorded && typeAndValue.IsType()
 }
 
@@ -236,7 +243,7 @@ func (walk *useWalk) place(node ast.Node, results *types.Tuple) {
 		walk.contexts[node.X] = walk.contexts[node]
 	case *ast.SelectorExpr:
 		// A qualified identifier's operand is a package name, which no expression type holds.
-		if selection, selected := walk.info.Selections[node]; selected {
+		if selection, selected := walk.typeInformation.Selections[node]; selected {
 			walk.recorder.selection(selection)
 			if walk.wholeOperands[node] {
 				walk.set(node.X, roleWhole)
@@ -258,8 +265,8 @@ func (walk *useWalk) place(node ast.Node, results *types.Tuple) {
 		}
 	case *ast.BinaryExpr:
 		if node.Op == token.EQL || node.Op == token.NEQ {
-			walk.contexts[node.X] = useContext{role: roleCompared, other: walk.info.TypeOf(node.Y)}
-			walk.contexts[node.Y] = useContext{role: roleCompared, other: walk.info.TypeOf(node.X)}
+			walk.contexts[node.X] = useContext{role: roleCompared, other: walk.typeInformation.TypeOf(node.Y)}
+			walk.contexts[node.Y] = useContext{role: roleCompared, other: walk.typeInformation.TypeOf(node.X)}
 		} else {
 			walk.set(node.X, roleUnderlying)
 			walk.set(node.Y, roleUnderlying)
@@ -290,7 +297,7 @@ func (walk *useWalk) place(node ast.Node, results *types.Tuple) {
 	case *ast.SendStmt:
 		walk.set(node.Chan, roleUnderlying)
 		var element types.Type
-		if channel, isChannel := underlyingOf(walk.info.TypeOf(node.Chan)).(*types.Chan); isChannel {
+		if channel, isChannel := underlyingOf(walk.typeInformation.TypeOf(node.Chan)).(*types.Chan); isChannel {
 			element = channel.Elem()
 		}
 		walk.moved(node.Value, element)
@@ -372,7 +379,7 @@ func (walk *useWalk) placeIndex(node ast.Expr, operand ast.Expr, indices []ast.E
 		return
 	}
 	walk.set(operand, roleUnderlying)
-	if mapType, isMap := underlyingOf(walk.info.TypeOf(operand)).(*types.Map); isMap {
+	if mapType, isMap := underlyingOf(walk.typeInformation.TypeOf(operand)).(*types.Map); isMap {
 		walk.moved(indices[0], mapType.Key())
 		return
 	}
@@ -386,7 +393,10 @@ func (walk *useWalk) placeCall(call *ast.CallExpr) {
 	if walk.isType(function) {
 		walk.set(call.Fun, roleConversion)
 		if len(call.Args) == 1 {
-			walk.contexts[call.Args[0]] = useContext{role: roleConverted, destination: walk.info.TypeOf(call.Fun)}
+			walk.contexts[call.Args[0]] = useContext{
+				role:        roleConverted,
+				destination: walk.typeInformation.TypeOf(call.Fun),
+			}
 		}
 		return
 	}
@@ -395,13 +405,13 @@ func (walk *useWalk) placeCall(call *ast.CallExpr) {
 		return
 	}
 	walk.set(call.Fun, roleUnderlying)
-	signature, isSignature := underlyingOf(walk.info.TypeOf(call.Fun)).(*types.Signature)
+	signature, isSignature := underlyingOf(walk.typeInformation.TypeOf(call.Fun)).(*types.Signature)
 	if !isSignature {
 		// A call of a value whose type is a type parameter: its arguments keep no destination, which goes wide.
 		return
 	}
 	parameters := signature.Params()
-	if _, isTuple := walk.info.TypeOf(firstOf(call.Args)).(*types.Tuple); isTuple {
+	if _, isTuple := walk.typeInformation.TypeOf(firstOf(call.Args)).(*types.Tuple); isTuple {
 		// One call's results spread over the parameters, the one place a call keeps its parameters' types as a list.
 		walk.contexts[call.Args[0]] = useContext{role: roleMoved, destinations: tupleTypes(parameters)}
 		return
@@ -455,7 +465,7 @@ func (walk *useWalk) builtinOf(function ast.Expr) *types.Builtin {
 	default:
 		return nil
 	}
-	builtin, isBuiltin := walk.info.Uses[identifier].(*types.Builtin)
+	builtin, isBuiltin := walk.typeInformation.Uses[identifier].(*types.Builtin)
 	if !isBuiltin {
 		return nil
 	}
@@ -478,7 +488,7 @@ func (walk *useWalk) placeBuiltin(call *ast.CallExpr, name string) {
 		}
 		walk.set(call.Args[0], roleUnderlying)
 		var element types.Type
-		if slice, isSlice := underlyingOf(walk.info.TypeOf(call.Args[0])).(*types.Slice); isSlice {
+		if slice, isSlice := underlyingOf(walk.typeInformation.TypeOf(call.Args[0])).(*types.Slice); isSlice {
 			element = slice.Elem()
 		}
 		for _, argument := range call.Args[1:] {
@@ -494,7 +504,7 @@ func (walk *useWalk) placeBuiltin(call *ast.CallExpr, name string) {
 		}
 		walk.set(call.Args[0], roleUnderlying)
 		var key types.Type
-		if mapType, isMap := underlyingOf(walk.info.TypeOf(call.Args[0])).(*types.Map); isMap {
+		if mapType, isMap := underlyingOf(walk.typeInformation.TypeOf(call.Args[0])).(*types.Map); isMap {
 			key = mapType.Key()
 		}
 		walk.moved(call.Args[1], key)
@@ -539,7 +549,7 @@ func (walk *useWalk) inspectComposite(literal *ast.CompositeLit) {
 		walk.set(literal.Type, roleComponent)
 		ast.Walk(within, literal.Type)
 	}
-	literalType := walk.info.TypeOf(literal)
+	literalType := walk.typeInformation.TypeOf(literal)
 	if pointer, isPointer := underlyingOf(literalType).(*types.Pointer); isPointer {
 		literalType = pointer.Elem()
 	}
@@ -575,7 +585,7 @@ func (walk *useWalk) placeField(composite *types.Struct, index int, element ast.
 		walk.set(pair.Key, roleExempt)
 		var fieldType types.Type
 		if key, isIdentifier := pair.Key.(*ast.Ident); isIdentifier {
-			if field, isField := walk.info.Uses[key].(*types.Var); isField {
+			if field, isField := walk.typeInformation.Uses[key].(*types.Var); isField {
 				fieldType = field.Type()
 			}
 		}
@@ -585,7 +595,7 @@ func (walk *useWalk) placeField(composite *types.Struct, index int, element ast.
 		walk.moved(element, composite.Field(index).Type())
 	}
 	if selector, isSelector := ast.Unparen(value).(*ast.SelectorExpr); isSelector {
-		if _, selected := walk.info.Selections[selector]; selected {
+		if _, selected := walk.typeInformation.Selections[selector]; selected {
 			walk.wholeOperands[selector] = true
 		}
 	}
@@ -622,7 +632,7 @@ func (walk *useWalk) placeAssignment(assignment *ast.AssignStmt) {
 		walk.set(target, roleExempt)
 	}
 	walk.placeValues(assignment.Rhs, len(assignment.Lhs), func(index int) types.Type {
-		return walk.info.TypeOf(assignment.Lhs[index])
+		return walk.typeInformation.TypeOf(assignment.Lhs[index])
 	})
 }
 
@@ -633,7 +643,7 @@ func (walk *useWalk) placeValueSpec(specification *ast.ValueSpec) {
 		walk.set(specification.Type, roleDeclared)
 	}
 	walk.placeValues(specification.Values, len(specification.Names), func(index int) types.Type {
-		return walk.info.TypeOf(specification.Names[index])
+		return walk.typeInformation.TypeOf(specification.Names[index])
 	})
 }
 
@@ -677,7 +687,7 @@ func (walk *useWalk) placeRange(statement *ast.RangeStmt) {
 			continue
 		}
 		walk.set(variable, roleExempt)
-		if copied := walk.info.TypeOf(variable); copied != nil {
+		if copied := walk.typeInformation.TypeOf(variable); copied != nil {
 			walk.byValue(copied)
 		}
 	}
@@ -696,7 +706,7 @@ func (walk *useWalk) placeSwitch(statement *ast.SwitchStmt) {
 		}
 		return
 	}
-	tagType := walk.info.TypeOf(statement.Tag)
+	tagType := walk.typeInformation.TypeOf(statement.Tag)
 	other := tagType
 	for _, clause := range statement.Body.List {
 		caseClause, isCase := clause.(*ast.CaseClause)
@@ -705,7 +715,7 @@ func (walk *useWalk) placeSwitch(statement *ast.SwitchStmt) {
 		}
 		for _, value := range caseClause.List {
 			walk.contexts[value] = useContext{role: roleCompared, other: tagType}
-			if valueType := walk.info.TypeOf(value); valueType != nil && types.IsInterface(valueType) {
+			if valueType := walk.typeInformation.TypeOf(value); valueType != nil && types.IsInterface(valueType) {
 				other = valueType
 			}
 		}
@@ -721,7 +731,7 @@ func (walk *useWalk) apply(expression ast.Expr) {
 	if !walk.keepsContexts {
 		delete(walk.contexts, expression)
 	}
-	typeAndValue, recorded := walk.info.Types[expression]
+	typeAndValue, recorded := walk.typeInformation.Types[expression]
 	if !recorded || typeAndValue.Type == nil {
 		return
 	}
@@ -1014,7 +1024,7 @@ func (walk *useWalk) instance(identifier *ast.Ident, instance types.Instance) {
 	for argument := range instance.TypeArgs.Types() {
 		walk.typeArgument(argument)
 	}
-	generic := walk.info.Uses[identifier]
+	generic := walk.typeInformation.Uses[identifier]
 	if generic == nil || generic.Pkg() == nil || generic.Pkg() == walk.own {
 		// The package's own generic's constraints are its own declaration's, which its walk records.
 		return

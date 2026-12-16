@@ -84,10 +84,10 @@ func checkNames(context *rule.Context, names []*ast.Ident) {
 		// A name the type checker recorded no definition for is a use, as a variable a short declaration redeclares
 		// is, and is judged where it was declared. The original asks only whether the name is recorded, so a
 		// definition with no object, which has no type, is left by the type check below rather than here.
-		if _, isDefinition := context.TypesInfo.Defs[name]; !isDefinition {
+		if _, isDefinition := context.TypeInformation.Defs[name]; !isDefinition {
 			continue
 		}
-		nameType := context.TypesInfo.TypeOf(name)
+		nameType := context.TypeInformation.TypeOf(name)
 		if !typeutil.IsTypeWithName(nameType, "time.Duration") &&
 			!typeutil.IsPointerToTypeWithName(nameType, "time.Duration") {
 			continue

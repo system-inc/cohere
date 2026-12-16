@@ -67,7 +67,7 @@ func Check(context *rule.Context, typeSwitch *ast.TypeSwitchStmt) {
 		for _, expression := range clause.List {
 			// A `nil` matches only a nil interface, which no type matches first, so it is always reachable. A clause
 			// naming nothing but `nil` still counts as a clause, with no type that subsumes or is subsumed.
-			if caseType := context.TypesInfo.TypeOf(expression); caseType != types.Typ[types.UntypedNil] {
+			if caseType := context.TypeInformation.TypeOf(expression); caseType != types.Typ[types.UntypedNil] {
 				named = append(named, caseType)
 			}
 		}

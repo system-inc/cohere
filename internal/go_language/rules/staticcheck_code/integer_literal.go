@@ -37,7 +37,7 @@ func IntegerLiteral(context *rule.Context, expression ast.Expr) (types.TypeAndVa
 	}
 	// An integer literal under signs is always constant once it type-checks; the pattern asks all the same, and an
 	// expression the checker recorded no constant for is none.
-	typeAndValue, isRecorded := context.TypesInfo.Types[unparenthesized]
+	typeAndValue, isRecorded := context.TypeInformation.Types[unparenthesized]
 	if !isRecorded || typeAndValue.Value == nil {
 		return types.TypeAndValue{}, false
 	}

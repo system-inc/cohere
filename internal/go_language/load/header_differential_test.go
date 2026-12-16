@@ -34,7 +34,7 @@ const (
 	goBuildReader = "go/build.(*Context).Import"
 
 	// copyReader is the in-process lister with shared reads, through the copy of go/build, each header read once a run.
-	copyReader = "github.com/system-inc/cohere/internal/go_language/load/build.(*Context).openAndReadGoInfo"
+	copyReader = "github.com/system-inc/cohere/internal/go_language/load/build.(*Context).openAndReadGoInformation"
 
 	// buildsReader is the builds a run checks cohere under, for which BuildsFor reads each census file whole and
 	// then parses its header alone.

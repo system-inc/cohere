@@ -66,10 +66,10 @@ const fixtureVocabulary = `{
 
 // fixture is one type-checked source file.
 type fixture struct {
-	fileSet      *token.FileSet
-	packageTypes *types.Package
-	info         *types.Info
-	files        []*ast.File
+	fileSet         *token.FileSet
+	packageTypes    *types.Package
+	typeInformation *types.Info
+	files           []*ast.File
 }
 
 // fixtureImporter serves the fixture's sibling packages, and the standard library through go_root.Importer.
@@ -97,7 +97,7 @@ func checkFile(test *testing.T, packagePath string, source string, packageImport
 	if parseError != nil {
 		test.Fatalf("parsing: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Implicits:  map[ast.Node]types.Object{},
@@ -107,11 +107,16 @@ func checkFile(test *testing.T, packagePath string, source string, packageImport
 		Instances:  map[*ast.Ident]types.Instance{},
 	}
 	configuration := types.Config{Importer: packageImporter}
-	packageTypes, checkError := configuration.Check(packagePath, fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := configuration.Check(packagePath, fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking %s: %v", packagePath, checkError)
 	}
-	return fixture{fileSet: fileSet, packageTypes: packageTypes, info: info, files: []*ast.File{file}}
+	return fixture{
+		fileSet:         fileSet,
+		packageTypes:    packageTypes,
+		typeInformation: typeInformation,
+		files:           []*ast.File{file},
+	}
 }
 
 // optionSchemaPackageSource is a sibling package whose all-lowercase name QualifierSpelling spells in camel
@@ -283,7 +288,13 @@ func TestContextNames(test *testing.T) {
 				"var _ *testing.T\nvar _ rule.Context\nvar _ build.Context\n\n" +
 				testCase.body + "\n"
 			checked := typeCheck(test, source)
-			candidates := findCandidates(checked.packageTypes, checked.info, checked.files, fixtureModule, words)
+			candidates := findCandidates(
+				checked.packageTypes,
+				checked.typeInformation,
+				checked.files,
+				fixtureModule,
+				words,
+			)
 			if len(candidates) != 1 {
 				test.Fatalf("got %d candidates, want 1", len(candidates))
 			}
@@ -317,7 +328,13 @@ func clean(ctx rule.Context) {
 }
 `
 	checked := typeCheck(test, source)
-	candidates := findCandidates(checked.packageTypes, checked.info, checked.files, fixtureModule, fixtureWords(test))
+	candidates := findCandidates(
+		checked.packageTypes,
+		checked.typeInformation,
+		checked.files,
+		fixtureModule,
+		fixtureWords(test),
+	)
 	var proposals []local_rename.Proposal
 	for _, decided := range candidates {
 		if decided.newName != "ruleContext" {
@@ -335,10 +352,10 @@ func clean(ctx rule.Context) {
 	}
 	plan := local_rename.Check(
 		local_rename.Package{
-			FileSet: checked.fileSet,
-			Types:   checked.packageTypes,
-			Info:    checked.info,
-			Files:   checked.files,
+			FileSet:     checked.fileSet,
+			Types:       checked.packageTypes,
+			Information: checked.typeInformation,
+			Files:       checked.files,
 		},
 		proposals,
 	)
@@ -376,17 +393,23 @@ func compose(ctx *composeContext) *composeContext {
 }
 `
 	checked := typeCheck(test, source)
-	candidates := findCandidates(checked.packageTypes, checked.info, checked.files, fixtureModule, fixtureWords(test))
+	candidates := findCandidates(
+		checked.packageTypes,
+		checked.typeInformation,
+		checked.files,
+		fixtureModule,
+		fixtureWords(test),
+	)
 	if len(candidates) != 1 || candidates[0].newName != "composeContext" {
 		test.Fatalf("got %+v, want one composeContext proposal", candidates)
 	}
 	proposals := []local_rename.Proposal{{Object: candidates[0].variable, NewName: candidates[0].newName}}
 	plan := local_rename.Check(
 		local_rename.Package{
-			FileSet: checked.fileSet,
-			Types:   checked.packageTypes,
-			Info:    checked.info,
-			Files:   checked.files,
+			FileSet:     checked.fileSet,
+			Types:       checked.packageTypes,
+			Information: checked.typeInformation,
+			Files:       checked.files,
 		},
 		proposals,
 	)
@@ -449,16 +472,22 @@ func TestContextOverrides(test *testing.T) {
 		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
 			checked := typeCheckAs(test, testCase.packagePath, testCase.source)
-			candidates := findCandidates(checked.packageTypes, checked.info, checked.files, fixtureModule, words)
+			candidates := findCandidates(
+				checked.packageTypes,
+				checked.typeInformation,
+				checked.files,
+				fixtureModule,
+				words,
+			)
 			if len(candidates) != 1 || candidates[0].newName != testCase.newName {
 				test.Fatalf("got %+v, want one %s proposal", candidates, testCase.newName)
 			}
 			proposals := []local_rename.Proposal{{Object: candidates[0].variable, NewName: candidates[0].newName}}
 			plan := local_rename.Check(local_rename.Package{
-				FileSet: checked.fileSet,
-				Types:   checked.packageTypes,
-				Info:    checked.info,
-				Files:   checked.files,
+				FileSet:     checked.fileSet,
+				Types:       checked.packageTypes,
+				Information: checked.typeInformation,
+				Files:       checked.files,
 			}, proposals)
 			if refused := len(plan.Accepted) == 0; refused != testCase.refused {
 				test.Fatalf(
@@ -503,7 +532,7 @@ func TestFormatShimSettingsContext(test *testing.T) {
 				fallback: standardLibrary,
 			},
 		)
-		candidates := findCandidates(checked.packageTypes, checked.info, checked.files, fixtureModule, words)
+		candidates := findCandidates(checked.packageTypes, checked.typeInformation, checked.files, fixtureModule, words)
 		if len(candidates) != 1 || candidates[0].newName != want.newName || candidates[0].category != want.category {
 			test.Errorf("%s: got %+v, want name %q category %q", call, candidates, want.newName, want.category)
 		}

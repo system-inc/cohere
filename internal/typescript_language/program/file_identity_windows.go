@@ -13,9 +13,9 @@ func statIdentity(path string) (fileIdentity, bool) {
 	return fileIdentity{}, false
 }
 
-// fileBasicInfo is Windows' FILE_BASIC_INFO, laid out field for field. Its times are FILETIMEs: hundreds
+// fileBasicInformation is Windows' FILE_BASIC_INFO, laid out field for field. Its times are FILETIMEs: hundreds
 // of nanoseconds since 1601.
-type fileBasicInfo struct {
+type fileBasicInformation struct {
 	creationTime   int64
 	lastAccessTime int64
 	lastWriteTime  int64
@@ -23,8 +23,8 @@ type fileBasicInfo struct {
 	fileAttributes uint32
 }
 
-// fileBasicInfoClass is FileBasicInfo in FILE_INFO_BY_HANDLE_CLASS.
-const fileBasicInfoClass = 0
+// fileBasicInformationClass is FileBasicInfo in FILE_INFO_BY_HANDLE_CLASS.
+const fileBasicInformationClass = 0
 
 // fileReadAttributes is FILE_READ_ATTRIBUTES: opening for it reads no data, so it is the cheapest open
 // Windows allows and one an antivirus filter has no content to scan for.
@@ -59,12 +59,12 @@ func changeTimeAndInode(path string, information os.FileInfo) (changedNanosecond
 	// lose nothing.
 	defer syscall.CloseHandle(handle)
 
-	var basic fileBasicInfo
+	var basic fileBasicInformation
 	// Ignored: Call's error only says why succeeded is zero, and a failed read leaves the change time zero, which
 	// is the answer then.
 	// Unsafe: the conversion sits in Call's own argument list, the form that keeps basic alive and in place until
 	// the call returns, and Windows writes no more than the size passed beside it.
-	if succeeded, _, _ := getFileInformationByHandleEx.Call(uintptr(handle), fileBasicInfoClass,
+	if succeeded, _, _ := getFileInformationByHandleEx.Call(uintptr(handle), fileBasicInformationClass,
 		uintptr(unsafe.Pointer(&basic)), unsafe.Sizeof(basic)); succeeded != 0 {
 		changedNanoseconds = (basic.changeTime - unixEpochInFiletime) * 100
 	}
@@ -75,7 +75,7 @@ func changeTimeAndInode(path string, information os.FileInfo) (changedNanosecond
 	return changedNanoseconds, inode
 }
 
-// identityFromInfo reports nothing here, as statIdentity does.
-func identityFromInfo(information os.FileInfo) (fileIdentity, bool) {
+// identityFromInformation reports nothing here, as statIdentity does.
+func identityFromInformation(information os.FileInfo) (fileIdentity, bool) {
 	return fileIdentity{}, false
 }

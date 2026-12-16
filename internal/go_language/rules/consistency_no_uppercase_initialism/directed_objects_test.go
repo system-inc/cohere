@@ -20,13 +20,13 @@ func checkedContextOf(test *testing.T, source string) *rule.Context {
 	if parseError != nil {
 		test.Fatalf("parsing the case: %v", parseError)
 	}
-	info := &types.Info{Defs: map[*ast.Ident]types.Object{}}
+	typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}}
 	checked, checkError := (&types.Config{Importer: go_root.Importer(test)}).Check("case", fileSet, []*ast.File{file},
-		info)
+		typeInformation)
 	if checkError != nil {
 		test.Fatalf("checking the case: %v", checkError)
 	}
-	return &rule.Context{Package: checked, TypesInfo: info, FileSet: fileSet, Files: []*ast.File{file}}
+	return &rule.Context{Package: checked, TypeInformation: typeInformation, FileSet: fileSet, Files: []*ast.File{file}}
 }
 
 // directedObjects finds a //go:linkname's local declaration and an //export's function, and asks a comment's prefix

@@ -108,7 +108,7 @@ func gatherNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 	}
 	switch heard := node.(type) {
 	case *ast.CallExpr:
-		callee := typeutil.Callee(context.TypesInfo, heard)
+		callee := typeutil.Callee(context.TypeInformation, heard)
 		switch {
 		case isFunctionNamed(callee, "net", "Dial"):
 			state.dials = append(state.dials, heard)
@@ -161,7 +161,7 @@ func judgePackage(context *rule.Context) {
 		case *ast.Ident:
 			// addr := fmt.Sprintf("%s:%d", ...), and later net.Dial("tcp", addr). Like the original, the declaration
 			// may be anywhere in the package, and a later assignment to the variable is not looked for.
-			variable, isVariable := context.TypesInfo.Uses[address].(*types.Var)
+			variable, isVariable := context.TypeInformation.Uses[address].(*types.Var)
 			if !isVariable {
 				continue
 			}
@@ -181,11 +181,13 @@ func judgePackage(context *rule.Context) {
 // x/tools' hostport's checkAddr.
 func reportAddress(context *rule.Context, expression ast.Expr, dialCall *ast.CallExpr) {
 	call, isCall := expression.(*ast.CallExpr)
-	if !isCall || len(call.Args) != 3 || !isFunctionNamed(typeutil.Callee(context.TypesInfo, call), "fmt", "Sprintf") {
+	if !isCall ||
+		len(call.Args) != 3 ||
+		!isFunctionNamed(typeutil.Callee(context.TypeInformation, call), "fmt", "Sprintf") {
 		return
 	}
 	formatArgument := call.Args[0]
-	formatValue := context.TypesInfo.Types[formatArgument].Value
+	formatValue := context.TypeInformation.Types[formatArgument].Value
 	if formatValue == nil {
 		return
 	}
@@ -249,7 +251,7 @@ func soleDeclaredValues(context *rule.Context, state *gathered) map[*types.Var]a
 		// holds, nor a type switch's symbolic variable, whose entry is nil.
 		for _, name := range assignment.Lhs {
 			if identifier, isIdentifier := name.(*ast.Ident); isIdentifier {
-				if variable, isVariable := context.TypesInfo.Defs[identifier].(*types.Var); isVariable {
+				if variable, isVariable := context.TypeInformation.Defs[identifier].(*types.Var); isVariable {
 					declared[variable] = assignment.Rhs[0]
 				}
 			}
@@ -260,7 +262,7 @@ func soleDeclaredValues(context *rule.Context, state *gathered) map[*types.Var]a
 			continue
 		}
 		for _, name := range specification.Names {
-			if variable, isVariable := context.TypesInfo.Defs[name].(*types.Var); isVariable {
+			if variable, isVariable := context.TypeInformation.Defs[name].(*types.Var); isVariable {
 				declared[variable] = specification.Values[0]
 			}
 		}

@@ -78,7 +78,7 @@ func TestAdviceWordsTakeTheirRuledNames(test *testing.T) {
 	objects := map[string][]types.Object{}
 	ast.Inspect(fixture.Files[0], func(node ast.Node) bool {
 		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier {
-			if object := fixture.Info.Defs[identifier]; object != nil {
+			if object := fixture.Information.Defs[identifier]; object != nil {
 				objects[identifier.Name] = append(objects[identifier.Name], object)
 			}
 		}
@@ -139,7 +139,7 @@ func Read(path string) (string, error) {
 }
 `)
 	for name, want := range map[string]string{"config": reasonLocalPass, "readErr": reasonOtherPass} {
-		for identifier, object := range fixture.Info.Defs {
+		for identifier, object := range fixture.Information.Defs {
 			if identifier.Name != name || object == nil {
 				continue
 			}

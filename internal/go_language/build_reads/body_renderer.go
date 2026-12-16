@@ -14,15 +14,15 @@ import (
 // bodyRenderer renders one package's bodies (RenderBodies), own's, on one goroutine, each text kept once by
 // textIndex, and with namedTypes the named types each expression's type names written beside it.
 type bodyRenderer struct {
-	fileSet    *token.FileSet
-	own        *types.Package
-	info       *types.Info
-	identities *IdentityRenderer
-	namedTypes func(types.Type) string
-	qualifier  types.Qualifier
-	textIndex  map[string]uint32
-	renderings *BodyRenderings
-	facts      []RenderedFact
+	fileSet         *token.FileSet
+	own             *types.Package
+	typeInformation *types.Info
+	identities      *IdentityRenderer
+	namedTypes      func(types.Type) string
+	qualifier       types.Qualifier
+	textIndex       map[string]uint32
+	renderings      *BodyRenderings
+	facts           []RenderedFact
 }
 
 // body renders the body under roots of the declaration that starts at start and ends at end in tokenFile, when it is
@@ -47,7 +47,7 @@ func (renderer *bodyRenderer) body(
 			if !isExpression {
 				return true
 			}
-			if typed, isTyped := renderer.info.Types[expression]; isTyped && typed.Type != nil {
+			if typed, isTyped := renderer.typeInformation.Types[expression]; isTyped && typed.Type != nil {
 				text := types.TypeString(typed.Type, renderer.qualifier)
 				if renderer.namedTypes != nil {
 					text += renderer.namedTypes(typed.Type)
@@ -58,7 +58,7 @@ func (renderer *bodyRenderer) body(
 				renderer.add(tokenFile, expression, false, false, text)
 			}
 			if identifier, isIdentifier := expression.(*ast.Ident); isIdentifier {
-				used := renderer.info.Uses[identifier]
+				used := renderer.typeInformation.Uses[identifier]
 				switch {
 				case used == nil:
 				case declaredWithin(used, renderer.own, start, end):

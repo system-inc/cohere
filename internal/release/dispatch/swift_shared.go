@@ -56,7 +56,7 @@ func takeSharedSwiftEngine(progress *Progress, binaryPath string, destination st
 		return false, swiftEngineFolderError
 	}
 	entry := filepath.Join(shared, filepath.Base(binaryPath))
-	if info, statError := os.Stat(entry); statError != nil || !info.Mode().IsRegular() {
+	if fileInformation, statError := os.Stat(entry); statError != nil || !fileInformation.Mode().IsRegular() {
 		return false, nil
 	}
 

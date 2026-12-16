@@ -109,7 +109,7 @@ func callMayHaveSideEffects(context *rule.Context, call *ast.CallExpr, isPure fu
 	if isPure == nil {
 		return true
 	}
-	switch callee := typeutil.Callee(context.TypesInfo, call).(type) {
+	switch callee := typeutil.Callee(context.TypeInformation, call).(type) {
 	case *types.Func:
 		if !isPure(callee) {
 			return true

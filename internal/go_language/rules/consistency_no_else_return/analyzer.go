@@ -115,7 +115,7 @@ func recordInitDeclarations(context *rule.Context, statement *ast.IfStmt, declar
 		}
 		// Defs holds only what this statement declares, and a blank identifier declares nothing, so neither an
 		// assignment's targets nor `_` is recorded.
-		if object := context.TypesInfo.Defs[identifier]; object != nil {
+		if object := context.TypeInformation.Defs[identifier]; object != nil {
 			declared[object] = true
 		}
 	}
@@ -132,7 +132,8 @@ func usesAny(context *rule.Context, block *ast.BlockStmt, objects map[types.Obje
 		if found {
 			return false
 		}
-		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier && objects[context.TypesInfo.Uses[identifier]] {
+		if identifier, isIdentifier := node.(*ast.Ident); isIdentifier &&
+			objects[context.TypeInformation.Uses[identifier]] {
 			found = true
 		}
 		return !found

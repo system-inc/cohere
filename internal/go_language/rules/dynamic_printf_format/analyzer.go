@@ -90,7 +90,7 @@ const errorf = "fmt.Errorf"
 // Check judges one call: a call of a printf-style function given a format that is an identifier or a call and nothing
 // else to format is reported, with the fix that calls the print-style function instead.
 func Check(context *rule.Context, call *ast.CallExpr) {
-	callee, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	callee, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	// staticcheck's type index finds the symbols of the packages a package uses and never its own, so a call of fmt's
 	// Printf inside fmt is not one it finds.
 	if !isFunction || callee.Pkg() == context.Package {
@@ -124,7 +124,7 @@ func Check(context *rule.Context, call *ast.CallExpr) {
 		return
 	}
 	// A call returning several values spread into the arguments may well return a format and its arguments.
-	if _, isTuple := context.TypesInfo.TypeOf(format).(*types.Tuple); isTuple {
+	if _, isTuple := context.TypeInformation.TypeOf(format).(*types.Tuple); isTuple {
 		return
 	}
 	alternative := "errors.New"

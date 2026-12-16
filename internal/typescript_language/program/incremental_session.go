@@ -37,9 +37,9 @@ import (
 type IncrementalSession struct {
 	graph   *Graph
 	program *incremental.Program
-	// buildInfoFile is where the build info is read from and written to, in cohere's cache directory. Never the
+	// buildInformationFile is where the build info is read from and written to, in cohere's cache directory. Never the
 	// config's own build-info path, which is in the project: beside the tsconfig, or under its outDir.
-	buildInfoFile string
+	buildInformationFile string
 }
 
 // Diagnostics returns the same findings AllDiagnostics returns, re-checking only the files
@@ -100,29 +100,29 @@ func (session *IncrementalSession) DiagnosticParts(callerContext context.Context
 // It writes the build info and nothing else, and only into the cache directory: no JavaScript or
 // declarations whatever the config says of noEmit, and nothing at the config's own build-info path. A
 // checker that wrote into the tree it judges would dirty the checkout and fail any build that traces its
-// writes. See incremental.EmitBuildInfo.
+// writes. See incremental.EmitBuildInformation.
 //
 // Returns any diagnostics from the write itself. A failed write must not pass silently: the
 // next run would be cold while this one reported success, and the symptom is a saving that
 // never appears rather than an error anyone can see.
 func (session *IncrementalSession) Write(callerContext context.Context) []*ast.Diagnostic {
-	result := incremental.EmitBuildInfo(callerContext, session.program, session.writeBuildInfo)
+	result := incremental.EmitBuildInformation(callerContext, session.program, session.writeBuildInformation)
 	if result == nil {
 		return nil
 	}
 	return result.Diagnostics
 }
 
-// writeBuildInfo puts text at the session's build-info file, through a temporary renamed into place, so a run
+// writeBuildInformation puts text at the session's build-info file, through a temporary renamed into place, so a run
 // stopped part way leaves the last whole build info or none, never a file cut short. A process killed between the
 // two leaves its temporary, named for the build info with a suffix, in the cache folder; nothing reads one, so it
 // costs only space, and deleting the cache folder takes it with the rest.
-func (session *IncrementalSession) writeBuildInfo(text string) error {
-	directory := filepath.Dir(session.buildInfoFile)
+func (session *IncrementalSession) writeBuildInformation(text string) error {
+	directory := filepath.Dir(session.buildInformationFile)
 	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
 		return createDirectoryError
 	}
-	temporary, temporaryFileError := os.CreateTemp(directory, filepath.Base(session.buildInfoFile)+".*")
+	temporary, temporaryFileError := os.CreateTemp(directory, filepath.Base(session.buildInformationFile)+".*")
 	if temporaryFileError != nil {
 		return temporaryFileError
 	}
@@ -140,7 +140,7 @@ func (session *IncrementalSession) writeBuildInfo(text string) error {
 		os.Remove(temporary.Name())
 		return closeError
 	}
-	if renameError := os.Rename(temporary.Name(), session.buildInfoFile); renameError != nil {
+	if renameError := os.Rename(temporary.Name(), session.buildInformationFile); renameError != nil {
 		// Ignored: a temporary is never read, as above.
 		os.Remove(temporary.Name())
 		return renameError

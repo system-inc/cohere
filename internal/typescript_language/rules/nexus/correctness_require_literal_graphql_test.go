@@ -401,12 +401,14 @@ func literalGraphQlPairs() []literalGraphQlPair {
 			firing:   built,
 			reported: []string{"`query Post { post { ${field} } }`"},
 			silent:   literal},
-		{name: "nexus's own source, reaching the module by a relative path",
+		{
+			name:    "nexus's own source, reaching the module by a relative path",
 			subject: "libraries/nexus/source/protocols/graphql/GraphQlQueries.ts",
 			firing: "import { gql } from './GraphQlClient';\n" + field +
 				"export const query = gql(`query Post { post { ${field} } }`);\n",
 			reported: []string{"`query Post { post { ${field} } }`"},
-			silent:   "import { gql } from './GraphQlClient';\nexport const query = gql('query Post { post { id } }');\n"},
+			silent:   "import { gql } from './GraphQlClient';\nexport const query = gql('query Post { post { id } }');\n",
+		},
 	}
 }
 

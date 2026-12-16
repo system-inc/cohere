@@ -104,7 +104,7 @@ func judgedParameters(
 	parameters := map[*types.Var]bool{}
 	for _, field := range function.Type.Params.List {
 		for _, name := range field.Names {
-			parameter, isVariable := context.TypesInfo.Defs[name].(*types.Var)
+			parameter, isVariable := context.TypeInformation.Defs[name].(*types.Var)
 			if isVariable && !outParameters[parameter] && parameter != buffer {
 				parameters[parameter] = true
 			}
@@ -171,7 +171,7 @@ func reassignedParameters(
 // callsPointerMethodOnValue is whether selector is a method of pointer receiver selected on a value that is no
 // pointer, which Go turns into a call on the value's address.
 func callsPointerMethodOnValue(context *rule.Context, selector *ast.SelectorExpr) bool {
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return false
 	}
@@ -236,7 +236,7 @@ func judgeTarget(context *rule.Context, target ast.Expr, parameters map[*types.V
 		}
 	case *ast.SelectorExpr:
 		// A field only: a method value writes nothing, and a qualified identifier has no parameter at its root.
-		selection, isSelection := context.TypesInfo.Selections[written]
+		selection, isSelection := context.TypeInformation.Selections[written]
 		if !isSelection || selection.Kind() != types.FieldVal {
 			return
 		}
@@ -266,7 +266,7 @@ func judgeBuiltinCall(context *rule.Context, call *ast.CallExpr, parameters map[
 	if !isIdentifier || len(call.Args) == 0 {
 		return
 	}
-	builtin, isBuiltin := context.TypesInfo.Uses[name].(*types.Builtin)
+	builtin, isBuiltin := context.TypeInformation.Uses[name].(*types.Builtin)
 	if !isBuiltin || (builtin.Name() != "delete" && builtin.Name() != "clear") {
 		return
 	}
@@ -285,7 +285,7 @@ func parameterNamed(context *rule.Context, expression ast.Expr, parameters map[*
 	if !isIdentifier {
 		return nil
 	}
-	parameter, isVariable := context.TypesInfo.Uses[name].(*types.Var)
+	parameter, isVariable := context.TypeInformation.Uses[name].(*types.Var)
 	if !isVariable || !parameters[parameter] {
 		return nil
 	}
@@ -425,7 +425,7 @@ func parameterOf(context *rule.Context, function *ast.FuncDecl, name string) *ty
 			if parameterName.Name != name {
 				continue
 			}
-			if parameter, isVariable := context.TypesInfo.Defs[parameterName].(*types.Var); isVariable {
+			if parameter, isVariable := context.TypeInformation.Defs[parameterName].(*types.Var); isVariable {
 				return parameter
 			}
 		}

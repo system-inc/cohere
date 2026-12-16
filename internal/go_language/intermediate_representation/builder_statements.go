@@ -79,7 +79,7 @@ func (packageBuilder *builder) assignStatement(function *Function, lhss, rhss []
 					// Invariant: go/types accepts only identifiers on the left of :=.
 					panic(fmt.Sprintf("short variable declaration of %T, not an identifier", lhs))
 				}
-				if object, ok := function.info.Defs[id].(*types.Var); ok {
+				if object, ok := function.typeInformation.Defs[id].(*types.Var); ok {
 					emitLocalVariable(function, object, lhs)
 					isZero[index] = true
 				}
@@ -128,7 +128,7 @@ func (packageBuilder *builder) switchStatement(function *Function, switchStateme
 			panic(fmt.Sprintf("switch body holds %T, not a case clause", iclause))
 		}
 		for _, condition := range clause.List {
-			if function.info.Types[ast.Unparen(condition)].Value == nil {
+			if function.typeInformation.Types[ast.Unparen(condition)].Value == nil {
 				dynamic = true
 				break
 			}
@@ -293,7 +293,7 @@ func (packageBuilder *builder) switchStatementDynamic(function *Function, statem
 			nextCondition = function.newBasicBlock("switch.next")
 			// For boolean switches, emit short-circuit control flow,
 			// just like an if/else-chain.
-			if tag == vTrue && !isNonTypeParamInterface(function.info.Types[caseExpression].Type) {
+			if tag == vTrue && !isNonTypeParamInterface(function.typeInformation.Types[caseExpression].Type) {
 				packageBuilder.condition(function, caseExpression, body, nextCondition)
 			} else {
 				comparison := emitCompare(
@@ -395,7 +395,7 @@ func (packageBuilder *builder) typeSwitchStatement(function *Function, statement
 			// Invariant: go/ast holds only case clauses in the body of an expression or type switch.
 			panic(fmt.Sprintf("type switch body holds %T, not a case clause", clause))
 		}
-		if object, ok := function.info.Implicits[cc].(*types.Var); ok {
+		if object, ok := function.typeInformation.Implicits[cc].(*types.Var); ok {
 			emitLocalVariable(function, object, cc)
 		}
 		if cc.List == nil {
@@ -451,7 +451,7 @@ func (packageBuilder *builder) typeSwitchStatement(function *Function, statement
 			heads = append(heads, head)
 			function.currentBlock = head
 
-			if object, ok := function.info.Implicits[cc].(*types.Var); ok {
+			if object, ok := function.typeInformation.Implicits[cc].(*types.Var); ok {
 				// In a switch y := x.(type), each case clause
 				// implicitly declares a distinct object y.
 				// In a single-type case, y has that type.
@@ -491,7 +491,7 @@ func (packageBuilder *builder) typeSwitchStatement(function *Function, statement
 			tail:   function.targets,
 			_break: done,
 		}
-		if object, ok := function.info.Implicits[default_].(*types.Var); ok {
+		if object, ok := function.typeInformation.Implicits[default_].(*types.Var); ok {
 			variable := function.localVariables[object]
 			x := emitExtract(function, tswtch, index+1, statement.Assign)
 			emitStore(function, variable, x, statement)

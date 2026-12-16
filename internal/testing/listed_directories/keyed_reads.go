@@ -57,10 +57,15 @@ func KeyedReads(log string, root string) string {
 
 // statDescription is what cmd/go's hashWriteStat writes of a stat: size, mode, modification time and whether it is a
 // directory, or the error in its place.
-func statDescription(info fs.FileInfo, statError error) string {
+func statDescription(fileInformation fs.FileInfo, statError error) string {
 	if statError != nil {
 		return "error " + statError.Error()
 	}
-	return fmt.Sprintf("size %d mode %x modified %v directory %v", info.Size(), uint64(info.Mode()), info.ModTime(),
-		info.IsDir())
+	return fmt.Sprintf(
+		"size %d mode %x modified %v directory %v",
+		fileInformation.Size(),
+		uint64(fileInformation.Mode()),
+		fileInformation.ModTime(),
+		fileInformation.IsDir(),
+	)
 }

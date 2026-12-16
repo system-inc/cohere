@@ -41,7 +41,7 @@ func (walk *walk) notNil(
 	description string,
 ) {
 	if nilnessOf(stack, value) == isNil {
-		walk.report("nilderef", originalPosition(walk.context.TypesInfo, instruction), "%s", description)
+		walk.report("nilderef", originalPosition(walk.context.TypeInformation, instruction), "%s", description)
 	}
 }
 
@@ -66,11 +66,15 @@ func (walk *walk) visit(block *intermediate_representation.BasicBlock, stack []f
 		switch instruction := instruction.(type) {
 		case *intermediate_representation.Panic:
 			if nilnessOf(stack, instruction.X) == isNil {
-				walk.report("nilpanic", originalPosition(walk.context.TypesInfo, instruction), "panic with nil value")
+				walk.report(
+					"nilpanic",
+					originalPosition(walk.context.TypeInformation, instruction),
+					"panic with nil value",
+				)
 			}
 		case *intermediate_representation.SliceToArrayPointer:
 			if nilnessOf(stack, instruction.X) == isNil && sliceToArrayPointerLength(instruction) > 0 {
-				walk.report("conversionpanic", originalPosition(walk.context.TypesInfo, instruction),
+				walk.report("conversionpanic", originalPosition(walk.context.TypeInformation, instruction),
 					"nil slice being cast to an array of len > 0 will always panic")
 			}
 		default:
@@ -86,8 +90,12 @@ func (walk *walk) visit(block *intermediate_representation.BasicBlock, stack []f
 
 		if yNilness != unknown && xNilness != unknown && (xNilness == isNil || yNilness == isNil) {
 			// Degenerate condition: the nilness of both operands is known, and at least one of them is nil.
-			walk.reportDegenerate(originalPosition(walk.context.TypesInfo, comparison), xNilness, comparison.Operator,
-				yNilness)
+			walk.reportDegenerate(
+				originalPosition(walk.context.TypeInformation, comparison),
+				xNilness,
+				comparison.Operator,
+				yNilness,
+			)
 
 			// If trueSuccessor's or falseSuccessor's sole incoming edge is impossible, it is unreachable. Prune
 			// traversal of it and all the blocks it dominates. (We could be more precise with full dataflow analysis
@@ -190,7 +198,7 @@ func (walk *walk) checkDereference(stack []fact, instruction intermediate_repres
 		// The original builds the message for every call before it asks whether the callee is nil; the port asks
 		// first, so a call that is fine costs no message.
 		if (!common.IsInvoke() || !isTypeParameter(common.Value.Type())) && nilnessOf(stack, common.Value) == isNil {
-			walk.report("nilderef", originalPosition(walk.context.TypesInfo, instruction), "%s",
+			walk.report("nilderef", originalPosition(walk.context.TypeInformation, instruction), "%s",
 				"nil dereference in "+common.Description())
 		}
 	case *intermediate_representation.FieldAddress:

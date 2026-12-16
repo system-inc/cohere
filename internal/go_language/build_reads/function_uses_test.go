@@ -144,7 +144,7 @@ func checkedFixture(test *testing.T, sources []fixtureFile) (*token.FileSet, []c
 			}
 			files = append(files, file)
 		}
-		info := &types.Info{
+		typeInformation := &types.Info{
 			Types:      map[ast.Expr]types.TypeAndValue{},
 			Uses:       map[*ast.Ident]types.Object{},
 			Defs:       map[*ast.Ident]types.Object{},
@@ -152,13 +152,13 @@ func checkedFixture(test *testing.T, sources []fixtureFile) (*token.FileSet, []c
 			Implicits:  map[ast.Node]types.Object{},
 			Instances:  map[*ast.Ident]types.Instance{},
 		}
-		own, checkError := configuration.Check(sources[start].path, fileSet, files, info)
+		own, checkError := configuration.Check(sources[start].path, fileSet, files, typeInformation)
 		if checkError != nil {
 			test.Fatalf("type-checking %s: %v", sources[start].path, checkError)
 		}
 		checked[sources[start].path] = own
 		packagesChecked = append(packagesChecked, checkedFixturePackage{own: own,
-			source: checkedSource{files: files, info: info}})
+			source: checkedSource{files: files, typeInformation: typeInformation}})
 		start = end
 	}
 	return fileSet, packagesChecked
@@ -174,7 +174,7 @@ func functionUsesOf(test *testing.T, sources []fixtureFile) (map[string][]string
 	last := packagesChecked[len(packagesChecked)-1]
 	reads := &Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(last.own, last.source.info, last.source.files)
+	reads.RecordTypes(last.own, last.source.typeInformation, last.source.files)
 	uses, recorded := reads.FunctionUses()
 	if !recorded {
 		test.Fatal("want the last package's function uses recorded")
@@ -633,7 +633,7 @@ func init() {}
 	last := packagesChecked[len(packagesChecked)-1]
 	reads := &Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(last.own, last.source.info, last.source.files)
+	reads.RecordTypes(last.own, last.source.typeInformation, last.source.files)
 	uses, recorded := reads.FunctionUses()
 	if !recorded {
 		test.Fatal("want the package's function uses recorded")
@@ -819,7 +819,11 @@ func Read() int64 {
 `}})
 	reads := &Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(packagesChecked[0].own, packagesChecked[0].source.info, packagesChecked[0].source.files)
+	reads.RecordTypes(
+		packagesChecked[0].own,
+		packagesChecked[0].source.typeInformation,
+		packagesChecked[0].source.files,
+	)
 	if uses, recorded := reads.FunctionUses(); recorded || uses != nil {
 		test.Fatalf("want the function uses unrecorded, got %t, %v", recorded, uses)
 	}
@@ -836,7 +840,7 @@ func TestASelectionThroughNoStructMarksItsPartUnknown(test *testing.T) {
 
 	_, packagesChecked := checkedFixture(test, unknownSources)
 	first := packagesChecked[0]
-	recorder := newFunctionUsesRecorder(first.own, first.source.info, first.source.files)
+	recorder := newFunctionUsesRecorder(first.own, first.source.typeInformation, first.source.files)
 	recorder.startFile(first.source.files[0])
 	var read *ast.FuncDecl
 	for _, declaration := range first.source.files[0].Decls {
@@ -879,7 +883,7 @@ func TestAPackageThatOverflowsRecordsNoFunctionUses(test *testing.T) {
 	first := packagesChecked[len(packagesChecked)-1]
 	reads := &Reads{}
 	reads.RecordFunctionUses()
-	reads.RecordTypes(first.own, first.source.info, first.source.files)
+	reads.RecordTypes(first.own, first.source.typeInformation, first.source.files)
 	if uses, recorded := reads.FunctionUses(); recorded || uses != nil {
 		test.Fatalf("want the function uses unrecorded, got %t, %v", recorded, uses)
 	}

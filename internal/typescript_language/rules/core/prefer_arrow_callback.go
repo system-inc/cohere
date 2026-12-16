@@ -246,8 +246,8 @@ func preferArrowCallbackReferencesOwnName(ruleContext rule.Context, node *ast.No
 	return found
 }
 
-// preferArrowCallbackInfo is upstream's `getCallbackInfo` return.
-type preferArrowCallbackInfo struct {
+// preferArrowCallbackInformation is upstream's `getCallbackInfo` return.
+type preferArrowCallbackInformation struct {
 	// isCallback says the function is being passed as an argument rather than called.
 	isCallback bool
 	// isLexicalThis says the function is `.bind(this)`-ed, so converting it to an arrow preserves
@@ -259,17 +259,17 @@ type preferArrowCallbackInfo struct {
 	bindCall *ast.Node
 }
 
-// preferArrowCallbackInfoFor is upstream's `getCallbackInfo`, walking outward from the function to
+// preferArrowCallbackInformationFor is upstream's `getCallbackInfo`, walking outward from the function to
 // find whether it is an argument, looking through the shapes that do not change that answer.
-func preferArrowCallbackInfoFor(node *ast.Node) preferArrowCallbackInfo {
-	info := preferArrowCallbackInfo{}
+func preferArrowCallbackInformationFor(node *ast.Node) preferArrowCallbackInformation {
+	preferArrowCallbackInformation := preferArrowCallbackInformation{}
 	current := node
 	bound := false
 
 	for current != nil {
 		parent := current.Parent
 		if parent == nil {
-			return info
+			return preferArrowCallbackInformation
 		}
 
 		switch parent.Kind {
@@ -283,7 +283,7 @@ func preferArrowCallbackInfoFor(node *ast.Node) preferArrowCallbackInfo {
 		case ast.KindBinaryExpression:
 			binary := parent.AsBinaryExpression()
 			if binary == nil || !preferArrowCallbackIsLogicalOperator(binary.OperatorToken.Kind) {
-				return info
+				return preferArrowCallbackInformation
 			}
 			current = parent
 
@@ -292,7 +292,7 @@ func preferArrowCallbackInfoFor(node *ast.Node) preferArrowCallbackInfo {
 			if access == nil || access.Expression != current ||
 				access.Name() == nil || access.Name().Kind != ast.KindIdentifier ||
 				access.Name().Text() != "bind" {
-				return info
+				return preferArrowCallbackInformation
 			}
 			// The call may sit behind a parenthesis: `(fn?.bind)(this)` puts a
 			// KindParenthesizedExpression between the member and its call, where upstream's parser
@@ -307,16 +307,16 @@ func preferArrowCallbackInfoFor(node *ast.Node) preferArrowCallbackInfo {
 			call := callee.Parent
 			if call == nil || call.Kind != ast.KindCallExpression ||
 				call.AsCallExpression().Expression != callee {
-				return info
+				return preferArrowCallbackInformation
 			}
 			if !bound {
 				// Only the first `.bind()` decides isLexicalThis, which is upstream's comment.
 				bound = true
 				arguments := call.AsCallExpression().Arguments
-				info.isLexicalThis = arguments != nil && len(arguments.Nodes) == 1 &&
+				preferArrowCallbackInformation.isLexicalThis = arguments != nil && len(arguments.Nodes) == 1 &&
 					arguments.Nodes[0].Kind == ast.KindThisKeyword
-				info.bindMember = parent
-				info.bindCall = call
+				preferArrowCallbackInformation.bindMember = parent
+				preferArrowCallbackInformation.bindCall = call
 			}
 			current = call
 
@@ -330,19 +330,19 @@ func preferArrowCallbackInfoFor(node *ast.Node) preferArrowCallbackInfo {
 		// costs every rule its verdict on that file.
 		case ast.KindCallExpression:
 			call := parent.AsCallExpression()
-			info.isCallback = call == nil || call.Expression != current
-			return info
+			preferArrowCallbackInformation.isCallback = call == nil || call.Expression != current
+			return preferArrowCallbackInformation
 
 		case ast.KindNewExpression:
 			construct := parent.AsNewExpression()
-			info.isCallback = construct == nil || construct.Expression != current
-			return info
+			preferArrowCallbackInformation.isCallback = construct == nil || construct.Expression != current
+			return preferArrowCallbackInformation
 
 		default:
-			return info
+			return preferArrowCallbackInformation
 		}
 	}
-	return info
+	return preferArrowCallbackInformation
 }
 
 // preferArrowCallbackIsLogicalOperator answers upstream's LogicalExpression arm.
@@ -361,7 +361,7 @@ func preferArrowCallbackIsLogicalOperator(kind ast.Kind) bool {
 // rewritten source would be valid and mean something else, or would delete a comment. All seven are
 // asserted by an `output: null` in the corpus.
 func preferArrowCallbackFix(ruleContext rule.Context, node *ast.Node, expression *ast.FunctionExpression,
-	frame *preferArrowCallbackFrame, callback preferArrowCallbackInfo) ([]rule.Fix, bool) {
+	frame *preferArrowCallbackFrame, callback preferArrowCallbackInformation) ([]rule.Fix, bool) {
 
 	// Decline 1: a callback that uses `this` without being bound to it. An arrow would take `this`
 	// from the enclosing scope, which is a different value.

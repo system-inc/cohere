@@ -94,7 +94,7 @@ func judgeHeader(
 	}
 	for _, field := range functionType.Params.List {
 		for _, name := range field.Names {
-			object := context.TypesInfo.ObjectOf(name)
+			object := context.TypeInformation.ObjectOf(name)
 			parameter := parameterOf(function, object)
 			// A literal's parameters are none of the enclosing function's, and are judged by the literal.
 			if parameter == nil {
@@ -150,7 +150,7 @@ func firstAssignment(context *rule.Context, body *ast.BlockStmt, object types.Ob
 		}
 		for _, left := range statement.Lhs {
 			name, isName := left.(*ast.Ident)
-			if isName && context.TypesInfo.ObjectOf(name) == object {
+			if isName && context.TypeInformation.ObjectOf(name) == object {
 				assignment = statement
 				return false
 			}

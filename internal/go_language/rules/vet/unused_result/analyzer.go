@@ -193,12 +193,12 @@ func checkStatement(context *rule.Context, node ast.Node, stack []ast.Node) {
 	if !isCall {
 		return
 	}
-	if inBenchmarkLoop(context.TypesInfo, stack) {
+	if inBenchmarkLoop(context.TypeInformation, stack) {
 		return
 	}
 	// A call of a function value, a builtin or a conversion has no *types.Func, and is never judged. Callee looks
 	// through parentheses and type arguments, and resolves a method value or expression to its method.
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction {
 		return
 	}

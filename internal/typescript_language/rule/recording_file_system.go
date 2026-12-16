@@ -64,9 +64,9 @@ func (recording *RecordingFileSystem) note(path string, present bool) {
 	}
 	read := FileRead{Path: path, Present: present}
 	if present {
-		if info := recording.underlying.Stat(tspath.RootedPath(path)); info != nil {
-			read.Size = info.Size()
-			read.ModifiedNanoseconds = info.ModTime().UnixNano()
+		if fileInformation := recording.underlying.Stat(tspath.RootedPath(path)); fileInformation != nil {
+			read.Size = fileInformation.Size()
+			read.ModifiedNanoseconds = fileInformation.ModTime().UnixNano()
 		}
 	}
 	recording.reads[path] = read
@@ -134,9 +134,9 @@ func (recording *RecordingFileSystem) GetAccessibleEntries(path tspath.RootedDir
 }
 
 func (recording *RecordingFileSystem) Stat(path tspath.RootedPath) vfs.FileInfo {
-	info := recording.underlying.Stat(path)
-	recording.note(path.AsString(), info != nil)
-	return info
+	fileInformation := recording.underlying.Stat(path)
+	recording.note(path.AsString(), fileInformation != nil)
+	return fileInformation
 }
 
 func (recording *RecordingFileSystem) Realpath(path tspath.RootedPath) tspath.RootedPath {

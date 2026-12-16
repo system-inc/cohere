@@ -38,7 +38,7 @@ type Configuration struct {
 	Exports *Exports
 }
 
-// Package is one loaded package. Syntax and TypesInfo are kept for the packages the patterns name; a
+// Package is one loaded package. Syntax and TypeInformation are kept for the packages the patterns name; a
 // dependency read from source keeps its types, and one read from export data has only its types.
 type Package struct {
 	ImportPath string
@@ -46,10 +46,10 @@ type Package struct {
 	FileSet    *token.FileSet
 
 	// Files are the absolute paths of the files Syntax holds, in the same order.
-	Files     []string
-	Syntax    []*ast.File
-	Types     *types.Package
-	TypesInfo *types.Info
+	Files           []string
+	Syntax          []*ast.File
+	Types           *types.Package
+	TypeInformation *types.Info
 
 	// Errors are what go list, the parser and the type checker reported for this package.
 	Errors []error

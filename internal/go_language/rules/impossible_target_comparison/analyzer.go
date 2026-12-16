@@ -118,7 +118,7 @@ func comparedTarget(context *rule.Context, node ast.Node) (string, string, bool)
 	if !isTarget {
 		return "", "", false
 	}
-	return target, constant.StringVal(context.TypesInfo.Types[literal].Value), true
+	return target, constant.StringVal(context.TypeInformation.Types[literal].Value), true
 }
 
 // runtimeTarget is the name of the runtime package's `GOOS` or `GOARCH` that expression names, as the pattern's Symbol
@@ -141,7 +141,7 @@ func runtimeTarget(context *rule.Context, expression ast.Expr) (string, bool) {
 	default:
 		return "", false
 	}
-	object := context.TypesInfo.ObjectOf(identifier)
+	object := context.TypeInformation.ObjectOf(identifier)
 	switch object.(type) {
 	case *types.Const, *types.Var:
 	default:

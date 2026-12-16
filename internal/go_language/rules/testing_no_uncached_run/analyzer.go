@@ -157,7 +157,7 @@ func holdingStatement(ancestors []ast.Node, call *ast.CallExpr) ast.Node {
 // goProgramIndex is where the program sits among the arguments of call when it is a call to os/exec's Command or
 // CommandContext whose program is the constant "go". isGoCommand is false for any other call.
 func goProgramIndex(context *rule.Context, call *ast.CallExpr) (programIndex int, isGoCommand bool) {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction ||
 		function.Pkg() == nil ||
 		function.Pkg().Path() != "os/exec" ||
@@ -269,7 +269,7 @@ func argumentOf(context *rule.Context, expression ast.Expr) argument {
 
 // stringConstant is the value of expression when the type checker folded it to a string constant.
 func stringConstant(context *rule.Context, expression ast.Expr) (string, bool) {
-	typeAndValue, recorded := context.TypesInfo.Types[expression]
+	typeAndValue, recorded := context.TypeInformation.Types[expression]
 	if !recorded || typeAndValue.Value == nil || typeAndValue.Value.Kind() != constant.String {
 		return "", false
 	}
@@ -292,7 +292,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 			identifier, isIdentifier := left.(*ast.Ident)
 			// A := declares only the names that are new in its scope; any other name on its left is assigned.
 			if statement.Tok == token.DEFINE && isIdentifier {
-				if variable, isNew := context.TypesInfo.Defs[identifier].(*types.Var); isNew {
+				if variable, isNew := context.TypeInformation.Defs[identifier].(*types.Var); isNew {
 					if len(statement.Lhs) == len(statement.Rhs) {
 						state.known.definitions[variable] = statement.Rhs[index]
 					}
@@ -303,7 +303,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 		}
 	case *ast.ValueSpec:
 		for index, name := range statement.Names {
-			variable, isVariable := context.TypesInfo.Defs[name].(*types.Var)
+			variable, isVariable := context.TypeInformation.Defs[name].(*types.Var)
 			if isVariable && len(statement.Names) == len(statement.Values) {
 				state.known.definitions[variable] = statement.Values[index]
 			}
@@ -324,7 +324,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 		// The builtin copy writes the elements of its first argument.
 		identifier, isIdentifier := ast.Unparen(statement.Fun).(*ast.Ident)
 		if isIdentifier && len(statement.Args) > 0 {
-			if builtin, isBuiltin := context.TypesInfo.Uses[identifier].(*types.Builtin); isBuiltin &&
+			if builtin, isBuiltin := context.TypeInformation.Uses[identifier].(*types.Builtin); isBuiltin &&
 				builtin.Name() == "copy" {
 				markWritten(statement.Args[0])
 			}
@@ -346,7 +346,7 @@ func gather(context *rule.Context, node ast.Node, stack []ast.Node) {
 func writtenVariable(context *rule.Context, expression ast.Expr) *types.Var {
 	switch shape := ast.Unparen(expression).(type) {
 	case *ast.Ident:
-		variable, _ := context.TypesInfo.Uses[shape].(*types.Var)
+		variable, _ := context.TypeInformation.Uses[shape].(*types.Var)
 		return variable
 	case *ast.IndexExpr:
 		return writtenVariable(context, shape.X)

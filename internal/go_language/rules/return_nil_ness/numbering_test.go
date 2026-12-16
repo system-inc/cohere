@@ -45,7 +45,7 @@ func builtNumberingFunctions(test *testing.T) []*intermediate_representation.Fun
 	if parseError != nil {
 		test.Fatalf("parsing the source: %v", parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Defs:       map[*ast.Ident]types.Object{},
 		Uses:       map[*ast.Ident]types.Object{},
@@ -55,11 +55,11 @@ func builtNumberingFunctions(test *testing.T) []*intermediate_representation.Fun
 		Selections: map[*ast.SelectorExpr]*types.Selection{},
 	}
 	configuration := types.Config{Importer: importer.Default()}
-	packageTypes, checkError := configuration.Check("numbered", fileSet, []*ast.File{file}, info)
+	packageTypes, checkError := configuration.Check("numbered", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type checking the source: %v", checkError)
 	}
-	irPackage := build_intermediate_representation.NewPackage(fileSet, packageTypes, []*ast.File{file}, info,
+	irPackage := build_intermediate_representation.NewPackage(fileSet, packageTypes, []*ast.File{file}, typeInformation,
 		func(*types.Func) bool { return false }, false)
 	var functions []*intermediate_representation.Function
 	for _, name := range []string{"walk", "last"} {

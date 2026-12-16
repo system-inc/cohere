@@ -30,15 +30,15 @@ const depthLimit = 16
 // Is is whether expression's value prints only as a number or a boolean: a call to one of strconv's formatters, or a
 // value whose type is a number or a boolean, a type parameter included, that does not print through a method of its
 // own.
-func Is(info *types.Info, expression ast.Expr) bool {
+func Is(typeInformation *types.Info, expression ast.Expr) bool {
 	if call, isCall := ast.Unparen(expression).(*ast.CallExpr); isCall {
-		function, isFunction := typeutil.Callee(info, call).(*types.Func)
+		function, isFunction := typeutil.Callee(typeInformation, call).(*types.Func)
 		if isFunction && function.Pkg() != nil && function.Pkg().Path() == "strconv" &&
 			function.Signature().Recv() == nil && strconvFormatters[function.Name()] {
 			return true
 		}
 	}
-	valueType := info.TypeOf(expression)
+	valueType := typeInformation.TypeOf(expression)
 	return valueType != nil && isInertType(valueType)
 }
 

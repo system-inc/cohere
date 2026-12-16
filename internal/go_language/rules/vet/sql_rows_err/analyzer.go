@@ -153,7 +153,7 @@ func gatherCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 		return
 	}
 	callCursor := context.Cursor()
-	rows, isAssigned := assignedRows(context.TypesInfo, callCursor)
+	rows, isAssigned := assignedRows(context.TypeInformation, callCursor)
 	if !isAssigned {
 		return
 	}
@@ -175,7 +175,7 @@ func judgePackage(context *rule.Context) {
 	if len(state.candidateVariables) == 0 {
 		return
 	}
-	uses := variableUses(context.TypesInfo, state.inspected, state.candidateVariables)
+	uses := variableUses(context.TypeInformation, state.inspected, state.candidateVariables)
 	for _, candidates := range state.candidatesByMethod {
 		for _, judged := range candidates {
 			nextLoop := uncheckedNextLoop(judged.rows, uses[judged.rows])
@@ -197,7 +197,7 @@ func judgePackage(context *rule.Context) {
 // through parentheses, a selector and type arguments, is an identifier using the method, and whose typeutil.Callee is
 // the method, so typeutil.Callee alone picks the same calls.
 func queryMethodIndex(context *rule.Context, call *ast.CallExpr) (int, bool) {
-	method, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	method, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	// typeindex indexes the packages a package refers to, never the package itself, so typeindex.Index.Selection
 	// finds no method of database/sql while database/sql itself is analyzed, and the original is silent there. No
 	// fixture can reach this skip, since a fixture package cannot stand in for the standard library's database/sql,

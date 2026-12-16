@@ -99,7 +99,7 @@ func memberFromObject(irPackage *Package, object types.Object, syntax ast.Node, 
 			irPackage.ninit++
 			name = fmt.Sprintf("init#%d", irPackage.ninit)
 		}
-		function := createFunction(irPackage.Program, typedObject, name, syntax, irPackage.info, goversion)
+		function := createFunction(irPackage.Program, typedObject, name, syntax, irPackage.typeInformation, goversion)
 		function.Package = irPackage
 		irPackage.created = append(irPackage.created, function)
 		irPackage.values[typedObject] = function
@@ -141,7 +141,7 @@ func createFunction(
 	object *types.Func,
 	name string,
 	syntax ast.Node,
-	info *types.Info,
+	typeInformation *types.Info,
 	goversion string,
 ) *Function {
 	sig, isSignature := object.Type().(*types.Signature)
@@ -152,18 +152,18 @@ func createFunction(
 
 	/* declared function/method (from syntax or export data) */
 	function := &Function{
-		name:           name,
-		object:         object,
-		Signature:      sig,
-		build:          (*builder).buildFromSyntax,
-		info:           info,
-		goversion:      goversion,
-		position:       object.Pos(),
-		syntax:         syntax,
-		Package:        nil, // may be set by caller
-		Program:        program,
-		recvtypeparams: sig.RecvTypeParams(),
-		typeparams:     sig.TypeParams(),
+		name:            name,
+		object:          object,
+		Signature:       sig,
+		build:           (*builder).buildFromSyntax,
+		typeInformation: typeInformation,
+		goversion:       goversion,
+		position:        object.Pos(),
+		syntax:          syntax,
+		Package:         nil, // may be set by caller
+		Program:         program,
+		recvtypeparams:  sig.RecvTypeParams(),
+		typeparams:      sig.TypeParams(),
 	}
 	if syntax == nil {
 		function.Synthetic = "from type information"
@@ -190,7 +190,7 @@ func membersFromDecl(irPackage *Package, decl ast.Decl, goversion string) {
 					panic(fmt.Sprintf("membersFromDecl: const declaration holds %T, not a value spec", spec))
 				}
 				for _, id := range valueSpec.Names {
-					memberFromObject(irPackage, irPackage.info.Defs[id], nil, "")
+					memberFromObject(irPackage, irPackage.typeInformation.Defs[id], nil, "")
 				}
 			}
 
@@ -205,7 +205,7 @@ func membersFromDecl(irPackage *Package, decl ast.Decl, goversion string) {
 					irPackage.initVersion[rhs] = goversion
 				}
 				for _, id := range valueSpec.Names {
-					memberFromObject(irPackage, irPackage.info.Defs[id], spec, goversion)
+					memberFromObject(irPackage, irPackage.typeInformation.Defs[id], spec, goversion)
 				}
 			}
 
@@ -217,12 +217,12 @@ func membersFromDecl(irPackage *Package, decl ast.Decl, goversion string) {
 					panic(fmt.Sprintf("membersFromDecl: type declaration holds %T, not a type spec", spec))
 				}
 				id := typeSpec.Name
-				memberFromObject(irPackage, irPackage.info.Defs[id], nil, "")
+				memberFromObject(irPackage, irPackage.typeInformation.Defs[id], nil, "")
 			}
 		}
 
 	case *ast.FuncDecl:
 		id := decl.Name
-		memberFromObject(irPackage, irPackage.info.Defs[id], decl, goversion)
+		memberFromObject(irPackage, irPackage.typeInformation.Defs[id], decl, goversion)
 	}
 }

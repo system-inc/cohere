@@ -60,7 +60,7 @@ func Check(context *rule.Context, slice *ast.SliceExpr) {
 		return
 	}
 	// The binding holds the identifier's object, and a nil object is one the pattern's second x never equals.
-	slicedObject := context.TypesInfo.ObjectOf(sliced)
+	slicedObject := context.TypeInformation.ObjectOf(sliced)
 	if slicedObject == nil {
 		return
 	}
@@ -87,7 +87,7 @@ func isBuiltinLength(context *rule.Context, function ast.Expr) bool {
 	if !isIdentifier || identifier.Name != "len" {
 		return false
 	}
-	return context.TypesInfo.ObjectOf(identifier) == types.Universe.Lookup("len")
+	return context.TypeInformation.ObjectOf(identifier) == types.Universe.Lookup("len")
 }
 
 // namesObject is whether argument names object, as the pattern recalls the object a binding holds: an identifier
@@ -97,9 +97,9 @@ func isBuiltinLength(context *rule.Context, function ast.Expr) bool {
 func namesObject(context *rule.Context, argument ast.Expr, object types.Object) bool {
 	switch argument := ast.Unparen(argument).(type) {
 	case *ast.Ident:
-		return context.TypesInfo.ObjectOf(argument) == object
+		return context.TypeInformation.ObjectOf(argument) == object
 	case *ast.SelectorExpr:
-		return context.TypesInfo.ObjectOf(argument.Sel) == object
+		return context.TypeInformation.ObjectOf(argument.Sel) == object
 	default:
 		return false
 	}

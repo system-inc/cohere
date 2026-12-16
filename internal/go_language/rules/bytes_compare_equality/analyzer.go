@@ -131,13 +131,13 @@ func equalFunction(context *rule.Context, binary *ast.BinaryExpr, compareFunctio
 	case *ast.SelectorExpr:
 		// A selector that names a package's function selects it from the package's name, an identifier.
 		qualifier, isIdentifier := named.X.(*ast.Ident)
-		if isIdentifier && importsBytes(context.TypesInfo.Uses[qualifier]) {
+		if isIdentifier && importsBytes(context.TypeInformation.Uses[qualifier]) {
 			return edit.Selector(qualifier.Name, "Equal"), true
 		}
 	case *ast.Ident:
 		// An identifier alone names bytes.Compare only through a dot import, which brings bytes.Equal into the file's
 		// scope as Equal, unless a scope nearer the comparison declares an Equal of its own.
-		compare := context.TypesInfo.Uses[named]
+		compare := context.TypeInformation.Uses[named]
 		if compare == nil || compare.Pkg() == nil {
 			return nil, false
 		}
@@ -172,9 +172,9 @@ func isBytesCompare(context *rule.Context, function ast.Expr) bool {
 	var object types.Object
 	switch name := name.(type) {
 	case *ast.Ident:
-		object = context.TypesInfo.ObjectOf(name)
+		object = context.TypeInformation.ObjectOf(name)
 	case *ast.SelectorExpr:
-		object = context.TypesInfo.ObjectOf(name.Sel)
+		object = context.TypeInformation.ObjectOf(name.Sel)
 	default:
 		return false
 	}

@@ -22,12 +22,12 @@ func TestBuildingOneFunctionBuildsOnlyIt(test *testing.T) {
 		test.Fatalf("loading strings: %v %v", loadError, loaded)
 	}
 	unit := differentialUnit{path: loaded[0].PkgPath, fileSet: loaded[0].Fset, types: loaded[0].Types,
-		files: loaded[0].Syntax, typeInfo: loaded[0].TypesInfo}
+		files: loaded[0].Syntax, typeInformation: loaded[0].TypesInfo}
 	program := intermediate_representation.NewProgram(unit.fileSet)
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	title := built.Function("Title")
 	title.Build()
 
@@ -64,5 +64,5 @@ func differentialCreateOurs(unit differentialUnit) *intermediate_representation.
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	return program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	return program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 }

@@ -77,7 +77,7 @@ func judgeNode(context *rule.Context, node ast.Node, stack []ast.Node) {
 	case *ast.Ident:
 		// Defs holds an identifier only where it declares, so a use of a letter declared elsewhere is never reported
 		// again, and a name another package declared is never reported here.
-		if object := context.TypesInfo.Defs[declaring]; isJudged(object) {
+		if object := context.TypeInformation.Defs[declaring]; isJudged(object) {
 			judge(context, declaring, []types.Type{object.Type()}, stack)
 		}
 	case *ast.TypeSwitchStmt:
@@ -112,7 +112,7 @@ func judgeTypeSwitchGuard(context *rule.Context, statement *ast.TypeSwitchStmt, 
 	}
 	var clauseTypes []types.Type
 	for _, clause := range statement.Body.List {
-		if object := context.TypesInfo.Implicits[clause]; object != nil {
+		if object := context.TypeInformation.Implicits[clause]; object != nil {
 			clauseTypes = append(clauseTypes, object.Type())
 		}
 	}
@@ -172,7 +172,7 @@ func suggestionFor(
 		// The callee's object, so a method, a qualified function and a function held in a variable all give their own
 		// name, and a call of a literal, which has none, falls through. So does an error constructor, whose name says
 		// only that an error was made, never what failed.
-		if callee := typeutil.Callee(context.TypesInfo, call); callee != nil && !isErrorConstructor(callee) {
+		if callee := typeutil.Callee(context.TypeInformation, call); callee != nil && !isErrorConstructor(callee) {
 			return asCode(lowerCamel(callee.Name()) + "Error"), errorContext
 		}
 	}

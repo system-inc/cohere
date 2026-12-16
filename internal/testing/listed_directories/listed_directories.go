@@ -260,8 +260,8 @@ func readsHeader(name string) bool {
 
 // GoModAt reports whether directory holds a go.mod, which makes it a module of its own that go's walk stops at.
 func GoModAt(directory string) bool {
-	info, statError := os.Stat(filepath.Join(directory, "go.mod"))
-	return statError == nil && !info.IsDir()
+	fileInformation, statError := os.Stat(filepath.Join(directory, "go.mod"))
+	return statError == nil && !fileInformation.IsDir()
 }
 
 // InDirectory reports whether path is directory or below it.

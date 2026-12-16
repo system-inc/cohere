@@ -15,7 +15,7 @@ func IsMethod(context *rule.Context, expression *ast.SelectorExpr, name string, 
 	if name != "" && expression.Sel.Name != name {
 		return false
 	}
-	selection, isSelection := context.TypesInfo.Selections[expression]
+	selection, isSelection := context.TypeInformation.Selections[expression]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return false
 	}

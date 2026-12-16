@@ -60,7 +60,7 @@ func TestIsTrivialEnteringNamesEveryFunctionTheWalkRead(test *testing.T) {
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	for _, asked := range []struct {
 		name    string
 		trivial bool
@@ -105,7 +105,7 @@ func TestIsTrivialEnteringNeitherEntersNorBuildsAFunctionItsCallerRefuses(test *
 	for _, imported := range unit.types.Imports() {
 		program.CreatePackage(imported, nil, nil, true)
 	}
-	built := program.CreatePackage(unit.types, unit.files, unit.typeInfo, false)
+	built := program.CreatePackage(unit.types, unit.files, unit.typeInformation, false)
 	second := built.Function("second")
 	trivial, entered := intermediate_representation.IsTrivialEntering(built.Function("chained"),
 		func(met *intermediate_representation.Function) bool { return met == second })

@@ -121,13 +121,13 @@ func gatherCandidate(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if !isCall {
 		return
 	}
-	if !isNewScanner(context, typeutil.Callee(context.TypesInfo, call)) {
+	if !isNewScanner(context, typeutil.Callee(context.TypeInformation, call)) {
 		return
 	}
 	// A reader in memory never fails to read, so a scanner over one is disregarded. Scanning can still fail on a
 	// token or line longer than the scanner's buffer, which is much rarer than an I/O error. NewScanner takes one
 	// argument, and a pass runs only over a package that type-checks, so Args holds it.
-	reader := context.TypesInfo.TypeOf(call.Args[0])
+	reader := context.TypeInformation.TypeOf(call.Args[0])
 	if isPointerToNamed(reader, "bytes", "Buffer", "Reader") || isPointerToNamed(reader, "strings", "Reader") {
 		return
 	}
@@ -136,7 +136,7 @@ func gatherCandidate(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if assigned == nil {
 		return
 	}
-	scanner, isVariable := context.TypesInfo.ObjectOf(assigned).(*types.Var)
+	scanner, isVariable := context.TypeInformation.ObjectOf(assigned).(*types.Var)
 	if !isVariable {
 		return
 	}
@@ -153,7 +153,7 @@ func judgeCandidates(context *rule.Context) {
 	if len(state.candidates) == 0 {
 		return
 	}
-	uses := usesOf(context.TypesInfo, state.inspected, state.candidates)
+	uses := usesOf(context.TypeInformation, state.inspected, state.candidates)
 	for _, judged := range state.candidates {
 		scanPosition := scanInLoop(judged.scanner, uses[judged.scanner])
 		if !scanPosition.IsValid() {

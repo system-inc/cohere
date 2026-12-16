@@ -100,7 +100,7 @@ func valueSpecs(group []ast.Spec) []*ast.ValueSpec {
 // or a unary operator on one, that converts to the first's type, and no spec after the first has a type of its own. A
 // value that is not a literal may carry a type of its own, as `1000 * Nanosecond` does, so it leaves the group alone.
 func onlyFirstTyped(context *rule.Context, specs []*ast.ValueSpec) bool {
-	firstType := context.TypesInfo.TypeOf(specs[0].Values[0])
+	firstType := context.TypeInformation.TypeOf(specs[0].Values[0])
 	for index, spec := range specs {
 		if index > 0 && spec.Type != nil {
 			return false
@@ -108,7 +108,7 @@ func onlyFirstTyped(context *rule.Context, specs []*ast.ValueSpec) bool {
 		if len(spec.Names) != 1 || len(spec.Values) != 1 {
 			return false
 		}
-		if !types.ConvertibleTo(context.TypesInfo.TypeOf(spec.Values[0]), firstType) {
+		if !types.ConvertibleTo(context.TypeInformation.TypeOf(spec.Values[0]), firstType) {
 			return false
 		}
 		switch value := spec.Values[0].(type) {

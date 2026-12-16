@@ -36,7 +36,7 @@ func TestASecondCallerOfBuildReturnsBeforeAWrapperTheBodyQueued(test *testing.T)
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	typeInfo := &types.Info{
+	typeInformation := &types.Info{
 		Types:        map[ast.Expr]types.TypeAndValue{},
 		Defs:         map[*ast.Ident]types.Object{},
 		Uses:         map[*ast.Ident]types.Object{},
@@ -46,11 +46,11 @@ func TestASecondCallerOfBuildReturnsBeforeAWrapperTheBodyQueued(test *testing.T)
 		Instances:    map[*ast.Ident]types.Instance{},
 		FileVersions: map[*ast.File]string{},
 	}
-	checked, checkError := (&types.Config{}).Check("bound", fileSet, []*ast.File{file}, typeInfo)
+	checked, checkError := (&types.Config{}).Check("bound", fileSet, []*ast.File{file}, typeInformation)
 	if checkError != nil {
 		test.Fatal(checkError)
 	}
-	starts := NewProgram(fileSet).CreatePackage(checked, []*ast.File{file}, typeInfo, false).Function("starts")
+	starts := NewProgram(fileSet).CreatePackage(checked, []*ast.File{file}, typeInformation, false).Function("starts")
 	BuildBodyAloneForTest(starts)
 	if starts.Blocks == nil {
 		test.Fatal("starts has no blocks after its body was built")

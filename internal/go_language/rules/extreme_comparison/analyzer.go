@@ -113,7 +113,7 @@ func Check(context *rule.Context, binary *ast.BinaryExpr) {
 		return
 	}
 
-	leftType := context.TypesInfo.TypeOf(binary.X)
+	leftType := context.TypeInformation.TypeOf(binary.X)
 	typeSet := typeutil.NewTypeSet(leftType)
 	allUnsigned := typeSet.All(func(term *types.Term) bool {
 		basic, isBasic := term.Type().Underlying().(*types.Basic)
@@ -167,7 +167,7 @@ func report(context *rule.Context, binary *ast.BinaryExpr, message string) {
 func isLimit(context *rule.Context, expression ast.Expr, name string, value constant.Value) bool {
 	if name != "" {
 		if selector, isSelector := expression.(*ast.SelectorExpr); isSelector &&
-			typeutil.IsObject(context.TypesInfo.ObjectOf(selector.Sel), name) {
+			typeutil.IsObject(context.TypeInformation.ObjectOf(selector.Sel), name) {
 			return true
 		}
 	}

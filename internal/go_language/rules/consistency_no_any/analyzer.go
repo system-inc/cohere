@@ -77,12 +77,12 @@ type packageState struct {
 // shared dispatcher, hands every listener of the dispatcher that walk's pass.
 func enterFile(context *rule.Context, _ *ast.File) {
 	state := rule.State[packageState](context)
-	if state.flows != nil || context.TypesInfo == nil {
+	if state.flows != nil || context.TypeInformation == nil {
 		return
 	}
 	state.flows = &flowAnalysis{
 		context:     context,
-		information: context.TypesInfo,
+		information: context.TypeInformation,
 		own:         context.Package,
 		sinkFixed:   map[flowKey]bool{},
 		definedFrom: map[flowKey][]flowKey{},

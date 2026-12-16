@@ -142,10 +142,10 @@ func Check(context *rule.Context, node ast.Node) []Finding {
 // type, a variable or a function's result, is no conversion, as in the original.
 func helperConversion(context *rule.Context, argument ast.Expr) (string, bool) {
 	conversion, isCall := ast.Unparen(argument).(*ast.CallExpr)
-	if !isCall || !context.TypesInfo.Types[conversion.Fun].IsType() {
+	if !isCall || !context.TypeInformation.Types[conversion.Fun].IsType() {
 		return "", false
 	}
-	named, isNamed := types.Unalias(context.TypesInfo.TypeOf(conversion)).(*types.Named)
+	named, isNamed := types.Unalias(context.TypeInformation.TypeOf(conversion)).(*types.Named)
 	// A named type of the universe, error or comparable, has no package.
 	if !isNamed || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "sort" {
 		return "", false

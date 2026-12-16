@@ -18,10 +18,10 @@ import (
 // skipped by prefix) are never edited; only locals declared in Files are renamed, and a local never occurs
 // outside its own file, so nothing in a left-out file can be affected.
 type Package struct {
-	FileSet *token.FileSet
-	Types   *types.Package
-	Info    *types.Info
-	Files   []*ast.File
+	FileSet     *token.FileSet
+	Types       *types.Package
+	Information *types.Info
+	Files       []*ast.File
 }
 
 // Proposal asks for one object to be renamed.
@@ -86,7 +86,7 @@ func IsLocal(object types.Object, packageTypes *types.Package) bool {
 func Check(loadedPackage Package, proposals []Proposal) Plan {
 	plan := Plan{Accepted: map[types.Object]string{}}
 	implicitObjects := map[types.Object]bool{}
-	for _, object := range loadedPackage.Info.Implicits {
+	for _, object := range loadedPackage.Information.Implicits {
 		implicitObjects[object] = true
 	}
 	editableFiles := map[*token.File]bool{}
@@ -94,7 +94,7 @@ func Check(loadedPackage Package, proposals []Proposal) Plan {
 		editableFiles[loadedPackage.FileSet.File(file.Pos())] = true
 	}
 	// A type switch's clause variables are the one kind of implicit object global_rename renames, all together.
-	clauseGuards := typeSwitchClauseVariables(loadedPackage.Info, loadedPackage.Files)
+	clauseGuards := typeSwitchClauseVariables(loadedPackage.Information, loadedPackage.Files)
 
 	reject := func(object types.Object, newName string, reason string) {
 		plan.Rejections = append(plan.Rejections, Rejection{
@@ -133,7 +133,7 @@ func Check(loadedPackage Package, proposals []Proposal) Plan {
 
 	occurrences := collectOccurrences(loadedPackage, editableFiles)
 	scopes := allScopes(loadedPackage.Types.Scope())
-	signatures := functionSignatures(loadedPackage.Info)
+	signatures := functionSignatures(loadedPackage.Information)
 
 	// Fixpoint: each pass drops every rename found in a conflict, then checks again from scratch with the
 	// smaller set, until a pass finds none.
@@ -224,10 +224,10 @@ func collectOccurrences(loadedPackage Package, editableFiles map[*token.File]boo
 		}
 		occurrences = append(occurrences, occurrence{identifier: identifier, object: object, defining: defining})
 	}
-	for identifier, object := range loadedPackage.Info.Defs {
+	for identifier, object := range loadedPackage.Information.Defs {
 		add(identifier, object, true)
 	}
-	for identifier, object := range loadedPackage.Info.Uses {
+	for identifier, object := range loadedPackage.Information.Uses {
 		add(identifier, object, false)
 	}
 	sort.Slice(occurrences, func(left, right int) bool {
@@ -300,9 +300,9 @@ type signatureExtent struct {
 // functionSignatures maps each function scope to its signature's extent. go/types records a function's scope
 // under its *ast.FuncType, and declares the receiver, parameters and results in it with the FuncType's end
 // as their scope position; a FuncDecl's top-level body declarations share that scope.
-func functionSignatures(info *types.Info) map[*types.Scope]signatureExtent {
+func functionSignatures(typeInformation *types.Info) map[*types.Scope]signatureExtent {
 	signatures := map[*types.Scope]signatureExtent{}
-	for node, scope := range info.Scopes {
+	for node, scope := range typeInformation.Scopes {
 		if functionType, isFunctionType := node.(*ast.FuncType); isFunctionType {
 			signatures[scope] = signatureExtent{start: functionType.Pos(), end: functionType.End()}
 		}
@@ -486,10 +486,10 @@ func Edits(loadedPackage Package, accepted map[types.Object]string) []Edit {
 			Edit{Filename: position.Filename, Offset: position.Offset, OldText: identifier.Name, NewText: newName},
 		)
 	}
-	for identifier, object := range loadedPackage.Info.Defs {
+	for identifier, object := range loadedPackage.Information.Defs {
 		add(identifier, object)
 	}
-	for identifier, object := range loadedPackage.Info.Uses {
+	for identifier, object := range loadedPackage.Information.Uses {
 		add(identifier, object)
 	}
 	edits = append(edits, docCommentEdits(loadedPackage, accepted)...)
@@ -533,7 +533,7 @@ func renamedParametersOf(
 	}
 	for _, field := range function.Type.Params.List {
 		for _, name := range field.Names {
-			if newName, renamed := accepted[loadedPackage.Info.Defs[name]]; renamed {
+			if newName, renamed := accepted[loadedPackage.Information.Defs[name]]; renamed {
 				renamedParameters[name.Name] = newName
 			}
 		}

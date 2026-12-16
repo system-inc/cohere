@@ -246,12 +246,12 @@ func TestFixFileWritesAtomicallyAndKeepsMode(test *testing.T) {
 		test.Fatalf("wrong contents on disk: %q", written)
 	}
 
-	info, statError := os.Stat(fileName)
+	fileInformation, statError := os.Stat(fileName)
 	if statError != nil {
 		test.Fatal(statError)
 	}
-	if info.Mode().Perm() != sourceMode {
-		test.Fatalf("mode changed from %v to %v", sourceMode, info.Mode().Perm())
+	if fileInformation.Mode().Perm() != sourceMode {
+		test.Fatalf("mode changed from %v to %v", sourceMode, fileInformation.Mode().Perm())
 	}
 
 	// No temp file may survive a successful write.

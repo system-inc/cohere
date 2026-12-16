@@ -80,7 +80,7 @@ func readsOver(test *testing.T, dependencySource string, userSource string) type
 	if parseError != nil {
 		test.Fatal(parseError)
 	}
-	info := &types.Info{
+	typeInformation := &types.Info{
 		Types:      map[ast.Expr]types.TypeAndValue{},
 		Uses:       map[*ast.Ident]types.Object{},
 		Defs:       map[*ast.Ident]types.Object{},
@@ -94,11 +94,11 @@ func readsOver(test *testing.T, dependencySource string, userSource string) type
 		}
 		return nil, fmt.Errorf("no package %s", path)
 	})}
-	checked, checkError := configuration.Check(unplacedUser, fileSet, []*ast.File{userFile}, info)
+	checked, checkError := configuration.Check(unplacedUser, fileSet, []*ast.File{userFile}, typeInformation)
 	if checkError != nil {
 		test.Fatalf("type-checking the user: %v", checkError)
 	}
-	return collectTypeReads(checked, info, []*ast.File{userFile}, false)
+	return collectTypeReads(checked, typeInformation, []*ast.File{userFile}, false)
 }
 
 // importerOf is a types.Importer of a function.

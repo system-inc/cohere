@@ -18,7 +18,7 @@ const perIterationVersion = "go1.22"
 // gives a package of a module or of none (load's languageVersion). A file of unknown version is not known to share one
 // variable across iterations, so it is not judged.
 func fileGoVersion(context *rule.Context, file *ast.File) (string, bool) {
-	fileVersion := context.TypesInfo.FileVersions[file]
+	fileVersion := context.TypeInformation.FileVersions[file]
 	if !version.IsValid(fileVersion) {
 		return "", false
 	}

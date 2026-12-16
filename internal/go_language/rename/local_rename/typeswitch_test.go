@@ -19,7 +19,7 @@ func proposeClauseVariables(newName string, onlyFirst bool) func(Package) []Prop
 					return true
 				}
 				for index, clause := range statement.Body.List {
-					if variable, isVariable := loadedPackage.Info.Implicits[clause].(*types.Var); isVariable &&
+					if variable, isVariable := loadedPackage.Information.Implicits[clause].(*types.Var); isVariable &&
 						(!onlyFirst || index == 0) {
 						proposals = append(proposals, Proposal{Object: variable, NewName: newName})
 					}

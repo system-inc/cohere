@@ -250,7 +250,8 @@ func sameNonDynamic(context *rule.Context, first ast.Expr, second ast.Expr) bool
 	case *ast.Ident:
 		secondIdentifier, isIdentifier := second.(*ast.Ident)
 		// The objects are compared as they are, two missing ones alike, as the original compares them.
-		return isIdentifier && context.TypesInfo.ObjectOf(first) == context.TypesInfo.ObjectOf(secondIdentifier)
+		return isIdentifier &&
+			context.TypeInformation.ObjectOf(first) == context.TypeInformation.ObjectOf(secondIdentifier)
 	case *ast.SelectorExpr:
 		secondSelector, isSelector := second.(*ast.SelectorExpr)
 		return isSelector && syntaxEqual(first, secondSelector) && !holdsCall(context, first) &&
@@ -283,7 +284,8 @@ func holdsCall(context *rule.Context, expression ast.Expr) bool {
 				holds = true
 			}
 		case *ast.CallExpr:
-			if !context.TypesInfo.Types[node.Fun].IsType() && !staticcheck_code.IsBuiltin(context, node.Fun, "len") &&
+			if !context.TypeInformation.Types[node.Fun].IsType() &&
+				!staticcheck_code.IsBuiltin(context, node.Fun, "len") &&
 				!staticcheck_code.IsBuiltin(context, node.Fun, "cap") {
 				holds = true
 			}

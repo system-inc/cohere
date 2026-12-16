@@ -124,7 +124,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	if !isCall {
 		return
 	}
-	function := typeutil.StaticCallee(context.TypesInfo, call)
+	function := typeutil.StaticCallee(context.TypeInformation, call)
 	if function == nil {
 		// A call of a function value or an interface method names no function the table could hold.
 		return
@@ -140,7 +140,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// firstPair is where the pairs begin among call's arguments. A method expression's call passes the receiver as
 	// its first argument, `(*slog.Logger).Debug(logger, "message", ...)`, so its pairs begin one argument later.
 	firstPair := skipped
-	if isMethodExpression(context.TypesInfo, call) {
+	if isMethodExpression(context.TypeInformation, call) {
 		firstPair++
 	}
 	if len(call.Args) <= firstPair {
@@ -157,7 +157,7 @@ func checkCall(context *rule.Context, node ast.Node, _ []ast.Node) {
 	// unknownArgument is nil, or the last argument at a position whose expectation was unknown.
 	var unknownArgument ast.Expr
 	for _, argument := range call.Args[firstPair:] {
-		argumentType := context.TypesInfo.Types[argument].Type
+		argumentType := context.TypeInformation.Types[argument].Type
 		switch expected {
 		case expectKey:
 			switch {

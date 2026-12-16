@@ -166,12 +166,12 @@ func compareOwners(test *testing.T, directory string, patterns []string) ownersC
 				}
 			}
 		}
-		for _, defined := range home.Info().Defs {
+		for _, defined := range home.Information().Defs {
 			if variable, isVariable := defined.(*types.Var); isVariable {
 				compare(variable)
 			}
 		}
-		for _, instance := range home.Info().Instances {
+		for _, instance := range home.Information().Instances {
 			if signature, isSignature := instance.Type.(*types.Signature); isSignature {
 				for parameter := range signature.Params().Variables() {
 					compare(parameter)

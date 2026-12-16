@@ -30,7 +30,7 @@ func docCommentEdits(loadedPackage local_rename.Package, accepted map[types.Obje
 				}
 				for _, field := range fields.List {
 					for _, name := range field.Names {
-						if newName, isRenamed := accepted[loadedPackage.Info.Defs[name]]; isRenamed &&
+						if newName, isRenamed := accepted[loadedPackage.Information.Defs[name]]; isRenamed &&
 							len(name.Name) == 1 {
 							renamed[name.Name] = newName
 						}

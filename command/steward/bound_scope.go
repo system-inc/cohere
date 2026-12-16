@@ -108,8 +108,8 @@ func findOnPath(path string, name string) string {
 			continue
 		}
 		candidate := filepath.Join(directory, name)
-		info, statError := os.Stat(candidate)
-		if statError == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
+		fileInformation, statError := os.Stat(candidate)
+		if statError == nil && fileInformation.Mode().IsRegular() && fileInformation.Mode().Perm()&0o111 != 0 {
 			return candidate
 		}
 	}

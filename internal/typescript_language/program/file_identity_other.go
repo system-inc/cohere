@@ -17,7 +17,7 @@ func changeTimeAndInode(path string, information os.FileInfo) (changedNanosecond
 	return 0, 0
 }
 
-// identityFromInfo reports nothing here, as statIdentity does.
-func identityFromInfo(information os.FileInfo) (fileIdentity, bool) {
+// identityFromInformation reports nothing here, as statIdentity does.
+func identityFromInformation(information os.FileInfo) (fileIdentity, bool) {
 	return fileIdentity{}, false
 }

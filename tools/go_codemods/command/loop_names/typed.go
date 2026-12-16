@@ -127,7 +127,7 @@ var parameterPairs = []struct {
 // pairDecisions names every letter pair in a parameter list that a comparator has not named already: the two
 // must be adjacent, `a` before `b`, and of identical types.
 // Mutates: decisions the pairs join the one table of the file's decisions, read for what a comparator named
-func pairDecisions(info *types.Info, fields *ast.FieldList, decisions map[*types.Var]decision) {
+func pairDecisions(typeInformation *types.Info, fields *ast.FieldList, decisions map[*types.Var]decision) {
 	if fields == nil {
 		return
 	}
@@ -136,7 +136,7 @@ func pairDecisions(info *types.Info, fields *ast.FieldList, decisions map[*types
 		names = append(names, field.Names...)
 	}
 	for index := 0; index+1 < len(names); index++ {
-		first, second := variableOf(info, names[index]), variableOf(info, names[index+1])
+		first, second := variableOf(typeInformation, names[index]), variableOf(typeInformation, names[index+1])
 		if first == nil || second == nil || !types.Identical(first.Type(), second.Type()) {
 			continue
 		}
@@ -230,13 +230,13 @@ func producingCall(declaration ast.Node, identifier *ast.Ident) (*ast.CallExpr, 
 // callResultNames names a letter from the call that produced it: a conventional result of a standard library
 // call, or an error named for its call as the errors rule names one (`openError`).
 func callResultNames(
-	info *types.Info,
+	typeInformation *types.Info,
 	call *ast.CallExpr,
 	position int,
 	variable *types.Var,
 	words vocabulary,
 ) []string {
-	function, isFunction := typeutil.Callee(info, call).(*types.Func)
+	function, isFunction := typeutil.Callee(typeInformation, call).(*types.Func)
 	if !isFunction || function.Pkg() == nil {
 		return nil
 	}
@@ -413,13 +413,13 @@ func elementType(collection types.Type) types.Type {
 // literalCollectionNames names the first parameter of a function literal handed to a call together with a
 // collection whose elements it receives, `Some(declarations, func(d *ast.Node) bool {...})`: the singular of
 // the collection's name, or of the last word of the call that produced it (`UnionTypeParts(t)` gives part).
-func literalCollectionNames(info *types.Info, call *ast.CallExpr, literal *ast.FuncLit, variable *types.Var,
+func literalCollectionNames(typeInformation *types.Info, call *ast.CallExpr, literal *ast.FuncLit, variable *types.Var,
 	words vocabulary) []string {
 	for _, argument := range call.Args {
 		if ast.Unparen(argument) == literal {
 			break
 		}
-		argumentType := info.TypeOf(argument)
+		argumentType := typeInformation.TypeOf(argument)
 		if argumentType == nil {
 			continue
 		}
@@ -489,7 +489,7 @@ var confusingPackageNames = map[string]bool{
 }
 
 // fileImportNames is every name an import of file can go by: its alias, its package name, and its path base.
-func fileImportNames(info *types.Info, file *ast.File) map[string]bool {
+func fileImportNames(typeInformation *types.Info, file *ast.File) map[string]bool {
 	names := map[string]bool{}
 	for _, spec := range file.Imports {
 		if spec.Name != nil && spec.Name.Name != "_" && spec.Name.Name != "." {
@@ -497,9 +497,9 @@ func fileImportNames(info *types.Info, file *ast.File) map[string]bool {
 		}
 		var packageName *types.PkgName
 		if spec.Name != nil {
-			packageName, _ = info.Defs[spec.Name].(*types.PkgName)
+			packageName, _ = typeInformation.Defs[spec.Name].(*types.PkgName)
 		} else {
-			packageName, _ = info.Implicits[spec].(*types.PkgName)
+			packageName, _ = typeInformation.Implicits[spec].(*types.PkgName)
 		}
 		if packageName != nil {
 			names[packageName.Imported().Name()] = true

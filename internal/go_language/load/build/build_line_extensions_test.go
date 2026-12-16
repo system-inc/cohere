@@ -91,21 +91,21 @@ func TestMatchFileReadsTheBuildLineOfEveryBuildLineExtensionAndOpensNoSyso(test 
 		name := "kind" + extension
 		allTags := map[string]bool{}
 		binaryOnly := false
-		info, matchError := context.matchFile(directory, name, allTags, &binaryOnly, token.NewFileSet())
+		fileInformation, matchError := context.matchFile(directory, name, allTags, &binaryOnly, token.NewFileSet())
 		if matchError != nil {
 			test.Errorf("%s: %v", name, matchError)
 			continue
 		}
-		if opened[name] != 1 || info != nil || !allTags["ignore"] {
+		if opened[name] != 1 || fileInformation != nil || !allTags["ignore"] {
 			test.Errorf("%s was opened %d times, matched %t and its tags read %v, want opened once, left out by its "+
-				"build line and the line's tag read", name, opened[name], info != nil, allTags)
+				"build line and the line's tag read", name, opened[name], fileInformation != nil, allTags)
 		}
 	}
 	allTags := map[string]bool{}
 	binaryOnly := false
-	info, matchError := context.matchFile(directory, "kind.syso", allTags, &binaryOnly, token.NewFileSet())
-	if matchError != nil || info == nil || opened["kind.syso"] != 0 || len(allTags) != 0 {
+	fileInformation, matchError := context.matchFile(directory, "kind.syso", allTags, &binaryOnly, token.NewFileSet())
+	if matchError != nil || fileInformation == nil || opened["kind.syso"] != 0 || len(allTags) != 0 {
 		test.Errorf("kind.syso was opened %d times, matched %t with %v and its tags read %v, want listed by its name "+
-			"and never opened", opened["kind.syso"], info != nil, matchError, allTags)
+			"and never opened", opened["kind.syso"], fileInformation != nil, matchError, allTags)
 	}
 }

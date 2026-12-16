@@ -226,7 +226,7 @@ func (system *fixtureDesignSystem) VariantKind(root string) ParsedVariantKind {
 // looked up. That computation is compoundsForSelectors, ported below and pinned by its own test
 // against the probes in the fixture.
 func (system *fixtureDesignSystem) VariantCompoundsWith(parent string, child ParsedVariant) bool {
-	parentInfo, parentExists := system.variantRoots[parent]
+	parentInformation, parentExists := system.variantRoots[parent]
 	if !parentExists {
 		return false
 	}
@@ -235,23 +235,23 @@ func (system *fixtureDesignSystem) VariantCompoundsWith(parent string, child Par
 	if child.Kind == ParsedVariantKindArbitrary {
 		childCompounds = int(compoundsForSelectors([]string{child.Selector}))
 	} else {
-		childInfo, childExists := system.variantRoots[child.Root]
+		childInformation, childExists := system.variantRoots[child.Root]
 		if !childExists {
 			return false
 		}
-		childCompounds = childInfo.Compounds
+		childCompounds = childInformation.Compounds
 	}
 
-	if parentInfo.Kind != string(ParsedVariantKindCompound) {
+	if parentInformation.Kind != string(ParsedVariantKindCompound) {
 		return false
 	}
 	if childCompounds == int(VariantCompoundsNever) {
 		return false
 	}
-	if parentInfo.CompoundsWith == int(VariantCompoundsNever) {
+	if parentInformation.CompoundsWith == int(VariantCompoundsNever) {
 		return false
 	}
-	return parentInfo.CompoundsWith&childCompounds != 0
+	return parentInformation.CompoundsWith&childCompounds != 0
 }
 
 // describeParsedCandidates renders readings as one line each, in order, so a mismatch reports which

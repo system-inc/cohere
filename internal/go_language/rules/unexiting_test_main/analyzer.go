@@ -131,7 +131,7 @@ func enter(context *rule.Context, state *walk, node ast.Node) bool {
 			return false
 		}
 		state.testMain = node
-		state.parameter = context.TypesInfo.ObjectOf(node.Type.Params.List[0].Names[0])
+		state.parameter = context.TypeInformation.ObjectOf(node.Type.Params.List[0].Names[0])
 		return true
 	case *ast.CallExpr:
 		// A call outside a TestMain, at package level, is no TestMain's, so its os.Exit counts for none, where the
@@ -150,7 +150,7 @@ func enter(context *rule.Context, state *walk, node ast.Node) bool {
 			return true
 		}
 		receiver, isName := selector.X.(*ast.Ident)
-		if !isName || state.parameter != context.TypesInfo.ObjectOf(receiver) {
+		if !isName || state.parameter != context.TypeInformation.ObjectOf(receiver) {
 			return true
 		}
 		if selector.Sel.Name == "Run" {
@@ -174,5 +174,5 @@ func isTestMain(context *rule.Context, declaration *ast.FuncDecl) bool {
 	if len(parameter.Names) != 1 {
 		return false
 	}
-	return typeutil.IsPointerToTypeWithName(context.TypesInfo.TypeOf(parameter.Type), "testing.M")
+	return typeutil.IsPointerToTypeWithName(context.TypeInformation.TypeOf(parameter.Type), "testing.M")
 }

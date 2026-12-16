@@ -53,7 +53,7 @@ func messagesOf(diagnostics []*ast.Diagnostic) []string {
 // of the incremental path. TestIncrementalDiagnosticsSurvivesAChange below is that.
 //
 // This one never writes a build info, so nothing here is served from a cache: every leg runs
-// the full pass, and leg one's assertion that ReadBuildInfoProgram returns nil holds on every
+// the full pass, and leg one's assertion that ReadBuildInformationProgram returns nil holds on every
 // run rather than only the first. That is the point. It establishes what the plant-and-heal
 // harness reports with no cache involved, which is the baseline the cached path has to
 // reproduce exactly.
@@ -83,21 +83,21 @@ func TestIncrementalProgramSkipsUnchangedFiles(test *testing.T) {
 	// The host has to be the one the program was built with. The build info's paths resolve
 	// relative to it, so a fresh host would resolve them elsewhere and report everything as
 	// changed, which looks like a cold cache rather than like a bug.
-	readBuildInfo := func(graph *program.Graph) *incremental.Program {
+	readBuildInformation := func(graph *program.Graph) *incremental.Program {
 		if graph.CompilerHost == nil {
 			test.Fatal("Graph.CompilerHost is nil; the incremental path cannot be reached without it")
 		}
-		reader := incremental.NewBuildInfoReader(graph.CompilerHost)
-		return incremental.ReadBuildInfoProgram(graph.Configuration, reader, graph.CompilerHost)
+		reader := incremental.NewBuildInformationReader(graph.CompilerHost)
+		return incremental.ReadBuildInformationProgram(graph.Configuration, reader, graph.CompilerHost)
 	}
 
-	// Leg one: cold. No build info exists, so ReadBuildInfoProgram must return nil, and that
+	// Leg one: cold. No build info exists, so ReadBuildInformationProgram must return nil, and that
 	// nil means rebuild-everything rather than an error.
 	//
 	// Nothing in this test writes one, so this also holds on every later leg, which is what
 	// makes the rest a no-cache baseline.
 	cold := build()
-	if previous := readBuildInfo(cold); previous != nil {
+	if previous := readBuildInformation(cold); previous != nil {
 		test.Fatal("a build info was found before any run wrote one; the temporary project is dirty " +
 			"and every later leg would be measured against the wrong state")
 	}
@@ -145,10 +145,10 @@ func TestIncrementalProgramSkipsUnchangedFiles(test *testing.T) {
 	}
 }
 
-// TestBuildInfoReaderReturnsNilBeforeAnyBuild pins the contract a caller is most likely to get
+// TestBuildInformationReaderReturnsNilBeforeAnyBuild pins the contract a caller is most likely to get
 // wrong: nil is "no previous state", not "an error occurred". A caller that treats it as a
 // failure reports an error on every first run.
-func TestBuildInfoReaderReturnsNilBeforeAnyBuild(test *testing.T) {
+func TestBuildInformationReaderReturnsNilBeforeAnyBuild(test *testing.T) {
 	test.Parallel()
 	directory := writeProject(test, map[string]string{
 		"tsconfig.json": incrementalConfiguration,
@@ -166,9 +166,13 @@ func TestBuildInfoReaderReturnsNilBeforeAnyBuild(test *testing.T) {
 		test.Fatal("Graph.CompilerHost is nil; the incremental path cannot be reached without it")
 	}
 
-	reader := incremental.NewBuildInfoReader(graph.CompilerHost)
-	if previous := incremental.ReadBuildInfoProgram(graph.Configuration, reader, graph.CompilerHost); previous != nil {
-		test.Fatal("ReadBuildInfoProgram returned a program with no build info on disk")
+	reader := incremental.NewBuildInformationReader(graph.CompilerHost)
+	if previous := incremental.ReadBuildInformationProgram(
+		graph.Configuration,
+		reader,
+		graph.CompilerHost,
+	); previous != nil {
+		test.Fatal("ReadBuildInformationProgram returned a program with no build info on disk")
 	}
 }
 
@@ -209,7 +213,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 
 	// Leg one: cold. No build info yet, so this is the full pass.
 	cold := build()
-	findings := messagesOf(cold.IncrementalDiagnostics(backgroundContext, testBuildInfoStore(cacheDirectory)))
+	findings := messagesOf(cold.IncrementalDiagnostics(backgroundContext, testBuildInformationStore(cacheDirectory)))
 	if len(findings) != 0 {
 		test.Fatalf("the clean fixture produced %d findings, so no later leg can distinguish a "+
 			"planted error from existing noise: %v", len(findings), findings)
@@ -217,7 +221,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 
 	// Leg two: write the build info, and confirm it actually reached disk. Skipping this
 	// check would let every later leg run cold while appearing to test a cache.
-	coldSession := cold.NewIncrementalSession(testBuildInfoStore(cacheDirectory))
+	coldSession := cold.NewIncrementalSession(testBuildInformationStore(cacheDirectory))
 	if coldSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on an incremental config")
 	}
@@ -226,8 +230,8 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 		test.Fatalf("writing the build info reported %d diagnostics: %v",
 			len(diagnostics), messagesOf(diagnostics))
 	}
-	buildInfoPath := keptBuildInfo(test, cacheDirectory)
-	written, statError := os.Stat(buildInfoPath)
+	buildInformationPath := keptBuildInformation(test, cacheDirectory)
+	written, statError := os.Stat(buildInformationPath)
 	if statError != nil {
 		test.Fatalf("no build info on disk after WriteBuildInfo, so every warm leg below would "+
 			"silently run cold: %v", statError)
@@ -250,7 +254,9 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	}
 
 	warmDirty := build()
-	dirtyFindings := messagesOf(warmDirty.IncrementalDiagnostics(backgroundContext, testBuildInfoStore(cacheDirectory)))
+	dirtyFindings := messagesOf(
+		warmDirty.IncrementalDiagnostics(backgroundContext, testBuildInformationStore(cacheDirectory)),
+	)
 	if len(dirtyFindings) == 0 {
 		test.Fatal("a violation planted after the build info was written was NOT found on a warm " +
 			"run. That is a stale cache reporting a clean tree, which is the exact failure this " +
@@ -262,7 +268,7 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	if removeError := os.Remove(plantedPath); removeError != nil {
 		test.Fatalf("removing the planted file: %v", removeError)
 	}
-	rewriteSession := warmDirty.NewIncrementalSession(testBuildInfoStore(cacheDirectory))
+	rewriteSession := warmDirty.NewIncrementalSession(testBuildInformationStore(cacheDirectory))
 	if rewriteSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on the rewrite")
 	}
@@ -272,7 +278,9 @@ func TestIncrementalDiagnosticsSurvivesAChange(test *testing.T) {
 	}
 
 	warmClean := build()
-	cleanFindings := messagesOf(warmClean.IncrementalDiagnostics(backgroundContext, testBuildInfoStore(cacheDirectory)))
+	cleanFindings := messagesOf(
+		warmClean.IncrementalDiagnostics(backgroundContext, testBuildInformationStore(cacheDirectory)),
+	)
 	if len(cleanFindings) != 0 {
 		test.Fatalf("after removing the planted error the warm run still reports findings, which "+
 			"is a stale result rather than a clean tree: %v", cleanFindings)
@@ -311,7 +319,7 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 		test.Fatalf("the fixture was meant to produce at least two findings and produced %d; "+
 			"an equivalence test over an empty set proves nothing: %v", len(full), full)
 	}
-	firstSession := first.NewIncrementalSession(testBuildInfoStore(cacheDirectory))
+	firstSession := first.NewIncrementalSession(testBuildInformationStore(cacheDirectory))
 	if firstSession == nil {
 		test.Fatal("NewIncrementalSession returned nil on an incremental config")
 	}
@@ -321,7 +329,7 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 	}
 
 	second := build()
-	warm := messagesOf(second.IncrementalDiagnostics(backgroundContext, testBuildInfoStore(cacheDirectory)))
+	warm := messagesOf(second.IncrementalDiagnostics(backgroundContext, testBuildInformationStore(cacheDirectory)))
 
 	slices.Sort(full)
 	slices.Sort(warm)
@@ -331,13 +339,14 @@ func TestIncrementalMatchesFullPass(test *testing.T) {
 	test.Logf("equivalence holds across %d findings", len(full))
 }
 
-// testBuildInfoStore keeps a session's build info in directory under one fixed binary identity, a test's own.
-func testBuildInfoStore(directory string) program.BuildInfoStore {
-	return program.BuildInfoStore{Directory: directory, Binary: "a test's binary"}
+// testBuildInformationStore keeps a session's build info in directory under one fixed binary identity, a test's own.
+func testBuildInformationStore(directory string) program.BuildInformationStore {
+	return program.BuildInformationStore{Directory: directory, Binary: "a test's binary"}
 }
 
-// keptBuildInfo is the one build info a session kept in cacheDirectory, failing the test when there is none or more.
-func keptBuildInfo(test *testing.T, cacheDirectory string) string {
+// keptBuildInformation is the one build info a session kept in cacheDirectory, failing the test when there is none or
+// more.
+func keptBuildInformation(test *testing.T, cacheDirectory string) string {
 	test.Helper()
 	kept, globError := filepath.Glob(filepath.Join(cacheDirectory, "*.tsbuildinfo"))
 	if globError != nil || len(kept) != 1 {
@@ -417,7 +426,7 @@ func TestTheTypeCheckWritesNothingIntoTheProject(test *testing.T) {
 				test.Fatalf("building: %v", buildError)
 			}
 			cacheDirectory := test.TempDir()
-			session := graph.NewIncrementalSession(testBuildInfoStore(cacheDirectory))
+			session := graph.NewIncrementalSession(testBuildInformationStore(cacheDirectory))
 			if session == nil {
 				test.Fatal("NewIncrementalSession returned nil on an incremental config, so nothing was written " +
 					"anywhere and the tree's silence proves nothing")
@@ -426,7 +435,7 @@ func TestTheTypeCheckWritesNothingIntoTheProject(test *testing.T) {
 			if diagnostics := session.Write(context.Background()); len(diagnostics) != 0 {
 				test.Fatalf("writing the build info reported diagnostics: %v", messagesOf(diagnostics))
 			}
-			keptBuildInfo(test, cacheDirectory)
+			keptBuildInformation(test, cacheDirectory)
 
 			after := treeContents(test, parent)
 			for path := range after {

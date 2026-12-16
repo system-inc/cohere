@@ -20,11 +20,16 @@ func TestDesignSystemKeyDeclinesAMovedFileAndHoldsUntilAChange(test *testing.T) 
 	if writeError := os.WriteFile(theme, []byte("@theme {}\n"), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
-	info, statError := os.Stat(theme)
+	fileInformation, statError := os.Stat(theme)
 	if statError != nil {
 		test.Fatal(statError)
 	}
-	read := rule.FileRead{Path: theme, Present: true, Size: info.Size(), ModifiedNanoseconds: info.ModTime().UnixNano()}
+	read := rule.FileRead{
+		Path:                theme,
+		Present:             true,
+		Size:                fileInformation.Size(),
+		ModifiedNanoseconds: fileInformation.ModTime().UnixNano(),
+	}
 	absent := rule.FileRead{Path: missing}
 
 	key, made := designSystemKeyFromReads([]rule.FileRead{read, absent}, PathAnchor{})

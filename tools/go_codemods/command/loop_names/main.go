@@ -372,12 +372,12 @@ func (current *loop) wants(plainName string) bool {
 }
 
 // variableOf is the variable an identifier expression declares, when it is a judged letter.
-func variableOf(info *types.Info, expression ast.Expr) *types.Var {
+func variableOf(typeInformation *types.Info, expression ast.Expr) *types.Var {
 	identifier, isIdentifier := expression.(*ast.Ident)
 	if !isIdentifier || !isJudgedLetter(identifier.Name) {
 		return nil
 	}
-	variable, isVariable := info.Defs[identifier].(*types.Var)
+	variable, isVariable := typeInformation.Defs[identifier].(*types.Var)
 	if !isVariable {
 		return nil
 	}
@@ -388,7 +388,12 @@ func variableOf(info *types.Info, expression ast.Expr) *types.Var {
 // takes the singular of the collection; a map's key and value want key and value. Every other letter it
 // declares is decided here with a category.
 // Mutates: decisions every loop of the file decides its letters into the one table the pass reads
-func rangeLoop(info *types.Info, statement *ast.RangeStmt, words vocabulary, decisions map[*types.Var]decision) *loop {
+func rangeLoop(
+	typeInformation *types.Info,
+	statement *ast.RangeStmt,
+	words vocabulary,
+	decisions map[*types.Var]decision,
+) *loop {
 	current := &loop{node: statement, detail: collectionName(statement.X)}
 	current.singular, current.singularCategory = singularOf(statement.X, words)
 	if current.singular == "" {
@@ -401,7 +406,7 @@ func rangeLoop(info *types.Info, statement *ast.RangeStmt, words vocabulary, dec
 	if statement.Tok != token.DEFINE {
 		return current
 	}
-	key, value := variableOf(info, statement.Key), variableOf(info, statement.Value)
+	key, value := variableOf(typeInformation, statement.Key), variableOf(typeInformation, statement.Value)
 	if key == nil && value == nil {
 		return current
 	}
@@ -410,7 +415,7 @@ func rangeLoop(info *types.Info, statement *ast.RangeStmt, words vocabulary, dec
 			decisions[variable] = decision{category: category, detail: current.detail}
 		}
 	}
-	rangedType := info.TypeOf(statement.X)
+	rangedType := typeInformation.TypeOf(statement.X)
 	if rangedType == nil {
 		leave(key, "range over an untyped expression")
 		leave(value, "range over an untyped expression")
@@ -483,20 +488,25 @@ func rangeLoop(info *types.Info, statement *ast.RangeStmt, words vocabulary, dec
 // counterLoop reads a three-clause loop whose counter is an index letter, `for i := 0; ...`: it wants index,
 // and its collection is the one its condition measures, `i < len(lines)`.
 // Mutates: decisions every loop of the file decides its letters into the one table the pass reads
-func counterLoop(info *types.Info, statement *ast.ForStmt, words vocabulary, decisions map[*types.Var]decision) *loop {
+func counterLoop(
+	typeInformation *types.Info,
+	statement *ast.ForStmt,
+	words vocabulary,
+	decisions map[*types.Var]decision,
+) *loop {
 	current := &loop{node: statement, singularCategory: "the condition measures no collection with len"}
 	initial, isAssignment := statement.Init.(*ast.AssignStmt)
 	if !isAssignment || initial.Tok != token.DEFINE || len(initial.Lhs) != 1 {
 		return current
 	}
-	counter := variableOf(info, initial.Lhs[0])
+	counter := variableOf(typeInformation, initial.Lhs[0])
 	if counter == nil {
 		return current
 	}
 	if condition, isBinary := statement.Cond.(*ast.BinaryExpr); isBinary {
 		if call, isCall := ast.Unparen(condition.Y).(*ast.CallExpr); isCall && len(call.Args) == 1 {
 			if builtin, isBuiltin := typeutil.Callee(
-				info,
+				typeInformation,
 				call,
 			).(*types.Builtin); isBuiltin && builtin.Name() == "len" {
 				current.detail = collectionName(call.Args[0])
@@ -514,13 +524,13 @@ func counterLoop(info *types.Info, statement *ast.ForStmt, words vocabulary, dec
 
 // comparatorDecisions names the parameters of every function literal passed to a comparator function.
 // Mutates: decisions the comparators' parameters join the one table of the file's decisions
-func comparatorDecisions(info *types.Info, file *ast.File, decisions map[*types.Var]decision) {
+func comparatorDecisions(typeInformation *types.Info, file *ast.File, decisions map[*types.Var]decision) {
 	ast.Inspect(file, func(node ast.Node) bool {
 		call, isCall := node.(*ast.CallExpr)
 		if !isCall {
 			return true
 		}
-		function, isFunction := typeutil.Callee(info, call).(*types.Func)
+		function, isFunction := typeutil.Callee(typeInformation, call).(*types.Func)
 		if !isFunction || function.Pkg() == nil {
 			return true
 		}
@@ -546,7 +556,7 @@ func comparatorDecisions(info *types.Info, file *ast.File, decisions map[*types.
 				if qualified == "slices.BinarySearchFunc" {
 					newName = binarySearchNames[position]
 				}
-				if variable := variableOf(info, parameter); variable != nil && newName != "" {
+				if variable := variableOf(typeInformation, parameter); variable != nil && newName != "" {
 					decisions[variable] = decision{names: []string{newName}, detail: qualified, rule: "comparator"}
 				}
 			}
@@ -557,7 +567,7 @@ func comparatorDecisions(info *types.Info, file *ast.File, decisions map[*types.
 
 // signatureKinds marks each variable a signature declares by kind: a receiver, a function's parameter, a
 // function literal's parameter, a parameter in a function type, or a named result.
-func signatureKinds(info *types.Info, files []*ast.File) map[*types.Var]string {
+func signatureKinds(typeInformation *types.Info, files []*ast.File) map[*types.Var]string {
 	kinds := map[*types.Var]string{}
 	handled := map[*ast.FuncType]bool{}
 	mark := func(fields *ast.FieldList, kind string) {
@@ -566,7 +576,7 @@ func signatureKinds(info *types.Info, files []*ast.File) map[*types.Var]string {
 		}
 		for _, field := range fields.List {
 			for _, name := range field.Names {
-				if variable, isVariable := info.Defs[name].(*types.Var); isVariable {
+				if variable, isVariable := typeInformation.Defs[name].(*types.Var); isVariable {
 					kinds[variable] = kind
 				}
 			}
@@ -598,12 +608,12 @@ func signatureKinds(info *types.Info, files []*ast.File) map[*types.Var]string {
 
 // findCandidates decides, for every single-letter local declared in files that consistency-no-ambiguous-
 // identifier flags, its new name or why it has none.
-func findCandidates(packageTypes *types.Package, info *types.Info, fileSet *token.FileSet, files []*ast.File,
+func findCandidates(packageTypes *types.Package, typeInformation *types.Info, fileSet *token.FileSet, files []*ast.File,
 	words vocabulary) []candidate {
 	decisions := map[*types.Var]decision{}
 	var loops []*loop
 	for _, file := range files {
-		comparatorDecisions(info, file, decisions)
+		comparatorDecisions(typeInformation, file, decisions)
 		var enclosing []*loop
 		var visit func(node ast.Node)
 		visit = func(node ast.Node) {
@@ -612,9 +622,9 @@ func findCandidates(packageTypes *types.Package, info *types.Info, fileSet *toke
 				var body *ast.BlockStmt
 				switch typed := child.(type) {
 				case *ast.RangeStmt:
-					current, body = rangeLoop(info, typed, words, decisions), typed.Body
+					current, body = rangeLoop(typeInformation, typed, words, decisions), typed.Body
 				case *ast.ForStmt:
-					current, body = counterLoop(info, typed, words, decisions), typed.Body
+					current, body = counterLoop(typeInformation, typed, words, decisions), typed.Body
 				default:
 					return true
 				}
@@ -668,43 +678,53 @@ func findCandidates(packageTypes *types.Package, info *types.Info, fileSet *toke
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
 			if functionType, isFunctionType := node.(*ast.FuncType); isFunctionType {
-				pairDecisions(info, functionType.Params, decisions)
+				pairDecisions(typeInformation, functionType.Params, decisions)
 			}
 			return true
 		})
 	}
-	for variable, decided := range receiverDecisions(info, fileSet, files, words) {
+	for variable, decided := range receiverDecisions(typeInformation, fileSet, files, words) {
 		decisions[variable] = decided
 	}
 
-	kinds := signatureKinds(info, files)
+	kinds := signatureKinds(typeInformation, files)
 	var candidates []candidate
 	for _, file := range files {
-		importNames := fileImportNames(info, file)
+		importNames := fileImportNames(typeInformation, file)
 		testFile := strings.HasSuffix(fileSet.Position(file.Pos()).Filename, "_test.go")
 		ast.PreorderStack(file, nil, func(node ast.Node, stack []ast.Node) bool {
 			if statement, isTypeSwitch := node.(*ast.TypeSwitchStmt); isTypeSwitch {
-				candidates = append(candidates, typeSwitchCandidates(info, fileSet, statement, importNames, stack)...)
+				candidates = append(
+					candidates,
+					typeSwitchCandidates(typeInformation, fileSet, statement, importNames, stack)...,
+				)
 				return true
 			}
 			identifier, isIdentifier := node.(*ast.Ident)
 			if !isIdentifier || !isJudgedLetter(identifier.Name) {
 				return true
 			}
-			variable, isVariable := info.Defs[identifier].(*types.Var)
+			variable, isVariable := typeInformation.Defs[identifier].(*types.Var)
 			if !isVariable || !local_rename.IsLocal(variable, packageTypes) {
 				return true
 			}
 			decided, found := decisions[variable]
 			switch {
 			case !found:
-				decided = typedDecision(info, identifier, variable, stack, testFile, words)
+				decided = typedDecision(typeInformation, identifier, variable, stack, testFile, words)
 			case len(decided.names) == 0 && (strings.HasPrefix(decided.category, "range") ||
 				strings.HasPrefix(decided.category, "loop counter letter")):
 				// A loop's index and counter letters are the loop rules' alone, so a nested pair they leave is not
 				// named index twice; a range value or a range over a function the loop rules cannot name takes
 				// what its type gives.
-				if typed := typedDecision(info, identifier, variable, stack, testFile, words); len(typed.names) > 0 {
+				if typed := typedDecision(
+					typeInformation,
+					identifier,
+					variable,
+					stack,
+					testFile,
+					words,
+				); len(typed.names) > 0 {
 					typed.detail = decided.detail
 					decided = typed
 				}
@@ -749,8 +769,14 @@ func enclosingFunction(stack []ast.Node) string {
 // typedDecision names a letter no loop, comparator or pair named, from its declaration: a function literal's
 // first parameter from the collection it is handed with, a test case ranged over in a test, a call's result
 // from the call, then its type, then the letter's conventional meaning for a basic type.
-func typedDecision(info *types.Info, identifier *ast.Ident, variable *types.Var, stack []ast.Node, testFile bool,
-	words vocabulary) decision {
+func typedDecision(
+	typeInformation *types.Info,
+	identifier *ast.Ident,
+	variable *types.Var,
+	stack []ast.Node,
+	testFile bool,
+	words vocabulary,
+) decision {
 	var decided decision
 	add := func(rule string, names []string) {
 		for _, name := range names {
@@ -765,7 +791,10 @@ func typedDecision(info *types.Info, identifier *ast.Ident, variable *types.Var,
 	}
 	parent := stack[len(stack)-1]
 	if literal, call := literalParameterOf(identifier, stack); literal != nil && call != nil {
-		add("collection handed with the literal", literalCollectionNames(info, call, literal, variable, words))
+		add(
+			"collection handed with the literal",
+			literalCollectionNames(typeInformation, call, literal, variable, words),
+		)
 	}
 	if statement, isRange := parent.(*ast.RangeStmt); isRange && statement.Value == identifier && testFile {
 		if _, isStruct := variable.Type().Underlying().(*types.Struct); isStruct {
@@ -775,7 +804,7 @@ func typedDecision(info *types.Info, identifier *ast.Ident, variable *types.Var,
 		}
 	}
 	if call, position := producingCall(parent, identifier); call != nil {
-		add("call result", callResultNames(info, call, position, variable, words))
+		add("call result", callResultNames(typeInformation, call, position, variable, words))
 	}
 	if isErrorType(variable.Type()) && len(decided.names) == 0 {
 		decided.category = "an error no call names"
@@ -847,7 +876,7 @@ func literalParameterOf(identifier *ast.Ident, stack []ast.Node) (*ast.FuncLit, 
 // not what the type is, and borrowing it named every `*Constant` receiver of the copied go/ir `vFalse`, after
 // builder.go's `vFalse := NewConstant(constant.MakeBool(false), ...)` (#64r1v42).
 func receiverDecisions(
-	info *types.Info,
+	typeInformation *types.Info,
 	fileSet *token.FileSet,
 	files []*ast.File,
 	words vocabulary,
@@ -860,7 +889,7 @@ func receiverDecisions(
 	groups := map[*types.TypeName]*receiverGroup{}
 	var order []*types.TypeName
 	for _, file := range files {
-		importNames := fileImportNames(info, file)
+		importNames := fileImportNames(typeInformation, file)
 		for _, declaration := range file.Decls {
 			function, isFunction := declaration.(*ast.FuncDecl)
 			if !isFunction ||
@@ -869,7 +898,7 @@ func receiverDecisions(
 				len(function.Recv.List[0].Names) != 1 {
 				continue
 			}
-			variable, isVariable := info.Defs[function.Recv.List[0].Names[0]].(*types.Var)
+			variable, isVariable := typeInformation.Defs[function.Recv.List[0].Names[0]].(*types.Var)
 			if !isVariable {
 				continue
 			}
@@ -942,7 +971,7 @@ func receiverTypeName(variable *types.Var) *types.TypeName {
 
 // typeSwitchCandidates names the letter a type switch binds, `switch t := terminal.(type)`, as the house writes
 // it, `typed`, and `typedTerminal` when that is taken: one candidate for each clause's variable, all in one group.
-func typeSwitchCandidates(info *types.Info, fileSet *token.FileSet, statement *ast.TypeSwitchStmt,
+func typeSwitchCandidates(typeInformation *types.Info, fileSet *token.FileSet, statement *ast.TypeSwitchStmt,
 	importNames map[string]bool, stack []ast.Node) []candidate {
 	assignment, isAssignment := statement.Assign.(*ast.AssignStmt)
 	if !isAssignment || len(assignment.Lhs) != 1 || len(assignment.Rhs) != 1 {
@@ -961,7 +990,7 @@ func typeSwitchCandidates(info *types.Info, fileSet *token.FileSet, statement *a
 	names = usableNames(names, importNames)
 	var candidates []candidate
 	for _, clause := range statement.Body.List {
-		variable, isVariable := info.Implicits[clause].(*types.Var)
+		variable, isVariable := typeInformation.Implicits[clause].(*types.Var)
 		if !isVariable {
 			continue
 		}

@@ -93,12 +93,12 @@ type splitPlan struct {
 
 // splitter holds what the analysis of one package needs.
 type splitter struct {
-	fileSet      *token.FileSet
-	packageTypes *types.Package
-	info         *types.Info
-	functions    *functionIndex
-	occurrences  map[*types.Var][]*ast.Ident
-	words        origin_names.Vocabulary
+	fileSet         *token.FileSet
+	packageTypes    *types.Package
+	typeInformation *types.Info
+	functions       *functionIndex
+	occurrences     map[*types.Var][]*ast.Ident
+	words           origin_names.Vocabulary
 	// files are the package's editable files, for their comments and their text.
 	files   []*ast.File
 	sources map[string]string
@@ -133,7 +133,7 @@ func (analysis *splitter) split(variable *types.Var, parameter *parameterHost) (
 	}
 	occurrences := analysis.occurrences[variable]
 	for _, occurrence := range occurrences {
-		if parameter != nil && analysis.info.Defs[occurrence] == variable {
+		if parameter != nil && analysis.typeInformation.Defs[occurrence] == variable {
 			continue
 		}
 		if analysis.functions.innermost(occurrence.Pos()).body != unit.body {
@@ -146,7 +146,7 @@ func (analysis *splitter) split(variable *types.Var, parameter *parameterHost) (
 	}
 	if parameter != nil {
 		for _, occurrence := range occurrences {
-			if analysis.info.Defs[occurrence] == variable {
+			if analysis.typeInformation.Defs[occurrence] == variable {
 				sites[occurrence] = definitionSite{identifier: occurrence, statement: parameter.owner, parameter: true}
 			}
 		}
@@ -178,7 +178,7 @@ func (analysis *splitter) definitionSites(
 		if !isIdentifier {
 			return nil, false
 		}
-		return identifier, analysis.info.ObjectOf(identifier) == variable
+		return identifier, analysis.typeInformation.ObjectOf(identifier) == variable
 	}
 	category := ""
 	ast.Inspect(unit.body, func(node ast.Node) bool {
@@ -471,7 +471,7 @@ func (analysis *splitter) nameWeb(each *web) {
 		}
 		if identifier, isIdentifier := ast.Unparen(
 			value,
-		).(*ast.Ident); isIdentifier && analysis.info.Uses[identifier] == types.Universe.Lookup("nil") {
+		).(*ast.Ident); isIdentifier && analysis.typeInformation.Uses[identifier] == types.Universe.Lookup("nil") {
 			continue
 		}
 		each.neutral = false
@@ -489,7 +489,7 @@ func (analysis *splitter) nameWeb(each *web) {
 			each.category = "a write is not a call"
 			return
 		}
-		newName, category, callName := origin_names.CallErrorName(analysis.info, call, analysis.words)
+		newName, category, callName := origin_names.CallErrorName(analysis.typeInformation, call, analysis.words)
 		if newName == "" {
 			each.category = category
 			return
@@ -535,7 +535,7 @@ func (analysis *splitter) canDeclare(site definitionSite, forPosts map[ast.Node]
 		if identifier.Name == "_" {
 			continue
 		}
-		object := analysis.info.Uses[identifier]
+		object := analysis.typeInformation.Uses[identifier]
 		if object == nil || object.Parent() != scope {
 			return false
 		}
@@ -596,7 +596,7 @@ func (analysis *splitter) group(
 	var hostWeb *web
 	for _, each := range webs {
 		for _, definition := range each.definitions {
-			if analysis.info.Defs[definition.identifier] == variable {
+			if analysis.typeInformation.Defs[definition.identifier] == variable {
 				hostWeb = each
 			}
 		}
@@ -858,13 +858,13 @@ func (analysis *splitter) insertedDeclaration(
 			return nil, fmt.Sprintf("a read comes before the write at line %d", line)
 		}
 	}
-	scope := analysis.info.Scopes[block]
+	scope := analysis.typeInformation.Scopes[block]
 	if block == unit.body {
 		switch owner := unit.node.(type) {
 		case *ast.FuncDecl:
-			scope = analysis.info.Scopes[owner.Type]
+			scope = analysis.typeInformation.Scopes[owner.Type]
 		case *ast.FuncLit:
-			scope = analysis.info.Scopes[owner.Type]
+			scope = analysis.typeInformation.Scopes[owner.Type]
 		}
 	}
 	if scope == nil {

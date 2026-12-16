@@ -67,7 +67,7 @@ func (program *Program) Build() {
 func (program *Program) CreatePackage(
 	goPackage *types.Package,
 	files []*ast.File,
-	info *types.Info,
+	typeInformation *types.Info,
 	importable bool,
 ) *Package {
 	if goPackage == nil {
@@ -80,24 +80,24 @@ func (program *Program) CreatePackage(
 		members:   make(map[string]Member),
 		values:    make(map[types.Object]Member),
 		Types:     goPackage,
-		syntax:    info != nil,
-		fromTypes: info == nil,
+		syntax:    typeInformation != nil,
+		fromTypes: typeInformation == nil,
 		// transient values (cleared after Package.Build)
-		info:        info,
-		files:       files,
-		initVersion: make(map[ast.Expr]string),
+		typeInformation: typeInformation,
+		files:           files,
+		initVersion:     make(map[ast.Expr]string),
 	}
 
 	/* synthesized package initializer */
 	irPackage.init = &Function{
-		name:      "init",
-		Signature: new(types.Signature),
-		Synthetic: "package initializer",
-		Package:   irPackage,
-		Program:   program,
-		build:     (*builder).buildPackageInit,
-		info:      irPackage.info,
-		goversion: "", // See Package.build for details.
+		name:            "init",
+		Signature:       new(types.Signature),
+		Synthetic:       "package initializer",
+		Package:         irPackage,
+		Program:         program,
+		build:           (*builder).buildPackageInit,
+		typeInformation: irPackage.typeInformation,
+		goversion:       "", // See Package.build for details.
 	}
 	irPackage.members[irPackage.init.name] = irPackage.init
 	irPackage.Functions = append(irPackage.Functions, irPackage.init)
@@ -108,7 +108,7 @@ func (program *Program) CreatePackage(
 	if len(files) > 0 {
 		// Go source package.
 		for _, file := range files {
-			goversion := version.Lang(fileGoVersion(irPackage.info, file))
+			goversion := version.Lang(fileGoVersion(irPackage.typeInformation, file))
 			for _, decl := range file.Decls {
 				membersFromDecl(irPackage, decl, goversion)
 			}

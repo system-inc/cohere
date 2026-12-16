@@ -154,9 +154,9 @@ func judgeResponses(context *rule.Context) {
 // responseVariable is the variable identifier defines or refers to when it is a *http.Response that is not a
 // package variable or a struct field, or nil otherwise.
 func responseVariable(context *rule.Context, identifier *ast.Ident) *types.Var {
-	object := context.TypesInfo.Defs[identifier]
+	object := context.TypeInformation.Defs[identifier]
 	if object == nil {
-		object = context.TypesInfo.Uses[identifier]
+		object = context.TypeInformation.Uses[identifier]
 	}
 	variable, isVariable := object.(*types.Var)
 	if !isVariable || variable.IsField() || variable.Pkg() == nil || variable.Parent() == variable.Pkg().Scope() {
@@ -181,7 +181,7 @@ func classify(context *rule.Context, stack []ast.Node, identifier *ast.Ident, fo
 			}
 			// A := declares the names it is the first to define, and reuses any already declared in its scope, so
 			// a := is a declaration only for a name it defines, and a write for every name.
-			if parent.Tok == token.DEFINE && context.TypesInfo.Defs[identifier] != nil {
+			if parent.Tok == token.DEFINE && context.TypeInformation.Defs[identifier] != nil {
 				found.declared = true
 			}
 			if isProducerAssignment(context, parent.Lhs, parent.Rhs, left) {
@@ -253,7 +253,7 @@ func classifySelection(
 	selector *ast.SelectorExpr,
 	found *response,
 ) {
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection {
 		return
 	}
@@ -311,7 +311,7 @@ func isBodyRead(context *rule.Context, stack []ast.Node, index int) bool {
 			return false
 		}
 		// A conversion, io.Reader(resp.Body), is spelled as a call and reads nothing.
-		if typeAndValue, isRecorded := context.TypesInfo.Types[parent.Fun]; isRecorded && typeAndValue.IsType() {
+		if typeAndValue, isRecorded := context.TypeInformation.Types[parent.Fun]; isRecorded && typeAndValue.IsType() {
 			return false
 		}
 		return !isDeferred(stack, index-1) && !isDiscardCopy(context, parent)
@@ -331,7 +331,7 @@ func isDeferred(stack []ast.Node, index int) bool {
 // isDiscardCopy is whether call is io.Copy, io.CopyN or io.CopyBuffer into io.Discard, the drain a caller writes to
 // let the connection be reused, which reads the body only to throw it away.
 func isDiscardCopy(context *rule.Context, call *ast.CallExpr) bool {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction || function.Pkg() == nil || function.Pkg().Path() != "io" || len(call.Args) == 0 {
 		return false
 	}
@@ -345,9 +345,9 @@ func isDiscardCopy(context *rule.Context, call *ast.CallExpr) bool {
 	var destination types.Object
 	switch written := ast.Unparen(call.Args[0]).(type) {
 	case *ast.SelectorExpr:
-		destination = context.TypesInfo.Uses[written.Sel]
+		destination = context.TypeInformation.Uses[written.Sel]
 	case *ast.Ident:
-		destination = context.TypesInfo.Uses[written]
+		destination = context.TypeInformation.Uses[written]
 	}
 	variable, isVariable := destination.(*types.Var)
 	if !isVariable || variable.Pkg() == nil || variable.Name() != "Discard" {
@@ -369,7 +369,7 @@ func isProducerAssignment(context *rule.Context, left []ast.Expr, right []ast.Ex
 // isProducer is whether call reaches one of net/http's package functions or *http.Client's methods that return the
 // response whatever its status. A method of another type with the same name, or a function value, is never one.
 func isProducer(context *rule.Context, call *ast.CallExpr) bool {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	if !isFunction || function.Pkg() == nil || function.Pkg().Path() != "net/http" {
 		return false
 	}
@@ -416,6 +416,6 @@ func isNil(context *rule.Context, expression ast.Expr) bool {
 	if !isIdentifier {
 		return false
 	}
-	_, isNilObject := context.TypesInfo.Uses[identifier].(*types.Nil)
+	_, isNilObject := context.TypeInformation.Uses[identifier].(*types.Nil)
 	return isNilObject
 }

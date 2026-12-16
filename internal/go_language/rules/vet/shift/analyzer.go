@@ -91,7 +91,7 @@ func hearNode(context *rule.Context, node ast.Node, _ []ast.Node) {
 		}
 		// The ifs and switches are met in the preorder the original's first walk reads them, so each marks what it
 		// marked there: markDead passes over a statement an earlier one already marked.
-		markDead(context.TypesInfo, state.dead, node)
+		markDead(context.TypeInformation, state.dead, node)
 	case *ast.BinaryExpr:
 		if shifting.Op == token.SHL || shifting.Op == token.SHR {
 			state.candidates = append(state.candidates, node)
@@ -127,11 +127,11 @@ func judgeShifts(context *rule.Context) {
 // constant that equals or exceeds the width in bits of the shifted operand's type, or, for a type parameter, of the
 // narrowest type in its type set.
 func checkLongShift(context *rule.Context, shift ast.Node, shifted ast.Expr, count ast.Expr) {
-	if context.TypesInfo.Types[shifted].Value != nil {
+	if context.TypeInformation.Types[shifted].Value != nil {
 		// A shift of a constant is left alone: `^uint(0) >> 63` and its kin tell a 32 bit target from a 64 bit one.
 		return
 	}
-	countValue := context.TypesInfo.Types[count].Value
+	countValue := context.TypeInformation.Types[count].Value
 	if countValue == nil {
 		return
 	}
@@ -141,7 +141,7 @@ func checkLongShift(context *rule.Context, shift ast.Node, shifted ast.Expr, cou
 	if !isInt64 {
 		return
 	}
-	shiftedType := context.TypesInfo.Types[shifted].Type
+	shiftedType := context.TypeInformation.Types[shifted].Type
 	// Types records every expression of a package that type-checks, so the original's guard never fires here.
 	if shiftedType == nil {
 		return

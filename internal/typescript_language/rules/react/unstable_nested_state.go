@@ -91,7 +91,7 @@ func (state *unstableNestedState) validate(node *ast.Node) {
 	// second entry point is ever added, this verdict is void.
 	message := unstableNestedMessage(parentName)
 	if isDeclaredInsideProperties && !state.allowAsProperties {
-		message += componentAsPropsInfo
+		message += componentAsPropsInformation
 	}
 
 	state.ruleContext.ReportNode(node, rule.Message{

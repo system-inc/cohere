@@ -43,12 +43,12 @@ func TestAFileOutsideTheRootIsKeyedByTheSourceItTranslates(test *testing.T) {
 			}
 			files = append(files, parsed)
 		}
-		info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
-		checked, checkError := (&types.Config{}).Check("fixture/archive", fileSet, files, info)
+		typeInformation := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+		checked, checkError := (&types.Config{}).Check("fixture/archive", fileSet, files, typeInformation)
 		if checkError != nil {
 			test.Fatal(checkError)
 		}
-		return Fingerprint(fileSet, checked, info, files, "/root", sources),
+		return Fingerprint(fileSet, checked, typeInformation, files, "/root", sources),
 			IdentifierOffsets(fileSet, files, "/root", sources)
 	}
 	before, beforeOffsets := fingerprint("c4", "/root/archive")

@@ -101,7 +101,7 @@ func checkDefer(context *rule.Context, node ast.Node, _ []ast.Node) {
 			// anything here: package time declares no method named Since, and a function local to package time
 			// would be judged only in a package that imports itself, so the checks for a receiver and for the
 			// package's scope are kept for fidelity, and no input makes either one fire.
-			if isFunctionNamed(typeutil.Callee(context.TypesInfo, visited), "time", "Since") {
+			if isFunctionNamed(typeutil.Callee(context.TypeInformation, visited), "time", "Since") {
 				context.Report(analysis.Diagnostic{
 					Pos:     visited.Pos(),
 					Message: "call to time.Since is not deferred",

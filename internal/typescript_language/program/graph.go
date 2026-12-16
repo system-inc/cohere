@@ -49,7 +49,7 @@ type Graph struct {
 	// CompilerHost is the filesystem view the program was built through, kept because the
 	// incremental machinery needs the same one.
 	//
-	// ReadBuildInfoProgram takes a host and a ParsedCommandLine, and it has to be the host the
+	// ReadBuildInformationProgram takes a host and a ParsedCommandLine, and it has to be the host the
 	// program was built with rather than a fresh one: the build info's file paths are resolved
 	// relative to it, and a second host with a different current directory or a cold cache
 	// would resolve them somewhere else and report every file as changed. Silently, and in the

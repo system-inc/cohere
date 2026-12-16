@@ -75,7 +75,7 @@ func Check(context *rule.Context, call *ast.CallExpr) {
 		return
 	}
 	// The pattern binds the receiver with its parentheses removed, and the original asks its type through them.
-	if !typeutil.IsPointerToTypeWithName(context.TypesInfo.TypeOf(ast.Unparen(querySelector.X)), "net/url.URL") {
+	if !typeutil.IsPointerToTypeWithName(context.TypeInformation.TypeOf(ast.Unparen(querySelector.X)), "net/url.URL") {
 		return
 	}
 	staticcheck_report.Report(context, call, message)

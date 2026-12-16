@@ -517,7 +517,7 @@ struct XcodeProjectPipelineTests {
 
         """
 
-    static let committedInfoPlist = """
+    static let committedInformationPropertyList = """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
@@ -567,7 +567,7 @@ struct XcodeProjectPipelineTests {
             specification: Self.sourceRootRelativeSpecification,
         )
         defer { TemporaryFolder.remove(fixture.repository) }
-        try Self.committedInfoPlist.write(
+        try Self.committedInformationPropertyList.write(
             to: fixture.root.appendingPathComponent("Sources/Info.plist"),
             atomically: true,
             encoding: .utf8,

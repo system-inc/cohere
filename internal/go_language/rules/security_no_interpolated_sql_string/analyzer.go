@@ -152,7 +152,7 @@ func gather(context *rule.Context, node ast.Node, _ []ast.Node) {
 		if !isIdentifier {
 			return nil
 		}
-		variable, isVariable := context.TypesInfo.ObjectOf(identifier).(*types.Var)
+		variable, isVariable := context.TypeInformation.ObjectOf(identifier).(*types.Var)
 		if !isVariable || variable.Parent() == nil || variable.Parent() == context.Package.Scope() {
 			return nil
 		}
@@ -209,7 +209,7 @@ func gather(context *rule.Context, node ast.Node, _ []ast.Node) {
 // declares is whether left is a name a := declares here, rather than one it reuses from an earlier declaration.
 func declares(context *rule.Context, left ast.Expr) bool {
 	identifier, isIdentifier := ast.Unparen(left).(*ast.Ident)
-	return isIdentifier && context.TypesInfo.Defs[identifier] != nil
+	return isIdentifier && context.TypeInformation.Defs[identifier] != nil
 }
 
 // judgeQueries reports every value the walk's query calls write into their query's text where it becomes SQL.
@@ -255,7 +255,7 @@ func queryArgumentIndex(context *rule.Context, call *ast.CallExpr) (int, bool) {
 	if !isSelector {
 		return 0, false
 	}
-	selection, isSelection := context.TypesInfo.Selections[selector]
+	selection, isSelection := context.TypeInformation.Selections[selector]
 	if !isSelection || selection.Kind() != types.MethodVal {
 		return 0, false
 	}
@@ -354,7 +354,7 @@ func readFormat(format string) ([]string, []verb, bool) {
 
 // isSprintf is whether call calls fmt.Sprintf, by its object, so a function of that name elsewhere never counts.
 func isSprintf(context *rule.Context, call *ast.CallExpr) bool {
-	function, isFunction := typeutil.Callee(context.TypesInfo, call).(*types.Func)
+	function, isFunction := typeutil.Callee(context.TypeInformation, call).(*types.Func)
 	return isFunction && function.Pkg() != nil && function.Pkg().Path() == "fmt" && function.Name() == "Sprintf"
 }
 

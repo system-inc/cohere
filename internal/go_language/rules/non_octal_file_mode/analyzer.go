@@ -59,7 +59,7 @@ func Check(context *rule.Context, call *ast.CallExpr) {
 		if !isLiteral {
 			continue
 		}
-		literalType := context.TypesInfo.TypeOf(literal)
+		literalType := context.TypeInformation.TypeOf(literal)
 		if !typeutil.IsTypeWithName(literalType, "os.FileMode") &&
 			!typeutil.IsTypeWithName(literalType, "io/fs.FileMode") {
 			continue
