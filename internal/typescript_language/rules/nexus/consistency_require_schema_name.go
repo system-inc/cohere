@@ -85,7 +85,10 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //     ends in `Type`: it names a schema's value, which the house's type suffix rule allows four endings for, and this
 //     one is the value's. Its argument is not read, so `SchemaOutputType<typeof AccountEmailSchema>` and a generic
 //     helper's `SchemaOutputType<Schema>` are judged alike. An alias that wraps the reference, `Readonly<...>` or an
-//     intersection with it, names a type of its own, and is not judged.
+//     intersection with it, names a type of its own, and is not judged. One a component in the file takes as its
+//     properties is left to structure/react-component-require-properties-type-suffix, which names it
+//     `...Properties`, since each naming shape has one rule that owns it (#4b337jk): the rule asks the react
+//     shelf's react.ForEachComponentPropertiesType, the React rule's own reading, so the two never disagree.
 //
 // A name is the suffix after at least one character, so nexus's own `Schema` namespace, which ends in nothing, is no
 // schema's name, and a schema named `Schema` alone is reported.

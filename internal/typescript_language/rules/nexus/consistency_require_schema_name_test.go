@@ -503,6 +503,64 @@ func TestConsistencyRequireSchemaNameJudgesEachPartOnlyWhereNexusExportsItsType(
 	}
 }
 
+// schemaNameComponentSchema is an email's properties, declared as a schema, as api's email components declare them.
+const schemaNameComponentSchema = "export const AccountDeletedEmailPropertiesSchema = " +
+	"Schema.object({ email: Schema.string() });\n"
+
+// TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule: an output type a component in the file
+// takes as its properties is named by structure/react-component-require-properties-type-suffix, so the rule leaves
+// it alone, however it is named. The same alias anywhere else, in a component file with no component taking it or in
+// a file that can't hold a component, ends in `Type`.
+func TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule(test *testing.T) {
+	test.Parallel()
+	alias := "export type AccountDeletedEmailProperties = " +
+		"SchemaOutputType<typeof AccountDeletedEmailPropertiesSchema>;\n"
+	component := "export function AccountDeletedEmail(properties: AccountDeletedEmailProperties) {\n" +
+		"    return properties.email;\n}\n"
+	cases := []struct {
+		name    string
+		subject string
+		source  string
+		want    []string
+	}{
+		{"a component's properties type named Properties", "source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + alias + component, nil},
+		{"a component's properties type declared as a const component",
+			"source/emails/AccountDeletedEmail.tsx", schemaNameComponentSchema + alias +
+				"export const AccountDeletedEmail = function(properties: AccountDeletedEmailProperties) {\n" +
+				"    return properties.email;\n};\n", nil},
+		{"a component's properties type named otherwise, which the React rule reports",
+			"source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + strings.NewReplacer(
+				"type AccountDeletedEmailProperties ", "type AccountDeletedEmailShape ",
+				"properties: AccountDeletedEmailProperties", "properties: AccountDeletedEmailShape",
+			).Replace(alias+component), nil},
+		{"the alias with no component taking it", "source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + alias, []string{schemaNameOutputTypeId}},
+		{"the alias taken by a function that is no component", "source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + alias + strings.Replace(component, "function AccountDeletedEmail(",
+				"function sendAccountDeletedEmail(", 1), []string{schemaNameOutputTypeId}},
+		{"the alias and its component in a file that can't hold one", "source/emails/AccountDeletedEmail.ts",
+			schemaNameComponentSchema + alias + component, []string{schemaNameOutputTypeId}},
+	}
+	for _, componentCase := range cases {
+		test.Run(componentCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := schemaNameFiles("")
+			files["tsconfig.json"] = strings.Replace(schemaNameTsconfig, `"include": ["**/*.ts"]`,
+				`"include": ["**/*.ts", "**/*.tsx"]`, 1)
+			files[componentCase.subject] = schemaNameImports + componentCase.source + schemaNameUses
+			expectFixedProgramTypeChecks(test, files, componentCase.subject, files[componentCase.subject])
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireSchemaName, files, componentCase.subject)
+			if len(componentCase.want) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, componentCase.want...)
+		})
+	}
+}
+
 // TestConsistencyRequireSchemaNameNeedsTheChecker: with no checker the rule registers nothing, rather than reading a
 // nil one.
 func TestConsistencyRequireSchemaNameNeedsTheChecker(test *testing.T) {

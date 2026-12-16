@@ -5,6 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
@@ -24,6 +25,10 @@ type schemaNameJudgment struct {
 	schemaInterface *checker.Type
 	entity          *ast.Symbol
 	outputType      *ast.Symbol
+	// componentPropertiesTypes are the names of the types a component in the file takes as its properties, read
+	// on the first output type the rule would report, and componentPropertiesRead whether they were.
+	componentPropertiesTypes map[string]bool
+	componentPropertiesRead  bool
 }
 
 // readProgram reads nexus's schema types once for the file.
@@ -232,9 +237,26 @@ func (judgment *schemaNameJudgment) checkTypeAlias(node *ast.Node) {
 	if referenced != nil && referenced.Flags()&ast.SymbolFlagsAlias != 0 {
 		referenced = checker.SkipAlias(referenced, typeChecker)
 	}
-	if referenced == judgment.outputType {
+	if referenced == judgment.outputType && !judgment.isComponentPropertiesType(name.Text()) {
 		judgment.report(name, schemaNameOutputTypeId)
 	}
+}
+
+// isComponentPropertiesType says whether a type's name is one a component in the file takes as its properties,
+// which structure/react-component-require-properties-type-suffix names `...Properties` and so owns (#4b337jk).
+// The reading is the React rule's own, from the react shelf, and by name, as that rule judges a declaration:
+// a file that can't hold a component has none.
+func (judgment *schemaNameJudgment) isComponentPropertiesType(typeName string) bool {
+	if !judgment.componentPropertiesRead {
+		judgment.componentPropertiesRead = true
+		judgment.componentPropertiesTypes = map[string]bool{}
+		if react.IsComponentFileName(judgment.ruleContext.SourceFile.FileName().AsString()) {
+			react.ForEachComponentPropertiesType(judgment.ruleContext, func(name string, _ *ast.Node) {
+				judgment.componentPropertiesTypes[name] = true
+			})
+		}
+	}
+	return judgment.componentPropertiesTypes[typeName]
 }
 
 // hasSchemaNameSuffix says whether a name ends in a suffix after at least one character of its own.

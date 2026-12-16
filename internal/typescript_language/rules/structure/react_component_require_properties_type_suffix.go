@@ -160,7 +160,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 			if typeName == "" || strings.HasSuffix(typeName, "Properties") {
 				return
 			}
-			if isUnownedPropertyType(ruleContext, parameterTypeNode(parameters[0])) {
+			if react.IsUnownedPropertiesType(ruleContext, parameterTypeNode(parameters[0])) {
 				return
 			}
 
@@ -226,7 +226,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 				for name := range module.AllDeclaredTypeNames(ruleContext.SourceFile) {
 					declaredTypeNames[name] = true
 				}
-				collectComponentPropertyTypeNames(ruleContext, node, componentPropertyTypes, componentPropertySymbols)
+				collectComponentPropertyTypeNames(ruleContext, componentPropertyTypes, componentPropertySymbols)
 			},
 
 			ast.KindFunctionDeclaration: func(node *ast.Node) {
@@ -278,6 +278,8 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 // needs the complete set before it judges anything and walk order does not supply that. Reaching
 // every component means walking the whole tree rather than the top level: a component can be
 // declared inside a function, and the original's map was filled from a listener that saw those too.
+// What a component's properties type is lives on the react shelf (react.ForEachComponentPropertiesType),
+// which nexus/consistency-require-schema-name asks too, so the two read one predicate.
 //
 // A dependency's type is left out, so a declaration of ours that happens to share its name is not
 // renamed on its account.
@@ -286,75 +288,16 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 // Mutates: symbolsInto gains each property type's symbol, so a declaration is renamed only as a component's type
 func collectComponentPropertyTypeNames(
 	ruleContext rule.Context,
-	sourceFile *ast.Node,
 	into map[string]bool,
 	symbolsInto map[*ast.Symbol]bool,
 ) {
-	var visit func(*ast.Node)
-	visit = func(node *ast.Node) {
-		if node == nil {
+	react.ForEachComponentPropertiesType(ruleContext, func(typeName string, typeNode *ast.Node) {
+		if strings.HasSuffix(typeName, "Properties") {
 			return
 		}
-
-		var name *ast.Node
-		var parameters []*ast.Node
-
-		switch node.Kind {
-		case ast.KindFunctionDeclaration:
-			declaration := node.AsFunctionDeclaration()
-			name = declaration.Name()
-			parameters = parameterNodes(declaration.Parameters)
-
-		case ast.KindVariableDeclaration:
-			declaration := node.AsVariableDeclaration()
-			name = declaration.Name()
-			if name == nil || name.Kind != ast.KindIdentifier || declaration.Initializer == nil {
-				break
-			}
-			initializer := ast.SkipParentheses(declaration.Initializer)
-			if initializer == nil {
-				break
-			}
-			switch initializer.Kind {
-			case ast.KindArrowFunction:
-				parameters = parameterNodes(initializer.AsArrowFunction().Parameters)
-			case ast.KindFunctionExpression:
-				parameters = parameterNodes(initializer.AsFunctionExpression().Parameters)
-			}
-		}
-
-		if name != nil && name.Kind == ast.KindIdentifier &&
-			react.IsLikelyComponentName(name.Text()) && len(parameters) == 1 {
-			if typeName := typeReferenceName(parameterTypeNode(parameters[0])); typeName != "" &&
-				!strings.HasSuffix(typeName, "Properties") &&
-				!isUnownedPropertyType(ruleContext, parameterTypeNode(parameters[0])) {
-				into[typeName] = true
-				symbolsInto[propertyTypeSymbol(ruleContext, parameterTypeNode(parameters[0]))] = true
-			}
-		}
-
-		node.ForEachChild(func(child *ast.Node) bool {
-			visit(child)
-			return false
-		})
-	}
-	visit(sourceFile)
-}
-
-// isUnownedPropertyType excludes both dependency types and names with no resolved
-// declaration. Missing Next typegen output is a compiler error, not a type we own.
-func isUnownedPropertyType(ruleContext rule.Context, typeNode *ast.Node) bool {
-	if ruleContext.TypeChecker == nil || typeNode == nil || typeNode.Kind != ast.KindTypeReference {
-		return true
-	}
-	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(typeNode.AsTypeReferenceNode().TypeName)
-	if !rule.IsResolvedSymbol(ruleContext.TypeChecker, symbol) {
-		return true
-	}
-	if symbol.Flags()&ast.SymbolFlagsAlias != 0 {
-		symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
-	}
-	return rule.IsDeclaredByADependency(symbol)
+		into[typeName] = true
+		symbolsInto[propertyTypeSymbol(ruleContext, typeNode)] = true
+	})
 }
 
 // propertyTypeSymbol is the type a parameter's type reference names, followed through an import to
