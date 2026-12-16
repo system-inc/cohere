@@ -4,38 +4,30 @@ import (
 	"strings"
 )
 
-// OrganizedGroupOrder is the canonical sequence of import groups structure/consistency-require-organized-imports
-// renders, and it is the whole specification of that rule's ordering: a file is organized when its imports appear
-// in this order, under these headers.
+// PlatformHeading, ThirdPartyHeading and LocalHeading are the headings every program has, whatever its aliases.
+const (
+	PlatformHeading   = "Platform"
+	ThirdPartyHeading = "Third-party"
+	LocalHeading      = "Local"
+)
+
+// OrganizedGroupOrder is the sequence of headings structure/consistency-require-organized-imports renders, farthest
+// origin to nearest: what the code runs on, every other package, then the house's own layers from the bottom up, then
+// the file's neighbours. A file is organized when its imports appear under these headings in this order.
 //
-// Copied from `groups` in the original rather than reasoned about. The sequence is not alphabetical
-// and not derivable; it is a reading order somebody chose, running from what the file is configured
-// by, through what it borrows, to what it draws with.
+// The order is Kirk's (#76rs2g8): a reader writing an import knows its heading from the line being typed, with
+// nothing to count or classify. Base and Structure share the fourth place, since a tree is built on one or the other,
+// and each is rendered only when the program declares its alias. A program's other aliases get headings of their own
+// between Project and Local, which HouseAliases.Headings places.
 var OrganizedGroupOrder = []string{
-	"Project",
-	"Node",
-	"Frameworks",
-	"Third-party",
+	PlatformHeading,
+	ThirdPartyHeading,
 	"Nexus",
 	"Base",
-	"Appearance",
-	"Theme",
-	"Localization",
-	"Types",
-	"Constants",
-	"Providers",
-	"Context",
-	"Services",
-	"Data",
-	"Shared State",
-	"APIs",
-	"Hooks",
-	"Layouts",
-	"Components",
-	"Local Components",
-	"Animations",
-	"Assets",
-	"Utilities",
+	"Structure",
+	"Nexus Project",
+	"Project",
+	LocalHeading,
 }
 
 // organizedGroupHeaderPrefix opens the line comment above every group in the organized rendering.
@@ -46,27 +38,55 @@ func OrganizedGroupHeader(group string) string {
 	return organizedGroupHeaderPrefix + group
 }
 
-// IsNexusImportSource is the first test the organized rendering classifies an import by: a nexus alias, the
-// product's nexus alias, or a path through a nexus directory, puts an import in the Nexus group ahead of every other
-// test.
-//
-// `@nexus-project/` is the product's own nexus, which extends nexus with the product's modules and workers, so it is
-// the house's own layer rather than a package from outside. Base's schema command writes both aliases under one Nexus
-// header. The alias is matched with its slash so a package that merely shares the prefix, like `@nexus-projects/x`,
-// stays Third-party.
+// IsNexusImportSource reports an import through the `@nexus/` alias, the one named_import_edit finds a file's Nexus
+// run by. Only the alias counts: `@nexus-project/` is the product's own layer with a heading of its own, and a
+// relative path through a folder named nexus is the file's neighbour, so both stay out. The alias is matched with its
+// slash so a package that merely shares the prefix, like `@nexus-projects/x`, stays out too.
 func IsNexusImportSource(source string) bool {
-	return strings.HasPrefix(source, "@nexus/") ||
-		strings.HasPrefix(source, "@nexus-project/") ||
-		strings.Contains(source, "/nexus/")
+	return strings.HasPrefix(source, "@nexus/")
 }
 
-// IsBaseImportSource is the second test the organized rendering classifies an import by, asked right after
-// IsNexusImportSource: a Base alias puts an import in the Base group, which renders just after Nexus because Base is
-// the house's own framework built on Nexus rather than a package from outside.
-//
-// Only the alias counts, matched with its slash so a package that merely shares the prefix, like `@basement/x` or
-// `@base-ui/react`, stays Third-party. A path through a `base` directory does not count, unlike the nexus test,
-// because the word sits inside too many ordinary names (`database`, `codebase`) for a path rule to be safe.
-func IsBaseImportSource(source string) bool {
-	return strings.HasPrefix(source, "@base/")
+// nodeBuiltinModules are the bare specifiers that name a Node built-in without the `node:` prefix.
+var nodeBuiltinModules = map[string]bool{
+	"assert": true, "async_hooks": true, "buffer": true, "child_process": true, "cluster": true,
+	"console": true, "constants": true, "crypto": true, "dgram": true, "diagnostics_channel": true,
+	"dns": true, "domain": true, "events": true, "fs": true, "http": true, "http2": true,
+	"https": true, "inspector": true, "module": true, "net": true, "os": true, "path": true,
+	"perf_hooks": true, "process": true, "punycode": true, "querystring": true, "readline": true,
+	"repl": true, "stream": true, "string_decoder": true, "sys": true, "timers": true, "tls": true,
+	"trace_events": true, "tty": true, "url": true, "util": true, "v8": true, "vm": true,
+	"wasi": true, "worker_threads": true, "zlib": true,
+}
+
+// platformPackages are the packages the code runs on, each with its subpaths: `react/jsx-runtime` and `next/server`
+// are the same platform as `react` and `next`, and `@cloudflare/workers-types/experimental` the same types.
+var platformPackages = []string{"react", "react-dom", "next", "@cloudflare/workers-types"}
+
+// IsPlatformImportSource reports an import of what the code runs on, a closed list: `node:` and the bare Node
+// built-ins, `cloudflare:`, `@cloudflare/workers-types`, and React, React DOM and Next with their subpaths. Every
+// other package is Third-party, `@cloudflare/containers` and `next-intl` among them.
+func IsPlatformImportSource(source string) bool {
+	if strings.HasPrefix(source, "node:") || strings.HasPrefix(source, "cloudflare:") {
+		return true
+	}
+	firstSegment, _, _ := strings.Cut(source, "/")
+	if nodeBuiltinModules[firstSegment] {
+		return true
+	}
+	for _, packageName := range platformPackages {
+		if source == packageName || strings.HasPrefix(source, packageName+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// CompareCaseFolded compares two names with case folded, and breaks a tie by bytes, which puts uppercase first, so the
+// order is total. It is the order nexus/consistency-require-sorted-named-imports sorts named imports by, and the
+// organized rendering writes merged names in it so the two rules agree on one list.
+func CompareCaseFolded(first string, second string) int {
+	if folded := strings.Compare(strings.ToLower(first), strings.ToLower(second)); folded != 0 {
+		return folded
+	}
+	return strings.Compare(first, second)
 }

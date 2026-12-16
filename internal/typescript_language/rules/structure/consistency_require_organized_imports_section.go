@@ -18,14 +18,23 @@ var directiveComments = map[string]string{
 	"use server": "// Uses server-only features",
 }
 
-// classifiedImport is one import declaration with the group it belongs in, the text it renders as
-// (its own source text with any comments it owns stacked above it), and whether it is a side-effect
-// import, which the rendering never moves (canonicalBlocks).
+// classifiedImport is one import declaration with the heading it belongs under, the text it renders as when it is
+// written alone (its own source text with any comments it owns stacked above it), and what a merge with another
+// import of its module reads (consistency_require_organized_imports_merge.go).
 type classifiedImport struct {
-	source       string
-	group        string
-	text         string
+	source  string
+	heading string
+	text    string
+	// isSideEffect is an import with no clause, which the rendering never moves (canonicalBlocks).
 	isSideEffect bool
+	// statement is the declaration's own text, and carried its comments, leading then trailing, in source order.
+	statement string
+	carried   []string
+	// hasSemicolon is whether the statement ends in one, which a merged statement written in its place keeps.
+	hasSemicolon bool
+	// importMerge is what a merge with another import of its module reads
+	// (consistency_require_organized_imports_merge.go).
+	importMerge
 }
 
 // leadingDirective returns the `'use client'` or `'use server'` directive when it is the file's
@@ -55,7 +64,7 @@ func leadingDirective(statements *ast.NodeList) (string, *ast.Node) {
 // importSectionStart is the offset the canonical rendering is compared from.
 //
 // Three answers, in the original's order. With a directive the section starts at the directive. With
-// no directive it starts at the earliest `// Dependencies` line comment above the first import, if
+// no directive it starts at the earliest header line comment above the first import (isImportHeaderComment), if
 // there is one. Otherwise it starts at the first import's own text, counting the next-line
 // suppressions it owns as part of that text (ownedSuppressionsStart).
 //
@@ -89,7 +98,7 @@ func importSectionStart(
 		if comment.Range.Pos() < leadingTriviaStart(firstImport) {
 			continue
 		}
-		if !strings.HasPrefix(strings.TrimLeft(commentInnerText(comment), " \t"), "Dependencies") {
+		if !isImportHeaderComment(comment) {
 			continue
 		}
 		if earliest < 0 || comment.Range.Pos() < earliest {
@@ -170,7 +179,7 @@ func fileDescriptionBlock(
 	return found
 }
 
-// classifyDeclarations turns each import into its group and its rendered text.
+// classifyDeclarations turns each import into its heading, its rendered text, and what a merge reads of it.
 func classifyDeclarations(
 	sourceFile *ast.SourceFile,
 	sourceText string,
@@ -178,13 +187,12 @@ func classifyDeclarations(
 	importDeclarations []*ast.Node,
 	sectionStart int,
 	descriptionBlock *comments.Comment,
+	houseAliases imports.HouseAliases,
 ) []classifiedImport {
 	classified := make([]classifiedImport, 0, len(importDeclarations))
 
 	for _, declaration := range importDeclarations {
 		source := moduleSpecifierText(declaration)
-		isTypeOnly := isTypeOnlyImport(declaration)
-		localNames := localBindingNames(declaration)
 
 		preserved := preservedCommentsFor(
 			sourceFile,
@@ -195,21 +203,29 @@ func classifyDeclarations(
 			descriptionBlock,
 		)
 
-		importText := sourceText[tokenStart(sourceFile, declaration):declaration.End()]
+		statement := sourceText[tokenStart(sourceFile, declaration):declaration.End()]
+		importText := statement
+		carried := preserved
 		if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, declaration); hasTrailing {
 			importText += " " + trailing
+			carried = append(append([]string{}, preserved...), trailing)
 		}
 		fullText := importText
 		if len(preserved) > 0 {
 			fullText = strings.Join(preserved, "\n") + "\n" + importText
 		}
 
-		classified = append(classified, classifiedImport{
+		classifiedImport := classifiedImport{
 			source:       source,
-			group:        classifyImport(source, isTypeOnly, localNames),
+			heading:      houseAliases.HeadingOf(source),
 			text:         fullText,
 			isSideEffect: isSideEffectImport(declaration),
-		})
+			statement:    statement,
+			carried:      carried,
+			hasSemicolon: strings.HasSuffix(statement, ";"),
+			importMerge:  readMergeShape(sourceFile, fileComments, declaration, carried),
+		}
+		classified = append(classified, classifiedImport)
 	}
 	return classified
 }
@@ -252,7 +268,8 @@ func trailingCommentFor(sourceText string, fileComments []comments.Comment,
 // preservedCommentsFor collects the comments that render above one import.
 //
 // Three kinds are dropped rather than preserved, because the rendering regenerates them: a group
-// header, a directive comment, and the file description. Everything else a reader wrote above an
+// header, a stray or misspelled one among them (isImportHeaderComment), a directive comment, and
+// the file description. Everything else a reader wrote above an
 // import travels with it.
 func preservedCommentsFor(
 	sourceFile *ast.SourceFile,
@@ -282,10 +299,10 @@ func preservedCommentsFor(
 		if comment.Range.Pos() < sectionStart {
 			continue
 		}
-		inner := strings.TrimLeft(commentInnerText(comment), " \t")
-		if strings.HasPrefix(inner, "Dependencies -") {
+		if isImportHeaderComment(comment) {
 			continue
 		}
+		inner := strings.TrimLeft(commentInnerText(comment), " \t")
 		if strings.Contains(inner, "client-only features") || strings.Contains(inner, "server-only features") {
 			continue
 		}
@@ -413,14 +430,15 @@ func skipTrailingComment(sourceText string, offset int) int {
 	return cursor
 }
 
-// sectionBlock is one header's worth of the canonical rendering: a group, and the imports written
-// under its header, as indices into `classified`, in the order they are written.
+// sectionBlock is one header's worth of the canonical rendering: a heading, and the statements written under it, in
+// the order they are written.
 type sectionBlock struct {
-	group   string
-	indices []int
+	heading    string
+	statements []string
 }
 
-// canonicalBlocks lays out the canonical rendering as the blocks it emits, in order.
+// canonicalBlocks lays out the canonical rendering as the blocks it emits, in order, and says whether the rendering
+// can be written back as a fix (planMerges).
 //
 // # A side-effect import is a barrier
 //
@@ -431,12 +449,15 @@ type sectionBlock struct {
 // import across one, would change what the program does.
 //
 // So the imports split, in source order, into barriers (the side-effect imports) and runs (the
-// imports between them). Each run is laid out as a whole section with no barrier is: group by group
-// in `imports.OrganizedGroupOrder`, each group sorted. Each barrier stays where it was written, as a
-// block of its own under its own group's header. A group may then head more than one block in a
-// section, which is the cost of never reordering across a barrier. A section with no side-effect
-// import is one run.
-func canonicalBlocks(classified []classifiedImport) []sectionBlock {
+// imports between them). Each run is laid out as a whole section with no barrier is: heading by heading
+// in `headings`, each sorted. Each barrier stays where it was written, as a block of its own under its
+// own heading. A heading may then head more than one block in a section, which is the cost of never
+// reordering across a barrier. A section with no side-effect import is one run.
+//
+// The one thing that crosses a barrier is a statement-level `import type {..}`, which no runtime ever
+// evaluates, when it joins the value import of its module on the other side (planMerges).
+func canonicalBlocks(classified []classifiedImport, headings []string) ([]sectionBlock, bool) {
+	plan := planMerges(classified)
 	blocks := []sectionBlock{}
 	run := []int{}
 	for index := range classified {
@@ -444,29 +465,40 @@ func canonicalBlocks(classified []classifiedImport) []sectionBlock {
 			run = append(run, index)
 			continue
 		}
-		blocks = append(blocks, runBlocks(classified, run)...)
-		blocks = append(blocks, sectionBlock{group: classified[index].group, indices: []int{index}})
+		blocks = append(blocks, runBlocks(classified, plan, headings, run)...)
+		blocks = append(blocks, sectionBlock{
+			heading:    classified[index].heading,
+			statements: []string{classified[index].text},
+		})
 		run = []int{}
 	}
-	return append(blocks, runBlocks(classified, run)...)
+	return append(blocks, runBlocks(classified, plan, headings, run)...), plan.fixable
 }
 
-// runBlocks lays out one run between barriers: a block per group that holds any of its imports, in
-// `imports.OrganizedGroupOrder`, each sorted. Every import is placed, because every group
-// `classifyImport` answers is in the order.
-func runBlocks(classified []classifiedImport, run []int) []sectionBlock {
+// runBlocks lays out one run between barriers: a block per heading that holds any of its statements, in
+// `headings`, each sorted. An import merged into another of its module renders inside that one's statement
+// rather than on its own. Every import is placed, because every heading HouseAliases.HeadingOf answers is in
+// HouseAliases.Headings.
+func runBlocks(classified []classifiedImport, plan mergePlan, headings []string, run []int) []sectionBlock {
 	grouped := map[string][]int{}
 	for _, index := range run {
-		grouped[classified[index].group] = append(grouped[classified[index].group], index)
+		if plan.absorbed[index] {
+			continue
+		}
+		grouped[classified[index].heading] = append(grouped[classified[index].heading], index)
 	}
 
 	blocks := []sectionBlock{}
-	for _, groupName := range imports.OrganizedGroupOrder {
-		if len(grouped[groupName]) == 0 {
+	for _, heading := range headings {
+		if len(grouped[heading]) == 0 {
 			continue
 		}
-		sortGroup(groupName, classified, grouped[groupName])
-		blocks = append(blocks, sectionBlock{group: groupName, indices: grouped[groupName]})
+		sortGroup(classified, grouped[heading])
+		statements := make([]string, 0, len(grouped[heading]))
+		for _, index := range grouped[heading] {
+			statements = append(statements, renderedText(plan, classified, index))
+		}
+		blocks = append(blocks, sectionBlock{heading: heading, statements: statements})
 	}
 	return blocks
 }
@@ -475,7 +507,6 @@ func runBlocks(classified []classifiedImport, run []int) []sectionBlock {
 func renderSection(
 	directive string,
 	descriptionBlock *comments.Comment,
-	classified []classifiedImport,
 	blocks []sectionBlock,
 	interleaved []string,
 ) string {
@@ -493,10 +524,8 @@ func renderSection(
 		if blockIndex > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, imports.OrganizedGroupHeader(block.group))
-		for _, index := range block.indices {
-			lines = append(lines, classified[index].text)
-		}
+		lines = append(lines, imports.OrganizedGroupHeader(block.heading))
+		lines = append(lines, block.statements...)
 	}
 
 	rendered := strings.Join(lines, "\n") + "\n"
@@ -578,22 +607,24 @@ func canRenderSafely(interleaved []string) bool {
 	return len(interleaved) == 0
 }
 
-// sortGroup orders one group's imports, given as indices into `classified`, by module specifier,
-// with react first inside Frameworks.
+// sortGroup orders one heading's statements, given as indices into `classified`, by module path (compareModulePaths).
 //
-// A stable sort, matching the original. Two imports of the same module keep their written order,
-// which is observable: `import a from 'alpha'` above `import b from 'alpha'` stays that way.
-func sortGroup(groupName string, classified []classifiedImport, groupIndices []int) {
+// A stable sort, so two statements of one module that stay two, a namespace import beside a named one, keep their
+// written order.
+func sortGroup(classified []classifiedImport, groupIndices []int) {
 	sort.SliceStable(groupIndices, func(first, second int) bool {
-		if groupName == "Frameworks" {
-			firstIsReact := classified[groupIndices[first]].source == "react"
-			secondIsReact := classified[groupIndices[second]].source == "react"
-			if firstIsReact != secondIsReact {
-				return firstIsReact
-			}
-		}
-		return classified[groupIndices[first]].source < classified[groupIndices[second]].source
+		return compareModulePaths(classified[groupIndices[first]].source, classified[groupIndices[second]].source) < 0
 	})
+}
+
+// compareModulePaths is the order of statements under one heading: by module path with case folded, and byte order
+// breaking a tie, the order nexus/consistency-require-sorted-named-imports gives the names inside the braces, so
+// `@nexus/source/Zebra` sorts after `@nexus/source/apple` as `Zebra` sorts after `apple` in a list of names.
+//
+// The order inside a heading waits on Kirk's ruling (D5 on #76rs2g8). Byte order, the other candidate, is
+// strings.Compare here and nothing else.
+func compareModulePaths(first string, second string) int {
+	return imports.CompareCaseFolded(first, second)
 }
 
 // moduleSpecifierText reads an import's module specifier.
@@ -617,9 +648,8 @@ func isSideEffectImport(declaration *ast.Node) bool {
 
 // isTypeOnlyImport reports `import type { T } from 'm'`, the statement-level form.
 //
-// Only the statement form counts, matching the original's `node.importKind === 'type'`. An inline
-// `import { type T } from 'm'` has a value-level import kind and classifies by its path, which was
-// pinned rather than assumed.
+// Only the statement form counts. An inline `import { type T } from 'm'` is a value import under
+// verbatimModuleSyntax, which still loads the module, so it merges and crosses a barrier as one (planMerges).
 func isTypeOnlyImport(declaration *ast.Node) bool {
 	importDeclaration := declaration.AsImportDeclaration()
 	if importDeclaration == nil || importDeclaration.ImportClause == nil {
@@ -627,37 +657,6 @@ func isTypeOnlyImport(declaration *ast.Node) bool {
 	}
 	clause := importDeclaration.ImportClause.AsImportClause()
 	return clause != nil && clause.IsTypeOnly()
-}
-
-// localBindingNames reads the local names one import introduces, in every shape.
-//
-// Through `imports.BindingsOf` rather than by destructuring the clause, which is what the retrofit
-// guard in internal/dispatch requires: the three shapes live in three places in this AST and a rule
-// reading one of them pins half the forms while looking complete.
-//
-// The original reads `specifier.local?.name` across a flat ESTree specifier array, so a default, a
-// namespace and each named binding all contribute. `Bindings` separates them, and all three are
-// read here to reproduce that.
-func localBindingNames(declaration *ast.Node) []string {
-	bindings := imports.BindingsOf(declaration)
-	names := []string{}
-
-	if bindings.Default != nil && bindings.Default.Kind == ast.KindIdentifier {
-		names = append(names, bindings.Default.Text())
-	}
-	if bindings.Namespace != nil {
-		if name := bindings.Namespace.Name(); name != nil && name.Kind == ast.KindIdentifier {
-			names = append(names, name.Text())
-		}
-	}
-	for _, element := range bindings.Named {
-		// The local name, which is what the original reads. `{ Thing as useThing }` contributes
-		// `useThing` and classifies as Hooks; reading the imported name would answer `Thing`.
-		if name := element.Name(); name != nil && name.Kind == ast.KindIdentifier {
-			names = append(names, name.Text())
-		}
-	}
-	return names
 }
 
 // commentInnerText strips a comment's delimiters, giving the text the original's `comment.value`
