@@ -12,7 +12,7 @@ import (
  *
  *     valid:   interface GroupInterface { id?: string; operator: 'And' | 'Or'; filters?: readonly GroupInterface[] }
  *              function isGroup(value: unknown): value is GroupInterface {
- *                  return typeof value === 'object' && value !== null &&
+ *                  return value !== null && (typeof value === 'object' || typeof value === 'function') &&
  *                      (!('id' in value) || value.id === undefined || typeof value.id === 'string') &&
  *                      'operator' in value && (value.operator === 'And' || value.operator === 'Or') &&
  *                      (!('filters' in value) || value.filters === undefined ||
@@ -20,9 +20,19 @@ import (
  *              }
  *
  * tsc narrows `value.operator` on its test and not `value`, so the proof composes the claim itself. A return whose
- * value is `typeof value === 'object' && value !== null` on the unchanged parameter, joined by `&&` to one test per
- * member of the claim I, proves `value is I` when:
+ * value is the object test on the unchanged parameter, `value !== null` and `typeof value === 'object' || typeof value
+ * === 'function'` in any order, with `!Array.isArray(value)` beside them or not, joined by `&&` to one test per member
+ * of the claim I, proves `value is I` when:
  *
+ *   - the object test turns no function away. A function can be a value of I, through a class's statics or a
+ *     namespace merging into it, and no probe of I can know them, so a `typeof value === 'object'` alone refuses;
+ *   - no primitive is a value of I, `{ length: number }` being a string's, since the object test turns every primitive
+ *     away and the false side would lie;
+ *   - with `!Array.isArray(value)` beside the object test, no array is a value of I by its type, `readonly unknown[]`
+ *     not assignable to it, and adamic/no-hidden-key-write is on for every file the program lints, the guard Adamic
+ *     named for this form: in the closed world it keeps an array from carrying a member an object type names, so the
+ *     conjunct turns away no value of I. Without the conjunct an array carrying I's members passes every test and is
+ *     a value of I, so neither is asked;
  *   - I is one object type, not a union and not a class's instance, with no index signature, no call or construct
  *     signature, and no method or function-typed member: `typeof === 'function'` proves Function, never a signature;
  *   - every member of I is tested once, reading `value.member` directly, and nothing else is tested. A test is a `||`
@@ -73,10 +83,12 @@ type objectShapeMember struct {
 	everyHit bool
 }
 
-// objectShapeReturn is the conjuncts after the object test when a return's value is the unchanged parameter tested
-// an object, `typeof value === 'object' && value !== null` in either order, joined by `&&` to at least one more
-// conjunct. Its second answer is false for anything else, which leaves the return to the trusted checks.
-func (proof *noTypePredicateFlowProof) objectShapeReturn(expression *ast.Node) ([]*ast.Node, bool) {
+// objectShapeReturn reads a return's value as the unchanged parameter's object test joined by `&&` to at least one
+// more conjunct: `value !== null` and a `typeof` test, `typeof value === 'object'` alone or with `|| typeof value ===
+// 'function'`, in any order, with `!Array.isArray(value)` beside them or not. A test that turns functions away is read
+// too, so its refusal can say so. Its second answer is false for anything else, which leaves the return to the
+// trusted checks.
+func (proof *noTypePredicateFlowProof) objectShapeReturn(expression *ast.Node) (objectShapeReturned, bool) {
 	var conjuncts []*ast.Node
 	var flatten func(node *ast.Node)
 	flatten = func(written *ast.Node) {
@@ -90,37 +102,90 @@ func (proof *noTypePredicateFlowProof) objectShapeReturn(expression *ast.Node) (
 		conjuncts = append(conjuncts, node)
 	}
 	flatten(expression)
-	if len(conjuncts) < 3 {
-		return nil, false
-	}
 	typed, nonNull := false, false
-	for _, conjunct := range conjuncts[:2] {
-		typed = typed || proof.objectShapeTypeofObject(conjunct)
-		nonNull = nonNull || proof.objectShapeNotNull(conjunct)
+	returned := objectShapeReturned{}
+	leading := 0
+	for _, conjunct := range conjuncts {
+		switch {
+		case !typed && proof.objectShapeTypeof(conjunct) == "object":
+			typed = true
+		case !typed && proof.objectShapeObjectOrFunction(conjunct):
+			typed = true
+			returned.functions = true
+		case !nonNull && proof.objectShapeNotNull(conjunct):
+			nonNull = true
+		case !returned.notArray && proof.objectShapeNotArray(conjunct):
+			returned.notArray = true
+		default:
+			// The members' tests start here, after a whole object test.
+			if !typed || !nonNull {
+				return objectShapeReturned{}, false
+			}
+			returned.members = conjuncts[leading:]
+			return returned, true
+		}
+		leading++
 	}
-	if !typed || !nonNull {
-		return nil, false
-	}
-	return conjuncts[2:], true
+	// The object test alone, with no member tested, is the trusted checks' to judge.
+	return objectShapeReturned{}, false
 }
 
-// objectShapeTypeofObject reports whether node is `typeof value === 'object'`, either way round, on the unchanged
-// parameter.
-func (proof *noTypePredicateFlowProof) objectShapeTypeofObject(node *ast.Node) bool {
+// objectShapeReturned is what objectShapeReturn reads of a return: the conjuncts that test members, whether the object
+// test admits a function, and whether `!Array.isArray(value)` stands beside it.
+type objectShapeReturned struct {
+	members   []*ast.Node
+	functions bool
+	notArray  bool
+}
+
+// objectShapeObjectOrFunction reports whether node is `typeof value === 'object' || typeof value === 'function'`, in
+// either order, on the unchanged parameter: the object test that turns no function away.
+func (proof *noTypePredicateFlowProof) objectShapeObjectOrFunction(node *ast.Node) bool {
+	if node.Kind != ast.KindBinaryExpression || node.AsBinaryExpression().OperatorToken.Kind != ast.KindBarBarToken {
+		return false
+	}
+	left := proof.objectShapeTypeof(ast.SkipParentheses(node.AsBinaryExpression().Left))
+	right := proof.objectShapeTypeof(ast.SkipParentheses(node.AsBinaryExpression().Right))
+	return left == "object" && right == "function" || left == "function" && right == "object"
+}
+
+// objectShapeNotArray reports whether node is `!Array.isArray(value)` on the unchanged parameter, lib's own as the
+// proof trusts it (predicateBuiltinPredicateCall). Beside the object test it refuses an array, which turns away no
+// value of the claim when no array is one by its type and, under the guard, none carries a member the claim names.
+func (proof *noTypePredicateFlowProof) objectShapeNotArray(node *ast.Node) bool {
+	if node.Kind != ast.KindPrefixUnaryExpression ||
+		node.AsPrefixUnaryExpression().Operator != ast.KindExclamationToken {
+		return false
+	}
+	call := ast.SkipParentheses(node.AsPrefixUnaryExpression().Operand)
+	if call.Kind != ast.KindCallExpression ||
+		proof.trustsBuiltin.predicateCall == nil ||
+		!proof.trustsBuiltin.predicateCall(call) {
+		return false
+	}
+	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
+	arguments := call.AsCallExpression().Arguments.Nodes
+	return callee.Kind == ast.KindPropertyAccessExpression && callee.Name().Text() == "isArray" &&
+		len(arguments) == 1 && proof.reference(ast.SkipParentheses(arguments[0]))
+}
+
+// objectShapeTypeof is the name `typeof value === '<name>'` compares the unchanged parameter's type to, either way
+// round, `object` or `function`, or "" for anything else.
+func (proof *noTypePredicateFlowProof) objectShapeTypeof(node *ast.Node) string {
 	if node.Kind != ast.KindBinaryExpression ||
 		node.AsBinaryExpression().OperatorToken.Kind != ast.KindEqualsEqualsEqualsToken {
-		return false
+		return ""
 	}
 	binary := node.AsBinaryExpression()
 	for _, sides := range [][2]*ast.Node{{binary.Left, binary.Right}, {binary.Right, binary.Left}} {
 		value, far := ast.SkipParentheses(sides[0]), ast.SkipParentheses(sides[1])
 		if value.Kind == ast.KindTypeOfExpression &&
 			proof.reference(ast.SkipParentheses(value.AsTypeOfExpression().Expression)) &&
-			far.Kind == ast.KindStringLiteral && far.Text() == "object" {
-			return true
+			far.Kind == ast.KindStringLiteral && (far.Text() == "object" || far.Text() == "function") {
+			return far.Text()
 		}
 	}
-	return false
+	return ""
 }
 
 // objectShapeNotNull reports whether node is `value !== null`, either way round, on the unchanged parameter.
@@ -150,8 +215,8 @@ func (proof *noTypePredicateFlowProof) objectShapePresence(node *ast.Node) strin
 // returnedObjectShape proves a return whose value is the object test joined to member tests (objectShapeReturn), on
 // each path: the true side is the claim, once objectShapeRefusal holds, and the false side holds nothing, since a
 // conjunct answering false rules its member's value, or its presence, out of the claim.
-func (proof *noTypePredicateFlowProof) returnedObjectShape(conjuncts []*ast.Node, paths []predicateFlowPath) error {
-	if refusal := proof.objectShapeRefusal(conjuncts); refusal != nil {
+func (proof *noTypePredicateFlowProof) returnedObjectShape(shape objectShapeReturned, paths []predicateFlowPath) error {
+	if refusal := proof.objectShapeRefusal(shape); refusal != nil {
 		return refusal
 	}
 	for range paths {
@@ -160,12 +225,23 @@ func (proof *noTypePredicateFlowProof) returnedObjectShape(conjuncts []*ast.Node
 	return nil
 }
 
-// objectShapeRefusal is why the conjuncts don't prove the claim member by member, or nil when they do.
-func (proof *noTypePredicateFlowProof) objectShapeRefusal(conjuncts []*ast.Node) error {
+// objectShapeRefusal is why the object test and the member tests don't prove the claim member by member, or nil when
+// they do.
+func (proof *noTypePredicateFlowProof) objectShapeRefusal(shape objectShapeReturned) error {
 	typeChecker := proof.ruleContext.TypeChecker
+	if !shape.functions {
+		return errors.New("the object test turns every function away, and a function can be a value of the claim, " +
+			"through a class's statics or a namespace merging into it, which no probe of the claim can see: test " +
+			"`typeof value === 'object' || typeof value === 'function'`")
+	}
 	if refusal := proof.objectShapeClaimRefusal(); refusal != nil {
 		return refusal
 	}
+	if shape.notArray && typeChecker.IsTypeAssignableTo(
+		proof.objectShapeArrayOfType("ReadonlyArray", typeChecker.GetUnknownType()), proof.target) {
+		return errors.New("an array is a value of the claim, and `!Array.isArray(value)` turns every array away")
+	}
+	conjuncts := shape.members
 	members := map[string]*objectShapeMember{}
 	member := func(key string) *objectShapeMember {
 		if members[key] == nil {
@@ -225,6 +301,14 @@ func (proof *noTypePredicateFlowProof) objectShapeRefusal(conjuncts []*ast.Node)
 	for name := range members {
 		return errors.New("`" + name + "` is tested, and the claim has no such member")
 	}
+	// Asked last, so the refusal names the guard only when it alone stands between the body and the proof. Only
+	// `!Array.isArray(value)` leans on it: the object test turns no function away, and with no such conjunct an array
+	// carrying the claim's members passes every test and is a value of the claim.
+	if off, isOff := proof.ruleContext.RuleOffSomewhere(NoHiddenKeyWrite.Name); shape.notArray && isOff {
+		return errors.New("`!Array.isArray(value)` turns away no value of the claim only where " +
+			NoHiddenKeyWrite.Name + " is on for every linted file, since it alone keeps an array from carrying a " +
+			"member the claim names, and the settings turn it off for " + off.Where())
+	}
 	return nil
 }
 
@@ -240,6 +324,20 @@ func (proof *noTypePredicateFlowProof) objectShapeClaimRefusal() error {
 	}
 	if symbol := target.Symbol(); symbol != nil && symbol.Flags()&ast.SymbolFlagsClass != 0 {
 		return errors.New("the claim is a class's instance, which a plain object with its fields isn't")
+	}
+	// The object test refuses every primitive, so a claim a primitive satisfies would have its false side lie: a
+	// string is a `{ length: number }`, and `typeof` answers 'string' for it.
+	for _, primitive := range []*checker.Type{
+		typeChecker.GetStringType(),
+		typeChecker.GetNumberType(),
+		typeChecker.GetBooleanType(),
+		typeChecker.GetBigIntType(),
+		typeChecker.GetESSymbolType(),
+	} {
+		if typeChecker.IsTypeAssignableTo(primitive, target) {
+			return errors.New("a " + typeChecker.TypeToString(primitive) + " is a value of the claim, and the " +
+				"object test turns every primitive away")
+		}
 	}
 	if len(typeChecker.GetIndexInfosOfType(target)) != 0 ||
 		len(typeChecker.GetSignaturesOfType(target, checker.SignatureKindCall)) != 0 ||
