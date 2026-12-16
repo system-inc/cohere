@@ -1,6 +1,8 @@
 package adamic
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -10,6 +12,35 @@ import (
 )
 
 var voidWideningText = policy.MessageOf("adamic/no-void-widening", "voidWidening")
+
+// NoVoidWideningOptions are the dependency functions whose result the rule proves by their first argument.
+type NoVoidWideningOptions struct {
+	// CallbackOrigins names each function, by its package, version and declaration, that returns a function its first
+	// argument's expression made, the reason for it written beside the option where it is set: React's useCallback.
+	// A call of one is proven as its first argument is (voidBodyProof.originEmpty). No type says so, which is why each
+	// is named at one version of its package.
+	CallbackOrigins []PackageAllowance `json:"callbackOrigins"`
+}
+
+// DecodeNoVoidWideningOptions reads the rule's one option element, refusing an unknown key and an entry missing its
+// package, version or declaration (checkPackageAllowances).
+func DecodeNoVoidWideningOptions(raw []byte) (NoVoidWideningOptions, error) {
+	var options NoVoidWideningOptions
+	if len(raw) == 0 {
+		return options, nil
+	}
+	if unmarshalOptionsError := rule.UnmarshalOptions(raw, &options); unmarshalOptionsError != nil {
+		return options, unmarshalOptionsError
+	}
+	return options, checkPackageAllowances("callbackOrigins", options.CallbackOrigins)
+}
+
+// noVoidWideningFingerprint is the installed versions of the packages callbackOrigins names
+// (packageAllowancesFingerprint), which the verdict reads beyond the file's import closure.
+func noVoidWideningFingerprint(program rule.Program, options rule.Given[NoVoidWideningOptions]) [sha256.Size]byte {
+	settings, _ := options.Read()
+	return packageAllowancesFingerprint(program, settings.CallbackOrigins)
+}
 
 // NoVoidWidening refuses reading a hidden return value through a type that promises
 // something about it (#cs0p22v). A void-typed function may return any value: assigning
@@ -23,17 +54,27 @@ var voidWideningText = policy.MessageOf("adamic/no-void-widening", "voidWidening
 //
 // unknown exposes no unchecked value and is deliberately left to Adamic's compiler.
 // Direct void-to-{} is already rejected by tsc. Value-to-void remains legal.
-var NoVoidWidening = rule.Rule[rule.NoOptions]{
-	Name:             "adamic/no-void-widening",
-	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+var NoVoidWidening = rule.Rule[NoVoidWideningOptions]{
+	Name: "adamic/no-void-widening",
+	// A callback origin's declaration is named from a file the compiler found by searching node_modules, and its
+	// package's version is read from that package's package.json, which no import closure holds, so the findings
+	// are keyed on the versions (packageAllowancesFingerprint).
+	NeedsTypeChecker:   true,
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: noVoidWideningFingerprint,
+	Run: func(ruleContext rule.Context, options rule.Given[NoVoidWideningOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
 		tc := ruleContext.TypeChecker
 		walker := flow.WalkerFor(ruleContext)
-		proof := voidBodyProof{checker: tc, empty: make(map[*ast.Node]bool)}
+		settings, _ := options.Read()
+		proof := voidBodyProof{
+			checker:         tc,
+			program:         ruleContext.Program,
+			callbackOrigins: settings.CallbackOrigins,
+			empty:           make(map[*ast.Node]bool),
+		}
 		var sourceNode *ast.Node
 		var sourceRoot *checker.Type
 		judge := func(pair flow.Pair) (bool, bool) {

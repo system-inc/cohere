@@ -7083,7 +7083,18 @@
             },
             {
                 "name": "adamic/no-void-widening",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "callbackOrigins": [
+                            {
+                                "package": "@types/react",
+                                "version": "19.3.4",
+                                "declaration": "React.useCallback"
+                            }
+                        ]
+                    }
+                ]
             },
             {
                 "name": "adamic/nominal-class",

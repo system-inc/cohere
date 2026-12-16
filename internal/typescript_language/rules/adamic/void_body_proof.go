@@ -3,6 +3,7 @@ package adamic
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/flow"
 )
 
@@ -13,7 +14,11 @@ import (
 // answer so recursive forwarding stays conservative.
 type voidBodyProof struct {
 	checker *checker.Checker
-	empty   map[*ast.Node]bool
+	// program and callbackOrigins name the dependency functions a call of which is proven by its first argument
+	// (NoVoidWideningOptions.CallbackOrigins).
+	program         rule.Program
+	callbackOrigins []PackageAllowance
+	empty           map[*ast.Node]bool
 }
 
 func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
@@ -30,8 +35,9 @@ func (proof *voidBodyProof) signatureEmpty(signature *checker.Signature) bool {
 // another value, `const other: typeof onFrame = () => 'x'`. The origins trusted are a function, arrow or object
 // literal method written there, a function declaration's name, through an import alias too, an inferred const
 // followed to its initializer, a shorthand property followed to the name it reads, and a conditional each of whose
-// branches is one. Any other expression is left unproven: a property read, whose property can be written over, a
-// method read through `this`, which a subclass can override, and a call's result.
+// branches is one. A call of a callback origin the options name, React's useCallback, is proven as its first
+// argument is (callbackOriginArgument). Any other expression is left unproven: a property read, whose property can be
+// written over, a method read through `this`, which a subclass can override, and any other call's result.
 func (proof *voidBodyProof) originEmpty(expression *ast.Node, depth int) bool {
 	if expression == nil || depth > 8 {
 		return false
@@ -40,6 +46,8 @@ func (proof *voidBodyProof) originEmpty(expression *ast.Node, depth int) bool {
 	switch unwrapped.Kind {
 	case ast.KindArrowFunction, ast.KindFunctionExpression:
 		return proof.declarationEmpty(unwrapped)
+	case ast.KindCallExpression:
+		return proof.originEmpty(proof.callbackOriginArgument(unwrapped), depth+1)
 	case ast.KindConditionalExpression:
 		conditional := unwrapped.AsConditionalExpression()
 		return proof.originEmpty(conditional.WhenTrue, depth+1) && proof.originEmpty(conditional.WhenFalse, depth+1)
@@ -74,6 +82,24 @@ func (proof *voidBodyProof) originEmpty(expression *ast.Node, depth int) bool {
 		}
 	}
 	return false
+}
+
+// callbackOriginArgument is the first argument of a call whose callee resolves to a callback origin the options name,
+// at the version of its package installed where the declaration is, and nil for any other call. Each function such a
+// call returns was made by that argument's expression, in this render or an earlier one, by its package's contract
+// and by no type, so the call is proven as the argument is: an arrow written at the call by its own body, an existing
+// function as that function is, taking nothing from the allowance. A program's own function of the same name is no
+// package's declaration and is never one.
+func (proof *voidBodyProof) callbackOriginArgument(call *ast.Node) *ast.Node {
+	arguments := call.AsCallExpression().Arguments
+	if len(proof.callbackOrigins) == 0 || arguments == nil || len(arguments.Nodes) == 0 {
+		return nil
+	}
+	declared, found := rule.PackageDeclarationOf(proof.program, proof.checker.GetResolvedSignature(call))
+	if !found || !allowsDeclaration(proof.program, proof.callbackOrigins, declared) {
+		return nil
+	}
+	return arguments.Nodes[0]
 }
 
 // declarationEmpty says whether a function-like declaration's body proves it returns nothing.
