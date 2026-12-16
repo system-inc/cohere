@@ -89,6 +89,10 @@ declare const other: Record<string, string>;
 	for name, source := range map[string]string{
 		"two records, untyped":            declarations + `export const merged = { ...first, ...second };`,
 		"an index covered by the later's": declarations + `export const merged = { ...named, ...other };`,
+		// Each member of the earlier union writes its own keys, and the later type declares all of them.
+		"an earlier union whose every member's keys the later declares": `declare const earlier: { x: number } | { y: string };
+declare const later: { x?: number; y?: string };
+export const merged = { ...earlier, ...later };`,
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
@@ -102,6 +106,14 @@ declare const other: Record<string, string>;
 		"an index the later type doesn't cover": {
 			declarations + `export const merged = { ...named, ...second };`,
 			"...second",
+		},
+		// The earlier value may be the `{ y: string }` member, and the later one may hold a y its type hides, which
+		// then overwrites it at another type: every member's keys are what the earlier spread writes, not the first's.
+		"an earlier union member's key the later doesn't declare": {
+			`declare const earlier: { x: number } | { y: string };
+declare const later: { x?: number };
+export const merged = { ...earlier, ...later };`,
+			"...later",
 		},
 		"an earlier type parameter": {
 			declarations + `export function merge<T extends Style>(earlier: T): Style {
