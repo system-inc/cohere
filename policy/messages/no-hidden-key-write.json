@@ -10,10 +10,10 @@
             "text": "This writes `{{key}}` onto the array `{{target}}`, whose array type does not name it. An array never carries a member beyond its own: a test of a value's shape that finds `{{key}}` on it takes the array for an object, and a spread of it copies `{{key}}` with its items. Keep the array and the key side by side in an object of their own ({ items: {{target}}, {{key}}: value })."
         },
         "hiddenKeyOnFunction": {
-            "text": "This writes `{{key}}` onto the function `{{target}}`, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. A spread of a function also loses its call, so don't rebuild it as an object: assign the key directly ({{target}}.{{key}} = value), which TypeScript adds to the type of a function declared in the same file, or declare the key in the function's type, as a `static` field for a class."
+            "text": "This writes `{{key}}` onto the function `{{target}}`, a member beyond a function's own, which Adamic refuses whether or not the function's type declares it (Adamic.md#shapes.expandos). Make an object with a call method ({ run: {{target}}, {{key}}: value }), or keep `{{key}}` in a namespace beside the function; for a class, declare it as a `static` field."
         },
         "hiddenKeyOnFunctionExpression": {
-            "text": "This writes `{{key}}` onto a function made in place, whose type does not name it, so the function carries a key its type hides, and a spread of it copies that key over a declared one. Declare the function by name in this file and assign the key directly (name.{{key}} = value), which TypeScript adds to its type, or for a class, declare the key as a `static` field."
+            "text": "This writes `{{key}}` onto a function made in place, a member beyond a function's own, which Adamic refuses whether or not the function's type declares it (Adamic.md#shapes.expandos). Make an object with a call method ({ run(...) { ... }, {{key}}: value }), or keep `{{key}}` in a namespace beside the function."
         },
         "unknownKey": {
             "text": "This writes a key from `{{key}}` onto `{{target}}`, and that key can be one the type of `{{target}}` does not name, so the value can carry a key its type hides, and a spread of it copies that key over a declared one. Build a new object from `{{target}}` with the keys you name, give the key a literal type the type declares, or declare an index signature the key fits."
