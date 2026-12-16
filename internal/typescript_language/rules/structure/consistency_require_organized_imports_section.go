@@ -206,9 +206,9 @@ func classifyDeclarations(
 		statement := sourceText[tokenStart(sourceFile, declaration):declaration.End()]
 		importText := statement
 		carried := preserved
-		if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, declaration); hasTrailing {
-			importText += " " + trailing
-			carried = append(append([]string{}, preserved...), trailing)
+		if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, declaration.End()); hasTrailing {
+			importText += " " + trailing.Text
+			carried = append(append([]string{}, preserved...), trailing.Text)
 		}
 		fullText := importText
 		if len(preserved) > 0 {
@@ -230,7 +230,7 @@ func classifyDeclarations(
 	return classified
 }
 
-// trailingCommentFor returns a comment written on the same line as an import, after it.
+// trailingCommentFor returns a comment written on the same line as an import, after it, given where the import ends.
 //
 // # Why this is not left to preservedCommentsFor
 //
@@ -247,22 +247,21 @@ func classifyDeclarations(
 // A comment counts as trailing when it starts after the import ends and no newline separates them.
 // The newline test is the whole predicate: a comment on the next line is a leading comment of the
 // next statement and belongs to it, which is the case this must not steal.
-func trailingCommentFor(sourceText string, fileComments []comments.Comment,
-	declaration *ast.Node) (string, bool) {
+func trailingCommentFor(sourceText string, fileComments []comments.Comment, end int) (comments.Comment, bool) {
 	for _, comment := range fileComments {
-		if comment.Range.Pos() < declaration.End() {
+		if comment.Range.Pos() < end {
 			continue
 		}
-		between := sourceText[declaration.End():comment.Range.Pos()]
+		between := sourceText[end:comment.Range.Pos()]
 		if strings.ContainsAny(between, "\n\r") {
 			continue
 		}
 		if text.TrimWhitespace(between) != "" {
 			continue
 		}
-		return comment.Text, true
+		return comment, true
 	}
-	return "", false
+	return comments.Comment{}, false
 }
 
 // preservedCommentsFor collects the comments that render above one import.
@@ -361,7 +360,7 @@ func interleavedStatements(
 	}
 	sectionEnd := lastImport.End()
 	if firstIndex < 0 || lastIndex < 0 {
-		return nil, extendPastNewline(sourceText, sectionEnd)
+		return nil, extendPastNewline(sourceText, fileComments, sectionEnd)
 	}
 
 	interleaved := []string{}
@@ -393,41 +392,25 @@ func interleavedStatements(
 		}
 	}
 
-	return interleaved, extendPastNewline(sourceText, sectionEnd)
+	return interleaved, extendPastNewline(sourceText, fileComments, sectionEnd)
 }
 
-// extendPastNewline swallows one trailing newline after the section, matching the original.
+// extendPastNewline swallows the comment trailing the section's last import, then one newline, matching the original.
 //
-// A comment trailing the last statement is swallowed first, because the rendering now carries it
-// with the import it trails. Leaving it outside the span would put it in both places at once: the
-// rendered section would hold a copy and the source would keep the original, so the fix would
-// duplicate the comment. The verdict is unaffected, since the comparison uses the same span on both
-// sides.
-func extendPastNewline(sourceText string, offset int) int {
-	pastComment := skipTrailingComment(sourceText, offset)
-	if pastComment < len(sourceText) && sourceText[pastComment] == '\n' {
-		return pastComment + 1
+// The comment is the one trailingCommentFor attaches to that import, a line comment or a block comment, so the
+// rendering carries it with the import and the span takes it out of the source. A span that stopped short of it
+// would leave the source's copy beside the rendering's, and the fix would write the comment twice. A block comment
+// running onto later lines is swallowed whole, as the rendering carries it whole. The verdict is unaffected, since
+// the comparison uses the same span on both sides.
+func extendPastNewline(sourceText string, fileComments []comments.Comment, offset int) int {
+	end := offset
+	if trailing, hasTrailing := trailingCommentFor(sourceText, fileComments, offset); hasTrailing {
+		end = trailing.Range.End()
 	}
-	return pastComment
-}
-
-// skipTrailingComment advances past a comment written on the same line as what precedes it.
-//
-// Only a line comment: a block comment can carry a newline of its own, and swallowing one would
-// pull an unrelated following line into the section. The same-line test is what makes this a
-// trailing comment rather than the leading comment of whatever comes next.
-func skipTrailingComment(sourceText string, offset int) int {
-	cursor := offset
-	for cursor < len(sourceText) && (sourceText[cursor] == ' ' || sourceText[cursor] == '\t') {
-		cursor++
+	if end < len(sourceText) && sourceText[end] == '\n' {
+		return end + 1
 	}
-	if cursor+1 >= len(sourceText) || sourceText[cursor] != '/' || sourceText[cursor+1] != '/' {
-		return offset
-	}
-	for cursor < len(sourceText) && sourceText[cursor] != '\n' && sourceText[cursor] != '\r' {
-		cursor++
-	}
-	return cursor
+	return end
 }
 
 // sectionBlock is one header's worth of the canonical rendering: a heading, and the statements written under it, in
@@ -574,9 +557,7 @@ func suppressionPrecedesSection(sourceText string, fileComments []comments.Comme
 		if comment.Range.End() > sectionStart {
 			continue
 		}
-		inner := strings.TrimLeft(commentInnerText(comment), " \t")
-		if strings.HasPrefix(inner, "eslint-disable") || strings.HasPrefix(inner, "cohere-disable") ||
-			strings.HasPrefix(inner, "verify-disable") {
+		if directives.OpensWithDisable(strings.TrimLeft(commentInnerText(comment), " \t")) {
 			return true
 		}
 	}

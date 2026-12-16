@@ -442,6 +442,17 @@ var organizedImportsFixCases = []organizedImportsFixCase{
 		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport zebra from 'zebra'; // note about zebra\n",
 	},
 	{
+		// The section ends past the comment trailing its last import, so the fix writes the comment once.
+		name:   "a block comment trailing the last import is written once",
+		source: "import React from 'react';\nimport alpha from 'alpha'; /* x */\n",
+		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport alpha from 'alpha'; /* x */\n",
+	},
+	{
+		name:   "a block comment trailing the last import across lines is written once",
+		source: "import React from 'react';\nimport alpha from 'alpha'; /* one\n   two */\n\nexport const X = 1;\n",
+		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\nimport alpha from 'alpha'; /* one\n   two */\n\nexport const X = 1;\n",
+	},
+	{
 		name:   "a comment above a later import travels with it",
 		source: "import React from 'react';\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
 		fixed:  "// Dependencies - Platform\nimport React from 'react';\n\n// Dependencies - Third-party\n// eslint-disable-next-line no-explicit-any\nimport alpha from 'alpha';\n",
@@ -512,6 +523,22 @@ var organizedImportsMergeCases = []organizedImportsFixCase{
 		name:   "a namespace import stays beside the merged named imports",
 		source: "import { b } from 'alpha';\nimport * as Alpha from 'alpha';\nimport type { A } from 'alpha';\n",
 		fixed:  "// Dependencies - Third-party\nimport { type A, b } from 'alpha';\nimport * as Alpha from 'alpha';\n",
+	},
+	{
+		// A merged statement has nowhere to write the attributes, so the import carrying them stays its own.
+		name:   "an import with attributes stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport { a } from 'alpha' with { type: 'json' };\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport { a } from 'alpha' with { type: 'json' };\n",
+	},
+	{
+		name:   "a source phase import stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport source alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport source alpha from 'alpha';\n",
+	},
+	{
+		name:   "a deferred import stays beside the value import of its module",
+		source: "import { b } from 'alpha';\nimport defer * as Alpha from 'alpha';\n",
+		fixed:  "// Dependencies - Third-party\nimport { b } from 'alpha';\nimport defer * as Alpha from 'alpha';\n",
 	},
 	{
 		// The comments of every merged statement stack above it, leading then trailing, in source order. The header
@@ -657,6 +684,10 @@ var organizedImportsUnfixableCases = []struct {
 		source: "/* cohere-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
 	{
+		name:   "an oxlint range disable directly above the first import",
+		source: "/* oxlint-disable no-explicit-any */\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
+	},
+	{
 		name:   "a file-wide disable at the top of the file",
 		source: "/* eslint-disable */\n\nimport zebra from 'zebra';\nimport React from 'react';\nimport alpha from 'alpha';\n",
 	},
@@ -665,6 +696,10 @@ var organizedImportsUnfixableCases = []struct {
 	{
 		name:   "a suppression on a statement that would merge",
 		source: "// Dependencies - Platform\n// eslint-disable-next-line no-restricted-imports\nimport Image from 'next/image';\nimport type { ImageProps } from 'next/image';\n",
+	},
+	{
+		name:   "an oxlint suppression on a statement that would merge",
+		source: "// Dependencies - Third-party\nimport { a } from 'alpha';\n// oxlint-disable-next-line no-restricted-imports\nimport type { B } from 'alpha';\n",
 	},
 	{
 		name:   "a TypeScript directive on a statement that would merge",

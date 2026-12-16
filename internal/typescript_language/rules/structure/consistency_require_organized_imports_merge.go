@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/directives"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -109,23 +110,15 @@ func readMergeShape(
 	return merge
 }
 
-// suppressionPrefixes open a comment that silences a check on the code below it or beside it.
-var suppressionPrefixes = []string{"eslint-disable", "cohere-disable", "verify-disable", "@ts-"}
-
 // isSuppressionComment reports a comment, given as its text with its delimiters, that silences a check: a lint
-// disable in any engine's spelling, or a TypeScript `@ts-` directive.
+// disable in any spelling cohere honors (directives.OpensWithDisable), or a TypeScript `@ts-` directive.
 func isSuppressionComment(commentText string) bool {
 	inner := strings.TrimPrefix(commentText, "//")
 	if strings.HasPrefix(commentText, "/*") {
 		inner = strings.TrimSuffix(strings.TrimPrefix(commentText, "/*"), "*/")
 	}
 	inner = strings.TrimLeft(inner, " \t*")
-	for _, prefix := range suppressionPrefixes {
-		if strings.HasPrefix(inner, prefix) {
-			return true
-		}
-	}
-	return false
+	return directives.OpensWithDisable(inner) || strings.HasPrefix(inner, "@ts-")
 }
 
 // mergePlan is the section's statements of one module merged into one: for each import a merged statement renders
