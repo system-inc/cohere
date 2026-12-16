@@ -396,6 +396,15 @@ func reportIfUnboundMethod(
 // function declaration or expression bound to a const never reaches here as dangerous: a property holding
 // it is an identifier, not a function expression, so upstream already leaves it. A `this` parameter of a
 // type other than void says the author expects one, so it is never inferred away.
+//
+// # A known limit: a reassigned property
+//
+// The inference trusts that the declared function is the one that runs. An object literal's property is
+// writable, so `holder.toggle = function () { return this.x; }` later in the program puts a body that reads
+// `this` where the declaration's does not, and `const toggle = holder.toggle` taken after that write is
+// silent though the function it holds needs its object. The checker resolves the declaration, not the last
+// write, so the rule cannot see the reassignment; reading a property's writes before trusting its
+// declaration is the follow-up, #yb57pmj.
 func isDangerousUnboundMethod(
 	typeChecker *checker.Checker,
 	property *ast.Symbol,
