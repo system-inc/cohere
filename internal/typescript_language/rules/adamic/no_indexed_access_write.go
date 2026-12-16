@@ -86,7 +86,11 @@ var NoIndexedAccessWrite = rule.Rule[rule.NoOptions]{
  *  1. The key is one binding, a `const` of a loop or a block, so nothing reassigns it between the read and the write.
  *  2. The value is a `const` initialized by `source[key]` through that same binding, the same symbol, and narrowed at
  *     the write only by a test that removes `undefined` or `null`, or not at all.
- *  3. The source is typed T, or T made optional as Partial<T> makes it, and the target is T, the same T.
+ *  3. The source is typed T, the target is T, the same T, or the source is T mapped over `keyof T` to `T[K]` with any
+ *     of `null` and `undefined` beside it (#4g7tfxy, Adamic's widening on #fx409cc): Partial<T>, or
+ *     `{ readonly [K in keyof T]?: T[K] | null }` as Nexus's mergePatch reads its patch, readonly or not, since the
+ *     source is only read. Then the value is narrowed past each member the mapping added (nullableMappingOf,
+ *     narrowedPastAdded), so what is written is `T[K]` or a subtype of it.
  *  4. No member of T is readonly: tsc doesn't check readonly on a write through a union key.
  *
  * An index signature in T correlates the same way: V read, V written.
@@ -114,19 +118,25 @@ func writesCorrelatedKey(typeChecker *checker.Checker, value *ast.Node) bool {
 		correlatedConst(typeChecker, read.AsElementAccessExpression().ArgumentExpression) != keySymbol {
 		return false
 	}
-	if !narrowedOnlyPastNullish(
+	target := typeChecker.GetTypeAtLocation(slot.AsElementAccessExpression().Expression)
+	source := typeChecker.GetTypeAtLocation(read.AsElementAccessExpression().Expression)
+	if target == nil || source == nil || hasReadonlyMember(typeChecker, target) {
+		return false
+	}
+	var added checker.TypeFlags
+	if !checker.CheckerIsTypeIdenticalTo(typeChecker, source, target) {
+		mappingAdds, homomorphic := nullableMappingOf(typeChecker, source, target)
+		if !homomorphic {
+			return false
+		}
+		added = mappingAdds
+	}
+	return narrowedPastAdded(
 		typeChecker,
 		typeChecker.GetTypeAtLocation(value),
 		typeChecker.GetTypeOfSymbol(valueSymbol),
-	) {
-		return false
-	}
-	target := typeChecker.GetTypeAtLocation(slot.AsElementAccessExpression().Expression)
-	source := typeChecker.GetTypeAtLocation(read.AsElementAccessExpression().Expression)
-	return target != nil && source != nil &&
-		(checker.CheckerIsTypeIdenticalTo(typeChecker, source, target) ||
-			isOptionalMappingOf(typeChecker, source, target)) &&
-		!hasReadonlyMember(typeChecker, target)
+		added,
+	)
 }
 
 // correlatedConst is the symbol an expression names when it is a `const` declared by name, in a block or a loop's
@@ -151,11 +161,18 @@ func correlatedConst(typeChecker *checker.Checker, expression *ast.Node) *ast.Sy
 	return symbol
 }
 
-// narrowedOnlyPastNullish says whether the type a value has where it is read is its declared type, or that type with
-// only `undefined` or `null` taken away. The checker writes a test that removes them as an intersection with `{}`,
-// `{} | null` or `{} | undefined`, distributed over the union, `(V & {}) | (V & null)`, and any other test,
-// `typeof value === 'string'`, as an intersection with what it kept.
-func narrowedOnlyPastNullish(typeChecker *checker.Checker, narrowed *checker.Type, declared *checker.Type) bool {
+// narrowedPastAdded says whether the type a value has where it is read is its declared type with only `undefined` or
+// `null` taken away, and with each of them the source's mapping added, in added, taken away: what is written is then
+// `T[K]` or a subtype of it. The checker writes a test that removes them as an intersection with `{}`, `{} | null` or
+// `{} | undefined`, distributed over the union, `(V & {}) | (V & null)`, and any other test, `typeof value ===
+// 'string'`, as an intersection with what it kept. The declared type untouched keeps everything, so it passes only
+// when the mapping added nothing.
+func narrowedPastAdded(
+	typeChecker *checker.Checker,
+	narrowed *checker.Type,
+	declared *checker.Type,
+	added checker.TypeFlags,
+) bool {
 	if narrowed == nil || declared == nil {
 		return false
 	}
@@ -165,6 +182,9 @@ func narrowedOnlyPastNullish(typeChecker *checker.Checker, narrowed *checker.Typ
 	}
 	for _, part := range parts {
 		if checker.CheckerIsTypeIdenticalTo(typeChecker, part, declared) {
+			if added != 0 {
+				return false
+			}
 			continue
 		}
 		if part.Flags()&checker.TypeFlagsIntersection == 0 {
@@ -176,7 +196,7 @@ func narrowedOnlyPastNullish(typeChecker *checker.Checker, narrowed *checker.Typ
 				sawDeclared = true
 				continue
 			}
-			if !isEmptyObjectOrNullish(typeChecker, member) {
+			if !isEmptyObjectOrNullish(typeChecker, member) || nullishKept(member)&added != 0 {
 				return false
 			}
 		}
@@ -185,6 +205,20 @@ func narrowedOnlyPastNullish(typeChecker *checker.Checker, narrowed *checker.Typ
 		}
 	}
 	return true
+}
+
+// nullishKept is the `null` and `undefined` flags a companion of the declared type in a narrowing's intersection
+// keeps: `{} | null` keeps null, `{}` keeps neither.
+func nullishKept(companion *checker.Type) checker.TypeFlags {
+	members := []*checker.Type{companion}
+	if companion.Flags()&checker.TypeFlagsUnion != 0 {
+		members = companion.Types()
+	}
+	var kept checker.TypeFlags
+	for _, member := range members {
+		kept |= member.Flags() & (checker.TypeFlagsNull | checker.TypeFlagsUndefined)
+	}
+	return kept
 }
 
 // isEmptyObjectOrNullish says whether a type is `{}`, an object type with no member at all, `null`, `undefined`, or a
@@ -209,12 +243,19 @@ func isEmptyObjectOrNullish(typeChecker *checker.Checker, subject *checker.Type)
 	return true
 }
 
-// isOptionalMappingOf says whether a source is T mapped over its own keys to its own values, as Partial<T> maps it,
-// read off the mapped type the checker built and never off the alias's name: its keys are `keyof T`, it renames none,
-// and each value is `T[P]`, with `undefined` where the mapping made the key optional.
-func isOptionalMappingOf(typeChecker *checker.Checker, source *checker.Type, target *checker.Type) bool {
+// nullableMappingOf says whether a source is T mapped over its own keys to its own values with any of `null` and
+// `undefined` beside each, as Partial<T> maps it and `{ readonly [K in keyof T]?: T[K] | null }` does, and which of
+// the two a read of it may add to `T[K]`. It is read off the mapped type the checker built and never off the alias's
+// name: its keys are `keyof T`, the same T, it renames none, and each value is `T[P]` with only null or undefined
+// beside it. An optional key adds undefined, since reading one the source lacks gives it, and the checker's template
+// holds it. A readonly mapping is read like any other, since the source is only read.
+func nullableMappingOf(
+	typeChecker *checker.Checker,
+	source *checker.Type,
+	target *checker.Type,
+) (checker.TypeFlags, bool) {
 	if source.ObjectFlags()&checker.ObjectFlagsMapped == 0 {
-		return false
+		return 0, false
 	}
 	mapped := source.AsMappedType()
 	mapped.ResolveComponents(typeChecker, source)
@@ -226,26 +267,30 @@ func isOptionalMappingOf(typeChecker *checker.Checker, source *checker.Type, tar
 	if parameter == nil || constraint == nil || template == nil || mapped.NameType() != nil ||
 		constraint.Flags()&checker.TypeFlagsIndex == 0 ||
 		!checker.CheckerIsTypeIdenticalTo(typeChecker, constraint.AsIndexType().Target(), target) {
-		return false
+		return 0, false
 	}
-	value := template
+	// The template the checker resolves holds every member a read may give: an optional mapping's undefined is in it
+	// already, added as the checker adds it to every optional property.
+	members := []*checker.Type{template}
 	if template.Flags()&checker.TypeFlagsUnion != 0 {
-		value = nil
-		for _, member := range template.Types() {
-			if member.Flags()&checker.TypeFlagsUndefined != 0 {
-				continue
-			}
-			if value != nil {
-				return false
-			}
-			value = member
+		members = template.Types()
+	}
+	// Each member is null, undefined, or `T[P]` itself, so no other value, another key's or another type's, sits
+	// beside it whatever order the union lists them in. A template of null or undefined alone leaves a value narrowed
+	// past them `never`, which writes nothing.
+	var added checker.TypeFlags
+	for _, member := range members {
+		switch {
+		case member.Flags()&(checker.TypeFlagsNull|checker.TypeFlagsUndefined) != 0:
+			added |= member.Flags() & (checker.TypeFlagsNull | checker.TypeFlagsUndefined)
+		case member.Flags()&checker.TypeFlagsIndexedAccess != 0 &&
+			checker.CheckerIsTypeIdenticalTo(typeChecker, member.AsIndexedAccessType().ObjectType(), target) &&
+			member.AsIndexedAccessType().IndexType() == parameter:
+		default:
+			return 0, false
 		}
 	}
-	if value == nil || value.Flags()&checker.TypeFlagsIndexedAccess == 0 {
-		return false
-	}
-	access := value.AsIndexedAccessType()
-	return checker.CheckerIsTypeIdenticalTo(typeChecker, access.ObjectType(), target) && access.IndexType() == parameter
+	return added, true
 }
 
 // hasReadonlyMember says whether any property or index signature T's constraint gives it is readonly, so a write

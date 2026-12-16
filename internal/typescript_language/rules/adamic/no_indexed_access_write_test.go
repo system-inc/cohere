@@ -272,3 +272,165 @@ func TestIndexedAccessWriteCorrelatedKey(test *testing.T) {
 		})
 	}
 }
+
+// TestIndexedAccessWriteCorrelatedKeyFromANullableMapping: #4g7tfxy, Adamic.md#shapes.correlated-key-write widened on
+// #fx409cc. The source may be a mapping homomorphic over `keyof T` whose value is `T[K]` with null, undefined or both
+// beside it, readonly or not, when the value is narrowed past exactly what the mapping added before the write: then
+// what is written is `T[K]` or a subtype of it. Rows tsc also refuses, at one place, say so; the rule reports them as
+// the belt beside it.
+func TestIndexedAccessWriteCorrelatedKeyFromANullableMapping(test *testing.T) {
+	test.Parallel()
+	const mergePatch = `function mergePatch<T extends object>(
+ target: T,
+ patch: { readonly [K in keyof T]?: T[K] | null },
+ keys: readonly (keyof T)[],
+): T {
+ const patched = { ...target };
+ for(const key of keys) {
+  const value = patch[key];
+  if(value === null) {
+   Reflect.deleteProperty(patched, key);
+  }
+  else if(value !== undefined) {
+   patched[key] = value;
+  }
+ }
+ return patched;
+}`
+	const mapping = "{ readonly [K in keyof T]?: T[K] | null }"
+	const read = "const value = patch[key];"
+	const tests = "if(value === null) {\n   Reflect.deleteProperty(patched, key);\n  }\n  else if(value !== undefined) {"
+	// secondKey reads the value through another binding of the same key, which breaks only the correlation.
+	secondKey := [2]string{read, "const other = key;\n  const value = patch[other];"}
+	for name, fixture := range map[string]struct {
+		edits      [][2]string
+		reported   bool
+		tscRefuses bool
+	}{
+		"the mergePatch loop":           {},
+		"a mapping that isn't readonly": {edits: [][2]string{{mapping, "{ [K in keyof T]?: T[K] | null }"}}},
+		"a mapping adding null and undefined, every key required": {
+			edits: [][2]string{{mapping, "{ readonly [K in keyof T]: T[K] | null | undefined }"}},
+		},
+		"a mapping adding undefined alone": {
+			edits: [][2]string{
+				{mapping, "{ readonly [K in keyof T]: T[K] | undefined }"},
+				{tests, "if(value !== undefined) {"},
+			},
+		},
+		"one test taking both away": {edits: [][2]string{{tests, "if(value != null) {"}}},
+		// What the mapping added must all be gone before the write.
+		"the value not narrowed": {
+			edits:    [][2]string{{"else if(value !== undefined) {", "else {"}},
+			reported: true, tscRefuses: true,
+		},
+		"narrowed past undefined alone": {
+			edits:    [][2]string{{tests, "if(value !== undefined) {"}},
+			reported: true, tscRefuses: true,
+		},
+		// The `?` adds undefined, which a test of null alone leaves.
+		"narrowed past null alone": {
+			edits:    [][2]string{{"else if(value !== undefined) {", "else if(value !== null) {"}},
+			reported: true, tscRefuses: true,
+		},
+		"a mapping that adds another member": {
+			edits:    [][2]string{{mapping, "{ readonly [K in keyof T]?: T[K] | string | null }"}},
+			reported: true, tscRefuses: true,
+		},
+		// tsc takes any of T's values at the union key, so only the rule refuses this one.
+		"a mapping adding every key's value": {
+			edits:    [][2]string{{mapping, "{ readonly [K in keyof T]?: T[K] | T[keyof T] | null }"}},
+			reported: true,
+		},
+		"a mapping over another key set": {
+			edits:    [][2]string{{mapping, "{ readonly [K in 'id' | 'name']?: T[K & keyof T] | null }"}},
+			reported: true, tscRefuses: true,
+		},
+		"a mapping over string": {
+			edits:    [][2]string{{mapping, "{ readonly [K in string]?: T[K & keyof T] | null }"}},
+			reported: true, tscRefuses: true,
+		},
+		"a mapping over keyof U": {
+			edits: [][2]string{
+				{"<T extends object>(", "<T extends object, U extends T>("},
+				{mapping, "{ readonly [K in keyof U]?: U[K] | null }"},
+			},
+			reported: true,
+		},
+		// U extends T, so U's values are T's too, yet the ruling holds the value to `T[K]` itself.
+		"a mapping holding U's values": {
+			edits: [][2]string{
+				{"<T extends object>(", "<T extends object, U extends T>("},
+				{mapping, "{ readonly [K in keyof T]?: U[K] | null }"},
+			},
+			reported: true,
+		},
+		"a mapping holding U's value beside T's": {
+			edits: [][2]string{
+				{"<T extends object>(", "<T extends object, U extends T>("},
+				{mapping, "{ readonly [K in keyof T]?: U[K] | T[K] | null }"},
+			},
+			reported: true,
+		},
+		"a mapping over keyof U holding T's values": {
+			edits: [][2]string{
+				{"<T extends object>(", "<T extends object, U extends T>("},
+				{mapping, "{ readonly [K in keyof U]?: T[K] | null }"},
+			},
+			reported: true, tscRefuses: true,
+		},
+		"the value written with no test": {
+			edits:    [][2]string{{tests + "\n   patched[key] = value;\n  }", "{\n   patched[key] = value;\n  }"}},
+			reported: true, tscRefuses: true,
+		},
+		"a key binding reassigned": {
+			edits: [][2]string{{
+				"for(const key of keys) {\n  " + read,
+				"for(let key of keys) {\n  " + read + "\n  key = keys[0] ?? key;",
+			}},
+			reported: true,
+		},
+		"a readonly member reached": {
+			edits:    [][2]string{{"T extends object", "T extends { readonly id: string }"}},
+			reported: true,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			edit := func(original string, edits [][2]string) string {
+				edited := original
+				for _, pair := range edits {
+					next := strings.Replace(edited, pair[0], pair[1], 1)
+					if next == edited {
+						test.Fatalf("the fixture does not hold %q", pair[0])
+					}
+					edited = next
+				}
+				return edited
+			}
+			source := edit(mergePatch, fixture.edits)
+			wantErrors := 0
+			if fixture.tscRefuses {
+				wantErrors = 1
+			}
+			if count := typeErrorCount(test, source); count != wantErrors {
+				test.Fatalf("tsgo diagnostics: %d, want %d", count, wantErrors)
+			}
+			result := runAdamic(test, NoIndexedAccessWrite, source)
+			if fixture.reported {
+				rule_testing.ExpectFindings(test, result, "indexedAccessWrite")
+				expectSpans(test, source, result, "value")
+				return
+			}
+			rule_testing.ExpectClean(test, result)
+			// The control: the same write through a second key binding reports, so the silence is the correlation's.
+			control := edit(source, [][2]string{secondKey})
+			if count := typeErrorCount(test, control); count != 0 {
+				test.Fatalf("control tsgo diagnostics: %d, want 0", count)
+			}
+			controlResult := runAdamic(test, NoIndexedAccessWrite, control)
+			rule_testing.ExpectFindings(test, controlResult, "indexedAccessWrite")
+			expectSpans(test, control, controlResult, "value")
+		})
+	}
+}
