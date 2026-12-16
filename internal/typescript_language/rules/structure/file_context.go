@@ -2,7 +2,11 @@
 // rules in core and the cross-cutting ones in nexus.
 package structure
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
+)
 
 // FileContext classifies a filename, which is enough for several rules to decide whether they apply
 // before a single node is visited.
@@ -71,7 +75,7 @@ var nextJsSpecialFileBaseNames = []string{
 func FileContextFor(fileName string) FileContext {
 	normalizedPath := strings.ReplaceAll(fileName, `\`, "/")
 
-	isReactFile := strings.HasSuffix(normalizedPath, ".tsx") || strings.HasSuffix(normalizedPath, ".jsx")
+	isReactFile := react.IsComponentFileName(normalizedPath)
 
 	isSpecialNextJsFile := strings.HasSuffix(normalizedPath, "/route.ts") ||
 		strings.HasSuffix(normalizedPath, "/route.tsx")

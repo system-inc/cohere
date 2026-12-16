@@ -376,6 +376,7 @@ export type CohereRuleName =
     | 'nexus/consistency-require-matching-return-type'
     | 'nexus/consistency-require-pascal-case-file-name'
     | 'nexus/consistency-require-pascal-case-string-literal'
+    | 'nexus/consistency-require-schema-name'
     | 'nexus/consistency-require-separated-folder-words'
     | 'nexus/consistency-require-sorted-named-imports'
     | 'nexus/consistency-require-test-beside-subject'
