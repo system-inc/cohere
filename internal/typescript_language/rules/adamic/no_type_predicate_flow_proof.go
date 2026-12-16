@@ -42,17 +42,22 @@ import (
  *     (predicateNeverCall), read through rule.DeclarationsIn, so an imported body is never read. There is no
  *     prelude, so no `panic`.
  *
- * Four places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
+ * Six places take more than stage 0 does today. `instanceof` against a default library's built-in, such as `Date`,
  * `File` or `Uint8Array`, is trusted as a class is (predicateBuiltinInstance), by
  * Adamic.md#narrowing.builtin-instanceof, and stage 0 owes it as form (f) of #xwkxcwh, lowering a built-in's
- * `instanceof` to its runtime kind. A call to `Array.isArray` or `ArrayBuffer.isView` is trusted as a test of its
- * argument's kind (predicateBuiltinPredicateCall), by Adamic.md#narrowing.builtin-predicates, which stage 0 owes as
- * form (g). And a claim that differs from what the body proves only by readonly, on arrays, tuples and properties,
- * is proven (sameWithoutReadonly), by Adamic's amendment of Adamic.md#narrowing.proven-predicates on #m9vy9pw:
- * wherever a true return, the union of the true returns or an assertion's return is held to the claim, and the false
- * side starts from the claim with a read-only array read as a mutable one, which holds the same values. And a return of
- * `Object.hasOwn` on a trusted exact const proves the key is one of its declared keys, read by the proof itself since
- * tsc narrows nothing on the call (no_type_predicate_flow_proof_has_own.go), by Adamic.md#narrowing.has-own-key.
+ * `instanceof` to its runtime kind. A call to `Array.isArray`, `ArrayBuffer.isView` or `Error.isError` is trusted as a
+ * test of its argument's kind (predicateBuiltinPredicateCall), by Adamic.md#narrowing.builtin-predicates, which stage 0
+ * owes as form (g). And a claim that differs from what the body proves only by readonly, on arrays, tuples and
+ * properties, is proven (sameWithoutReadonly), by Adamic's amendment of Adamic.md#narrowing.proven-predicates on
+ * #m9vy9pw: wherever a true return, the union of the true returns or an assertion's return is held to the claim, and
+ * the false side starts from the claim with a read-only array read as a mutable one, which holds the same values. And
+ * a return of `Object.hasOwn` on a trusted exact const proves the key is one of its declared keys, read by the proof
+ * itself since tsc narrows nothing on the call (no_type_predicate_flow_proof_has_own.go), by
+ * Adamic.md#narrowing.has-own-key.
+ * Two come from #fx409cc, each read by the proof itself: `Error.isError` joined to one branch per optional field a
+ * claim adds to Error (no_type_predicate_flow_proof_error_fields.go), and a recursive union's readonly array member
+ * proved by `Array.isArray(value) && value.every(<this predicate>)` (no_type_predicate_flow_proof_recursive.go), by
+ * Adamic.md#narrowing.recursive-predicate.
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -90,19 +95,24 @@ type noTypePredicateFlowProof struct {
 
 // predicateBuiltinTrust answers which built-ins the proofs trust, made by newPredicateBuiltinTrust over the rule's
 // program: instance, whether `instanceof` against a symbol is trusted as a built-in's (predicateBuiltinInstance),
-// predicateCall, whether a call is to a built-in predicate Adamic trusts (predicateBuiltinPredicateCall), and
-// hasOwnCall, whether a call is the default library's `Object.hasOwn` (predicateLibraryHasOwnCall).
+// predicateCall, whether a call is to a built-in predicate Adamic trusts (predicateBuiltinPredicateCall), hasOwnCall,
+// whether a call is the default library's `Object.hasOwn` (predicateLibraryHasOwnCall), arrayEvery, whether a symbol
+// is lib's `every` of an array (predicateArrayEvery).
 type predicateBuiltinTrust struct {
 	instance      func(symbol *ast.Symbol) bool
 	predicateCall func(call *ast.Node) bool
 	hasOwnCall    func(call *ast.Node) bool
+	arrayEvery    func(symbol *ast.Symbol) bool
 }
 
-// newPredicateBuiltinTrust is predicateBuiltinInstance, predicateBuiltinPredicateCall and predicateLibraryHasOwnCall
-// asked over program, so the read shows at the rule's call site as ctx.Program handed to it. Over no program it trusts
-// nothing.
+// newPredicateBuiltinTrust is predicateBuiltinInstance, predicateBuiltinPredicateCall, predicateLibraryHasOwnCall and
+// predicateArrayEvery asked over program, so the read shows at the rule's call site as ctx.Program handed to it. Over
+// no program it trusts nothing.
 func newPredicateBuiltinTrust(typeChecker *checker.Checker, program rule.Program) predicateBuiltinTrust {
 	return predicateBuiltinTrust{
+		arrayEvery: func(symbol *ast.Symbol) bool {
+			return program != nil && predicateArrayEvery(program, symbol)
+		},
 		instance: func(symbol *ast.Symbol) bool {
 			return program != nil && predicateBuiltinInstance(typeChecker, program, symbol) != nil
 		},
@@ -322,6 +332,12 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 	expression := ast.SkipParentheses(written)
 	if keys, guard := proof.hasOwnReturn(expression); keys != nil {
 		return proof.returnedHasOwn(guard, keys, paths)
+	}
+	if brand, fields := proof.errorFieldsReturn(expression); brand != nil {
+		return proof.returnedErrorFields(brand, fields, paths)
+	}
+	if isArray, every := proof.recursiveReturn(expression); every != nil {
+		return proof.returnedRecursive(isArray, paths)
 	}
 	literal := expression.Kind == ast.KindTrueKeyword || expression.Kind == ast.KindFalseKeyword
 	if !literal && !proof.check(expression) {
@@ -638,14 +654,16 @@ type predicateBuiltinPredicate struct {
 
 // predicateBuiltinPredicates is Adamic.md#narrowing.builtin-predicates' closed list: the default library's intrinsics
 // whose answer the engine decides from the argument's own kind, both ways, so a call to one proves its declaration's
-// claim. `Array.isArray` is true exactly for an Array exotic object, another realm's included, and
-// `ArrayBuffer.isView` exactly for a typed array or a DataView. Only Adamic's ruling adds a name. A library function
-// whose claim is its callback's, such as `every`, `filter` or `find`, is a forwarder and never belongs here.
+// claim. `Array.isArray` is true exactly for an Array exotic object, another realm's included, `ArrayBuffer.isView`
+// exactly for a typed array or a DataView, and `Error.isError` exactly for a value with an [[ErrorData]] slot, another
+// realm's included (#fx409cc), where the target's lib declares it. Only Adamic's ruling adds a name. A library
+// function whose claim is its callback's, such as `every`, `filter` or `find`, is a forwarder and never belongs here.
 // adamic/no-instanceof-redefinition reports each write to a listed predicate (predicateTrustedLibraryFunction), and
 // the trust holds only beside it.
 var predicateBuiltinPredicates = []predicateBuiltinPredicate{
 	{global: "Array", member: "isArray"},
 	{global: "ArrayBuffer", member: "isView"},
+	{global: "Error", member: "isError"},
 }
 
 // predicateBuiltinPredicateCall reports whether call, which isn't an optional call, calls a predicate of
@@ -719,6 +737,11 @@ var predicateTrustedLibraryFunctions = append(
 func predicateTrustedLibraryFunction(typeChecker *checker.Checker, program rule.Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
+	}
+	// An array's `every`, which the recursive proof trusts (no_type_predicate_flow_proof_recursive.go), is an
+	// instance method, so it is known by its declaration rather than as a global's property.
+	if predicateArrayEvery(program, symbol) {
+		return true
 	}
 	for _, predicate := range predicateTrustedLibraryFunctions {
 		global := checker.GlobalsOfChecker(typeChecker).Get(predicate.global)

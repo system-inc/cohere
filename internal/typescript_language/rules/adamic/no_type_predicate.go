@@ -140,6 +140,29 @@ var (
  *     valid:   function isText(value: string | unknown[]): value is string { return !Array.isArray(value); }
  *     invalid: function isTexts(value: unknown): value is string[] { return Array.isArray(value); }
  *
+ * `Error.isError` is on the same closed list (#fx409cc), where the target's lib declares it, and proves
+ * `value is Error`. A claim that adds optional fields to Error is proven by the brand joined by `&&` to one branch per
+ * field, each testing its field absent, undefined or its type, together exactly the field's declared type
+ * (no_type_predicate_flow_proof_error_fields.go).
+ *
+ *     valid:   function isCodedError(value: unknown): value is CodedErrorInterface {
+ *                  return Error.isError(value) && (!('code' in value) || typeof value.code === 'string'); }
+ *
+ * # A recursive union proved by recursion
+ *
+ * `Array.isArray(value) && value.every(<this predicate>)` proves the claim's array member by induction on depth
+ * (Adamic.md#narrowing.recursive-predicate), when the call is the predicate itself by symbol, `every` is lib's, and the
+ * claim's one array member is `readonly` and holds the claim (no_type_predicate_flow_proof_recursive.go). Mutual
+ * recursion stays reported. Like the built-in predicates, it is sound only beside adamic/no-instanceof-redefinition,
+ * which reports an `every` written onto Array.prototype or an array, and one a class extending Array defines.
+ *
+ *     valid:   type LiteralType = string | number | boolean | null | readonly LiteralType[];
+ *              function isLiteral(value: unknown): value is LiteralType {
+ *                  if (value === null || typeof value === 'string' || typeof value === 'number' ||
+ *                      typeof value === 'boolean') { return true; }
+ *                  return Array.isArray(value) && value.every(isLiteral); }
+ *     invalid: the same over `LiteralType[]`, a writable array member
+ *
  * # `Object.hasOwn` on an exact const
  *
  * `Object.hasOwn(record, key)` on the unchanged parameter proves key is one of record's declared keys, both ways

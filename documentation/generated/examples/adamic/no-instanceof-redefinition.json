@@ -19,6 +19,7 @@
         "source": "self.onmessage = () => undefined;\n"
     },
     "assertedMessageIds": [
+        "arrayEveryDefined",
         "builtinPredicateAssigned",
         "globalAssigned",
         "globalKeyUnknown",
