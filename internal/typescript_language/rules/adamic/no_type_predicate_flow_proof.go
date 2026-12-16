@@ -64,6 +64,11 @@ import (
  * claim adds to Error (no_type_predicate_flow_proof_error_fields.go), and a recursive union's readonly array member
  * proved by `Array.isArray(value) && value.every(<this predicate>)` (no_type_predicate_flow_proof_recursive.go), by
  * Adamic.md#narrowing.recursive-predicate.
+ *
+ * One more takes more than stage 0 does, ruled on #tv4mket: an object shape proven field by field, the unchanged
+ * parameter tested an object or a function and every member of the claim tested by reading it directly, composed by
+ * the proof since tsc narrows each member and not the parameter (no_type_predicate_flow_proof_object_shape.go), by
+ * Adamic.md#narrowing.object-shape, which stage 0 owes as #xwkxcwh (i).
  */
 
 // noTypePredicateFlowProof is one predicate's proof: the function it is written on, its parameter, the type the
@@ -97,6 +102,11 @@ type noTypePredicateFlowProof struct {
 	// builtinClaims holds the claim of each built-in predicate a test this proof trusted calls, as its declaration
 	// in the default library writes it, `any[]` for `Array.isArray`. builtinReading reads each at `unknown`.
 	builtinClaims map[*checker.Type]bool
+
+	// provenFunction answers, for a callee an object shape's member test or `every` names, the program function
+	// declaration it is when the gate proves that function's claim (noTypePredicateInferredJudge.provenFunction), and
+	// nil otherwise or when no judge was handed in.
+	provenFunction func(callee *ast.Node) *ast.Node
 }
 
 // predicateBuiltinTrust answers which built-ins the proofs trust, made by newPredicateBuiltinTrust over the rule's
@@ -154,8 +164,13 @@ func predicateHasBodyToProve(node *ast.Node) bool {
 }
 
 // predicateFlowRefusal is why a predicate predicateHasBodyToProve takes is not proven by its body, or nil
-// when it is.
-func predicateFlowRefusal(ruleContext rule.Context, trustsBuiltin predicateBuiltinTrust, node *ast.Node) error {
+// when it is. provenFunction answers which callees an object shape may lean on, and may be nil.
+func predicateFlowRefusal(
+	ruleContext rule.Context,
+	trustsBuiltin predicateBuiltinTrust,
+	node *ast.Node,
+	provenFunction func(callee *ast.Node) *ast.Node,
+) error {
 	annotation := node.AsTypePredicateNode()
 	function := node.Parent
 	var parameter *ast.Node
@@ -166,11 +181,12 @@ func predicateFlowRefusal(ruleContext rule.Context, trustsBuiltin predicateBuilt
 		}
 	}
 	proof := &noTypePredicateFlowProof{
-		ruleContext:   ruleContext,
-		function:      function,
-		parameter:     parameter,
-		assertion:     annotation.AssertsModifier != nil,
-		trustsBuiltin: trustsBuiltin,
+		ruleContext:    ruleContext,
+		function:       function,
+		parameter:      parameter,
+		assertion:      annotation.AssertsModifier != nil,
+		trustsBuiltin:  trustsBuiltin,
+		provenFunction: provenFunction,
 	}
 	if parameter == nil ||
 		parameter.AsParameterDeclaration().Initializer != nil ||
@@ -347,6 +363,10 @@ func (proof *noTypePredicateFlowProof) returned(written *ast.Node, paths []predi
 	}
 	literal := expression.Kind == ast.KindTrueKeyword || expression.Kind == ast.KindFalseKeyword
 	if !literal && !proof.check(expression) {
+		// Tried only once the trusted checks refuse, so a discriminant on a declared union is proven as it always was.
+		if members, isShape := proof.objectShapeReturn(expression); isShape {
+			return proof.returnedObjectShape(members, paths)
+		}
 		return proof.untrusted("return expression is not a trusted check on " + proof.parameter.Name().Text())
 	}
 	for _, path := range paths {
