@@ -2,21 +2,21 @@
     "rule": "nexus/correctness-no-load-time-import-meta-path",
     "firing": {
         "file": "probe.ts",
-        "source": "console.log(import.meta.dirname);\n",
+        "source": "const meta = import.meta;\n",
         "findings": [
             {
                 "line": 1,
-                "column": 13,
+                "column": 14,
                 "endLine": 1,
-                "endColumn": 32,
-                "messageId": "loadTimeImportMetaPath",
-                "message": "import.meta.dirname is read while the module loads. A Next server bundle defines neither import.meta.dirname nor import.meta.filename, so there it is undefined, and a path joined from it throws at startup and takes the server down with it. Resolve the path inside a function, so it is read when called."
+                "endColumn": 25,
+                "messageId": "loadTimeImportMetaValue",
+                "message": "import.meta is read whole while the module loads, rather than through a member. A loader that rewrites member reads leaves the bare object as it is: jiti, which loads an ESLint configuration, evaluates the module from a data: URL, so the bare object's url is that data: URL and its dirname and filename are undefined, and a Next server bundle's import.meta has no dirname or filename. Hand on the member you need, import.meta.url, which both give as the file's own URL, or read it inside a function, so it is read when called."
             }
         ]
     },
     "clean": {
-        "file": "probe.ts",
-        "source": "const directory = paths.dirname;\n"
+        "file": "/repository/source/Fixtures.test.ts",
+        "source": "const meta = import.meta;\n"
     },
-    "assertedMessageIds": ["loadTimeImportMetaPath"]
+    "assertedMessageIds": ["loadTimeImportMetaPath", "loadTimeImportMetaValue"]
 }

@@ -180,3 +180,60 @@ func TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile(test *testing.T) {
 		})
 	}
 }
+
+// TestCorrectnessNoLoadTimeImportMetaPathReportsImportMetaReadWhole holds the bare-object backstop (#0ewm51j) both
+// ways: `import.meta` handed on whole at load is the object jiti leaves as a data: module and Turbopack leaves without
+// dirname or filename, while `import.meta.url` read as a member and made a path is the file's own URL in both, and a
+// read in a function's body runs when called.
+func TestCorrectnessNoLoadTimeImportMetaPathReportsImportMetaReadWhole(test *testing.T) {
+	test.Parallel()
+
+	reported := map[string]struct {
+		source string
+		on     string
+	}{
+		"passed to a function": {
+			"import { Path } from './Path';\nexport const fixtures = Path.besideModule(import.meta, 'x');\n",
+			"import.meta",
+		},
+		"stored":                {"const meta = import.meta;\n", "import.meta"},
+		"stored in parentheses": {"const meta = (import.meta);\n", "import.meta"},
+		"spread":                {"register({ ...import.meta });\n", "import.meta"},
+		"returned from a function invoked on the spot": {
+			"const meta = (function() { return import.meta; })();\n",
+			"import.meta",
+		},
+	}
+	for name, testCase := range reported {
+		test.Run("reports "+name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath, "probe.ts", testCase.source)
+			rule_testing.ExpectFindings(test, result, "loadTimeImportMetaValue")
+			diagnostic := result.Diagnostics[0]
+			if got := result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]; got != testCase.on {
+				test.Errorf("finding reported %q, want %q", got, testCase.on)
+			}
+		})
+	}
+
+	silent := map[string]string{
+		"a member read made a path": "import { fileURLToPath } from 'node:url';\n" +
+			"export const here = fileURLToPath(import.meta.url);\n",
+		"a URL made a path": "export const channel = new URL('x', import.meta.url).pathname;\n",
+		"passed inside a function's body": "import { Path } from './Path';\n" +
+			"export function fixtures(): string { return Path.besideModule(import.meta, 'x'); }\n",
+		"a type's typeof": "type Meta = typeof import.meta;\nexport const empty: Meta | undefined = undefined;\n",
+		"another member":  "export const resolved = import.meta.resolve('x');\n",
+	}
+	for name, source := range silent {
+		test.Run("silent for "+name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath, "probe.ts", source)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+
+	// The test-file exemption holds for it as for dirname: a test file is run by Node, never bundled.
+	rule_testing.ExpectClean(test, rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath,
+		"/repository/source/Fixtures.test.ts", "const meta = import.meta;\n"))
+}
