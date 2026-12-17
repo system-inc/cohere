@@ -194,6 +194,14 @@ func TestNoPhysicalDirectionJudgesOnlyClassesUnderTailwind(test *testing.T) {
 				"it('a right-to-left override is a format character', () => {});\n",
 			true, physicalDirectionWithTailwind, 0,
 		},
+		// A sentence passes the shape test, since `dose` has a class's shape, and `right-sized` matches the
+		// `right-` family, so only the class-position gate keeps a translation's prose quiet.
+		{
+			"prose in a translation value",
+			"app/_localization/translations/stack/en.ts",
+			"export default { answer: 'Every dose is right-sized for what your body can absorb overnight.' };\n",
+			true, physicalDirectionWithTailwind, 0,
+		},
 		{
 			"a callee Structure's settings do not name",
 			pageFile,
