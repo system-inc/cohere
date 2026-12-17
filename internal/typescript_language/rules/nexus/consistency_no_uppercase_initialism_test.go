@@ -561,6 +561,15 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 			nil,
 		},
 		{
+			"an External kind by a read in an External type, before a read of the house's",
+			"export const DeliveryServiceKind = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
+				"export type DeliveryServiceExternalType = " +
+				"(typeof DeliveryServiceKind)[keyof typeof DeliveryServiceKind];\n" +
+				uppercaseInitialismKindRead("DeliveryServiceKind"),
+			"",
+			nil,
+		},
+		{
 			"an External kind by its satisfies",
 			"type CarrierExternalType = string;\n" +
 				"export const CarrierKind = { UPS: 'UPS' } as const satisfies Record<string, CarrierExternalType>;\n" +
