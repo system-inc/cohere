@@ -624,7 +624,7 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 }
 
 // A kind's finding names the kind, the member and the spelling word casing gives it, and names none where the split
-// is a guess.
+// is a guess. Both name the External suffix as the remedy for another system's values.
 func TestConsistencyNoUppercaseInitialismNamesAKindsSpelling(test *testing.T) {
 	test.Parallel()
 
@@ -642,7 +642,15 @@ func TestConsistencyNoUppercaseInitialismNamesAKindsSpelling(test *testing.T) {
 	if !strings.Contains(spelled, `The kind ImageKind spells "USPS"`) || !strings.Contains(spelled, `Use "Usps"`) {
 		test.Errorf("the message reads %q", spelled)
 	}
-	if unspelled := result.Diagnostics[0].Message.Description; strings.Contains(unspelled, "Use ") {
+	unspelled := result.Diagnostics[0].Message.Description
+	if strings.Contains(unspelled, "Use ") {
 		test.Errorf("a guessed split was named: %q", unspelled)
+	}
+	// An outside system's values, Shippo's `TRANSIT` among them, are kept by naming the kind External, and both
+	// findings say so, since respelling them would break the parsing of what that system sends.
+	for _, description := range []string{spelled, unspelled} {
+		if !strings.Contains(description, "end the kind's name with External, as in ImageKindExternal") {
+			test.Errorf("the message names no External remedy: %q", description)
+		}
 	}
 }
