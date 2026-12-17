@@ -34,60 +34,22 @@ func (judgment *schemaNameJudgment) readProgram() {
 	}
 	judgment.programRead = true
 	typeChecker := judgment.ruleContext.TypeChecker
-	program := judgment.program
-	interfaceFiles := mapped_module.Files(
-		program,
-		mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), schemaInterfaceModule),
-	)
-	if declared := schemaModuleExport(typeChecker, interfaceFiles, schemaInterfaceName,
+	if declared := mapped_module.Export(judgment.program, typeChecker, schemaInterfaceModule, schemaInterfaceName,
 		ast.SymbolFlagsInterface); declared != nil {
 		judgment.schemaInterface = schemaInterfaceOfUnknown(typeChecker, declared)
 	}
-	judgment.outputType = schemaModuleExport(typeChecker, interfaceFiles, schemaOutputTypeName,
-		ast.SymbolFlagsTypeAlias)
-	entityFiles := mapped_module.Files(
-		program,
-		mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), schemaEntityModule),
-	)
+	judgment.outputType = mapped_module.Export(judgment.program, typeChecker, schemaInterfaceModule,
+		schemaOutputTypeName, ast.SymbolFlagsTypeAlias)
 	judgment.entities = map[*ast.Symbol]bool{}
 	for name, flags := range map[string]ast.SymbolFlags{
 		schemaEntityName:          ast.SymbolFlagsClass,
 		schemaEntityInterfaceName: ast.SymbolFlagsInterface,
 	} {
-		if declared := schemaModuleExport(typeChecker, entityFiles, name, flags); declared != nil {
+		if declared := mapped_module.Export(judgment.program, typeChecker, schemaEntityModule, name,
+			flags); declared != nil {
 			judgment.entities[declared] = true
 		}
 	}
-}
-
-// schemaModuleExport is the declaration one of a module's files exports under name, through any alias, when it is
-// of the kind flags names, and nil when none is.
-func schemaModuleExport(
-	typeChecker *checker.Checker,
-	moduleFiles []*ast.SourceFile,
-	name string,
-	flags ast.SymbolFlags,
-) *ast.Symbol {
-	for _, moduleFile := range moduleFiles {
-		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
-		if module == nil {
-			// A file that isn't a module exports nothing.
-			continue
-		}
-		for _, exported := range typeChecker.GetExportsOfModule(module) {
-			if exported.Name() != name {
-				continue
-			}
-			declared := exported
-			if exported.Flags()&ast.SymbolFlagsAlias != 0 {
-				declared = checker.SkipAlias(exported, typeChecker)
-			}
-			if declared != nil && declared.Flags()&flags != 0 {
-				return declared
-			}
-		}
-	}
-	return nil
 }
 
 // schemaInterfaceOfUnknown is the interface instantiated with `unknown` for each of its type parameters,
