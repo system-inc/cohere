@@ -1,7 +1,7 @@
 {
     "rule": "structure/network-no-direct-fetch",
     "firing": {
-        "file": "/repository/app/_services/MyNetworkService.ts",
+        "file": "app/_services/MyNetworkService.ts",
         "source": "export async function load(url: string) {\n    return fetch(url);\n}\n",
         "findings": [
             {
@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/api/Thing.ts",
+        "file": "source/api/Thing.ts",
         "source": "export const Value = 1;\n"
     },
     "assertedMessageIds": ["noDirectFetch"]

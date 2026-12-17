@@ -1,8 +1,11 @@
 package structure
 
 import (
+	"crypto/sha256"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -15,10 +18,18 @@ func messageNoDirectFetch() rule.Message {
 	return rule.Message{Id: networkNoDirectFetchText.Id, Description: networkNoDirectFetchText.Render(nil)}
 }
 
+// networkServiceModule is the module the finding points a page to, as every Structure file imports
+// it, and networkServiceName the class it exports.
+const (
+	networkServiceModule = "@structure/source/services/network/NetworkService"
+	networkServiceName   = "NetworkService"
+)
+
 // NetworkNoDirectFetch flags a direct call to fetch.
 //
 //	valid:   networkService.request(url)
 //	valid:   fetch(url)                     (inside NetworkService.ts only)
+//	valid:   fetch(url)                     (in a program whose `paths` reach no NetworkService)
 //	invalid: fetch(url)
 //	invalid: window.fetch(url)
 //	invalid: globalThis.fetch(url)
@@ -32,10 +43,27 @@ func messageNoDirectFetch() rule.Message {
 // wrapper is a fixed and knowable place rather than a judgment call, and a rule that forbids the
 // thing it asks people to use is a rule people learn to disable.
 //
+// A file is judged only where the class the finding points to is there to use: the program's `paths`
+// map `@structure/source/services/network/NetworkService` to a file that exports a value named
+// NetworkService, read through mapped_module.Export, the same gate nexus's capability rules have.
+// Nexus sits below Structure and can't import it, and its own native HTTP adapter is exactly where
+// fetch belongs, so a file of a program that reaches no Structure, Nexus judged by its own settings,
+// is quiet, while a Structure project's page is judged. The export is told by the module's own
+// symbol, so a NetworkService declared anywhere else opens nothing. It is read the first time a file
+// calls fetch, since most files never do.
+//
 // No fix. Replacing a fetch with a NetworkService call means choosing a method, a response shape,
 // and an error path, which is the work the rule is asking for rather than something to generate.
 var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
 	Name: "structure/network-no-direct-fetch",
+
+	// Whether NetworkService is there is what the module's file exports, asked of the checker.
+	NeedsTypeChecker: true,
+	// The `paths` that map the module are a compiler option, and the file they map it to is another
+	// file, whose text decides what it exports, so its text is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: networkServiceFingerprint,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -47,14 +75,32 @@ var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
+		// Whether the program's Structure exports NetworkService, read once per file, at its first fetch.
+		reachesNetworkService := false
+		reachesNetworkServiceRead := false
+		readReachesNetworkService := func() bool {
+			if !reachesNetworkServiceRead {
+				reachesNetworkServiceRead = true
+				reachesNetworkService = mapped_module.Export(ruleContext.Program, ruleContext.TypeChecker,
+					networkServiceModule, networkServiceName, ast.SymbolFlagsValue) != nil
+			}
+			return reachesNetworkService
+		}
+
 		return rule.Listeners{
 			ast.KindCallExpression: func(node *ast.Node) {
-				if isFetchCallee(node.AsCallExpression().Expression) {
+				if isFetchCallee(node.AsCallExpression().Expression) && readReachesNetworkService() {
 					ruleContext.ReportNode(node, messageNoDirectFetch())
 				}
 			},
 		}
 	},
+}
+
+// networkServiceFingerprint is the rule's program fingerprint: the path and text of each file
+// Structure's NetworkService module maps to, since what it exports decides whether a file is judged.
+func networkServiceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.FilesContentFingerprint(program, []string{networkServiceModule})
 }
 
 // fetchGlobalObjects are the globals fetch can be reached through.
