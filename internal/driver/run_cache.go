@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1293,12 +1294,17 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		graph,
 		location,
 	); keepSettingsFingerprintsError != nil {
-		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded.
+		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded, and
+		// the run says so: a findings cache that is never kept otherwise looks like one that is merely cold.
+		cacheNote(invocation, session.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
+			"its settings could not be read: %v", firstLine(keepSettingsFingerprintsError.Error())))
 		return
 	}
 	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
 	if findingsCacheKeyError != nil {
-		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
+		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded, said as above.
+		cacheNote(invocation, session.directory, fmt.Sprintf("no findings cache this run, so every file is walked: "+
+			"its key could not be read: %v", firstLine(findingsCacheKeyError.Error())))
 		return
 	}
 	key := sha256.Sum256([]byte(parts.Key()))
@@ -1563,7 +1569,10 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 //     by its text, read the way the loader reads it. Under zero config they are the house sets and the project's own
 //     file when it has one (houseSources). A base edited alone changes which rules run and with what options, and a
 //     settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is absent,
-//     since a Cohere.ts created where a repository kept none changes what judges its files;
+//     since a Cohere.ts created where a repository kept none changes what judges its files. A project with no settings
+//     file whose tsconfig reaches a library of ours has that missing file at the head of its chain, the layer the
+//     library's sets are read into, so a source that is not there is keyed as absent, never refused: refusing it
+//     left such a project with no findings cache on any run;
 //   - under zero config, which per-file sets each file gets (DetectionFingerprint), decided by the files the
 //     configuration governs, so a file can change sets without its own bytes changing, when another starts
 //     importing next;
@@ -1578,6 +1587,10 @@ func settingsFingerprintOf(
 	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
 	for _, source := range houseSources(location) {
 		contents, sourceContentsError := settings_chain.SourceContents(source)
+		if errors.Is(sourceContentsError, fs.ErrNotExist) && !settings_file.IsSet(source) {
+			fmt.Fprintf(digest, "source %s absent\n", anchor.Stable(source))
+			continue
+		}
 		if sourceContentsError != nil {
 			return [sha256.Size]byte{}, sourceContentsError
 		}

@@ -204,3 +204,28 @@ func TestPrintConfigAndExplainSayWhereTheSetsCameFrom(test *testing.T) {
 		test.Errorf("--explain does not say where the sets came from:\n%s", explained)
 	}
 }
+
+// A project with no settings file whose tsconfig reaches a library of ours keeps its findings cache: the missing file
+// heads its chain as the layer the library's sets are read into, and is keyed as absent rather than refused, which
+// left every such project walking each file on every run that missed whole (#cqzwpnc). An unrelated edit replays the
+// other files' findings, and a Cohere.ts created afterward is noticed, the warm run saying what a run with no cache
+// says.
+func TestALibrarysProjectWithNoSettingsFileReplaysItsFindings(test *testing.T) {
+	test.Parallel()
+	fixture := newLibrarySetsFixture(test)
+	fixture.remove("Cohere.ts")
+	fixture.commit()
+	replayedOnce(test, fixture)
+
+	fixture.write("source/other.ts", "export const other: number = 1;\n")
+	unrelated, _ := fixture.run(true, "--no-fix")
+	if isRunCacheReplay(unrelated) || !strings.Contains(unrelated, "files replayed from cache") {
+		test.Fatalf("an unrelated edit replayed no file's findings:\n%s", unrelated)
+	}
+
+	fixture.write("Cohere.ts", cohereTsHolding("{}"))
+	created := requireWarmMatchesCold(test, fixture, "a Cohere.ts was created")
+	if strings.Contains(created, "files replayed from cache") {
+		test.Fatalf("a Cohere.ts created where there was none replayed findings taken without it:\n%s", created)
+	}
+}
