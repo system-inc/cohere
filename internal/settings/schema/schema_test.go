@@ -616,7 +616,11 @@ func TestEveryCarriedSetFitsTheSchema(test *testing.T) {
 		}
 		return set
 	}
-	for _, name := range settings_chain.SetNames() {
+	setNames, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	for _, name := range setNames {
 		contents, sourceContentsError := settings_chain.SourceContents(name)
 		if sourceContentsError != nil {
 			test.Fatal(sourceContentsError)

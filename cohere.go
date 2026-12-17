@@ -25,6 +25,7 @@ import (
 	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/provenance"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 // Invocation is everything one Run reads of the caller, so two Runs at once, each with an Invocation of its own,
@@ -84,6 +85,9 @@ func ApplyMemoryPolicy() {
 // directory, not the Invocation's. A host calls it only from the main of the process the run started for that verb.
 func Run(invocation Invocation) int {
 	started := time.Now()
+	// The settings reader reads the sets cohere carries only once they are installed, and Run is an embedding
+	// program's start, so a host never has to know to install them.
+	carried_sets.Install()
 	program := invocation.Program
 	if program == "" {
 		program = "cohere"

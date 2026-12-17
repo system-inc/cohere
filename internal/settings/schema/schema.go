@@ -201,10 +201,14 @@ var stringSliceType = reflect.TypeOf([]string{})
 func typeShape(name string, fieldType reflect.Type) (*schemaNode, error) {
 	switch {
 	case fieldType == settings_file.ExtendsListType:
+		setNames, setNamesError := settings_chain.SetNames()
+		if setNamesError != nil {
+			return nil, setNamesError
+		}
 		source := &schemaNode{
 			Type:          "string",
 			MinimumLength: 1,
-			Examples:      settings_chain.SetNames(),
+			Examples:      setNames,
 		}
 		return &schemaNode{OneOf: []*schemaNode{
 			source,

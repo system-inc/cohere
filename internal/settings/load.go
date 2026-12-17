@@ -618,13 +618,18 @@ func narrowingOf(
 	}
 	for _, name := range rawOverride.RulesFrom {
 		if !settings_file.IsSet(name) {
+			setNames, setNamesError := settings_chain.SetNames()
+			if setNamesError != nil {
+				return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\", which takes only the rule sets cohere "+
+					"carries, and %w", where, name, setNamesError)
+			}
 			return nil, nil, fmt.Errorf(
 				"%s names %q under \"rulesFrom\", which takes only the rule sets cohere "+
 					"carries, each named %s<name>: %s",
 				where,
 				name,
 				settings_file.SetPrefix,
-				strings.Join(settings_chain.SetNames(), ", "),
+				strings.Join(setNames, ", "),
 			)
 		}
 	}

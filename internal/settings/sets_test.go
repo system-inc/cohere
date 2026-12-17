@@ -33,7 +33,10 @@ var rootSets = []string{settings_file.SetPrefix + "adamic", settings_file.SetPre
 
 func TestEverySetCohereCarriesLoads(test *testing.T) {
 	test.Parallel()
-	names := settings_chain.SetNames()
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
 	if len(names) < 3 {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(names), names)
 	}
@@ -68,7 +71,11 @@ func TestEverySetCohereCarriesLoads(test *testing.T) {
 // (#zyq63kk): every set but cohere:adamic reaches cohere:style, which turns it on, and cohere:adamic never names it.
 func TestTheFolderCheckIsOnInEverySetThatReachesStyle(test *testing.T) {
 	test.Parallel()
-	for _, name := range settings_chain.SetNames() {
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	for _, name := range names {
 		directory := writeConfigs(
 			test,
 			map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`)},

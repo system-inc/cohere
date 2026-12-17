@@ -30,6 +30,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/differential"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 // ruleListProbeFile is the file `-explain` is pointed at to enumerate the measured binary's rules.
@@ -50,6 +51,8 @@ var gateRunnerPath = filepath.Join(
 var defaultRoot = filepath.Join(os.Getenv("HOME"), "Projects", "ahra")
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	if runError := run(); runError != nil {
 		// Ignored: the exit code below says the run failed even when standard error cannot.
 		fmt.Fprintf(os.Stderr, "cohere-differential: %v\n", runError)

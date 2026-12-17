@@ -33,6 +33,7 @@ import (
 	"github.com/system-inc/cohere/internal/documentation_data"
 	"github.com/system-inc/cohere/internal/documentation_data/capture"
 	"github.com/system-inc/cohere/internal/documentation_data/paths"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 // capturedPackages are the tests that assert rule cases through the harness.
@@ -63,6 +64,8 @@ var moduleSources = sources{root: ".", help: binaryHelp, capture: captureLintTes
 var errorStale = errors.New("stale")
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	check := flag.Bool(
 		"check",
 		false,
