@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/program_path"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // ReleaseBuildFlags strip the symbol table and `DWARF` from the binary.
@@ -143,7 +144,6 @@ func build(paths Paths, packagePath string, binaryPath string, inputs Inputs) er
 		return fmt.Errorf("creating the binary cache directory: %w", createDirectoryError)
 	}
 
-	const packagingPath = "github.com/system-inc/cohere/internal/release/packaging"
 	formatter, formatterIdentityError := FormatterIdentity(
 		paths.environment,
 		paths.ModuleDirectory,
@@ -154,12 +154,12 @@ func build(paths Paths, packagePath string, binaryPath string, inputs Inputs) er
 		return formatterIdentityError
 	}
 	stamps := []string{
-		"-X", packagingPath + ".formatterIdentity=" + formatter,
-		"-X", packagingPath + ".sourceTreeModified=" + strconv.FormatBool(inputs.SourceTreeModified),
-		"-X", packagingPath + ".compilerCommit=" + inputs.TypeScriptGoCommit,
+		"-X", provenance.StampPackage + ".formatterIdentity=" + formatter,
+		"-X", provenance.StampPackage + ".sourceTreeModified=" + strconv.FormatBool(inputs.SourceTreeModified),
+		"-X", provenance.StampPackage + ".compilerCommit=" + inputs.TypeScriptGoCommit,
 	}
 	if inputs.SelfCommit != "" {
-		stamps = append(stamps, "-X", packagingPath+".selfCommit="+inputs.SelfCommit)
+		stamps = append(stamps, "-X", provenance.StampPackage+".selfCommit="+inputs.SelfCommit)
 	}
 	stamp := strings.Join(stamps, " ")
 	arguments := []string{"build", "-buildvcs=false"}

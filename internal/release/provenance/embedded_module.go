@@ -1,4 +1,4 @@
-package release
+package provenance
 
 import (
 	"regexp"

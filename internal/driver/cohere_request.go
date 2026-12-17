@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // Request is everything a run reads of the process that starts it (#5e6zvke): its command line, environment,
@@ -53,9 +53,9 @@ type Request struct {
 	// Started is when the run began: main hands it ProcessStart.
 	Started time.Time
 	// Provenance is the build the run is, its commit and formatter identity among it: main hands it
-	// release.Current(), the stamps this binary's linker wrote, and a test a stamp of its own. A request that names
+	// provenance.Current(), the stamps this binary's linker wrote, and a test a stamp of its own. A request that names
 	// none runs as this binary.
-	Provenance release.Provenance
+	Provenance provenance.Provenance
 }
 
 // RunRequest runs cohere once for request and returns the code it ends with, everything main does but end the
@@ -81,8 +81,8 @@ func RunRequest(request Request) int {
 			request.RunningExecutableError)
 	}
 	invocation.provenance = request.Provenance
-	if invocation.provenance == (release.Provenance{}) {
-		invocation.provenance = release.Current()
+	if invocation.provenance == (provenance.Provenance{}) {
+		invocation.provenance = provenance.Current()
 	}
 	ending, runError := run(invocation)
 	if runError != nil {

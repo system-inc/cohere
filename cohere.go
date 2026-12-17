@@ -24,7 +24,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/program_path"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // Invocation is everything one Run reads of the caller, so two Runs at once, each with an Invocation of its own,
@@ -168,7 +168,7 @@ func Run(invocation Invocation) int {
 		Output:        output,
 		Errors:        errorsFile,
 		Started:       started,
-		Provenance:    release.Current(),
+		Provenance:    provenance.Current(),
 	})
 }
 

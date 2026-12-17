@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/project"
 	"github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/go_language/settings"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // programName is the provenance record's `engine`.
@@ -20,7 +20,7 @@ const programName = "cohere-go"
 // version, commit and tree are cohere's own; the toolchain is the one that built it, which is the go/types and
 // gofmt every finding came from.
 func provenanceRecord() contract.ProvenanceRecord {
-	current := release.Current()
+	current := provenance.Current()
 	commit := current.SelfCommit
 	if commit == "" {
 		commit = "dev"

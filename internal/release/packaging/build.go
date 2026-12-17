@@ -1,3 +1,9 @@
+// Package release builds and stages cohere's published packages, and says where a binary comes from on a machine
+// that has no source and no Go toolchain.
+//
+// `Resolve` says which file ran, and refuses to guess: a resolver that falls through to something plausible is how the
+// gate this tool replaces printed green over zero files for days. `Build` is the other end of the same path: it puts a
+// binary where `Resolve` will find it, stamped with what internal/release/provenance's `Current` will report.
 package release
 
 import (
@@ -12,6 +18,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -409,13 +416,13 @@ func requireAncestor(contains containsCommit, moduleDirectory string, minimum st
 	if containsError != nil {
 		return fmt.Errorf(
 			"git cannot tell whether this release contains %s, so it is refused rather than assumed: %w\nA shallow clone is the usual cause; fetch full history and release again",
-			ShortCommit(minimum), containsError,
+			provenance.ShortCommit(minimum), containsError,
 		)
 	}
 	if !isContained {
 		return fmt.Errorf(
 			"this release would be built from a commit that does not contain %s, and %s. Release from a checkout that includes it",
-			ShortCommit(minimum), reason,
+			provenance.ShortCommit(minimum), reason,
 		)
 	}
 	return nil
@@ -812,19 +819,17 @@ func stageJsonObjects(moduleDirectory string, packageDirectory string, files shi
 
 // releaseLinkerFlags are the `-ldflags` of every binary a release builds, stamping the provenance in.
 func releaseLinkerFlags(version string, pin compilerPin, goToolchain string, profile Profile) string {
-	const packagePath = "github.com/system-inc/cohere/internal/release/packaging"
-
 	// Strip the symbol table and `DWARF`. Measured on a comparable binary: marginally faster to link
 	// and 29% smaller, with nothing traded away that a released binary needs.
 	stamps := append([]string{}, StripFlags...)
 	stamps = append(stamps,
-		"-X", packagePath+".version="+version,
-		"-X", packagePath+".compilerCommit="+pin.Commit,
-		"-X", packagePath+".compilerUpstream="+pin.Upstream,
-		"-X", packagePath+".goToolchain="+goToolchain,
+		"-X", provenance.StampPackage+".version="+version,
+		"-X", provenance.StampPackage+".compilerCommit="+pin.Commit,
+		"-X", provenance.StampPackage+".compilerUpstream="+pin.Upstream,
+		"-X", provenance.StampPackage+".goToolchain="+goToolchain,
 	)
 	if profile.Path != "" {
-		stamps = append(stamps, "-X", packagePath+".profileDigest="+profile.Digest)
+		stamps = append(stamps, "-X", provenance.StampPackage+".profileDigest="+profile.Digest)
 	}
 	return strings.Join(stamps, " ")
 }
@@ -1026,7 +1031,7 @@ func readCompilerPin(moduleDirectory string) (compilerPin, error) {
 func PinnedCompilerCommit(moduleDirectory string, commit string) (string, error) {
 	path, pathAtError := typescript_submodule.PathAt(moduleDirectory, commit)
 	if pathAtError != nil {
-		return "", fmt.Errorf("reading where %s holds the compiler: %w", ShortCommit(commit), pathAtError)
+		return "", fmt.Errorf("reading where %s holds the compiler: %w", provenance.ShortCommit(commit), pathAtError)
 	}
 	return pinnedCompilerCommitAt(moduleDirectory, commit, path)
 }
@@ -1040,7 +1045,7 @@ func pinnedCompilerCommitAt(moduleDirectory string, commit string, path string) 
 	if outputError != nil {
 		return "", fmt.Errorf(
 			"reading the compiler pin from %s: %w: %s",
-			ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			outputError,
 			strings.TrimSpace(standardError.String()),
 		)
@@ -1051,7 +1056,7 @@ func pinnedCompilerCommitAt(moduleDirectory string, commit string, path string) 
 	if len(fields) < 3 || fields[0] != "160000" || fields[1] != "commit" {
 		return "", fmt.Errorf(
 			"commit %s does not pin the vendored compiler as a submodule at %s (ls-tree printed %q)",
-			ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			path,
 			strings.TrimSpace(string(output)),
 		)

@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // ProfilePath is the CPU profile a release's Go is compiled with, relative to the module (#r6sqd2c).
@@ -55,5 +57,5 @@ func (profile Profile) Describe() string {
 	if profile.Path == "" {
 		return "no profile: " + ProfilePath + " is absent, so this build is not profile-guided"
 	}
-	return "profile-guided by " + profile.Path + ", sha256 " + ShortDigest(profile.Digest)
+	return "profile-guided by " + profile.Path + ", sha256 " + provenance.ShortDigest(profile.Digest)
 }

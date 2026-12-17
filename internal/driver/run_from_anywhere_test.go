@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/go_telemetry"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
@@ -269,7 +269,7 @@ func runInProcess(
 // test started would see the test's. Its runningExecutableError is why the binary doing the work could not be named,
 // nil when it could.
 type inProcessRun struct {
-	provenance             release.Provenance
+	provenance             provenance.Provenance
 	executable             string
 	children               string
 	input                  string

@@ -1,20 +1,20 @@
-// Package release holds what a shipped cohere knows about itself: which build it is, and where its
-// binary comes from on a machine that has no source and no Go toolchain.
+// Package provenance holds what a shipped cohere knows about which build it is: `Current` says what was running, so a
+// bug report names a version, a toolchain and a pinned compiler commit rather than "latest".
 //
-// The two halves answer the two questions a bug report has to answer. `Provenance` says what was
-// running, so a report names a version, a toolchain, and a pinned compiler commit rather than
-// "latest". `Resolve` says which file ran, and refuses to guess: a resolver that falls through to
-// something plausible is how the gate this tool replaces printed green over zero files for days.
-//
-// `Build` here stages the published packages, which is the other end of the same path: it is what
-// puts a binary where `Resolve` will find it, stamped with what `Provenance` will report.
-package release
+// It is a leaf, importing only the standard library, so every program that reports its provenance, cohere-go and the
+// settings among them, links nothing of the release pipeline that stamps it (internal/release/packaging,
+// #agy724m). A change to how a release is built and staged then moves none of their test binaries.
+package provenance
 
 import (
 	"fmt"
 	"runtime"
 	"runtime/debug"
 )
+
+// StampPackage is this package's import path, which every `-X` stamp of a release or a launcher's build names, so the
+// stamped variables below are named from one place.
+const StampPackage = "github.com/system-inc/cohere/internal/release/provenance"
 
 // These are stamped at link time by the release pipeline, with `-ldflags=-X`. Their defaults are
 // what a local `go build` produces, and they say so plainly rather than reading like a real
@@ -100,12 +100,12 @@ func resolveProfile() string {
 	if !available {
 		return ""
 	}
-	return profileFromSettings(information.Settings)
+	return ProfileFromSettings(information.Settings)
 }
 
-// profileFromSettings is the profile a build's settings name, its file name like "default.pgo", or "" when
+// ProfileFromSettings is the profile a build's settings name, its file name like "default.pgo", or "" when
 // the build carried none: Go writes a `-pgo` setting only for a profile-guided build, and none for -pgo=off.
-func profileFromSettings(settings []debug.BuildSetting) string {
+func ProfileFromSettings(settings []debug.BuildSetting) string {
 	for _, setting := range settings {
 		if setting.Key == "-pgo" {
 			return setting.Value

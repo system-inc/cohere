@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -53,7 +53,7 @@ type packageState struct {
 	self                       []string
 	runningExecutable          string
 	cachesOffReason            string
-	provenance                 release.Provenance
+	provenance                 provenance.Provenance
 	started                    time.Time
 	environment                []string
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
@@ -71,7 +72,7 @@ func stampedCohere(test *testing.T, version string) string {
 		stamped.path = filepath.Join(stamped.directory, "cohere")
 		// Unstamped by git, as buildCohere's is.
 		build := exec.Command("go", "build", "-buildvcs=false", "-o", stamped.path,
-			"-ldflags=-X github.com/system-inc/cohere/internal/release/packaging.version="+version, binaryPackage)
+			"-ldflags=-X "+provenance.StampPackage+".version="+version, binaryPackage)
 		stamped.output, stamped.buildError = build.CombinedOutput()
 	})
 	if stamped.buildError != nil {
@@ -305,7 +306,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 		{GoOperatingSystem: "windows", GoArchitecture: "arm64"},
 	} {
 		swiftBinaryPlatform = platform
-		for _, provenance := range []release.Provenance{{Version: "1.0.0"}, {Version: "dev"}} {
+		for _, provenance := range []provenance.Provenance{{Version: "1.0.0"}, {Version: "dev"}} {
 			_, _, resolveSwiftBinaryError := resolveSwiftBinary(invocation, location, provenance)
 			want := "Swift is not available on this platform (" + platform.String() +
 				"): cohere-swift ships only for macOS, so no Swift in /work/Toy was checked"
@@ -326,7 +327,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	if _, _, resolveSwiftBinaryError := resolveSwiftBinary(
 		invocation,
 		location,
-		release.Provenance{Version: "1.0.0"},
+		provenance.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError == nil ||
 		!strings.Contains(resolveSwiftBinaryError.Error(), "install has no cohere-swift") {
 		test.Errorf("on macOS a released cohere was not sent to its sibling: %v", resolveSwiftBinaryError)
@@ -338,7 +339,7 @@ func TestSwiftIsRefusedByNameWhereCohereSwiftDoesNotShip(test *testing.T) {
 	if binaryPath, _, resolveSwiftBinaryError := resolveSwiftBinary(
 		named,
 		location,
-		release.Provenance{Version: "1.0.0"},
+		provenance.Provenance{Version: "1.0.0"},
 	); resolveSwiftBinaryError != nil || binaryPath != swiftBinary {
 		test.Errorf("the override was refused on linux: %q, %v", binaryPath, resolveSwiftBinaryError)
 	}

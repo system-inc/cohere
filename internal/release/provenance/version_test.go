@@ -1,4 +1,4 @@
-package release
+package provenance
 
 import (
 	"runtime/debug"
@@ -116,49 +116,6 @@ func TestVersionSaysWhenTheBuildTreeWasDirty(test *testing.T) {
 	}
 }
 
-func TestCompilerUpstreamNormalizesBothUrlShapes(test *testing.T) {
-	test.Parallel()
-
-	// git accepts ssh and https remotes, and a build machine's choice of clone should not change
-	// what a release reports. Otherwise two reports of the same pin look different, and a reader
-	// comparing them sees a discrepancy that is not one.
-	cases := map[string]string{
-		"git@github.com:microsoft/TypeScript.git":     "microsoft/TypeScript",
-		"https://github.com/microsoft/TypeScript.git": "microsoft/TypeScript",
-		"https://github.com/microsoft/TypeScript":     "microsoft/TypeScript",
-		"git@github.com:microsoft/typescript-go.git":  "microsoft/typescript-go",
-	}
-	for remote, expected := range cases {
-		if got := NormalizeUpstream(remote); got != expected {
-			test.Errorf("%s normalized to %q, wanted %q", remote, got, expected)
-		}
-	}
-
-	// Anything that is not a recognizable owner/name pair degrades rather than inventing a label.
-	//
-	// `https://github.com/` is the case a length check alone gets wrong, and it was wrong here: its
-	// segments are ["https:", "", "github.com", ""], four of them, so a guard on count passes and
-	// the last two join to "/github.com". That is not a repository, and `--version` printed it as
-	// though it were one. Both halves have to be non-empty, not merely present.
-	for _, unusable := range []string{"", "   ", "not-a-url", "https://github.com/", "https://github.com", "/"} {
-		if got := NormalizeUpstream(unusable); got != "unknown" {
-			test.Errorf("%q normalized to %q rather than unknown", unusable, got)
-		}
-	}
-
-	// Shapes git accepts that are not the two obvious ones. A scheme-prefixed ssh url and a plain
-	// local path both reach this function on a real machine, and neither should degrade.
-	for url, expected := range map[string]string{
-		"ssh://git@github.com/microsoft/TypeScript.git": "microsoft/TypeScript",
-		// Not a machine path: a local path NormalizeUpstream trims, read by no test.
-		"/Users/someone/local/prettier": "local/prettier",
-	} {
-		if got := NormalizeUpstream(url); got != expected {
-			test.Errorf("%s normalized to %q, wanted %q", url, got, expected)
-		}
-	}
-}
-
 /*
  * The binary names the commit it was built from, on its own line.
  *
@@ -202,7 +159,7 @@ func TestVersionNamesItsOwnCommit(test *testing.T) {
 	}
 }
 
-// The formatter identity the launcher stamps with `-X` reaches release.Current, which main hands a run as its
+// The formatter identity the launcher stamps with `-X` reaches Current, which main hands a run as its
 // provenance and the format record keys on (TestTheRecordFollowsTheFormatterNotTheBinary, in command/cohere). An
 // identity Current dropped would key every stamped build's record on its binary file, so a lint-only commit would
 // reformat the tree.
@@ -266,14 +223,14 @@ func profileLine(provenance Provenance) string {
 func TestProfileIsReadFromTheBuildsPgoSetting(test *testing.T) {
 	test.Parallel()
 
-	if read := profileFromSettings([]debug.BuildSetting{
+	if read := ProfileFromSettings([]debug.BuildSetting{
 		{Key: "-trimpath", Value: "true"},
 		{Key: "-pgo", Value: "default.pgo"},
 		{Key: "GOARM64", Value: "v8.4"},
 	}); read != "default.pgo" {
 		test.Errorf("the settings of a profile-guided build read as profile %q", read)
 	}
-	if read := profileFromSettings([]debug.BuildSetting{{Key: "-trimpath", Value: "true"}}); read != "" {
+	if read := ProfileFromSettings([]debug.BuildSetting{{Key: "-trimpath", Value: "true"}}); read != "" {
 		test.Errorf("the settings of a build with no profile read as profile %q", read)
 	}
 }

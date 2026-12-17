@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/build_inputs"
 )
 
@@ -77,11 +78,11 @@ func TestTheBuildPassesTheProfileWhenTheModuleHoldsOne(test *testing.T) {
 			test.Errorf("the %s build passes %q, and it should pass the profile by its path alone", target, flags)
 		}
 	}
-	stamp := "-X github.com/system-inc/cohere/internal/release/packaging.profileDigest=" + expected.Digest
+	stamp := "-X " + provenance.StampPackage + ".profileDigest=" + expected.Digest
 	if flags := releaseLinkerFlags("0.2.0", compilerPin{}, "go1.27.1", profile); !strings.Contains(flags, stamp) {
 		test.Errorf("the linker flags %q don't stamp the profile's digest, so --version can't say which it is", flags)
 	}
-	if described := profile.Describe(); !strings.Contains(described, ShortDigest(expected.Digest)) {
+	if described := profile.Describe(); !strings.Contains(described, provenance.ShortDigest(expected.Digest)) {
 		test.Errorf("the summary's %q doesn't name the profile by the digest --version prints", described)
 	}
 }
@@ -145,7 +146,7 @@ func TestTheProfileAndTheArm64LevelReachTheBinaryGoBuilds(test *testing.T) {
 		if readFileError != nil {
 			test.Fatal(readFileError)
 		}
-		if read := profileFromSettings(information.Settings); read != expected {
+		if read := provenance.ProfileFromSettings(information.Settings); read != expected {
 			test.Errorf("a build with the profile %t reads its profile as %q, and it is %q", withProfile, read,
 				expected)
 		}

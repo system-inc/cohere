@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // A build from a modified tree says so wherever a person reads the run: the default view's footer carries the gap,
@@ -16,7 +16,7 @@ func TestAModifiedBuildSaysSoInItsFooterAndItsAccount(test *testing.T) {
 	const footerGap = "⚠ built from a modified tree"
 	const accountLine = "this binary was built from a modified tree, so no commit reproduces these findings"
 	built := func(modified bool) inProcessRun {
-		provenance := release.Current()
+		provenance := provenance.Current()
 		provenance.SourceTreeModified = modified
 		return inProcessRun{provenance: provenance}
 	}

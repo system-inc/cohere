@@ -10,6 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/needs"
 	"github.com/system-inc/cohere/internal/testing/repository"
 )
@@ -73,7 +74,7 @@ func TestAProgramBuildIsRecordedAndLeftOutOfTheCheck(test *testing.T) {
 			if _, _, resolveError := resolveSwiftBinary(
 				testInvocation,
 				projectLocation{},
-				release.Provenance{Version: "dev"},
+				provenance.Provenance{Version: "dev"},
 			); resolveError != nil {
 				test.Fatal(resolveError)
 			}

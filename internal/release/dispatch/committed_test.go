@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
@@ -123,8 +124,8 @@ func TestAnUncommittedEditDoesNotReachTheBuiltBinaryAndCommittingItDoes(test *te
 
 	// The binary names the commit that reproduces it.
 	version := run(test, second, "--version")
-	if !strings.Contains(version, "commit:         "+release.ShortCommit(secondCommit)) {
-		test.Fatalf("--version does not name commit %s:\n%s", release.ShortCommit(secondCommit), version)
+	if !strings.Contains(version, "commit:         "+provenance.ShortCommit(secondCommit)) {
+		test.Fatalf("--version does not name commit %s:\n%s", provenance.ShortCommit(secondCommit), version)
 	}
 
 	// Nothing is left behind but the binaries and the shared compiler.
@@ -150,27 +151,27 @@ func TestCheckCommittedVersionReadsWhatARealBinaryPrints(test *testing.T) {
 	// The text comes from packaging itself rather than being typed here, so a change to how the
 	// commit line is printed breaks this test instead of every committed build.
 	commit := "508863131ed19b76776da9cd08862e4ef39d00b0"
-	provenance := release.Provenance{
+	stamped := provenance.Provenance{
 		Version:        "dev",
 		SelfCommit:     commit,
 		CompilerCommit: "1f70213d4922",
 		GoToolchain:    "go1.27.0",
 		Platform:       "darwin/arm64",
 	}
-	clean := provenance.String() + "\n"
+	clean := stamped.String() + "\n"
 
 	if checkCommittedVersionError := checkCommittedVersion(clean, commit); checkCommittedVersionError != nil {
 		test.Fatalf("a correct version was refused: %v", checkCommittedVersionError)
 	}
 
 	cases := map[string]string{
-		"another commit": strings.Replace(clean, release.ShortCommit(commit), "000000000000", 1),
+		"another commit": strings.Replace(clean, provenance.ShortCommit(commit), "000000000000", 1),
 		"a dirty tree": func() string {
-			dirty := provenance
+			dirty := stamped
 			dirty.SourceTreeModified = true
 			return dirty.String() + "\n"
 		}(),
-		"no commit at all": release.Provenance{Version: "dev"}.String() + "\n",
+		"no commit at all": provenance.Provenance{Version: "dev"}.String() + "\n",
 	}
 	for name, version := range cases {
 		if checkCommittedVersionError := checkCommittedVersion(version, commit); checkCommittedVersionError == nil {
@@ -237,7 +238,7 @@ func newCommittedFixture(test *testing.T) committedFixture {
 		"go.mod":         "module github.com/system-inc/cohere\n\ngo 1.27\n",
 		"go.work":        "go 1.27\n\nuse (\n\t.\n\t./" + typescript_submodule.Path + "/tsc\n)\n",
 		"rules/rules.go": "package rules\n\nconst Value = \"one\"\n",
-		"internal/release/packaging/stamp.go": "package packaging\n\n" +
+		"internal/release/provenance/stamp.go": "package provenance\n\n" +
 			"var (\n\tselfCommit         string\n\tcompilerCommit     string\n\tsourceTreeModified string\n)\n\n" +
 			"func SelfCommit() string { return selfCommit }\n\n" +
 			"func SourceTreeModified() bool { return sourceTreeModified == \"true\" }\n",
@@ -248,17 +249,17 @@ import (
 	"os"
 
 	"example.com/tsc/checker"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/rules"
 )
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		fmt.Println("cohere dev")
-		if commit := packaging.SelfCommit(); len(commit) >= 12 {
+		if commit := provenance.SelfCommit(); len(commit) >= 12 {
 			fmt.Println("  commit:         " + commit[:12])
 		}
-		if packaging.SourceTreeModified() {
+		if provenance.SourceTreeModified() {
 			fmt.Println("  source:         built from a tree with uncommitted changes")
 		}
 		return

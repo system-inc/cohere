@@ -10,7 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/format/format_files"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
@@ -324,7 +324,7 @@ func TestDeclaredSubmodulesReadsTheGitmodulesPaths(test *testing.T) {
 // the first recorded, though its binary is another file, and the third must start over. This is the property that
 // keeps a lint-only cohere commit from reformatting the tree, and the one that must not keep a record across a printer
 // change. It used to link three binaries, most of its 9 seconds (#nxgt2ca). The stamp's own way in, the linker's
-// variable to release.Current, is TestCurrentCarriesTheStampedFormatterIdentity's.
+// variable to provenance.Current, is TestCurrentCarriesTheStampedFormatterIdentity's.
 func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 	test.Parallel()
 	// Each build's binary, a file of its own size, which the run cache and the format record stat and never start.
@@ -335,7 +335,7 @@ func TestTheRecordFollowsTheFormatterNotTheBinary(test *testing.T) {
 		"printer-changed/cohere": "a build whose printer changed\n",
 	})
 	stamped := func(selfCommit string, formatter string, binary string) inProcessRun {
-		provenance := release.Current()
+		provenance := provenance.Current()
 		provenance.SelfCommit, provenance.FormatterIdentity = selfCommit, formatter
 		return inProcessRun{provenance: provenance, executable: filepath.Join(binaries, binary, "cohere")}
 	}
