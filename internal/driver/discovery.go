@@ -376,6 +376,8 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	// are part of the project (keptFolders).
 	var folders []folderFinding
 	covered := map[string]bool{}
+	// plainFolderSettings are the settings files the walk found below the root, absolute: each is refused.
+	var plainFolderSettings []string
 	fail := func(sourceError error) {
 		lock.Lock()
 		defer lock.Unlock()
@@ -442,6 +444,21 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			if directoryScope, enterError = scope.Enter(fromRepository(relative)); enterError != nil {
 				fail(enterError)
 				return
+			}
+		}
+		// A settings file below the root is in a plain folder, since a directory holding a `.git` returned above, and
+		// is refused once the walk ends (#r1wsj43). Not one .gitignore or the root's ignorePatterns match: nothing
+		// reads a file the run leaves out, so it hides no debt.
+		if relative != "." {
+			for _, name := range settings_file.FileNames {
+				settingsPath := path.Join(relative, name)
+				if names[name] && !directoryScope.Ignored(fromRepository(settingsPath), false) &&
+					!settings_file.MatchAny(ignorePatterns, settingsPath) {
+					lock.Lock()
+					plainFolderSettings = append(plainFolderSettings,
+						filepath.Join(root, filepath.FromSlash(settingsPath)))
+					lock.Unlock()
+				}
 			}
 		}
 		// Counted from the listing already read, so noting Swift no package holds costs no pass of its own. A
@@ -595,6 +612,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	if firstError != nil {
 		return discovery{}, firstError
 	}
+	if refusal := refusePlainFolderSettings(root, plainFolderSettings); refusal != nil {
+		return discovery{}, refusal
+	}
 
 	if countNamedPathsError := countNamedPaths(root, ignoreTally); countNamedPathsError != nil {
 		return discovery{}, countNamedPathsError
@@ -621,6 +641,26 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		return discovery{}, skipError
 	}
 	return found, nil
+}
+
+// refusePlainFolderSettings refuses the settings files the walk found below root, each in a plain folder, naming the
+// file that governs in their place, the one at the root of the repository root is in (settings_file.GoverningResolver).
+// Nil when it found none.
+//
+// Outside every repository nothing is refused here. There the project's own root stands in for a repository's, and the
+// walk's root is no project's: in a folder of several projects, each beside its own tsconfig and Cohere.ts, every
+// project's run stands on its own directory, so the file beside its tsconfig is its boundary, never a plain folder's.
+func refusePlainFolderSettings(root string, found []string) error {
+	if len(found) == 0 || gitignore.RepositoryOf(root) == "" {
+		return nil
+	}
+	governing, governingError := settings_file.NewGoverningResolver(root).For(root)
+	if governingError != nil {
+		return governingError
+	}
+	sort.Strings(found)
+	governing.Between = append(found, governing.Between...)
+	return settings_file.RefusePlainFolders(governing, root)
 }
 
 // swiftFileTotal is how many .swift files the walk counted under Root, each directory's count once.

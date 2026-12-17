@@ -1,0 +1,211 @@
+package settings_file
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"github.com/system-inc/cohere/internal/gitignore"
+)
+
+/*
+ * Which settings file governs a directory (Kirk, Dec 16, #r1wsj43): the Cohere.ts at the root of the repository the
+ * directory is in, a clone's or a submodule's, found as git finds a repository (gitignore.RepositoryOf). A repository
+ * that keeps none is judged by cohere's defaults, and a nested repository reads nothing of its parent's unless its own
+ * file extends it.
+ *
+ * A settings file in any other folder is no boundary. It is refused by name (RefusePlainFolders), so nothing hides
+ * debt one folder down: inside one repository a narrower scope is an override in the root's file.
+ *
+ * Outside every repository, in a fixture or a tarball, the run's project root stands in for the repository's root, so
+ * such a tree reads the project root's file as it always did.
+ */
+
+// ErrorPlainFolderSettings is the error a settings file in a plain folder is refused with: no reader reads it, so its
+// settings would look in force and apply to nothing.
+var ErrorPlainFolderSettings = errors.New("is not at a repository's root, where cohere reads settings")
+
+// Governing is the settings file that governs a directory, and the settings files met on the way to it.
+type Governing struct {
+	// Directory is the boundary: the root of the repository the directory is in, or the resolver's anchor outside
+	// every repository.
+	Directory string
+
+	// File is the settings file in Directory, there or not (PathIn), and Present whether it is there.
+	File    string
+	Present bool
+
+	// Repository is whether Directory is a repository's root, false for the anchor standing in outside every
+	// repository. The refusal's words name which it is.
+	Repository bool
+
+	// Between is each settings file, under either of FileNames, in a folder from the asked directory up to Directory,
+	// Directory's own left out, nearest first. Each is refused (RefusePlainFolders), unless the caller knows nothing
+	// reads it.
+	Between []string
+}
+
+// GoverningResolver answers Governing for the directories of one run, remembering each directory's answer and
+// building it from its parent's, so a tree of many directories reads each one once.
+//
+// Answers are kept for the resolver's life, one run: a settings file or a `.git` appearing mid-run is not seen until
+// the next.
+type GoverningResolver struct {
+	// anchor is the run's project root, absolute, and anchorRepository the repository it is in, or the anchor itself
+	// when it is in none.
+	anchor           string
+	anchorRepository string
+
+	mutex       sync.Mutex
+	byDirectory map[string]governingAnswer
+}
+
+// governingAnswer is one directory's answer, a refusal included, since a boundary that can't be read is as much the
+// answer for every directory below it as its file is.
+type governingAnswer struct {
+	governing Governing
+	refusal   error
+}
+
+// NewGoverningResolver starts a resolver for a run whose project root is anchor.
+func NewGoverningResolver(anchor string) *GoverningResolver {
+	cleanAnchor := absoluteClean(anchor)
+	anchorRepository := gitignore.RepositoryOf(cleanAnchor)
+	if anchorRepository == "" {
+		anchorRepository = cleanAnchor
+	}
+	return &GoverningResolver{
+		anchor:           cleanAnchor,
+		anchorRepository: anchorRepository,
+		byDirectory:      map[string]governingAnswer{},
+	}
+}
+
+// For is the settings file that governs directory. A boundary that holds a settings file cohere can't read for
+// settings is refused (Refuse), as every reader of a directory's settings refuses it. A directory outside the anchor's
+// repository answers as the anchor does: it is reached from the run's own tree, through a path alias or a link, and
+// no repository there was asked to be judged.
+func (resolver *GoverningResolver) For(directory string) (Governing, error) {
+	answer := resolver.resolve(absoluteClean(directory))
+	return answer.governing, answer.refusal
+}
+
+// resolve is For of a directory already absolute and clean, from memory where it can.
+func (resolver *GoverningResolver) resolve(directory string) governingAnswer {
+	resolver.mutex.Lock()
+	known, present := resolver.byDirectory[directory]
+	resolver.mutex.Unlock()
+	if present {
+		return known
+	}
+	answer := resolver.resolveHere(directory)
+	resolver.mutex.Lock()
+	resolver.byDirectory[directory] = answer
+	resolver.mutex.Unlock()
+	return answer
+}
+
+// resolveHere is one step of the walk up: a boundary answers with its own file, and any other directory answers as its
+// parent does, with its own settings files added to Between.
+func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer {
+	// The anchor is always within its repository, which is RepositoryOf it or the anchor itself, so this never asks
+	// the anchor of itself.
+	if !isWithin(directory, resolver.anchorRepository) {
+		return resolver.resolve(resolver.anchor)
+	}
+	holdsRepository := holdsGitMarker(directory)
+	if holdsRepository || directory == resolver.anchorRepository {
+		if refusal := Refuse(directory); refusal != nil {
+			return governingAnswer{refusal: refusal}
+		}
+		file := PathIn(directory)
+		return governingAnswer{governing: Governing{
+			Directory:  directory,
+			File:       file,
+			Present:    isRegularFile(file),
+			Repository: holdsRepository,
+		}}
+	}
+	parent := resolver.resolve(filepath.Dir(directory))
+	if parent.refusal != nil {
+		return parent
+	}
+	governing := parent.governing
+	var here []string
+	for _, name := range FileNames {
+		if candidate := filepath.Join(directory, name); isRegularFile(candidate) {
+			here = append(here, candidate)
+		}
+	}
+	if len(here) > 0 {
+		governing.Between = append(here, governing.Between...)
+	}
+	return governingAnswer{governing: governing}
+}
+
+// RefusePlainFolders refuses each settings file governing met in a plain folder, in words that name the file, the
+// one that governs in its place, and the override that keeps its scope, each path relative to root where it is below
+// it. Nil when there is none.
+func RefusePlainFolders(governing Governing, root string) error {
+	if len(governing.Between) == 0 {
+		return nil
+	}
+	where := "repository's root"
+	if !governing.Repository {
+		where = "project's root"
+	}
+	refusals := make([]error, 0, len(governing.Between))
+	for _, file := range governing.Between {
+		scope, scopeError := filepath.Rel(governing.Directory, filepath.Dir(file))
+		pattern := "**"
+		if scopeError == nil && scope != "." {
+			pattern = filepath.ToSlash(scope) + "/**"
+		}
+		refusals = append(refusals, fmt.Errorf(
+			"%s %w: each file is judged by the %s at its %s (%s), so write its rules there as an override for %q, "+
+				"or delete it",
+			relativeWhereBelow(root, file),
+			ErrorPlainFolderSettings,
+			FileName,
+			where,
+			relativeWhereBelow(root, governing.File),
+			pattern,
+		))
+	}
+	return errors.Join(refusals...)
+}
+
+// holdsGitMarker reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,
+// asked as gitignore.RepositoryOf asks it, so the boundary here is the repository git finds.
+func holdsGitMarker(directory string) bool {
+	_, statError := os.Lstat(filepath.Join(directory, ".git"))
+	return statError == nil
+}
+
+// isWithin reports whether path is directory or below it, both absolute and clean.
+func isWithin(path string, directory string) bool {
+	return path == directory || strings.HasPrefix(path, strings.TrimSuffix(directory, string(filepath.Separator))+
+		string(filepath.Separator))
+}
+
+// relativeWhereBelow is path relative to root, slash-separated, when it is below root, and path as it is otherwise.
+func relativeWhereBelow(root string, path string) string {
+	relative, relativeError := filepath.Rel(root, path)
+	if relativeError != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return path
+	}
+	return filepath.ToSlash(relative)
+}
+
+// absoluteClean is path absolute and clean. A path Abs can't make absolute, which needs a working directory that is
+// gone, stays as Clean leaves it, and a run there fails reading it.
+func absoluteClean(path string) string {
+	absolute, absoluteError := filepath.Abs(path)
+	if absoluteError != nil {
+		return filepath.Clean(path)
+	}
+	return absolute
+}

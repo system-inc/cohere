@@ -121,13 +121,15 @@ func TestBothMarkersInOneDirectoryAndProjectsNestedDeepAreEachChecked(test *test
 		)
 	}
 
-	deep := newRepository(test, nil)
-	writeTree(test, filepath.Join(deep, "web", "app"), map[string]string{
-		"tsconfig.json": incrementalFixtureConfiguration + "\n",
+	// The settings at the repository's root, the one place a repository keeps them (#r1wsj43).
+	deep := newRepository(test, map[string]string{
 		"Cohere.ts": "import type { CohereConfigurationInterface } from " +
 			"'@system-inc/cohere/CohereConfiguration';\n\n" +
 			"export default { rules: {} } satisfies CohereConfigurationInterface;\n",
-		"index.ts": "export const value = 1;\n",
+	})
+	writeTree(test, filepath.Join(deep, "web", "app"), map[string]string{
+		"tsconfig.json": incrementalFixtureConfiguration + "\n",
+		"index.ts":      "export const value = 1;\n",
 	})
 	writeTree(
 		test,
@@ -759,15 +761,13 @@ func TestAScriptsOnlyRootRunsCohereSwiftAtTheRepositoryRoot(test *testing.T) {
 // xcodeRepository writes the shape of ahraos-presence beside a TypeScript program: a root package holding an
 // Xcode project, CapturePhone, that no target of it compiles; Tools/Sim, a nested package nothing depends on,
 // which runs on its own; and Libraries/Lib, a path dependency the root's run checks. The root's tsconfig.json
-// and web/'s make a TypeScript project in the root's directory that yields web/ (#ybspptb).
+// and web/'s make a TypeScript project in the root's directory that yields web/ (#ybspptb). web/ is judged by the
+// root's Cohere.ts, the repository's one settings file (#r1wsj43).
 func xcodeRepository(test *testing.T) string {
 	test.Helper()
 	root := mixedRepository(test, ".")
 	writeTree(test, root, map[string]string{
-		"web/tsconfig.json": incrementalFixtureConfiguration + "\n",
-		"web/Cohere.ts": "import type { CohereConfigurationInterface } from " +
-			"'@system-inc/cohere/CohereConfiguration';\n\n" +
-			"export default { rules: {} } satisfies CohereConfigurationInterface;\n",
+		"web/tsconfig.json":                   incrementalFixtureConfiguration + "\n",
 		"web/index.ts":                        "export const web = 1;\n",
 		"CapturePhone/project.yml":            "name: CapturePhone\n",
 		"CapturePhone/App/App.swift":          "let app = 1\n",

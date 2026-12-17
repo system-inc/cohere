@@ -37,8 +37,9 @@ func TestTheIgnoreNoteReadsTheRepositorysRules(test *testing.T) {
 		root := newRepository(test, map[string]string{
 			".gitignore":             fixture.rootRules,
 			"apps/web/tsconfig.json": incrementalFixtureConfiguration + "\n",
-			"apps/web/Cohere.ts":     settings_fixture.CohereTypeScript("{ \"rules\": {} }\n"),
-			"apps/web/index.ts":      "export const value = 1;\n",
+			// At the repository's root, the one place a repository keeps its settings (#r1wsj43).
+			"Cohere.ts":         settings_fixture.CohereTypeScript("{ \"rules\": {} }\n"),
+			"apps/web/index.ts": "export const value = 1;\n",
 		})
 		project := filepath.Join(root, "apps", "web")
 		cacheDirectory := cache_directory.For(project, ".")

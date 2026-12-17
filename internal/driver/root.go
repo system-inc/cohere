@@ -135,12 +135,20 @@ func locateProject(request locationRequest) (projectLocation, error) {
 	if request.LintConfigFileNameGiven {
 		location.LintConfigFileName = absoluteFrom(base, request.LintConfigFileName)
 	} else {
-		// A settings file under its old name alone would leave the run on defaults, green over what it meant, and one
-		// under both its names would read one and show the other.
-		if refusal := settings_file.Refuse(location.Root); refusal != nil {
+		// The settings file at the root of the repository the project is in governs it, and one in a folder between,
+		// the project's own directory included, is refused by name (#r1wsj43). The boundary is refused as every reader
+		// refuses a directory's settings: a settings file under its old name alone would leave the run on defaults,
+		// green over what it meant, and one under both its names would read one and show the other.
+		governing, governingError := settings_file.NewGoverningResolver(location.Root).For(location.Root)
+		if governingError != nil {
+			return projectLocation{}, governingError
+		}
+		// Named from the boundary, which the project's own directory is at or below, so each path reads as it does in
+		// the file that governs in its place.
+		if refusal := settings_file.RefusePlainFolders(governing, governing.Directory); refusal != nil {
 			return projectLocation{}, refusal
 		}
-		location.LintConfigFileName = settings_file.PathIn(location.Root)
+		location.LintConfigFileName = governing.File
 	}
 	return location, nil
 }
