@@ -58,6 +58,11 @@ var workerdClosureCache struct {
 	program rule.ProgramIdentity
 	workers []workerd.Worker
 	closure *workerdClosure
+
+	// renderersByEntry is, for each worker's entry, the members of closure its walk holds that load
+	// `@react-email/render`, in path order, which nexus/boundary-no-worker-translations-import builds on its first ask
+	// (workerRenderersFor). Nil until then, and again whenever closure is rebuilt.
+	renderersByEntry map[string][]*ast.SourceFile
 }
 
 // workerdMembership says whether a file runs on workerd, and under what. A nil program, one that could not be
@@ -114,6 +119,7 @@ func workerdClosureFor(program rule.Program, workers []workerd.Worker) *workerdC
 	workerdClosureCache.program = program.Identity()
 	workerdClosureCache.workers = slices.Clone(workers)
 	workerdClosureCache.closure = closure
+	workerdClosureCache.renderersByEntry = nil
 	return closure
 }
 
@@ -152,6 +158,20 @@ type workerdLoad struct {
 // file the program holds that is neither a declaration file nor a package's. The closure walks them, and a rule that
 // judges what a member of it loads reads the same imports.
 func workerdLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
+	var loads []workerdLoad
+	for _, specifier := range workerdKept(program, file) {
+		target := nextConfigurationLoadedFile(program, nextConfigurationLoadedName(program, file, specifier))
+		if target == nil || strings.Contains(target.FileName().AsString(), "/node_modules/") {
+			continue
+		}
+		loads = append(loads, workerdLoad{specifier: specifier, target: target})
+	}
+	return loads
+}
+
+// workerdKept are the module specifiers of file that wrangler's esbuild keeps (imports.EsbuildKeeps), in the order
+// the file writes them, whatever they resolve to: a project file, which workerdLoads follows, or a package's.
+func workerdKept(program rule.Program, file *ast.SourceFile) []*ast.Node {
 	// The names file uses as values, read on the first import that asks, so a file walks its tree once.
 	var valueUses map[string]bool
 	valueUsesOfFile := func() map[string]bool {
@@ -161,16 +181,11 @@ func workerdLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
 		return valueUses
 	}
 	verbatimModuleSyntax := program.Options().VerbatimModuleSyntax.IsTrue()
-	var loads []workerdLoad
+	var kept []*ast.Node
 	for _, specifier := range file.Imports() {
-		if !imports.EsbuildKeeps(file, specifier, verbatimModuleSyntax, valueUsesOfFile) {
-			continue
+		if imports.EsbuildKeeps(file, specifier, verbatimModuleSyntax, valueUsesOfFile) {
+			kept = append(kept, specifier)
 		}
-		target := nextConfigurationLoadedFile(program, nextConfigurationLoadedName(program, file, specifier))
-		if target == nil || strings.Contains(target.FileName().AsString(), "/node_modules/") {
-			continue
-		}
-		loads = append(loads, workerdLoad{specifier: specifier, target: target})
 	}
-	return loads
+	return kept
 }

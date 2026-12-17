@@ -183,6 +183,154 @@ func TestBoundaryNoWorkerTranslationsImportLeavesAProgramWithNoWorkers(test *tes
 	rule_testing.ExpectClean(test, wordsRun(test, files, wordsModule, map[string]bool{}))
 }
 
+// The email fixture's files: the module that renders an order's email, and a local module that names itself render.
+const (
+	emailMailer         = "source/orders/OrderMailer.ts"
+	emailLocalRender    = "source/orders/render.ts"
+	emailAliasedRender  = "source/email/render.ts"
+	emailRenderPackage  = "node_modules/@react-email/render/index.d.ts"
+	emailRenderManifest = "node_modules/@react-email/render/package.json"
+)
+
+// emailRenderDeclarations models `@react-email/render` as installed: a function that renders an element to a
+// document's markup, and the type of its options.
+const emailRenderDeclarations = "export interface Options { pretty?: boolean }\n" +
+	"export declare function render(element: unknown, options?: Options): Promise<string>;\n"
+
+// emailRenderManifestSource is the package's manifest, which names its declarations.
+const emailRenderManifestSource = `{ "name": "@react-email/render", "version": "1.0.0", "types": "index.d.ts" }`
+
+// emailLocalRenderSource is a project's own module with the package's shape, which renders no email.
+const emailLocalRenderSource = "export function render(element: unknown): string { return String(element); }\n"
+
+// emailAliasTsconfig is workerdTsconfig with a `paths` alias that spells the package's name and names the local
+// module, so the specifier's text is the package's and the module it resolves to is not.
+const emailAliasTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"jsx": "preserve",
+		"types": [],
+		"paths": { "@source/*": ["./source/*"], "@react-email/render": ["./source/email/render.ts"] }
+	},
+	"include": ["**/*.ts", "**/*.tsx"]
+}`
+
+// emailMailerRendering is the mailer as an email worker writes it: it renders the order's answer through
+// `@react-email/render`, and the answer loads the words.
+const emailMailerRendering = "import { render } from '@react-email/render';\n" +
+	"import { answer } from './OrderAnswer';\n" +
+	"export const mail = render(answer);\n"
+
+// emailFiles is the words fixture with the api worker's main loading the mailer, the mailer as given, and
+// `@react-email/render` installed, with whatever the case changes.
+func emailFiles(mailerSource string, extra map[string]string) map[string]string {
+	files := wordsFiles(wordsLoading("./translations/en"), map[string]string{
+		workerdApiEntry:     "import { mail } from '../../source/orders/OrderMailer';\nexport default { mail };\n",
+		emailMailer:         mailerSource,
+		emailRenderPackage:  emailRenderDeclarations,
+		emailRenderManifest: emailRenderManifestSource,
+	})
+	for name, contents := range extra {
+		files[name] = contents
+	}
+	return files
+}
+
+// An email worker renders its words: the answer the mailer renders through `@react-email/render` loads the words and
+// is left, and so is the mailer when it loads them itself. The same worker with the mailer's render import taken out,
+// a worker with no render import, answers with the words and is reported, so the silence is the rendering's.
+func TestBoundaryNoWorkerTranslationsImportLeavesWordsAnEmailRenders(test *testing.T) {
+	test.Parallel()
+	rule_testing.ExpectClean(test, wordsRun(test, emailFiles(emailMailerRendering, nil), wordsModule, apiWorkerOnly))
+	rule_testing.ExpectClean(test, wordsRun(test, emailFiles(
+		"import { render } from '@react-email/render';\n"+wordsLoading("./translations/en")+
+			"export const mail = render(answer);\n", nil), emailMailer, apiWorkerOnly))
+	rule_testing.ExpectFindings(test, wordsRun(test, emailFiles(
+		"import { answer } from './OrderAnswer';\nexport const mail = answer;\n", nil), wordsModule, apiWorkerOnly),
+		"workerImportsTranslations")
+}
+
+// An import of `@react-email/render` that names types alone loads nothing on workerd, as wrangler's esbuild erases
+// it, so the mailer renders no document and the answer it loads is reported: one written `type`, and one whose
+// binding is used only as a type.
+func TestBoundaryNoWorkerTranslationsImportReportsWordsBehindATypeOnlyRenderImport(test *testing.T) {
+	test.Parallel()
+	for name, mailerSource := range map[string]string{
+		"an import written type": "import type { Options } from '@react-email/render';\n" +
+			"import { answer } from './OrderAnswer';\nexport const options: Options = {};\nexport const mail = answer;\n",
+		"a binding used only as a type": "import { render } from '@react-email/render';\n" +
+			"import { answer } from './OrderAnswer';\nexport type Render = typeof render;\nexport const mail = answer;\n",
+	} {
+		result := wordsRun(test, emailFiles(mailerSource, nil), wordsModule, apiWorkerOnly)
+		if len(result.Diagnostics) != 1 || result.Diagnostics[0].Message.Id != "workerImportsTranslations" {
+			test.Errorf("%s renders nothing and the words it reaches were not reported once: %v", name,
+				result.Diagnostics)
+		}
+	}
+}
+
+// The package is the module the specifier resolves to, so a local module named render renders no email, whether the
+// mailer imports it by its path or through a `paths` alias spelled `@react-email/render`: the words are reported.
+func TestBoundaryNoWorkerTranslationsImportReportsWordsBehindALocalRender(test *testing.T) {
+	test.Parallel()
+	for name, files := range map[string]map[string]string{
+		"a local module named render": emailFiles("import { render } from './render';\n"+
+			"import { answer } from './OrderAnswer';\nexport const mail = render(answer);\n",
+			map[string]string{emailLocalRender: emailLocalRenderSource}),
+		"a paths alias spelled as the package": emailFiles(emailMailerRendering, map[string]string{
+			"tsconfig.json":    emailAliasTsconfig,
+			emailAliasedRender: emailLocalRenderSource,
+		}),
+	} {
+		result := wordsRun(test, files, wordsModule, apiWorkerOnly)
+		if len(result.Diagnostics) != 1 || result.Diagnostics[0].Message.Id != "workerImportsTranslations" {
+			test.Errorf("%s renders no email and the words it reaches were not reported once: %v", name,
+				result.Diagnostics)
+		}
+	}
+}
+
+// emailMailerApart is a mailer that renders an email and loads nothing of the order's, so the answer is outside its
+// reach.
+const emailMailerApart = "import { render } from '@react-email/render';\nexport const mail = render('order');\n"
+
+// emailEntryBoth is the api worker's main loading the mailer and the answer side by side.
+const emailEntryBoth = "import { mail } from '../../source/orders/OrderMailer';\n" +
+	"import { answer } from '../../source/orders/OrderAnswer';\nexport default { mail, answer };\n"
+
+// The known cost of admitting a rendering worker whole. A worker that renders an email can answer a client too, and a
+// file it runs that loads the words outside the mailer's reach may be that answer, yet it is left, as the email's
+// templates are when the mailer is handed them through a constructor. Narrowing the admission starts here: this row
+// turns reported.
+func TestBoundaryNoWorkerTranslationsImportLeavesWordsOutsideTheRenderingAsTheKnownCost(test *testing.T) {
+	test.Parallel()
+	rule_testing.ExpectClean(test, wordsRun(test, emailFiles(emailMailerApart,
+		map[string]string{workerdApiEntry: emailEntryBoth}), wordsModule, apiWorkerOnly))
+}
+
+// The admission is the rendering worker's alone. Beside an api worker that renders an email, an image worker with no
+// render import that runs the answer is reported on it; and when both workers run the answer it is reported too,
+// naming the image worker, the one that renders none, though the run lists the api worker first.
+func TestBoundaryNoWorkerTranslationsImportReportsWordsInAWorkerThatRendersNoEmail(test *testing.T) {
+	test.Parallel()
+	bothWorkers := map[string]bool{workerdApiEntry: false, workerdImageEntry: false}
+	imageEntry := "import { answer } from '@source/orders/OrderAnswer';\nexport default { answer };\n"
+	rule_testing.ExpectFindings(test, wordsRun(test, emailFiles(emailMailerApart,
+		map[string]string{workerdImageEntry: imageEntry}), wordsModule, bothWorkers), "workerImportsTranslations")
+	result := wordsRun(test, emailFiles(emailMailerApart, map[string]string{
+		workerdApiEntry:   emailEntryBoth,
+		workerdImageEntry: imageEntry,
+	}), wordsModule, bothWorkers)
+	rule_testing.ExpectFindings(test, result, "workerImportsTranslations")
+	if len(result.Diagnostics) == 1 &&
+		!strings.Contains(result.Diagnostics[0].Message.Description, "from workers/image/ImageWorkerMain.ts") {
+		test.Errorf("the finding names a worker that renders an email: %q", result.Diagnostics[0].Message.Description)
+	}
+}
+
 // wordsFingerprintOf is the rule's program fingerprint over a fixture under the given workers, read through a probe
 // that runs the rule's own ProgramFingerprint with the view the walk hands it.
 func wordsFingerprintOf(test *testing.T, files map[string]string, workers map[string]bool) [sha256.Size]byte {
@@ -203,8 +351,9 @@ func wordsFingerprintOf(test *testing.T, files map[string]string, workers map[st
 }
 
 // The fingerprint moves with what the verdict reads beyond the file: a file loading words joining a worker's reach,
-// the worker its finding names changing, and an importer's binding turning from a type use into a value use. A file
-// joining the reach that loads no words, an edit to the words and an edit to the module leave it, so the findings
+// the worker its finding names changing, an importer's binding turning from a type use into a value use, and a render
+// import joining a worker that runs a file loading words. A file joining the reach that loads no words, a render
+// import in a worker that runs no words, an edit to the words and an edit to the module leave it, so the findings
 // cache doesn't walk every file again for a change that can't move a finding.
 func TestBoundaryNoWorkerTranslationsImportFingerprintsWhatItsVerdictReads(test *testing.T) {
 	test.Parallel()
@@ -224,6 +373,12 @@ func TestBoundaryNoWorkerTranslationsImportFingerprintsWhatItsVerdictReads(test 
 		"the worker its finding names changing": {files: wordsFiles(moduleSource, map[string]string{
 			workerdImageEntry: "import { answer } from '@source/orders/OrderAnswer';\nexport default { answer };\n",
 		}), workers: map[string]bool{workerdImageEntry: false}},
+		"a render import joining the worker": {files: wordsFiles(moduleSource, map[string]string{
+			workerdApiEntry: "import { render } from '@react-email/render';\n" +
+				"import { answer } from '../../source/orders/OrderAnswer';\nexport default { mail: render(answer) };\n",
+			emailRenderPackage:  emailRenderDeclarations,
+			emailRenderManifest: emailRenderManifestSource,
+		}), workers: apiWorkerOnly},
 	}
 	for name, row := range moved {
 		if wordsFingerprintOf(test, row.files, row.workers) == base {
@@ -237,6 +392,23 @@ func TestBoundaryNoWorkerTranslationsImportFingerprintsWhatItsVerdictReads(test 
 	if typeUse == base {
 		test.Error("the entry's binding turned from a value use into a type use and the fingerprint held, so the " +
 			"module's finding would replay after esbuild stopped bundling it")
+	}
+
+	// The image worker runs no words, so a render import joining it moves nothing.
+	bothWorkers := map[string]bool{workerdApiEntry: false, workerdImageEntry: false}
+	installed := map[string]string{
+		emailRenderPackage:  emailRenderDeclarations,
+		emailRenderManifest: emailRenderManifestSource,
+	}
+	imageRendering := map[string]string{
+		workerdImageEntry:   "import { render } from '@react-email/render';\nexport default { mail: render('image') };\n",
+		emailRenderPackage:  emailRenderDeclarations,
+		emailRenderManifest: emailRenderManifestSource,
+	}
+	if wordsFingerprintOf(test, wordsFiles(moduleSource, imageRendering), bothWorkers) !=
+		wordsFingerprintOf(test, wordsFiles(moduleSource, installed), bothWorkers) {
+		test.Error("a render import in a worker that runs no words moved the fingerprint, so the findings cache " +
+			"walks files whose verdict can't change")
 	}
 
 	for name, files := range map[string]map[string]string{
