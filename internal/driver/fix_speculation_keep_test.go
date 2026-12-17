@@ -78,7 +78,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 			return inner(fileName, text, parsed)
 		}
 
-		summary, _, _, applyProposedFixesError := applyProposedFixes(
+		summary, _, _, _, applyProposedFixesError := applyProposedFixes(
 			testInvocation,
 			context.Background(),
 			graph,

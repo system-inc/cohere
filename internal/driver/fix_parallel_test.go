@@ -68,7 +68,7 @@ func TestTheParallelFormatPassMatchesTheSerialOne(test *testing.T) {
 		parallelFormatWorkers = func() int { return workers }
 		defer func() { parallelFormatWorkers = previous }()
 
-		summary, _, _, applyProposedFixesError := applyProposedFixes(
+		summary, _, _, _, applyProposedFixesError := applyProposedFixes(
 			testInvocation,
 			context.Background(),
 			graph,

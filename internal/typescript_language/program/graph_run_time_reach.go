@@ -98,7 +98,8 @@ func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
 // ImportReach is every file of this program roots reach along any import, a type's among them, by file name, the
 // roots too: the files a program built from those roots, under the same module resolution, holds as its own, which a
 // caller can read before that program exists (#zbed9xx). A file of a library (node_modules) or a bundled lib ends the
-// walk, as RunTimeReach's does. A file only a `/// <reference path>` names is not followed.
+// walk, as RunTimeReach's does. A `/// <reference>` directive is not followed, since what it names depends on options
+// the two programs may not share; CarriesReferenceDirectives says when a reach holds one.
 func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
 	reached := map[string]bool{}
 	var queue []*ast.SourceFile
@@ -129,6 +130,19 @@ func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
 		}
 	}
 	return reached, nil
+}
+
+// CarriesReferenceDirectives reports whether any of fileNames, files of this program, names another file by a
+// `/// <reference path>` or `/// <reference types>` directive, which brings that file into a program though no import
+// names it, and which ImportReach does not follow.
+func (graph *Graph) CarriesReferenceDirectives(fileNames map[string]bool) bool {
+	for fileName := range fileNames {
+		sourceFile := graph.Program.GetSourceFile(tspath.RootedFilePath(fileName))
+		if sourceFile != nil && (len(sourceFile.ReferencedFiles) > 0 || len(sourceFile.TypeReferenceDirectives) > 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadsAtRunTime is whether the import or export that holds specifier loads its module when the file runs. See

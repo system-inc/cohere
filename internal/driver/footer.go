@@ -112,6 +112,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.WouldChange > 0 {
 		line += " • " + style.red(wouldChangeSegment(summary))
 	}
+	// Beside what would change, since each is a repair `--fix` will not make: a runtime refused it, and its finding
+	// says why.
+	if summary.RepairsHeld > 0 {
+		line += " • ⚠ " + counted(summary.RepairsHeld, "repair held", "repairs held")
+	}
 	if summary.Gaps.nothingChecked() {
 		line += " • " + style.red(nothingCheckedSentence(summary.Gaps.Excluded))
 	}

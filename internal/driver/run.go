@@ -1021,6 +1021,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// the graph was rebuilt underneath these diagnostics. Both cases are the same instruction, which
 	// is why one nil check covers them.
 	var reusableWalk *program.Result
+	// The repairs the fix phase held for the runtimes, for the lint phase to say beside their findings.
+	var repairsHeld heldRepairs
 
 	// `--format-only` proposes no fixes, so it reads no rules and its verdict cannot hang on their config.
 	if (runFix && !*formatOnly) || runLint {
@@ -1301,7 +1303,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if runtimeHoldError != nil {
 			return runEnd{}, runtimeHoldError
 		}
-		fixSummary, fixWalk, lineEndings, applyProposedFixesError := applyProposedFixes(
+		fixSummary, fixWalk, lineEndings, heldRepairs, applyProposedFixesError := applyProposedFixes(
 			invocation,
 			backgroundContext, graph, fixFiles, fixRules,
 			formatPlan,
@@ -1313,6 +1315,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			runtimeHold,
 		)
 		fixDuration := time.Since(fixStart)
+		repairsHeld = heldRepairsOf(heldRepairs)
+		// What the fix phase held; the lint phase, when it runs, counts the findings it says it beside instead.
+		invocation.summary.RepairsHeld = len(heldRepairs)
 		// With no formatter the transform only declines each file, which is not formatting.
 		if formatter != nil {
 			invocation.summary.Formatting = formatting.Total()
@@ -1727,6 +1732,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			FindingRuntimes:   merged.runtimes,
 			RuntimeLints:      merged.lints,
 			Counts:            lintCounts,
+			RepairsHeld:       repairsHeld,
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
 		streams.Show(invocation.streams.output)

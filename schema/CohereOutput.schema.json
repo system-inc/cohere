@@ -93,6 +93,23 @@
                     "type": "array",
                     "items": { "type": "string" },
                     "description": "The runtimes whose programs found this finding, a type error or a rule's, in name order. Absent for one the project's own program found."
+                },
+                "fixHeld": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["runtimes", "reason"],
+                    "description": "Why the fix phase did not make this finding's repair: it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
+                    "properties": {
+                        "runtimes": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "The runtimes that refused the repair, in name order."
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "What each found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
+                        }
+                    }
                 }
             }
         },
@@ -1014,6 +1031,10 @@
                 "nestedWouldChangeConsidered": {
                     "type": "integer",
                     "description": "The nested repositories' files the formatter read, the scope nestedWouldChange was found in. Absent when zero."
+                },
+                "repairsHeld": {
+                    "type": "integer",
+                    "description": "The repairs the fix phase held because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
                 },
                 "formatIgnores": {
                     "type": "integer",
