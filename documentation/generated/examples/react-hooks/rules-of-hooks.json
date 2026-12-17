@@ -23,6 +23,7 @@
         "rulesOfHooksCallback",
         "rulesOfHooksClassComponent",
         "rulesOfHooksConditional",
+        "rulesOfHooksDynamic",
         "rulesOfHooksEffectEventEscape",
         "rulesOfHooksLoop",
         "rulesOfHooksNotComponent",

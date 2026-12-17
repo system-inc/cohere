@@ -311,6 +311,23 @@ var statedDivergences = map[string]StatedDivergence{
 		Reason:   "`useFoo` is hook-named but calls no hook, and cohere's compilation gate requires a hook call in the body; probed with controls showing the same write reports from a function that does call one",
 	},
 
+	// The compilation gate once more, for `hooks`. Both goldens call a Hook-named property of a local
+	// inside an `if`, in a component with no JSX and no Hook call ESLint would spell as one. Upstream's
+	// harness compiles every function (`all` mode); infer mode, what Next runs, compiles neither, and
+	// babel-plugin-react-compiler 1.0.0 in infer mode was measured considering no function in either.
+	// With a `return <div />` added, the component compiles and both upstream and cohere report the
+	// conditional call, which `TestRulesOfHooksCompilerHalfNeedsACompiledFunction` pins both ways.
+	"rules-of-hooks/error.invalid-conditionally-methodcall-hooklike-property-of-local.js": {
+		Fixture:  "rules-of-hooks/error.invalid-conditionally-methodcall-hooklike-property-of-local.js",
+		Boundary: "TestRulesOfHooksCompilerHalfNeedsACompiledFunction",
+		Reason:   "the component has neither JSX nor a Hook call by name, so infer mode does not compile it and cohere judges the method call only in a compiled function",
+	},
+	"rules-of-hooks/error.invalid-condtionally-call-hooklike-property-of-local.js": {
+		Fixture:  "rules-of-hooks/error.invalid-condtionally-call-hooklike-property-of-local.js",
+		Boundary: "TestRulesOfHooksCompilerHalfNeedsACompiledFunction",
+		Reason:   "the component has neither JSX nor a Hook call by name, so infer mode does not compile it and cohere follows the aliased property only in a compiled function",
+	},
+
 	// Three `preserve-manual-memoization` goldens that upstream's own fixture headers call
 	// mistakes. Staying silent on them is the correct answer rather than a missed finding, so
 	// scoring them as targets makes the rule's number describe the corpus rather than the rule.

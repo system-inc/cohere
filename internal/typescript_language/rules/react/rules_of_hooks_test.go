@@ -1486,6 +1486,12 @@ func TestRulesOfHooksMessages(test *testing.T) {
 			messageRulesOfHooksEffectEventEscape.Id,
 			messageRulesOfHooksEffectEventEscape.Description,
 		},
+		{
+			"rulesOfHooksDynamic",
+			"This Hook is called through a value that can be a different function",
+			messageRulesOfHooksDynamic.Id,
+			messageRulesOfHooksDynamic.Description,
+		},
 	}
 	for _, pair := range pairs {
 		if pair.actualId != pair.id {

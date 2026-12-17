@@ -16174,7 +16174,7 @@
             "namespace": "react-hooks",
             "origin": "react-hooks",
             "upstreamName": "react-hooks/rules-of-hooks",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
@@ -16183,6 +16183,7 @@
                 "rulesOfHooksCallback",
                 "rulesOfHooksClassComponent",
                 "rulesOfHooksConditional",
+                "rulesOfHooksDynamic",
                 "rulesOfHooksEffectEventEscape",
                 "rulesOfHooksLoop",
                 "rulesOfHooksNotComponent",

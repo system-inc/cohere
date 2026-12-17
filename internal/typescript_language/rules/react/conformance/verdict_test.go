@@ -87,18 +87,18 @@ func TestAggregatedScoreAgainstReactsOwnFixtures(test *testing.T) {
 	}
 
 	// This test scores `NothingImplemented`, so it measures the categorisation rather than any rule:
-	// 18 fixtures carry a stated divergence, and every other addressable fixture lands in
+	// 20 fixtures carry a stated divergence, and every other addressable fixture lands in
 	// `not scored` because the implementation handed in here declines everything.
 	//
 	// That is deliberate and it is why this package still depends on nothing in the rule run.
 	// The same partition with real rules running is
 	// `react_conformance_score.TestAggregateWithTheRulesWired`, and the two are meant to differ:
 	// this one answers "what could be asked", that one answers "what did the rules say".
-	if got := report.Counts[VerdictStatedDivergence]; got != 18 {
-		test.Errorf("stated-divergence %d, want 18", got)
+	if got := report.Counts[VerdictStatedDivergence]; got != 20 {
+		test.Errorf("stated-divergence %d, want 20", got)
 	}
-	if got := report.Counts[VerdictNotScored]; got != 171 {
-		test.Errorf("not-scored %d, want 171", got)
+	if got := report.Counts[VerdictNotScored]; got != 169 {
+		test.Errorf("not-scored %d, want 169", got)
 	}
 
 	test.Logf("\n%s", report.Summary())

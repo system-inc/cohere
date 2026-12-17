@@ -44,6 +44,7 @@ func TestUnjoinedMessageIdsAreEnumerated(test *testing.T) {
 		"hooks :: rulesOfHooksTopLevel":                     true,
 		"hooks :: rulesOfHooksClassComponent":               true,
 		"hooks :: rulesOfHooksAsync":                        true,
+		"hooks :: rulesOfHooksDynamic":                      true,
 		"set-state-in-render :: setStateInRender":           true,
 		"set-state-in-render :: setStateInUseMemo":          true,
 		"use-memo :: useMemoCallbackNotInline":              true,
