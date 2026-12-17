@@ -33,7 +33,10 @@ func TestAnEditToAnExtendedSetReJudgesTheFindingsOnRecord(test *testing.T) {
 	settings_chain.ReplaceSetFilesForTest(test, setsWithTypeScriptEndingIn(test, " "))
 	judged, _ := fixture.run(true, "--no-fix", "--json", "--phases")
 	if !strings.Contains(judged, `"checked":2,"cached":0,`) ||
-		!strings.Contains(judged, `"findingsMissReason":"files not replayed: 2 whose bytes, rules or settings changed"`) {
+		!strings.Contains(
+			judged,
+			`"findingsMissReason":"files not replayed: 2 whose bytes, rules or settings changed"`,
+		) {
 		test.Errorf("an edit to the extended set replayed the findings on record:\n%s", judged)
 	}
 }
