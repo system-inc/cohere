@@ -1,5 +1,24 @@
 package rule
 
+// Traits is what a rule declares about itself apart from how it runs: the facts the walk, the findings cache,
+// the coverage report and the docs read without running it. Each field means what the Rule field of the same
+// name means, and traitsOf copies them, so the framework reads `subject.NeedsTypeChecker` off an Entry or a
+// Bound without knowing the rule's options type. TestTraitsCarryEveryRuleField holds the two field lists equal.
+type Traits struct {
+	Name                    string
+	Aliases                 []string
+	NoListener              NoListenerKind
+	NeedsTypeChecker        bool
+	ProgramReads            ProgramRead
+	TypeReach               TypeReach
+	ResolvesReactValueTypes bool
+	Guards                  []string
+
+	// HasProgramFingerprint is whether the rule declares a ProgramFingerprint, which the findings cache reads
+	// before any options are decided.
+	HasProgramFingerprint bool
+}
+
 // ReadsOtherFiles reports whether the rule judges a fact about files beyond the one it is handed, an importer, a
 // reachable module, a sibling folder. Such a verdict is only as true as the program it is handed, so a runtime's
 // partial program never runs it: the project's own program does.
