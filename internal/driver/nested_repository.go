@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/edit"
@@ -74,6 +76,49 @@ func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocati
 		start = startedIn
 	}
 	return writeRepositoryRoot(start, location.Root)
+}
+
+// narrowToStartingRepository is the files a run started inside a nested repository judges: that repository's, and
+// the repositories below it, which are the files it may write (#r1wsj43). A repository whose root holds no project of
+// its own, as Base and Structure hold no tsconfig, is located as the project above it, whose program is built whole so
+// types and module resolution read every file. Its run covers its own files, as a named directory narrows a run,
+// each judged by its own repository's settings, so the findings and counts are the root run's for those same files.
+//
+// Not widened to the files that import them, as a named path's dependent closure is: a parent's file that imports the
+// library belongs to the parent, whose own run judges it. The whole tree, unchanged, when the run started in the
+// project's own repository, repositoryRoot then being the project's root (writeRepositoryRoot).
+func narrowToStartingRepository(
+	projectRoot string,
+	repositoryRoot string,
+	projectFiles []*ast.SourceFile,
+) (formatScope, []*ast.SourceFile) {
+	if filepath.Clean(repositoryRoot) == filepath.Clean(projectRoot) {
+		return formatScope{Everything: true}, projectFiles
+	}
+	kept := make([]*ast.SourceFile, 0, len(projectFiles))
+	index := map[string]struct{}{}
+	fileNames := []string{}
+	for _, sourceFile := range projectFiles {
+		path := filepath.Clean(sourceFile.FileName().AsString())
+		if !pathWithin(path, repositoryRoot) {
+			continue
+		}
+		kept = append(kept, sourceFile)
+		index[path] = struct{}{}
+		fileNames = append(fileNames, path)
+	}
+	sort.Strings(fileNames)
+	relative, relativeError := filepath.Rel(projectRoot, repositoryRoot)
+	if relativeError != nil {
+		relative = repositoryRoot
+	}
+	request := "the files of nested repository " + filepath.ToSlash(relative)
+	return formatScope{
+		FileNames:          fileNames,
+		index:              index,
+		Description:        request,
+		RequestDescription: request,
+	}, kept
 }
 
 // unwritableRepository says why a run writing repositoryRoot may not write fileName, as the phrase a

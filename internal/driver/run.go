@@ -925,6 +925,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if graph != nil {
 			lintScope, projectFiles = narrowToClosure(invocation, graph, scope, projectFiles)
 		}
+	} else if graph != nil {
+		lintScope, projectFiles = narrowToStartingRepository(location.Root, repositoryRoot, projectFiles)
 	}
 
 	switch {

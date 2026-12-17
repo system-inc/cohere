@@ -87,7 +87,9 @@ there. An override in the root's file that reaches only a submodule's files is
 refused, naming the submodule's file to write it in. To move: give each submodule of yours a Cohere.ts that names its
 sets in `extends`, since recognition reads a project's own tsconfig and a submodule keeps none, move each override the
 root wrote for a submodule's paths into that submodule's file, written from its root, and fold a plain folder's
-Cohere.ts into the root's as an override. `cohere:system-inc/base` no longer holds Base's layering or its command
+Cohere.ts into the root's as an override. A run started inside a submodule whose root holds no project of its own, as
+Base and Structure hold no tsconfig, builds the program above it and judges only that submodule's files and those of
+the repositories below it, as a named directory narrows a run, with the findings a root run gives for them. `cohere:system-inc/base` no longer holds Base's layering or its command
 line's import bans, and `cohere:system-inc/structure` no longer turns its rules off for `**/libraries/nexus/**`: Base
 and Nexus are repositories of their own, so those live in their own files.
 
