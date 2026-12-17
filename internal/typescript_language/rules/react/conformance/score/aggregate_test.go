@@ -85,14 +85,16 @@ func TestAggregateWithTheRulesWired(test *testing.T) {
 	// The pinned numbers. Exact rather than floors, because the whole point of the wiring is that
 	// this number can now be wrong, and a floor cannot tell an improvement from a regression.
 	//
-	// Measured 2026-08-24 against facebook/react@bd6ea412c673.
+	// Measured against facebook/react@bd6ea412c673. The `hooks` rows moved when rules-of-hooks took the
+	// compiler's dynamic Hooks (#7c2y6ad): seven passed, two became stated divergences on the
+	// compilation gate, and no fixture that passed before fails.
 	for _, want := range []struct {
 		Verdict react_conformance.Verdict
 		Count   int
 	}{
-		{react_conformance.VerdictPassed, 37},
-		{react_conformance.VerdictFailed, 25},
-		{react_conformance.VerdictStatedDivergence, 18},
+		{react_conformance.VerdictPassed, 44},
+		{react_conformance.VerdictFailed, 16},
+		{react_conformance.VerdictStatedDivergence, 20},
 		{react_conformance.VerdictUnresolvableTypes, 8},
 		// The only one of the five that moved when the clean population was vendored, and the four
 		// that did not are the reassurance: adding 70 fixtures nothing addresses must change the

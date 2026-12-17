@@ -68,14 +68,15 @@ import (
 // The three Hooks messages the corpus uses, spelled once because they are long and because a typo
 // in one copy of a 200-character literal is invisible in review.
 //
-// Upstream emits four distinct Hooks messages and cohere's rule carries nine message ids, so the
+// Upstream emits four distinct Hooks messages and cohere's rule carries ten message ids, so the
 // join is many-to-one in both directions. That asymmetry is real rather than a modelling shortcut:
 // React's `Hooks` category makes one distinction (called conditionally / referenced as a value /
 // called somewhere that is not a component body / not stable across renders) where cohere's rule
-// makes nine, because cohere's messages were written to tell a developer which shape they wrote.
+// makes ten, because cohere's messages were written to tell a developer which shape they wrote.
 const (
 	hooksConditional    = "Hooks must always be called in a consistent order, and may not be called conditionally. See the Rules of Hooks (https://react.dev/warnings/invalid-hook-call-warning)"
 	hooksNestedFunction = "Hooks must be called at the top level in the body of a function component or custom hook, and may not be called within function expressions. See the Rules of Hooks (https://react.dev/warnings/invalid-hook-call-warning)"
+	hooksDynamic        = "Hooks must be the same function on every render, but this value may change over time to a different function. See https://react.dev/reference/rules/react-calls-components-and-hooks#dont-dynamically-use-hooks"
 )
 
 // Rules are the cohere rules wired to upstream rule names, with the message join for each.
@@ -120,6 +121,7 @@ var Rules = map[string]RuleUnderTest{
 			"rulesOfHooksTopLevel":       {Heading: "Error", Text: hooksNestedFunction},
 			"rulesOfHooksClassComponent": {Heading: "Error", Text: hooksNestedFunction},
 			"rulesOfHooksAsync":          {Heading: "Error", Text: hooksNestedFunction},
+			"rulesOfHooksDynamic":        {Heading: "Error", Text: hooksDynamic},
 		},
 	},
 	"set-state-in-render": {
@@ -182,23 +184,25 @@ var Rules = map[string]RuleUnderTest{
 	},
 }
 
-// # The `hooks` result, and why 25 of 57 fail
+// # The `hooks` result, and why 16 of 57 fail
 //
-// Measured 2026-08-24: `rules-of-hooks` scores 32 passed and 25 failed against React's own Hooks
-// goldens. Those 25 are the deliverable of this wiring rather than a problem with it, and they
-// partition cleanly into four causes, every one hand-checked against the golden.
+// `rules-of-hooks` scores 39 passed, 16 failed and 2 stated divergences against React's own Hooks
+// goldens. The failures are the open part of this wiring rather than a problem with it, and they
+// partition into four causes, every one hand-checked against the golden.
 //
-// The root cause of the first three is one fact stated in the rule's own doc comment: cohere's
-// `rules-of-hooks` is a port of **ESLint's** `rules-of-hooks`, whose subject is where a hook call
-// sits in the control-flow graph. React's `Hooks` error category is emitted by the compiler, which
-// runs a wider analysis over its own intermediate representation. The two share a name and a
-// message vocabulary and are not the same validator, so a fixture can be a true Hooks violation
-// upstream and outside the ported rule's subject entirely.
+// The root cause of the first two is that cohere's `rules-of-hooks` is a port of **ESLint's**
+// `rules-of-hooks`, whose subject is where a hook call sits in the control-flow graph, while React's
+// `Hooks` category is emitted by the compiler's `validateHooksUsage` over its own intermediate
+// representation. The rule has taken the compiler's value kinds inside a compiled function (#7c2y6ad):
+// a Hook reached through a local, a prop or another Hook's return reports as dynamic, and an optional
+// call as conditional. That closed seven goldens, the four "must be the same function on every
+// render" ones and the three optional calls. The two property-of-local goldens are stated
+// divergences, since infer mode does not compile their component (`classify.go`).
 //
 //	9  hook referenced as a VALUE rather than called
 //	   `const x = useState;`, `<Child foo={useFoo} />`, a hook in a ternary or a conditional test.
 //	   ESLint's rule never looks at a bare reference; the compiler reports it because lowering has
-//	   to place the value somewhere. Wholly outside the ported rule's subject.
+//	   to place the value somewhere. Not yet ported.
 //	   error.invalid-assign-hook-to-local.js, error.invalid-pass-hook-as-prop.js,
 //	   error.invalid-pass-hook-as-call-arg.js, error.propertyload-hook.js,
 //	   error.hook-property-load-local-hook.js, error.invalid-ternary-with-hook-values.js,
@@ -206,18 +210,13 @@ var Rules = map[string]RuleUnderTest{
 //	   rules-of-hooks/error.invalid-hook-as-conditional-test.js,
 //	   rules-of-hooks/error.invalid-hook-reassigned-in-conditional.js
 //
-//	8  a conditional call the ported rule cannot SEE as a hook call
-//	   Two shapes. An optional call, `useConditionalHook?.()`, and a hook reached through an
-//	   ALIAS, either an aliased import (`import {useState as state}`) or a property of a local. The
-//	   ported rule decides hook-ness from the callee's spelling, deliberately and for fidelity
-//	   (`rules_of_hooks.go` records that it answers nothing by resolution because oxc reads the
-//	   syntactic parent and never resolves). `state()` is not spelled like a hook, so nothing fires.
-//	   The compiler resolves through the module graph and knows it is `useState`.
-//
-//	4  hook identity not stable across renders
-//	   `const useMedia = useVideoPlayer(); useMedia();`: a hook obtained from another hook's return
-//	   value or from a prop. Upstream's message is "must be the same function on every render", an
-//	   inter-procedural value-tracking judgment. ESLint's rule has no counterpart.
+//	3  a conditional call the rule does not read as a hook call
+//	   An import renamed away from a Hook's name (`import {useState as state}`), which the compiler
+//	   types as a Hook through the module it came from, and an unnamed callback upstream's `all`
+//	   harness compiles and infer mode does not.
+//	   error.invalid-conditional-call-aliased-hook-import.js,
+//	   error.invalid-conditional-call-aliased-react-hook.js,
+//	   rules-of-hooks/todo.error.rules-of-hooks-d0935abedc42.js
 //
 //	3  the violation IS found, under a different one of React's four Hooks messages
 //	   The only category here that is about this join rather than about scope. React chooses between
@@ -242,9 +241,9 @@ var Rules = map[string]RuleUnderTest{
 //
 // These are recorded here, in prose, rather than moved into `statedDivergences`. The distinction is
 // deliberate and it is the same one `verdict.go` draws: a stated divergence is a boundary somebody
-// decided and a test holds in place, whereas these 25 are an unclosed gap between two validators
-// that share a name. Parking them in the excluded column would turn a real 32-of-57 into a
-// decorative 32-of-32, which is exactly the pressure `verdict.go` warns that a scoring harness
+// decided and a test holds in place, whereas these 16 are an unclosed gap between two validators
+// that share a name. Parking them in the excluded column would turn a real 39-of-57 into a
+// decorative score, which is exactly the pressure `verdict.go` warns that a scoring harness
 // creates. They should stay failures until somebody decides to widen the rule or to state the
 // boundary formally.
 
@@ -406,12 +405,12 @@ func Analyze(
 			// the set of ids that land here at zero, with a control asserting it observed findings
 			// at all so the zero cannot come from a probe that never ran.
 			//
-			// Measured: 48 findings across the wired rules on this corpus, drawn from 9 distinct
+			// Measured: 55 findings across the wired rules on this corpus, drawn from 10 distinct
 			// ids, and none of them lands here. A mutation making this branch assign a default
 			// message instead of skipping therefore survives the suite, and that is an equivalent
 			// mutant rather than a fixture gap: no input in this corpus can reach the branch. The
-			// nine exercised ids are globalReassignment, rulesOfHooksConditional (27),
-			// rulesOfHooksLoop (7), rulesOfHooksNotComponent (5), rulesOfHooksCallback (4),
+			// ten exercised ids are rulesOfHooksConditional (30), rulesOfHooksLoop (7),
+			// rulesOfHooksNotComponent (5), rulesOfHooksCallback (4), rulesOfHooksDynamic (4),
 			// invalidGatingDirective, unsupportedEval, useMemoCallbackNotInline,
 			// useMemoDependencyListNotArrayLiteral and useMemoCallbackReassignsOuterVariable.
 			//

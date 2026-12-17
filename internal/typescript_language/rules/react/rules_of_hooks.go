@@ -70,6 +70,15 @@ var (
 			"owns it, so passing the call's result straight into something else hands out a " +
 			"reference that outlives it. Assign it to a local first and call that from an effect.",
 	}
+	messageRulesOfHooksDynamic = rule.Message{
+		Id: "rulesOfHooksDynamic",
+		Description: "This Hook is called through a value that can be a different function on the next " +
+			"render: a method on a local object, a prop, or something another Hook returned. React " +
+			"keeps a Hook's state by its place in the call order and expects the same function in " +
+			"that place every time, and React Compiler skips the whole component rather than guess. " +
+			"Import the Hook and call it directly, or have the Hook that hands it out return the " +
+			"value instead.",
+	}
 )
 
 // RulesOfHooks enforces React's Rules of Hooks: a Hook runs on every render, in the same order, in
@@ -87,6 +96,8 @@ var (
 //	invalid: class C { m() { useHook(); } }
 //	invalid: async function Component() { useHook(); }
 //	invalid: function Component() { useEffect(() => { useHook(); }); }
+//	invalid: function Component(props) { props.useValue(); return <div />; }   (dynamic)
+//	valid:   import * as Hooks from './hooks'; function Component() { Hooks.useThing(); return <div />; }
 //
 // # Which implementation this reproduces, and why the answer is not obvious here
 //
@@ -173,7 +184,20 @@ var (
 // capability one: oxc's `get_declaration_identifier` reads the **syntactic** parent (a variable
 // declarator, an assignment target, an assignment pattern, an object property key) and never
 // resolves anything. Resolving would report on shapes upstream is silent for. The rule therefore
-// declares no type checker, and the checker is not consulted anywhere.
+// consults no checker for any of the ESLint arms.
+//
+// # The compiler's half, which does resolve
+//
+// Inside a function React Compiler compiles, the rule also answers what the compiler's own
+// `validateHooksUsage` answers, because the compiler skips a component it reports and a skipped
+// component is the finding this rule's users need. Two things widen there: a Hook reached through a
+// value that can change between renders (`form.useIsValid()` on a local, `props.useValue()`, a Hook
+// another Hook returned) reports `rulesOfHooksDynamic`, and such a call off the render path, inside an
+// optional chain included, reports as conditional. Telling `props.useValue()` from
+// `Hooks.useValue()` on a namespace import is a question about where a name is declared, so this
+// half resolves names through the checker. `hook_value_kind.go` holds the lattice, the
+// measurements, and what it gives up. Outside a compiled function nothing changes: ESLint never
+// asks, and neither does this rule.
 //
 // # The control-flow graph, and the one place it does not answer the question
 //
@@ -228,7 +252,9 @@ var (
 // and then passed to a child is a finding this port gives up.
 var RulesOfHooks = rule.Rule[RulesOfHooksOptions]{
 	Name: "react-hooks/rules-of-hooks",
-	Run:  runRulesOfHooks,
+	// Only the compiler's half reads it, to tell a local from an import; see the rule's note.
+	NeedsTypeChecker: true,
+	Run:              runRulesOfHooks,
 }
 
 // RulesOfHooksOptions is upstream's schema for this rule, which declares one option that changes
@@ -249,6 +275,8 @@ func runRulesOfHooks(ruleContext rule.Context, options rule.Given[RulesOfHooksOp
 	// Hook call. Most functions contain none, and building a graph for them would make this rule pay
 	// per function rather than per Hook.
 	graphs := map[*ast.Node]*hookPathFacts{}
+	roots := compilationRoots{}
+	kindsByRoot := map[*ast.Node]*hookValueKinds{}
 
 	return rule.Listeners{
 		ast.KindCallExpression: func(node *ast.Node) {
@@ -257,7 +285,23 @@ func runRulesOfHooks(ruleContext rule.Context, options rule.Given[RulesOfHooksOp
 				return
 			}
 			callee := call.Expression
-			if !isHookCallee(callee) {
+
+			// In a compiled function's own body the callee's value kind decides, as the compiler
+			// decides; everywhere else the spelling does, as ESLint decides.
+			calleeKind := hookValueLocal
+			compiledBody := false
+			if ruleContext.TypeChecker != nil {
+				if owner := enclosingFunctionForHook(node); owner != nil && roots.isRoot(owner) {
+					compiledBody = true
+					kinds, built := kindsByRoot[owner]
+					if !built {
+						kinds = newHookValueKinds(ruleContext, owner)
+						kindsByRoot[owner] = kinds
+					}
+					calleeKind = kinds.expressionKind(callee)
+				}
+			}
+			if !isHookCallee(callee) && !calleeKind.isHookCall() {
 				return
 			}
 
@@ -332,8 +376,17 @@ func runRulesOfHooks(ruleContext rule.Context, options rule.Given[RulesOfHooksOp
 				return
 			}
 
-			if !facts.analysis.IsOnEveryFinalPath(block) {
+			// A call inside an optional chain is skipped when the chain short-circuits, which the
+			// compiler reads as conditional: `Module.useHook?.()` and `props.store?.useValue()` both
+			// report so upstream. The graph cannot say it, because the call's event is laid out on
+			// entering the call, ahead of the fork its own `?.` makes.
+			if !facts.analysis.IsOnEveryFinalPath(block) || compiledBody && ast.IsOptionalChain(node) {
 				ruleContext.ReportNode(node, messageRulesOfHooksConditional)
+				return
+			}
+
+			if calleeKind == hookValuePotentialHook {
+				ruleContext.ReportNode(callee, messageRulesOfHooksDynamic)
 			}
 		},
 	}
@@ -426,11 +479,11 @@ func factsForRoot(cache map[*ast.Node]*hookPathFacts, root *ast.Node) *hookPathF
 	blocks := map[int]*control_flow_graph.Block[hookEvent]{}
 	graph := control_flow_graph.Build(root, control_flow_graph.Hooks[hookEvent]{
 		Expression: func(builder *control_flow_graph.Builder[hookEvent], node *ast.Node) {
+			// Every call is laid out, not only the ones spelled like Hooks. Inside a compiled
+			// function a Hook can be reached through any callee, `const read = local.useRead;
+			// read()` included, and which calls are Hooks is the listener's question to answer
+			// with the value kinds. Laying out a call that turns out not to be one costs an append.
 			if node == nil || node.Kind != ast.KindCallExpression {
-				return
-			}
-			call := node.AsCallExpression()
-			if call == nil || !isHookCallee(call.Expression) {
 				return
 			}
 			block, _ := builder.Emit(hookEvent{position: node.Pos()})
