@@ -606,6 +606,12 @@
         "reason": "This is a React import style."
     },
     {
+        "typeScriptRule": "structure/localization-require-translations-reach",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "Structure's useTranslations is a React hook; Swift code reads its words from a String Catalog, which has no result to name."
+    },
+    {
         "typeScriptRule": "structure/network-no-direct-fetch",
         "verdict": "NotApplicable",
         "swiftRule": null,

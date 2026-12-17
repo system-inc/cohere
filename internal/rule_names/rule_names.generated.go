@@ -797,6 +797,7 @@ var names = []string{
 	"structure/consistency-require-matching-file-name",
 	"structure/consistency-require-organized-imports",
 	"structure/import-require-react-namespace",
+	"structure/localization-require-translations-reach",
 	"structure/network-no-direct-fetch",
 	"structure/network-no-forbidden-import",
 	"structure/network-no-invalidate-cache-in-on-success",

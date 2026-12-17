@@ -13,7 +13,10 @@
         },
         { "name": "correctness", "definition": "Code that compiles but doesn't do what it reads as doing." },
         { "name": "import", "definition": "How an import is written: alias, namespace, source." },
-        { "name": "localization", "definition": "Translation files hold real translations." },
+        {
+            "name": "localization",
+            "definition": "Words a person reads come from translations, read one way, and translation files hold real translations."
+        },
         {
             "name": "network",
             "definition": "Structure's NetworkService is the only way code reaches the network and its cache."
