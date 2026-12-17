@@ -33,6 +33,14 @@ it. Restating one of them is quiet, and a member of its own is judged:
 A read through an External type and a literal typed by one need nothing of their own: the rule judges
 no read, and a key a type declares is judged at that declaration.
 
+A key an index signature gives has no declaration of its own, so a literal typed `Record<string, X>`
+is judged where it is written, as the house's own names. A lookup table whose keys someone outside the
+house chose, locale codes or HTML entity names, says so with an External alias, or with an index
+signature an External interface declares, and its keys are the contract's (#8q4bfg9):
+
+    type HtmlEntityTableExternalType = Record<string, string>;
+    const namedHtmlEntities: HtmlEntityTableExternalType = { lt: '<', gt: '>' };
+
 What stays judged:
 
 - The External type's own name, which is the house's: `type ctxExternalType` is reported.
