@@ -1,7 +1,9 @@
 package library_sets
 
 import (
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
@@ -100,5 +102,54 @@ func TestNoControlRegexAllowsOnlyEscapeAndBell(test *testing.T) {
 			rule_testing.ExpectFindings(test, rule_testing.RunWithOptions(test, core.NoControlRegex, file,
 				"const heading = /\\x01/;\n", options), "noControlRegex")
 		})
+	}
+}
+
+// A library set drops every option key that names a module in a consumer's own tree (ConsumerLocations), so a rule
+// that turns on carries none of a consumer's locations. Read from the sets cohere carries, and against the chains:
+// cohere:system-inc/structure names Structure's NetworkService, and no library set does (#1247, #c8hbhd2).
+func TestALibrarySetCarriesNoConsumersModuleLocation(test *testing.T) {
+	test.Parallel()
+	for _, library := range Libraries {
+		test.Run(library.Name, func(test *testing.T) {
+			test.Parallel()
+			set := loadSet(test, library)
+			resolved := set.configuration.Resolve(filepath.Join(set.directory,
+				filepath.FromSlash(library.RepresentativeFile)))
+			// The pair is named here as well as read from the table, so emptying the table can't empty the test.
+			locations := append([]ConsumerLocation{{
+				Rule: "structure/network-no-direct-fetch",
+				Key:  "networkServiceModule",
+			}}, ConsumerLocations...)
+			for _, location := range locations {
+				for _, element := range resolved.RawOptionsFor(location.Rule) {
+					if strings.Contains(string(element), `"`+location.Key+`"`) {
+						test.Errorf("%s gives %s the consumer's %s: %s", library.SetName(), location.Rule,
+							location.Key, element)
+					}
+				}
+			}
+		})
+	}
+}
+
+// A ConsumerLocations key is dropped from one option object, leaving the rule bare once nothing else is left, and
+// an options shape the table can't read fails by the rule's name rather than keeping the location.
+func TestWithoutConsumerLocationsDropsTheKeyOrFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "structure/network-no-direct-fetch"
+	kept, keptError := withoutConsumerLocations(rule,
+		[]json.RawMessage{json.RawMessage(`{"networkServiceModule":"@structure/x","other":true}`)})
+	if keptError != nil || len(kept) != 1 || string(kept[0]) != `{"other":true}` {
+		test.Errorf("dropping the key from a larger object gives %s, %v, want {\"other\":true}", kept, keptError)
+	}
+	bare, bareError := withoutConsumerLocations(rule,
+		[]json.RawMessage{json.RawMessage(`{"networkServiceModule":"@structure/x"}`)})
+	if bareError != nil || bare != nil {
+		test.Errorf("dropping the only key gives %s, %v, want no options", bare, bareError)
+	}
+	_, shapeError := withoutConsumerLocations(rule, []json.RawMessage{json.RawMessage(`"a string"`)})
+	if shapeError == nil || !strings.Contains(shapeError.Error(), rule) {
+		test.Errorf("a string option gives %v, want an error naming %s", shapeError, rule)
 	}
 }

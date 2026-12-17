@@ -14,11 +14,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	check := flag.Bool("check", false, "report stale files and exit 1, writing nothing")
 	flag.Parse()
 

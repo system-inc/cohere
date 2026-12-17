@@ -349,6 +349,10 @@ func unionOf(
 				everyInputsValue(name, resolutions, house))
 			continue
 		}
+		options, dropError := withoutConsumerLocations(name, options)
+		if dropError != nil {
+			return nil, dropError
+		}
 		current.setting = settings.RuleSetting{Severity: settings.SeverityError, Options: options}
 		current.decidedBy = decidedBy
 		if decidedBy == RankingChainsAgreement {
@@ -360,6 +364,41 @@ func unionOf(
 		return nil, fmt.Errorf("library_sets: %s: %s", library.SetFile, strings.Join(disagreements, "; and "))
 	}
 	return union, nil
+}
+
+// withoutConsumerLocations is options with every ConsumerLocations key of the rule taken out of its one option
+// object, and no options at all once that object is empty. A key the table names for an options shape it can't read
+// fails the generator by name rather than leaving a consumer's location in a library's set.
+func withoutConsumerLocations(name string, options []json.RawMessage) ([]json.RawMessage, error) {
+	var keys []string
+	for _, location := range ConsumerLocations {
+		if location.Rule == name {
+			keys = append(keys, location.Key)
+		}
+	}
+	if len(keys) == 0 || len(options) == 0 {
+		return options, nil
+	}
+	if len(options) != 1 {
+		return nil, fmt.Errorf("library_sets: %s takes %d option elements, and ConsumerLocations drops keys from "+
+			"one option object only", name, len(options))
+	}
+	var object map[string]json.RawMessage
+	if decodeError := json.Unmarshal(options[0], &object); decodeError != nil {
+		return nil, fmt.Errorf("library_sets: %s's options are not an object ConsumerLocations can drop a key "+
+			"from: %w", name, decodeError)
+	}
+	for _, key := range keys {
+		delete(object, key)
+	}
+	if len(object) == 0 {
+		return nil, nil
+	}
+	encoded, encodeError := json.Marshal(object)
+	if encodeError != nil {
+		return nil, encodeError
+	}
+	return []json.RawMessage{encoded}, nil
 }
 
 // strictestOptions is a rule's options in a library's set, and the ranking kind that decided them, empty where

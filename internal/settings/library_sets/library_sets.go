@@ -244,6 +244,26 @@ var Rankings = map[string]Ranking{
 	},
 }
 
+// ConsumerLocation is an option key that names where a module lives in a consumer's own tree, so it describes the
+// consumer and never the library: a library judged from its own root reaches no such module. Every library set
+// drops the key, and the rule, given none, skips each file and says so on the run's coverage, which is the honest
+// reading where the module isn't there.
+type ConsumerLocation struct {
+	Rule   string
+	Key    string
+	Reason string
+}
+
+// ConsumerLocations are the keys every library set drops from the union's options.
+var ConsumerLocations = []ConsumerLocation{
+	{
+		Rule: "structure/network-no-direct-fetch",
+		Key:  "networkServiceModule",
+		Reason: "cohere:system-inc/structure names Structure's NetworkService, which a page sends its requests " +
+			"through, and a library below Structure can't import it, so fetch is the transport there (#1247).",
+	},
+}
+
 // Exception is a rule setting every library set gives a group of its files over the union, declared here because it
 // is narrower than anything a consumer chain gives, so no ranking could reach it. The set writes it as an override
 // at error with Options as the one option element, after every override the chains share, so it is the last word
