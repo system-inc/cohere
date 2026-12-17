@@ -311,17 +311,9 @@ func enclosingRepository(start string) string {
 }
 
 // discoverProjects walks root and returns every project it finds. ignorePatterns are the root's, as lint
-// globs relative to root. A settings file in a plain folder is refused, below root and in every submodule root
-// declares (refuseNestedPlainFolderSettings), which the walk never enters.
+// globs relative to root.
 func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
-	found, walkProjectsError := walkProjects(root, ignorePatterns, nil)
-	if walkProjectsError != nil {
-		return discovery{}, walkProjectsError
-	}
-	if refusal := refuseNestedPlainFolderSettings(root); refusal != nil {
-		return discovery{}, refusal
-	}
-	return found, nil
+	return walkProjects(root, ignorePatterns, nil)
 }
 
 // walkProjects is discoverProjects, told which ignored files the type check still reads: keptForTypes answers, for a

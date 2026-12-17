@@ -94,3 +94,27 @@ func TestAProgramFileOutsideTheRunsRepositoryDeclaresNoDirectoryAboveIt(test *te
 		test.Errorf("a directory created beside the outside tree missed the run cache:\n%s", output)
 	}
 }
+
+// A settings file created in a submodule's folder of data after a recorded run is refused by the next run rather than
+// replayed past (#r1wsj43): the scan of the submodules runs only on a run that misses, and every directory it listed
+// is an input, so the new file moves docs/'s listing. The submodule sits outside the tsconfig's `source`, so no
+// program file, the new one included, is below it, and only the scan sees it. The refused run is not recorded, so the
+// one after it is refused too, never a replay.
+func TestAPlainFoldersSettingsFileCreatedInASubmodulesFolderOfDataMissesTheRunCache(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write(".gitmodules", "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n")
+	fixture.write("library/.git", "gitdir: ../.git/modules/library\n")
+	fixture.write("library/docs/data.json", "{\"data\": 1}\n")
+	fixture.commit()
+	fixture.establishHit("--no-fix")
+
+	fixture.write("library/docs/Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{}}`))
+	for _, attempt := range []string{"the run after the file was created", "the run after that"} {
+		output, code := fixture.run(true, "--no-fix")
+		if code != 1 || isRunCacheReplay(output) ||
+			!strings.Contains(output, "library/docs/Cohere.ts "+plainFolderRefusal) {
+			test.Errorf("%s: exit %d, want 1 and the refusal, not a replay:\n%s", attempt, code, output)
+		}
+	}
+}

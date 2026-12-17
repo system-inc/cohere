@@ -177,21 +177,22 @@ func EnumerateGovernedBy(root string, governing string, handles func(fileName st
 	return *treeWalker.enumeration, nil
 }
 
-// SettingsFilesGovernedBy is every settings file, under either of settings_file.FileNames, that EnumerateGovernedBy
-// would offer of root for governing's run: the same directories entered and pruned, and the same ignores asked of
-// each file, reading each directory from listing where it holds one. A file of any other name is passed over before
-// any ignore is asked of it, so the walk costs what its directories cost, which is what lets discovery ask it of
-// every submodule on every run (#r1wsj43).
-func SettingsFilesGovernedBy(root string, governing string, listing gitignore.Listing) ([]string, error) {
+// SettingsFilesGovernedBy is the walk EnumerateGovernedBy makes of root for governing's run, offering only settings
+// files, under either of settings_file.FileNames: the same directories entered and pruned, and the same ignores asked
+// of each file, reading each directory from listing where it holds one. A file of any other name is passed over before
+// any ignore is asked of it, so the walk costs what its directories cost (#r1wsj43). Its Files, Directories,
+// IgnoreFiles and index are what EnumerateGovernedBy's would be, for a run cache to declare; its counts say nothing
+// of the files passed over.
+func SettingsFilesGovernedBy(root string, governing string, listing gitignore.Listing) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, isSettingsFile, listing)
 	if newWalkerError != nil {
-		return nil, newWalkerError
+		return *treeWalker.enumeration, newWalkerError
 	}
 	treeWalker.handledFirst = true
 	if walkError := treeWalker.walk(root); walkError != nil {
-		return nil, fmt.Errorf("walking %s: %w", root, walkError)
+		return *treeWalker.enumeration, fmt.Errorf("walking %s: %w", root, walkError)
 	}
-	return treeWalker.enumeration.Files, nil
+	return *treeWalker.enumeration, nil
 }
 
 // isSettingsFile reports whether fileName is named as a settings file is.

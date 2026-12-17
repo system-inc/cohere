@@ -753,6 +753,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if replay.replayed {
 		return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 	}
+	// After the replay check, so a replay pays nothing for the scan, whose listings are this run's inputs.
+	if checkNestedPlainFolderSettingsError := checkNestedPlainFolderSettings(
+		invocation,
+		location,
+	); checkNestedPlainFolderSettingsError != nil {
+		return runEnd{}, checkNestedPlainFolderSettingsError
+	}
 
 	// The formatter, built here rather than in the fix phase, so a bare run can start the format walk now,
 	// beside the graph build, instead of after it: the walk reads only the disk, and on ahra it was about
