@@ -59,6 +59,7 @@
         "internal/program_path",
         "internal/release/dispatch",
         "internal/release/packaging",
+        "internal/release/provenance",
         "internal/settings",
         "internal/testing/guard",
         "internal/testing/listed_directories",
