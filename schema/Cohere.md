@@ -217,7 +217,7 @@ Each rule's severity, or [severity, ...options] for a rule that takes options. I
 
 ### `runtimes`
 
-The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), with the tsconfig it is type-checked under and the roots of its program. Each runtime's program reports the type errors of every project file it holds, and each such error names the runtimes that found it; the project's own tsconfig reports the rest. Lint and fixes still read the project's own tsconfig alone. A runtime whose roots match no file the settings leave checked is refused. At least one runtime when written. Only the project's own file may write it, never a file it extends or a set.
+The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), no two differing in case alone, with the tsconfig it is type-checked under and the roots of its program. Each runtime's program reports the type errors of every project file it holds and type-checks, and each such error names the runtimes that found it; the project's own tsconfig reports the rest. Lint and fixes still read the project's own tsconfig alone. A runtime whose roots match no file the settings leave checked is refused in the project at this file's directory, and noted in a project below it. At least one runtime when written. Only the project's own file may write it, never a file it extends or a set.
 
 ```json
 {

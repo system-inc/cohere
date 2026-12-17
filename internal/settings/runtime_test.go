@@ -99,6 +99,10 @@ func TestARuntimesBlockThatIsWrongIsRefusedByFileAndKey(test *testing.T) {
 			`{"Node": {"configuration": "T.jsonc", "roots": ["a"], "globals": []}}`, `"runtimes.Node.globals"`,
 		},
 		"an empty block": {`{}`, `"runtimes"`},
+		"two names that differ in case alone": {
+			`{"Web": {"configuration": "T.jsonc", "roots": ["a"]}, "WEb": {"configuration": "T.jsonc", "roots": ["b"]}}`,
+			`"runtimes" names "Web" and "WEb"`,
+		},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

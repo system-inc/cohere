@@ -1585,9 +1585,12 @@ func typesCacheKey(
 }
 
 // runtimeTypesCacheKey is typesCacheKey for runtime's program, graph: its own tsconfig chain, and the runtime's name,
-// its roots as written and, for a nested repository's, that repository, so no runtime's section is read as another's,
-// whichever directory holds it (cache_directory.Runtime). The roots are in it since they choose the program's root
-// files, which no file's fingerprint holds.
+// its roots as written and, for a nested repository's, that repository.
+//
+// In its own directory a slot is kept right by the tsconfig chain and by each file's fingerprint, whose edges and
+// global component already follow what the roots bring into the program. The name, roots and repository are for a
+// directory another program shares (cache_directory.Runtime): there a section written under the same tsconfig chain,
+// as a discovered project's whose tsconfig is the runtime's, is still read as missing.
 func runtimeTypesCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,

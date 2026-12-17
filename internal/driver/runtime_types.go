@@ -3,6 +3,7 @@ package driver
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -108,9 +109,11 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 // recorded, so a runtime's tsconfig and everything its build reads are the run's inputs too. persist is the base
 // check's (finishScopedTypeCheck).
 //
-// A runtime of the run's own settings with no root is refused before any is built, since a runtime that checks nothing
-// can't read green. A nested repository's is noted and passed over instead: a root run is not that repository's own
-// run, and its program may hold none of the files the runtime roots, so a refusal would stop every run of the root.
+// A runtime that roots nothing is refused before any is built, since a runtime that checks nothing can't read green,
+// but only in the project at its settings file's own directory, the one its runtimes are written for. Anywhere else it
+// is noted, and named among the summary's gaps, and passed over: a nested repository's, since a root run is not that
+// repository's own, and its settings' in a project discovered below them, whose program may hold none of the files the
+// runtime roots. Refused there, they would stop every run of the root, or of that project.
 func checkRuntimeTypes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -130,7 +133,7 @@ func checkRuntimeTypes(
 		switch {
 		case len(rooted) > 0:
 			runtimes, roots = append(runtimes, runtime), append(roots, rooted)
-		case runtime.repository == "":
+		case filepath.Clean(runtime.configuration.Root) == filepath.Clean(location.Root):
 			return runtimeTypes{}, fmt.Errorf("validating the lint config: lint config %s: %q roots none of the "+
 				"program's files this file governs and leaves checked, and a runtime that checks nothing can't read "+
 				"green: name a glob one of them matches, or a directive one of them opens with",
@@ -141,6 +144,8 @@ func checkRuntimeTypes(
 			fmt.Fprintf(invocation.streams.errors, "note: the runtime %s roots none of this run's files, so it was "+
 				"not checked here\n", runtime.spoken())
 			showWarning(invocation)
+			invocation.summary.Gaps.RuntimesNotChecked = append(invocation.summary.Gaps.RuntimesNotChecked,
+				runtime.label())
 		}
 	}
 	if len(runtimes) == 0 {
@@ -182,6 +187,11 @@ func checkRuntimeTypes(
 			runtimeBuildInformationStore(invocation, location.Root, slot), slot)
 		var reported []*ast.SourceFile
 		for _, sourceFile := range runtimeGraph.ProjectFiles() {
+			// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it
+			// under its own tsconfig: held, nobody would, and the summary would still count it checked.
+			if !runtimeTypeChecksFile(runtimeGraph, sourceFile) {
+				continue
+			}
 			found.held[sourceFile.PathKey()] = struct{}{}
 			if _, inScope := scope[sourceFile.PathKey()]; inScope {
 				reported = append(reported, sourceFile)
@@ -203,6 +213,18 @@ func checkRuntimeTypes(
 		})
 	}
 	return found, nil
+}
+
+// runtimeTypeChecksFile reports whether graph, a runtime's program, type-checks sourceFile as it does a TypeScript
+// file: one the compiler's own test does not skip (Program.SkipTypeChecking: noCheck, skipLibCheck on a declaration
+// file, skipDefaultLibCheck on a default library, a JavaScript file checkJs or `// @ts-nocheck` turns off), and no
+// plain JavaScript file, one with neither checkJs nor `// @ts-check`, which the checker reports only the few errors
+// plain JavaScript gets (ast.IsPlainJSFile).
+func runtimeTypeChecksFile(graph *program.Graph, sourceFile *ast.SourceFile) bool {
+	if graph.Program.SkipTypeChecking(sourceFile, false) {
+		return false
+	}
+	return !ast.IsPlainJSFile(sourceFile, graph.Program.Options().CheckJs)
 }
 
 // runtimeBuildInformationStore is where a runtime's program keeps its incremental build info: its slot's own

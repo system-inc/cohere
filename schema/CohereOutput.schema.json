@@ -1168,6 +1168,11 @@
                             "items": { "type": "string" },
                             "description": "A line for each wrangler config whose main names a file the program doesn't hold, a build's output such as .svelte-kit/cloudflare/_worker.js: nothing is judged as that worker's code. A gap, not a failure. Next's build as OpenNext writes it is a known build instead (knownBuilds). Absent when every worker is traced, and on a run where nexus/correctness-no-node-global-on-workerd is on for no file."
                         },
+                        "runtimesNotChecked": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "Each runtime, by the name a finding's runtimes field gives it (Node, or Library: Node for a nested repository's), that rooted none of this run's files where that is no refusal: a nested repository's runtime at a root run, and a settings file's own in a project discovered below it. The project's own program reports the files it would have held. A gap, not a failure. Absent when every runtime was checked."
+                        },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },
                         "sourceFiles": {

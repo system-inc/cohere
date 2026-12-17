@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // runtimesTsconfig is a strict tsconfig of the runtimes fixture, including source/, with options added to what every
@@ -273,6 +275,113 @@ func TestRuntimesLeaveTheFileCountsAsTheyAre(test *testing.T) {
 	}
 }
 
+// A file a runtime's program holds but its tsconfig leaves unchecked is the project's own program's to report, so its
+// type error is said, naming no runtime, as it is with no runtimes at all. A runtime takes from the project only the
+// files it type-checks: none the compiler's own test skips (Program.SkipTypeChecking), as noCheck skips every file and
+// skipLibCheck a declaration file, and no JavaScript file it reads without checkJs or `// @ts-check`, which gets only
+// the few errors plain JavaScript does.
+func TestAFileARuntimeHoldsButDoesNotCheckIsReportedByTheBase(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name, nodeOptions, baseOptions string
+		files                          map[string]string
+		path, rule                     string
+	}{
+		{
+			name:        "skipLibCheck with a project declaration file",
+			nodeOptions: `,"skipLibCheck":true`,
+			files: map[string]string{
+				"source/tools/Environment.d.ts": "export declare const environment: Missing;\n",
+				"source/tools/Script.ts": "import { environment } from './Environment';\n" +
+					"export const script = environment;\n",
+			},
+			path: "source/tools/Environment.d.ts",
+			rule: "TS2304",
+		},
+		{
+			name:        "allowJs without checkJs",
+			nodeOptions: `,"allowJs":true`,
+			baseOptions: `,"allowJs":true,"checkJs":true`,
+			files: map[string]string{
+				"source/tools/Library.js": "const count = 1;\ncount.foo();\nexport {};\n",
+			},
+			path: "source/tools/Library.js",
+			rule: "TS2339",
+		},
+		{
+			name:        "noCheck",
+			nodeOptions: `,"noCheck":true`,
+			files:       map[string]string{"source/tools/Script.ts": "export const script: string = 1;\n"},
+			path:        "source/tools/Script.ts",
+			rule:        "TS2322",
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node"]` + row.baseOptions),
+				"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node"]` + row.nodeOptions),
+			}
+			for name, contents := range row.files {
+				files[name] = contents
+			}
+			root := writeRuntimesProject(test,
+				`{"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`, files)
+			found, output := runTypeCheckOnly(test, root)
+			if len(found) != 1 || found[0].Path != row.path || found[0].Rule != row.rule || found[0].Runtimes != nil {
+				test.Errorf("the type errors are %+v, want one %s at %s naming no runtime\n%s", found, row.rule,
+					row.path, output)
+			}
+		})
+	}
+}
+
+// A project below the settings file, which no settings file of its own governs, takes that file's runtimes, and one
+// that roots none of its files is noted and passed over there, never refused: only the project at the settings file's
+// own directory is the one its runtimes are written for. The project's own type error is reported, and `--json` names
+// each runtime that went unchecked among the summary's gaps.
+func TestARootsRuntimeIsNotRefusedInAProjectBelowItThatItRootsNothingIn(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test, `{`+twoRuntimes+`}`, map[string]string{
+		"source/web/Keep.ts":           "'use client';\nexport const keepWeb = 1;\n",
+		"source/tools/Keep.ts":         "export const keepNode = 1;\n",
+		"packages/app/tsconfig.json":   runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+		"packages/app/source/App.ts":   "export const app: number = 'app';\n",
+		"packages/app/source/Other.ts": "export const other = 1;\n",
+	})
+	output, code := runInProcess(test, filepath.Join(root, "packages", "app"), nil, "--no-fix", "--types", "--json")
+	found := typeErrorsIn(test, root, output)
+	if code != 1 || len(found) != 1 || found[0].Path != "packages/app/source/App.ts" || found[0].Rule != "TS2322" ||
+		strings.Contains(strings.ToLower(output), "validating the lint config") {
+		test.Fatalf("exit %d with type errors %+v, want exit 1 with App.ts's TS2322 and no refusal\n%s", code, found,
+			output)
+	}
+	for _, name := range []string{"Node", "WebBrowser"} {
+		note := "note: the runtime " + name + " roots none of this run's files, so it was not checked here\n"
+		if strings.Count(output, note) != 1 {
+			test.Errorf("the run does not say once that %s was not checked\n%s", name, output)
+		}
+	}
+	if gaps := runtimesNotCheckedIn(test, output); !slices.Equal(gaps, []string{"Node", "WebBrowser"}) {
+		test.Errorf("the summary's gaps name %q as not checked, want Node and WebBrowser\n%s", gaps, output)
+	}
+}
+
+// runtimesNotCheckedIn is the runtimes a `--json` run's summary names among its gaps as not checked.
+func runtimesNotCheckedIn(test *testing.T, output string) []string {
+	test.Helper()
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	var summary struct {
+		Gaps struct {
+			RuntimesNotChecked []string `json:"runtimesNotChecked"`
+		} `json:"gaps"`
+	}
+	if decodeError := json.Unmarshal([]byte(lines[len(lines)-1]), &summary); decodeError != nil {
+		test.Fatalf("the summary line does not decode (%v):\n%s", decodeError, output)
+	}
+	return summary.Gaps.RuntimesNotChecked
+}
+
 // A submodule's own Cohere.ts names the runtimes its files run in, and each configuration's runtimes root only the
 // files it governs (#r1wsj43): the root's Node, whose glob `**/tools/**` matches the library's tools too, roots the
 // root's Script.ts alone, so Tool.ts's type error names the library's Node alone, and the library's WebBrowser, rooted
@@ -332,6 +441,9 @@ func TestASubmodulesRuntimesRootItsOwnFilesAndTheRootsRootNoneOfThem(test *testi
 	if strings.Count(output, edgeNote) != 1 {
 		test.Errorf("the --json run does not say once that Edge in Library was not checked\n%s", output)
 	}
+	if gaps := runtimesNotCheckedIn(test, output); !slices.Equal(gaps, []string{"Library: Edge"}) {
+		test.Errorf("the summary's gaps name %q as not checked, want Library: Edge\n%s", gaps, output)
+	}
 
 	verbose, _ := runInProcess(test, root, nil, "--no-fix", "--types", "--verbose")
 	for _, line := range []string{
@@ -350,6 +462,59 @@ func TestASubmodulesRuntimesRootItsOwnFilesAndTheRootsRootNoneOfThem(test *testi
 		information, statError := os.Stat(filepath.Join(root, ".cache", "cohere", "runtimes", slot))
 		if statError != nil || !information.IsDir() {
 			test.Errorf("the runtime's cache directory %s is not there (%v)", slot, statError)
+		}
+	}
+}
+
+// A runtime's types key tells its section from that of any other program a directory might hold beside it: another
+// runtime's name, other roots, a nested repository's runtime of the same name, and the project's own program under the
+// same tsconfig, whose key has none of the three. Only a shared directory needs them (runtimeTypesCacheKey), which no
+// run makes on purpose, so the key is held to them here rather than through a run.
+func TestARuntimesTypesKeyTellsItsSectionFromAnyOtherProgramsUnderOneTsconfig(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test, `{}`, map[string]string{"source/tools/Script.ts": "export const script = 1;\n"})
+	location := projectLocation{Root: root, ConfigurationFileName: filepath.Join(root, "tsconfig.node.json")}
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: location.ConfigurationFileName,
+		CurrentDirectory:      root,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	executable, executableError := os.Executable()
+	if executableError != nil {
+		test.Fatal(executableError)
+	}
+	invocation := &cohereInvocation{executable: executable}
+	node := projectRuntime{runtime: settings.Runtime{
+		Name:          "Node",
+		Configuration: location.ConfigurationFileName,
+		Roots:         []settings.RuntimeRoot{{Glob: "source/tools/**"}},
+	}}
+	key := func(runtime projectRuntime) [32]byte {
+		test.Helper()
+		runtimeKey, keyError := runtimeTypesCacheKey(invocation, graph, location, runtime)
+		if keyError != nil {
+			test.Fatal(keyError)
+		}
+		return runtimeKey
+	}
+	projectKey, projectKeyError := typesCacheKey(invocation, graph, root, location.ConfigurationFileName)
+	if projectKeyError != nil {
+		test.Fatal(projectKeyError)
+	}
+	renamed, rerooted, nested := node, node, node
+	renamed.runtime.Name = "Edge"
+	rerooted.runtime.Roots = []settings.RuntimeRoot{{Directive: "use server"}}
+	nested.repository = "Library"
+	for name, other := range map[string][32]byte{
+		"another runtime's name":                   key(renamed),
+		"other roots":                              key(rerooted),
+		"a nested repository's runtime Node":       key(nested),
+		"the project's own program, same tsconfig": projectKey,
+	} {
+		if other == key(node) {
+			test.Errorf("Node's types key is the one for %s", name)
 		}
 	}
 }

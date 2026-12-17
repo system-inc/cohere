@@ -86,11 +86,12 @@ func Under(folder string, project string) string {
 // it holds no `@` or `/` and two repositories' paths escape to two names. Beside the root project's directory the
 // other projects' are under `projects/`, so none is in `runtimes/`.
 //
-// Two cases still share one, and neither can serve a wrong answer. A disk that folds case makes one of two runtimes
-// whose names differ in case alone. And a project's directory below the root's is `projects/<project>`, so a
-// discovered project at `<project>/runtimes/<name>` names this runtime's. Sharing can only cost replays: a runtime's
-// types section is keyed on its name, its repository and its own tsconfig chain, so one written for another program
-// is read as missing, and its build info is named by its tsconfig's path.
+// A disk that folds case parts them too, since one settings file may not name two runtimes that differ in case alone
+// (settings.runtimesOf), and two repositories whose paths do can't both be on it. One case still shares a directory: a
+// project's directory below the root's is `projects/<project>`, so a discovered project at `<project>/runtimes/<name>`
+// names this runtime's. There a types section written for the other program is read as missing, since a runtime's is
+// keyed on its name, its repository and its own tsconfig chain, and build info is named by its tsconfig's path. The
+// shapes the table holds carry no key, and are taken as each file's bytes allow, as a project's own are.
 func Runtime(projectDirectory string, repository string, name string) string {
 	leaf := name
 	if repository != "" {

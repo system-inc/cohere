@@ -420,11 +420,18 @@ of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its o
 roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.
 A submodule's own `Cohere.ts` names the runtimes of its files, and each repository's runtimes root only the files its
 settings govern; a submodule's runtime is named by its path, `libraries/base: Node`, since two repositories may each
-name a Node, and one that roots none of a root run's files is noted and left unchecked there rather than refused, since
-the root's run is not the submodule's own. Each runtime keeps its own types cache, in `.cache/cohere/runtimes/<Name>`, keyed on its name, its roots
-and its own tsconfig chain, so a warm run replays what that runtime's program found before and never another's. Lint
-and fixes still read the project's own tsconfig alone, so a fix that only a runtime's globals would judge is not yet
-made under them (#zbed9xx).
+name a Node, and two names that differ in case alone are refused. A runtime that roots none of a run's files is refused
+only in the project at its settings file's own directory: a submodule's at a root run, or one in a project discovered
+below its settings file, is noted, named in `--json` under `gaps.runtimesNotChecked`, and left unchecked there. A
+runtime reports only the files its tsconfig type-checks, so a file it skips, under `noCheck`, `skipLibCheck` or
+JavaScript without `checkJs`, stays the project's own program's to report. Each runtime keeps its own types cache, in
+`.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run replays what
+that runtime's program found before and never another's.
+
+Lint and fixes still run on the project's own program alone until lint goes per runtime, so lint can disagree with a
+runtime's types: a rule that reads types may report a file its runtime's globals type-check cleanly, `document` in a
+WebBrowser file whose project tsconfig has no DOM, and a fix that only a runtime's globals would judge is not made
+under them (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 
