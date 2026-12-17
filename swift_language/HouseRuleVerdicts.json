@@ -144,6 +144,12 @@
         "reason": null
     },
     {
+        "typeScriptRule": "nexus/consistency-no-constants-file-name",
+        "verdict": "Port",
+        "swiftRule": null,
+        "reason": "cohere-swift has no constants file-name rule yet, and a Swift file named Constants.swift holds values apart from their meaning as a TypeScript one does, so the judgment internal/text_rules/file_name_words gives the TypeScript rule is to be ported."
+    },
+    {
         "typeScriptRule": "nexus/consistency-no-enum",
         "verdict": "NotApplicable",
         "swiftRule": null,

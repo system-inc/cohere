@@ -160,6 +160,50 @@ func TestUtilsWordAndItsReplacement(test *testing.T) {
 	}
 }
 
+// A name ending in the word `constants`, in any convention and any case, gives that word as the name spells it, and a
+// name holding it anywhere else, or holding it only inside a longer word, gives nothing.
+func TestConstantsWord(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		fileName string
+		word     string
+	}{
+		{"Constants.ts", "Constants"},
+		{"constants.ts", "constants"},
+		{"FlexConstants.ts", "Constants"},
+		{"HealthMetricConstants.tsx", "Constants"},
+		{"health-metric-constants.ts", "constants"},
+		{"health_constants.ts", "constants"},
+		{"HEALTH_CONSTANTS.ts", "CONSTANTS"},
+		{"Constants.test.ts", "Constants"},
+	}
+	for _, testCase := range cases {
+		words, _ := Words(testCase.fileName, LanguageTypeScript)
+		word, found := ConstantsWord(words)
+		if !found || word != testCase.word {
+			test.Errorf("%s: word %q (found %t), want %q", testCase.fileName, word, found, testCase.word)
+		}
+	}
+	for _, fileName := range []string{
+		"ConstantsMap.ts",
+		"constantsLoader.ts",
+		"constants-table.ts",
+		"myconstants.ts",
+		"healthconstants.ts",
+		"Constant.ts",
+		"FlexConstant.ts",
+		"Values.ts",
+	} {
+		words, _ := Words(fileName, LanguageTypeScript)
+		if word, found := ConstantsWord(words); found {
+			test.Errorf("%s: reported %q, and it passes", fileName, word)
+		}
+	}
+	if word, found := ConstantsWord(nil); found {
+		test.Errorf("no words: reported %q, and there is no word to report", word)
+	}
+}
+
 // A file name's words are judged as the identifier holding them in the same order, in every convention, so the word an
 // identifier may not abbreviate a file name may not either, and a suffix a tool reads is never what ends the name.
 func TestAbbreviated(test *testing.T) {

@@ -504,6 +504,7 @@ var names = []string{
 	"nexus/consistency-no-abbreviated-identifier",
 	"nexus/consistency-no-ambiguous-identifier",
 	"nexus/consistency-no-boolean-outcome",
+	"nexus/consistency-no-constants-file-name",
 	"nexus/consistency-no-enum",
 	"nexus/consistency-no-for-in",
 	"nexus/consistency-no-hand-rolled-delay",

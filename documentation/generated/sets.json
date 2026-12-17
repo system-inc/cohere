@@ -186,7 +186,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 320,
+        "rulesOn": 321,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -923,6 +923,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -1789,7 +1793,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 385,
+        "rulesOn": 386,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2438,6 +2442,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -3658,7 +3666,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 152,
+        "rulesOn": 153,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4007,6 +4015,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -4455,7 +4467,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 346,
+        "rulesOn": 347,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5402,6 +5414,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -6505,7 +6521,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 349,
+        "rulesOn": 350,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7292,6 +7308,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -8424,7 +8444,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 309,
+        "rulesOn": 310,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9121,6 +9141,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -9982,7 +10006,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 297,
+        "rulesOn": 298,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10631,6 +10655,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
