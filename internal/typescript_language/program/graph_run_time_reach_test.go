@@ -249,6 +249,49 @@ func TestAReachCarriesTheReferenceDirectivesOfItsFiles(test *testing.T) {
 	}
 }
 
+// A program's type directives reach a project file when a type package they load leads to one, through its imports,
+// whatever directory holds the package: here node_modules/@types/web-env imports source/shape.ts's type. A type
+// package that leads nowhere in the project, and a program loading none, reach none.
+func TestTypeDirectivesReachTheProjectFilesTheirPackagesImport(test *testing.T) {
+	test.Parallel()
+	for name, row := range map[string]struct {
+		types string
+		want  bool
+	}{
+		"Importing":  {types: `["web-env"]`, want: true},
+		"Library":    {types: `["plain-env"]`, want: false},
+		"NoPackages": {types: `[]`, want: false},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			// By its real path, since the compiler names a type package's file, and what it imports, by theirs, and a
+			// temporary directory on macOS is reached through a link (/tmp is /private/tmp).
+			directory, realPathError := filepath.EvalSymlinks(writeProject(test, map[string]string{
+				"tsconfig.json": `{"compilerOptions":{"moduleResolution":"bundler","module":"esnext","noEmit":true,` +
+					`"types":` + row.types + `},"include":["source"]}`,
+				"source/index.ts": "export const index = 1;\n",
+				"source/shape.ts": "export interface Shape {\n    size: number;\n}\n",
+				"node_modules/@types/web-env/index.d.ts": "import type { Shape } from '../../../source/shape';\n" +
+					"declare global {\n    var pageShape: Shape;\n}\n",
+				"node_modules/@types/plain-env/index.d.ts": "declare global {\n    var plain: number;\n}\nexport {};\n",
+			}))
+			if realPathError != nil {
+				test.Fatal(realPathError)
+			}
+			graph, buildError := program.Build(program.Options{
+				ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+				CurrentDirectory:      directory,
+			})
+			if buildError != nil {
+				test.Fatal(buildError)
+			}
+			if got := graph.TypeDirectivesReachProjectFiles(); got != row.want {
+				test.Errorf("TypeDirectivesReachProjectFiles is %t, want %t", got, row.want)
+			}
+		})
+	}
+}
+
 // Roots are refused where the reach could not be read honestly, or where there is nothing to build.
 func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 	test.Parallel()

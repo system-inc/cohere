@@ -651,3 +651,40 @@ func TestAFixPhasesLaterPassKeepsADirectiveARuntimeMayUse(test *testing.T) {
 		test.Errorf("the later pass removed the directive WebBrowser uses:\n%s\n%s", with, output)
 	}
 }
+
+// A directive every program finds dead, in a file the runtimes lint, is removed (review 1246 delta-2 D2, pC's s5b):
+// both runtimes load Value.ts at run time, and under each `config` is typed, so the no-unsafe-assignment directive
+// suppresses nothing anywhere. The fix phase asks both, each finds it dead alike, and the removal lands: the check
+// names Value.ts, the fixing run removes the directive, and the run ends clean.
+func TestADirectiveEveryRuntimeFindsDeadIsRemoved(test *testing.T) {
+	test.Parallel()
+	const directive = "// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- web config\n"
+	typed := "declare const config: { name: string };\n"
+	root := writeRuntimesProject(test,
+		`{"rules":{"@typescript-eslint/no-unsafe-assignment":"error","no-debugger":"error"},`+twoRuntimes+`}`,
+		map[string]string{
+			"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+			"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+			"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"]`),
+			"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
+			"node_modules/@types/node-config/index.d.ts":   typed,
+			"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
+			"node_modules/@types/web-config/index.d.ts":    typed,
+			"source/shared/Value.ts":                       directive + "export const name: string = config.name;\n",
+			"source/web/Page.ts": "'use client';\nimport { name } from '../shared/Value';\n" +
+				"export const page = name;\n",
+			"source/tools/Script.ts": "import { name } from '../shared/Value';\nexport const script = name;\n",
+		})
+	check, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--no-cache")
+	if !wouldRewrite(check, "Value.ts") {
+		test.Errorf("the check does not name Value.ts, whose directive every program finds dead\n%s", check)
+	}
+	fixing, fixingCode := runInProcess(test, root, nil, "--no-format")
+	contents, readError := os.ReadFile(filepath.Join(root, "source", "shared", "Value.ts"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if strings.Contains(string(contents), "eslint-disable") || fixingCode != 0 {
+		test.Errorf("after fixing, exit %d and Value.ts is:\n%s\n%s", fixingCode, contents, fixing)
+	}
+}

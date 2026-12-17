@@ -12,6 +12,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/edit"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -21,9 +22,11 @@ import (
 // before it lands, the fix phase asks every runtime that type-checks the file, one at a time, each program built and
 // dropped before the next: the runtime walks the file with the rule, and the repair is held unless it reports the
 // same finding with the same edits; then the repairs it agrees to are applied to an overlay and the file type-checked
-// under it, and a repair is held when the check finds a diagnostic the file did not have before. A held repair's
-// finding says so (fixHeld), and the footer counts them. Asked alike when writing and when checking, so `--no-fix`
-// names a file as changing exactly when `--fix` writes it.
+// under it, and a repair is held when the check finds a diagnostic the file did not have before. The removal of a dead
+// directive in a file a runtime lints is asked of every runtime that lints the file the same way, each walking every
+// rule, and lands when each finds the directive dead alike. A held repair's finding says so (fixHeld), and the footer
+// counts them. Asked alike when writing and when checking, so `--no-fix` names a file as changing exactly when `--fix`
+// writes it.
 
 // repairCandidate is one finding whose repair the runtimes are asked about: the base walk's diagnostic, and its file
 // by cleaned name, the form runtimeFixHold keys files by.
@@ -168,8 +171,17 @@ func askRuntimes(
 	asked := 0
 	for runtimeIndex, runtime := range hold.runtimes {
 		var indexes []int
+		walkRules := candidateRules
 		for index, candidate := range candidates {
-			if slices.Contains(hold.checkedBy[candidate.fileName], runtimeIndex) {
+			// A directive is the business of the programs that lint its file; a repair that reads the program, of
+			// those that type-check it.
+			judges := hold.checkedBy[candidate.fileName]
+			if candidate.diagnostic.RuleName == settings.UnusedDisable {
+				judges = hold.lintedBy[candidate.fileName]
+				// A directive is dead only against the rules that ran, so the runtime runs every rule the run does.
+				walkRules = rules
+			}
+			if slices.Contains(judges, runtimeIndex) {
 				indexes = append(indexes, index)
 			}
 		}
@@ -177,7 +189,7 @@ func askRuntimes(
 			continue
 		}
 		asked++
-		askError := askRuntime(callerContext, hold, runtime, candidates, indexes, candidateRules, refusals)
+		askError := askRuntime(callerContext, hold, runtime, candidates, indexes, walkRules, refusals)
 		if askError != nil {
 			return nil, askError
 		}
@@ -274,6 +286,8 @@ func askRuntime(
 			refuse(refusals, index, label, label+" does not report it")
 		case !slices.Equal(fixes, candidates[index].diagnostic.Fixes):
 			refuse(refusals, index, label, label+" repairs it differently")
+		case candidates[index].diagnostic.RuleName == settings.UnusedDisable:
+			// Removing a dead directive changes no type, so it is not checked again.
 		default:
 			pathKey := candidates[index].diagnostic.SourceFile.PathKey()
 			agreed[pathKey] = append(agreed[pathKey], index)

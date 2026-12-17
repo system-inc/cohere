@@ -215,6 +215,10 @@ func TestABaseFixThatWouldBreakAFileARuntimeOnlyTypeChecksIsHeld(test *testing.T
 	root := writeRuntimesProject(test,
 		`{"rules":{"prefer-object-has-own":"error","no-useless-computed-key":"error"},`+twoRuntimes+`}`,
 		map[string]string{
+			// The same type packages as WebBrowser's, so the hold reads WebBrowser's files from the project's own
+			// program, along every import from its roots.
+			"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+			"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
 			"source/shared/Shape.ts": "export interface Shape {\n    size: number;\n}\n" + call +
 				"export const keyed = { ['size']: 1 };\n",
 			"source/web/Page.ts": "'use client';\nimport type { Shape } from '../shared/Shape';\n" +
@@ -951,55 +955,73 @@ func heldBeyondTheBaseReach(test *testing.T, root string, path string, original 
 	}
 }
 
-// checkJs turns allowJs on where allowJs is unset, so a runtime that sets checkJs alone resolves a JavaScript file the
-// project's own program does not (review 1246 delta N1, pG1): Page.ts imports bridge.js, which re-exports Shared.ts,
-// and only WebBrowser loads bridge.js. Shared.ts's boolean compare is needless under the project's types and needed
-// under WebBrowser's, so its repair is held.
-func TestARepairIsHeldInAFileOnlyARuntimesCheckJsReaches(test *testing.T) {
-	test.Parallel()
-	const original = "export const on: boolean = config.flag === true;\n"
-	root := writeRuntimesProject(test,
-		`{"rules":{"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error"},`+twoRuntimes+`}`,
-		map[string]string{
-			"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
-			"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
-			"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"],"checkJs":true`),
-			"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
-			"node_modules/@types/node-config/index.d.ts":   "declare const config: { flag: boolean };\n",
-			"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
-			"node_modules/@types/web-config/index.d.ts":    "declare const config: { flag: boolean | undefined };\n",
-			"source/shared/Shared.ts":                      original,
-			"source/web/bridge.js":                         "export { on } from '../shared/Shared';\n",
-			"source/web/Page.ts": "'use client';\n// @ts-ignore the base reads no JavaScript\n" +
-				"import { on } from './bridge.js';\nexport const page = on;\n",
-			"source/tools/Script.ts": "export const script = 1;\n",
-		})
-	heldBeyondTheBaseReach(test, root, "source/shared/Shared.ts", original)
-}
-
 // ownedShape is a file prefer-object-has-own repairs to Object.hasOwn, which an ES2021 lib does not declare.
 const ownedShape = "export interface Shape {\n    size: number;\n}\n" +
 	"export function owns(value: object, key: string): boolean {\n" +
 	"    return Object.prototype.hasOwnProperty.call(value, key);\n}\n"
 
+// checkJs turns allowJs on where allowJs is unset, so a runtime that sets checkJs alone resolves a JavaScript file the
+// project's own program does not (review 1246 delta N1, pG1): Page.ts imports bridge.js, which re-exports Shared.ts,
+// and only WebBrowser loads bridge.js. WebBrowser differs from the project in its lib and checkJs alone, loading the
+// same type packages, so only the resolution it reads through allowJs tells the two apart; Shared.ts's
+// Object.hasOwn repair, which WebBrowser's ES2021 lib refuses, is held.
+func TestARepairIsHeldInAFileOnlyARuntimesCheckJsReaches(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test, `{"rules":{"prefer-object-has-own":"error"},`+twoRuntimes+`}`,
+		map[string]string{
+			"tsconfig.json":           runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+			"tsconfig.node.json":      runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+			"tsconfig.web.json":       runtimesTsconfig(`"lib":["ES2021","DOM"],"types":[],"checkJs":true`),
+			"source/shared/Shared.ts": ownedShape,
+			"source/web/bridge.js":    "export { owns } from '../shared/Shared';\n",
+			"source/web/Page.ts": "'use client';\n// @ts-ignore the base reads no JavaScript\n" +
+				"import { owns } from './bridge.js';\nexport const page = owns;\n",
+			"source/tools/Script.ts": "export const script = 1;\n",
+		})
+	heldBeyondTheBaseReach(test, root, "source/shared/Shared.ts", ownedShape)
+}
+
+// webEnvironment is a type package whose declaration imports Shape.ts's type, as a workspace's own types package may.
+const webEnvironment = "import type { Shape } from '../../source/shared/Shape';\n" +
+	"declare global {\n    var pageShape: Shape;\n}\n"
+
 // A runtime's own type directives can bring a project file into its program that no root imports (review 1246 delta
 // N2, pG3): WebBrowser's typeRoots hold web-env, whose declaration imports Shape.ts's type, so WebBrowser type-checks
-// Shape.ts, and the Object.hasOwn repair is held. A root's `/// <reference path>` does the same (pG2).
+// Shape.ts, and the Object.hasOwn repair is held. A root's `/// <reference path>` does the same (pG2), and so does a
+// `types` package that is a workspace link from node_modules back into the repository, whether WebBrowser alone names
+// it (delta-2 D1, pG4) or the project's own tsconfig names it too, so the two load the same type packages.
 func TestARepairIsHeldInAFileOnlyARuntimesTypeDirectivesReach(test *testing.T) {
 	test.Parallel()
 	for _, variant := range []struct {
 		name  string
 		files map[string]string
+		// linked is whether node_modules/@types/web-env is a link to types/web-env.
+		linked bool
 	}{
 		{"TypeRoots", map[string]string{
-			"tsconfig.web.json": runtimesTsconfig(`"lib":["ES2021","DOM"],"typeRoots":["./types"],"types":["web-env"]`),
-			"types/web-env/index.d.ts": "import type { Shape } from '../../source/shared/Shape';\n" +
-				"declare global {\n    var pageShape: Shape;\n}\n",
-			"source/web/Page.ts": "'use client';\nexport const page = 1;\n",
-		}},
+			"tsconfig.web.json": runtimesTsconfig(
+				`"lib":["ES2021","DOM"],"typeRoots":["./types"],"types":["web-env"]`,
+			),
+			"types/web-env/index.d.ts": webEnvironment,
+			"source/web/Page.ts":       "'use client';\nexport const page = 1;\n",
+		}, false},
 		{"ReferencePath", map[string]string{
 			"source/web/Page.ts": "/// <reference path=\"../shared/Shape.ts\" />\n'use client';\nexport const page = 1;\n",
-		}},
+		}, false},
+		{"LinkedTypesPackage", map[string]string{
+			"tsconfig.web.json":          runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-env"]`),
+			"types/web-env/package.json": `{"name":"@types/web-env","types":"index.d.ts"}`,
+			"types/web-env/index.d.ts":   webEnvironment,
+			"source/web/Page.ts":         "'use client';\nexport const page = 1;\n",
+		}, true},
+		{"SameLinkedTypesPackage", map[string]string{
+			"tsconfig.json":              runtimesTsconfig(`"lib":["ES2022"],"types":["web-env"]`),
+			"tsconfig.node.json":         runtimesTsconfig(`"lib":["ES2022"],"types":["web-env"]`),
+			"tsconfig.web.json":          runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-env"]`),
+			"types/web-env/package.json": `{"name":"@types/web-env","types":"index.d.ts"}`,
+			"types/web-env/index.d.ts":   webEnvironment,
+			"source/web/Page.ts":         "'use client';\nexport const page = 1;\n",
+		}, true},
 	} {
 		test.Run(variant.name, func(test *testing.T) {
 			test.Parallel()
@@ -1019,6 +1041,13 @@ func TestARepairIsHeldInAFileOnlyARuntimesTypeDirectivesReach(test *testing.T) {
 				writeRuntimesProject(test, `{"rules":{"prefer-object-has-own":"error"},`+twoRuntimes+`}`, files))
 			if realPathError != nil {
 				test.Fatal(realPathError)
+			}
+			if variant.linked {
+				linkError := os.Symlink(filepath.Join("..", "..", "types", "web-env"),
+					filepath.Join(root, "node_modules", "@types", "web-env"))
+				if linkError != nil {
+					test.Fatal(linkError)
+				}
 			}
 			heldBeyondTheBaseReach(test, root, "source/shared/Shape.ts", ownedShape)
 		})

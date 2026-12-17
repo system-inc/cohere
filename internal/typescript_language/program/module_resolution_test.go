@@ -64,29 +64,45 @@ func TestSameModuleResolutionIgnoresOnlyWhatChecks(test *testing.T) {
 	}
 }
 
-// A program's own type directives can hold a project file no import names only through a type root outside every
-// node_modules directory, or a `types` entry written as a path. Packages under node_modules/@types are libraries.
-func TestTypesBeyondLibrariesNamesOnlyTypesOutsideNodeModules(test *testing.T) {
+// Two programs load the same type packages of their own only when their `types` and type roots read alike: an unset
+// `types` is not an empty one, a list in another order or with another name is another, and so is a type root
+// written beside none, or a tsconfig in another directory whose default type roots are other directories.
+func TestSameTypeDirectivesAnswersFalseForAnyDifference(test *testing.T) {
 	test.Parallel()
 	const shared = `"moduleResolution":"bundler","module":"esnext","target":"es2022","noEmit":true`
 	root := writeProject(test, map[string]string{
-		"source/index.ts": "export const index = 1;\n",
-		"default.json":    `{"compilerOptions":{` + shared + `,"types":["node"]},"include":["source"]}`,
-		"typeRoots.json": `{"compilerOptions":{` + shared + `,"typeRoots":["./node_modules/@types","./types"]},` +
-			`"include":["source"]}`,
-		"libraryRoots.json": `{"compilerOptions":{` + shared + `,"typeRoots":["./node_modules/@types"]},` +
-			`"include":["source"]}`,
-		"pathTypes.json": `{"compilerOptions":{` + shared + `,"types":["./types/env"]},"include":["source"]}`,
+		"source/index.ts":   "export const index = 1;\n",
+		"unset.json":        `{"compilerOptions":{` + shared + `,"lib":["ES2022"]},"include":["source"]}`,
+		"unsetAgain.json":   `{"compilerOptions":{` + shared + `,"lib":["ES2021","DOM"]},"include":["source"]}`,
+		"none.json":         `{"compilerOptions":{` + shared + `,"types":[]},"include":["source"]}`,
+		"node.json":         `{"compilerOptions":{` + shared + `,"types":["node"]},"include":["source"]}`,
+		"web.json":          `{"compilerOptions":{` + shared + `,"types":["web-env"]},"include":["source"]}`,
+		"roots.json":        `{"compilerOptions":{` + shared + `,"typeRoots":["./types"]},"include":["source"]}`,
+		"nested/unset.json": `{"compilerOptions":{` + shared + `},"include":["../source"]}`,
+		"nodeAgain.json":    `{"compilerOptions":{` + shared + `,"strict":true,"types":["node"]},"include":["source"]}`,
 	})
-	for name, want := range map[string]bool{
-		"default.json": false, "libraryRoots.json": false, "typeRoots.json": true, "pathTypes.json": true,
-	} {
+	read := func(name string) program.ProjectConfiguration {
+		test.Helper()
 		configuration, readError := program.ReadProjectConfiguration(filepath.Join(root, name))
 		if readError != nil {
 			test.Fatal(readError)
 		}
-		if got := program.TypesBeyondLibraries(configuration.CompilerOptions); got != want {
-			test.Errorf("%s: TypesBeyondLibraries is %t, want %t", name, got, want)
+		return configuration
+	}
+	for _, row := range []struct {
+		left, right string
+		same        bool
+	}{
+		{"unset.json", "unsetAgain.json", true},
+		{"node.json", "nodeAgain.json", true},
+		{"unset.json", "none.json", false},
+		{"node.json", "web.json", false},
+		{"unset.json", "roots.json", false},
+		{"unset.json", "nested/unset.json", false},
+	} {
+		got := program.SameTypeDirectives(read(row.left).CompilerOptions, read(row.right).CompilerOptions, root)
+		if got != row.same {
+			test.Errorf("%s against %s: SameTypeDirectives is %t, want %t", row.left, row.right, got, row.same)
 		}
 	}
 }

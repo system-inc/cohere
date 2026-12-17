@@ -1298,12 +1298,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			)
 			return formatting.timing(scopedTransform(judged, scope)), scope.formatCandidates()
 		}
-		// The files the runtimes will lint and type-check, where the repairs they may judge otherwise are held. See
-		// runtimeFixHoldBeforeFix.
-		runtimeHold, runtimeHoldError := runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
-			(runTypes || runLint) && len(fixFiles) > 0)
-		if runtimeHoldError != nil {
-			return runEnd{}, runtimeHoldError
+		// The files the runtimes will lint and type-check, where the repairs they may judge otherwise are asked of
+		// them, read only when the fix walk proposes one. See runtimeFixHoldBeforeFix.
+		runtimeHoldOf := func() (runtimeFixHold, error) {
+			return runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
+				runTypes || runLint)
 		}
 		fixSummary, fixWalk, lineEndings, heldRepairs, applyProposedFixesError := applyProposedFixes(
 			invocation,
@@ -1314,7 +1313,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			*maximumFixPasses,
 			mutate,
 			early,
-			runtimeHold,
+			runtimeHoldOf,
 		)
 		fixDuration := time.Since(fixStart)
 		repairsHeld = heldRepairsOf(heldRepairs)

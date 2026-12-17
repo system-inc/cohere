@@ -91,7 +91,7 @@ func TestANoFixRunFormatsAChangedFileWithNoRulesOnce(test *testing.T) {
 			0,
 			write,
 			nil,
-			runtimeFixHold{},
+			func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
 		)
 		if applyProposedFixesError != nil {
 			test.Fatal(applyProposedFixesError)
