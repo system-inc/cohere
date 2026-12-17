@@ -1029,6 +1029,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
+		// What release judged each nested repository whose own pin names another: its pin never refuses the run.
+		invocation.summary.NestedPins = nestedPinsOf(lintConfiguration, runningRelease(invocation))
 		noteUntracedWorkers(invocation, lintConfiguration)
 		noteKnownBuilds(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.

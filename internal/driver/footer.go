@@ -176,6 +176,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	for _, segment := range nestedOffsSegments(summary.NestedOffs) {
 		line += " • " + segment
 	}
+	// Which release judged a nested repository that pins another, said once per repository, since one binary judges
+	// the whole program and the pin refuses nothing (#r1wsj43, S6).
+	for _, segment := range nestedPinsSegments(summary.NestedPins) {
+		line += " • " + segment
+	}
 	// A Go run whose findings cache could not be read or written, which stderr says one by one, says how many where
 	// people look (#27r8r24). Marked as a warning, since the next run pays for it, but apart from the markers of what
 	// went unchecked: a problem never changes a finding.

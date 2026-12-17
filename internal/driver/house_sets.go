@@ -26,17 +26,25 @@ import (
 // A `--lint-configuration` that names a missing file is still an error, as it always was: the person asked for
 // that file. Only the default file's absence means zero config.
 func loadLintConfiguration(graph *program.Graph, location projectLocation) (*settings.Configuration, error) {
-	return loadLintConfigurationOver(graph.ProjectFiles(), graph, location)
+	return loadLintConfigurationOver(graph.ProjectFiles(), graph, location, false)
 }
 
 // loadLintConfigurationOver is loadLintConfiguration with the house sets detected from files alone: the program's, or
 // a nested repository's, whose sets are what its own files show (attachNestedConfigurations).
+//
+// nested is whether the settings are a nested repository's, whose `cohere` pin a release does not meet is kept on the
+// configuration and said on the footer (nestedPinsOf), never refused: the run's own file is the one whose pin decides
+// whether this binary may run (#r1wsj43, S6).
 func loadLintConfigurationOver(
 	files []*ast.SourceFile,
 	graph *program.Graph,
 	location projectLocation,
+	nested bool,
 ) (*settings.Configuration, error) {
 	if !usesHouseSets(location) {
+		if nested {
+			return settings.LoadNestedFor(location.LintConfigFileName, location.Root, registeredRuleNames())
+		}
 		return loadOwnLintConfiguration(location)
 	}
 	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName, location.Root)
@@ -60,6 +68,9 @@ func loadLintConfigurationOver(
 			"Nothing would read those settings, so name its stylesheet in them as entryPoint, name %q in "+
 			"\"extends\", or remove them", location.LintConfigFileName, settings.TailwindSetName,
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
+	}
+	if nested {
+		return settings.LoadNestedHouse(location.LintConfigFileName, location.Root, registeredRuleNames(), detection)
 	}
 	return settings.LoadHouse(location.LintConfigFileName, location.Root, registeredRuleNames(), detection)
 }

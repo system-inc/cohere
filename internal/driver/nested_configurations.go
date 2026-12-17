@@ -148,7 +148,7 @@ func attachNestedConfigurations(
 			Kind:               location.Kind,
 			LintConfigFileName: governing.File,
 			WorkingDirectory:   location.WorkingDirectory,
-		})
+		}, true)
 		if loadError != nil {
 			return found, fmt.Errorf("loading %s: %w", relativeWhereBelow(location.Root, governing.File), loadError)
 		}
