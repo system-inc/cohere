@@ -169,6 +169,16 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `gt` as a name's first word (#szg7j0g). */
+    @Test func greaterThanAsTheFirstWordIsFound() throws {
+        let expected = #"File name "GtCondition.swift" abbreviates "gt". Spell it out as "greaterThan"."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/GtCondition.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -186,6 +196,10 @@ struct FileNameRuleTests {
         "/project/Sources/Fixture/AdministratorPanel.swift",
         "/project/Sources/Fixture/Administration.swift",
         "/project/Sources/Fixture/PeriodInformation.swift",
+        /* The comparison words spelled out, words that hold `lt`'s letters, and `lte`, which is no entry (#szg7j0g). */
+        "/project/Sources/Fixture/GreaterThanOrEqualCondition.swift",
+        "/project/Sources/Fixture/AlternateFilter.swift",
+        "/project/Sources/Fixture/LteSignal.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",
         "/project/Sources/Fixture/main.swift",

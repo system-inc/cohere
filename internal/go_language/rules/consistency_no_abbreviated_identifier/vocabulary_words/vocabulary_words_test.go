@@ -73,6 +73,23 @@ func TestAdministratorIsRenamedInEveryFormAndTheDependencysSpellingsAreLeft(test
 	}
 }
 
+// `gt`, `gte` and `lt` are judged in every form, each with its one spelling, which the Go engine offers as a rename
+// (#szg7j0g). comparisonwords.go also calls the Gt, Gte and Lt functions of a package standing in for a query builder,
+// the dependency's spellings, and declares words that hold the same letters and `lte`, which is no entry, none
+// carrying a want, so a rule that judged them fails on a finding no want expects.
+func TestTheComparisonWordsAreRenamedInEveryFormAndTheDependencysSpellingsAreLeft(test *testing.T) {
+	test.Parallel()
+	want := []string{
+		`Rename "gt" to "greaterThan" at its declaration and at every reference.`,
+		`Rename "whereGteValue" to "whereGreaterThanOrEqualValue" at its declaration and at every reference.`,
+		`Rename "ltValue" to "lessThanValue" at its declaration and at every reference.`,
+		`Rename "isGt" to "isGreaterThan" at its declaration and at every reference.`,
+	}
+	if got := renames(test, "comparisonwords"); !slices.Equal(got, want) {
+		test.Errorf("renames %q, want %q", got, want)
+	}
+}
+
 // A Go test function named for a registered rule holds the rule's name, which is the registry's and judged no more
 // than the file named for it is (#p8vappq): TestMaxLinesOptions and TestNoVarFires pass. The words around the rule's
 // name are the test's own, so TestMaxLinesCfg is still reported, as are TestMaxAgeIsKept, which names no rule, and a

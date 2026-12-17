@@ -615,6 +615,33 @@
             "prefix": { "phase": "late" },
             "suffix": {},
             "segment": {}
+        },
+        {
+            "abbreviation": "gte",
+            "expansions": ["greaterThanOrEqual"],
+            "reason": "A query builder's comparison, spelled out as `gt` and `lt` are (#szg7j0g), with the same forms and the same allowances. Every form needs a word boundary after the word, so `Gte` never reads as `Gt` and the order between them decides only a name holding both whole words: `gte` precedes `gt`, as `admins` precedes `admin`, so `whereGtOrGteValue` reports the longer one. Its sibling `lte` is no entry, for the reason `lt`'s gives.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "gt",
+            "expansions": ["greaterThan"],
+            "reason": "The house spells the comparison words out (#szg7j0g), as `admin` became administrator on #1jsseat, so every form names the one expansion and the Go engine offers it as a rename: the whole name, a late prefix as in `gtValue`, a suffix as in `isGt`, and a segment as in `GtCondition` and `whereGtValue`. Each needs a word boundary after it, and a segment a lowercase letter, a digit or no letter before it, so `Gtin`, `gtag`, `length` and `GTE` never read as it. A dependency's spelling keeps it through the allowances every word has, never a word allowance: drizzle-orm's `gt`, `gte` and `lt` imported and called, since an import specifier names the dependency's export and a call declares nothing. With `gte` and `lt`, last in the file, after `admin`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "lt",
+            "expansions": ["lessThan"],
+            "reason": "Spelled out with `gt` (#szg7j0g), with the same forms, the same boundaries and the same allowances, so `alternate`, `filter`, `Result`, `ltrDirection` and `CompanyLtd` never read as it. Its sibling `lte` is no entry: `Lte` is also the cellular initialism, Long-Term Evolution, which a name may mean, so a stray `lte` comparison is left for review to catch. Every form needs a word boundary after `lt`, so `lte` never reads as it either. The census found it meaning less than in Nexus's conditions, and three things no comparison means, which keep their meaning rather than take the rename: Lithuanian's language code and HTML's `lt` and `gt` entity names, each a key of a lookup table and its owner's to keep, and go/ir's Lengauer-Tarjan search, which cohere's copy spells `lengauerTarjan` in full. Each is rare beside the comparison, so the one expansion stands.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],

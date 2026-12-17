@@ -96,6 +96,17 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 			"abbreviatedFileName",
 			`File name "AdminPanel.ts" abbreviates "admin". Spell it out as "administrator".`,
 		},
+		// `gt` and `gte` as a name's first word, each reporting its own word (#szg7j0g).
+		{
+			"/project/source/GtCondition.ts",
+			"abbreviatedFileName",
+			`File name "GtCondition.ts" abbreviates "gt". Spell it out as "greaterThan".`,
+		},
+		{
+			"/project/source/GteCondition.ts",
+			"abbreviatedFileName",
+			`File name "GteCondition.ts" abbreviates "gte". Spell it out as "greaterThanOrEqual".`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -139,6 +150,10 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/source/AdministratorPanel.ts",
 		"/project/source/PeriodInformation.ts",
 		"/project/source/Administration.ts",
+		// The comparison words spelled out, words that hold `lt`'s letters, and `lte`, which is no entry (#szg7j0g).
+		"/project/source/GreaterThanOrEqualCondition.ts",
+		"/project/source/AlternateFilter.ts",
+		"/project/source/LteSignal.ts",
 		"/project/next.config.ts",
 		"/project/vitest.config.mts",
 		"/project/next-env.d.ts",

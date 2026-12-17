@@ -101,6 +101,10 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		{"getAdminUser", []string{"getAdministratorUser"}},
 		{"isAdmin", []string{"isAdministrator"}},
 		{"listAdmins", []string{"listAdministrators"}},
+		// `gt`, `gte` and `lt` in every form name their one spelling (#szg7j0g).
+		{"whereGtValue", []string{"whereGreaterThanValue"}},
+		{"isGte", []string{"isGreaterThanOrEqual"}},
+		{"ltValue", []string{"lessThanValue"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -445,6 +449,53 @@ func TestFindJudgesAdministratorInEveryForm(test *testing.T) {
 	}
 	for _, name := range []string{
 		"administrator", "isAdministrator", "Administration", "administered", "AdministratorPanel", "sysadmin",
+	} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `gt`, `gte` and `lt` are judged in every form, spelled `greaterThan`, `greaterThanOrEqual` and `lessThan`
+// (#szg7j0g): the whole name, a prefix, a suffix and a segment, each naming its one spelling. Each form needs a word
+// boundary after the word, so `Gte` never reads as `Gt`, and `lte`, which is no entry, never reads as `lt`; a segment
+// also needs a lowercase letter, a digit or no letter before it. So the full words, the words that only hold the
+// letters, and `lte` read clean, and a name holding both `Gt` and `Gte` as whole words reports `Gte`, which precedes
+// it.
+func TestFindJudgesTheComparisonWordsInEveryForm(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"gt", `Identifier "gt" should not be abbreviated. Use "greaterThan" or a more descriptive name.`},
+		{"gtValue", `Identifier "gtValue" should not be abbreviated. Use "greaterThanValue".`},
+		{"isGt", `Identifier "isGt" should not end with "Gt". Use "isGreaterThan".`},
+		{"whereGtValue", `Identifier "whereGtValue" abbreviates "Gt". Use "whereGreaterThanValue".`},
+		{"GtCondition", `Identifier "GtCondition" abbreviates "Gt". Use "GreaterThanCondition".`},
+		{"gte", `Identifier "gte" should not be abbreviated. Use "greaterThanOrEqual" or a more descriptive name.`},
+		{"gteValue", `Identifier "gteValue" should not be abbreviated. Use "greaterThanOrEqualValue".`},
+		{"isGte", `Identifier "isGte" should not end with "Gte". Use "isGreaterThanOrEqual".`},
+		{"whereGteValue", `Identifier "whereGteValue" abbreviates "Gte". Use "whereGreaterThanOrEqualValue".`},
+		{"GteCondition", `Identifier "GteCondition" abbreviates "Gte". Use "GreaterThanOrEqualCondition".`},
+		{"lt", `Identifier "lt" should not be abbreviated. Use "lessThan" or a more descriptive name.`},
+		{"ltValue", `Identifier "ltValue" should not be abbreviated. Use "lessThanValue".`},
+		{"isLt", `Identifier "isLt" should not end with "Lt". Use "isLessThan".`},
+		{"whereLtValue", `Identifier "whereLtValue" abbreviates "Lt". Use "whereLessThanValue".`},
+		// Both words whole in one name: the first segment entry that matches reports, and `gte` precedes `gt`.
+		{"whereGtOrGteValue", `Identifier "whereGtOrGteValue" abbreviates "Gte". ` +
+			`Use "whereGtOrGreaterThanOrEqualValue".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"greaterThan", "isGreaterThanOrEqual", "lessThan", "GreaterThanCondition",
+		"alternate", "isAlternate", "light", "filter", "getResult", "isDefault", "length", "multiply",
+		"productGtin", "gtagEvent", "GtkWindow", "ltrDirection", "CompanyLtd", "OPERATOR_GTE", "GTE",
+		"lte", "isLte", "lteValue", "LteSignalStrength",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
