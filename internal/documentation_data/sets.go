@@ -42,7 +42,9 @@ type GeneratedSet struct {
 	// Written counts the rule entries the set's own file writes over the set it extends.
 	Written   int                 `json:"written"`
 	Consumers []GeneratedConsumer `json:"consumers"`
-	// Rankings is every ranking row the generator orders differing options by.
+	// Rankings are the ranking rows that decided an option of this set, the rules its consumer chains and
+	// cohere:typescript set differently: the rows that decided nothing here are left out, since they say nothing
+	// about this set.
 	Rankings []GeneratedRanking `json:"rankings"`
 }
 
@@ -112,7 +114,7 @@ func buildSets(inputs Inputs) ([]RuleSet, error) {
 			}
 		}
 		if library, generated := generatedLibrary(inputs.GeneratedSets, name); generated {
-			written, generatedSetError := generatedSet(library, inputs.Rankings, contents)
+			written, generatedSetError := generatedSet(library, inputs.Rankings, inputs.RankedRules[name], contents)
 			if generatedSetError != nil {
 				return nil, fmt.Errorf("documentation_data: %s: %w", name, generatedSetError)
 			}
@@ -145,10 +147,11 @@ func generatedLibrary(libraries []library_sets.Library, name string) (library_se
 }
 
 // generatedSet is a library set as its inputs show it, with contents, the set's own file, counted for the entries
-// it writes.
+// it writes, and the ranking row of each of ranked, the rules whose options a row decided in it.
 func generatedSet(
 	library library_sets.Library,
 	rankings map[string]library_sets.Ranking,
+	ranked []string,
 	contents []byte,
 ) (GeneratedSet, error) {
 	var file struct {
@@ -164,7 +167,7 @@ func generatedSet(
 		RepresentativeFile: library.RepresentativeFile,
 		Written:            len(file.Rules),
 		Consumers:          make([]GeneratedConsumer, 0, len(library.Consumers)),
-		Rankings:           make([]GeneratedRanking, 0, len(rankings)),
+		Rankings:           make([]GeneratedRanking, 0, len(ranked)),
 	}
 	for _, consumer := range library.Consumers {
 		mappings := make([]GeneratedMapping, 0, len(consumer.Mappings))
@@ -177,12 +180,11 @@ func generatedSet(
 			Mappings: mappings,
 		})
 	}
-	rules := make([]string, 0, len(rankings))
-	for rule := range rankings {
-		rules = append(rules, rule)
-	}
-	sort.Strings(rules)
+	rules := slices.Sorted(slices.Values(ranked))
 	for _, rule := range rules {
+		if _, rowed := rankings[rule]; !rowed {
+			return GeneratedSet{}, fmt.Errorf("%s was ranked, and Rankings has no row for it", rule)
+		}
 		set.Rankings = append(set.Rankings, GeneratedRanking{
 			Rule: rule,
 			Kind: string(rankings[rule].Kind),

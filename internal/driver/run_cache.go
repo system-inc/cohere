@@ -807,9 +807,11 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 // repository's rules were read from to leave a plain folder's settings file out, so the run that no longer leaves it
 // out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
 //
-// And the markers and directories a repository's Marker rows looked for (settings_file.Detection.TreeInputs), each
-// present or absent, a marker by its bytes and a directory by its own signature, so a marker written, edited away from
-// its export or deleted, or a directory made or removed, misses and the repository is recognized afresh (#c8hbhd2).
+// And the markers and directories a repository's Marker rows looked for, and the enclosing tsconfig chain its
+// AliasRoot row read (settings_file.Detection.TreeInputs), each present or absent, a file by its bytes and a directory
+// by its own signature, so a marker written, edited away from its export or deleted, a directory made or removed, or
+// an alias moved in a tsconfig the program under --tsconfig never reads, misses and the repository is recognized
+// afresh (#c8hbhd2).
 // The run's own project needs none of these: its key holds its outcome, detected afresh (libraryOutcome), and holds no
 // nested repository's.
 func declareNestedLintConfigInputs(

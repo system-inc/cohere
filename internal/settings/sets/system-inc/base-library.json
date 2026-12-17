@@ -52,7 +52,12 @@
             }
         ],
         "nexus/boundary-no-nexus-outside-import": "error",
-        "nexus/boundary-no-project-import": "error",
+        "nexus/boundary-no-project-import": [
+            "error",
+            {
+                "allowed": ["@project/Project"]
+            }
+        ],
         "nexus/consistency-no-abbreviated-file-name": "error",
         "nexus/consistency-no-abbreviated-identifier": "error",
         "nexus/consistency-no-repeated-module-path-name": "error",

@@ -43,6 +43,34 @@ func TestTheLibrarySetsAreWhatTheGeneratorWrites(test *testing.T) {
 	}
 }
 
+// Every set a row recognizing a library's own repository gives, by its tree or by an enclosing project's alias, is a
+// library set the generator writes, so a library left out of Libraries fails here by its set's name rather than
+// leaving its repository on a set nothing writes again (#c8hbhd2).
+func TestEveryOwnRepositoryRowsSetIsALibraryTheGeneratorWrites(test *testing.T) {
+	test.Parallel()
+	written := map[string]bool{}
+	for _, library := range Libraries {
+		written[library.SetName()] = true
+	}
+	rows := 0
+	for _, recognition := range settings_file.Recognitions {
+		if recognition.Marker == "" && recognition.AliasRoot == "" {
+			continue
+		}
+		rows++
+		for _, set := range recognition.Extends {
+			if !written[set] {
+				test.Errorf("%s's own repository row gives %s, which no library in Libraries writes",
+					recognition.Library, set)
+			}
+		}
+	}
+	if rows != len(Libraries) {
+		test.Errorf("%d rows recognize a library's own repository, and Libraries writes %d sets", rows,
+			len(Libraries))
+	}
+}
+
 // Each library set, loaded as a project extending it alone loads it, turns on exactly its union on the library's
 // own file: every rule at error with the union's options, and nothing more. The loader holds the set's departures
 // to the rules it sets differently from cohere:typescript, so a set that loads at all wrote those right.
@@ -68,7 +96,11 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 				resolved:      configuration.Resolve(file),
 			})
 		}
-		union, unionError := unionOf(library, base.configuration.Resolve(file), resolutions)
+		projectImport, projectImportError := projectImportSetting(scratch, library, names)
+		if projectImportError != nil {
+			test.Fatal(projectImportError)
+		}
+		union, unionError := unionOf(library, base.configuration.Resolve(file), resolutions, projectImport)
 		if unionError != nil {
 			test.Fatal(unionError)
 		}
@@ -99,6 +131,10 @@ func TestEachLibrarySetResolvesToItsUnionOnTheLibrarysOwnFile(test *testing.T) {
 	}
 }
 
+// bareProjectImport is projectImportRule as a library with no ProjectImportAllowances row gets it, for the unions
+// these tests build by hand.
+var bareProjectImport = settings.RuleSetting{Severity: settings.SeverityError}
+
 // fakeChains are two chains resolved by hand, each giving rule the options written.
 func fakeChains(rule string, options ...string) []chainResolution {
 	resolutions := make([]chainResolution, 0, len(options))
@@ -120,7 +156,8 @@ func fakeChains(rule string, options ...string) []chainResolution {
 func TestADisagreementNoRankingRowResolvesFailsByTheRulesName(test *testing.T) {
 	test.Parallel()
 	const rule = "nexus/correctness-require-clock"
-	_, unionError := unionOf(Libraries[0], settings.Resolved{}, fakeChains(rule, `{"a":1}`, `{"a":2}`))
+	_, unionError := unionOf(Libraries[0], settings.Resolved{}, fakeChains(rule, `{"a":1}`, `{"a":2}`),
+		bareProjectImport)
 	if unionError == nil {
 		test.Fatal("a disagreement with no ranking row resolved")
 	}
@@ -133,7 +170,8 @@ func TestADisagreementNoRankingRowResolvesFailsByTheRulesName(test *testing.T) {
 
 	// A ranked rule whose chains disagree on a key its row does not name fails as well.
 	_, unrankedKeyError := unionOf(Libraries[0], settings.Resolved{},
-		fakeChains("nexus/consistency-no-abbreviated-identifier", `{"capitalizedPrefixes":true}`, ``))
+		fakeChains("nexus/consistency-no-abbreviated-identifier", `{"capitalizedPrefixes":true}`, ``),
+		bareProjectImport)
 	if unrankedKeyError == nil || !strings.Contains(unrankedKeyError.Error(), `"capitalizedPrefixes"`) {
 		test.Errorf("a disagreement on a key the row does not name reads %v", unrankedKeyError)
 	}
@@ -160,7 +198,8 @@ func TestAnAllowanceKeepsWhatEveryChainGrants(test *testing.T) {
 			`{"capitalizedPrefixes":true}`,
 		}, `["error",{"capitalizedPrefixes":true}]`},
 	} {
-		union, unionError := unionOf(Libraries[0], settings.Resolved{}, fakeChains(check.rule, check.options...))
+		union, unionError := unionOf(Libraries[0], settings.Resolved{}, fakeChains(check.rule, check.options...),
+			bareProjectImport)
 		if unionError != nil {
 			test.Errorf("%s over %v: %v", check.rule, check.options, unionError)
 			continue
@@ -231,7 +270,7 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 		house := settings.Resolved{Rules: map[string]settings.RuleSetting{
 			check.rule: settingWritten(test, check.house),
 		}}
-		union, unionError := unionOf(Libraries[0], house, resolutions)
+		union, unionError := unionOf(Libraries[0], house, resolutions, bareProjectImport)
 		if unionError != nil {
 			test.Errorf("%s: %v", check.rule, unionError)
 			continue
@@ -256,7 +295,7 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 		house := settings.Resolved{Rules: map[string]settings.RuleSetting{
 			check.rule: settingWritten(test, `["error",{"a":1}]`),
 		}}
-		_, unionError := unionOf(Libraries[0], house, resolutions)
+		_, unionError := unionOf(Libraries[0], house, resolutions, bareProjectImport)
 		if unionError == nil || !strings.Contains(unionError.Error(), check.rule) ||
 			!strings.Contains(unionError.Error(), check.want) {
 			test.Errorf("%s over %v fails with %v, want it named with %q", check.rule, check.chains, unionError,
