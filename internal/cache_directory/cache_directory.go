@@ -100,6 +100,13 @@ func Runtime(projectDirectory string, repository string, name string) string {
 	return filepath.Join(projectDirectory, "runtimes", leaf)
 }
 
+// BaseShare is the directory under projectDirectory that holds the findings of the rules that read other files, which
+// the project's own program walks over the files runtimes lint (driver.lintBaseShare), apart from the project's own
+// table, whose one entry per file the fix phase's walk of every rule would otherwise share and replace.
+func BaseShare(projectDirectory string) string {
+	return filepath.Join(projectDirectory, "base-share")
+}
+
 // Handed is the cache directory a run at root keeps, given handed, Variable's value: handed itself when a parent run
 // named one, and For(root, ".") when it is empty, since a run started with none is its own run root, as a person's
 // run inside a project below a repository's root is. A handed value that is no absolute path is an error, since a

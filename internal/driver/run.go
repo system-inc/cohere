@@ -1674,7 +1674,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		var result program.Result
 		reusedWalk := reusableWalk != nil && !*showTiming
 		// The files no runtime lints are the base program's: every file in scope when the project names none.
-		baseFiles, runtimesLint := baseLintFiles(projectFiles, runtimeChecks.linted)
+		baseFiles, runtimeFiles, runtimesLint := baseLintFiles(projectFiles, runtimeChecks.linted)
 		if reusedWalk {
 			// The fix phase walked every file in scope, and what it says of the runtimes' files is theirs to say.
 			result = program.ResultForFiles(
@@ -1703,7 +1703,22 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 		}
 		// One finding per lint finding, however many programs made it, each naming the runtimes that did.
-		merged := mergeLint(result, runtimeChecks.lints)
+		// The rules that read other files judge the files runtimes lint here, in the project's own program, whose
+		// view of the project is whole; a runtime's holds only what its roots load (lintBaseShare).
+		var baseShare *runtimeLint
+		if !graph.EmptyProject() {
+			var shareReuse *program.FindingsReuse
+			if len(runtimeFiles) > 0 {
+				shareReuse = attachBaseShareFindingsCache(invocation, graph, location)
+			}
+			walkedShare, shareError := lintBaseShare(backgroundContext, graph, runtimeFiles, runtimeLintRules,
+				shareReuse)
+			if shareError != nil {
+				return runEnd{}, shareError
+			}
+			baseShare = walkedShare
+		}
+		merged := mergeLint(result, baseShare, runtimeChecks.lints)
 		noteRuntimeUnreadImports(invocation, merged.lints)
 		lintCounts := lintFileCountsOf(merged, projectFiles, lintConfiguration)
 		result = merged.result
@@ -1737,6 +1752,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			NestedOffs:        nestedOffsOf(graph, lintConfiguration),
 			FindingRuntimes:   merged.runtimes,
 			RuntimeLints:      merged.lints,
+			BaseShareLint:     merged.baseShare,
 			Counts:            lintCounts,
 			RepairsHeld:       repairsHeld,
 		})

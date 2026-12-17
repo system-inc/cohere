@@ -72,7 +72,7 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 func (caches *programCaches) write(invocation *cohereInvocation) {
 	// A runtime's slot on a recorded run holds its findings, which move with every walk, as the session's always
 	// written findings do.
-	if caches.types.Unchanged() && caches.computedShapes == 0 && caches.findings == nil {
+	if (caches.types == nil || caches.types.Unchanged()) && caches.computedShapes == 0 && caches.findings == nil {
 		return
 	}
 	table := program.NewCacheTable()

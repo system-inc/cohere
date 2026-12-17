@@ -94,6 +94,12 @@ type Coverage struct {
 	// one of them reads as dead.
 	DeadSuppressions []DeadSuppression
 
+	// UnrunSuppressions names each directive counted in UnusedSuppressionsForUnrunRules: one this walk could not
+	// judge, since it ran none of the rules the directive names. A caller combining walks that each ran a share
+	// of the rules (DirectiveShare) reads it to tell "this walk found the directive dead" from "this walk did not
+	// look".
+	UnrunSuppressions []DeadSuppression
+
 	// FilesCrashed names the files a rule panicked on, with the panic that ended each.
 	//
 	// Named rather than counted, because the panic message is the defect and a count of crashes is

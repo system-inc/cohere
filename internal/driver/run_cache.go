@@ -1745,6 +1745,59 @@ func attachRuntimeFindingsCache(
 	}
 }
 
+// attachBaseShareFindingsCache gives the project's own program's walk of the rules that read other files, over the
+// files runtimes lint, a findings section of its own, in the directory cache_directory.BaseShare names, keyed as the
+// base program's is with a fact naming the share. The base program's own section holds one entry per file, and the fix
+// phase's walk of every rule would replace this walk's entry for a file as this walk replaced that one, so neither
+// would ever replay. Nil, so that walk is not cached, for a run the run cache does not record and whenever the base
+// program has no findings cache or the key or the directory can't be had, which is noted as a runtime's is.
+//
+// Mutates: invocation the slot is among the run's slots, which finishRunCache writes after the verdict
+func attachBaseShareFindingsCache(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+) *program.FindingsReuse {
+	// Without the base program's own cache the settings fingerprints its entries are keyed on were never kept.
+	if invocation.runCache == nil || graph.FindingsReuse == nil {
+		return nil
+	}
+	projectDirectory := invocation.cacheDirectory(location.Root)
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName,
+		"share=BaseShare")
+	if findingsCacheKeyError != nil {
+		cacheNote(invocation, projectDirectory, fmt.Sprintf(
+			"the rules that read other files keep no findings cache this run, so every file runtimes lint is walked "+
+				"for them: its key could not be read: %v", firstLine(findingsCacheKeyError.Error())))
+		return nil
+	}
+	directory := cache_directory.BaseShare(projectDirectory)
+	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
+		cacheNote(invocation, projectDirectory, fmt.Sprintf(
+			"the rules that read other files keep no findings cache this run, so every file runtimes lint is walked "+
+				"for them: its directory could not be made: %v", firstLine(createDirectoryError.Error())))
+		return nil
+	}
+	anchor := program.NewPathAnchor(location.Root)
+	release, _ := holdTableReadLock(directory, tableWriterWait)
+	// Ignored: a table missing or unreadable reads as empty, as readTypesSlot's does.
+	table, _ := program.ReadCacheTable(
+		directory,
+		cacheTableIdentity(invocation),
+		program.CacheTableSections{Findings: true},
+		anchor,
+	)
+	release()
+	slot := &programCaches{directory: directory, anchor: anchor, table: table, findingsKeyParts: parts}
+	slot.findings = program.NewFindingsReuse(sha256.Sum256([]byte(parts.Key())), table.Findings, anchor)
+	// An entry recorded by a run that did not measure readiness was never measured, as attachFindingsCache says.
+	if graph.Readiness != nil {
+		slot.findings.MeasureReadiness()
+	}
+	invocation.runtimeCaches = append(invocation.runtimeCaches, slot)
+	return slot.findings
+}
+
 // compilerOptionsFacts is graph's tsconfig, configurationFileName, and every file in its extends chain, by path from
 // root and bytes. It decides how each file parses, which a cacheable rule walks, and how each checks, which the types
 // section replays.

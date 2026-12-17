@@ -601,34 +601,14 @@ func TestAFileARuntimeSpellsAnotherWayIsLintedOnce(test *testing.T) {
 	}
 }
 
-// A fix phase's later pass holds the repair of a directive in a file a runtime lints too (review S3): its rules are
-// those that run without a checker, and nexus/import-no-node-builtin is one, reading `paths`, which WebBrowser's
-// tsconfig maps `@nexus/*` by and the project's doesn't. So the project's program finds Value.ts's directive dead, and
-// WebBrowser, whose root imports nexus, needs it. The computed key's repair, which reads no program, makes the later
-// pass; the directive stays and the run is clean. With no runtimes the directive is removed.
+// A fix phase's later pass holds the repair of a directive in a file a runtime lints too (review S3): Value.ts's
+// directive names @typescript-eslint/no-unsafe-assignment, a rule a runtime runs, which the project's program finds
+// nothing for, `config` being typed there, and WebBrowser, where it is `any`, needs. The computed key's repair, which
+// reads no program, makes the later pass; the directive stays and the run is clean. With no runtimes the directive is
+// removed. A directive naming a rule that reads other files is the project's own program's to judge, whatever a
+// runtime's `paths` would make of it (runtime_other_files_test.go).
 func TestAFixPhasesLaterPassKeepsADirectiveARuntimeMayUse(test *testing.T) {
 	test.Parallel()
-	const directive = "// eslint-disable-next-line nexus/import-no-node-builtin -- web reaches Node through nexus\n"
-	write := func(runtimes string) string {
-		test.Helper()
-		return writeRuntimesProject(test,
-			`{"rules":{"nexus/import-no-node-builtin":"error","no-useless-computed-key":"error"}`+runtimes+`}`,
-			map[string]string{
-				"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node","nexus-shim"]`),
-				"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node","nexus-shim"]`),
-				"tsconfig.web.json": runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["node"],` +
-					`"paths":{"@nexus/*":["./nexus/*"]}`),
-				"node_modules/@types/nexus-shim/package.json": `{"name":"@types/nexus-shim","types":"index.d.ts"}`,
-				"node_modules/@types/nexus-shim/index.d.ts": "declare module \"@nexus/source/file-system/File\" {\n" +
-					"    export class File {}\n}\n",
-				"nexus/source/file-system/File.ts": "export class File {}\n",
-				"source/shared/Value.ts": directive + "import { readFileSync } from 'node:fs';\n" +
-					"export const read = readFileSync;\nexport const shape = { ['size']: 1 };\n",
-				"source/web/Page.ts": "'use client';\nimport { File } from '@nexus/source/file-system/File';\n" +
-					"import { read } from '../shared/Value';\nexport const page = [File, read];\n",
-				"source/tools/Script.ts": "export const script = 1;\n",
-			})
-	}
 	fix := func(root string) (string, string) {
 		test.Helper()
 		output, _ := runInProcess(test, root, nil, "--no-format")
@@ -642,11 +622,12 @@ func TestAFixPhasesLaterPassKeepsADirectiveARuntimeMayUse(test *testing.T) {
 		}
 		return string(contents), output
 	}
-	if without, output := fix(write("")); strings.Contains(without, "eslint-disable") {
+	if without, output := fix(writeSuppressionProject(test, "", true, suppressionDirective)); strings.Contains(
+		without, "eslint-disable") {
 		test.Fatalf("with no runtimes the dead directive was kept, so this proves nothing:\n%s\n%s", without, output)
 	}
-	with, output := fix(write(`,` + twoRuntimes))
-	if !strings.HasPrefix(with, directive) || strings.Contains(output, "nexus/import-no-node-builtin") &&
+	with, output := fix(writeSuppressionProject(test, `,`+twoRuntimes, true, suppressionDirective))
+	if !strings.HasPrefix(with, suppressionDirective) || strings.Contains(output, "no-unsafe-assignment") &&
 		strings.Contains(output, "(WebBrowser)") {
 		test.Errorf("the later pass removed the directive WebBrowser uses:\n%s\n%s", with, output)
 	}

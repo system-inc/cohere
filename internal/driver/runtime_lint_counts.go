@@ -1,6 +1,7 @@
 package driver
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -34,6 +35,10 @@ func lintFileCountsOf(
 		return nil
 	}
 	counts := &lintFileCounts{nodes: merged.result.Coverage.NodesVisited}
+	walks := merged.lints
+	if merged.baseShare != nil {
+		walks = append(slices.Clone(walks), *merged.baseShare)
+	}
 	for _, sourceFile := range scope {
 		fileName := sourceFile.FileName().AsString()
 		if configuration != nil {
@@ -55,7 +60,7 @@ func lintFileCountsOf(
 			offered[name] = true
 		}
 	}
-	for _, walked := range merged.lints {
+	for _, walked := range walks {
 		counts.nodes += walked.result.Coverage.NodesVisited
 		for name, count := range walked.result.Coverage.RulesOffered {
 			if count > 0 {

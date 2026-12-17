@@ -13,6 +13,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
+// DirectiveShare is which of a directive's verdicts one walk makes when the walks of several programs each run a
+// share of the rules: the zero value, every verdict; DirectiveShareRuntime, only a name whose rule the walk ran, found
+// dead; DirectiveShareBase, those and the rest, a blanket directive, a name the config turns off, a name no rule
+// answers to, a range written as a line comment. The combining caller (driver.mergeLint) keeps a blanket verdict of the
+// base only when every runtime that linted the file agrees.
+type DirectiveShare string
+
+const (
+	DirectiveShareRuntime DirectiveShare = "Runtime"
+	DirectiveShareBase    DirectiveShare = "Base"
+)
+
 // reportDeadDirectives runs after suppression has seen every finding. Only a rule offered this file
 // can prove its name dead, or the config turning the name off for this file; an unselected name stays
 // in the comment, including on a filtered run. Report directly, so a blanket disable cannot silence a
@@ -20,7 +32,7 @@ import (
 // findings have been marked by rule.
 func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, ran []rule.Entry,
 	measureOnly map[string]bool, crashes []RuleCrash, resolution settings.Resolved, spelling suppression.Spelling,
-	report func(rule.Diagnostic)) {
+	share DirectiveShare, report func(rule.Diagnostic)) {
 	if len(index.Directives()) == 0 {
 		return
 	}
@@ -44,8 +56,20 @@ func reportDeadDirectives(sourceFile *ast.SourceFile, index *suppression.Index, 
 			eligible = append(eligible, subject.Name)
 		}
 	}
-	ReportDeadDirectives(sourceFile, index, eligible, complete, TurnedOffFor(resolution, applicable, spelling), report)
+	turnedOff := TurnedOffFor(resolution, applicable, spelling)
+	if share == DirectiveShareRuntime {
+		// A runtime's walk ran only its own rules, so what it can prove dead is the names of rules it ran. A blanket
+		// may be used by a rule it didn't run, and a name the config turns off is the same in every program, so the
+		// walk that holds the rest of the rules reports both once.
+		complete = false
+		turnedOff = func(string) bool { return false }
+	}
+	ReportDeadDirectives(sourceFile, index, eligible, complete, turnedOff, report)
 }
+
+// UnusedBlanketDisableDescription is the message of an unused-disable finding on a directive that names no rule,
+// which a caller combining walks tells apart from one naming rules.
+const UnusedBlanketDisableDescription = "Unused disable directive (no findings were suppressed)."
 
 // TurnedOffFor answers, for a name a directive wrote, whether the config turns it off for the file resolution
 // describes, so the name can never silence anything there: a rule that is off cannot report (#4a6bg51).
@@ -122,7 +146,7 @@ func ReportDeadDirectives(
 			continue
 		}
 
-		description := "Unused disable directive (no findings were suppressed)."
+		description := UnusedBlanketDisableDescription
 		if len(dead) > 0 {
 			description = "Unused disable directive for " +
 				strings.Join(dead, ", ") +

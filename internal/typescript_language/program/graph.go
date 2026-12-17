@@ -103,6 +103,10 @@ type Graph struct {
 	// allocates no accumulators. The instrument should cost nothing when nobody asked for it.
 	CollectTimings bool
 
+	// DirectiveShare says which part of a directive's verdicts this graph's walks make, when the walks of several
+	// programs each run a share of the rules and their findings are merged. The zero value is every verdict.
+	DirectiveShare DirectiveShare
+
 	// FindingsReuse, when set, lets Walk serve unchanged files' cacheable findings from the last run
 	// and records this run's for the next. Nil walks everything, exactly as before it existed.
 	FindingsReuse *FindingsReuse
@@ -1209,6 +1213,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			UnusedSuppressions:              suppressed.unusedDirectives,
 			UnusedSuppressionsForUnrunRules: suppressed.unusedForUnrunRule,
 			DeadSuppressions:                suppressed.dead,
+			UnrunSuppressions:               suppressed.unrun,
 
 			FilesCrashed:      fileCrashes,
 			RulesCrashed:      ruleCrashesAll,
