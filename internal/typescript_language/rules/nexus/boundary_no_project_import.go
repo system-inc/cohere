@@ -26,7 +26,8 @@ func messageForbiddenProjectImport() rule.Message {
 // directory with their own whitelist, and this rule is meant to know about neither.
 type BoundaryNoProjectImportOptions struct {
 	// LibraryDirectory is the path fragment identifying the guarded library, matched against the
-	// normalized filename. "/libraries/base/", say. Files outside it are never visited.
+	// normalized filename. "/libraries/base/", say. Files outside it are never visited. Empty, the
+	// whole project is the library, which is how a library judged from its own root is configured.
 	LibraryDirectory string `json:"libraryDirectory"`
 
 	// Allowed are the exact '@project/...' specifiers this library may import.
@@ -49,10 +50,11 @@ type BoundaryNoProjectImportOptions struct {
 // '@project/ProjectSecret', so a whitelist entry would quietly widen over time as files
 // were added beside the one that was actually approved.
 //
-// This rule declines every file outside the guarded directory before any node is visited, and a
-// configuration with an empty LibraryDirectory declines everything. That last case matters: it is
-// how a rule registered without its required option fails closed rather than guarding the whole
-// tree by accident.
+// The rule has two forms. The consumer form names LibraryDirectory, for a project that carries a
+// library inside it (cohere:system-inc/structure and base): files outside that directory are the
+// project's own source, free to import from '@project', and are declined before any node is
+// visited. The bare form names no directory, for a library checked from its own root: there every
+// file is the library's, so every file is judged, and only Allowed passes.
 var BoundaryNoProjectImport = rule.Rule[BoundaryNoProjectImportOptions]{
 	Name: "nexus/boundary-no-project-import",
 	Run: func(ruleContext rule.Context, options rule.Given[BoundaryNoProjectImportOptions]) rule.Listeners {
@@ -60,14 +62,10 @@ var BoundaryNoProjectImport = rule.Rule[BoundaryNoProjectImportOptions]{
 			return nil
 		}
 
-		settings, hasSettings := options.Read()
-		if !hasSettings || settings.LibraryDirectory == "" {
-			// Failing closed is right, and silent is not: a rule enabled without the directory it guards
-			// checks nothing, so the skip names the missing option (#pa7k7zv).
-			ruleContext.Skip("no libraryDirectory is configured")
-			return nil
-		}
-		if !strings.Contains(imports.NormalizedFileName(ruleContext.SourceFile), settings.LibraryDirectory) {
+		// Handed no options, the rule runs as the bare form with nothing allowed.
+		settings, _ := options.Read()
+		if settings.LibraryDirectory != "" &&
+			!strings.Contains(imports.NormalizedFileName(ruleContext.SourceFile), settings.LibraryDirectory) {
 			return nil
 		}
 

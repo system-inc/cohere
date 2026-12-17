@@ -79,10 +79,10 @@ func Count() int {
 // only reshapes what the packages already declared.
 //
 // Required is the field that matters. `boundary-no-project-import` was enabled and inert for months
-// under the gate cohere replaces: it declines every file when LibraryDirectory is empty, which is
+// under the gate cohere replaces: it declined every file when LibraryDirectory was empty, which is
 // correct behavior for a misconfigured guard and indistinguishable from a rule with nothing to
 // report. A liveness harness reporting `fixtures=54 live=53 dead=1` was the only thing that ever
-// caught it. Marking it required turns that silence into a failure.
+// caught it. Marking such a rule required turns that silence into a failure.
 //
 // A rule that registers no decoder takes no options, which is the common case, and the config layer
 // refuses any option written for it. Which decoder a rule registers is its arity (rule.Entry.Arity): Decode

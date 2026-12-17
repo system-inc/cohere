@@ -8525,8 +8525,7 @@
             "category": "boundary",
             "typeAware": false,
             "options": {
-                "elements": "one",
-                "required": true
+                "elements": "one"
             },
             "messageIds": ["forbiddenProjectImport"],
             "sets": [
