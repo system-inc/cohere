@@ -1,7 +1,6 @@
 package driver
 
 import (
-	release "github.com/system-inc/cohere/internal/release/packaging"
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -49,14 +48,14 @@ func nestedPinsOf(lintConfiguration *settings.Configuration, running string) []n
 	return pins
 }
 
-// runningRelease is the release this binary was published as, "dev" for a local build. COHERE_TEST_RELEASE_VERSION
-// stands one in for a test run, which is a local build, so a nested pin's footer can be read end to end; the run's
-// own pin is still judged by the binary's own release (settings.LoadFor).
+// runningRelease is the release the run is, as its request named it (cohereInvocation.provenance), "dev" for a local
+// build. COHERE_TEST_RELEASE_VERSION stands one in for a test run, which is a local build, so a nested pin's footer
+// can be read end to end; the run's own pin is still judged by the binary's own release (settings.LoadFor).
 func runningRelease(invocation *cohereInvocation) string {
 	if standIn := invocation.environmentValue("COHERE_TEST_RELEASE_VERSION"); standIn != "" {
 		return standIn
 	}
-	return release.Current().Version
+	return invocation.provenance.Version
 }
 
 // nestedPinsSegments is the footer's words for each nested pin, one segment each:
