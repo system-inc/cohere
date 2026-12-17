@@ -91,7 +91,9 @@ var (
 // the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
 // it builds (#y6z69s2). A key of a schema's object literal is silent where the interface the schema's check is
 // annotated to declares it, `const isEntry: GuardType<EntryInterface> = entrySchema.check`, since the name was chosen
-// and is judged at that declaration (#502an5t, abbreviated_guard_mirror.go). Ownership comes from the
+// and is judged at that declaration (#502an5t, abbreviated_guard_mirror.go). A key of an object literal typed by an
+// External alias of a Record, or given by an index signature an External type declares, is the contract's too
+// (#8q4bfg9). Ownership comes from the
 // checker and from where a member is declared, never from a property-name list. An interface that
 // merges into a library's declaration of the same name, lib's or an installed package's, takes its name
 // from that library, so its own name is not judged either (rule.MergesWithLibrary).
@@ -516,6 +518,9 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 			return true
 		}
 		contextual := ruleContext.TypeChecker.GetContextualType(owner, checker.ContextFlagsIgnoreNodeInferences)
+		if abbreviatedExternalContextKey(ruleContext, contextual, name.Text()) {
+			return false
+		}
 		return !abbreviatedContextDeclaresProperty(ruleContext, contextual, name.Text(), owner)
 	}
 	for current := member; current != nil; current = current.Parent {
@@ -631,6 +636,36 @@ func abbreviatedContextDeclaresProperty(
 		}
 	}
 	return false
+}
+
+// A key an index signature gives has no member of its own to sit in an External type's shape, so
+// rule.IsInExternalContractType never reaches it, and a literal typed `Record<string, LocaleInterface>` would report
+// a locale code someone outside the house chose. The External type says it instead (#8q4bfg9): a literal's key is
+// the contract's when its contextual type, or an alternative of it, is an alias whose name is External, as
+// `type LocaleTableExternalType = Record<string, LocaleInterface>` is, or when the index signature that gives the key
+// sits in an External type's shape. The same Record unaliased, or an alias of a name of the house's own, is judged.
+func abbreviatedExternalContextKey(ruleContext rule.Context, contextual *checker.Type, name string) bool {
+	if contextual == nil || rule.IsUnresolvedType(contextual) {
+		return false
+	}
+	if alias := contextual.Alias(); alias != nil && alias.Symbol() != nil &&
+		rule.IsExternalContractName(alias.Symbol().Name()) {
+		return true
+	}
+	if contextual.Flags()&checker.TypeFlagsUnionOrIntersection != 0 {
+		for _, alternative := range contextual.Types() {
+			if abbreviatedExternalContextKey(ruleContext, alternative, name) {
+				return true
+			}
+		}
+		return false
+	}
+	index := checker.CheckerGetApplicableIndexInfo(
+		ruleContext.TypeChecker,
+		contextual,
+		ruleContext.TypeChecker.GetStringLiteralType(name),
+	)
+	return index != nil && rule.IsInExternalContractType(index.Declaration())
 }
 
 func abbreviatedHeritage(owner *ast.Node) *ast.NodeList {
