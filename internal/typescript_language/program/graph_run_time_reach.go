@@ -145,6 +145,60 @@ func (graph *Graph) CarriesReferenceDirectives(fileNames map[string]bool) bool {
 	return false
 }
 
+// TypeDirectivesReachProjectFiles reports whether a file this program holds through a type directive, one its `types`
+// or type roots name or a `/// <reference types>` names, leads to one of its project files along any chain of
+// imports, type directives and `/// <reference path>` directives, through libraries' files too, since a type package
+// can be a workspace link back into the repository (#zbed9xx). A program from roots under the same type directives
+// holds those project files though no root imports them, which ImportReach cannot say.
+func (graph *Graph) TypeDirectivesReachProjectFiles() bool {
+	projectFiles := map[tspath.PathKey]bool{}
+	for _, sourceFile := range graph.ProjectFiles() {
+		projectFiles[sourceFile.PathKey()] = true
+	}
+	var queue []*ast.SourceFile
+	follow := func(fileName tspath.RootedFilePath) {
+		if target := graph.Program.GetSourceFile(fileName); target != nil {
+			queue = append(queue, target)
+		}
+	}
+	for _, resolutions := range graph.Program.GetResolvedTypeReferenceDirectives() {
+		for _, resolved := range resolutions {
+			if resolved != nil && resolved.IsResolved() {
+				follow(resolved.ResolvedFileName)
+			}
+		}
+	}
+	seen := map[tspath.PathKey]bool{}
+	for len(queue) > 0 {
+		sourceFile := queue[0]
+		queue = queue[1:]
+		if projectFiles[sourceFile.PathKey()] {
+			return true
+		}
+		if seen[sourceFile.PathKey()] || graph.Program.IsLibFile(sourceFile) {
+			continue
+		}
+		seen[sourceFile.PathKey()] = true
+		for _, specifier := range sourceFile.Imports() {
+			resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)
+			if resolution != nil && resolution.IsResolved() {
+				follow(resolution.ResolvedFileName)
+			}
+		}
+		for _, reference := range sourceFile.TypeReferenceDirectives {
+			resolved := graph.Program.GetResolvedTypeReferenceDirectiveFromTypeReferenceDirective(reference, sourceFile)
+			if resolved != nil && resolved.IsResolved() {
+				follow(resolved.ResolvedFileName)
+			}
+		}
+		directory := tspath.GetDirectoryPath(sourceFile.FileName().AsString())
+		for _, reference := range sourceFile.ReferencedFiles {
+			follow(tspath.RootedFilePath(tspath.ResolvePath(directory, reference.FileName)))
+		}
+	}
+	return false
+}
+
 // loadsAtRunTime is whether the import or export that holds specifier loads its module when the file runs. See
 // RunTimeReach. Every kind of reference the compiler collects is named; one it adds later reads as loading, so a
 // new kind makes the reach larger, never quietly smaller.

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -53,15 +54,16 @@ const slowFixNotice = 30 * time.Second
 // Unused-disable warnings are advisory: a check reports them without proposing their repairs,
 // while a writing run applies them. Otherwise their would-change finding would defeat warn.
 //
-// runtimeHold is what the runtimes judge (runtimeFixHoldBeforeFix), since this walk judges every repair under the
-// project's own program alone, and a runtime's globals, lib or resolution may judge otherwise (#zbed9xx). In a file a
+// runtimeHoldOf reads what the runtimes judge (runtimeFixHoldBeforeFix), since this walk judges every repair under the
+// project's own program alone, and a runtime's globals, lib or resolution may judge otherwise (#zbed9xx). It is read
+// only when the walk proposes a repair it could hold, since reading it may build each runtime's program. In a file a
 // runtime will type-check, a repair from a rule whose verdict reads the program, its checker or anything ProgramReads
 // names, lands only when every runtime that type-checks the file reports the same finding with the same edits and its
-// type check finds nothing new after it (askRuntimes); otherwise it is held, and returned with why, for the lint phase
-// to say beside its finding. In a file a runtime will lint, every unused-disable repair is held too, since a directive
-// dead here may suppress a finding a runtime makes. A later pass, which no runtime is asked about, holds what the
+// type check finds nothing new after it; in a file a runtime will lint, an unused-disable repair lands only when every
+// runtime that lints the file finds the directive dead alike (askRuntimes). Otherwise it is held, and returned with
+// why, for the lint phase to say beside its finding. A later pass, which no runtime is asked about, holds what the
 // first pass would have asked. Decided alike when writing and when checking, so `--no-fix` names no change `--fix`
-// won't make. The zero hold holds nothing.
+// won't make.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -75,7 +77,7 @@ func applyProposedFixes(
 	maximumPasses int,
 	write bool,
 	early *earlyFormat,
-	runtimeHold runtimeFixHold,
+	runtimeHoldOf func() (runtimeFixHold, error),
 ) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
@@ -84,6 +86,9 @@ func applyProposedFixes(
 			readsProgram[subject.Name] = true
 		}
 	}
+	// What the runtimes judge, read below only for a walk that proposed a repair it could hold. The zero hold holds
+	// nothing.
+	var runtimeHold runtimeFixHold
 	heldForRuntimes := func(fileName string, ruleName string) bool {
 		return readsProgram[ruleName] && runtimeHold.held[fileName] ||
 			ruleName == settings.UnusedDisable && runtimeHold.linted[fileName]
@@ -216,7 +221,18 @@ func applyProposedFixes(
 			})
 		}
 	}
-	// The repairs the runtimes are asked about, which land only if every one that type-checks the file lets them.
+	if slices.ContainsFunc(result.Diagnostics, func(diagnostic rule.Diagnostic) bool {
+		return diagnostic.SourceFile != nil && len(diagnostic.Fixes) > 0 &&
+			(readsProgram[diagnostic.RuleName] || diagnostic.RuleName == settings.UnusedDisable)
+	}) {
+		hold, holdError := runtimeHoldOf()
+		if holdError != nil {
+			speculation.wait()
+			return edit.Summary{}, program.Result{}, nil, nil, holdError
+		}
+		runtimeHold = hold
+	}
+	// The repairs the runtimes are asked about, which land only if every one that judges them lets them.
 	var askable []repairCandidate
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.SourceFile == nil || len(diagnostic.Fixes) == 0 {
@@ -235,9 +251,6 @@ func applyProposedFixes(
 		// both names was fixed under one and formatted under the other, from the text before its fixes.
 		// Clean converts the separators there and changes nothing elsewhere.
 		fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString())
-		if diagnostic.RuleName == settings.UnusedDisable && runtimeHold.linted[fileName] {
-			continue
-		}
 		if !writable.Everything && !writable.includes(fileName) {
 			withheld[fileName] = struct{}{}
 			continue
@@ -248,7 +261,7 @@ func applyProposedFixes(
 				continue
 			}
 		}
-		if readsProgram[diagnostic.RuleName] && runtimeHold.held[fileName] {
+		if heldForRuntimes(fileName, diagnostic.RuleName) {
 			askable = append(askable, repairCandidate{fileName: fileName, diagnostic: diagnostic})
 			continue
 		}

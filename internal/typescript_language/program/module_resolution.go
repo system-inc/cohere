@@ -1,12 +1,11 @@
 package program
 
 import (
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 )
 
 // moduleResolutionBlind are the compiler options SameModuleResolution leaves out of its field by field comparison:
@@ -15,7 +14,7 @@ import (
 // from it, which resolutionReadsOf compares instead: allowJs and checkJs reach resolution only through GetAllowJS, and
 // the target only through the module kind. Every other option is compared, so one added to the compiler later is
 // compared too until someone puts it here. `types` and `typeRoots` decide which declarations a program holds, not
-// where an import resolves; TypesBeyondLibraries says when they can bring in a project file.
+// where an import resolves; SameTypeDirectives compares them.
 var moduleResolutionBlind = map[string]bool{
 	"AllowJs": true, "AllowUmdGlobalAccess": true, "AllowUnreachableCode": true, "AllowUnusedLabels": true,
 	"AssumeChangesOnlyAffectDirectDependencies": true, "CheckJs": true, "Composite": true,
@@ -83,25 +82,22 @@ func resolutionReadsOf(options *core.CompilerOptions) resolutionReads {
 	}
 }
 
-// TypesBeyondLibraries reports whether a program under options can hold a project file through its own type
-// directives, which no import names: a type root outside every node_modules directory, or a `types` entry written as a
-// path rather than a package's name (#zbed9xx). The type roots a program reads by default are node_modules/@types,
-// whose packages are libraries.
-func TypesBeyondLibraries(options *core.CompilerOptions) bool {
-	if options == nil {
+// SameTypeDirectives reports whether programs under left and right load the same type packages of their own, which no
+// import names (#zbed9xx): the same `types`, unset in both or the same list, and the same type roots as each reads
+// them, written or, when unset, every node_modules/@types above its tsconfig's directory, currentDirectory standing in
+// for a tsconfig's. Decided from the options alone, never from where a name resolves, so any difference answers false:
+// a `types` package can be a workspace link back into the repository whose declaration imports a project file.
+func SameTypeDirectives(left *core.CompilerOptions, right *core.CompilerOptions, currentDirectory string) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	if (left.Types == nil) != (right.Types == nil) || !slices.Equal(left.Types, right.Types) {
 		return false
 	}
-	for _, typeRoot := range options.TypeRoots {
-		if !slices.Contains(strings.Split(typeRoot.AsString(), "/"), "node_modules") {
-			return true
-		}
-	}
-	for _, name := range options.Types {
-		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "/") || filepath.IsAbs(name) {
-			return true
-		}
-	}
-	return false
+	directory := tspath.RootedDirectoryPath(tspath.NormalizePath(currentDirectory))
+	leftRoots, _ := left.GetEffectiveTypeRoots(directory)
+	rightRoots, _ := right.GetEffectiveTypeRoots(directory)
+	return slices.Equal(leftRoots, rightRoots)
 }
 
 // withoutBlindOptions is a copy of options with every option moduleResolutionBlind names cleared.
