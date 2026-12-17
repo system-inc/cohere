@@ -67,7 +67,8 @@ type Configuration struct {
 
 	// Workers is every wrangler config the project holds and the entries they run on workerd, found from the program
 	// once it is built (settings_file.FindWorkers). Empty until the run finds them, for a project with none, and for a
-	// run where nexus/correctness-no-node-global-on-workerd is on for no file, which reads no config.
+	// run where neither nexus/correctness-no-node-global-on-workerd nor nexus/boundary-no-worker-translations-import
+	// is on for any file, which reads no config.
 	Workers settings_file.Workers
 
 	// BaseFolders are where a Base project keeps its modules and its workers, read once the program is built

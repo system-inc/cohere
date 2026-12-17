@@ -127,28 +127,50 @@ func workerdReached(program rule.Program, entry string) []*ast.SourceFile {
 	reached := []*ast.SourceFile{start}
 	seen := map[tspath.PathKey]bool{start.PathKey(): true}
 	for index := 0; index < len(reached); index++ {
-		file := reached[index]
-		// The names file uses as values, read on the first import that asks, so a file walks its tree once.
-		var valueUses map[string]bool
-		valueUsesOfFile := func() map[string]bool {
-			if valueUses == nil {
-				valueUses = imports.ValueUsedImports(file)
-			}
-			return valueUses
-		}
-		for _, specifier := range file.Imports() {
-			verbatimModuleSyntax := program.Options().VerbatimModuleSyntax.IsTrue()
-			if !imports.EsbuildKeeps(file, specifier, verbatimModuleSyntax, valueUsesOfFile) {
+		for _, load := range workerdLoads(program, reached[index]) {
+			if seen[load.target.PathKey()] {
 				continue
 			}
-			target := nextConfigurationLoadedFile(program, nextConfigurationLoadedName(program, file, specifier))
-			if target == nil || seen[target.PathKey()] ||
-				strings.Contains(target.FileName().AsString(), "/node_modules/") {
-				continue
-			}
-			seen[target.PathKey()] = true
-			reached = append(reached, target)
+			seen[load.target.PathKey()] = true
+			reached = append(reached, load.target)
 		}
 	}
 	return reached
+}
+
+// workerdLoad is one import of a file that loads a project file when the file runs on workerd.
+type workerdLoad struct {
+	// specifier is the import's module specifier, in the importing file.
+	specifier *ast.Node
+
+	// target is the project file it loads.
+	target *ast.SourceFile
+}
+
+// workerdLoads are the imports of file that load a project file on workerd, in the order the file writes them: each
+// one wrangler's esbuild keeps (imports.EsbuildKeeps), whose specifier resolves, relative or through `paths`, to a
+// file the program holds that is neither a declaration file nor a package's. The closure walks them, and a rule that
+// judges what a member of it loads reads the same imports.
+func workerdLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
+	// The names file uses as values, read on the first import that asks, so a file walks its tree once.
+	var valueUses map[string]bool
+	valueUsesOfFile := func() map[string]bool {
+		if valueUses == nil {
+			valueUses = imports.ValueUsedImports(file)
+		}
+		return valueUses
+	}
+	verbatimModuleSyntax := program.Options().VerbatimModuleSyntax.IsTrue()
+	var loads []workerdLoad
+	for _, specifier := range file.Imports() {
+		if !imports.EsbuildKeeps(file, specifier, verbatimModuleSyntax, valueUsesOfFile) {
+			continue
+		}
+		target := nextConfigurationLoadedFile(program, nextConfigurationLoadedName(program, file, specifier))
+		if target == nil || strings.Contains(target.FileName().AsString(), "/node_modules/") {
+			continue
+		}
+		loads = append(loads, workerdLoad{specifier: specifier, target: target})
+	}
+	return loads
 }

@@ -102,6 +102,12 @@
         "reason": "A library target cannot import an application target it does not depend on, and SwiftPM refuses the cycle."
     },
     {
+        "typeScriptRule": "nexus/boundary-no-worker-translations-import",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "A Cloudflare Worker runs JavaScript bundled by wrangler, and no Swift runs there, so no Swift file loads words into a worker."
+    },
+    {
         "typeScriptRule": "nexus/concurrency-no-check-then-write",
         "verdict": "Ported",
         "swiftRule": "cohere-swift/concurrency-no-check-then-write",

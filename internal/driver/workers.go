@@ -2,6 +2,7 @@ package driver
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 
@@ -11,16 +12,22 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 )
 
+// workerRuleNames are the rules that judge a file by the workers that run it, the only readers of the run's workers.
+var workerRuleNames = []string{
+	nexus.CorrectnessNoNodeGlobalOnWorkerd.Name,
+	nexus.BoundaryNoWorkerTranslationsImport.Name,
+}
+
 // attachWorkers finds the wrangler configs in the project's directories and what each runs on workerd
 // (settings_file.FindWorkers), and keeps them on the configuration. The program must be built first: a config is
 // looked for beside the program's files, and its `main` must be one of them to be traced.
 //
-// Only nexus/correctness-no-node-global-on-workerd reads the workers, so a run where that rule is on for no file of
-// the program reads no wrangler config at all, and a config there can neither fail the run nor be named as a gap.
+// Only the rules workerRuleNames lists read the workers, so a run where none of them is on for any file of the
+// program reads no wrangler config at all, and a config there can neither fail the run nor be named as a gap.
 //
 // The probes go through the program's own file system, so the run cache records each config read and each looked for
-// and absent, and an edit to one, or one created, is a changed input. The findings cache learns the same from the
-// rule's program fingerprint, which holds each worker's entry, config, mode and defines.
+// and absent, and an edit to one, or one created, is a changed input. The findings cache learns the same from each
+// rule's program fingerprint, which holds what that rule's verdict reads of the workers.
 //
 // Mutates: lintConfiguration its Workers are the configs found
 func attachWorkers(graph *program.Graph, lintConfiguration *settings.Configuration, projectRoot string) error {
@@ -29,7 +36,9 @@ func attachWorkers(graph *program.Graph, lintConfiguration *settings.Configurati
 	for _, projectFile := range projectFiles {
 		fileNames = append(fileNames, projectFile.FileName().AsString())
 	}
-	if !ruleOnForSomeFile(lintConfiguration, nexus.CorrectnessNoNodeGlobalOnWorkerd.Name, fileNames) {
+	if !slices.ContainsFunc(workerRuleNames, func(ruleName string) bool {
+		return ruleOnForSomeFile(lintConfiguration, ruleName, fileNames)
+	}) {
 		return nil
 	}
 	workers, findWorkersError := settings_file.FindWorkers(
