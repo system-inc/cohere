@@ -32,16 +32,18 @@ type runtimeFixHold struct {
 	configuration *settings.Configuration
 }
 
-// heldRuntime is a runtime the fix phase may ask about a repair, with the roots its program is built from.
+// heldRuntime is a runtime the fix phase may ask about a repair, with what its program is built from, its roots and the
+// project's declaration files (runtimeProgramRoots).
 type heldRuntime struct {
-	runtime projectRuntime
-	roots   []string
+	runtime      projectRuntime
+	programRoots []string
 }
 
 // runtimeFixHoldBeforeFix is what the fix phase holds for the runtimes, read before it (#zbed9xx): for each runtime,
-// the files its program will hold, from its roots along every import, and the files it will lint, its run-time reach
-// among the files its settings govern and no ignore keeps from lint, as lintRuntime reads it. The runtimes are built
-// after the fix phase, from the bytes it leaves, so both are read before it, from the same bytes:
+// the files its program will hold, from its roots and the project's declaration files (runtimeProgramRoots) along every
+// import, and the files it will lint, its run-time reach among the files its settings govern and no ignore keeps from
+// lint, as lintRuntime reads it. The runtimes are built after the fix phase, from the bytes it leaves, so both are read
+// before it, from the same bytes:
 //
 //   - from graph, the base program, when the runtime resolves every import as the base does
 //     (program.SameModuleResolution), loads the same type packages (program.SameTypeDirectives) and those lead to
@@ -76,8 +78,9 @@ func runtimeFixHoldBeforeFix(
 		if len(roots) == 0 {
 			continue
 		}
+		programRoots := runtimeProgramRoots(graph, roots)
 		index := len(runtimes)
-		runtimes = append(runtimes, heldRuntime{runtime: runtime, roots: roots})
+		runtimes = append(runtimes, heldRuntime{runtime: runtime, programRoots: programRoots})
 		holds := func(sourceFile *ast.SourceFile) {
 			if !slices.Contains(held[sourceFile.PathKey()], index) {
 				held[sourceFile.PathKey()] = append(held[sourceFile.PathKey()], index)
@@ -94,7 +97,7 @@ func runtimeFixHoldBeforeFix(
 		if program.SameModuleResolution(graph.Program.Options(), runtimeConfiguration.CompilerOptions) &&
 			program.SameTypeDirectives(graph.Program.Options(), runtimeConfiguration.CompilerOptions, location.Root) &&
 			!typeDirectivesReach() {
-			importReach, reachError := graph.ImportReach(roots)
+			importReach, reachError := graph.ImportReach(programRoots)
 			if reachError != nil {
 				return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime holds: %w", runtime.label(),
 					reachError)
@@ -109,7 +112,7 @@ func runtimeFixHoldBeforeFix(
 				FallbackModules:       cohereFallbackModules(),
 				CurrentDirectory:      location.Root,
 				SingleThreaded:        true,
-				Roots:                 roots,
+				Roots:                 programRoots,
 				ProjectFileNames:      projectFileNamesOf(graph),
 				ContentPack:           openContentPack(invocation, location.Root),
 			})

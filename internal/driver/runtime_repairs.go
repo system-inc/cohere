@@ -234,7 +234,7 @@ func askRuntime(
 		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      hold.location.Root,
 		SingleThreaded:        true,
-		Roots:                 runtime.roots,
+		Roots:                 runtime.programRoots,
 		ProjectFileNames:      projectFileNamesOf(hold.graph),
 		ContentPack:           openContentPack(hold.invocation, hold.location.Root),
 	}
