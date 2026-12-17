@@ -51,12 +51,22 @@ const jsonSerializationMethod = "toJSON"
 // or a type literal, a parameter property, an import's local name where the file chooses it (`import { X as Y }`,
 // `import * as Y`, a default import), and a file's stem, the part of its name before the first dot.
 //
+// A kind's keys and string values are judged too (#g8ykam8). A kind is an exported constant whose initializer is an
+// object literal asserted `as const`, which its own file reads as a value union, `(typeof Kind)[keyof typeof Kind]`:
+// that read makes its values the names a type holds, so `{ UPS: 'UPS' }` is told Ups at the key and at the value. The
+// read is the program fact that tells a kind from a table of strings, a flag's settings or a map of class names,
+// which are `as const` objects of string values too. A key or value is judged where it has a name's shape, a letter
+// and then letters and digits, and a screaming word among them, `UPS` or `TRANSIT`, since no other rule reads a
+// kind's members. A kind named `...External`, read as a value union in an External type, or typed by one in its
+// annotation or a `satisfies` mirrors an outside system's values and is left.
+//
 // Not judged yet:
 //   - a string literal type's value, `'GET' | 'POST'`: most such values are someone else's spelling on the wire, an
 //     HTTP method or a provider's status, and judging them waits on deciding how an outside value reaches the house's
 //     spelling at the edge;
-//   - an object literal's keys, which are wire keys in TypeScript, as nexus/consistency-require-identifier-casing
-//     leaves them.
+//   - any other object literal's keys, which are wire keys in TypeScript, as
+//     nexus/consistency-require-identifier-casing leaves them;
+//   - a kind's key or value in screaming snake case, `NOT_FOUND`, whose words word casing does not spell.
 //
 // Left alone, as the other naming rules leave them:
 //   - an ambient declaration, which describes something under the spelling its owner chose;
@@ -96,8 +106,13 @@ var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 				judgeUppercaseInitialismName(ruleContext, node.Name(), false)
 			}
 		}
+		kindReads := &uppercaseInitialismKindReads{readAsExternal: map[*ast.Node]bool{}}
 		return rule.Listeners{
 			ast.KindSourceFile: func(node *ast.Node) { judgeUppercaseInitialismFileName(ruleContext, options) },
+			ast.KindIndexedAccessType: func(node *ast.Node) {
+				noteUppercaseInitialismKindRead(ruleContext, node, kindReads)
+			},
+			ast.KindEndOfFile: func(node *ast.Node) { judgeUppercaseInitialismKinds(ruleContext, kindReads) },
 			ast.KindParameter: func(node *ast.Node) {
 				judgeUppercaseInitialismParameter(ruleContext, node)
 			},
