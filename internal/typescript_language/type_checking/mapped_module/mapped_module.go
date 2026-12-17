@@ -4,6 +4,7 @@
 // nexus/correctness-require-narrow-catch reads its bug check's module this way, nexus/consistency-no-node-buffer the
 // byte encodings it sends a file to, nexus/import-no-node-builtin the File that says its nexus wraps Node,
 // nexus/correctness-require-literal-graphql the modules its gql comes from,
+// nexus/consistency-require-schema-name the schema types nexus exports,
 // structure/network-require-hook-variables-type the module a typed document's variables type is declared in, and
 // structure/react-component-require-properties-type-suffix the `SchemaOutputType` nexus exports.
 //
