@@ -32,45 +32,131 @@ type runtimeLintRequest struct {
 	timings bool
 }
 
-// runtimeDirectivesHeld is the files the runtimes will lint, by cleaned file name, as near as the base program can
-// say before the fix phase (applyProposedFixes holds their unused-disable repairs): each runtime's roots in graph, and
-// what the base program reaches from them at run time, among the files the runtime's settings govern. The runtimes
-// are built after the fix phase, from the bytes it leaves, so this is read from the base program's resolution; a file
-// only a runtime's own resolution reaches keeps its repairs, and if one removes a directive that runtime needed, its
-// walk reports the finding the directive suppressed. Nil for a run that neither type-checks nor lints, and when no
-// runtime roots a file.
-func runtimeDirectivesHeld(
+// runtimeFixHold is what the fix phase holds for the runtimes (applyProposedFixes), each set by the base program's
+// cleaned file names: linted, the files the runtimes will lint, where an unused-disable repair is the runtimes' to
+// judge; and held, the files their programs will type-check, linted among them, where a repair from a rule that reads
+// the program may break that runtime's type check, since the project's program alone judged it.
+type runtimeFixHold struct {
+	linted map[string]bool
+	held   map[string]bool
+}
+
+// runtimeFixHoldBeforeFix is what the fix phase holds for the runtimes, read before it (#zbed9xx): for each runtime,
+// the files its program will hold, from its roots along every import, and the files it will lint, its run-time reach
+// among the files its settings govern and no ignore keeps from lint, as lintRuntime reads it. The runtimes are built
+// after the fix phase, from the bytes it leaves, so both are read before it, from the same bytes:
+//
+//   - from graph, the base program, when the runtime resolves every import as the base does
+//     (program.SameModuleResolution), since both reaches are then the same, and that costs nothing;
+//   - otherwise from the runtime's own program, built here for them alone, on one checker, and dropped: a runtime
+//     whose `paths`, conditions or resolution are its own reaches files the base's reach can't say.
+//
+// Empty for a run that neither type-checks nor lints, and when no runtime roots a file. A fix that changes a file's
+// imports can leave a file in it that no runtime lints or holds after the fix, whose repairs then wait a run.
+func runtimeFixHoldBeforeFix(
+	invocation *cohereInvocation,
+	location projectLocation,
 	graph *program.Graph,
 	configuration *settings.Configuration,
-	root string,
 	runtimesRun bool,
-) map[string]bool {
+) (runtimeFixHold, error) {
 	if !runtimesRun || graph == nil || configuration == nil {
-		return nil
+		return runtimeFixHold{}, nil
 	}
-	var held map[string]bool
-	for _, runtime := range projectRuntimesOf(configuration, root) {
+	linted := map[tspath.PathKey]bool{}
+	held := map[tspath.PathKey]bool{}
+	for _, runtime := range projectRuntimesOf(configuration, location.Root) {
 		roots := runtimeRoots(graph, configuration, runtime)
 		if len(roots) == 0 {
 			continue
 		}
-		// Ignored: every root is a file of graph, which RunTimeReach refuses only when one is not.
-		reach, _ := graph.RunTimeReach(roots)
-		for fileName := range reach.Files {
-			governingDirectory := ""
-			if governing := configuration.GoverningRepository(fileName); governing != nil {
-				governingDirectory = governing.Directory
+		reachGraph := graph
+		runtimeConfiguration, readError := program.ReadProjectConfiguration(runtime.runtime.Configuration)
+		if readError != nil {
+			return runtimeFixHold{}, fmt.Errorf("reading the %s runtime's tsconfig: %w", runtime.label(), readError)
+		}
+		if !program.SameModuleResolution(graph.Program.Options(), runtimeConfiguration.CompilerOptions) {
+			built, buildError := program.Build(program.Options{
+				ConfigurationFileName: runtime.runtime.Configuration,
+				FallbackModules:       cohereFallbackModules(),
+				CurrentDirectory:      location.Root,
+				SingleThreaded:        true,
+				Roots:                 roots,
+				ProjectFileNames:      projectFileNamesOf(graph),
+				ContentPack:           openContentPack(invocation, location.Root),
+			})
+			if buildError != nil {
+				return runtimeFixHold{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
+					buildError)
 			}
-			if governingDirectory != runtime.repositoryDirectory {
-				continue
+			reachGraph = built
+			for _, sourceFile := range built.ProjectFiles() {
+				held[sourceFile.PathKey()] = true
 			}
-			if held == nil {
-				held = map[string]bool{}
+		} else {
+			reached, reachError := graph.ImportReach(roots)
+			if reachError != nil {
+				return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime holds: %w", runtime.label(),
+					reachError)
 			}
-			held[filepath.Clean(fileName)] = true
+			for _, sourceFile := range graph.ProjectFiles() {
+				if reached[sourceFile.FileName().AsString()] {
+					held[sourceFile.PathKey()] = true
+				}
+			}
+		}
+		reach, reachError := reachGraph.RunTimeReach(roots)
+		if reachError != nil {
+			return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
+		}
+		for _, sourceFile := range runtimeLintable(reachGraph, reach, configuration, runtime) {
+			linted[sourceFile.PathKey()] = true
+			held[sourceFile.PathKey()] = true
 		}
 	}
-	return held
+	hold := runtimeFixHold{linted: map[string]bool{}, held: map[string]bool{}}
+	for _, sourceFile := range graph.ProjectFiles() {
+		fileName := filepath.Clean(sourceFile.FileName().AsString())
+		hold.linted[fileName] = linted[sourceFile.PathKey()]
+		hold.held[fileName] = held[sourceFile.PathKey()]
+	}
+	return hold, nil
+}
+
+// runtimeLintable is every project file of runtimeGraph a runtime lints, whatever the run's scope: one reach holds,
+// that the runtime's own settings govern, since a file another repository's settings govern is that repository's
+// runtimes' to lint or the base's, and that no ignore keeps from lint, since the base walk counts every ignored file.
+func runtimeLintable(
+	runtimeGraph *program.Graph,
+	reach program.RunTimeReach,
+	configuration *settings.Configuration,
+	runtime projectRuntime,
+) []*ast.SourceFile {
+	var files []*ast.SourceFile
+	for _, sourceFile := range runtimeGraph.ProjectFiles() {
+		fileName := sourceFile.FileName().AsString()
+		if !reach.Files[fileName] {
+			continue
+		}
+		governingDirectory := ""
+		if governing := configuration.GoverningRepository(fileName); governing != nil {
+			governingDirectory = governing.Directory
+		}
+		if governingDirectory != runtime.repositoryDirectory || configuration.Resolve(fileName).Ignored {
+			continue
+		}
+		files = append(files, sourceFile)
+	}
+	return files
+}
+
+// projectFileNamesOf is graph's project files by file name, the set a runtime's program is told is the project's.
+func projectFileNamesOf(graph *program.Graph) []string {
+	names := make([]string, 0, len(graph.ProjectFiles()))
+	for _, sourceFile := range graph.ProjectFiles() {
+		names = append(names, sourceFile.FileName().AsString())
+	}
+	return names
 }
 
 // runtimeLintRequestOf is the request a run hands each runtime's walk, nil for a run that doesn't lint, which walks
@@ -82,29 +168,38 @@ func runtimeLintRequestOf(runLint bool, timings bool) *runtimeLintRequest {
 	return &runtimeLintRequest{rules: registry.All(), timings: timings}
 }
 
-// baseLintFiles is the files of scope no runtime lints, linted by file name, which are the base program's to lint:
-// scope itself when no runtime lints any.
-func baseLintFiles(scope []*ast.SourceFile, linted map[string]bool) []*ast.SourceFile {
+// baseLintFiles is the files of scope no runtime lints, linted by PathKey, which are the base program's to lint, scope
+// itself when no runtime lints any, and the others by the base program's file names, which a base walk over every
+// file in scope names them by. By PathKey, since a runtime may spell a file as an import of it does, `value.ts` for
+// Value.ts on a disk that folds case, and the base would lint it again under its own spelling.
+func baseLintFiles(
+	scope []*ast.SourceFile,
+	linted map[tspath.PathKey]bool,
+) ([]*ast.SourceFile, map[string]bool) {
 	if len(linted) == 0 {
-		return scope
+		return scope, nil
 	}
 	files := make([]*ast.SourceFile, 0, len(scope))
+	runtimesLint := map[string]bool{}
 	for _, sourceFile := range scope {
-		if !linted[sourceFile.FileName().AsString()] {
-			files = append(files, sourceFile)
+		if linted[sourceFile.PathKey()] {
+			runtimesLint[sourceFile.FileName().AsString()] = true
+			continue
 		}
+		files = append(files, sourceFile)
 	}
-	return files
+	return files, runtimesLint
 }
 
 // runtimeLint is one runtime's lint walk: its label (projectRuntime.label), which its findings name, and how its
-// `--verbose` line names it (projectRuntime.spoken); the files it linted, by file name; the walk's result; its
-// program's compiler options, which its files' readiness is measured under; what the walk took; and the dynamic
-// imports in the files it linted whose module its program could not resolve.
+// `--verbose` line names it (projectRuntime.spoken); the files it linted, by file name and by PathKey; the walk's
+// result; its program's compiler options, which its files' readiness is measured under; what the walk took; and the
+// dynamic imports in the files it linted whose module its program could not resolve.
 type runtimeLint struct {
 	name          string
 	spoken        string
 	files         map[string]bool
+	pathKeys      map[tspath.PathKey]bool
 	result        program.Result
 	options       *core.CompilerOptions
 	elapsed       time.Duration
@@ -137,34 +232,20 @@ func lintRuntime(
 		return runtimeLint{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
 	}
 	walked := runtimeLint{
-		name:    runtime.label(),
-		spoken:  runtime.spoken(),
-		files:   map[string]bool{},
-		options: runtimeGraph.Program.Options(),
+		name:     runtime.label(),
+		spoken:   runtime.spoken(),
+		files:    map[string]bool{},
+		pathKeys: map[tspath.PathKey]bool{},
+		options:  runtimeGraph.Program.Options(),
 	}
 	var files []*ast.SourceFile
-	for _, sourceFile := range runtimeGraph.ProjectFiles() {
-		fileName := sourceFile.FileName().AsString()
-		if !reach.Files[fileName] {
-			continue
-		}
+	for _, sourceFile := range runtimeLintable(runtimeGraph, reach, configuration, runtime) {
 		if _, inScope := scope[sourceFile.PathKey()]; !inScope {
 			continue
 		}
-		governingDirectory := ""
-		if governing := configuration.GoverningRepository(fileName); governing != nil {
-			governingDirectory = governing.Directory
-		}
-		// A file another repository's settings govern is that repository's runtimes' to lint, or the base's.
-		if governingDirectory != runtime.repositoryDirectory {
-			continue
-		}
-		// An ignored file is the base walk's to count, as it counts every ignored file today.
-		if configuration.Resolve(fileName).Ignored {
-			continue
-		}
 		files = append(files, sourceFile)
-		walked.files[fileName] = true
+		walked.files[sourceFile.FileName().AsString()] = true
+		walked.pathKeys[sourceFile.PathKey()] = true
 	}
 	for _, unread := range reach.UnresolvedDynamicImports {
 		if walked.files[unread.File] {
@@ -430,63 +511,6 @@ func cloneByFile[Value any](byFile map[string]Value) map[string]Value {
 		cloned[fileName] = value
 	}
 	return cloned
-}
-
-// lintFileCounts is what the summary says of the files lint judged across every program, which no one walk's coverage
-// can say once runtimes lint some of them: the files in scope that lint checked, those that only keep the type check,
-// those whose every linting program replayed them, the rules some program ran, and the nodes every walk visited.
-type lintFileCounts struct {
-	inScope   int
-	typesOnly int
-	replayed  int
-	rules     int
-	nodes     int
-}
-
-// lintFileCountsOf counts merged, whose coverage is the base walk's, over scope, the run's files: a file a plain ignore
-// matched is in no count, and one an entry keeping the type check matched is types-only, as a single walk counts them
-// (writeLintReport). The rules are every rule some walk offered a file, and the nodes are every walk's, the work done,
-// since two runtimes may visit one file. Nil when no runtime walked, and the base walk's coverage says them.
-func lintFileCountsOf(
-	merged mergedLint,
-	scope []*ast.SourceFile,
-	configuration *settings.Configuration,
-) *lintFileCounts {
-	if len(merged.lints) == 0 {
-		return nil
-	}
-	counts := &lintFileCounts{nodes: merged.result.Coverage.NodesVisited}
-	for _, sourceFile := range scope {
-		fileName := sourceFile.FileName().AsString()
-		if configuration != nil {
-			if resolved := configuration.Resolve(fileName); resolved.Ignored {
-				if resolved.TypesOnly {
-					counts.typesOnly++
-				}
-				continue
-			}
-		}
-		counts.inScope++
-		if merged.result.ReplayedFiles[fileName] {
-			counts.replayed++
-		}
-	}
-	offered := map[string]bool{}
-	for name, count := range merged.result.Coverage.RulesOffered {
-		if count > 0 {
-			offered[name] = true
-		}
-	}
-	for _, walked := range merged.lints {
-		counts.nodes += walked.result.Coverage.NodesVisited
-		for name, count := range walked.result.Coverage.RulesOffered {
-			if count > 0 {
-				offered[name] = true
-			}
-		}
-	}
-	counts.rules = len(offered)
-	return counts
 }
 
 // noteRuntimeUnreadImports names each dynamic import a runtime's program could not resolve in a file it linted, one

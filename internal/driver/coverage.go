@@ -672,6 +672,12 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	printCrashGroups(invocation, out, crashes)
 	// The account below is `--verbose`'s; the footer carries what a reader needs of it in every view.
 	account := accountOutput(invocation, out)
+	// With runtimes the line counts every program's walk, as the summary does: the base walk alone may have walked
+	// no file.
+	rulesRun, filesWalked, nodesVisited := coverage.RulesRun, coverage.FilesWalked, coverage.NodesVisited
+	if counts := report.Counts; counts != nil {
+		rulesRun, filesWalked, nodesVisited = counts.rules, counts.inScope+counts.typesOnly, counts.nodes
+	}
 	// The dash is escaped, not changed: internal/differential finds this line by it, and
 	// documentation/contract/Contract.md names it as the line both languages print.
 	printInvocation(
@@ -679,9 +685,9 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		accountOutput(invocation, out),
 		"lint: %d findings \u2014 %d rules over %d files, %d nodes visited%s, %s%s\n",
 		len(report.Result.Diagnostics),
-		coverage.RulesRun,
-		coverage.FilesWalked,
-		coverage.NodesVisited,
+		rulesRun,
+		filesWalked,
+		nodesVisited,
 		nodesReplayedClause(coverage),
 		report.WalkCost,
 		replayedFromCache(report.Result),
@@ -725,6 +731,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
 	// With runtimes, no one walk's coverage says what lint judged, so the counts are over every program's files.
 	if counts := report.Counts; counts != nil {
+		invocation.summary.Skips = counts.skips
 		invocation.summary.Rules = counts.rules
 		invocation.summary.FilesCached = counts.replayed
 		invocation.summary.Cache.FilesReplayed = counts.replayed

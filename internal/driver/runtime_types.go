@@ -35,14 +35,14 @@ import (
 // file another configuration governs, which is then one it holds and reports on like any other.
 
 // runtimePrograms is what the runtimes' programs found: every project file some runtime holds, whose type errors the
-// base program leaves to them; each runtime's type check; every file some runtime lints, by file name, which the base
+// base program leaves to them; each runtime's type check; every file some runtime lints, by PathKey, which the base
 // program leaves to them; and each runtime's lint walk. Each list is the run's own runtimes first in name order, then
 // each nested repository's, outermost first. lintStopped is whether some runtime found a source type error, which
 // stops lint (sourceTypeFindings), so the runtimes checked after it walked nothing.
 type runtimePrograms struct {
 	held        map[tspath.PathKey]struct{}
 	checks      []runtimeTypeCheck
-	linted      map[string]bool
+	linted      map[tspath.PathKey]bool
 	lints       []runtimeLint
 	lintStopped bool
 
@@ -178,16 +178,13 @@ func checkRuntimes(
 	if len(runtimes) == 0 {
 		return runtimePrograms{}, nil
 	}
-	projectFileNames := make([]string, 0, len(graph.ProjectFiles()))
-	for _, sourceFile := range graph.ProjectFiles() {
-		projectFileNames = append(projectFileNames, sourceFile.FileName().AsString())
-	}
+	projectFileNames := projectFileNamesOf(graph)
 	scope := make(map[tspath.PathKey]struct{}, len(projectFiles))
 	for _, sourceFile := range projectFiles {
 		scope[sourceFile.PathKey()] = struct{}{}
 	}
 
-	found := runtimePrograms{held: map[tspath.PathKey]struct{}{}, linted: map[string]bool{}}
+	found := runtimePrograms{held: map[tspath.PathKey]struct{}{}, linted: map[tspath.PathKey]bool{}}
 	for index, runtime := range runtimes {
 		buildStart := time.Now()
 		runtimeGraph, buildError := program.Build(program.Options{
@@ -265,8 +262,8 @@ func checkRuntimes(
 		if walkError != nil {
 			return runtimePrograms{}, walkError
 		}
-		for fileName := range walked.files {
-			found.linted[fileName] = true
+		for pathKey := range walked.pathKeys {
+			found.linted[pathKey] = true
 		}
 		found.lints = append(found.lints, walked)
 	}

@@ -53,10 +53,13 @@ const slowFixNotice = 30 * time.Second
 // Unused-disable warnings are advisory: a check reports them without proposing their repairs,
 // while a writing run applies them. Otherwise their would-change finding would defeat warn.
 //
-// directivesHeld are the files, by cleaned name, a runtime will lint (runtimeDirectivesHeld), whose unused-disable
-// repairs are held: this walk judges a directive under the project's own program alone, and a directive dead here
-// may suppress a finding a runtime's globals make (#zbed9xx). The finding still reaches lint, where the runtimes
-// decide it. Nil holds none.
+// runtimeHold is what the runtimes need held (runtimeFixHoldBeforeFix): in a file a runtime will type-check, every
+// repair from a rule whose verdict reads the program, its checker or anything ProgramReads names, and in a file a
+// runtime will lint, every unused-disable repair too. This walk judges them under the project's own program alone, and
+// a runtime's globals or resolution may judge otherwise, so a repair made here could break the code under that
+// runtime, or delete a directive its findings need (#zbed9xx). Held alike when writing and when checking, so `--no-fix`
+// names no change `--fix` won't make. The finding itself is the runtime's to report, or the project's own program's
+// in a file no runtime lints. The zero hold holds nothing.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -70,8 +73,19 @@ func applyProposedFixes(
 	maximumPasses int,
 	write bool,
 	early *earlyFormat,
-	directivesHeld map[string]bool,
+	runtimeHold runtimeFixHold,
 ) (edit.Summary, program.Result, *crlfFiles, error) {
+	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
+	readsProgram := map[string]bool{}
+	for _, subject := range rules {
+		if subject.NeedsTypeChecker || subject.ProgramReads != 0 {
+			readsProgram[subject.Name] = true
+		}
+	}
+	heldForRuntimes := func(fileName string, ruleName string) bool {
+		return readsProgram[ruleName] && runtimeHold.held[fileName] ||
+			ruleName == settings.UnusedDisable && runtimeHold.linted[fileName]
+	}
 	// This walk is the run's first walk over the program, and it is returned so the lint phase can
 	// reuse it rather than repeat it.
 	//
@@ -203,7 +217,7 @@ func applyProposedFixes(
 		// both names was fixed under one and formatted under the other, from the text before its fixes.
 		// Clean converts the separators there and changes nothing elsewhere.
 		fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString())
-		if diagnostic.RuleName == settings.UnusedDisable && directivesHeld[fileName] {
+		if heldForRuntimes(fileName, diagnostic.RuleName) {
 			continue
 		}
 		if !writable.Everything && !writable.includes(fileName) {
@@ -329,11 +343,12 @@ func applyProposedFixes(
 				return nil, nil
 			}
 			proposals, relintError := relint(fileName, text)
-			if directivesHeld[fileName] ||
-				!write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn {
+			warnOnly := !write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn
+			if runtimeHold.held[fileName] || warnOnly {
 				kept := proposals[:0]
 				for _, proposal := range proposals {
-					if proposal.RuleName != settings.UnusedDisable {
+					held := heldForRuntimes(fileName, proposal.RuleName)
+					if !held && !(warnOnly && proposal.RuleName == settings.UnusedDisable) {
 						kept = append(kept, proposal)
 					}
 				}

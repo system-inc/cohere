@@ -22,7 +22,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/unused_exports"
 )
 
 // processStart is stamped before anything else runs, so the phase line can say how much of the run its own numbers
@@ -1295,6 +1294,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			)
 			return formatting.timing(scopedTransform(judged, scope)), scope.formatCandidates()
 		}
+		// The files the runtimes will lint and type-check, where the repairs they may judge otherwise are held. See
+		// runtimeFixHoldBeforeFix.
+		runtimeHold, runtimeHoldError := runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
+			(runTypes || runLint) && len(fixFiles) > 0)
+		if runtimeHoldError != nil {
+			return runEnd{}, runtimeHoldError
+		}
 		fixSummary, fixWalk, lineEndings, applyProposedFixesError := applyProposedFixes(
 			invocation,
 			backgroundContext, graph, fixFiles, fixRules,
@@ -1304,7 +1310,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			*maximumFixPasses,
 			mutate,
 			early,
-			runtimeDirectivesHeld(graph, lintConfiguration, location.Root, runTypes || runLint),
+			runtimeHold,
 		)
 		fixDuration := time.Since(fixStart)
 		// With no formatter the transform only declines each file, which is not formatting.
@@ -1658,12 +1664,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		var result program.Result
 		reusedWalk := reusableWalk != nil && !*showTiming
 		// The files no runtime lints are the base program's: every file in scope when the project names none.
-		baseFiles := baseLintFiles(projectFiles, runtimeChecks.linted)
+		baseFiles, runtimesLint := baseLintFiles(projectFiles, runtimeChecks.linted)
 		if reusedWalk {
 			// The fix phase walked every file in scope, and what it says of the runtimes' files is theirs to say.
-			result = program.ResultForFiles(*reusableWalk, func(fileName string) bool {
-				return !runtimeChecks.linted[fileName]
-			})
+			result = program.ResultForFiles(
+				*reusableWalk,
+				func(fileName string) bool { return !runtimesLint[fileName] },
+			)
 		} else {
 			// Named paths that reached no program file are refused with the reason rather than with
 			// the walk's bare "the file set is empty", which could not say that the file was left out
@@ -1760,45 +1767,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// Phase 5: unused. A report, run only when asked for, and never a reason to fail a build.
-	if !runUnused {
-		// The dash is escaped, not changed: documentation/contract/Contract.md fixes this detail's spelling for both
-		// languages.
-		report.record(phaseUnused, outcomeSkipped, 0, "not requested \u2014 this is a report, ask for it with --unused")
-	} else {
-		unusedStart := time.Now()
-
-		// The honest statement about what the findings are worth. The reference analysis is keyed on
-		// symbol identity, so unresolved symbols read as "nothing references this" and a broken build
-		// produces a longer report rather than an error. Saying so beside the findings is the whole
-		// difference between a report a reader can calibrate and one that quietly misleads.
-		//
-		// It is a warning rather than a refusal because the reachability half needs no types at all
-		// and is fully trustworthy either way, so refusing to run would withhold good findings over a
-		// caveat that only applies to the other half.
-		if !runTypes {
-			fmt.Fprintf(invocation.streams.output,
-				"\nunused: types did not run, so the reference half of this report is UNRELIABLE: "+
-					"unresolved symbols look exactly like unreferenced ones. The unreachable half "+
-					"below needs no types and is unaffected.\n",
-			)
-		}
-
-		unusedResult, runError := unused_exports.Run(backgroundContext, graph, projectFiles, *unusedDeep,
-			runtimeChecks.referencedExports)
-		if runError != nil {
-			return runEnd{}, fmt.Errorf("running the unused report: %w", runError)
-		}
-		unusedDuration := time.Since(unusedStart)
-
-		if writeError := unused_exports.Write(invocation.streams.output, unusedResult, *unusedAll); writeError != nil {
-			return runEnd{}, writeError
-		}
-
-		// Deliberately not added to `findings`. The exit code is the gate's verdict, and this phase
-		// is not part of the gate: an export held for an external consumer is unused and correct, so
-		// failing a build over it would make the report something people route around rather than
-		// read.
-		report.record(phaseUnused, outcomeRan, unusedDuration, "")
+	if unusedError := runUnusedPhase(invocation, backgroundContext, report, graph, projectFiles, runUnused, runTypes,
+		*unusedDeep, *unusedAll, runtimeChecks.referencedExports); unusedError != nil {
+		return runEnd{}, unusedError
 	}
 	writeTypeScriptDuplicates(
 		invocation,

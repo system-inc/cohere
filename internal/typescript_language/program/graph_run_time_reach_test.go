@@ -183,6 +183,43 @@ func TestAProgramHandedTheProjectFileNamesHoldsEveryOneItLoads(test *testing.T) 
 	}
 }
 
+// A program's import reach from a root is every file a program built from that root holds, read before that program
+// exists: the files it loads at run time and those it names by a type alone, and none of a library's (#zbed9xx). Read
+// from the whole project's program, it names the same project files the root's own program holds as its own.
+func TestTheImportReachIsWhatAProgramFromTheRootsHolds(test *testing.T) {
+	test.Parallel()
+	directory := writeProject(test, ownedFixture)
+	whole, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	reached, reachError := whole.ImportReach([]string{filepath.Join(directory, "root.ts")})
+	if reachError != nil {
+		test.Fatal(reachError)
+	}
+	var names []string
+	for fileName := range reached {
+		names = append(names, filepath.Base(fileName))
+	}
+	slices.Sort(names)
+	// elsewhere.ts is the project's here, which the root's own program was told it is not; it still reaches it.
+	if want := []string{"elsewhere.ts", "root.ts", "runtime.ts", "shape.ts"}; !slices.Equal(names, want) {
+		test.Errorf("the import reach is %v, want %v", names, want)
+	}
+	rooted, buildError := buildOwning(test, directory, "root.ts", "runtime.ts", "shape.ts", "unreached.ts")
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	for _, sourceFile := range rooted.ProjectFiles() {
+		if !reached[sourceFile.FileName().AsString()] {
+			test.Errorf("%s is the root's program's own, and not in the import reach", sourceFile.FileName())
+		}
+	}
+}
+
 // Roots are refused where the reach could not be read honestly, or where there is nothing to build.
 func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 	test.Parallel()

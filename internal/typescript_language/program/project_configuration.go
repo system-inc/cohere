@@ -22,6 +22,9 @@ type ProjectConfiguration struct {
 	// References are the tsconfigs it references, absolute: a reference to a directory names the
 	// tsconfig.json in it, as tsc reads one.
 	References []string
+
+	// CompilerOptions are its options as tsc reads them, its extends chain applied.
+	CompilerOptions *core.CompilerOptions
 }
 
 // ReadProjectConfiguration reads a tsconfig the way Build does, and fails where Build would refuse it, so a
@@ -53,7 +56,7 @@ func ReadProjectConfiguration(configurationFileName string) (ProjectConfiguratio
 		!onlyOptionValueDiagnostics(diagnostics) {
 		return ProjectConfiguration{}, fmt.Errorf("reading %s: %w", normalizedFileName, joinDiagnostics(diagnostics))
 	}
-	read := ProjectConfiguration{}
+	read := ProjectConfiguration{CompilerOptions: configuration.CompilerOptions()}
 	for _, fileName := range configuration.FileNames() {
 		read.FileNames = append(read.FileNames, filepath.Clean(filepath.FromSlash(fileName.AsString())))
 	}
