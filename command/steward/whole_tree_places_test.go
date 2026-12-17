@@ -97,7 +97,7 @@ func (layout pathFreeLayout) keyed(test *testing.T, threads string) (string, str
 	developer := filepath.Join(layout.base, "developer")
 	git, gitError := readWholeTreeGit([]byte(boxWholeTreeGitMarker+"path "+layout.tools["git"]+"\n"+
 		boxWholeTreeGitMarker+"version git version 2.50.0\n"+boxWholeTreeGitMarker+"system darwin\n"+
-		boxWholeTreeGitMarker+"developer "+developer+"\n"), "/usr/bin")
+		boxWholeTreeGitMarker+"developer "+developer+"\n"), "/usr/bin", layout.fixture.root)
 	if gitError != nil {
 		test.Fatal(gitError)
 	}
