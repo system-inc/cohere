@@ -436,7 +436,11 @@ runtime reaches by a type alone among them. A finding two runtimes make is one f
 is, and a run that only lints builds the runtimes for their walks. Each runtime is walked right after its own type
 check, so at most one runtime's program stands beside the project's own. Fixes still run on the project's own program
 alone, so a fixable finding only a runtime makes is reported and not fixed, and `--explain` explains under the
-project's own tsconfig (#zbed9xx).
+project's own tsconfig. A suppression is reported unused only if every program that linted its file left it unused,
+and the fix phase leaves in place a dead directive in a file a runtime lints, which that runtime's globals may need.
+Each runtime's cache keeps its lint findings beside its types, keyed as they are. A dynamic import a runtime can't
+resolve, `import(name)`, is a named gap, `gaps.runtimeUnreadImports` in `--json` and `⚠ 1 dynamic import not read` on
+the footer, and the unused report counts an export as used when any runtime's program refers to it (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 

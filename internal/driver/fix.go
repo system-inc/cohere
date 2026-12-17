@@ -52,6 +52,11 @@ const slowFixNotice = 30 * time.Second
 // anything differently from the write would report a tree as clean that `--fix` then rewrites.
 // Unused-disable warnings are advisory: a check reports them without proposing their repairs,
 // while a writing run applies them. Otherwise their would-change finding would defeat warn.
+//
+// directivesHeld are the files, by cleaned name, a runtime will lint (runtimeDirectivesHeld), whose unused-disable
+// repairs are held: this walk judges a directive under the project's own program alone, and a directive dead here
+// may suppress a finding a runtime's globals make (#zbed9xx). The finding still reaches lint, where the runtimes
+// decide it. Nil holds none.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -65,6 +70,7 @@ func applyProposedFixes(
 	maximumPasses int,
 	write bool,
 	early *earlyFormat,
+	directivesHeld map[string]bool,
 ) (edit.Summary, program.Result, *crlfFiles, error) {
 	// This walk is the run's first walk over the program, and it is returned so the lint phase can
 	// reuse it rather than repeat it.
@@ -197,6 +203,9 @@ func applyProposedFixes(
 		// both names was fixed under one and formatted under the other, from the text before its fixes.
 		// Clean converts the separators there and changes nothing elsewhere.
 		fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString())
+		if diagnostic.RuleName == settings.UnusedDisable && directivesHeld[fileName] {
+			continue
+		}
 		if !writable.Everything && !writable.includes(fileName) {
 			withheld[fileName] = struct{}{}
 			continue
@@ -320,7 +329,8 @@ func applyProposedFixes(
 				return nil, nil
 			}
 			proposals, relintError := relint(fileName, text)
-			if !write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn {
+			if directivesHeld[fileName] ||
+				!write && unusedDisableSeverity(graph.LintConfiguration, fileName) == settings.SeverityWarn {
 				kept := proposals[:0]
 				for _, proposal := range proposals {
 					if proposal.RuleName != settings.UnusedDisable {

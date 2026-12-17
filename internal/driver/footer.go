@@ -355,6 +355,13 @@ func uncheckedMarkers(summary runSummary) []string {
 			"⚠ "+counted(len(gaps.RuntimesNotChecked), "runtime not checked", "runtimes not checked"),
 		)
 	}
+	// A runtime whose dynamic import names a module it can't resolve was not read whole (#zbed9xx).
+	if len(gaps.RuntimeUnreadImports) > 0 {
+		markers = append(
+			markers,
+			"⚠ "+counted(len(gaps.RuntimeUnreadImports), "dynamic import not read", "dynamic imports not read"),
+		)
+	}
 	if gaps.CrashedFiles > 0 {
 		markers = append(markers, "⚠ "+counted(gaps.CrashedFiles, "file crashed", "files crashed"))
 	}

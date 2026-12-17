@@ -255,6 +255,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				0,
 				true,
 				nil,
+				nil,
 			)
 			if fixError != nil {
 				test.Fatal(fixError)
