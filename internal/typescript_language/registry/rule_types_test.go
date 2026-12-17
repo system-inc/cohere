@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/go_types"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
@@ -30,6 +31,8 @@ var ruleTypes = go_types.Product{
 // (own_go_cache). And it removes the lint rules types product once the tests have run, since a plain `go test` has a
 // temporary directory that outlives the process.
 func TestMain(suite *testing.M) {
+	// These tests read the rule sets cohere carries, which a program installs at its start.
+	carried_sets.Install()
 	goCacheError := own_go_cache.Seal()
 	if goCacheError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

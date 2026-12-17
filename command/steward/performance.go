@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
-	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/steward-go/source/steward"
@@ -56,9 +55,6 @@ import (
 // `steward measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note
 // and never refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
-
-// performanceRecordName is the name a record is printed under, which the house format reads its language from.
-const performanceRecordName = "performance.json"
 
 // performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record (#rr818c8).
 const performanceBox = "Shackler"
@@ -1692,11 +1688,14 @@ func buildNamed(tools performanceTools) string {
 	return how + " with " + tools.Go
 }
 
-// renderPerformance is the record's bytes, its JSON in the house format.
+// renderPerformance is the record's bytes: its JSON, indented four spaces and ending in a newline. Not the house
+// format, which reads the format block of a rule set steward never installs (#fhsb5ay): the record lives off the
+// tree (#6v8r4nn), on the job's log and `steward measure`'s output, and Loom parses it as JSON, so no format check
+// reads its bytes.
 func renderPerformance(file performanceFile) ([]byte, error) {
-	body, marshalError := json.Marshal(file)
+	body, marshalError := json.MarshalIndent(file, "", "    ")
 	if marshalError != nil {
 		return nil, marshalError
 	}
-	return native.FormatHouse(performanceRecordName, body)
+	return append(body, '\n'), nil
 }

@@ -396,7 +396,11 @@ func submitSeconds(took time.Duration) string {
 // cohere is the one gateCohereVariable names, else built at the worktree's tree. A run narrowed to some files says the
 // narrowing among its gaps, so it refuses on a finding, a type error, an error or a failed verdict, never a gap.
 func submitCohere(worktree string, head string, changed []string) (int, string) {
-	files, swift := submitCohereTargets(worktree, changed)
+	files, swift, targetsError := submitCohereTargets(worktree, changed)
+	if targetsError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", targetsError)
+		return 1, "its settings file couldn't be read in steward: " + targetsError.Error()
+	}
 	note := ""
 	if len(swift) > 0 {
 		note = "its Swift files left to the job: " + strings.Join(swift, ", ")

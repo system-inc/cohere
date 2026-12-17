@@ -1,6 +1,7 @@
 package settings_chain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -16,14 +17,15 @@ const setsPackage = "github.com/system-inc/cohere/internal/settings/sets"
 func TestASetReadWithNoSetsInstalledIsRefusedByName(test *testing.T) {
 	ReplaceSetFilesForTest(test, nil)
 	_, sourceContentsError := SourceContents("cohere:typescript")
-	if sourceContentsError == nil ||
+	if !errors.Is(sourceContentsError, ErrorNoSetsInstalled) ||
 		!strings.Contains(sourceContentsError.Error(), "cohere:typescript") ||
 		!strings.Contains(sourceContentsError.Error(), "no sets were installed") {
 		test.Errorf("a set read with no sets installed answered %v, want a refusal naming cohere:typescript and "+
 			"saying no sets were installed", sourceContentsError)
 	}
 	names, setNamesError := SetNames()
-	if setNamesError == nil || !strings.Contains(setNamesError.Error(), "no sets were installed") {
+	if !errors.Is(setNamesError, ErrorNoSetsInstalled) ||
+		!strings.Contains(setNamesError.Error(), "no sets were installed") {
 		test.Errorf("the sets listed with none installed answered %v and %v, want a refusal saying no sets were "+
 			"installed", names, setNamesError)
 	}

@@ -20,9 +20,11 @@ import (
 // through ReplaceSetFilesForTest.
 var setFiles fs.ReadFileFS
 
-// noSetsInstalled is why a set can't be read before UseSets: the program that reads it never installed them.
-const noSetsInstalled = "no sets were installed; a program that reads settings installs cohere's sets with " +
-	"carried_sets.Install at its start"
+// ErrorNoSetsInstalled is why a set can't be read before UseSets: the program that reads it never installed them. A
+// caller that reads settings without installing the sets on purpose, as steward does, tells this refusal from a
+// settings file that doesn't read.
+var ErrorNoSetsInstalled = errors.New("no sets were installed; a program that reads settings installs cohere's sets " +
+	"with carried_sets.Install at its start")
 
 // UseSets has every later read of a set read from files, each named as the embedded tree names it
 // (`typescript.json`). carried_sets.Install calls it with the sets cohere carries, once, at a program's start or a
@@ -53,7 +55,7 @@ func SourceContents(source string) ([]byte, error) {
 		return settings_file.Read(source)
 	}
 	if setFiles == nil {
-		return nil, fmt.Errorf("%s names a rule set cohere carries, and %s", source, noSetsInstalled)
+		return nil, fmt.Errorf("%s names a rule set cohere carries, and %w", source, ErrorNoSetsInstalled)
 	}
 	contents, readFileError := setFiles.ReadFile(setFilePath(strings.TrimPrefix(source, settings_file.SetPrefix)))
 	if readFileError != nil {
@@ -71,7 +73,7 @@ func SourceContents(source string) ([]byte, error) {
 // empty list, which would read as cohere carrying none.
 func SetNames() ([]string, error) {
 	if setFiles == nil {
-		return nil, errors.New("the rule sets cohere carries were listed, and " + noSetsInstalled)
+		return nil, fmt.Errorf("the rule sets cohere carries were listed, and %w", ErrorNoSetsInstalled)
 	}
 	var names []string
 	walkError := fs.WalkDir(setFiles, ".", func(path string, entry fs.DirEntry, pathError error) error {

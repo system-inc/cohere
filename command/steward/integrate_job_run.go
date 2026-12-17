@@ -1755,7 +1755,7 @@ func (job *integrateJobRun) keepPassedSkips() {
 }
 
 // landingLines are the integrate job's last lines, all Loom's finisher needs to make the landing on Kirk's Mac, in
-// order: `performance <record>`, the measurement's record, measured or skipped, in the house format as padded base64,
+// order: `performance <record>`, the measurement's record, measured or skipped, its indented JSON as padded base64,
 // or `performance unchanged` when the job made none, a tree with no cohere to measure, and no such line when its
 // measurement took none it carries (notMeasured); the tested tree's hash, the
 // merge's own tree; the landing's whole message between its begin and end lines, its subject `Land #<task>: <what>`,
