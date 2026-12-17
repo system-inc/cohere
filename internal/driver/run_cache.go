@@ -796,7 +796,9 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 // as declareLintConfigInputs adds the run's: its chain, each file present or absent, and both names of its settings
 // file, so one created where a repository kept none misses. And every directory between a program file and the
 // settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
-// refuses or reads as a new repository, misses too (#r1wsj43).
+// refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
+// repository's rules were read from to leave a plain folder's settings file out, so the run that no longer leaves it
+// out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
 func declareNestedLintConfigInputs(
 	invocation *cohereInvocation,
 	lintConfiguration *settings.Configuration,
@@ -818,6 +820,17 @@ func declareNestedLintConfigInputs(
 		}
 	}
 	session.extraDirectories = append(session.extraDirectories, nested.walked...)
+	for _, ignoreFile := range nested.ignoreFiles {
+		if _, statError := os.Stat(ignoreFile); statError == nil {
+			session.extraFiles = append(session.extraFiles, ignoreFile)
+		} else {
+			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+		}
+	}
+	for _, index := range nested.indexes {
+		session.extraFiles = append(session.extraFiles, index.index)
+		session.trackedIgnored = append(session.trackedIgnored, index)
+	}
 }
 
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index

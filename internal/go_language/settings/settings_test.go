@@ -592,8 +592,8 @@ func writeRepositoryTree(test *testing.T, root string, files map[string]string) 
 
 // A Go root below its repository's root is governed by the Cohere.ts at the repository's root, as the format walk and
 // the census read it (#r1wsj43): its go block's rules and targets are the root's, the placed packages read from its
-// directory, and every folder's names on the way up are candidates a replay watches. With none at the repository's
-// root the defaults say where one would go.
+// directory, and every folder's names on the way up are candidates a replay watches, with a `.git` in each folder
+// between. With none at the repository's root the defaults say where one would go.
 func TestAGoRootBelowItsRepositorysRootReadsTheRootsGoBlock(test *testing.T) {
 	test.Parallel()
 	repository := test.TempDir()
@@ -625,6 +625,12 @@ func TestAGoRootBelowItsRepositorysRootReadsTheRootsGoBlock(test *testing.T) {
 			if !slices.Contains(candidates, filepath.Join(directory, name)) {
 				test.Errorf("the candidates do not name %s: %v", filepath.Join(directory, name), candidates)
 			}
+		}
+	}
+	// A `.git` created in a folder between would make it the repository whose settings govern the module.
+	for _, directory := range []string{module, filepath.Join(repository, "tools")} {
+		if !slices.Contains(candidates, filepath.Join(directory, ".git")) {
+			test.Errorf("the candidates do not name %s: %v", filepath.Join(directory, ".git"), candidates)
 		}
 	}
 

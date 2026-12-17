@@ -18,10 +18,12 @@ import (
 /*
  * Each file is judged by the Cohere.ts at the root of its own repository (Kirk, Dec 16, #r1wsj43). A program holds
  * the files of the run's repository and of every submodule its tsconfig reaches, so one run carries many
- * configurations: the run's own, and one for each nested repository holding a program file, loaded from that
- * repository's Cohere.ts with its directory as root, or cohere's defaults when it keeps none. The run's
- * configuration dispatches each file to its repository's (settings.Configuration.AttachNested), after the ignores of
- * every configuration enclosing it, so a parent's ignore still wins.
+ * configurations: the run's own, and one for each nested repository holding a program file and each repository
+ * enclosing one, loaded from that repository's Cohere.ts with its directory as root, or cohere's defaults when it keeps
+ * none. The run's configuration dispatches each file to its repository's (settings.Configuration.AttachNested), after
+ * the ignores of every configuration enclosing it, so a parent's ignore still wins. A program file outside the run's
+ * repository, which a tsconfig's `include` or a path alias reaches in a sibling tree, takes the run's own settings
+ * (settings_file.GoverningResolver.For): nobody ran cohere in the repository it sits in.
  */
 
 // nestedConfigurations is what attachNestedConfigurations found in the program: which files the run's own
@@ -38,14 +40,22 @@ type nestedConfigurations struct {
 	// walked is every directory from a program file's up to its boundary, the boundary included, so a settings
 	// file or a `.git` created in any of them moves the run cache's key.
 	walked []string
+
+	// ignoreFiles and indexes are what a nested repository's git rules were read from to leave out a plain folder's
+	// settings file (refusePlainFoldersTheRunReads): an edit to one, or a `git add -f` of the file, makes the next
+	// run refuse it, so each is an input of the run.
+	ignoreFiles []string
+	indexes     []trackedIgnoredIndex
 }
 
 // attachNestedConfigurations loads the configuration of each nested repository the program's files sit in and hands
 // them to lintConfiguration, the run's own. A settings file in a plain folder on the way up from a program file is
 // refused by name, unless the run leaves it out (refusePlainFoldersTheRunReads).
 //
-// A nested repository whose files an enclosing configuration ignores, every one of them, is never loaded: the
-// parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
+// A nested repository is loaded when a program file at or below it survives the ignores of every configuration
+// enclosing it, one that holds no program file of its own included, since its ignores still reach the repositories
+// nested in it (settings.NestedRepository.GovernsNoFile). One whose every file below is ignored above is never loaded:
+// the parent decided not to check it, as loom's `libraries/**` does its Structure submodule.
 //
 // Mutates: lintConfiguration it dispatches each nested repository's files to that repository's configuration
 func attachNestedConfigurations(
@@ -72,18 +82,26 @@ func attachNestedConfigurations(
 		if len(governing.Between) > 0 {
 			plainFolders = append(plainFolders, governing)
 		}
-		for directory := filepath.Dir(path); !walked[directory]; directory = filepath.Dir(directory) {
-			walked[directory] = true
-			if directory == governing.Directory || filepath.Dir(directory) == directory {
-				break
-			}
-		}
+		markWalked(walked, filepath.Dir(path), governing.Directory)
 		if governing.Directory == rootGoverning.Directory {
 			found.rootFiles = append(found.rootFiles, path)
 			continue
 		}
 		byBoundary[governing.Directory] = governing
 		boundaryFiles[governing.Directory] = append(boundaryFiles[governing.Directory], sourceFile)
+	}
+	// Every repository between one holding a program file and the run's own is a boundary too, one holding no program
+	// file of its own included, since its ignores reach the repositories nested in it as the run's reach them all.
+	for directory := range boundaryFiles {
+		if enclosingError := addEnclosingBoundaries(
+			resolver,
+			rootGoverning.Directory,
+			directory,
+			byBoundary,
+			walked,
+		); enclosingError != nil {
+			return found, enclosingError
+		}
 	}
 	for directory := range walked {
 		found.walked = append(found.walked, directory)
@@ -104,13 +122,25 @@ func attachNestedConfigurations(
 	var repositories []settings.NestedRepository
 	for _, directory := range boundaries {
 		governing := byBoundary[directory]
+		// A repository is loaded when a program file at or below it survives the ignores of those enclosing it, and
+		// governs those of its own that do.
+		reached := false
 		var files []*ast.SourceFile
-		for _, sourceFile := range boundaryFiles[directory] {
-			if !ignoredByEnclosing(lintConfiguration, repositories, sourceFile.FileName().AsString()) {
-				files = append(files, sourceFile)
+		for below, belowFiles := range boundaryFiles {
+			if !pathWithin(below, directory) {
+				continue
+			}
+			for _, sourceFile := range belowFiles {
+				if ignoredByEnclosing(lintConfiguration, repositories, sourceFile.FileName().AsString()) {
+					continue
+				}
+				reached = true
+				if below == directory {
+					files = append(files, sourceFile)
+				}
 			}
 		}
-		if len(files) == 0 {
+		if !reached {
 			continue
 		}
 		nested, loadError := loadLintConfigurationOver(files, graph, projectLocation{
@@ -126,6 +156,7 @@ func attachNestedConfigurations(
 			Directory:     directory,
 			SettingsFile:  governing.File,
 			Configuration: nested,
+			GovernsNoFile: len(files) == 0,
 		})
 		for _, sourceFile := range files {
 			found.governed[governing.File] = append(found.governed[governing.File], sourceFile.FileName().AsString())
@@ -136,11 +167,57 @@ func attachNestedConfigurations(
 		lintConfiguration,
 		repositories,
 		plainFolders,
+		&found,
 	); refusal != nil {
 		return found, refusal
 	}
 	lintConfiguration.AttachNested(repositories)
 	return found, nil
+}
+
+// addEnclosingBoundaries adds to byBoundary every repository enclosing boundary, a nested repository's root, up to
+// the run's own, rootBoundary, left out, and marks walked each directory the resolver read on the way, so a `.git`
+// created between two of them, which makes a repository of its own, moves the run cache's key. It stops at a
+// repository byBoundary already holds, whose own enclosing ones are added when it is asked.
+//
+// Mutates: byBoundary and walked, as named above
+func addEnclosingBoundaries(
+	resolver *settings_file.GoverningResolver,
+	rootBoundary string,
+	boundary string,
+	byBoundary map[string]settings_file.Governing,
+	walked map[string]bool,
+) error {
+	for directory := filepath.Dir(boundary); ; {
+		enclosing, enclosingError := resolver.For(directory)
+		if enclosingError != nil {
+			return enclosingError
+		}
+		markWalked(walked, directory, enclosing.Directory)
+		if enclosing.Directory == rootBoundary || filepath.Dir(enclosing.Directory) == enclosing.Directory {
+			return nil
+		}
+		if _, known := byBoundary[enclosing.Directory]; known {
+			return nil
+		}
+		byBoundary[enclosing.Directory] = enclosing
+		directory = filepath.Dir(enclosing.Directory)
+	}
+}
+
+// markWalked marks walked each directory from directory up to boundary, the one the resolver answered it with, both
+// included, as the resolver read them. A directory outside boundary, one outside the run's repository that takes the
+// run's settings, was read by nothing, so it and those above it are left unmarked: marked, every directory up to the
+// file system's root would be an input, and any file created beside the run's tree would miss the run cache.
+//
+// Mutates: walked as named above
+func markWalked(walked map[string]bool, directory string, boundary string) {
+	for walking := directory; pathWithin(walking, boundary) && !walked[walking]; walking = filepath.Dir(walking) {
+		walked[walking] = true
+		if walking == boundary || filepath.Dir(walking) == walking {
+			return
+		}
+	}
 }
 
 // ignoredByEnclosing reports whether the run's configuration, or a nested repository's already loaded that encloses
@@ -164,20 +241,34 @@ func ignoredByEnclosing(
 // refusePlainFoldersTheRunReads refuses each settings file met in a plain folder on the way up from a program file,
 // one line each, sorted and named from root, except one the run leaves out: a file the ignorePatterns of a
 // configuration enclosing it match, or one .gitignore leaves out, is read by nothing, so it hides no debt, as
-// discovery leaves it alone too.
+// discovery leaves it alone too. What the git rules were read from to leave one out is added to found's inputs.
+//
+// Mutates: found its ignoreFiles and indexes are what the git rules that left a file out were read from
 func refusePlainFoldersTheRunReads(
 	root string,
 	lintConfiguration *settings.Configuration,
 	repositories []settings.NestedRepository,
 	plainFolders []settings_file.Governing,
+	found *nestedConfigurations,
 ) error {
 	refused := map[string]bool{}
 	var refusals []error
 	for _, governing := range plainFolders {
 		var between []string
 		for _, file := range governing.Between {
-			if refused[file] || ignoredByEnclosing(lintConfiguration, repositories, file) ||
-				settings_file.GitignoreLeavesOut(governing.Directory, file) {
+			if refused[file] || ignoredByEnclosing(lintConfiguration, repositories, file) {
+				continue
+			}
+			if settings_file.GitignoreLeavesOut(governing.Directory, file) {
+				ignoreFiles, index := settings_file.GitignoreInputs(governing.Directory, file)
+				found.ignoreFiles = append(found.ignoreFiles, ignoreFiles...)
+				if index != "" {
+					found.indexes = append(found.indexes, trackedIgnoredIndex{
+						index: index,
+						root:  governing.Directory,
+						scope: relativeWhereBelow(governing.Directory, filepath.Dir(file)),
+					})
+				}
 				continue
 			}
 			refused[file] = true
@@ -209,10 +300,13 @@ func checkNestedConfigurations(
 		nested.Configuration.Workers = lintConfiguration.Workers
 		nested.Configuration.BaseFolders = lintConfiguration.BaseFolders
 		where := relativeWhereBelow(location.Root, nested.SettingsFile)
-		if validateSelectorsError := nested.Configuration.ValidateSelectors(
-			found.governed[nested.SettingsFile],
-		); validateSelectorsError != nil {
-			return fmt.Errorf("validating %s: %w", where, validateSelectorsError)
+		// A repository that governs no program file has no file of the program for its overrides to reach.
+		if !nested.GovernsNoFile {
+			if validateSelectorsError := nested.Configuration.ValidateSelectors(
+				found.governed[nested.SettingsFile],
+			); validateSelectorsError != nil {
+				return fmt.Errorf("validating %s: %w", where, validateSelectorsError)
+			}
 		}
 		if checkSettingsError := registry.CheckSettings(
 			optionsBase(nested.Configuration, location.Root),
@@ -253,6 +347,9 @@ func nestedLocation(repository settings.NestedRepository) projectLocation {
 func nestedSetsLines(lintConfiguration *settings.Configuration, root string) []string {
 	var lines []string
 	for _, nested := range lintConfiguration.Nested() {
+		if nested.GovernsNoFile {
+			continue
+		}
 		if line := nested.Configuration.SetsLine(); line != "" {
 			lines = append(lines, relativeWhereBelow(root, nested.Directory)+" "+line)
 		}

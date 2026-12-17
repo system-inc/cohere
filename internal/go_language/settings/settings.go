@@ -131,8 +131,10 @@ func Path(root string, explicitPath string) (string, error) {
 	return governing.File, nil
 }
 
-// Candidates is every settings file whose appearing changes what Load reads for root with no file named: each name
-// the governing file may have, and each name in every folder from root up to it, where one appearing is refused.
+// Candidates is every path whose appearing changes what Load reads for root with no file named: each name the
+// governing file may have, each name in every folder from root up to it, where one appearing is refused, and a `.git`
+// in each of those folders, which would make it the root of a repository of its own, whose settings then govern
+// root (#r1wsj43).
 func Candidates(root string) ([]string, error) {
 	governing, governingError := governingOf(root)
 	if governingError != nil {
@@ -144,6 +146,7 @@ func Candidates(root string) ([]string, error) {
 		if directory == governing.Directory || filepath.Dir(directory) == directory {
 			return candidates, nil
 		}
+		candidates = append(candidates, filepath.Join(directory, ".git"))
 	}
 }
 

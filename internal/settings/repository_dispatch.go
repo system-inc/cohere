@@ -17,6 +17,12 @@ type NestedRepository struct {
 
 	// Configuration is what SettingsFile, or cohere's defaults, load to, with Directory as its root.
 	Configuration *Configuration
+
+	// GovernsNoFile is whether no program file the run checks is the repository's own: it holds none, or the
+	// repositories enclosing it ignore every one, and a repository nested in it holds some. It is loaded for its
+	// ignores alone, which reach the repositories nested in it, so it has no selectors to check against its files and
+	// no sets line to print.
+	GovernsNoFile bool
 }
 
 // repositoryDispatch is a run's configuration's per-file dispatch to its nested repositories, the house dispatch's

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Enumeration is what a walk found, and why each file did not survive it.
@@ -160,10 +161,11 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 
 // EnumerateGovernedBy walks root, a repository of its own below governing, for governing's run: by git's rules for
 // root's repository, as git reads them inside it, by the ignore layers of the settings governing governing, the house
-// list and its ignorePatterns, judged at each file's own path, and by the ignorePatterns of root's own Cohere.ts. A run
-// at a project's root formats its submodules this way (#s1jv8bs): the root's ignorePatterns reach inside a submodule,
-// since a parent's ignore wins, and the submodule's own Cohere.ts, which governs its files, sets their format options
-// and leaves out what it names (#r1wsj43).
+// list and its ignorePatterns, judged at each file's own path, by the ignorePatterns of every repository between the
+// two, and by those of root's own Cohere.ts. A run at a project's root formats its submodules this way (#s1jv8bs): the
+// root's ignorePatterns, and those of every repository enclosing a submodule, reach inside it, since a parent's ignore
+// wins, and the submodule's own Cohere.ts, which governs its files, sets their format options and leaves out what it
+// names (#r1wsj43).
 func EnumerateGovernedBy(root string, governing string, handles func(fileName string) bool) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, handles, nil)
 	if newWalkerError != nil {
@@ -173,6 +175,28 @@ func EnumerateGovernedBy(root string, governing string, handles func(fileName st
 		return *treeWalker.enumeration, fmt.Errorf("walking %s: %w", root, walkError)
 	}
 	return *treeWalker.enumeration, nil
+}
+
+// SettingsFilesGovernedBy is every settings file, under either of settings_file.FileNames, that EnumerateGovernedBy
+// would offer of root for governing's run: the same directories entered and pruned, and the same ignores asked of
+// each file, reading each directory from listing where it holds one. A file of any other name is passed over before
+// any ignore is asked of it, so the walk costs what its directories cost, which is what lets discovery ask it of
+// every submodule on every run (#r1wsj43).
+func SettingsFilesGovernedBy(root string, governing string, listing gitignore.Listing) ([]string, error) {
+	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, isSettingsFile, listing)
+	if newWalkerError != nil {
+		return nil, newWalkerError
+	}
+	treeWalker.handledFirst = true
+	if walkError := treeWalker.walk(root); walkError != nil {
+		return nil, fmt.Errorf("walking %s: %w", root, walkError)
+	}
+	return treeWalker.enumeration.Files, nil
+}
+
+// isSettingsFile reports whether fileName is named as a settings file is.
+func isSettingsFile(fileName string) bool {
+	return settings_file.IsFileName(filepath.Base(fileName))
 }
 
 // JoinFixtures admits the files of the program that sit under a testdata directory the walk skipped, and returns

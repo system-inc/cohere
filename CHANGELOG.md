@@ -68,14 +68,21 @@ other. `--no-fix` still writes nothing, and a run started inside a submodule sti
 what is below it (#s1jv8bs).
 
 Each file is judged by the Cohere.ts at the root of its own repository, a clone's or a submodule's, at a root run as
-at a run started inside it (#r1wsj43). A submodule's files are linted, fixed, type-checked and formatted by its own
-Cohere.ts, its `ignorePatterns` included, or by cohere's defaults when it keeps none, and it inherits nothing of the
-root's unless its own file `extends` it; the root's ignore of a path inside it still wins. A nested repository judged
+at a run started inside it (#r1wsj43). A file outside the run's repository, one a tsconfig's `include` or a path alias
+reaches in a sibling tree, is the exception: it takes the run's settings, since nobody ran cohere in the repository it
+sits in. A submodule's files are linted, fixed, type-checked and formatted by its own Cohere.ts, its `ignorePatterns`
+included, or by cohere's defaults when it keeps none, and it inherits nothing of the root's unless its own file
+`extends` it; the ignore of a path by the root, or by any repository between the root and the submodule, still wins,
+whether or not that repository holds a file of its own. A nested repository judged
 by cohere's defaults says so on a `sets:` line of its own, prefixed by its directory. A guard a submodule turns off
 withdraws its trust in every file of the program, and the finding names the submodule's file. A Cohere.ts in any other
 folder of a repository is refused by name, saying which file governs in its place and the override that keeps its
-scope, unless the root's `ignorePatterns` or `.gitignore` leave it out; outside every repository the nearest Cohere.ts
-governs, as it always did for formatting. An override in the root's file that reaches only a submodule's files is
+scope, unless the `ignorePatterns` or `.gitignore` of its repository, or of one enclosing it, leave it out; one in a
+submodule's folder of data or documentation, with no program file below it, is refused too, under a run that only
+lints as under one that formats. Outside every repository the nearest Cohere.ts governs, as it always did for
+formatting. Discovery reads the `ignorePatterns` of the Cohere.ts at its repository's root from the project it runs
+in, so a run started in `web/` reads `web/generated/**` as `generated/**` and leaves out what the root's file names
+there. An override in the root's file that reaches only a submodule's files is
 refused, naming the submodule's file to write it in. To move: give each submodule of yours a Cohere.ts that names its
 sets in `extends`, since recognition reads a project's own tsconfig and a submodule keeps none, move each override the
 root wrote for a submodule's paths into that submodule's file, written from its root, and fold a plain folder's

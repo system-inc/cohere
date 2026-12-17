@@ -38,6 +38,10 @@ type walker struct {
 
 	// programDirectories is every directory that holds a program file at any depth (directoriesHolding).
 	programDirectories map[string]struct{}
+
+	// handledFirst passes over a file handles declines before any ignore is asked of it, for a walk that wants the
+	// files it offers and none of its counts (SettingsFilesGovernedBy).
+	handledFirst bool
 }
 
 // walk visits every entry under directory, in the order the listing or the disk gives them.
@@ -146,6 +150,9 @@ func (walking *walker) visit(path string, fileInformation os.FileInfo, pathError
 		return nil
 	}
 
+	if walking.handledFirst && !walking.handles(path) {
+		return nil
+	}
 	// A symbolic link is never a directory to filepath.Walk, which does not follow it, so a link to a
 	// directory arrives here as a file. Whatever it points at, it is skipped, after the ignore layers
 	// have had their say about its name.
@@ -301,9 +308,15 @@ func newWalkerGovernedBy(
 		layers = append(layers, ignorePatternsLayer(resolution))
 	}
 	// A repository of its own walked for governing's run leaves out what its own Cohere.ts ignores too, beside what
-	// governing's leaves out, as its files' lint does (#r1wsj43): each file is judged by its own repository's settings,
-	// and a parent's ignore of a path still wins.
+	// governing's leaves out, and what the Cohere.ts of every repository between the two leaves out, as its files'
+	// lint does (#r1wsj43): each file is judged by its own repository's settings, and a parent's ignore of a path still
+	// wins at every level.
 	if filepath.Clean(root) != filepath.Clean(governing) {
+		between, betweenError := enclosingIgnorePatternsLayers(root, governing, resolution.Source)
+		if betweenError != nil {
+			return failed, betweenError
+		}
+		layers = append(layers, between...)
 		own, ownError := format_options.Resolve(root)
 		if ownError != nil {
 			return failed, ownError
@@ -327,6 +340,34 @@ func newWalkerGovernedBy(
 		enumeration:  enumeration,
 		handles:      handles,
 	}, nil
+}
+
+// enclosingIgnorePatternsLayers is the ignorePatterns layer of each repository strictly between governing and root,
+// outermost first: the settings at each one's root, its own Cohere.ts, one it keeps none of adding nothing.
+// governingSource is governing's own settings file, already a layer of the walk. A run cache needs no input for them
+// from this walk: the nested pass reaches a repository only through the `.gitmodules` of each one enclosing it, so
+// each of those is walked too, and its own walk declares its settings file.
+func enclosingIgnorePatternsLayers(root string, governing string, governingSource string) ([]ignoreLayer, error) {
+	cleanGoverning := filepath.Clean(governing)
+	var layers []ignoreLayer
+	for directory := filepath.Dir(filepath.Clean(root)); directory != cleanGoverning; directory =
+		filepath.Dir(directory) {
+		if parent := filepath.Dir(directory); parent == directory {
+			// governing is above root, so the walk up meets it; a root outside it reads no repository between.
+			return nil, nil
+		}
+		if !HasOwnRepository(directory) {
+			continue
+		}
+		resolution, resolveError := format_options.Resolve(directory)
+		if resolveError != nil {
+			return nil, resolveError
+		}
+		if resolution.Source != "" && resolution.Source != governingSource {
+			layers = append([]ignoreLayer{ignorePatternsLayer(resolution)}, layers...)
+		}
+	}
+	return layers, nil
 }
 
 // ignorePatternsLayer is the ignore layer of resolution's ignorePatterns, each read from its settings file's directory.

@@ -14,6 +14,7 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/edit/write_root"
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -193,11 +194,10 @@ func prepareNestedCacheDirectories(invocation *cohereInvocation, root string) {
 // the parent's), only where its cache exists (see nestedFormatRecord), and only when the record learned
 // something, so an edit in the project does not reformat every library file each run.
 //
-// Only declared submodules, read from each repository's own `.gitmodules`: a walk also finds
-// repositories cloned into ignored directories (ahra holds six under `projects/`), and those belong to
-// nobody running here. Each submodule is walked by git's rules for its own repository, as git reads them inside it,
-// by the root's ignore layers, the house list and its ignorePatterns, judged at each file's path, and by its own
-// Cohere.ts's ignorePatterns beside them (EnumerateGovernedBy), so it leaves out what either names: each file is
+// Only declared submodules, and none an enclosing repository's ignorePatterns name (declaredNestedRepositories). Each
+// submodule is walked by git's rules for its own repository, as git reads them inside it, by the root's ignore layers,
+// the house list and its ignorePatterns, judged at each file's path, and by the ignorePatterns of every repository
+// between and of its own Cohere.ts beside them (EnumerateGovernedBy), so it leaves out what any names: each file is
 // judged by its own repository's settings, which set its format options too, and a parent's ignore still wins
 // (#r1wsj43). Its format record is the submodule's own, the one a run started there keeps: a cache placed by the
 // repository that commits the file, which only ever skips a file proved formatted at its current bytes. Only the
@@ -211,50 +211,14 @@ func checkNestedRepositories(
 	writeRoot *write_root.WriteRoot,
 ) (nestedDriftCheck, error) {
 	check := nestedDriftCheck{Wrote: writeRoot != nil}
-
-	// A submodule the root's ignorePatterns name, at any depth, is somebody else's code the repository pins,
-	// such as cohere's TypeScript, typescript-go at a commit, and not its to format: it is neither read nor
-	// written, nor is anything it declares, and the run says so. That entry is the one way to keep a run's hands
-	// off a nested repository (#s1jv8bs).
-	patterns, rootIgnorePatternsError := rootIgnorePatterns(root)
-	if rootIgnorePatternsError != nil {
-		return check, rootIgnorePatternsError
+	repositories, notes, declaredNestedRepositoriesError := declaredNestedRepositories(root)
+	check.Notes = append(check.Notes, notes...)
+	if declaredNestedRepositoriesError != nil {
+		return check, declaredNestedRepositoriesError
 	}
-	notIgnored := func(declared []string) []string {
-		kept := declared[:0:0]
-		for _, relative := range declared {
-			if settings_file.MatchAny(patterns, filepath.ToSlash(relative)) {
-				check.Notes = append(check.Notes, fmt.Sprintf(
-					"note: nested repository %s not read or written: the root's ignorePatterns match it",
-					filepath.ToSlash(relative),
-				))
-				continue
-			}
-			kept = append(kept, relative)
-		}
-		return kept
-	}
-
-	pending, declaredBelowError := declaredBelow(root, "")
-	if declaredBelowError != nil {
-		return check, declaredBelowError
-	}
-	pending = notIgnored(pending)
-	for len(pending) > 0 {
-		relative := pending[0]
-		pending = pending[1:]
+	for _, relative := range repositories {
 		repositoryRoot := filepath.Join(root, relative)
-		if !format_files.HasOwnRepository(repositoryRoot) {
-			// Declared and not checked out: there is nothing on disk to read.
-			continue
-		}
 		check.Repositories++
-
-		inner, declaredBelowError := declaredBelow(root, relative)
-		if declaredBelowError != nil {
-			return check, declaredBelowError
-		}
-		pending = append(pending, notIgnored(inner)...)
 
 		enumeration, enumerateError := formatter.EnumerateGovernedBy(repositoryRoot, root)
 		if enumerateError != nil {
@@ -328,6 +292,104 @@ func checkNestedRepositories(
 		return check.Ignores[first].Path < check.Ignores[second].Path
 	})
 	return check, nil
+}
+
+// declaredNestedRepositories is every submodule root declares, and every one those declare, that is checked out,
+// each relative to root, in the order a walk of the declarations meets them, and the note that names each one left
+// out. Each is read from its own repository's `.gitmodules`: a walk also finds repositories cloned into ignored
+// directories (ahra holds six under `projects/`), and those belong to nobody running here.
+//
+// A submodule the root's ignorePatterns name, at any depth, is somebody else's code the repository pins, such as
+// cohere's TypeScript, typescript-go at a commit, and not its to format: it is neither read nor written, nor is
+// anything it declares, and the run says so. That entry is the one way to keep a run's hands off a nested repository
+// (#s1jv8bs). A submodule the ignorePatterns of a repository enclosing it name is left out the same way, since a
+// parent's ignore wins at every level (#r1wsj43).
+func declaredNestedRepositories(root string) ([]string, []string, error) {
+	patterns, rootIgnorePatternsError := rootIgnorePatterns(root)
+	if rootIgnorePatternsError != nil {
+		return nil, nil, rootIgnorePatternsError
+	}
+	var notes []string
+	// enclosing is each nested repository read so far, by its path relative to root, and the ignorePatterns of its
+	// own settings, read as its walk reads them (format_options.Resolve).
+	enclosing := map[string]format_options.Resolution{}
+	notIgnored := func(declared []string) []string {
+		kept := declared[:0:0]
+		for _, relative := range declared {
+			if settings_file.MatchAny(patterns, filepath.ToSlash(relative)) {
+				notes = append(notes, fmt.Sprintf(
+					"note: nested repository %s not read or written: the root's ignorePatterns match it",
+					filepath.ToSlash(relative),
+				))
+				continue
+			}
+			if source := enclosingIgnoring(enclosing, relative); source != "" {
+				notes = append(notes, fmt.Sprintf(
+					"note: nested repository %s not read or written: the ignorePatterns of %s match it",
+					filepath.ToSlash(relative),
+					relativeWhereBelow(root, source),
+				))
+				continue
+			}
+			kept = append(kept, relative)
+		}
+		return kept
+	}
+
+	pending, declaredBelowError := declaredBelow(root, "")
+	if declaredBelowError != nil {
+		return nil, notes, declaredBelowError
+	}
+	pending = notIgnored(pending)
+	var repositories []string
+	for len(pending) > 0 {
+		relative := pending[0]
+		pending = pending[1:]
+		repositoryRoot := filepath.Join(root, relative)
+		if !format_files.HasOwnRepository(repositoryRoot) {
+			// Declared and not checked out: there is nothing on disk to read.
+			continue
+		}
+		own, resolveError := format_options.Resolve(repositoryRoot)
+		if resolveError != nil {
+			return nil, notes, fmt.Errorf("reading nested repository %s: %w", relative, resolveError)
+		}
+		enclosing[relative] = own
+		inner, declaredBelowError := declaredBelow(root, relative)
+		if declaredBelowError != nil {
+			return nil, notes, declaredBelowError
+		}
+		pending = append(pending, notIgnored(inner)...)
+		repositories = append(repositories, relative)
+	}
+	return repositories, notes, nil
+}
+
+// enclosingIgnoring is the settings file whose ignorePatterns, among those of the nested repositories enclosing
+// relative, a path relative to the run's root, match it, read from that repository's root, the outermost's first, or
+// "" when none does.
+func enclosingIgnoring(enclosing map[string]format_options.Resolution, relative string) string {
+	repositories := make([]string, 0, len(enclosing))
+	for repository := range enclosing {
+		repositories = append(repositories, repository)
+	}
+	sort.Slice(repositories, func(first, second int) bool {
+		if len(repositories[first]) != len(repositories[second]) {
+			return len(repositories[first]) < len(repositories[second])
+		}
+		return repositories[first] < repositories[second]
+	})
+	for _, repository := range repositories {
+		within, withinError := filepath.Rel(repository, relative)
+		if withinError != nil || within == "." || within == ".." ||
+			strings.HasPrefix(within, ".."+string(filepath.Separator)) {
+			continue
+		}
+		if settings_file.MatchAny(enclosing[repository].IgnorePatterns, filepath.ToSlash(within)) {
+			return enclosing[repository].Source
+		}
+	}
+	return ""
 }
 
 // takeNestedCheck reports the nested pass's answer and returns the findings it adds and the files it wrote, root

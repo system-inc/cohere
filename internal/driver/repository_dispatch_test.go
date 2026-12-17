@@ -245,6 +245,27 @@ func TestAPlainFoldersSettingsFileIsRefusedUnderEveryRun(test *testing.T) {
 			test.Errorf("exit %d, want 1, %q, and neither left-out file refused:\n%s", code, want, output)
 		}
 	})
+	// No program file sits below library/docs/, so no walk up from one meets its Cohere.ts: the run finds it in the
+	// submodule's own tree, under a run that lints alone as under one that formats.
+	test.Run("inside a submodule, in a folder holding no program file", func(test *testing.T) {
+		test.Parallel()
+		root := writeLibraryRepository(test, `{"extends":"./NexusCohere.jsonc","rules":{}}`,
+			`{"extends":"./NexusCohere.jsonc","rules":{}}`,
+			map[string]string{
+				"Root.ts":                "export const root = 1;\n",
+				"library/Thing.ts":       "export const thing = 1;\n",
+				"library/docs/Cohere.ts": refusedSettings,
+				"library/docs/data.json": "{\"data\": 1}\n",
+			})
+		for _, arguments := range [][]string{{"--no-cache", "--no-fix"}, {"--lint"}, {"--no-fix", "--no-format"},
+			{"--format-only"}} {
+			output, code := runCohereInProcess(test, root, arguments...)
+			if code != 1 || !strings.Contains(output, "library/docs/Cohere.ts "+plainFolderRefusal) {
+				test.Errorf("%v: exit %d, want 1 and the refusal of library/docs/Cohere.ts:\n%s", arguments, code,
+					output)
+			}
+		}
+	})
 }
 
 // Outside every repository a folder's Cohere.ts governs its own files, for lint as for format (#r1wsj43): there is no
@@ -370,18 +391,20 @@ func TestAnOptionsOnlyEditToANestedCohereTsChangesTheFinding(test *testing.T) {
 	ruleSettingsCacheHoldWarmToCold(fixture, "the library's max-lines option changed")
 }
 
-// A settings file created in a plain folder inside a submodule, where discovery never walks, is refused by the next
-// run rather than replayed past (#r1wsj43): every directory between a program file and its repository's root is an
-// input of the run, so creating one there misses the record. The tsconfig names its files, so the compiler lists no
-// directory and only the settings' own inputs see the new file.
+// A settings file created in a plain folder inside a nested repository is refused by the next run rather than
+// replayed past (#r1wsj43): every directory between a program file and its repository's root is an input of the run,
+// so creating one there misses the record. The tsconfig names its files, so the compiler lists no directory, the
+// file is created in inner/, above the one the program reads from, so no read file's directory sees it, and the
+// fixture's runs never format, so no format walk lists inner/ either: only the walked directories the settings
+// declare see the new file. The library is a clone no .gitmodules declares, so no walk of the declared submodules
+// finds it either.
 func TestAPlainFoldersSettingsFileCreatedInASubmoduleMissesTheRunCache(test *testing.T) {
 	test.Parallel()
 	fixture := newRunCacheFixture(test)
 	fixture.write("tsconfig.json", `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022",`+
-		`"module":"esnext","moduleResolution":"bundler"},"files":["source/a.ts","source/library/inner/Inner.ts"]}`)
-	fixture.write(".gitmodules", "[submodule \"source/library\"]\n\tpath = source/library\n\turl = ../library\n")
-	fixture.write("source/library/.git", "gitdir: ../../.git/modules/library\n")
-	fixture.write("source/library/inner/Inner.ts", "export const inner = 1;\n")
+		`"module":"esnext","moduleResolution":"bundler"},"files":["source/a.ts","source/library/inner/deep/Inner.ts"]}`)
+	fixture.write("source/library/.git/HEAD", "ref: refs/heads/main\n")
+	fixture.write("source/library/inner/deep/Inner.ts", "export const inner = 1;\n")
 	fixture.commit()
 	fixture.establishHit("--no-fix")
 

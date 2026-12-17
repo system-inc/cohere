@@ -20,6 +20,10 @@ import (
  * A settings file in any other folder is no boundary. It is refused by name (RefusePlainFolders), so nothing hides
  * debt one folder down: inside one repository a narrower scope is an override in the root's file.
  *
+ * A directory outside the run's repository, one a tsconfig's `include` or a path alias reaches in a sibling tree, is
+ * the one exception: it takes the run's settings, the anchor's, and no settings file of the repository it sits in is
+ * read, since nobody ran cohere there (GoverningResolver.For).
+ *
  * Outside every repository, in a fixture or a tarball, there is no root to refuse a folder's file against, so the
  * nearest settings file governs, as the format walk has always read it: a folder below the run's project root holding
  * one is a boundary of its own, and the nearest directory at or above the project root holding one stands in for the
@@ -217,6 +221,34 @@ func GitignoreLeavesOut(boundary string, file string) bool {
 	}
 	ignored, _, ignoredError := matcher.IgnoredPath(filepath.ToSlash(relative), false)
 	return ignoredError == nil && ignored
+}
+
+// GitignoreInputs is what GitignoreLeavesOut reads to answer for file below boundary: the `.gitignore` of boundary and
+// of each directory down to the file's, and the repository's exclude file, each present or not, and its index, ""
+// when the reader takes none from it. An edit to any of them changes the answer, and `git add -f` changes the index
+// alone, without moving a directory a run read, so a cache replaying a run that left file out holds them as inputs
+// (#r1wsj43). Nothing outside every repository.
+func GitignoreInputs(boundary string, file string) (ignoreFiles []string, index string) {
+	if !IsRepositoryRoot(boundary) || !isWithin(file, boundary) {
+		return nil, ""
+	}
+	for directory := filepath.Dir(file); isWithin(directory, boundary); directory = filepath.Dir(directory) {
+		ignoreFiles = append(ignoreFiles, filepath.Join(directory, gitignore.IgnoreFileName))
+		if directory == boundary {
+			break
+		}
+	}
+	marker := filepath.Join(boundary, ".git")
+	if information, statError := os.Stat(marker); statError == nil {
+		if excludePath, _ := gitignore.ExcludeFileOf(marker, information.IsDir()); excludePath != "" {
+			ignoreFiles = append(ignoreFiles, excludePath)
+		}
+	}
+	matcher, matcherError := gitignore.New(boundary)
+	if matcherError != nil || matcher.IndexFallback() != nil {
+		return ignoreFiles, ""
+	}
+	return ignoreFiles, matcher.IndexFile()
 }
 
 // IsRepositoryRoot reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,

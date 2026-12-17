@@ -111,6 +111,13 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 // leftOutByTheRun reports whether a run leaves the settings file at path out, as discovery does: the ignorePatterns of
 // the boundary's settings match it, or the boundary's repository's .gitignore files do. Nothing reads such a file, so
 // it hides no debt and is never refused (#r1wsj43).
+//
+// Only the innermost boundary is asked, where lint asks every configuration enclosing the file up to the run's
+// (driver.ignoredByEnclosing): a resolver knows no run's root to stop at. The two agree wherever an enclosing
+// repository's ignore takes the folder whole, since the format walk of a nested repository holds the ignorePatterns
+// of every repository enclosing it as layers and never offers a file below, so no option of that folder is resolved.
+// They part only where an enclosing repository names the settings file alone and not the folder's other files: then
+// formatting those files refuses it here, and each is named as not checked.
 func leftOutByTheRun(boundary resolved, path string) bool {
 	relative, relativeError := filepath.Rel(boundary.boundary, path)
 	if relativeError != nil {

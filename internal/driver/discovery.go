@@ -311,9 +311,17 @@ func enclosingRepository(start string) string {
 }
 
 // discoverProjects walks root and returns every project it finds. ignorePatterns are the root's, as lint
-// globs relative to root.
+// globs relative to root. A settings file in a plain folder is refused, below root and in every submodule root
+// declares (refuseNestedPlainFolderSettings), which the walk never enters.
 func discoverProjects(root string, ignorePatterns []string) (discovery, error) {
-	return walkProjects(root, ignorePatterns, nil)
+	found, walkProjectsError := walkProjects(root, ignorePatterns, nil)
+	if walkProjectsError != nil {
+		return discovery{}, walkProjectsError
+	}
+	if refusal := refuseNestedPlainFolderSettings(root); refusal != nil {
+		return discovery{}, refusal
+	}
+	return found, nil
 }
 
 // walkProjects is discoverProjects, told which ignored files the type check still reads: keptForTypes answers, for a
@@ -1072,8 +1080,8 @@ func pathBefore(left string, right string) bool {
 	return len(leftSegments) < len(rightSegments)
 }
 
-// rootIgnorePatterns reads the ignorePatterns of the settings file at the root, as globs relative to it.
-// A root with no settings file has none.
+// rootIgnorePatterns reads the ignorePatterns of the settings file that governs the root, as globs relative to the
+// root (rootIgnoreEntries). A root governed by no settings file has none.
 func rootIgnorePatterns(root string) ([]string, error) {
 	entries, rootIgnoreEntriesError := rootIgnoreEntries(root)
 	if rootIgnoreEntriesError != nil {
@@ -1083,9 +1091,10 @@ func rootIgnorePatterns(root string) ([]string, error) {
 }
 
 // rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it, read from the
-// settings file that governs root (governingSettingsFile, #r1wsj43). A boundary holding a retired settings file and
-// not its replacement is refused by name here, where discovery first looks for settings: a root that is no project's
-// own is never located, so nothing else would refuse it (#jxjbf8z).
+// settings file that governs root (governingSettingsFile, #r1wsj43), each pattern read from root (entriesBelow), as
+// every caller matches it, whether the file is at root or at the root of the repository above it. A boundary holding
+// a retired settings file and not its replacement is refused by name here, where discovery first looks for settings:
+// a root that is no project's own is never located, so nothing else would refuse it (#jxjbf8z).
 func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 	settingsPath, governingSettingsFileError := governingSettingsFile(root)
 	if governingSettingsFileError != nil {
@@ -1102,7 +1111,32 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 			return nil, nil
 		}
 	}
-	return settings_chain.IgnoreEntriesOf(settingsPath, root)
+	entries, ignoreEntriesOfError := settings_chain.IgnoreEntriesOf(settingsPath, root)
+	if ignoreEntriesOfError != nil {
+		return nil, ignoreEntriesOfError
+	}
+	return entriesBelow(entries, filepath.Dir(settingsPath), root), nil
+}
+
+// entriesBelow is entries, written relative to from, read from root, a directory at or below from, as every reader
+// of rootIgnoreEntries matches paths relative to root: `web/generated/**` read from web is `generated/**`, and an
+// entry that reaches nothing below root, as `src/**` reaches nothing below web, is left out, since nothing root's
+// walk meets can match it (#r1wsj43).
+func entriesBelow(entries []settings_file.IgnoreEntry, from string, root string) []settings_file.IgnoreEntry {
+	prefix, relativeError := filepath.Rel(from, root)
+	if relativeError != nil || prefix == "." {
+		return entries
+	}
+	below := make([]settings_file.IgnoreEntry, 0, len(entries))
+	for _, entry := range entries {
+		pattern, reaches := settings_file.GlobBelow(entry.Pattern, filepath.ToSlash(prefix))
+		if !reaches {
+			continue
+		}
+		entry.Pattern = pattern
+		below = append(below, entry)
+	}
+	return below
 }
 
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which
