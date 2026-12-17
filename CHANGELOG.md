@@ -79,7 +79,8 @@ withdraws its trust in every file of the program, and the finding names the subm
 folder of a repository is refused by name, saying which file governs in its place and the override that keeps its
 scope, unless the `ignorePatterns` or `.gitignore` of its repository, or of one enclosing it, leave it out; one in a
 submodule's folder of data or documentation, with no program file below it, is refused too, under a run that only
-lints as under one that formats. Outside every repository the nearest Cohere.ts governs, as it always did for
+lints as under one that formats. That holds for each submodule a `.gitmodules` declares; in a clone nobody declares,
+which no run formats, one is refused only where a program file sits below it. Outside every repository the nearest Cohere.ts governs, as it always did for
 formatting. Discovery reads the `ignorePatterns` of the Cohere.ts at its repository's root from the project it runs
 in, so a run started in `web/` reads `web/generated/**` as `generated/**` and leaves out what the root's file names
 there. An override in the root's file that reaches only a submodule's files is

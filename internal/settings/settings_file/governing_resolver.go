@@ -225,9 +225,9 @@ func GitignoreLeavesOut(boundary string, file string) bool {
 
 // GitignoreInputs is what GitignoreLeavesOut reads to answer for file below boundary: the `.gitignore` of boundary and
 // of each directory down to the file's, and the repository's exclude file, each present or not, and its index, ""
-// when the reader takes none from it. An edit to any of them changes the answer, and `git add -f` changes the index
-// alone, without moving a directory a run read, so a cache replaying a run that left file out holds them as inputs
-// (#r1wsj43). Nothing outside every repository.
+// when the reader takes none from it, which is then among ignoreFiles, present or not. An edit to any of them changes
+// the answer, and `git add -f` changes the index alone, without moving a directory a run read, so a cache replaying a
+// run that left file out holds them as inputs (#r1wsj43). Nothing outside every repository.
 func GitignoreInputs(boundary string, file string) (ignoreFiles []string, index string) {
 	if !IsRepositoryRoot(boundary) || !isWithin(file, boundary) {
 		return nil, ""
@@ -245,7 +245,15 @@ func GitignoreInputs(boundary string, file string) (ignoreFiles []string, index 
 		}
 	}
 	matcher, matcherError := gitignore.New(boundary)
-	if matcherError != nil || matcher.IndexFallback() != nil {
+	if matcherError != nil {
+		return ignoreFiles, ""
+	}
+	// An index the reader takes nothing from is an input all the same, by its bytes or by its absence: a repository
+	// that has never staged a file has none, and its first `git add -f` writes one.
+	if matcher.IndexFallback() != nil {
+		if matcher.IndexFile() != "" {
+			ignoreFiles = append(ignoreFiles, matcher.IndexFile())
+		}
 		return ignoreFiles, ""
 	}
 	return ignoreFiles, matcher.IndexFile()

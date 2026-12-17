@@ -13,18 +13,23 @@ import (
 // A plain folder's settings file a nested repository's git rules leave out is refused by the next run once they stop
 // leaving it out, rather than replayed past (#r1wsj43): the .gitignore files, the exclude file and the index the run
 // asked are its inputs. The library is a clone of its own, and its .gitignore leaves scratch/Cohere.ts out until the
-// .gitignore is rewritten, or until `git add -f` puts the file in the library's index, which moves no .gitignore.
+// .gitignore is rewritten, or until `git add -f` puts the file in the library's index, which moves no .gitignore,
+// whether the clone kept an index already or writes its first.
 func TestANestedRepositorysGitRulesThatStopLeavingOutAPlainFoldersSettingsFileMissTheRunCache(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
-		name   string
-		change func(fixture *runCacheFixture)
+		name    string
+		indexed bool
+		change  func(fixture *runCacheFixture)
 	}{
-		{"the .gitignore no longer names it", func(fixture *runCacheFixture) {
+		{"the .gitignore no longer names it", true, func(fixture *runCacheFixture) {
 			fixture.write("source/library/.gitignore", "other\n")
 		}},
-		{"git add -f tracks it", func(fixture *runCacheFixture) {
+		{"git add -f tracks it", true, func(fixture *runCacheFixture) {
 			fixture.writeLibraryIndex("scratch/Cohere.ts", "scratch/Scratch.ts")
+		}},
+		{"git add -f in a clone with no index yet", false, func(fixture *runCacheFixture) {
+			fixture.writeLibraryIndex("scratch/Cohere.ts")
 		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -38,7 +43,10 @@ func TestANestedRepositorysGitRulesThatStopLeavingOutAPlainFoldersSettingsFileMi
 			fixture.write("source/library/scratch/Cohere.ts", settings_fixture.CohereTypeScript(`{"rules":{}}`))
 			fixture.write("source/library/scratch/Scratch.ts", "export const scratch = 1;\n")
 			fixture.commit()
-			fixture.writeLibraryIndex("scratch/Scratch.ts")
+			// A clone that has never staged a file has no index until its first `git add`.
+			if row.indexed {
+				fixture.writeLibraryIndex("scratch/Scratch.ts")
+			}
 			fixture.establishHit("--no-fix")
 
 			row.change(fixture)

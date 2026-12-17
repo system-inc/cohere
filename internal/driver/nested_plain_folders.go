@@ -65,6 +65,11 @@ func submoduleScanner(launches []projectLaunch) int {
 // file that looks in force under a run that only lints, and that the nested format pass reads for its neighbours'
 // options.
 //
+// Only declared submodules, each read from its own repository's `.gitmodules`, as the nested format pass reads them:
+// a clone nobody declares, one of the repositories ahra keeps under `projects/`, is no submodule of this run, and its
+// plain folders' settings files are refused only where the lint dispatch meets one on the way up from a program file.
+// Nothing else reads such a file, since the nested format pass leaves an undeclared clone alone.
+//
 // Each submodule is walked as the nested format pass walks it (format_files.SettingsFilesGovernedBy), so a file that
 // git's rules, the house list or the ignorePatterns of any repository enclosing it leave out is never refused:
 // nothing reads it. A submodule whose walk can't be read is left to the nested pass, which names that gap on a run

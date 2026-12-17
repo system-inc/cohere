@@ -266,6 +266,54 @@ func TestAPlainFoldersSettingsFileIsRefusedUnderEveryRun(test *testing.T) {
 			}
 		}
 	})
+	// Two projects below the root and none at it: a run that does not format starts no format project there, so one
+	// of the two project runs scans the submodules for both (submoduleScanner).
+	test.Run("inside a submodule, at a root of several projects none of which is at the root", func(test *testing.T) {
+		test.Parallel()
+		children := buildCohere(test)
+		const projectTsconfig = `{"compilerOptions": {"strict": true, "noEmit": true}, "include": ["*.ts"]}`
+		root := writeSettingsRepository(test, `{"extends":"./NexusCohere.jsonc","rules":{}}`, map[string]string{
+			".gitignore":             ".cache/\n",
+			"apps/web/tsconfig.json": projectTsconfig,
+			"apps/web/Web.ts":        "export const web = 1;\n",
+			"apps/api/tsconfig.json": projectTsconfig,
+			"apps/api/Api.ts":        "export const api = 1;\n",
+			".gitmodules":            "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+			"library/.git":           "gitdir: ../.git/modules/library\n",
+			"library/docs/data.json": "{\"data\": 1}\n",
+			"library/docs/Cohere.ts": refusedSettings,
+		})
+		for _, arguments := range [][]string{{"--no-cache", "--no-fix", "--no-format"}, {"--no-cache", "--lint"},
+			{"--no-cache", "--types"}} {
+			output, code := runInProcessAs(test, inProcessRun{children: children}, root, nil, arguments...)
+			if code != 1 || !strings.Contains(output, "library/docs/Cohere.ts "+plainFolderRefusal) {
+				test.Errorf("%v: exit %d, want 1 and the refusal of library/docs/Cohere.ts:\n%s", arguments, code,
+					output)
+			}
+		}
+	})
+	// A run naming a file of a project below the root, from a root that is a project of its own, routes the file to
+	// its project's run, the only child it starts, so that child scans the submodules for the run.
+	test.Run("inside a submodule, at a run naming a file of a project below the root", func(test *testing.T) {
+		test.Parallel()
+		children := buildCohere(test)
+		root := writeSettingsRepository(test, `{"extends":"./NexusCohere.jsonc","rules":{}}`, map[string]string{
+			".gitignore":             ".cache/\n",
+			"tsconfig.json":          `{"compilerOptions": {"strict": true, "noEmit": true}, "include": ["source"]}`,
+			"source/Index.ts":        "export const index = 1;\n",
+			"apps/web/tsconfig.json": `{"compilerOptions": {"strict": true, "noEmit": true}, "include": ["*.ts"]}`,
+			"apps/web/Web.ts":        "export const web = 1;\n",
+			".gitmodules":            "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+			"library/.git":           "gitdir: ../.git/modules/library\n",
+			"library/docs/data.json": "{\"data\": 1}\n",
+			"library/docs/Cohere.ts": refusedSettings,
+		})
+		output, code := runInProcessAs(test, inProcessRun{children: children}, root, nil, "--no-cache", "--lint",
+			"apps/web/Web.ts")
+		if code != 1 || !strings.Contains(output, "library/docs/Cohere.ts "+plainFolderRefusal) {
+			test.Errorf("exit %d, want 1 and the refusal of library/docs/Cohere.ts:\n%s", code, output)
+		}
+	})
 }
 
 // Outside every repository a folder's Cohere.ts governs its own files, for lint as for format (#r1wsj43): there is no
