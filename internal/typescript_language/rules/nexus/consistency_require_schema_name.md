@@ -3,7 +3,7 @@
 |                        |                                                                                    |
 | ---------------------- | ---------------------------------------------------------------------------------- |
 | **Recommendation**     | **Yes**, at error in `system-inc/base` and `system-inc/structure` (#ygjjtsd)       |
-| Findings               | 504 in api, 303 in www, 49 in ahra on 2026-12-16                                   |
+| Findings               | 551 in api, 303 in www, 182 in ahra on 2026-12-16                                  |
 | Plugin                 | cohere-native, `nexus`                                                             |
 | Auto-fixable           | no, deliberately (a rename reaches every importer, and the new name is a person's) |
 | Needs type information | yes, every verdict is read off a type                                              |
@@ -24,8 +24,8 @@ its role says which of the two a reader is holding:
   holding a function is judged by what it answers: it may end in `Schema` where every call answers
   a schema or nothing, `createSurveyValidationSchema`, and it is never required to.
 - A type alias whose target is nexus's `SchemaOutputType` ends in `Type`: `AccountEmailType`,
-  unless a component in its file takes it as its properties, which
-  `structure/react-component-require-properties-type-suffix` names `...Properties`.
+  wherever it is, a component's properties type among them, which
+  `structure/react-component-require-properties-type-suffix` leaves to this rule.
 
 Never judged: a local, a parameter, a property, a destructured binding, a `let`, a function
 declaration, and a const the checker types as `any`, `unknown` or `never`.
@@ -47,13 +47,18 @@ calls answer something other than a schema. `loadServedSchema`, which answers a 
 still refused. Pinned by `a function that answers a schema, named either way` and `a function that
 answers no schema, named Schema`.
 
-**A component's properties type belongs to the React rule.** The first census on api found 44 output
-types named `...Properties`, each a React email component's parameter type, which the React rule
-requires, so no name passed both rules. Each naming shape has one owning rule (#4b337jk), so part 3
-skips an alias a component in its file takes as its properties, read through the react shelf's
-`react.ForEachComponentPropertiesType`, the very predicate the React rule collects with, so the two
-can't disagree. Pinned by `a component's properties type named Properties` and `the alias with no
-component taking it`.
+**A schema's value type is this rule's, even as a component's properties.** The first census on api
+found 44 output types named `...Properties`, each a React email component's parameter type, which
+the React rule required, so no name passed both rules. Each naming shape has one owning rule
+(#4b337jk). Deferring to the React rule in the alias's own file (#ygjjtsd) left an alias in one file
+that components in others take, `WaitListConfirmationEmailProperties`, refused by both rules under
+either name. So ownership goes the other way (#yqz2era): an output type ends in `Type` in every
+file, and the React rule leaves a properties type alone when it is a type alias whose target is
+nexus's `SchemaOutputType`, told by symbol against what the same module exports, as this rule tells
+it. A writer reads the name off the line, and the React rule reads only the parameter's declaration,
+so both stay cached. Pinned here by `a component's properties type named Properties` and `a
+component's properties type named Type`, and in the React rule by `a component in another file
+taking a schema output named Type` and `a plain interface named Type`.
 
 **Inputs wait for nexus.** `Schema.input(...)` doesn't exist yet. Until nexus declares the role, an
 input is judged as every schema is, by `Schema`, and the rule's doc says so.
@@ -81,23 +86,27 @@ EntitySchema module.
 Each consumer takes the rule with an override naming #ap1fq6m at install, phi_api's rename wave.
 Nexus's own share appears in api and www alike, since both carry it.
 
-api-phi-health, 504: Base 105, Nexus 151, api's own 248. The tree moved while the census ran, with
-phi_api's renames under way, so the counts below are the second run's.
+api-phi-health, 551: Base 116, Nexus 151, api's own 284, at api's 8c7b18e3 with phi_api's renames
+under way, 43 more than the same tree under #ygjjtsd's deferral.
 
-- 292 schemas named without `Schema`, nearly all inputs named `...Input`, which the wave makes
+- 298 schemas named without `Schema`, nearly all inputs named `...Input`, which the wave makes
   `...InputSchema`.
-- 166 entities named `...Entity` or a bare noun, which become `...EntitySchema`.
+- 164 entities named `...Entity` or a bare noun, which become `...EntitySchema`.
 - 45 values named `Schema` that are no schema: 34 module records (`AccountModuleSchema`, a record of
   a module's entities and inputs), `BaseFoundationSchema`, `BaseModulesSchema`, `VideoSchema` and
   `ApiWorkerSchema` of the same kind, `ApiWorkerServedSchema`, and GraphQL schemas in tests
   (`testSchema`, `noteSchema`).
-- 1 output type, `WaitListConfirmationEmailProperties`, which a template's function and a generic
-  argument take but no component does. The 43 a component takes now pass.
+- 44 output types named `...Properties`, each an email's properties: 43 a component in the alias's
+  own file takes, and `WaitListConfirmationEmailProperties`, which components in two other files
+  take. Each becomes `...Type`, and its components take it under that name, which the React rule
+  leaves alone.
 
 www-phi-health, 303: Nexus 151, Structure 1 (`loadServedSchema`), www's own 151, nearly all
 `...Input` schemas in nexus-project and the same module records.
 
-ahra, 49: nexus 20 (the module records, GraphQL test schemas, two entity fixtures, one test schema),
-Structure 1 (`loadServedSchema`), ahra's own 28: `nullableString` and its siblings, schemas a file
-shares, and three values named `Schema` that are no schema (a shape's record of fields, a JSON
-Schema document for Codex, a version string).
+ahra, 182, after it took the Structure www carries: that Structure's Nexus 151, ahra's own 31, none
+an output type.
+
+www and ahra read the same before and after #yqz2era, and
+`structure/react-component-require-properties-type-suffix` has no finding in any of the three either
+way, since no output type there is named `...Type` yet.

@@ -9,9 +9,8 @@ import (
 )
 
 // What a component takes as its properties, as structure/react-component-require-properties-type-suffix reads it, on
-// the shelf so a rule that defers to that rule asks the very same question. nexus/consistency-require-schema-name
-// leaves a schema's value type alone where it is a component's properties type, since the React rule owns that name
-// (#4b337jk), and the two would disagree on a name the moment either kept a copy of the reading.
+// the shelf so any rule that asks what a component's properties type is asks the very same question, and no two
+// readings drift apart.
 
 // IsComponentFileName says whether a file can hold a component: a `.tsx` or `.jsx` extension, read after folding
 // backslashes to forward slashes, since JSX is what makes a component file.
