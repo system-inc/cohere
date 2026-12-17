@@ -1,0 +1,207 @@
+package nexus
+
+import (
+	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text_rules/word_casing"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/policy"
+)
+
+// The messages for a kind's key or value, whose wording lives beside the rule's others in
+// `policy/messages/consistency-no-uppercase-initialism.json`.
+var (
+	uppercaseInitialismKindText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismKind",
+	)
+	uppercaseInitialismKindUnspelledText = policy.MessageOf(
+		"nexus/consistency-no-uppercase-initialism",
+		"uppercaseInitialismKindUnspelled",
+	)
+)
+
+// externalKindSuffix ends the name of a kind that mirrors an outside system's values, `CarrierStatusExternal`, whose
+// spelling that system decides.
+const externalKindSuffix = "External"
+
+// uppercaseInitialismKindReads is what a file's walk learns of its kinds: each exported `as const` constant the file
+// reads as a value union, `(typeof Kind)[keyof typeof Kind]`, in the order the walk first met a read, and whether any
+// read sits in an External type.
+type uppercaseInitialismKindReads struct {
+	declarations   []*ast.Node
+	readAsExternal map[*ast.Node]bool
+}
+
+// noteUppercaseInitialismKindRead records the constant node reads as a value union, when node is that read of a
+// constant this file declares. The judging waits for the file's end, since a read in an External type may come after
+// one in a type of the house's.
+//
+// Mutates: reads gains the constant and whether this read is an External type's.
+func noteUppercaseInitialismKindRead(
+	ruleContext rule.Context,
+	node *ast.Node,
+	reads *uppercaseInitialismKindReads,
+) {
+	declaration := uppercaseInitialismKindReadOf(ruleContext, node)
+	if declaration == nil {
+		return
+	}
+	if _, isKnown := reads.readAsExternal[declaration]; !isKnown {
+		reads.declarations = append(reads.declarations, declaration)
+	}
+	reads.readAsExternal[declaration] = reads.readAsExternal[declaration] || rule.IsInExternalContractType(node)
+}
+
+// uppercaseInitialismKindReadOf is the variable declaration an indexed access type reads as a value union, the shape
+// `(typeof Kind)[keyof typeof Kind]` where both names resolve to one constant declared in this file, or nil.
+func uppercaseInitialismKindReadOf(ruleContext rule.Context, node *ast.Node) *ast.Node {
+	if ruleContext.TypeChecker == nil {
+		return nil
+	}
+	access := node.AsIndexedAccessTypeNode()
+	object := ast.SkipTypeParentheses(access.ObjectType)
+	index := ast.SkipTypeParentheses(access.IndexType)
+	if object.Kind != ast.KindTypeQuery || index.Kind != ast.KindTypeOperator ||
+		index.AsTypeOperatorNode().Operator != ast.KindKeyOfKeyword {
+		return nil
+	}
+	keyed := ast.SkipTypeParentheses(index.AsTypeOperatorNode().Type)
+	if keyed.Kind != ast.KindTypeQuery {
+		return nil
+	}
+	objectName := object.AsTypeQueryNode().ExprName
+	keyedName := keyed.AsTypeQueryNode().ExprName
+	if objectName.Kind != ast.KindIdentifier || keyedName.Kind != ast.KindIdentifier {
+		return nil
+	}
+	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(objectName)
+	if symbol == nil || symbol != ruleContext.TypeChecker.GetSymbolAtLocation(keyedName) {
+		return nil
+	}
+	// An imported constant's symbol here is the import's, with no value declaration, so a kind is judged in the file
+	// that declares it, once. The file test is the guard on reporting another file's node: a constant another file
+	// declares reaches this name only through an import or as a script's global, which is never exported, so no
+	// fixture reaches it, and a mutation confirms it.
+	declaration := symbol.ValueDeclaration()
+	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration ||
+		ast.GetSourceFileOfNode(declaration) != ruleContext.SourceFile {
+		return nil
+	}
+	return declaration
+}
+
+// judgeUppercaseInitialismKinds judges every kind the file read, in the order it first read them.
+func judgeUppercaseInitialismKinds(ruleContext rule.Context, reads *uppercaseInitialismKindReads) {
+	for _, declaration := range reads.declarations {
+		judgeUppercaseInitialismKind(ruleContext, declaration, reads.readAsExternal[declaration])
+	}
+}
+
+// judgeUppercaseInitialismKind judges a kind's keys and string values, when declaration is a kind: an exported
+// constant whose initializer is an object literal asserted `as const`, read as a value union. A kind named
+// `...External`, read as a value union in an External type, or typed by one in its annotation or a `satisfies`,
+// mirrors an outside system's values and is left.
+func judgeUppercaseInitialismKind(ruleContext rule.Context, declaration *ast.Node, isReadAsExternal bool) {
+	name := declaration.Name()
+	list := declaration.Parent
+	if name.Kind != ast.KindIdentifier || list == nil || list.Kind != ast.KindVariableDeclarationList ||
+		list.Flags&ast.NodeFlagsConst == 0 || isAmbientDeclaration(declaration) ||
+		isReadAsExternal || strings.HasSuffix(name.Text(), externalKindSuffix) ||
+		len(exportedNamesOf(ruleContext, list.Parent, name)) == 0 {
+		return
+	}
+	object, isTypedAsExternal := uppercaseInitialismKindObjectOf(declaration)
+	if object == nil || isTypedAsExternal {
+		return
+	}
+	for _, member := range object.Properties() {
+		if member.Kind != ast.KindPropertyAssignment {
+			continue
+		}
+		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Name())
+		judgeUppercaseInitialismKindMember(ruleContext, name.Text(), member.Initializer())
+	}
+}
+
+// uppercaseInitialismKindObjectOf is the object literal a kind's initializer asserts `as const`, through parentheses
+// and `satisfies`, or nil when the initializer is no such object, and whether the declaration's annotation or a
+// `satisfies` it passes names an External type.
+func uppercaseInitialismKindObjectOf(declaration *ast.Node) (*ast.Node, bool) {
+	isTypedAsExternal := namesExternalContractType(declaration.Type())
+	isAssertedConst := false
+	current := declaration.Initializer()
+	for current != nil {
+		switch {
+		case current.Kind == ast.KindParenthesizedExpression:
+		case ast.IsSatisfiesExpression(current):
+			isTypedAsExternal = isTypedAsExternal || namesExternalContractType(current.Type())
+		case ast.IsConstAssertion(current):
+			isAssertedConst = true
+		case current.Kind == ast.KindObjectLiteralExpression && isAssertedConst:
+			return current, isTypedAsExternal
+		default:
+			return nil, false
+		}
+		current = current.Expression()
+	}
+	return nil, false
+}
+
+// namesExternalContractType reports whether typeNode, or any type written in it, refers to a type by a name
+// rule.IsExternalContractName accepts, as `Record<string, CarrierExternalType>` does.
+func namesExternalContractType(typeNode *ast.Node) bool {
+	if typeNode == nil {
+		return false
+	}
+	if typeNode.Kind == ast.KindTypeReference {
+		typeName := typeNode.AsTypeReferenceNode().TypeName
+		if typeName.Kind == ast.KindQualifiedName {
+			typeName = typeName.AsQualifiedName().Right
+		}
+		if rule.IsExternalContractName(typeName.Text()) {
+			return true
+		}
+	}
+	return typeNode.ForEachChild(namesExternalContractType)
+}
+
+// judgeUppercaseInitialismKindMember reports a kind's key or string value that word casing changes, with the spelling
+// it gives where that is certain. Only a name's shape is judged, a letter and then letters and digits: a computed
+// key, a number, a path or a sentence holds no name, and a screaming snake case one is nobody's spelling to suggest.
+// A screaming word, `UPS`, is judged here, unlike a constant's name, since nexus/consistency-no-screaming-snake-case
+// reads no object's keys.
+func judgeUppercaseInitialismKindMember(ruleContext rule.Context, kind string, node *ast.Node) {
+	if node == nil || (node.Kind != ast.KindIdentifier && !ast.IsStringLiteralLike(node)) ||
+		!isKindMemberName(node.Text()) {
+		return
+	}
+	suggestion, isCertain := word_casing.SuggestedName(node.Text())
+	if suggestion == node.Text() {
+		return
+	}
+	text := uppercaseInitialismKindText
+	values := map[string]string{"kind": kind, "name": node.Text()}
+	if isCertain {
+		values["suggestedName"] = suggestion
+	} else {
+		text = uppercaseInitialismKindUnspelledText
+	}
+	ruleContext.ReportNode(node, rule.Message{Id: text.Id, Description: text.Render(values)})
+}
+
+// isKindMemberName reports whether text has a name's shape: an ASCII letter, then ASCII letters and digits.
+func isKindMemberName(text string) bool {
+	if text == "" {
+		return false
+	}
+	for index := range len(text) {
+		character := text[index]
+		isLetter := ('A' <= character && character <= 'Z') || ('a' <= character && character <= 'z')
+		if !isLetter && (index == 0 || character < '0' || character > '9') {
+			return false
+		}
+	}
+	return true
+}

@@ -500,3 +500,149 @@ func TestConsistencyNoUppercaseInitialismNamesTheSuggestion(test *testing.T) {
 		test.Errorf("the message reads %q", description)
 	}
 }
+
+// uppercaseInitialismKindRead is the read that makes a constant a kind, its values read as a union in its own file.
+func uppercaseInitialismKindRead(kind string) string {
+	return "export type " + kind + "Type = (typeof " + kind + ")[keyof typeof " + kind + "];\n"
+}
+
+// A kind's keys and string values are judged, an exported `as const` object its file reads as a value union, and
+// every other object literal is left as before: one not asserted `as const`, one never read so, one not exported, and
+// one the read keys by another constant's keys. An External kind, by its name, by a read in an External type or by
+// an External type in its annotation or `satisfies`, is left, each beside the repro it differs from.
+func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
+	test.Parallel()
+
+	repro := "export const DeliveryServiceKind = { UPS: 'UPS', Shippo: 'Shippo', USPS: 'USPS' } as const;\n" +
+		uppercaseInitialismKindRead("DeliveryServiceKind")
+	cases := []struct {
+		name   string
+		source string
+		other  string
+		want   []string
+	}{
+		{"the repro, at its keys and its values", repro, "", []string{"UPS", "'UPS'", "USPS", "'USPS'"}},
+		{
+			"a kind spelled as words",
+			"export const DeliveryServiceKind = " +
+				"{ Ups: 'Ups', Shippo: 'Shippo', Usps: 'Usps', IOs: 'IOs' } as const;\n" +
+				uppercaseInitialismKindRead("DeliveryServiceKind"),
+			"",
+			nil,
+		},
+		{
+			"a kind in parentheses that satisfies a house type, exported by a clause",
+			"type Carrier = string;\n" +
+				"const CarrierKind = ({ GraphQL: 'GraphQL' } as const) satisfies Record<string, Carrier>;\n" +
+				"export { CarrierKind };\n" + uppercaseInitialismKindRead("CarrierKind"),
+			"",
+			[]string{"GraphQL", "'GraphQL'"},
+		},
+		{
+			"only a key or value with a name's shape",
+			"export const ErrorKind = { NOT_FOUND: 'NOT_FOUND', Path: 'a/BB', 'JSONError': 'JsonError', " +
+				"Code: 'HTTPCode', Count: 404, IMAGEURL: `IMAGEURL` } as const;\n" +
+				uppercaseInitialismKindRead("ErrorKind"),
+			"",
+			[]string{"'JSONError'", "'HTTPCode'", "IMAGEURL", "`IMAGEURL`"},
+		},
+		{
+			"an External kind by its name",
+			"export const DeliveryServiceExternal = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
+				"export type DeliveryService = (typeof DeliveryServiceExternal)[keyof typeof DeliveryServiceExternal];\n",
+			"",
+			nil,
+		},
+		{
+			"an External kind by a read in an External type, after a read of the house's",
+			repro + "export type DeliveryServiceExternalType = " +
+				"(typeof DeliveryServiceKind)[keyof typeof DeliveryServiceKind];\n",
+			"",
+			nil,
+		},
+		{
+			"an External kind by its satisfies",
+			"type CarrierExternalType = string;\n" +
+				"export const CarrierKind = { UPS: 'UPS' } as const satisfies Record<string, CarrierExternalType>;\n" +
+				uppercaseInitialismKindRead("CarrierKind"),
+			"",
+			nil,
+		},
+		{
+			"an External kind by its annotation",
+			"type CarrierExternalType = string;\n" +
+				"export const CarrierKind: Readonly<Record<'UPS', CarrierExternalType>> = { UPS: 'UPS' } as const;\n" +
+				uppercaseInitialismKindRead("CarrierKind"),
+			"",
+			nil,
+		},
+		{
+			"an object never read as a value union, and one not asserted as const",
+			"export const payload = { userID: 1, UPS: 'UPS' };\n" +
+				"export const Carriers = { UPS: 'UPS' } as const;\n" +
+				"export const Services = { USPS: 'USPS' };\n" + uppercaseInitialismKindRead("Services"),
+			"",
+			nil,
+		},
+		{
+			"a constant that is not exported",
+			"const CarrierKind = { UPS: 'UPS' } as const;\n" + uppercaseInitialismKindRead("CarrierKind"),
+			"",
+			nil,
+		},
+		{
+			"a read keyed by another constant's keys",
+			"export const Labels = { UPS: 'UPS' } as const;\nexport const Keys = { UPS: 1 } as const;\n" +
+				"export type Label = (typeof Labels)[keyof typeof Keys];\n",
+			"",
+			nil,
+		},
+		{
+			"a kind another file declares, judged there",
+			"import { CarrierKind } from './carriers';\n" + uppercaseInitialismKindRead("CarrierKind"),
+			"export const CarrierKind = { UPS: 'UPS' } as const;\n",
+			nil,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := uppercaseInitialismFiles("subject.ts", testCase.source)
+			if testCase.other != "" {
+				files["carriers.ts"] = testCase.other
+			}
+			result := rule_testing.RunTypedFiles(test, ConsistencyNoUppercaseInitialism, files, "subject.ts")
+			covered := []string{}
+			for _, diagnostic := range result.Diagnostics {
+				covered = append(covered, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+			}
+			if !slices.Equal(covered, testCase.want) {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}
+
+// A kind's finding names the kind, the member and the spelling word casing gives it, and names none where the split
+// is a guess.
+func TestConsistencyNoUppercaseInitialismNamesAKindsSpelling(test *testing.T) {
+	test.Parallel()
+
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyNoUppercaseInitialism,
+		uppercaseInitialismFiles(
+			"subject.ts",
+			"export const ImageKind = { IMAGEURL: 'USPS' } as const;\n"+uppercaseInitialismKindRead("ImageKind"),
+		),
+		"subject.ts",
+	)
+	rule_testing.ExpectFindings(test, result, "uppercaseInitialismKindUnspelled", "uppercaseInitialismKind")
+	spelled := result.Diagnostics[1].Message.Description
+	if !strings.Contains(spelled, `The kind ImageKind spells "USPS"`) || !strings.Contains(spelled, `Use "Usps"`) {
+		test.Errorf("the message reads %q", spelled)
+	}
+	if unspelled := result.Diagnostics[0].Message.Description; strings.Contains(unspelled, "Use ") {
+		test.Errorf("a guessed split was named: %q", unspelled)
+	}
+}

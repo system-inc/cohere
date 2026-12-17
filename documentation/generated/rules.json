@@ -9471,6 +9471,8 @@
                 "uppercaseInitialism",
                 "uppercaseInitialismFileName",
                 "uppercaseInitialismFileNameUnspelled",
+                "uppercaseInitialismKind",
+                "uppercaseInitialismKindUnspelled",
                 "uppercaseInitialismUnspelled"
             ],
             "fixKind": "fix",
