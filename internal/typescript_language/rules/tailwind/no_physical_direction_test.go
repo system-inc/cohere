@@ -26,6 +26,10 @@ const (
 	// physicalDirectionWithTailwind is a stylesheet and an installed tailwindcss, a project whose design
 	// system is Tailwind.
 	physicalDirectionWithTailwind physicalDirectionTailwind = "WithTailwind"
+	// physicalDirectionBrokenStylesheet is an installed tailwindcss and a stylesheet that is found and fails to
+	// build: its import carries a modifier the loader refuses, as TestDesignSystemRefusesRatherThanHalfBuilding
+	// shows. Tailwind is still the project's design system.
+	physicalDirectionBrokenStylesheet physicalDirectionTailwind = "BrokenStylesheet"
 	// physicalDirectionPackageOnly is an installed tailwindcss and no stylesheet of the project's own, a
 	// library inside a repository whose node_modules holds Tailwind for another part of it.
 	physicalDirectionPackageOnly physicalDirectionTailwind = "PackageOnly"
@@ -81,9 +85,12 @@ func runPhysicalDirectionFiles(
 ) rule_testing.Result {
 	test.Helper()
 	project := maps.Clone(files)
-	if tailwind == physicalDirectionWithTailwind {
+	switch tailwind {
+	case physicalDirectionWithTailwind:
 		project[physicalDirectionStylesheetPath] = "@import \"tailwindcss\";\n"
-	} else {
+	case physicalDirectionBrokenStylesheet:
+		project[physicalDirectionStylesheetPath] = "@import \"tailwindcss\" theme(reference);\n"
+	default:
 		// A project without a stylesheet still has its package. It also keeps every project at one file or
 		// more beside the judged one, so the docs, which show the shortest case of the fewest files, show a
 		// quiet string and not a quiet `className` in a project whose missing Tailwind the reader cannot see.
@@ -143,6 +150,12 @@ func TestNoPhysicalDirectionJudgesOnlyClassesUnderTailwind(test *testing.T) {
 			pageFile,
 			"declare function cn(...classNames: string[]): string;\nexport const merged = cn('flex ml-4');\n",
 			false, physicalDirectionWithTailwind, 1,
+		},
+		{
+			"a className in a project whose stylesheet fails to build",
+			pageFile,
+			"export function Page() {\n    return <div className=\"ml-4\" />;\n}\n",
+			true, physicalDirectionBrokenStylesheet, 1,
 		},
 		{
 			"a className in a project whose package holds no stylesheet",
