@@ -696,15 +696,22 @@ func runProjects(
 		kinds = append(kinds, launch.project.Kind)
 	}
 	shares := projectMemoryShares(kinds, runsAtOnce)
+	// One project's run scans the repository's submodules for a plain folder's settings file, on its own cache miss,
+	// for every project here (checkNestedPlainFolderSettings).
+	scanner := submoduleScanner(launches)
 	var group sync.WaitGroup
 	running := make(chan struct{}, runsAtOnce)
 	for position, launch := range launches {
+		environment := withoutVariable(invocation.childEnvironment(), submoduleScanVariable)
+		if position == scanner {
+			environment = append(environment, submoduleScanVariable+"=1")
+		}
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			running <- struct{}{}
 			defer func() { <-running }()
-			runs[launch.index] = runProject(invocation, invocation.childEnvironment(), found.Root, startedIn,
+			runs[launch.index] = runProject(invocation, environment, found.Root, startedIn,
 				launch.project, labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
 				invocation.output.Mode == outputJson)

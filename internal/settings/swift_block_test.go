@@ -186,9 +186,12 @@ func TestACommentedSwiftBlockWithNoReaderIsRefused(test *testing.T) {
 }
 
 // governsSwiftProjectAt is the walk CheckSwiftBlockHasAReader asks for a settings file at path with no discovery to
-// read from.
+// read from, with no ignorePatterns.
 func governsSwiftProjectAt(path string) func() (bool, error) {
-	return func() (bool, error) { return settings_file.GovernsSwiftProject(filepath.Dir(path)) }
+	return func() (bool, error) {
+		search, searchError := settings_file.SearchSwiftProject(filepath.Dir(path), nil)
+		return search.Governs, searchError
+	}
 }
 
 // A root's swift block governs a Swift package below it in its repository (#r1wsj43), since the driver hands that

@@ -1906,9 +1906,7 @@ func configureLint(
 	if !location.LintConfigFileNameGiven && isRegularFile(location.LintConfigFileName) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			location.LintConfigFileName,
-			func() (bool, error) {
-				return settings_file.GovernsSwiftProject(filepath.Dir(location.LintConfigFileName))
-			},
+			func() (bool, error) { return searchSwiftProject(invocation, filepath.Dir(location.LintConfigFileName)) },
 		); checkSwiftBlockHasAReaderError != nil {
 			return nil, fmt.Errorf("loading the lint config: %w", checkSwiftBlockHasAReaderError)
 		}

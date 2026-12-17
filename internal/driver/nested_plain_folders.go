@@ -11,6 +11,11 @@ import (
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
+// submoduleScanVariable marks the one project's run, of a root of several, that scans the repository's submodules for
+// a plain folder's settings file (checkNestedPlainFolderSettings). It is a fact of that run's cache key
+// (beginRunCacheSession), so a run that scans never replays one that didn't, whose record holds none of the listings.
+const submoduleScanVariable = "COHERE_SCANS_SUBMODULES"
+
 // checkNestedPlainFolderSettings refuses each settings file in a plain folder of a submodule declared by the
 // repository location's project sits in (refuseNestedPlainFolderSettings), and declares to the run cache what the
 // scan read, so the run that replays this one is answered by the same tree. It is asked after the run cache's replay
@@ -18,9 +23,9 @@ import (
 // directory's listing, so the next run misses, scans and refuses. A refused run ends in an error, which is never
 // recorded, so no replay can hide the refusal.
 //
-// A project's run that discovery started (runDepthVariable) scans only when it stands at its repository's root, so a
-// root of several projects scans its submodules once for the project there, the format project when it formats,
-// rather than once for each project below it.
+// A project's run that discovery started (runDepthVariable) scans only when the run above named it the one that does
+// (submoduleScanVariable, submoduleScanner), so a root of several projects scans its submodules once, whichever
+// projects it holds and whatever the run leaves out, rather than once for each project or not at all.
 //
 // Mutates: invocation the scan's listings, ignore files and index are inputs of its run cache
 func checkNestedPlainFolderSettings(invocation *cohereInvocation, location projectLocation) error {
@@ -28,7 +33,7 @@ func checkNestedPlainFolderSettings(invocation *cohereInvocation, location proje
 	if repository == "" {
 		return nil
 	}
-	if invocation.environmentValue(runDepthVariable) != "" && filepath.Clean(location.Root) != repository {
+	if invocation.environmentValue(runDepthVariable) != "" && invocation.environmentValue(submoduleScanVariable) == "" {
 		return nil
 	}
 	walks, refusal := refuseNestedPlainFolderSettings(repository)
@@ -36,6 +41,21 @@ func checkNestedPlainFolderSettings(invocation *cohereInvocation, location proje
 		declareNestedPlainFolderScan(invocation, walk)
 	}
 	return refusal
+}
+
+// submoduleScanner is the index among launches of the project whose run scans the repository's submodules: the
+// project at the root when there is one, the format project among them when the run formats, and otherwise the first
+// project, so a root holding only projects below it, run with `--no-format`, scans them too. -1 for no launch.
+func submoduleScanner(launches []projectLaunch) int {
+	for position, launch := range launches {
+		if launch.project.Directory == "." {
+			return position
+		}
+	}
+	if len(launches) == 0 {
+		return -1
+	}
+	return 0
 }
 
 // refuseNestedPlainFolderSettings refuses each settings file in a plain folder of a submodule root declares, at any
@@ -86,36 +106,12 @@ func refuseNestedPlainFolderSettings(root string) ([]format_files.Enumeration, e
 	return walks, errors.Join(refusals...)
 }
 
-// declareNestedPlainFolderScan adds what one submodule's scan read to the run cache's inputs: every directory it
-// listed, so a settings file created in one moves an input; each ignore file it read that is there, since an edit in
-// place moves no listing, and one it looked for and found absent only when no listed directory holds it, the exclude
-// file, since one created in a listed directory moves that listing; and the submodule's index, keyed on what it
-// decides for the walk, so a `git add -f` misses too. A directory the nested format pass lists as well is one input:
-// the record keeps one entry per path (program.RecordRunCacheWithin).
+// declareNestedPlainFolderScan adds what one submodule's scan read to the run cache's inputs (declareListedWalk).
 //
 // Mutates: invocation the walk's directories, ignore files and index are inputs of its run cache
 func declareNestedPlainFolderScan(invocation *cohereInvocation, walk format_files.Enumeration) {
-	session := invocation.runCache
-	if session == nil {
-		return
-	}
-	session.extraDirectories = append(session.extraDirectories, walk.Directories...)
-	listed := make(map[string]bool, len(walk.Directories))
-	for _, directory := range walk.Directories {
-		listed[filepath.Clean(directory)] = true
-	}
-	for _, ignoreFile := range walk.IgnoreFiles {
-		if _, statError := os.Stat(ignoreFile); statError == nil {
-			session.extraFiles = append(session.extraFiles, ignoreFile)
-		} else if !listed[filepath.Dir(ignoreFile)] {
-			session.extraAbsent = append(session.extraAbsent, ignoreFile)
-		}
-	}
-	if walk.Index != "" {
-		session.extraFiles = append(session.extraFiles, walk.Index)
-		session.trackedIgnored = append(session.trackedIgnored,
-			trackedIgnoredIndex{index: walk.Index, root: walk.IndexRoot, scope: walk.IndexScope})
-	}
+	declareListedWalk(invocation, walk.Directories, walk.IgnoreFiles,
+		trackedIgnoredIndex{index: walk.Index, root: walk.IndexRoot, scope: walk.IndexScope})
 }
 
 // readDirectoryListing is a listing that reads each directory once, with os.ReadDir, when first asked of it. A walk

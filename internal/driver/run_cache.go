@@ -253,7 +253,10 @@ func beginRunCacheSession(
 	// run in process runs as the build its request names, the stamps another binary would carry, so a run as one
 	// formatter never replays a run as another.
 	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable),
-		fmt.Sprintf("build=%#v", invocation.provenance))
+		fmt.Sprintf("build=%#v", invocation.provenance),
+		// Whether this project's run scans the submodules for the root of several it is one of: a record made
+		// without the scan holds none of its listings, so a run that scans must never replay it.
+		"submodule-scan="+invocation.environmentValue(submoduleScanVariable))
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOfRunning(
 		invocation.executable,
 		invocation.runningExecutable,
@@ -828,6 +831,43 @@ func declareNestedLintConfigInputs(
 		}
 	}
 	for _, index := range nested.indexes {
+		session.extraFiles = append(session.extraFiles, index.index)
+		session.trackedIgnored = append(session.trackedIgnored, index)
+	}
+}
+
+// declareListedWalk adds what a walk that answers a question of the tree read to the run cache's inputs, for a walk
+// whose answer is no file the run reads, the submodule scan's or the Swift block reader's: every directory it listed,
+// so a file created or deleted in one moves an input; each ignore file it read that is there, since an edit in place
+// moves no listing, and one it looked for and found absent only when no listed directory holds it, the exclude file,
+// since one created in a listed directory moves that listing; and the repository's index, when the walk read it whole,
+// keyed on what it decides there, so a `git add -f` misses too. A directory or file another walk declares as well is
+// one input: the record keeps one entry per path (program.RecordRunCacheWithin).
+//
+// Mutates: invocation the walk's directories, ignore files and index are inputs of its run cache
+func declareListedWalk(
+	invocation *cohereInvocation,
+	directories []string,
+	ignoreFiles []string,
+	index trackedIgnoredIndex,
+) {
+	session := invocation.runCache
+	if session == nil {
+		return
+	}
+	session.extraDirectories = append(session.extraDirectories, directories...)
+	listed := make(map[string]bool, len(directories))
+	for _, directory := range directories {
+		listed[filepath.Clean(directory)] = true
+	}
+	for _, ignoreFile := range ignoreFiles {
+		if _, statError := os.Stat(ignoreFile); statError == nil {
+			session.extraFiles = append(session.extraFiles, ignoreFile)
+		} else if !listed[filepath.Dir(ignoreFile)] {
+			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+		}
+	}
+	if index.index != "" {
 		session.extraFiles = append(session.extraFiles, index.index)
 		session.trackedIgnored = append(session.trackedIgnored, index)
 	}
