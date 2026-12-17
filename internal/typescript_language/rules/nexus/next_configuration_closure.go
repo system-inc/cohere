@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/next_configuration"
 )
 
 // How a rule asks whether a file is one Next loads its configuration through. Next loads next.config in Node, before
@@ -30,11 +31,8 @@ import (
 //
 // Each rule declares ReadsCompilerOptions, ReadsModuleResolution and ReadsOtherFiles for it, since the walk resolves
 // other files' imports and, when the file asking is next.config, its own. What a rule's verdict reads of it is whether
-// one file is a member, so the members' paths are what a rule adds to its program fingerprint.
-
-// nextConfigurationFileNames are the names Next loads its configuration from at the project root, in the order it
-// looks: `CONFIG_FILES` in next/dist/shared/lib/constants (Next 16.5), next.config.mts where Node strips types.
-var nextConfigurationFileNames = []string{"next.config.js", "next.config.mjs", "next.config.ts", "next.config.mts"}
+// one file is a member, so the members' paths are what a rule adds to its program fingerprint. Which file is
+// next.config is next_configuration.File's answer, the one the React rules read the compiler's configuration from.
 
 // nextConfigurationClosure is one program's files that Next loads its configuration through.
 type nextConfigurationClosure struct {
@@ -134,7 +132,7 @@ func nextConfigurationClosureFor(program rule.Program) *nextConfigurationClosure
 		return nextConfigurationClosureCache.closure
 	}
 	closure := &nextConfigurationClosure{files: map[tspath.PathKey]*ast.SourceFile{}}
-	if configuration := nextConfigurationFile(program); configuration != nil {
+	if configuration := next_configuration.File(program); configuration != nil {
 		queue := []*ast.SourceFile{configuration}
 		closure.files[configuration.PathKey()] = configuration
 		for len(queue) > 0 {
@@ -222,17 +220,6 @@ func nextConfigurationLoadedOnlyFor(program rule.Program) map[tspath.PathKey]boo
 	}
 	closure.loadedOnlyByConfiguration = loadedOnly
 	return loadedOnly
-}
-
-// nextConfigurationFile is the program's next.config at the project root, the first of Next's names the program
-// holds, or nil when it holds none.
-func nextConfigurationFile(program rule.Program) *ast.SourceFile {
-	for _, name := range nextConfigurationFileNames {
-		if file := program.GetSourceFile(tspath.CombinePaths(rule.ProjectRoot(program), name)); file != nil {
-			return file
-		}
-	}
-	return nil
 }
 
 // nextConfigurationLoadedName is the name of the file a specifier of file loads when file runs, or empty when it loads
