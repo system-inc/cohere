@@ -1,0 +1,69 @@
+# `structure/localization-no-literal-text`
+
+|                        |                                                                         |
+| ---------------------- | ----------------------------------------------------------------------- |
+| **Recommendation**     | **Yes**, at error in `system-inc/structure` (#4n3x6jy)                  |
+| Findings               | 84 in Structure, 2,056 in ahra, 1,704 in www on 2026-12-17              |
+| Plugin                 | cohere-native, `structure`                                              |
+| Auto-fixable           | no, deliberately (a word needs a key and a translation in every locale) |
+| Needs type information | yes, for the notification position, known by its symbol                 |
+| Options                | `names`, more attribute and property names whose value a person reads   |
+
+## What it checks
+
+A string literal, or a template literal with text, holding a letter in a place a person reads, in a `.tsx` or
+`.jsx` file of a project that reads its words through Structure's translations.
+
+Positions:
+
+- `literalChild`: JSX text children, and an expression container among an element's or a fragment's children.
+  The children of an intrinsic `<script>` or `<style>`, and of Next's script component imported by default from
+  `next/script`, are code a page runs, and are left alone.
+- `literalAttribute`: a JSX attribute named `title`, `label`, `content`, `description`, `placeholder`, `alt`,
+  `aria-label`, `tooltip`, `heading`, `buttonText` or `emptyMessage`, on an element or a component alike, and any
+  name the `names` option adds.
+- `literalNotification`: a key of the same list in the object literal handed to Structure's `addNotification`.
+
+A position's value is read through what leaves a word in place: parentheses, `as`, `satisfies` and `!`, both
+branches of a conditional, both sides of `||`, `??` and `+`, the right side of `&&`, and each substitution of a
+template.
+
+Allowed:
+
+- a word read from a `useTranslations` result by reach, `translations.Page.title`, since it is no literal;
+- Nexus's `untranslated(...)` for a brand or a code name, since no call is read into;
+- a string with no letter, `/`, `·`, `%` or `100`, read decoded where JSX decodes it, so `&nbsp;` is no letter and
+  `&eacute;` is one.
+
+## Decisions
+
+**No call is read into.** `untranslated('Stripe')` passes because a call's arguments are not what it answers, and
+the same holds for `value.toLocaleString('en-US')` and `name.replace('Icon', '')`, whose letters are code. So
+`untranslated` needs no recognition by its import: a project's own function of that name is as opaque as any
+call. Pinned by `untranslated, in each position` and `a call's arguments`.
+
+**The notification position by symbol.** A call is Structure's when its callee, written `addNotification`,
+resolves to the member of that name declared in the file the program's `paths` map
+`@structure/source/components/notifications/NotificationsProvider` to. A look-alike provider is not judged, and
+neither is a notification handed by name rather than written as an object literal. Structure declares no dialog
+entry point that takes an object: a dialog is a component, whose attributes this rule reads as any element's.
+Pinned by `a look-alike provider's addNotification` and `a notification handed by name`.
+
+**Which programs.** Only a program whose `paths` map `@structure/source/localization/hooks/useTranslations` to a
+file, so a project with no translations to read a word from isn't judged. The files that name maps to are the
+rule's program fingerprint. Pinned by the gate rows.
+
+**Not a port of react/jsx-no-literals.** That rule has no attribute list, no notification position and no notion
+of a word read from translations.
+
+## Census
+
+On 2026-12-17, main against the branch, every other count unchanged:
+
+- Structure, read as its own root with the structure set, since in ahra and www its files take its own settings,
+  which hold no set: 84 (45 children, 34 attributes, 5 notification keys). Wave 1's claim that Structure reads 0
+  does not hold: hard-coded `aria-label`s and placeholders, fallbacks such as `properties.placeholder ?? 'Search'`,
+  `GlobalErrorPage`'s copy, the team page's demo, and code names such as `JPEG` and `CONNECTING` that want
+  `untranslated`.
+- ahra: 2,056 (1,510 children, 523 attributes, 23 notification keys), nearly all in `app/(os-layout)`.
+- www: 1,704 (1,511 children, 192 attributes, 1 notification key), the app pages wave 2 converts.
