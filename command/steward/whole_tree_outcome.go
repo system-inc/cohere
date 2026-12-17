@@ -102,13 +102,12 @@ func failuresOf(verdict boxVerdict, importPath string) string {
 	return own.failureReport()
 }
 
-// sayWholeTreeOutcomes writes the command's output to output: the binaries folder the stage built its readers into,
-// which the runner reads, then each of outcomes' line by directory, a plain run before its -race run, each red's
-// failures after it, then each of notes as its own line (wholeTreeStage.wholeTreeNotes). It returns the exit code: 0
-// when no outcome was red, and 1 when any was or the output couldn't be written, since the runner reads it.
-func sayWholeTreeOutcomes(output io.Writer, binaries string, outcomes []wholeTreeOutcome, notes []string) int {
+// sayWholeTreeOutcomes writes the command's output after its binaries folder, which sayWholeTreeCommand says before any
+// reader runs, to output: each of outcomes' line by directory, a plain run before its -race run, each red's failures
+// after it, then each of notes as its own line (wholeTreeStage.wholeTreeNotes). It returns the exit code: 0 when no
+// outcome was red, and 1 when any was or the output couldn't be written, since the runner reads it.
+func sayWholeTreeOutcomes(output io.Writer, outcomes []wholeTreeOutcome, notes []string) int {
 	said := strings.Builder{}
-	fmt.Fprintf(&said, "binaries %s\n", binaries)
 	sorted := slices.SortedStableFunc(slices.Values(outcomes), func(left wholeTreeOutcome,
 		right wholeTreeOutcome) int {
 		if byDirectory := cmp.Compare(left.directory, right.directory); byDirectory != 0 {
