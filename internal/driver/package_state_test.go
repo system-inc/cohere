@@ -15,6 +15,7 @@ import (
 // restores it beside the swap, and resetProgramBuilds keeps the record of builds.
 type packageState struct {
 	summary                    runSummary
+	outsideScopeReason         string
 	output                     outputSettings
 	streams                    *runStreams
 	runCache                   *runCacheSession
@@ -78,6 +79,7 @@ func capturePackageState() packageState {
 	defer testInvocation.environmentLock.Unlock()
 	return packageState{
 		summary:                    testInvocation.summary,
+		outsideScopeReason:         testInvocation.outsideScopeReason,
 		output:                     testInvocation.output,
 		streams:                    testInvocation.streams,
 		runCache:                   testInvocation.runCache,
@@ -128,6 +130,7 @@ func capturePackageState() packageState {
 // would publish nothing again, so every later child would go without the Swift resolution.
 func (state packageState) restore() {
 	testInvocation.summary = state.summary
+	testInvocation.outsideScopeReason = state.outsideScopeReason
 	testInvocation.output = state.output
 	testInvocation.streams = state.streams
 	testInvocation.runCache = state.runCache
