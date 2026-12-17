@@ -50,7 +50,7 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-                "auth", "authn", "authz", "impl", "sync", "min", "max", "info",
+                "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +58,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 223 in all. */
+    /* The Go test's count: every form of every entry judged once, 231 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 223)
+        #expect(judged == 231)
     }
 
     @Test(arguments: [
@@ -300,7 +300,7 @@ struct NamingRuleTests {
     }
 
     /* Words that open with `max`'s or `min`'s letters are no abbreviation. */
-    @Test(arguments: ["getMaximumAge", "Maxwell", "readMinutes", "AdminPanel", "MintColor"])
+    @Test(arguments: ["getMaximumAge", "Maxwell", "readMinutes", "AdministratorPanel", "MintColor"])
     func maximumAndMinutesAreClean(name: String) throws {
         #expect(try Self.vocabulary().find(name) == nil, "\(name)")
     }
@@ -352,6 +352,45 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "getPeriodInfo:2"
+            ]
+        )
+    }
+
+    /* `admin` and its plural `admins` name their one spelling in every form: Go's `TestFindJudgesAdministratorInEveryForm`. */
+    @Test(arguments: [
+        ("admin", #"Identifier "admin" should not be abbreviated. Use "administrator" or a more descriptive name."#),
+        ("getAdminUser", #"Identifier "getAdminUser" abbreviates "Admin". Use "getAdministratorUser"."#),
+        ("isAdmin", #"Identifier "isAdmin" should not end with "Admin". Use "isAdministrator"."#),
+        ("userAdminPanel", #"Identifier "userAdminPanel" abbreviates "Admin". Use "userAdministratorPanel"."#),
+        (
+            "admins",
+            #"Identifier "admins" should not be abbreviated. Use "administrators" or a more descriptive name."#,
+        ),
+    ])
+    func administratorIsNamedInEveryForm(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that open with `admin`'s letters are no abbreviation. */
+    @Test(arguments: ["administrator", "isAdministrator", "Administration", "administered"])
+    func administratorAndAdministrationAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A dependency's `admin` called and its `admin` label passed declare nothing, so only this file's names are judged (#1jsseat). */
+    @Test func aDependencysAdministratorCallIsNotJudged() throws {
+        let source = """
+            struct Roster {
+                let isAdmin: Bool
+                func grant(directory: Directory) -> Bool {
+                    directory.admin("reader") && directory.grant(Directory.Options(admin: true))
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "isAdmin:2"
             ]
         )
     }

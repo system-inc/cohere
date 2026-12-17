@@ -18,8 +18,8 @@ func TestMaxLinesOptions() {} // want `Identifier "TestMaxLinesOptions" abbrevia
 
 // Full words that open with `max`'s or `min`'s letters are no abbreviation.
 type session struct {
-	maximumAge    int
-	readMinutes   int
-	isAdminPanel  bool
-	minimumLength int
+	maximumAge           int
+	readMinutes          int
+	isAdministratorPanel bool
+	minimumLength        int
 }

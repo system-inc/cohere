@@ -97,6 +97,10 @@ func TestFindNamesTheSpellingsItsAdviceOffers(test *testing.T) {
 		// `info` in every form names its one spelling (#p8vappq).
 		{"getPeriodInfo", []string{"getPeriodInformation"}},
 		{"userInfoPanel", []string{"userInformationPanel"}},
+		// `admin` and `admins` in every form name their one spelling (#1jsseat).
+		{"getAdminUser", []string{"getAdministratorUser"}},
+		{"isAdmin", []string{"isAdministrator"}},
+		{"listAdmins", []string{"listAdministrators"}},
 		// `Var` can mean JavaScript's var keyword, which no word spells out, so its advice names no name.
 		{"themeVarName", nil},
 		{"themeVars", nil},
@@ -379,7 +383,7 @@ func TestFindJudgesMaximumAndMinimumBetweenWords(test *testing.T) {
 		})
 	}
 	for _, name := range []string{
-		"getMaximumAge", "Maxwell", "readMinutes", "isMinimum", "AdminPanel", "MintColor",
+		"getMaximumAge", "Maxwell", "readMinutes", "isMinimum", "AdministratorPanel", "MintColor",
 	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
@@ -407,6 +411,41 @@ func TestFindJudgesInformationInEveryForm(test *testing.T) {
 		})
 	}
 	for _, name := range []string{"information", "getPeriodInformation", "isInformal", "readInfos", "Informant"} {
+		if finding, found := abbreviation.Policy.Find(name); found {
+			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
+		}
+	}
+}
+
+// `admin` is judged in every form, spelled `administrator` (#1jsseat): the whole name, a prefix, a suffix and a
+// segment, each naming its one spelling, and its plural `admins` is an entry of its own naming `administrators`, since
+// each form needs a word boundary after the word. So `administrator` itself and the words that only hold its letters
+// read clean, and a name holding both words reports the plural, which precedes it.
+func TestFindJudgesAdministratorInEveryForm(test *testing.T) {
+	test.Parallel()
+	cases := []struct{ name, want string }{
+		{"admin", `Identifier "admin" should not be abbreviated. Use "administrator" or a more descriptive name.`},
+		{"adminUser", `Identifier "adminUser" should not be abbreviated. Use "administratorUser".`},
+		{"isAdmin", `Identifier "isAdmin" should not end with "Admin". Use "isAdministrator".`},
+		{"requireAdmin", `Identifier "requireAdmin" should not end with "Admin". Use "requireAdministrator".`},
+		{"getAdminUser", `Identifier "getAdminUser" abbreviates "Admin". Use "getAdministratorUser".`},
+		{"userAdminPanel", `Identifier "userAdminPanel" abbreviates "Admin". Use "userAdministratorPanel".`},
+		{"admins", `Identifier "admins" should not be abbreviated. Use "administrators" or a more descriptive name.`},
+		{"listAdmins", `Identifier "listAdmins" should not end with "Admins". Use "listAdministrators".`},
+		{"readAdminsAdminPanel", `Identifier "readAdminsAdminPanel" abbreviates "Admins". ` +
+			`Use "readAdministratorsAdminPanel".`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := rendered(test, abbreviation.Policy, testCase.name); got != testCase.want+" "+reasoning {
+				test.Errorf("got %q, want %q", got, testCase.want+" "+reasoning)
+			}
+		})
+	}
+	for _, name := range []string{
+		"administrator", "isAdministrator", "Administration", "administered", "AdministratorPanel", "sysadmin",
+	} {
 		if finding, found := abbreviation.Policy.Find(name); found {
 			test.Errorf("%q reads as an abbreviation: %s", name, finding.Values["advice"])
 		}

@@ -159,6 +159,16 @@ struct FileNameRuleTests {
         )
     }
 
+    /* `admin` as a name's first word (#1jsseat). */
+    @Test func administratorAsTheFirstWordIsFound() throws {
+        let expected = #"File name "AdminPanel.swift" abbreviates "admin". Spell it out as "administrator"."#
+        #expect(
+            try Self.abbreviationFindings("/project/Sources/Fixture/AdminPanel.swift") == [
+                "1:1-1:1 abbreviatedFileName \(expected) \(Self.reasoning)"
+            ]
+        )
+    }
+
     @Test(arguments: [
         "/project/Sources/Fixture/MessagePrinter.swift",
         "/project/Sources/Fixture/Configuration.swift",
@@ -171,9 +181,10 @@ struct FileNameRuleTests {
         /* Words that hold `sync`'s letters (#h8xahnf). */
         "/project/Sources/Fixture/UserSynchronization.swift",
         "/project/Sources/Fixture/AsyncQueue.swift",
-        /* Words that hold `max`'s, `min`'s and `info`'s letters (#p8vappq). */
+        /* Words that hold `max`'s, `min`'s and `info`'s letters (#p8vappq), and `admin`'s (#1jsseat). */
         "/project/Sources/Fixture/SessionMaximumAge.swift",
-        "/project/Sources/Fixture/AdminPanel.swift",
+        "/project/Sources/Fixture/AdministratorPanel.swift",
+        "/project/Sources/Fixture/Administration.swift",
         "/project/Sources/Fixture/PeriodInformation.swift",
         "/project/Package.swift",
         "/project/Package@swift-6.0.swift",

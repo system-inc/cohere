@@ -597,6 +597,24 @@
             "prefix": { "phase": "late" },
             "suffix": {},
             "segment": {}
+        },
+        {
+            "abbreviation": "admins",
+            "expansions": ["administrators"],
+            "reason": "The plural of `admin`, an entry of its own as `props` is of `prop`, since every form needs a word boundary after the word and so `Admins` never reads as `Admin`. It has the same forms and the same allowances, and precedes `admin` as `vars` precedes `var`, so a name holding both words reports the longer one.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
+        },
+        {
+            "abbreviation": "admin",
+            "expansions": ["administrator"],
+            "reason": "The house spells the word out (#1jsseat), as `info` became information on #p8vappq, so every form names the one expansion and the Go engine offers it as a rename: the whole name, a late prefix as in `adminUser`, a suffix as in `isAdmin` and `requireAdmin`, and a segment as in `getAdminUser` and `userAdminPanel`. Each needs a word boundary after it, so `administrator`, `Administration` and `administered` never read as it, and `Admins` is the plural's entry. A third party's spelling keeps it through the allowances every word has, never a word allowance: an export of `firebase-admin` called, or an `admin` key in another service's External interface, and a package specifier is a string, never judged. With `admins`, last in the file, after `info`, so no earlier entry's finding moves.",
+            "whole": { "style": "orDescriptive" },
+            "prefix": { "phase": "late" },
+            "suffix": {},
+            "segment": {}
         }
     ],
     "allowedNames": [{ "name": "URLSearchParams", "reason": "A Web API, and not ours to rename." }],
