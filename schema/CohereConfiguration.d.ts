@@ -360,6 +360,7 @@ export type CohereRuleName =
     | 'nexus/consistency-no-node-buffer'
     | 'nexus/consistency-no-property-alias'
     | 'nexus/consistency-no-repeated-module-path-name'
+    | 'nexus/consistency-no-replaced-word'
     | 'nexus/consistency-no-return-void'
     | 'nexus/consistency-no-screaming-snake-case'
     | 'nexus/consistency-no-shouting'

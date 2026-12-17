@@ -5,9 +5,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/binding"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -120,18 +118,10 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 		fileName := imports.NormalizedFileName(ruleContext.SourceFile)
 		isFrameworkParameterFile := matchesAnyFilePattern(fileName, settings.FrameworkParameterFilePatterns)
 		isFrameworkConstantFile := matchesAnyFilePattern(fileName, settings.FrameworkConstantFilePatterns)
-		routeContract := next_js.RouteContractExports(fileName)
-
-		// The file's annotated guards, read once and only for a literal's key the vocabulary has already found
-		// abbreviated, since most files hold none.
-		var guardMirrors []abbreviatedGuardMirror
-		guardMirrorsRead := false
+		ownership := newDeclaredNameOwnership(ruleContext)
 
 		judge := func(node *ast.Node) {
-			name := node.Text()
-			if node.Kind == ast.KindPrivateIdentifier {
-				name = strings.TrimPrefix(name, "#")
-			}
+			name := declaredNameText(node)
 
 			// Cheapest question first: could this name match any branch at all? Everything below
 			// is a skip or a report keyed on the same spellings, so a name no branch could match
@@ -140,29 +130,11 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 				return
 			}
 
-			property := abbreviatedPropertyMember(node) != nil
-			if property {
-				if !abbreviatedOwnsProperty(ruleContext, node) {
-					return
-				}
-			} else if node.Kind != ast.KindIdentifier || !declaresName(node) || binding.IsForeignName(node) {
-				// A read, a write and a type reference are uses of a name chosen at its
-				// declaration, which is judged there, once. Of the declarations, the foreign
-				// ones are imports, export specifiers and JSX attributes, named elsewhere.
-				return
-			}
-
-			// A name Next.js reads off this route file by name is the framework's spelling,
-			// not ours, and the options above cannot be trusted to list it: `maxDuration`
-			// passes the `max[A-Z]` gate and no consumer named it, so this rule told route
-			// authors to write `maximumDuration`, which Next then silently ignores. That is the
-			// shape of the rename that cost five phi web routes their prerendering, so the
-			// floor comes from `next_js.IsRouteContractExport` whatever the consumer passes.
-			//
-			// The module-scope declaration is exempt, but not a nested binding that shares
-			// its spelling: a `const config` inside a function is this file's own name again
-			// and is judged on its merits.
-			if !property && routeContract[name] && !declaresNestedBinding(node) {
+			// Whether the name is one this file declares and owns, the judgment every naming rule shares
+			// (declared_name_ownership.go), in two halves around the vocabulary: syntax before it, and the
+			// checker only for a name the vocabulary has found.
+			property, declared := ownership.declares(node, name)
+			if !declared {
 				return
 			}
 
@@ -173,26 +145,8 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 				return
 			}
 
-			// An interface that merges into one a library declares, at a script's top level or inside
-			// `declare global`, carries the library's name, as Structure's `CloudflareEnv` carries
-			// OpenNext's. Renaming it ends the merge, so the name is the library's to judge, as the
-			// members such an interface adds already are (see abbreviatedOwnsProperty). The checker is
-			// asked only of a name the vocabulary has already found abbreviated.
-			if !property && node.Parent.Kind == ast.KindInterfaceDeclaration &&
-				rule.MergesWithLibrary(ruleContext, node.Parent) {
+			if !ownership.confirms(node, property) {
 				return
-			}
-
-			// A schema's key that the interface its check is annotated to declares was chosen at that
-			// declaration and is judged there (abbreviated_guard_mirror.go).
-			if member := abbreviatedPropertyMember(node); property && member.Parent != nil &&
-				member.Parent.Kind == ast.KindObjectLiteralExpression {
-				if !guardMirrorsRead {
-					guardMirrors, guardMirrorsRead = abbreviatedGuardMirrors(ruleContext), true
-				}
-				if abbreviatedGuardMirrorsKey(ruleContext, guardMirrors, member) {
-					return
-				}
 			}
 
 			// Spellings a framework or a convention mandates, each silencing exactly the finding
@@ -232,7 +186,7 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 			// correctly-suppressed identifier still produced a finding nothing could silence.
 			ruleContext.ReportRange(rule.TokenRange(ruleContext.SourceFile, node), finding.message)
 		}
-		return rule.Listeners{ast.KindIdentifier: judge, ast.KindStringLiteral: judge, ast.KindPrivateIdentifier: judge}
+		return declaredNameListeners(judge)
 	},
 }
 
