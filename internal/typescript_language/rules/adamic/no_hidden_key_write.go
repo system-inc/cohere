@@ -64,6 +64,7 @@ const (
  *     invalid: Object.assign((value: string) => rule(value), { check });     nor is a function
  *     invalid: function Root() {}  Root.Header = Header;     an expando, though tsc adds it to Root's type
  *     invalid: class Rows extends Array<Row> { total = 0; }     an array carrying `total`
+ *     valid:   return Object.assign(function(...) {...}, { declaration });     its declared type names it readonly
  *     valid:   class Rules { static check = check; }     a static is a class's own
  *     valid:   Object.assign(this, props);     the class declares every key props' type names
  *     valid:   Object.assign({}, defaults, overrides);     a fresh object has no type to hide a key from
@@ -120,6 +121,19 @@ const (
  * An assignment of a member to a function by a name as written, `Root.Header = Header` or `Root['Header'] = Header`,
  * is reported when the member is none of the function's own (expando), as Adamic.md#shapes.expandos refuses it,
  * though tsc adds it to the type of a function declared in the same file.
+ *
+ * A callable built with its members is construction, not an expando (Adamic.md#shapes.callable-construction,
+ * #z8m7w3r), and is not reported (callableConstruction): lib's own `Object.assign` whose first argument is a
+ * function or arrow expression written in place, with no name, and whose second and last is an object literal of
+ * written keys, identifiers or string literals, with no spread, computed key or `__proto__`; the call directly a
+ * `return` or a `const` initializer whose written type is no union and has a call signature, a function type
+ * intersected with an object type or an interface with one; and each key no function's own member (`name`,
+ * `length`, `prototype`, `arguments`, `caller`, `call`, `apply`, `bind`, `toString`), a data property in the literal
+ * and readonly in the declared type, where it is no accessor. No reference to the function exists before its members
+ * are on it, so nothing observes it without its whole shape, and a readonly member makes the construction its last
+ * write. Any one condition short leaves the call judged as any other, and a statement-form expando,
+ * `run.declaration = declaration`, stays reported. Stage 0 answers such a callable NotYet, which is the compiler's
+ * to say, not this rule's.
  *
  * The keys a call writes:
  *   - `Object.assign`: every key of each source after the target. `Object.defineProperties`: every key of its map.
@@ -197,7 +211,7 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 				arguments := call.Arguments.Nodes
 				written := libraryFunction(ruleContext.TypeChecker, ruleContext.Program, call.Expression,
 					hiddenKeyWriteNames)
-				if written == "" {
+				if written == "" || writes.callableConstruction(written, node) {
 					return
 				}
 				if spread := spreadTarget(written, arguments); spread != nil {
