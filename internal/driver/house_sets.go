@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/house_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -24,6 +26,16 @@ import (
 // A `--lint-configuration` that names a missing file is still an error, as it always was: the person asked for
 // that file. Only the default file's absence means zero config.
 func loadLintConfiguration(graph *program.Graph, location projectLocation) (*settings.Configuration, error) {
+	return loadLintConfigurationOver(graph.ProjectFiles(), graph, location)
+}
+
+// loadLintConfigurationOver is loadLintConfiguration with the house sets detected from files alone: the program's, or
+// a nested repository's, whose sets are what its own files show (attachNestedConfigurations).
+func loadLintConfigurationOver(
+	files []*ast.SourceFile,
+	graph *program.Graph,
+	location projectLocation,
+) (*settings.Configuration, error) {
 	if !usesHouseSets(location) {
 		return loadOwnLintConfiguration(location)
 	}
@@ -35,7 +47,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 	// located, and a relative one resolves where the run was asked to stand.
 	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigFileName))
 	detection := house_sets.Detect(
-		graph.ProjectFiles(),
+		files,
 		location.Root,
 		graph.Program.Host().FS(),
 		ownSettings,
@@ -103,13 +115,17 @@ func houseSources(location projectLocation) []string {
 
 // writeSetsLine prints the line that says, under zero config, which house sets apply where, and which
 // were looked for and not applied, with the evidence for each. Nothing for a configuration that names
-// its own sets. Then the line that says which wrangler configs the project holds and what each runs on
+// its own sets. Then the same line for each nested repository judged by the house stack or its library's sets,
+// prefixed by its directory. Then the line that says which wrangler configs the project holds and what each runs on
 // workerd, nothing for a project with none.
 //
 // Written to out and not as an invocation line: which sets applied is part of the verdict, true of the
 // tree rather than of this run, so a replay prints it too and nothing is ever applied silently.
 func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration) {
 	if line := lintConfiguration.SetsLine(); line != "" {
+		fmt.Fprintln(out, line)
+	}
+	for _, line := range nestedSetsLines(lintConfiguration, lintConfiguration.Root) {
 		fmt.Fprintln(out, line)
 	}
 	if line := lintConfiguration.WorkersLine(); line != "" {

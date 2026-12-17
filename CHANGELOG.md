@@ -63,14 +63,28 @@ A run at a project's root now fixes and formats its submodules, every one they d
 project's own files; until now it only reported a submodule's drift, and a run inside each submodule had to write it.
 A submodule that holds somebody else's code is named in the root's `ignorePatterns` with a reason, which keeps a
 run from reading or writing it at any depth, and before taking this release, check that every such submodule is
-named there. A submodule gets exactly what a plain folder gets: the root's `ignorePatterns` reach inside it, a dead
-suppression there is removed like any other, and a Cohere.ts of the submodule's own sets its files' format options and
-governs a run started there, as a plain folder's does, never what a run at the root leaves out. `--no-fix` still
-writes nothing, and a run started inside a submodule still writes only that submodule and what is below it
-(#s1jv8bs).
+named there. The root's `ignorePatterns` reach inside a submodule, and a dead suppression there is removed like any
+other. `--no-fix` still writes nothing, and a run started inside a submodule still writes only that submodule and
+what is below it (#s1jv8bs).
+
+Each file is judged by the Cohere.ts at the root of its own repository, a clone's or a submodule's, at a root run as
+at a run started inside it (#r1wsj43). A submodule's files are linted, fixed, type-checked and formatted by its own
+Cohere.ts, its `ignorePatterns` included, or by cohere's defaults when it keeps none, and it inherits nothing of the
+root's unless its own file `extends` it; the root's ignore of a path inside it still wins. A nested repository judged
+by cohere's defaults says so on a `sets:` line of its own, prefixed by its directory. A guard a submodule turns off
+withdraws its trust in every file of the program, and the finding names the submodule's file. A Cohere.ts in any other
+folder of a repository is refused by name, saying which file governs in its place and the override that keeps its
+scope, unless the root's `ignorePatterns` or `.gitignore` leave it out; outside every repository the nearest Cohere.ts
+governs, as it always did for formatting. An override in the root's file that reaches only a submodule's files is
+refused, naming the submodule's file to write it in. To move: give each submodule of yours a Cohere.ts that names its
+sets in `extends`, since recognition reads a project's own tsconfig and a submodule keeps none, move each override the
+root wrote for a submodule's paths into that submodule's file, written from its root, and fold a plain folder's
+Cohere.ts into the root's as an override. `cohere:system-inc/base` no longer holds Base's layering or its command
+line's import bans, and `cohere:system-inc/structure` no longer turns its rules off for `**/libraries/nexus/**`: Base
+and Nexus are repositories of their own, so those live in their own files.
 
 A project on Structure or nexus no longer names its sets. When its settings file leaves `extends` out, or it has none,
-cohere looks through the `paths` of the `tsconfig.json` beside the settings file for a module only one of our libraries
+cohere looks through the `paths` of the project's own `tsconfig.json` for a module only one of our libraries
 has: `@structure/source/services/network/NetworkService` exporting the class `NetworkService` gives `cohere:react`,
 `cohere:next`, `cohere:tailwind` and `cohere:system-inc/structure`, and otherwise
 `@nexus/source/capabilities/Capability` exporting the function `defineCapability` gives `cohere:system-inc/base`. The

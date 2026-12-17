@@ -95,9 +95,8 @@ func TestATypeScriptProgramAndASwiftPackageShareOneSettingsFile(test *testing.T)
 }
 
 // A swift block no Swift run reads is refused by name: beside only a tsconfig, on discovery's read from the
-// root and on the TypeScript run's own when a directory is named and nothing is discovered; at a root above
-// the package; and in a base the package's file extends, which the child never follows, though the package
-// beside it is a Swift one.
+// root and on the TypeScript run's own when a directory is named and nothing is discovered; and in a base the
+// package's file extends, which the child never follows, though the package beside it is a Swift one.
 func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 	test.Parallel()
 	binary := buildCohere(test)
@@ -123,35 +122,13 @@ func TestASwiftBlockNoSwiftRunReadsIsRefusedByName(test *testing.T) {
 		}
 	}
 
-	// The block at the repository's root, the package below it: the package's run reads the settings beside
-	// its own Package.swift, so nothing reads the root's. Only discovery reads that file this side of the child.
-	packageBelow := newRepository(
-		test,
-		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(swiftOnlySettings)},
-	)
-	writeTree(
-		test,
-		filepath.Join(packageBelow, "apple", "Toy"),
-		map[string]string{"Package.swift": discoveryPackage, "Sources/Toy/Toy.swift": "let toy = 1\n"},
-	)
-	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, packageBelow, "--no-fix")
-	if exitCode == 0 ||
-		!strings.Contains(output, `Cohere.ts declares "swift"`) ||
-		!strings.Contains(output, "holds no Swift project") {
-		test.Errorf(
-			"a swift block at the root above the package was not refused by name (exit %d):\n%s",
-			exitCode,
-			output,
-		)
-	}
-
 	inBase := newRepository(test, map[string]string{
 		"Package.swift":         discoveryPackage,
 		"Sources/Toy/Toy.swift": "let toy = 1\n",
 		"Base.json":             swiftOnlySettings,
 		"Cohere.ts":             settings_fixture.CohereTypeScript("{ \"extends\": \"./Base.json\" }\n"),
 	})
-	output, exitCode = runWithSwiftBinary(test, binary, swiftBinary, inBase, "--no-fix")
+	output, exitCode := runWithSwiftBinary(test, binary, swiftBinary, inBase, "--no-fix")
 	if exitCode == 0 || !strings.Contains(output, `Base.json declares "swift", and it is extended by`) {
 		test.Errorf("a swift block in an extended base was not refused by name (exit %d):\n%s", exitCode, output)
 	}
@@ -189,5 +166,33 @@ func TestANamedSettingsFileAwayFromTheSwiftProjectIsNotRefused(test *testing.T) 
 	); !strings.Contains(arguments, "--settings-source "+filepath.Join(root, "settings", "Shared.json")) ||
 		!strings.Contains(arguments, "--settings-json ") {
 		test.Fatalf("the child was not handed the named file's settings; it was given:\n%s", arguments)
+	}
+}
+
+// A swift block at the repository's root governs a package below it (#r1wsj43): each file is judged by the Cohere.ts
+// at its repository's root, so the package's run is handed the root's file, and the block has a reader.
+func TestARootsSwiftBlockIsHandedToAPackageBelowIt(test *testing.T) {
+	test.Parallel()
+	binary := buildCohere(test)
+	swiftBinary, log := loggingSwiftBinary(test)
+	packageBelow := newRepository(
+		test,
+		map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(swiftOnlySettings)},
+	)
+	writeTree(
+		test,
+		filepath.Join(packageBelow, "apple", "Toy"),
+		map[string]string{"Package.swift": discoveryPackage, "Sources/Toy/Toy.swift": "let toy = 1\n"},
+	)
+	// The root's own files are formatted by a project of their own, which may fail, so only the refusal is asked.
+	output, _ := runWithSwiftBinary(test, binary, swiftBinary, packageBelow, "--no-fix")
+	resolved, resolveError := filepath.EvalSymlinks(packageBelow)
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	want := "--settings-source " + filepath.Join(resolved, "Cohere.ts")
+	if strings.Contains(output, `declares "swift"`) || !strings.Contains(readLog(test, log), want) {
+		test.Errorf("want no refusal and the child handed %q:\n%s\n--- the child's arguments\n%s", want, output,
+			readLog(test, log))
 	}
 }

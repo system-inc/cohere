@@ -131,11 +131,9 @@ func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
 		answer = ruleOffAnswer{where: rule.RuleOff{File: linted.file}, off: true}
 		if override := graph.LintConfiguration.OverrideDeciding(linted.path, ruleName); override != nil {
 			answer.where.OverrideFiles = override.Files
-			answer.where.OverrideIn = override.File
-			relative, relativeError := filepath.Rel(graph.LintConfiguration.Root, override.File)
-			if relativeError == nil {
-				answer.where.OverrideIn = filepath.ToSlash(relative)
-			}
+			answer.where.OverrideIn = graph.rootRelative(override.File)
+		} else if linted.resolution.SettingsFile != "" {
+			answer.where.SettingsIn = graph.rootRelative(linted.resolution.SettingsFile)
 		}
 		break
 	}
@@ -144,6 +142,15 @@ func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
 	}
 	graph.ruleSettings.offSomewhere[ruleName] = answer
 	return answer.where, answer.off
+}
+
+// rootRelative is path relative to the configuration's root, slash-separated, or path as it is when it has none.
+func (graph *Graph) rootRelative(path string) string {
+	relative, relativeError := filepath.Rel(graph.LintConfiguration.Root, path)
+	if relativeError != nil {
+		return path
+	}
+	return filepath.ToSlash(relative)
 }
 
 // RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with the first

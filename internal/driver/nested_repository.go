@@ -21,11 +21,12 @@ import (
  * Nested repositories: a library checked out inside a project, such as libraries/structure in ahra
  * and libraries/structure/libraries/nexus inside it.
  *
- * The rule (Kirk, 2026-12-12, #s1jv8bs): a submodule gets no special treatment. A run at the project's
- * root checks, lints, fixes and formats its submodules exactly as it does any other folder, under the
- * root's Cohere.ts, since a project owns all the code in its submodules and brings it into the future.
- * Somebody else's code a repository pins is the one honest ignore: an ordinary ThirdParty entry in the
- * root's ignorePatterns, and then it is neither read nor written.
+ * A run at the project's root checks, lints, fixes and formats its submodules as it does its own files
+ * (Kirk, 2026-12-12, #s1jv8bs), since a project owns all the code in its submodules and brings it into the
+ * future. Each submodule's files are judged by its own Cohere.ts, or cohere's defaults when it keeps none
+ * (Kirk, 2026-12-16, #r1wsj43, attachNestedConfigurations), never by the root's. Somebody else's code a
+ * repository pins is the one honest ignore: an ordinary ThirdParty entry in the root's ignorePatterns, and
+ * then it is neither read nor written, since a parent's ignore wins.
  *
  * A library has no tsconfig of its own, so a run started inside it finds the project above it and
  * checks that project's program, which holds the library's code. It writes that library and what is
@@ -194,11 +195,11 @@ func prepareNestedCacheDirectories(invocation *cohereInvocation, root string) {
 //
 // Only declared submodules, read from each repository's own `.gitmodules`: a walk also finds
 // repositories cloned into ignored directories (ahra holds six under `projects/`), and those belong to
-// nobody running here. Each submodule is walked as a plain folder of the project's walk is (#s1jv8bs): by git's
-// rules for its own repository, as git reads them inside it, and by the root's ignore layers, the house list and
-// its ignorePatterns, judged at each file's path (EnumerateGovernedBy). A submodule's own Cohere.ts, like a plain
-// folder's, sets its files' format options and governs a run started there, never what a run at the root leaves
-// out. Its format record is the submodule's own, the one a run started there keeps: a cache placed by the
+// nobody running here. Each submodule is walked by git's rules for its own repository, as git reads them inside it,
+// by the root's ignore layers, the house list and its ignorePatterns, judged at each file's path, and by its own
+// Cohere.ts's ignorePatterns beside them (EnumerateGovernedBy), so it leaves out what either names: each file is
+// judged by its own repository's settings, which set its format options too, and a parent's ignore still wins
+// (#r1wsj43). Its format record is the submodule's own, the one a run started there keeps: a cache placed by the
 // repository that commits the file, which only ever skips a file proved formatted at its current bytes. Only the
 // formatter is asked: a fix in a library's code is a finding the project's lint reports, at its position, and the
 // fix phase writes it, so asking again here would count one problem twice.

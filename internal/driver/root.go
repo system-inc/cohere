@@ -92,7 +92,9 @@ type locationRequest struct {
 //
 // Discovery does not stop at a repository boundary, and that is deliberate: a submodule such as
 // `libraries/structure` holds no tsconfig of its own and is part of the program above it, so
-// stopping at its `.git` would refuse the most common place someone stands inside a project.
+// stopping at its `.git` would refuse the most common place someone stands inside a project. Settings
+// do stop there: each file of the program is judged by its own repository's Cohere.ts
+// (attachNestedConfigurations, #r1wsj43), whichever directory the run started in.
 func locateProject(request locationRequest) (projectLocation, error) {
 	base := request.WorkingDirectory
 	if request.Directory != "" {

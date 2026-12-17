@@ -20,10 +20,10 @@ import (
  * A settings file in any other folder is no boundary. It is refused by name (RefusePlainFolders), so nothing hides
  * debt one folder down: inside one repository a narrower scope is an override in the root's file.
  *
- * Outside every repository, in a fixture or a tarball, the nearest directory at or above the run's project root that
- * holds a settings file stands in for the repository's root, the project root itself when none does, so such a tree
- * reads the file it always did: the project root's, or the nearest above it, as the format walk and the Go census
- * found it before there were boundaries.
+ * Outside every repository, in a fixture or a tarball, there is no root to refuse a folder's file against, so the
+ * nearest settings file governs, as the format walk has always read it: a folder below the run's project root holding
+ * one is a boundary of its own, and the nearest directory at or above the project root holding one stands in for the
+ * repository's root, the project root itself when none does.
  */
 
 // ErrorPlainFolderSettings is the error a settings file in a plain folder is refused with: no reader reads it, so its
@@ -40,8 +40,8 @@ type Governing struct {
 	File    string
 	Present bool
 
-	// Repository is whether Directory is a repository's root, false for the directory standing in outside every
-	// repository. The refusal's words name which it is.
+	// Repository is whether Directory is a repository's root, false for a directory standing in outside every
+	// repository.
 	Repository bool
 
 	// Between is each settings file, under either of FileNames, in a folder from the asked directory up to Directory,
@@ -62,6 +62,10 @@ type GoverningResolver struct {
 	anchor           string
 	anchorRepository string
 
+	// outsideRepositories is whether the anchor is in no repository, where every folder holding a settings file is a
+	// boundary.
+	outsideRepositories bool
+
 	mutex       sync.Mutex
 	byDirectory map[string]governingAnswer
 }
@@ -77,13 +81,15 @@ type governingAnswer struct {
 func NewGoverningResolver(anchor string) *GoverningResolver {
 	cleanAnchor := absoluteClean(anchor)
 	anchorRepository := gitignore.RepositoryOf(cleanAnchor)
-	if anchorRepository == "" {
+	outsideRepositories := anchorRepository == ""
+	if outsideRepositories {
 		anchorRepository = nearestSettingsDirectory(cleanAnchor)
 	}
 	return &GoverningResolver{
-		anchor:           cleanAnchor,
-		anchorRepository: anchorRepository,
-		byDirectory:      map[string]governingAnswer{},
+		anchor:              cleanAnchor,
+		anchorRepository:    anchorRepository,
+		outsideRepositories: outsideRepositories,
+		byDirectory:         map[string]governingAnswer{},
 	}
 }
 
@@ -120,7 +126,9 @@ func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer
 		return resolver.resolve(resolver.anchor)
 	}
 	holdsRepository := IsRepositoryRoot(directory)
-	if holdsRepository || directory == resolver.anchorRepository {
+	// Outside every repository a folder holding a settings file is its own boundary, as the format resolver reads it.
+	looseBoundary := resolver.outsideRepositories && (isRegularFile(PathIn(directory)) || Refuse(directory) != nil)
+	if holdsRepository || directory == resolver.anchorRepository || looseBoundary {
 		if refusal := Refuse(directory); refusal != nil {
 			return governingAnswer{refusal: refusal}
 		}
@@ -172,10 +180,6 @@ func RefusePlainFolders(governing Governing, root string) error {
 	if len(governing.Between) == 0 {
 		return nil
 	}
-	where := "repository's root"
-	if !governing.Repository {
-		where = "project's root"
-	}
 	refusals := make([]error, 0, len(governing.Between))
 	for _, file := range governing.Between {
 		scope, scopeError := filepath.Rel(governing.Directory, filepath.Dir(file))
@@ -184,17 +188,35 @@ func RefusePlainFolders(governing Governing, root string) error {
 			pattern = filepath.ToSlash(scope) + "/**"
 		}
 		refusals = append(refusals, fmt.Errorf(
-			"%s %w: each file is judged by the %s at its %s (%s), so write its rules there as an override for %q, "+
-				"or delete it",
+			"%s %w: each file is judged by the %s at its repository's root (%s), so write its rules there as an "+
+				"override for %q, or delete it",
 			relativeWhereBelow(root, file),
 			ErrorPlainFolderSettings,
 			FileName,
-			where,
 			relativeWhereBelow(root, governing.File),
 			pattern,
 		))
 	}
 	return errors.Join(refusals...)
+}
+
+// GitignoreLeavesOut reports whether the ignore files and index of the repository whose root is boundary leave file,
+// below it, out, as git check-ignore answers. A run leaves such a file out, so it is never refused. False outside every
+// repository, and where the ignore files can't be read, so an unreadable one never hides a settings file.
+func GitignoreLeavesOut(boundary string, file string) bool {
+	if !IsRepositoryRoot(boundary) {
+		return false
+	}
+	relative, relativeError := filepath.Rel(boundary, file)
+	if relativeError != nil || strings.HasPrefix(relative, "..") {
+		return false
+	}
+	matcher, matcherError := gitignore.New(boundary)
+	if matcherError != nil {
+		return false
+	}
+	ignored, _, ignoredError := matcher.IgnoredPath(filepath.ToSlash(relative), false)
+	return ignoredError == nil && ignored
 }
 
 // IsRepositoryRoot reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,

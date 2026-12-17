@@ -56,6 +56,11 @@ type Resolved struct {
 	// alone rather than as fully linted.
 	NarrowedBy []string
 
+	// SettingsFile is the settings file of the nested repository whose configuration resolved the file, absolute,
+	// there or not, and empty for a file the run's own configuration resolved (#r1wsj43). A rule's options decode
+	// under it, and a guard it turns off names it.
+	SettingsFile string
+
 	// identity is the memo entry this resolution came from, nil for one built by hand.
 	identity *ResolutionIdentity
 }

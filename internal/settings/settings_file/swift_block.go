@@ -44,16 +44,19 @@ func CheckSwiftBlockPlacement(path string, chain []string, present map[string]bo
 	return nil
 }
 
-// CheckSwiftBlockHasAReader refuses a swift block in the settings file at path when the file's directory
-// holds no Swift project, since then no Swift run reads it. A file with no swift block, or one that does not
-// parse, is left to the loader.
+// CheckSwiftBlockHasAReader refuses a swift block in the settings file at path when the file governs no Swift
+// project, since then no Swift run reads it: each file is judged by the Cohere.ts at its repository's root
+// (#r1wsj43), so a root's swift block configures a Swift package anywhere below it in its repository, and the driver
+// hands that package the root's file. governsSwiftProject answers whether one exists, asked only of a file that
+// declares the block: from the projects discovery found, where the run has them, or else GovernsSwiftProject's walk.
+// A file with no swift block, or one that does not parse, is left to the loader.
 //
 // The rule lives here, with the key, but the command decides when to ask, and asks only of a settings file
 // the command line did not name. cohere-swift reads the file --lint-configuration names wherever it sits, so a
 // named file away from any Swift project is still read by every Swift run handed it. The loader cannot tell a
 // named file from the one found beside a project, and refusing every file away from a Swift project would
 // refuse that one wrongly.
-func CheckSwiftBlockHasAReader(path string) error {
+func CheckSwiftBlockHasAReader(path string, governsSwiftProject func() (bool, error)) error {
 	contents, readError := Read(path)
 	if readError != nil {
 		return fmt.Errorf("reading lint config %s: %w", path, readError)
@@ -65,18 +68,57 @@ func CheckSwiftBlockHasAReader(path string) error {
 	if _, declared := keyed[swiftBlockKey]; !declared {
 		return nil
 	}
-	directory := filepath.Dir(path)
-	holds, holdsSwiftProjectError := holdsSwiftProject(directory)
-	if holdsSwiftProjectError != nil {
-		return holdsSwiftProjectError
+	governs, governsSwiftProjectError := governsSwiftProject()
+	if governsSwiftProjectError != nil {
+		return governsSwiftProjectError
 	}
-	if holds {
+	if governs {
 		return nil
 	}
-	return fmt.Errorf("lint config %s declares \"swift\", and %s holds no Swift project (a Package.swift, a "+
-		"project.yml, or exactly one .xcodeproj): cohere-swift reads the block only from the settings file "+
-		"beside a Swift project, or the one --lint-configuration names, so nothing would read it. Move it to the "+
-		"settings file beside the Swift project it configures, or remove it", path, directory)
+	return fmt.Errorf("lint config %s declares \"swift\", and %s holds no Swift project at or below it in its "+
+		"repository (a Package.swift, a project.yml, or exactly one .xcodeproj): cohere-swift reads the block only "+
+		"from the settings file at the root of a Swift project's repository, or the one --lint-configuration names, "+
+		"so nothing would read it. Move it to the settings file of the repository the Swift project is in, or "+
+		"remove it", path, filepath.Dir(path))
+}
+
+// swiftWalkSkips are the directory names GovernsSwiftProject never enters beside the ones whose name begins with a dot:
+// the rest of the ones no walk of cohere's enters (format_files.NeverEntered, which imports this package, so the names
+// are repeated here), and Go's fixtures.
+var swiftWalkSkips = map[string]bool{"node_modules": true, "testdata": true}
+
+// GovernsSwiftProject reports whether a Swift project sits at directory, a settings file's, or in a folder below it
+// that the same file governs: the walk never enters a nested repository, which its own settings govern, a folder
+// holding a settings file of its own, a directory no walk of cohere's enters, or one whose name begins with a dot.
+// It stops at the first project it meets, nearest first.
+func GovernsSwiftProject(directory string) (bool, error) {
+	pending := []string{directory}
+	for len(pending) > 0 {
+		current := pending[0]
+		pending = pending[1:]
+		holds, holdsSwiftProjectError := holdsSwiftProject(current)
+		if holdsSwiftProjectError != nil {
+			return false, holdsSwiftProjectError
+		}
+		if holds {
+			return true, nil
+		}
+		entries, readDirectoryError := os.ReadDir(current)
+		if readDirectoryError != nil {
+			return false, fmt.Errorf("reading %s: %w", current, readDirectoryError)
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || swiftWalkSkips[entry.Name()] {
+				continue
+			}
+			child := filepath.Join(current, entry.Name())
+			if IsRepositoryRoot(child) || isRegularFile(PathIn(child)) {
+				continue
+			}
+			pending = append(pending, child)
+		}
+	}
+	return false, nil
 }
 
 // holdsSwiftProject reports whether directory is a Swift project's root by the linter's own rule

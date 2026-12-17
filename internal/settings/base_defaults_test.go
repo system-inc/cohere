@@ -54,43 +54,31 @@ func TestBaseGuardsItsLibraryAndReadsAliasesFromTsconfigByDefault(test *testing.
 	}
 }
 
-// Base's layering and its command line's two import bans guard Base's own vendored source, so the set holds them
-// for every Base project, each on Base's files alone and on nothing of the project's.
-func TestBaseHoldsItsLayersAndItsCommandLinesImportBans(test *testing.T) {
+// The set names no folder of a vendored Base (#r1wsj43): Base is a repository of its own wherever a project vendors
+// it, so its Cohere.ts governs its files and holds its layering, written from its own root, and a glob the set wrote
+// from the project's root would reach nothing. Neither Base's layering nor its command line's import bans runs on a
+// file at a vendored Base's path, or on the project's own.
+func TestTheBaseSetNamesNoFolderOfAVendoredBase(test *testing.T) {
 	test.Parallel()
 	loaded, directory := loadBaseProject(test, `{"extends": "cohere:system-inc/base"}`)
-
-	for _, check := range []struct {
-		file    string
-		rule    string
-		holding string
-	}{
-		{"libraries/base/source/foundation/module/BaseModule.ts", "boundaries/dependencies",
-			`"pattern":"libraries/base/source/foundation/**"`},
-		{"libraries/base/command-line/commands/CleanCommand.ts", "no-restricted-imports",
-			`"name":"@base/source/foundation/base/BaseMetadata"`},
-		{"libraries/base/command-line/commands/CleanCommand.test.ts", "no-restricted-imports",
-			`"group":["**/startup/*","**/startup/**"]`},
+	for _, file := range []string{
+		"libraries/base/source/foundation/module/BaseModule.ts",
+		"libraries/base/command-line/commands/CleanCommand.ts",
+		"libraries/base/command-line/commands/CleanCommand.test.ts",
+		"source/modules/commerce/CommerceModule.ts",
 	} {
-		resolved := loaded.Resolve(filepath.Join(directory, check.file))
-		status, setting := resolved.StatusOf(check.rule)
-		if status != StatusEnabled || setting.Severity != SeverityError {
-			test.Errorf("%s is status %d at severity %v on %s, want enabled at error from the set", check.rule,
-				status, setting.Severity, check.file)
-			continue
-		}
-		elements := resolved.RawOptionsFor(check.rule)
-		if len(elements) != 1 || !strings.Contains(compactJson(elements[0]), check.holding) {
-			test.Errorf("%s's options on %s are %s, want them to hold %s", check.rule, check.file, elements,
-				check.holding)
+		resolved := loaded.Resolve(filepath.Join(directory, file))
+		for _, rule := range []string{"boundaries/dependencies", "no-restricted-imports"} {
+			if resolved.Enabled(rule) {
+				test.Errorf("%s runs on %s, which the set reaches by a folder of Base's", rule, file)
+			}
 		}
 	}
-
-	// The project's own code is the project's: none of Base's policies reaches it.
-	project := loaded.Resolve(filepath.Join(directory, "source/modules/commerce/CommerceModule.ts"))
-	for _, rule := range []string{"boundaries/dependencies", "no-restricted-imports"} {
-		if project.Enabled(rule) {
-			test.Errorf("%s runs on the project's own source, want it on Base's files alone", rule)
+	for _, override := range loaded.Overrides {
+		for _, pattern := range override.Files {
+			if strings.Contains(pattern, "libraries/") {
+				test.Errorf("%s writes an override for %q, a folder of another repository", override.File, pattern)
+			}
 		}
 	}
 }

@@ -101,8 +101,8 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 // tree in a repository, its library once a plain folder and once a submodule. As a plain folder the library's
 // Cohere.ts is refused by name, and the run writes nothing. As a submodule it is the library's own, and the root run
 // formats the library, the root's ignorePatterns still reaching inside it: the parent decided not to check what they
-// name. The library's own ignorePatterns leave nothing out of a run at the root, since the nested pass walks it by the
-// root's ignore layers alone.
+// name. The library's own ignorePatterns leave out what they name too, since the library's files are judged by its
+// own settings.
 func TestASubmodulesOwnCohereTsStandsWhereAPlainFoldersIsRefused(test *testing.T) {
 	test.Parallel()
 	const misformatted = "export const value   =   1\n"
@@ -161,7 +161,7 @@ export default {
 			"written:\n%s", code, formatted, output)
 	}
 	output, code, formatted = rootRun(true)
-	if want := []string{"library/Plain.ts", "library/own/Own.ts"}; code != 0 || !slices.Equal(formatted, want) {
+	if want := []string{"library/Plain.ts"}; code != 0 || !slices.Equal(formatted, want) {
 		test.Errorf("as a submodule: exit %d, formatted %v, want 0 and %v:\n%s", code, formatted, want, output)
 	}
 }

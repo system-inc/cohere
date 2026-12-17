@@ -298,18 +298,19 @@ func newWalkerGovernedBy(
 	// The settings governing a directory are never above its repository's root (format_options' resolver stops there),
 	// so their ignorePatterns always describe this tree.
 	if resolution.Source != "" {
-		entries := make([]settings_file.IgnoreEntry, 0, len(resolution.IgnorePatterns))
-		for _, pattern := range resolution.IgnorePatterns {
-			entries = append(entries, settings_file.IgnoreEntry{Pattern: pattern})
+		layers = append(layers, ignorePatternsLayer(resolution))
+	}
+	// A repository of its own walked for governing's run leaves out what its own Cohere.ts ignores too, beside what
+	// governing's leaves out, as its files' lint does (#r1wsj43): each file is judged by its own repository's settings,
+	// and a parent's ignore of a path still wins.
+	if filepath.Clean(root) != filepath.Clean(governing) {
+		own, ownError := format_options.Resolve(root)
+		if ownError != nil {
+			return failed, ownError
 		}
-		layers = append(layers, ignoreLayer{
-			name: IgnorePatternsLayer,
-			scope: settings_file.IgnoreScope{
-				File:    resolution.Source,
-				From:    filepath.Dir(resolution.Source),
-				Entries: entries,
-			},
-		})
+		if own.Source != "" && own.Source != resolution.Source {
+			layers = append(layers, ignorePatternsLayer(own))
+		}
 	}
 	for _, layer := range layers {
 		enumeration.IgnoredByLayer[layer.name] = 0
@@ -326,6 +327,22 @@ func newWalkerGovernedBy(
 		enumeration:  enumeration,
 		handles:      handles,
 	}, nil
+}
+
+// ignorePatternsLayer is the ignore layer of resolution's ignorePatterns, each read from its settings file's directory.
+func ignorePatternsLayer(resolution format_options.Resolution) ignoreLayer {
+	entries := make([]settings_file.IgnoreEntry, 0, len(resolution.IgnorePatterns))
+	for _, pattern := range resolution.IgnorePatterns {
+		entries = append(entries, settings_file.IgnoreEntry{Pattern: pattern})
+	}
+	return ignoreLayer{
+		name: IgnorePatternsLayer,
+		scope: settings_file.IgnoreScope{
+			File:    resolution.Source,
+			From:    filepath.Dir(resolution.Source),
+			Entries: entries,
+		},
+	}
 }
 
 // enterParentsOf holds the matcher of each directory between root and directory's parent, as the walk held them on

@@ -18,7 +18,6 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -1839,6 +1838,7 @@ func rebuildGraph(
 	}
 	rebuilt.LintConfiguration = lintConfiguration
 	rebuilt.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
+	rebuilt.NestedRuleOptions = nestedRuleOptions(lintConfiguration, directory)
 	rebuilt.RegisteredRuleNames = directiveRuleNames()
 	rebuilt.RuleAliases = registry.Aliases()
 	rebuilt.Readiness = requestedReadiness(invocation)
@@ -1880,6 +1880,13 @@ func configureLint(
 	if loadError != nil {
 		return nil, fmt.Errorf("loading the lint config: %w", loadError)
 	}
+	// Before the workers and the Base folders are looked for, so a rule a nested repository turns on for its files
+	// counts as on somewhere.
+	nested, attachNestedConfigurationsError := attachNestedConfigurations(graph, location, lintConfiguration)
+	if attachNestedConfigurationsError != nil {
+		return nil, attachNestedConfigurationsError
+	}
+	declareNestedLintConfigInputs(invocation, lintConfiguration, nested)
 	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
 	// file it runs on workerd would go unjudged without a word.
 	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
@@ -1892,6 +1899,9 @@ func configureLint(
 	if !location.LintConfigFileNameGiven && isRegularFile(location.LintConfigFileName) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			location.LintConfigFileName,
+			func() (bool, error) {
+				return settings_file.GovernsSwiftProject(filepath.Dir(location.LintConfigFileName))
+			},
 		); checkSwiftBlockHasAReaderError != nil {
 			return nil, fmt.Errorf("loading the lint config: %w", checkSwiftBlockHasAReaderError)
 		}
@@ -1903,12 +1913,13 @@ func configureLint(
 	//
 	// Measured while building the scope: `--lint OneFile.ts` refused to run, naming three
 	// overrides as vacuous, because the validator was handed the one file in scope.
-	wholeProgramFiles := graph.ProjectFiles()
-	projectFileNames := make([]string, 0, len(wholeProgramFiles))
-	for _, projectFile := range wholeProgramFiles {
-		projectFileNames = append(projectFileNames, projectFile.FileName().AsString())
-	}
-	if validateSelectorsError := lintConfiguration.ValidateSelectors(projectFileNames); validateSelectorsError != nil {
+	//
+	// Each configuration is validated over the files it governs (attachNestedConfigurations), so an override in the
+	// run's file that reaches only a nested repository's files is refused, naming where it belongs.
+	if validateSelectorsError := lintConfiguration.ValidateSelectorsGoverning(
+		nested.rootFiles,
+		nested.governed,
+	); validateSelectorsError != nil {
 		return nil, fmt.Errorf("validating the lint config: %w", validateSelectorsError)
 	}
 	base := optionsBase(lintConfiguration, location.Root)
@@ -1927,6 +1938,14 @@ func configureLint(
 			return nil, fmt.Errorf("validating the lint config: %w", checkSettingsError)
 		}
 		graph.RuleOptions = registry.OptionsAt(base)
+	}
+	if checkNestedConfigurationsError := checkNestedConfigurations(
+		graph,
+		location,
+		lintConfiguration,
+		nested,
+	); checkNestedConfigurationsError != nil {
+		return nil, checkNestedConfigurationsError
 	}
 	graph.LintConfiguration = lintConfiguration
 	graph.RegisteredRuleNames = directiveRuleNames()
@@ -1957,22 +1976,6 @@ func registeredRuleNames() []string {
 		names = append(names, registered.Name)
 	}
 	return names
-}
-
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
-// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory
-// (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
-// it is handed takes configuration.SourcesOnDisk of it.
-//
-// The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
-// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
-// which name inputs, from naming none.
-func lintConfigSources(path string, projectDirectory string) []string {
-	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
-	if sourcesOfError != nil || len(sources) == 0 {
-		return []string{path}
-	}
-	return sources
 }
 
 // round trims a duration to milliseconds, which is the resolution any of these numbers means

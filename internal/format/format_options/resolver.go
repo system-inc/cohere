@@ -97,7 +97,7 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		return resolved{resolution: resolution, resolveError: houseResolutionError}
 	}
 	above := resolver.resolve(parent)
-	if holdsSettings && above.resolveError == nil {
+	if holdsSettings && above.resolveError == nil && !leftOutByTheRun(above, path) {
 		return resolved{resolveError: settings_file.RefusePlainFolders(settings_file.Governing{
 			Directory:  above.boundary,
 			File:       settings_file.PathIn(above.boundary),
@@ -106,4 +106,16 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		}, above.boundary)}
 	}
 	return above
+}
+
+// leftOutByTheRun reports whether a run leaves the settings file at path out, as discovery does: the ignorePatterns of
+// the boundary's settings match it, or the boundary's repository's .gitignore files do. Nothing reads such a file, so
+// it hides no debt and is never refused (#r1wsj43).
+func leftOutByTheRun(boundary resolved, path string) bool {
+	relative, relativeError := filepath.Rel(boundary.boundary, path)
+	if relativeError != nil {
+		return false
+	}
+	return settings_file.MatchAny(boundary.resolution.IgnorePatterns, filepath.ToSlash(relative)) ||
+		settings_file.GitignoreLeavesOut(boundary.boundary, path)
 }

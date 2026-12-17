@@ -958,3 +958,33 @@ func TestARepositorysRootDecidesItsFormat(test *testing.T) {
 			appsError)
 	}
 }
+
+// TestAPlainFoldersSettingsTheRunLeavesOutAreNotRefused: a Cohere.ts in a folder the repository root's ignorePatterns
+// match, or one its .gitignore leaves out, is read by nothing, as discovery leaves it alone, so resolving a directory
+// there gives the root's options rather than its refusal (#r1wsj43). One the run reads is still refused.
+func TestAPlainFoldersSettingsTheRunLeavesOutAreNotRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFile(test, filepath.Join(root, settings_file.NexusFileName), `{"format": {"tabWidth": 3}}`)
+	writeFile(test, filepath.Join(root, settings_file.FileName), settings_fixture.CohereTypeScript(
+		`{"extends": "./`+settings_file.NexusFileName+`", "ignorePatterns": ["fixtures/**"], "rules": {}}`,
+	))
+	writeFile(test, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(root, ".gitignore"), "scratch/\n")
+	for _, folder := range []string{"fixtures", "scratch", "tools"} {
+		writeFile(test, filepath.Join(root, folder, settings_file.FileName), settings_fixture.CohereTypeScript(`{}`))
+		writeFile(test, filepath.Join(root, folder, "source", "Thing.ts"), "")
+	}
+	for _, folder := range []string{"fixtures", "scratch"} {
+		resolution, resolveError := Resolve(filepath.Join(root, folder, "source"))
+		if resolveError != nil || resolution.Options.TabWidth != 3 {
+			test.Errorf("%s: resolved %+v (%v), want the root's tab width 3", folder, resolution.Options, resolveError)
+		}
+	}
+	if _, toolsError := Resolve(filepath.Join(root, "tools", "source")); !errors.Is(
+		toolsError,
+		settings_file.ErrorPlainFolderSettings,
+	) {
+		test.Errorf("tools/Cohere.ts resolved with %v, want its refusal", toolsError)
+	}
+}

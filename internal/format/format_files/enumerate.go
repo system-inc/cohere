@@ -158,12 +158,12 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 	return *treeWalker.enumeration, nil
 }
 
-// EnumerateGovernedBy walks root, a repository of its own below governing, as a directory of governing's walk is
-// walked: by git's rules for root's repository, as git reads them inside it, and by the ignore layers of the settings
-// governing governing, the house list and its ignorePatterns, judged at each file's own path. A run at a project's root
-// formats its submodules this way, so a submodule gets what a plain folder gets (#s1jv8bs): the root's ignorePatterns
-// reach inside it, and a Cohere.ts of the submodule's own, like a plain folder's, sets its files' format options and
-// governs a run started there, never what a run at the root leaves out.
+// EnumerateGovernedBy walks root, a repository of its own below governing, for governing's run: by git's rules for
+// root's repository, as git reads them inside it, by the ignore layers of the settings governing governing, the house
+// list and its ignorePatterns, judged at each file's own path, and by the ignorePatterns of root's own Cohere.ts. A run
+// at a project's root formats its submodules this way (#s1jv8bs): the root's ignorePatterns reach inside a submodule,
+// since a parent's ignore wins, and the submodule's own Cohere.ts, which governs its files, sets their format options
+// and leaves out what it names (#r1wsj43).
 func EnumerateGovernedBy(root string, governing string, handles func(fileName string) bool) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, handles, nil)
 	if newWalkerError != nil {

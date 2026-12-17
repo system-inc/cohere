@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -755,6 +756,22 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
+// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
+// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory
+// (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
+// it is handed takes configuration.SourcesOnDisk of it.
+//
+// The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
+// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
+// which name inputs, from naming none.
+func lintConfigSources(path string, projectDirectory string) []string {
+	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
+	if sourcesOfError != nil || len(sources) == 0 {
+		return []string{path}
+	}
+	return sources
+}
+
 // declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
@@ -773,6 +790,34 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 			session.extraAbsent = append(session.extraAbsent, source)
 		}
 	}
+}
+
+// declareNestedLintConfigInputs adds what each nested repository's configuration was read from to this run's inputs,
+// as declareLintConfigInputs adds the run's: its chain, each file present or absent, and both names of its settings
+// file, so one created where a repository kept none misses. And every directory between a program file and the
+// settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
+// refuses or reads as a new repository, misses too (#r1wsj43).
+func declareNestedLintConfigInputs(
+	invocation *cohereInvocation,
+	lintConfiguration *settings.Configuration,
+	nested nestedConfigurations,
+) {
+	session := invocation.runCache
+	if session == nil {
+		return
+	}
+	for _, repository := range lintConfiguration.Nested() {
+		sources := settings_file.SourcesOnDisk(houseSources(nestedLocation(repository)))
+		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
+		for _, source := range sources {
+			if _, statError := os.Stat(source); statError == nil {
+				session.extraFiles = append(session.extraFiles, source)
+			} else {
+				session.extraAbsent = append(session.extraAbsent, source)
+			}
+		}
+	}
+	session.extraDirectories = append(session.extraDirectories, nested.walked...)
 }
 
 // noteFormatWalkGaps says, in the run's gaps, what a format walk the run used could not decide: a repository's index
@@ -1317,6 +1362,24 @@ func findingsCacheKey(
 	// Which library of ours gave the sets, and the module that recognized it: the outcome, never the module's bytes.
 	if graph.LintConfiguration != nil {
 		facts = append(facts, "library="+graph.LintConfiguration.Detection.Outcome(anchor.Stable))
+	}
+	// Each nested repository's settings, read as the run's are, since its files are judged by them, and a guard one
+	// turns off withdraws a trust in every file of the program (#r1wsj43). An edit to any of them re-judges every file:
+	// sound, if coarser than a key per file.
+	for _, repository := range graph.LintConfiguration.Nested() {
+		facts = append(facts, "nested-repository "+anchor.Stable(repository.SettingsFile))
+		for _, source := range houseSources(nestedLocation(repository)) {
+			contents, sourceContentsError := settings_chain.SourceContents(source)
+			if sourceContentsError != nil {
+				return program.RunCacheKeyParts{}, sourceContentsError
+			}
+			facts = append(facts,
+				fmt.Sprintf("nested-lint-configuration %s=%x", anchor.Stable(source), sha256.Sum256(contents)))
+		}
+		if fingerprint := repository.Configuration.DetectionFingerprint(); fingerprint != "" {
+			facts = append(facts, "nested-house-sets="+fingerprint)
+		}
+		facts = append(facts, "nested-library="+repository.Configuration.Detection.Outcome(anchor.Stable))
 	}
 	compilerFacts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {

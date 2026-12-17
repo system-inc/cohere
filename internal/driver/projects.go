@@ -132,9 +132,14 @@ func checkDiscoveredProjects(
 	if rootIgnoreEntriesError != nil {
 		return 0, false, rootIgnoreEntriesError
 	}
+	found, discoverProjectsError := discoverProjects(root, settings_file.IgnorePatternsFrom(ignoreEntries))
+	if discoverProjectsError != nil {
+		return 0, false, discoverProjectsError
+	}
 	// Asked here because a Swift-only run loads no lint configuration, so this is the one read of the settings
-	// governing the root that every run makes. A file the command line named is cohere-swift's to read wherever it
-	// sits, and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader). rootIgnoreEntries has
+	// governing the root that every run makes, and asked of the Swift projects discovery found, each governed by the
+	// settings at its repository's root. A file the command line named is cohere-swift's to read wherever it sits,
+	// and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader). rootIgnoreEntries has
 	// refused already whatever governingSettingsFile would.
 	settingsPath, governingSettingsFileError := governingSettingsFile(root)
 	if governingSettingsFileError != nil {
@@ -143,13 +148,10 @@ func checkDiscoveredProjects(
 	if settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			settingsPath,
+			func() (bool, error) { return found.governsSwiftProject(root, settingsPath) },
 		); checkSwiftBlockHasAReaderError != nil {
 			return 0, false, checkSwiftBlockHasAReaderError
 		}
-	}
-	found, discoverProjectsError := discoverProjects(root, settings_file.IgnorePatternsFrom(ignoreEntries))
-	if discoverProjectsError != nil {
-		return 0, false, discoverProjectsError
 	}
 	// The folder check's setting is read only when the walk found a folder to report, so a tree with none pays no
 	// load of its chain, and a run that does not lint reports none (see folder_names.go).

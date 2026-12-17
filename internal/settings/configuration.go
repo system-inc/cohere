@@ -113,6 +113,10 @@ type Configuration struct {
 	// house is the per-file dispatch of a zero-config configuration, nil for one that names its sets.
 	house *houseSets
 
+	// repositories is the per-file dispatch to the nested repositories whose own settings govern their files
+	// (#r1wsj43), nil for a run with none and for every nested configuration itself.
+	repositories *repositoryDispatch
+
 	// reach is which registered rules each key configures, the load's own, so a narrowing can tell a key in
 	// force that rules what a narrowed key rules from one that rules something else (see resolveMatch). Nil
 	// for a configuration built by hand, which then compares keys exactly. Asked only under the resolution
@@ -168,10 +172,13 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 	if configuration == nil {
 		return nil
 	}
+	if nested := configuration.repositories.governing(configuration, path); nested != nil {
+		return nested.Configuration.OverrideDeciding(path, ruleName)
+	}
 	if configuration.house != nil {
 		return configuration.house.variantFor(path).OverrideDeciding(path, ruleName)
 	}
-	indices := configuration.Resolve(path).MatchedOverrideIndices()
+	indices := configuration.resolveOwn(path).MatchedOverrideIndices()
 	for position := len(indices) - 1; position >= 0; position-- {
 		override := &configuration.Overrides[indices[position]]
 		for key := range override.Rules {
@@ -187,7 +194,8 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 }
 
 // RuleKeys returns every rule name the config mentions, in the base block or any override, at any
-// severity, `off` included.
+// severity, `off` included, and every name each nested repository's configuration mentions, since a directive in
+// any file of the program is read against the one catalog.
 //
 // A key is evidence the rule exists somewhere even when cohere has not ported it: someone wrote a
 // decision about it. That is what lets a suppression naming an unported rule be told apart from one
@@ -208,7 +216,47 @@ func (configuration *Configuration) RuleKeys() []string {
 			keys = append(keys, key)
 		}
 	}
+	for _, nested := range configuration.Nested() {
+		keys = append(keys, nested.Configuration.RuleKeys()...)
+	}
 	return keys
+}
+
+// AttachNested hands the configuration the nested repositories of its run, each loaded on its own. From then on a
+// file in one of them resolves by its configuration, after the ignores of every configuration enclosing it, and its
+// RuleKeys join the run's.
+func (configuration *Configuration) AttachNested(repositories []NestedRepository) {
+	if len(repositories) == 0 {
+		return
+	}
+	sorted := append([]NestedRepository(nil), repositories...)
+	sort.SliceStable(sorted, func(first, second int) bool {
+		return len(sorted[first].Directory) < len(sorted[second].Directory)
+	})
+	configuration.repositories = &repositoryDispatch{repositories: sorted}
+}
+
+// Nested is the nested repositories the configuration dispatches to, outermost first, none for a run with none.
+func (configuration *Configuration) Nested() []NestedRepository {
+	if configuration == nil || configuration.repositories == nil {
+		return nil
+	}
+	return configuration.repositories.repositories
+}
+
+// ignoredBy is the resolution of path when this configuration's own ignores leave it out, the zero resolution
+// otherwise. Under zero config the house's ignores are the whole stack's, which every variant shares.
+func (configuration *Configuration) ignoredBy(path string) Resolved {
+	return configuration.ignoredAt(settings_file.SplitPath(configuration.relativePath(path)))
+}
+
+// absolutePath is path as the dispatch matches it: absolute, a relative one taken from Root as the configuration's
+// patterns read it.
+func (configuration *Configuration) absolutePath(path string) string {
+	if filepath.IsAbs(path) || configuration.Root == "" {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(configuration.Root, path)
 }
 
 // globs returns the Config's compiled patterns, compiling them on first use. Two goroutines racing to
@@ -259,33 +307,28 @@ func (configuration *Configuration) resolutions() *resolutionMemo {
 //
 // Resolutions are memoized by which overrides a path matched (see resolutionMemo), so the result is
 // shared with every other path that matched the same ones.
+//
+// A file in a nested repository resolves through that repository's own configuration, after every enclosing
+// configuration's ignores (repositoryDispatch). That dispatch comes before the house's, which is each
+// configuration's own.
 func (configuration *Configuration) Resolve(path string) Resolved {
+	if configuration.repositories != nil {
+		return configuration.repositories.resolve(configuration, path)
+	}
+	return configuration.resolveOwn(path)
+}
+
+// resolveOwn is Resolve by this configuration alone, never a nested repository's.
+func (configuration *Configuration) resolveOwn(path string) Resolved {
 	if configuration.house != nil {
 		return configuration.house.variantFor(path).Resolve(path)
 	}
 	// Split once, and asked of every compiled pattern.
 	segments := settings_file.SplitPath(configuration.relativePath(path))
-	globs := configuration.globs()
-
-	// Every pattern is asked, not just the first that matches, because an entry naming the type check keeps it
-	// whichever entry matched first: one written to keep types says so of its paths, and a broader plain entry
-	// beside it, `legacy/**` against `legacy/models/**`, is no ruling that they lose it (#cxeq6jw).
-	ignored := Resolved{}
-	for index, pattern := range globs.ignore {
-		if !pattern.Matches(segments) {
-			continue
-		}
-		if !ignored.Ignored || (globs.ignoreTypes[index] && !ignored.TypesOnly) {
-			ignored = Resolved{
-				Ignored:   true,
-				IgnoredBy: configuration.IgnorePatterns[index],
-				TypesOnly: globs.ignoreTypes[index],
-			}
-		}
-	}
-	if ignored.Ignored {
+	if ignored := configuration.ignoredAt(segments); ignored.Ignored {
 		return ignored
 	}
+	globs := configuration.globs()
 
 	// The match, as the indices of the overrides that apply, in order. On the stack for the common case
 	// of a few dozen overrides, and looked up without converting it to a string, so a path whose match is
@@ -308,6 +351,30 @@ func (configuration *Configuration) Resolve(path string) Resolved {
 	resolved := configuration.resolveMatch(match)
 	memo.byMatch[string(match)] = resolved
 	return resolved
+}
+
+// ignoredAt is the resolution of an ignored path, split relative to Root, or the zero resolution when no ignore
+// pattern matches it.
+//
+// Every pattern is asked, not just the first that matches, because an entry naming the type check keeps it
+// whichever entry matched first: one written to keep types says so of its paths, and a broader plain entry
+// beside it, `legacy/**` against `legacy/models/**`, is no ruling that they lose it (#cxeq6jw).
+func (configuration *Configuration) ignoredAt(segments []string) Resolved {
+	globs := configuration.globs()
+	ignored := Resolved{}
+	for index, pattern := range globs.ignore {
+		if !pattern.Matches(segments) {
+			continue
+		}
+		if !ignored.Ignored || (globs.ignoreTypes[index] && !ignored.TypesOnly) {
+			ignored = Resolved{
+				Ignored:   true,
+				IgnoredBy: configuration.IgnorePatterns[index],
+				TypesOnly: globs.ignoreTypes[index],
+			}
+		}
+	}
+	return ignored
 }
 
 // matchHolds reports whether a match, as Resolve builds it, names the override at index.

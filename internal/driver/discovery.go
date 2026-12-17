@@ -647,9 +647,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 // file that governs in their place, the one at the root of the repository root is in (settings_file.GoverningResolver).
 // Nil when it found none.
 //
-// Outside every repository nothing is refused here. There the project's own root stands in for a repository's, and the
-// walk's root is no project's: in a folder of several projects, each beside its own tsconfig and Cohere.ts, every
-// project's run stands on its own directory, so the file beside its tsconfig is its boundary, never a plain folder's.
+// Outside every repository nothing is refused here: there a folder holding a settings file is a boundary of its own
+// (settings_file.GoverningResolver), as the format resolver reads it, so in a folder of several projects, each beside
+// its own tsconfig and Cohere.ts, the file beside each tsconfig governs that project, never a plain folder's.
 func refusePlainFolderSettings(root string, found []string) error {
 	if len(found) == 0 || gitignore.RepositoryOf(root) == "" {
 		return nil
@@ -661,6 +661,26 @@ func refusePlainFolderSettings(root string, found []string) error {
 	sort.Strings(found)
 	governing.Between = append(found, governing.Between...)
 	return settings_file.RefusePlainFolders(governing, root)
+}
+
+// governsSwiftProject reports whether discovery found a Swift project, under root, that the settings file at
+// settingsPath governs. The root that holds Swift scripts and no package is no project cohere-swift reads a block for.
+func (found discovery) governsSwiftProject(root string, settingsPath string) (bool, error) {
+	for _, project := range found.Projects {
+		if project.Kind != projectKindSwiftPackage || (project.Directory == "." && found.ScriptsOnlyRoot) {
+			continue
+		}
+		governing, governingSettingsFileError := governingSettingsFile(
+			filepath.Join(root, filepath.FromSlash(project.Directory)),
+		)
+		if governingSettingsFileError != nil {
+			return false, governingSettingsFileError
+		}
+		if governing == settingsPath {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // swiftFileTotal is how many .swift files the walk counted under Root, each directory's count once.

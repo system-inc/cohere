@@ -114,8 +114,9 @@ func TestAPlainFoldersSettingsFileIsMetAndRefused(test *testing.T) {
 	}
 }
 
-// Outside every repository the anchor, the run's project root, stands in for the repository's root: it governs every
-// directory below it, a settings file below it is a plain folder's, and the refusal names the project's root.
+// Outside every repository the anchor, the run's project root, stands in for the repository's root, and a folder below
+// it holding a settings file is a boundary of its own (#r1wsj43): there is no repository root to refuse it against, so
+// the nearest settings file governs, as the format resolver reads it. A folder holding none answers as the anchor.
 func TestOutsideEveryRepositoryTheAnchorIsTheBoundary(test *testing.T) {
 	test.Parallel()
 	anchor := filepath.Join(test.TempDir(), "project")
@@ -123,21 +124,20 @@ func TestOutsideEveryRepositoryTheAnchorIsTheBoundary(test *testing.T) {
 		"Cohere.ts":           typeScriptSettings("{}"),
 		"sub/Cohere.ts":       typeScriptSettings("{}"),
 		"sub/source/Thing.ts": "export const thing = 1;\n",
+		"plain/Thing.ts":      "export const thing = 1;\n",
 	})
 	resolver := NewGoverningResolver(anchor)
 	governing, governingError := resolver.For(filepath.Join(anchor, "sub", "source"))
 	if governingError != nil {
 		test.Fatal(governingError)
 	}
-	if governing.Directory != anchor || !governing.Present || governing.Repository ||
-		!slices.Equal(governing.Between, []string{filepath.Join(anchor, "sub", "Cohere.ts")}) {
-		test.Fatalf("got %+v, want the anchor governing, not a repository, sub/Cohere.ts between", governing)
+	if governing.Directory != filepath.Join(anchor, "sub") || !governing.Present || governing.Repository ||
+		len(governing.Between) != 0 {
+		test.Fatalf("got %+v, want sub/ governing itself, not a repository, nothing between", governing)
 	}
-	want := `sub/Cohere.ts is not at a repository's root, where cohere reads settings: each file is judged by the ` +
-		`Cohere.ts at its project's root (Cohere.ts), so write its rules there as an override for "sub/**", or ` +
-		`delete it`
-	if refusal := RefusePlainFolders(governing, anchor); refusal == nil || refusal.Error() != want {
-		test.Errorf("got %v, want %q", refusal, want)
+	plain, plainError := resolver.For(filepath.Join(anchor, "plain"))
+	if plainError != nil || plain.Directory != anchor || !plain.Present || len(plain.Between) != 0 {
+		test.Errorf("got %+v (%v), want the anchor governing plain/", plain, plainError)
 	}
 }
 
