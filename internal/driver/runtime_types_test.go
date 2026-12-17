@@ -179,15 +179,16 @@ func TestEachTypeErrorIsReportedByTheProgramsThatHoldItsFile(test *testing.T) {
 	}
 }
 
-// A fix the project's own program accepts and a runtime's does not is that runtime's type error: the runtimes are
-// built after the fix phase, from the bytes the fixes left. prefer-object-has-own writes Object.hasOwn, which the
-// project's ES2022 lib declares and WebBrowser's ES2021 one does not.
-func TestABaseFixThatBreaksUnderARuntimeIsThatRuntimesTypeError(test *testing.T) {
+// A fix the project's own program accepts and a runtime's does not is never made in a file that runtime lints (review
+// 1246 M2): prefer-object-has-own would write Object.hasOwn, which the project's ES2022 lib declares and WebBrowser's
+// ES2021 one does not, so Page.ts keeps its call and no type error follows. The fix phase holds the repair of every
+// rule that reads the program in the files a runtime lints, since the project's program alone judged it.
+func TestABaseFixThatWouldBreakUnderARuntimeIsHeld(test *testing.T) {
 	test.Parallel()
+	const call = "export const owned = Object.prototype.hasOwnProperty.call({ a: 1 }, 'a');\n"
 	root := writeRuntimesProject(test, `{"rules":{"prefer-object-has-own":"error"},`+twoRuntimes+`}`,
 		map[string]string{
-			"source/web/Page.ts": "'use client';\n" +
-				"export const owned = Object.prototype.hasOwnProperty.call({ a: 1 }, 'a');\n",
+			"source/web/Page.ts":     "'use client';\n" + call,
 			"source/tools/Script.ts": "export const script = 1;\n",
 		})
 	output, _ := runInProcess(test, root, nil, "--no-format", "--json")
@@ -195,13 +196,48 @@ func TestABaseFixThatBreaksUnderARuntimeIsThatRuntimesTypeError(test *testing.T)
 	if readError != nil {
 		test.Fatal(readError)
 	}
-	if !strings.Contains(string(page), "Object.hasOwn(") {
-		test.Fatalf("the fix did not land, so this proves nothing; Page.ts is:\n%s\n%s", page, output)
+	if !strings.Contains(string(page), call) {
+		test.Errorf("the fix rewrote Page.ts, which WebBrowser lints:\n%s\n%s", page, output)
 	}
-	found := typeErrorsIn(test, root, output)
-	if len(found) != 1 || found[0].Rule != "TS2550" || found[0].Path != "source/web/Page.ts" ||
-		!slices.Equal(found[0].Runtimes, []string{"WebBrowser"}) {
-		test.Errorf("the type errors are %+v, want one TS2550 at source/web/Page.ts naming WebBrowser\n%s",
+	if found := typeErrorsIn(test, root, output); len(found) != 0 {
+		test.Errorf("the type errors are %+v, want none\n%s", found, output)
+	}
+}
+
+// A program-reading repair is held in a file a runtime type-checks and does not lint too (#zbed9xx): Page.ts imports
+// Shape.ts for a type alone, so WebBrowser's program holds Shape.ts and its lint never walks it. prefer-object-has-own
+// would write Object.hasOwn there, which WebBrowser's ES2021 lib does not declare, so Shape.ts keeps its call, the
+// project's own program still reports the finding, and no type error follows. A repair that reads no program,
+// no-useless-computed-key's, still lands.
+func TestABaseFixThatWouldBreakAFileARuntimeOnlyTypeChecksIsHeld(test *testing.T) {
+	test.Parallel()
+	const call = "export const owned = Object.prototype.hasOwnProperty.call({ a: 1 }, 'a');\n"
+	root := writeRuntimesProject(test,
+		`{"rules":{"prefer-object-has-own":"error","no-useless-computed-key":"error"},`+twoRuntimes+`}`,
+		map[string]string{
+			"source/shared/Shape.ts": "export interface Shape {\n    size: number;\n}\n" + call +
+				"export const keyed = { ['size']: 1 };\n",
+			"source/web/Page.ts": "'use client';\nimport type { Shape } from '../shared/Shape';\n" +
+				"export const page: Shape = { size: 1 };\n",
+			"source/tools/Script.ts": "export const script = 1;\n",
+		})
+	output, _ := runInProcess(test, root, nil, "--no-format", "--json")
+	shape, readError := os.ReadFile(filepath.Join(root, "source/shared/Shape.ts"))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if strings.Contains(string(shape), "['size']") {
+		test.Fatalf("the computed key's repair, which reads no program, did not land:\n%s\n%s", shape, output)
+	}
+	if !strings.Contains(string(shape), call) {
+		test.Errorf("the fix rewrote Shape.ts, which WebBrowser type-checks:\n%s\n%s", shape, output)
+	}
+	if found := typeErrorsIn(test, root, output); len(found) != 0 {
+		test.Errorf("the type errors are %+v, want none\n%s", found, output)
+	}
+	found := ruleFindingsIn(test, root, output, "prefer-object-has-own")
+	if len(found) != 1 || found[0].Path != "source/shared/Shape.ts" || len(found[0].Runtimes) != 0 {
+		test.Errorf("the prefer-object-has-own findings are %+v, want one at Shape.ts from the project's program\n%s",
 			found, output)
 	}
 }

@@ -167,14 +167,16 @@ const blanketDirective = "// eslint-disable-next-line\n"
 // writeSuppressionProject is a project where `config` is `any` under WebBrowser, whose types package declares it so
 // when webConfigurationAny holds, and a typed object under Node and under the project's own tsconfig. Value.ts,
 // loaded at run time by a root of each runtime, reads it under directive, which only a program where `config` is
-// `any` uses, and holds a let prefer-const fixes. runtimes is the runtimes block, after a comma, or empty for none.
+// `any` uses, and holds a computed key no-useless-computed-key fixes. runtimes is the runtimes block, after a comma,
+// or empty for none.
 func writeSuppressionProject(test *testing.T, runtimes string, webConfigurationAny bool, directive string) string {
 	test.Helper()
 	webConfiguration := "declare const config: any;\n"
 	if !webConfigurationAny {
 		webConfiguration = "declare const config: { name: string };\n"
 	}
-	settings := `{"rules":{"@typescript-eslint/no-unsafe-assignment":"error","prefer-const":"error"}` + runtimes + `}`
+	settings := `{"rules":{"@typescript-eslint/no-unsafe-assignment":"error","no-useless-computed-key":"error"}` +
+		runtimes + `}`
 	return writeRuntimesProject(test, settings, map[string]string{
 		"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node","node-config"]`),
 		"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"]`),
@@ -183,9 +185,10 @@ func writeSuppressionProject(test *testing.T, runtimes string, webConfigurationA
 		"node_modules/@types/web-config/index.d.ts":    webConfiguration,
 		"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
 		"node_modules/@types/node-config/index.d.ts":   "declare const config: { name: string };\n",
-		// The let is prefer-const's to fix, so a fixing run passes over Value.ts again and asks of its directive anew.
+		// The computed key is no-useless-computed-key's to fix, a repair that reads no program and so is made in a
+		// file a runtime lints, and a fixing run then passes over Value.ts again and asks of its directive anew.
 		"source/shared/Value.ts": directive + "export const name: string = config.name;\n" +
-			"let counter = 1;\nexport const count = counter;\n",
+			"export const shape = { ['size']: 1 };\n",
 		"source/web/Page.ts": "'use client';\nimport { name } from '../shared/Value';\n" +
 			"export const page = name;\n",
 		"source/tools/Script.ts": "import { name } from '../shared/Value';\nexport const script = name;\n",
@@ -216,7 +219,8 @@ func TestASuppressionOneRuntimeUsesIsNotReportedUnused(test *testing.T) {
 // The fix phase walks under the project's own program alone, before any runtime exists, so it holds the repair of a
 // directive in a file a runtime lints: Value.ts's blanket directive is dead under the project's tsconfig, where
 // `config` is typed, and WebBrowser uses it, so a fixing run leaves it in place, on its first pass and on the pass
-// after prefer-const's fix. The same tree with no runtimes removes it.
+// after the computed key's fix, a repair that reads no program and so is made. The runtimes lint the fixed bytes. The
+// same tree with no runtimes removes the directive.
 func TestTheFixPhaseKeepsADirectiveARuntimeMayUse(test *testing.T) {
 	test.Parallel()
 	directiveAfterFixing := func(runtimes string) bool {
@@ -230,10 +234,16 @@ func TestTheFixPhaseKeepsADirectiveARuntimeMayUse(test *testing.T) {
 		if strings.Contains(output, "panic") {
 			test.Fatalf("the run panicked:\n%s", output)
 		}
-		// The prefer-const fix landing means the file was linted again after it, and its directive asked of anew.
-		if !strings.Contains(string(contents), "const counter = 1;") {
-			test.Fatalf("the prefer-const fix did not land, so no later pass asked of the directive:\n%s\n%s",
+		// The computed key's fix landing means the file was linted again after it, and its directive asked of anew.
+		if strings.Contains(string(contents), "['size']") {
+			test.Fatalf("the computed key's fix did not land, so no later pass asked of the directive:\n%s\n%s",
 				contents, output)
+		}
+		// The runtimes are built after the fix phase, so they lint the bytes it left, where the key is fixed.
+		for line := range strings.SplitSeq(output, "\n") {
+			if strings.Contains(line, "Value.ts:") && strings.Contains(line, "no-useless-computed-key") {
+				test.Errorf("a program linted Value.ts's bytes from before the fix: %s", line)
+			}
 		}
 		return strings.Contains(string(contents), "eslint-disable-next-line")
 	}
@@ -403,5 +413,241 @@ func TestTheUnusedReportCountsAnExportARuntimeImports(test *testing.T) {
 	}
 	if unusedReportNamesWeb(`{` + twoRuntimes + `}`) {
 		test.Errorf("the unused report names Web.ts, whose value WebBrowser imports")
+	}
+}
+
+// writeSharedPathsProject is the review's pB fixture: `#shared` maps to Node.ts under the project's tsconfig and to
+// Web.ts under WebBrowser's, each file holding suppressionDirective over `config.name`, which is typed under the
+// project's own types and `any` under WebBrowser's. Page.ts, a WebBrowser root, imports `#shared`, so WebBrowser
+// lints Web.ts and the project's own program lints Node.ts.
+func writeSharedPathsProject(test *testing.T) string {
+	test.Helper()
+	paths := func(target string) string {
+		return `"paths":{"#shared":["./source/shared/` + target + `"]}`
+	}
+	directed := suppressionDirective + "export const value: string = config.name;\n"
+	return writeRuntimesProject(test, `{"rules":{"@typescript-eslint/no-unsafe-assignment":"error"},`+twoRuntimes+`}`,
+		map[string]string{
+			"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"],` + paths("Node.ts")),
+			"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"],` + paths("Node.ts")),
+			"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"],` + paths("Web.ts")),
+			"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
+			"node_modules/@types/web-config/index.d.ts":    "declare const config: any;\n",
+			"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
+			"node_modules/@types/node-config/index.d.ts":   "declare const config: { name: string };\n",
+			"source/shared/Node.ts":                        directed,
+			"source/shared/Web.ts":                         directed,
+			"source/web/Page.ts": "'use client';\nimport { value } from '#shared';\n" +
+				"export const page = value;\n",
+			"source/tools/Script.ts": "export const script = 1;\n",
+		})
+}
+
+// wouldRewrite reports whether a check's output says the file named, by its base name, would be rewritten.
+func wouldRewrite(output string, name string) bool {
+	for line := range strings.SplitSeq(output, "\n") {
+		if strings.Contains(line, "/"+name+":") && strings.Contains(line, "would rewrite") {
+			return true
+		}
+	}
+	return false
+}
+
+// The fix phase holds the repair of a directive in a file only a runtime's own resolution reaches (review M1): the
+// project's program reaches Node.ts through `#shared`, and WebBrowser reaches Web.ts, whose directive the project's
+// program finds dead and WebBrowser uses. A check names no change to Web.ts, and a fixing run keeps its directive and
+// fails on nothing there. Node.ts is the project's own program's alone, so its dead directive is still removed.
+func TestTheFixPhaseKeepsADirectiveOnlyARuntimesPathsReach(test *testing.T) {
+	test.Parallel()
+	root := writeSharedPathsProject(test)
+	check, _ := runInProcess(test, root, nil, "--no-fix", "--no-format")
+	if wouldRewrite(check, "Web.ts") {
+		test.Errorf("the check would rewrite Web.ts, whose directive WebBrowser uses\n%s", check)
+	}
+	fixing, _ := runInProcess(test, root, nil, "--no-format")
+	read := func(name string) string {
+		test.Helper()
+		contents, readError := os.ReadFile(filepath.Join(root, "source", "shared", name))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		return string(contents)
+	}
+	if !strings.HasPrefix(read("Web.ts"), suppressionDirective) {
+		test.Errorf("the fix removed Web.ts's directive, which WebBrowser uses:\n%s\n%s", read("Web.ts"), fixing)
+	}
+	for line := range strings.SplitSeq(fixing, "\n") {
+		if strings.Contains(line, "Web.ts:") && strings.Contains(line, "no-unsafe-assignment") {
+			test.Errorf("the fixing run reports the finding Web.ts's directive suppressed: %s", line)
+		}
+	}
+	if strings.Contains(read("Node.ts"), "eslint-disable") {
+		test.Errorf("Node.ts's directive, dead in the one program that lints it, was kept:\n%s\n%s", read("Node.ts"),
+			fixing)
+	}
+}
+
+// The fix phase leaves a repair from a rule that reads the program in a file a runtime lints (review M2): under the
+// project's tsconfig `config.flag` is a boolean, so no-unnecessary-boolean-literal-compare would drop `=== true`, and
+// under WebBrowser's it may be undefined, where the comparison is needed and the rewrite fails to type-check. A check
+// names no change, and a fixing run leaves Value.ts as it is and reports no type error. With no runtimes the repair is
+// made, as before.
+func TestTheFixPhaseLeavesARepairOnlyTheProjectsProgramWants(test *testing.T) {
+	test.Parallel()
+	const original = "export const on: boolean = config.flag === true;\n"
+	write := func(runtimes string) string {
+		test.Helper()
+		return writeRuntimesProject(test,
+			`{"rules":{"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error"}`+runtimes+`}`,
+			map[string]string{
+				"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+				"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+				"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"]`),
+				"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
+				"node_modules/@types/node-config/index.d.ts":   "declare const config: { flag: boolean };\n",
+				"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
+				"node_modules/@types/web-config/index.d.ts":    "declare const config: { flag: boolean | undefined };\n",
+				"source/shared/Value.ts":                       original,
+				"source/web/Page.ts": "'use client';\nimport { on } from '../shared/Value';\n" +
+					"export const page = on;\n",
+				"source/tools/Script.ts": "export const script = 1;\n",
+			})
+	}
+	valueOf := func(root string) string {
+		test.Helper()
+		contents, readError := os.ReadFile(filepath.Join(root, "source", "shared", "Value.ts"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		return string(contents)
+	}
+	without := write("")
+	runInProcess(test, without, nil, "--no-format")
+	if valueOf(without) == original {
+		test.Fatalf("with no runtimes the repair was not made, so this proves nothing")
+	}
+
+	root := write(`,` + twoRuntimes)
+	check, _ := runInProcess(test, root, nil, "--no-fix", "--no-format")
+	if wouldRewrite(check, "Value.ts") {
+		test.Errorf("the check would rewrite Value.ts, whose repair WebBrowser refuses\n%s", check)
+	}
+	fixing, _ := runInProcess(test, root, nil, "--no-format")
+	if got := valueOf(root); got != original || strings.Contains(fixing, "TS2322") {
+		test.Errorf("Value.ts is now %q, want it as it was, and no type error\n%s", got, fixing)
+	}
+}
+
+// A rule that skips every file, every one of which a runtime lints, is said to whichever way the project's own program
+// walked (review M3): under Node, which is not strict, no-useless-default-assignment skips each file for want of
+// strictNullChecks. The base walk is reused from the fix phase without --timing and walks afresh, over no file, with
+// it, and the summary counts the skip in both.
+func TestARuleSkippingEveryFileARuntimeLintsIsCounted(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test,
+		`{"rules":{"@typescript-eslint/no-useless-default-assignment":"error","prefer-const":"error"},`+
+			`"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`,
+		map[string]string{
+			"tsconfig.json": runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+			"tsconfig.node.json": runtimesTsconfigOver(`"strict":false,"lib":["ES2022"],"types":[]`,
+				`["source"]`),
+			"source/tools/Script.ts": "export function greet(name: string = 'world'): string {\n    return name;\n}\n",
+			"source/tools/Other.ts":  "export const other = 1;\n",
+		})
+	skipping := func(arguments ...string) int {
+		test.Helper()
+		output, _ := runInProcess(test, root, nil, append([]string{"--no-fix", "--no-format", "--json"},
+			arguments...)...)
+		lines := strings.Split(strings.TrimSpace(output), "\n")
+		var summary struct {
+			Gaps struct {
+				RulesSkippingEverything int `json:"rulesSkippingEverything"`
+			} `json:"gaps"`
+		}
+		if decodeError := json.Unmarshal([]byte(lines[len(lines)-1]), &summary); decodeError != nil {
+			test.Fatalf("the summary line does not decode (%v):\n%s", decodeError, output)
+		}
+		return summary.Gaps.RulesSkippingEverything
+	}
+	if reused := skipping(); reused != 1 {
+		test.Fatalf("with the fix walk reused %d rules skip every file, want 1, so this proves nothing", reused)
+	}
+	if fresh := skipping("--timing"); fresh != 1 {
+		test.Errorf("with the base walked afresh %d rules skip every file, want 1", fresh)
+	}
+}
+
+// A file a runtime lints under another spelling of its name is still the runtime's alone (review S2): on a disk that
+// folds case, Page.ts imports `../shared/value`, so WebBrowser's program names Value.ts `value.ts`, and the project's
+// own program, which names it `Value.ts`, must not lint it again. One no-debugger finding, naming WebBrowser.
+func TestAFileARuntimeSpellsAnotherWayIsLintedOnce(test *testing.T) {
+	test.Parallel()
+	const casing = `,"forceConsistentCasingInFileNames":false`
+	root := writeRuntimesProject(test, `{"rules":{"no-debugger":"error"},`+twoRuntimes+`}`, map[string]string{
+		"tsconfig.json":          runtimesTsconfig(`"lib":["ES2022"],"types":["node"]` + casing),
+		"tsconfig.web.json":      runtimesTsconfig(`"lib":["ES2021","DOM"],"types":[]` + casing),
+		"source/shared/Value.ts": debuggedFunction,
+		"source/web/Page.ts": "'use client';\nimport { debugged } from '../shared/value';\n" +
+			"export const page = debugged();\n",
+		"source/tools/Script.ts": "export const script = 1;\n",
+	})
+	if _, statError := os.Stat(filepath.Join(root, "source", "shared", "value.ts")); statError != nil {
+		test.Skip("this disk tells value.ts from Value.ts, so the import names no file and there is one spelling")
+	}
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+	found := ruleFindingsIn(test, root, output, "no-debugger")
+	if len(found) != 1 || !slices.Equal(found[0].Runtimes, []string{"WebBrowser"}) {
+		test.Errorf("the no-debugger findings are %+v, want one naming WebBrowser\n%s", found, output)
+	}
+}
+
+// A fix phase's later pass holds the repair of a directive in a file a runtime lints too (review S3): its rules are
+// those that run without a checker, and nexus/import-no-node-builtin is one, reading `paths`, which WebBrowser's
+// tsconfig maps `@nexus/*` by and the project's doesn't. So the project's program finds Value.ts's directive dead, and
+// WebBrowser, whose root imports nexus, needs it. The computed key's repair, which reads no program, makes the later
+// pass; the directive stays and the run is clean. With no runtimes the directive is removed.
+func TestAFixPhasesLaterPassKeepsADirectiveARuntimeMayUse(test *testing.T) {
+	test.Parallel()
+	const directive = "// eslint-disable-next-line nexus/import-no-node-builtin -- web reaches Node through nexus\n"
+	write := func(runtimes string) string {
+		test.Helper()
+		return writeRuntimesProject(test,
+			`{"rules":{"nexus/import-no-node-builtin":"error","no-useless-computed-key":"error"}`+runtimes+`}`,
+			map[string]string{
+				"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node","nexus-shim"]`),
+				"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node","nexus-shim"]`),
+				"tsconfig.web.json": runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["node"],` +
+					`"paths":{"@nexus/*":["./nexus/*"]}`),
+				"node_modules/@types/nexus-shim/package.json": `{"name":"@types/nexus-shim","types":"index.d.ts"}`,
+				"node_modules/@types/nexus-shim/index.d.ts": "declare module \"@nexus/source/file-system/File\" {\n" +
+					"    export class File {}\n}\n",
+				"nexus/source/file-system/File.ts": "export class File {}\n",
+				"source/shared/Value.ts": directive + "import { readFileSync } from 'node:fs';\n" +
+					"export const read = readFileSync;\nexport const shape = { ['size']: 1 };\n",
+				"source/web/Page.ts": "'use client';\nimport { File } from '@nexus/source/file-system/File';\n" +
+					"import { read } from '../shared/Value';\nexport const page = [File, read];\n",
+				"source/tools/Script.ts": "export const script = 1;\n",
+			})
+	}
+	fix := func(root string) (string, string) {
+		test.Helper()
+		output, _ := runInProcess(test, root, nil, "--no-format")
+		contents, readError := os.ReadFile(filepath.Join(root, "source", "shared", "Value.ts"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if strings.Contains(string(contents), "['size']") {
+			test.Fatalf("the computed key's repair did not land, so no later pass asked of the directive:\n%s\n%s",
+				contents, output)
+		}
+		return string(contents), output
+	}
+	if without, output := fix(write("")); strings.Contains(without, "eslint-disable") {
+		test.Fatalf("with no runtimes the dead directive was kept, so this proves nothing:\n%s\n%s", without, output)
+	}
+	with, output := fix(write(`,` + twoRuntimes))
+	if !strings.HasPrefix(with, directive) || strings.Contains(output, "nexus/import-no-node-builtin") &&
+		strings.Contains(output, "(WebBrowser)") {
+		test.Errorf("the later pass removed the directive WebBrowser uses:\n%s\n%s", with, output)
 	}
 }

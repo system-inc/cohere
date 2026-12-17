@@ -95,6 +95,42 @@ func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
 	return reach, nil
 }
 
+// ImportReach is every file of this program roots reach along any import, a type's among them, by file name, the
+// roots too: the files a program built from those roots, under the same module resolution, holds as its own, which a
+// caller can read before that program exists (#zbed9xx). A file of a library (node_modules) or a bundled lib ends the
+// walk, as RunTimeReach's does. A file only a `/// <reference path>` names is not followed.
+func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
+	reached := map[string]bool{}
+	var queue []*ast.SourceFile
+	for _, root := range roots {
+		sourceFile := graph.Program.GetSourceFile(tspath.RootedFilePath(tspath.NormalizePath(root)))
+		if sourceFile == nil {
+			return nil, fmt.Errorf("the import reach starts from %s, which the program does not hold", root)
+		}
+		queue = append(queue, sourceFile)
+	}
+	for len(queue) > 0 {
+		sourceFile := queue[0]
+		queue = queue[1:]
+		fileName := sourceFile.FileName().AsString()
+		if reached[fileName] || graph.Program.IsSourceFileFromExternalLibrary(sourceFile) ||
+			graph.Program.IsLibFile(sourceFile) {
+			continue
+		}
+		reached[fileName] = true
+		for _, specifier := range sourceFile.Imports() {
+			resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)
+			if resolution == nil || !resolution.IsResolved() {
+				continue
+			}
+			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil {
+				queue = append(queue, target)
+			}
+		}
+	}
+	return reached, nil
+}
+
 // loadsAtRunTime is whether the import or export that holds specifier loads its module when the file runs. See
 // RunTimeReach. Every kind of reference the compiler collects is named; one it adds later reads as loading, so a
 // new kind makes the reach larger, never quietly smaller.
