@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-replaced-word"
+    },
+    "messages": {
+        "replacedWordInName": {
+            "text": "Identifier \"{{name}}\" says \"{{word}}\", a word the house has replaced. {{message}}"
+        },
+        "replacedWordInFileName": {
+            "text": "File name \"{{fileName}}\" says \"{{word}}\", a word the house has replaced. {{message}}"
+        }
+    }
+}
