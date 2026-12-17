@@ -201,8 +201,8 @@ func markUnhandedTestExecEnd(lookup func(string) (string, bool)) {
 }
 
 // wholeTreeCommand runs steward whole-tree on arguments, its working directory the checkout, and returns its exit
-// code: 2 for a refusal of its own arguments or of where it runs, before anything runs, and otherwise
-// runWholeTreeCommand's.
+// code: 2 for a refusal of its own arguments, of test-exec's end, one not open or no Unix datagram socket
+// (datagramEndRefusal), or of where it runs, before anything runs, and otherwise runWholeTreeCommand's.
 func wholeTreeCommand(arguments []string) int {
 	options, parseError := parseWholeTreeCommand(arguments, os.LookupEnv)
 	if parseError != nil {
@@ -219,6 +219,14 @@ func wholeTreeCommand(arguments []string) int {
 		if _, statError := testExecEnd.Stat(); statError != nil {
 			fmt.Fprintf(streams.Errors, "steward %s: %s names descriptor %d, which isn't open: %v\n", wholeTreeVerb,
 				testExecFdVariable, options.testExecEnd, statError)
+			return 2
+		}
+		if refusal := datagramEndRefusal(testExecEnd); refusal != nil {
+			// Ignored: the command ends here, and closing the end now keeps its file's finalizer from closing the
+			// descriptor's number later, once it may name another file.
+			_ = testExecEnd.Close()
+			fmt.Fprintf(streams.Errors, "steward %s: %s names descriptor %d, which %v, and test-exec talks to the "+
+				"runner over a Unix datagram socket\n", wholeTreeVerb, testExecFdVariable, options.testExecEnd, refusal)
 			return 2
 		}
 	}

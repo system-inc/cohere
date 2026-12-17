@@ -227,6 +227,110 @@ func TestStewardWholeTreeExitsTwoOnARefusalOfItsOwnArguments(test *testing.T) {
 	}
 }
 
+// An end of a Unix socket pair of type `SOCK_DGRAM`, as root makes test-exec's, is taken as test-exec's end.
+func TestADatagramEndIsTakenAsTestExecsEnd(test *testing.T) {
+	test.Parallel()
+	// Paired with no close-on-exec under the fork lock, and marked under it, so no child of another test inherits one.
+	syscall.ForkLock.Lock()
+	ends, pairError := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_DGRAM, 0)
+	if pairError == nil {
+		syscall.CloseOnExec(ends[0])
+		syscall.CloseOnExec(ends[1])
+	}
+	syscall.ForkLock.Unlock()
+	if pairError != nil {
+		test.Fatal(pairError)
+	}
+	defer syscall.Close(ends[1]) // Ignored: the test's own end, which nothing reads after
+	end := os.NewFile(uintptr(ends[0]), "a datagram end")
+	defer end.Close() // Ignored: the test's own end, which nothing reads after
+	if refusal := datagramEndRefusal(end); refusal != nil {
+		test.Errorf("a Unix datagram end was refused: it %v", refusal)
+	}
+}
+
+// loopbackUdpSocket is a User Datagram Protocol (UDP) socket bound on loopback, a datagram socket but no Unix one,
+// which opens without the network.
+func loopbackUdpSocket() ([]int, error) {
+	socket, socketError := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM, 0)
+	if socketError != nil {
+		return nil, socketError
+	}
+	if bindError := syscall.Bind(socket, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); bindError != nil {
+		return nil, errors.Join(bindError, syscall.Close(socket))
+	}
+	return []int{socket}, nil
+}
+
+// An end `LOOM_TEST_EXEC_FD` names that is open but is no Unix datagram socket, the kind the runner talks to test-exec
+// over, is refused with exit 2 before anything runs, the refusal naming the variable, the descriptor and what the end
+// is instead: a pipe's end, a Unix stream socket and a User Datagram Protocol (UDP) socket on loopback. The end handed
+// is the command's own, closed by its refusal, so the test closes only the others it opened.
+//
+// Not parallel: it sets LOOM_TEST_EXEC_FD, which the command reads from this process's environment, and reads the
+// package-wide streams the command writes its refusal to.
+func TestStewardWholeTreeRefusesATestExecEndThatIsNoUnixDatagramSocket(test *testing.T) {
+	for _, row := range []struct {
+		name       string
+		open       func() ([]int, error)
+		mayNotOpen bool
+		says       string
+	}{
+		{name: "a pipe's end", open: func() ([]int, error) {
+			ends := make([]int, 2)
+			return ends, syscall.Pipe(ends)
+		}, says: "is no socket"},
+		{name: "a Unix stream socket", open: func() ([]int, error) {
+			ends, pairError := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+			return ends[:], pairError
+		}, says: "is a Unix stream socket"},
+		{name: "a UDP socket on loopback", open: loopbackUdpSocket, mayNotOpen: true,
+			says: "is a socket, but no Unix socket"},
+	} {
+		// Not parallel: the case sets LOOM_TEST_EXEC_FD and reads the package-wide streams, as its test does.
+		test.Run(row.name, func(test *testing.T) {
+			// Opened with no close-on-exec under the fork lock, as the runner hands an end, and marked under it, so no
+			// child of another test inherits one in between.
+			syscall.ForkLock.Lock()
+			ends, openError := row.open()
+			if openError == nil {
+				for _, end := range ends {
+					syscall.CloseOnExec(end)
+				}
+			}
+			syscall.ForkLock.Unlock()
+			if openError != nil && row.mayNotOpen {
+				test.Skipf("%s couldn't open here, so there is no such end to hand: %v", row.name, openError)
+			}
+			if openError != nil {
+				test.Fatal(openError)
+			}
+			for _, other := range ends[1:] {
+				defer syscall.Close(other) // Ignored: the test's own end, which nothing reads after
+			}
+			test.Setenv(testExecFdVariable, strconv.Itoa(ends[0]))
+			// Kept as it was, so a command that ran past its refusal and put its git first leaves the path as it found
+			// it.
+			test.Setenv("PATH", os.Getenv("PATH"))
+			work := filepath.Join(test.TempDir(), "work")
+			code := 0
+			said := capturedErrors(func() {
+				code = wholeTreeCommand([]string{"--merge", wholeTreeCommandMerge, "--store", "/store", "--work", work,
+					"--through-runner"})
+			})
+			want := "steward whole-tree: " + testExecFdVariable + " names descriptor " + strconv.Itoa(ends[0]) +
+				", which " + row.says + ", and test-exec talks to the runner over a Unix datagram socket\n"
+			if code != 2 || said != want {
+				test.Errorf("%s at %s exited %d, saying\n%s\nwant 2, saying\n%s", row.name, testExecFdVariable, code,
+					said, want)
+			}
+			if _, statError := os.Stat(work); !errors.Is(statError, os.ErrNotExist) {
+				test.Errorf("the command made its work folder %s though it refused the end: %v", work, statError)
+			}
+		})
+	}
+}
+
 // Without --through-runner an end the runner handed in `LOOM_TEST_EXEC_FD` is marked close-on-exec all the same, so no
 // child steward starts, a reader's binary among them, holds the runner's test-exec: the runner hands its ends with
 // close-on-exec clear.
