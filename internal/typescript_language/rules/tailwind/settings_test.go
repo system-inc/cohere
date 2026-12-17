@@ -85,14 +85,16 @@ func tailwindDecoders(test *testing.T) map[string]func(raw []byte, base rule.Opt
 		NoDuplicateClasses.Name:                 tailwindDecoderOf(NoDuplicateClasses),
 		NoUnknownClasses.Name:                   tailwindDecoderOf(NoUnknownClasses),
 		NoUnnecessaryWhitespace.Name:            tailwindDecoderOf(NoUnnecessaryWhitespace),
+		// A house rule that reads the same settings to find Tailwind and the class positions (#e4tpqvk).
+		NoPhysicalDirection.Name: tailwindDecoderOf(NoPhysicalDirection),
 	}
 	for ruleName := range tailwindOptionKeys {
 		if _, isListed := decoders[ruleName]; !isListed {
 			test.Fatalf("%s is registered as a better-tailwindcss rule and tailwindDecoders does not list it", ruleName)
 		}
 	}
-	if len(decoders) != 12 || len(tailwindOptionKeys) != 12 {
-		test.Fatalf("found %d better-tailwindcss decoders and %d registered rules, want 12 of each",
+	if len(decoders) != 13 || len(tailwindOptionKeys) != 13 {
+		test.Fatalf("found %d better-tailwindcss decoders and %d registered rules, want 13 of each",
 			len(decoders), len(tailwindOptionKeys))
 	}
 	return decoders
@@ -289,8 +291,8 @@ func TestSplitTailwindSettingsRefusesWhatNoRuleReads(test *testing.T) {
 	if splitTailwindSettingsError != nil {
 		test.Fatal(splitTailwindSettingsError)
 	}
-	if len(parts) != 12 {
-		test.Fatalf("entryPoint reached %d rules, want all 12", len(parts))
+	if len(parts) != 13 {
+		test.Fatalf("entryPoint reached %d rules, want all 13", len(parts))
 	}
 	if !strings.Contains(string(parts[EnforceConsistentClassOrder.Name]), "order") ||
 		strings.Contains(string(parts[NoDuplicateClasses.Name]), "order") {

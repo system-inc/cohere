@@ -18177,6 +18177,10 @@
             "origin": "house",
             "category": "tailwind",
             "typeAware": false,
+            "options": {
+                "elements": "one",
+                "anchorsPaths": true
+            },
             "messageIds": ["useLogicalClass"],
             "sets": [
                 {
