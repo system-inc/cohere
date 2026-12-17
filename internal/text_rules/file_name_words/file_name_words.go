@@ -2,7 +2,9 @@
 // shares, in one place (#2xt6v5r): a file name holds no `util` or `utils`, as a folder's name holds neither, and its
 // words abbreviate nothing policy/Abbreviations.json names, as an identifier's do not, nor anything
 // policy/NameWords.json names, the words a name on a path spells out and an identifier need not (#zyq63kk). A
-// folder's name is judged by NameWords alone (FolderAbbreviated), by the folder check in discovery.
+// folder's name is judged by NameWords alone (FolderAbbreviated), by the folder check in discovery. A third judgment,
+// that a name does not end in `constants` (ConstantsWord), is so far TypeScript's alone, read by
+// nexus/consistency-no-constants-file-name.
 //
 // The TypeScript rules nexus/consistency-no-utils-file-name and nexus/consistency-no-abbreviated-file-name and
 // cohere-go's rules of the same names read it, so which parts of a name are words, and what each judgment makes of
@@ -262,6 +264,27 @@ func UtilsWord(words []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// constantsWord is the word nexus/consistency-no-constants-file-name refuses at the end of a file's name, lowercased.
+const constantsWord = "constants"
+
+// ConstantsWord is a file name's last word when it is `constants`, held whole and in any case, as the name spells it,
+// and false otherwise: `Constants.ts`, `FlexConstants.ts` and `health-metric-constants.ts` end in it. A file named for
+// its values' kind rather than their meaning holds values with no home, apart from the code that gives them one.
+//
+// Only the last word is read, since a name ends in what the file is: `ConstantsMap.ts` is a map and
+// `constantsLoader.ts` a loader, each named for what it does with its constants. The word is held whole, so
+// `myconstants.ts` passes, as `myutils` does for IsUtils.
+func ConstantsWord(words []string) (string, bool) {
+	if len(words) == 0 {
+		return "", false
+	}
+	word := words[len(words)-1]
+	if !strings.EqualFold(word, constantsWord) {
+		return "", false
+	}
+	return word, true
 }
 
 // UtilitiesReplacement is the house spelling for a `util` or `utils` word, in the casing its letters have: `utilities`,

@@ -186,7 +186,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 320,
+        "rulesOn": 321,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -923,6 +923,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -1789,7 +1793,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 385,
+        "rulesOn": 386,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2438,6 +2442,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -3658,7 +3666,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 152,
+        "rulesOn": 153,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -4007,6 +4015,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -4455,7 +4467,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 346,
+        "rulesOn": 347,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5402,6 +5414,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -6504,7 +6520,7 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 434,
+        "rulesOn": 435,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -6567,7 +6583,7 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 487,
+        "rulesOn": 488,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -6673,7 +6689,7 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 487,
+        "rulesOn": 488,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -6776,7 +6792,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 349,
+        "rulesOn": 350,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7563,6 +7579,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -8695,7 +8715,7 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 472,
+        "rulesOn": 473,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -8756,7 +8776,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 309,
+        "rulesOn": 310,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9453,6 +9473,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
@@ -10314,7 +10338,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 297,
+        "rulesOn": 298,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10963,6 +10987,10 @@
             },
             {
                 "name": "nexus/consistency-no-boolean-outcome",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/consistency-no-constants-file-name",
                 "severity": "error"
             },
             {
