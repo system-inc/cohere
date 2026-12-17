@@ -887,6 +887,49 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 	}
 }
 
+// dispatchedCommandFiles is a command a dispatcher names by its path, the command importing a module that imports a
+// `database/` folder, and a load test importing the command and the store, as a command line loads each command.
+func dispatchedCommandFiles() map[string]string {
+	return map[string]string{
+		"modules/main/Dispatch.ts":                `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
+		"modules/ai/AiCommandLineInterface.ts":    `export async function run(): Promise<number> { const { cache } = await import('./AiSessionCache'); return cache; }`,
+		"modules/ai/AiSessionCache.ts":            `import { store } from './database/AiSessionsStore'; import { documents } from './database/AiDocumentsStore'; export const cache = store + documents;`,
+		"modules/ai/database/AiSessionsStore.ts":  `import { connection } from './AiConnection'; export const store = connection;`,
+		"modules/ai/database/AiDocumentsStore.ts": `import { connection } from './AiConnection'; export const documents = connection;`,
+		"modules/ai/database/AiConnection.ts":     `export const connection = 1;`,
+		// A file no test reaches holds the module's folder for the product.
+		"modules/ai/AiArguments.ts":         `export const verbs = ['ask'];`,
+		"modules/ai/AiCommandsLoad.test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./database/AiSessionsStore')];`,
+	}
+}
+
+// A command a dispatcher runs by its path is the product's, and so is all it imports, so a folder only it and its
+// load test reach is the product's too: the `database/` the session cache the command imports reaches. With no
+// dispatcher naming the command, the same folder is reached by the test alone and is reported, and a folder only the
+// test reaches is reported beside a dispatched command.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesADispatchedCommandsFolderAlone(test *testing.T) {
+	test.Parallel()
+
+	files := dispatchedCommandFiles()
+	if reported := testMaterialReportedOf(test, files, "modules/ai/AiCommandsLoad.test.ts"); len(reported) != 0 {
+		test.Errorf("reported %v, want none", reported)
+	}
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/ai/AiCommandsLoad.test.ts"))
+
+	undispatched := dispatchedCommandFiles()
+	delete(undispatched, "modules/main/Dispatch.ts")
+	expectTestMaterialFindings(test, runTestMaterial(test, undispatched, "modules/ai/AiCommandsLoad.test.ts"),
+		[2]string{"'./database/AiSessionsStore'", "modules/ai/database"})
+
+	withFixtures := dispatchedCommandFiles()
+	withFixtures["modules/ai/fixtures/session.json"] = `{}`
+	withFixtures["modules/ai/AiCommandsLoad.test.ts"] = `import { readFileSync } from 'node:fs'; ` +
+		withFixtures["modules/ai/AiCommandsLoad.test.ts"] +
+		` export const session = readFileSync('./fixtures/session.json', 'utf8');`
+	expectTestMaterialFindings(test, runTestMaterial(test, withFixtures, "modules/ai/AiCommandsLoad.test.ts"),
+		[2]string{"'./fixtures/session.json'", "modules/ai/fixtures"})
+}
+
 // moduleRootFiles is a project whose test in `tests/` alone imports one file, kept at path, with what else is given.
 func moduleRootFiles(path string, beside map[string]string) map[string]string {
 	files := map[string]string{

@@ -19,7 +19,8 @@ import (
 //     not import it itself.
 //   - No product file names it in a path (testMaterialSupportUnnamedByProduct), and none imports a file that does,
 //     so a command a dispatcher runs by its path, `'modules/ai/AiCommandLineInterface.ts'`, is the product's, with
-//     everything only it imports.
+//     everything only it imports. The survey reads it so before the folders are judged, so such a file is never
+//     test support here, and the folders its imports land in are the product's.
 //   - It is a script the rule reports on, `.ts` or `.js` and their kin, since a finding sits in the file.
 //   - It sits in the project, outside any `tests` folder and outside the folders the rule never judges
 //     (isTestMaterialName), and outside every reported folder, which moves whole and is reported once as a folder.
@@ -28,12 +29,11 @@ import (
 //     well, so the importers this program holds are not all its readers. Nexus's `MonetaryDecimalTransformer.ts`,
 //     which only its test imports in ahra, is Base's.
 func testMaterialSupportFilesOf(survey *testMaterialSurvey, folders *testMaterialFolders) []string {
-	support := testMaterialSupportUnnamedByProduct(survey)
 	var files []string
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
 		base := tspath.GetBaseFileName(fileName)
-		if !support[fileName] ||
+		if survey.kinds[fileName] != testMaterialTestSupport ||
 			!source_name.IsTestScriptExtension(base[strings.LastIndexByte(base, '.')+1:]) ||
 			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
 			continue
