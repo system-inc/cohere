@@ -432,10 +432,13 @@ a run did not check, `⚠ 1 runtime not checked`, so such a run never reads plai
 cache, in `.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run
 replays what that runtime's program found before and never another's.
 
-Lint and fixes still run on the project's own program alone until lint goes per runtime, so lint can disagree with a
-runtime's types: a rule that reads types may report a file its runtime's globals type-check cleanly, `document` in a
-WebBrowser file whose project tsconfig has no DOM, and a fix that only a runtime's globals would judge is not made
-under them (#zbed9xx).
+Each runtime lints the files it loads at run time, under its own tsconfig's globals, so a rule that reads types judges
+`document` in a WebBrowser file as the DOM declares it, and the project's own program lints the rest, a file every
+runtime reaches by a type alone among them. A finding two runtimes make is one finding naming both, as a type error
+is, and a run that only lints builds the runtimes for their walks. Each runtime is walked right after its own type
+check, so at most one runtime's program stands beside the project's own. Fixes still run on the project's own program
+alone, so a fixable finding only a runtime makes is reported and not fixed, and `--explain` explains under the
+project's own tsconfig (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 

@@ -25,19 +25,25 @@ import (
 // A project's runtimes (#zbed9xx) are each a program of its own, built from the runtime's roots under its own tsconfig
 // after the fix phase, so it reads the bytes the fixes left. A runtime reports the type errors of every project file
 // its program holds, a file it reaches by a type alone included, and the base program reports those of the files no
-// runtime holds. Lint and fixes stay on the base program, for every file.
+// runtime holds. A runtime lints the files it loads at run time, and the base program lints the rest, a file every
+// runtime reaches by a type alone among them (runtime_lint.go). Fixes stay on the base program, for every file.
 //
 // Each configuration of the run names its own runtimes (#r1wsj43): the run's own, and each nested repository's, whose
 // Cohere.ts governs its files. A runtime roots only files its configuration governs, so a root run never reads a
 // submodule's files as the root's runtime's roots, nor the root's as the submodule's. Its program may still reach a
 // file another configuration governs, which is then one it holds and reports on like any other.
 
-// runtimeTypes is what the runtimes' type checks found: every project file some runtime holds, whose type errors the
-// base program leaves to them, and each runtime's check, the run's own runtimes first in name order, then each nested
-// repository's, outermost first.
-type runtimeTypes struct {
-	held   map[tspath.PathKey]struct{}
-	checks []runtimeTypeCheck
+// runtimePrograms is what the runtimes' programs found: every project file some runtime holds, whose type errors the
+// base program leaves to them; each runtime's type check; every file some runtime lints, by file name, which the base
+// program leaves to them; and each runtime's lint walk. Each list is the run's own runtimes first in name order, then
+// each nested repository's, outermost first. lintStopped is whether some runtime found a source type error, which
+// stops lint (sourceTypeFindings), so the runtimes checked after it walked nothing.
+type runtimePrograms struct {
+	held        map[tspath.PathKey]struct{}
+	checks      []runtimeTypeCheck
+	linted      map[string]bool
+	lints       []runtimeLint
+	lintStopped bool
 }
 
 // runtimeTypeCheck is one runtime's type check: its label (projectRuntime.label), which its findings name, and how its
@@ -102,10 +108,15 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 	return roots
 }
 
-// checkRuntimeTypes type-checks the project under each runtime its configurations name (projectRuntimesOf), one at a
-// time, each only once the base program's check is done, so no two programs' checkers run at once and the checker
-// count is shared, never multiplied. Nothing holds a runtime's program once it is checked, so at most one stands beside
-// the base program.
+// checkRuntimes type-checks the project under each runtime its configurations name (projectRuntimesOf), and lints the
+// files each loads at run time, one runtime at a time, each only once the base program's check is done, so no two
+// programs' checkers run at once and the checker count is shared, never multiplied. A runtime is walked right after
+// its own check, and nothing holds its program once it is walked, so at most one stands beside the base program. A
+// source type error stops lint wherever it is found, so once a runtime has one, the runtimes after it walk nothing:
+// a walk of a runtime checked before it is thrown away with the rest of lint when the types phase bails.
+//
+// baseCheck is nil in a run that doesn't type-check, and then no runtime is checked either. lint is nil in a run that
+// doesn't lint, and then no runtime is walked.
 //
 // Each runtime checks against its own slot (attachRuntimeTypesCache) and keeps its build info in the slot's directory,
 // so a warm run replays what its own program found before, never another's.
@@ -122,7 +133,7 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 // can be written, a nested repository's at a root run, and the root's runtimes in a project below. Refused there, it
 // would stop every run of the root, or of that project. So is a runtime whose tsconfig type-checks none of the files
 // it holds, as under noCheck: it roots files, and checks nothing.
-func checkRuntimeTypes(
+func checkRuntimes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
 	location projectLocation,
@@ -133,7 +144,8 @@ func checkRuntimeTypes(
 	singleThreaded bool,
 	inputs *program.InputRecorder,
 	persist bool,
-) (runtimeTypes, error) {
+	lint *runtimeLintRequest,
+) (runtimePrograms, error) {
 	var runtimes []projectRuntime
 	var roots [][]string
 	for _, runtime := range projectRuntimesOf(configuration, location.Root) {
@@ -145,11 +157,11 @@ func checkRuntimeTypes(
 		}
 		rootedAnywhere, rootedAnywhereError := runtimeRootedAnywhere(invocation, configuration, runtime)
 		if rootedAnywhereError != nil {
-			return runtimeTypes{}, fmt.Errorf("reading what the %s runtime roots: %w", runtime.label(),
+			return runtimePrograms{}, fmt.Errorf("reading what the %s runtime roots: %w", runtime.label(),
 				rootedAnywhereError)
 		}
 		if !rootedAnywhere {
-			return runtimeTypes{}, fmt.Errorf("validating the lint config: lint config %s: %q roots none of the "+
+			return runtimePrograms{}, fmt.Errorf("validating the lint config: lint config %s: %q roots none of the "+
 				"files this file governs and leaves checked, and a runtime that checks nothing can't read green: "+
 				"name a glob one of them matches, or a directive one of them opens with",
 				runtime.runtime.DeclaredIn, "runtimes."+runtime.runtime.Name+".roots")
@@ -157,7 +169,7 @@ func checkRuntimeTypes(
 		noteRuntimeNotChecked(invocation, runtime, "roots none of this run's files")
 	}
 	if len(runtimes) == 0 {
-		return runtimeTypes{}, nil
+		return runtimePrograms{}, nil
 	}
 	projectFileNames := make([]string, 0, len(graph.ProjectFiles()))
 	for _, sourceFile := range graph.ProjectFiles() {
@@ -168,7 +180,7 @@ func checkRuntimeTypes(
 		scope[sourceFile.PathKey()] = struct{}{}
 	}
 
-	found := runtimeTypes{held: map[tspath.PathKey]struct{}{}}
+	found := runtimePrograms{held: map[tspath.PathKey]struct{}{}, linted: map[string]bool{}}
 	for index, runtime := range runtimes {
 		buildStart := time.Now()
 		runtimeGraph, buildError := program.Build(program.Options{
@@ -183,7 +195,8 @@ func checkRuntimeTypes(
 			ContentPack:           openContentPack(invocation, location.Root),
 		})
 		if buildError != nil {
-			return runtimeTypes{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(), buildError)
+			return runtimePrograms{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
+				buildError)
 		}
 		buildDuration := time.Since(buildStart)
 		// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it under its
@@ -198,34 +211,50 @@ func checkRuntimeTypes(
 			noteRuntimeNotChecked(invocation, runtime, "type-checks none of the files it holds")
 			continue
 		}
-		// The build parsed beside the base program's check; the slot, whose shapes may take a declaration emit, and the
-		// checking wait for it to end.
-		baseCheck.wait()
-		checkStart := time.Now()
-		slot := attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)
-		check := startTypeCheck(invocation, callerContext, runtimeGraph,
-			runtimeBuildInformationStore(invocation, location.Root, slot), slot)
-		var reported []*ast.SourceFile
-		for _, sourceFile := range checked {
-			found.held[sourceFile.PathKey()] = struct{}{}
-			if _, inScope := scope[sourceFile.PathKey()]; inScope {
-				reported = append(reported, sourceFile)
+		if baseCheck != nil {
+			// The build parsed beside the base program's check; the slot, whose shapes may take a declaration emit,
+			// and the checking wait for it to end.
+			baseCheck.wait()
+			checkStart := time.Now()
+			slot := attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)
+			check := startTypeCheck(invocation, callerContext, runtimeGraph,
+				runtimeBuildInformationStore(invocation, location.Root, slot), slot)
+			var reported []*ast.SourceFile
+			for _, sourceFile := range checked {
+				found.held[sourceFile.PathKey()] = struct{}{}
+				if _, inScope := scope[sourceFile.PathKey()]; inScope {
+					reported = append(reported, sourceFile)
+				}
 			}
+			reported, _ = typeCheckedFiles(reported, configuration)
+			diagnostics := finishTypeCheck(invocation, callerContext, check, reported, persist)
+			replayed := 0
+			if check.replayed > 0 {
+				replayed = check.reuse.ReplayedAmong(reported)
+			}
+			typeCheck := runtimeTypeCheck{
+				name:     runtime.label(),
+				spoken:   runtime.spoken(),
+				findings: typeFindingsOf(runtimeGraph, diagnostics),
+				files:    len(reported),
+				replayed: replayed,
+				elapsed:  buildDuration + time.Since(checkStart),
+			}
+			found.checks = append(found.checks, typeCheck)
+			found.lintStopped = found.lintStopped || sourceTypeFindings(typeCheck.findings) > 0
 		}
-		reported, _ = typeCheckedFiles(reported, configuration)
-		diagnostics := finishTypeCheck(invocation, callerContext, check, reported, persist)
-		replayed := 0
-		if check.replayed > 0 {
-			replayed = check.reuse.ReplayedAmong(reported)
+		if lint == nil || found.lintStopped {
+			continue
 		}
-		found.checks = append(found.checks, runtimeTypeCheck{
-			name:     runtime.label(),
-			spoken:   runtime.spoken(),
-			findings: typeFindingsOf(runtimeGraph, diagnostics),
-			files:    len(reported),
-			replayed: replayed,
-			elapsed:  buildDuration + time.Since(checkStart),
-		})
+		walked, walkError := lintRuntime(callerContext, invocation, location, graph, runtimeGraph, configuration,
+			runtime, roots[index], scope, lint)
+		if walkError != nil {
+			return runtimePrograms{}, walkError
+		}
+		for fileName := range walked.files {
+			found.linted[fileName] = true
+		}
+		found.lints = append(found.lints, walked)
 	}
 	return found, nil
 }

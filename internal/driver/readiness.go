@@ -3,6 +3,7 @@ package driver
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -92,15 +93,17 @@ func notMeasured(reason string) *readinessSummary {
 	return &readinessSummary{Reason: reason, OptionsMissing: []string{}, FailingFilesByRule: map[string]int{}}
 }
 
-// measureReadiness reads the walk's records against the files the type phase reported in.
+// measureReadiness reads the walk's records against the files the type phase reported in. options are the compiler
+// options of each program whose walk the records came from, the project's own and each runtime's (#zbed9xx): an
+// option one of them lacks is missing.
 func measureReadiness(records map[string]*program.AdamicRecord, typeErrorFiles map[string]bool,
-	options *core.CompilerOptions) *readinessSummary {
+	options ...*core.CompilerOptions) *readinessSummary {
 	summary := &readinessSummary{Measured: true, OptionsMissing: []string{}, FailingFilesByRule: map[string]int{}}
-	if options != nil {
-		for _, option := range adamicOptions {
-			if !option.on(options) {
-				summary.OptionsMissing = append(summary.OptionsMissing, option.name)
-			}
+	for _, option := range adamicOptions {
+		if slices.ContainsFunc(options, func(programOptions *core.CompilerOptions) bool {
+			return programOptions != nil && !option.on(programOptions)
+		}) {
+			summary.OptionsMissing = append(summary.OptionsMissing, option.name)
 		}
 	}
 	for fileName, record := range records {
@@ -174,12 +177,14 @@ func requestedReadiness(invocation *cohereInvocation) *program.Readiness {
 	return readiness
 }
 
-// readinessOf is the run's readiness from its walk.
+// readinessOf is the run's readiness from its walk, result, the base program's with each runtime's in lints merged in
+// (mergeLint), each file measured under the options of the program that linted it.
 func readinessOf(
 	graph *program.Graph,
 	result program.Result,
 	typesRan bool,
 	typeErrorFiles map[string]bool,
+	lints []runtimeLint,
 ) *readinessSummary {
 	if _, readinessSetError := readinessSet(); readinessSetError != nil {
 		return notMeasured(readinessSetError.Error())
@@ -190,5 +195,9 @@ func readinessOf(
 	if result.Adamic == nil {
 		return notMeasured("the walk measured nothing")
 	}
-	return measureReadiness(result.Adamic, typeErrorFiles, graph.Program.Options())
+	options := []*core.CompilerOptions{graph.Program.Options()}
+	for _, walked := range lints {
+		options = append(options, walked.options)
+	}
+	return measureReadiness(result.Adamic, typeErrorFiles, options...)
 }

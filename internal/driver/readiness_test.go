@@ -141,3 +141,39 @@ func TestTheFooterAndTheSummarySayReadiness(test *testing.T) {
 		test.Errorf("a run that asked and did not lint has no not-measured adamic object in its summary: %s", asked)
 	}
 }
+
+// TestReadinessNamesAnOptionAnyLintingProgramLacks: with runtimes, each file is measured under the program that linted
+// it (#zbed9xx), so an option the project's own tsconfig sets and a runtime's lacks is still named as lacking.
+func TestReadinessNamesAnOptionAnyLintingProgramLacks(test *testing.T) {
+	test.Parallel()
+	records := map[string]*program.AdamicRecord{
+		"/a.ts": {Counts: []program.AdamicCount{{Rule: "adamic/single-spread"}}},
+	}
+	runtimeOptions := adamicOptionsOn()
+	runtimeOptions.ExactOptionalPropertyTypes = core.TSFalse
+	if got, want := measureReadiness(records, nil, adamicOptionsOn(), runtimeOptions).segment(),
+		"100% Adamic-ready (1 of 1; tsconfig lacks exactOptionalPropertyTypes)"; got != want {
+		test.Errorf("segment %q, want %q", got, want)
+	}
+}
+
+// TestALintedFileReadsAsReadyOnlyIfEveryProgramMeasuredItReady: a file two runtimes linted keeps the record that reads
+// least ready, one unmeasured over one measured, and more findings over fewer.
+func TestALintedFileReadsAsReadyOnlyIfEveryProgramMeasuredItReady(test *testing.T) {
+	test.Parallel()
+	clean := &program.AdamicRecord{Counts: []program.AdamicCount{{Rule: "adamic/single-spread"}}}
+	failing := &program.AdamicRecord{Counts: []program.AdamicCount{{Rule: "adamic/single-spread", Findings: 1}}}
+	skipped := &program.AdamicRecord{Counts: clean.Counts, Skipped: []string{"adamic/nominal-class"}}
+	for name, row := range map[string]struct {
+		first, second, want *program.AdamicRecord
+	}{
+		"clean, then failing":   {clean, failing, failing},
+		"failing, then clean":   {failing, clean, failing},
+		"clean, then skipped":   {clean, skipped, skipped},
+		"skipped, then failing": {skipped, failing, skipped},
+	} {
+		if got := worseAdamic(row.first, row.second); got != row.want {
+			test.Errorf("%s: kept %+v, want %+v", name, got, row.want)
+		}
+	}
+}
