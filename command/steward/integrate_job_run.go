@@ -435,6 +435,9 @@ type integrateJobRun struct {
 	// readers is the job's whole tree readers' stage, made once the job's tree, scratch and merge are set
 	// (newWholeTreeStage), its own copies of them never changed after, so it reaches nothing of the job.
 	readers *wholeTreeStage
+	// wholeTreeAskFailing is each red run of root's whole tree readers on the runner's verb road (wholeTreeAsked), as
+	// the report names a failing package run, nil when none was red or none was asked.
+	wholeTreeAskFailing []failingRun
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
@@ -1594,32 +1597,48 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	pin := job.typeScriptPin()
 	// The whole tree readers leave the module's go test (#zwaj870): each keyed one's test binary is built first, by the
 	// script in its build mode, so its key holds the binary that will run; each whose key matches a pass is skipped,
-	// and each other runs in a go test of its own, its reads held to its key once it ran.
-	phases.enter("whole tree keys")
-	// A keyed run plan left in packages runs there with the module's, as plan said of it, so its fallback asks nothing
-	// more of the job.
-	packages, dueReaders, _, wholeTreeError := job.readers.plan(
-		whole_tree_readers.Readers,
-		gated.listing.packages,
-		gated.races,
-		func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
-			phases.enter("whole tree build")
-			defer phases.enter("whole tree keys")
-			return job.readers.buildWholeTreeReaders(script, pin, job.typeScript, importPaths, raceImportPaths,
-				job.errorStream)
-		},
-	)
-	phases.enter(testsRestPhase)
-	if wholeTreeError != nil {
-		fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
-		return "", 1
+	// and each other runs in a go test of its own, its reads held to its key once it ran. Under the runner's go-test
+	// verb root runs them in the job's place, as the job account, and the job reads root's answer (wholeTreeAsked):
+	// before any test of the job's, since root's verb runs one call at a time, so the ask never meets a test's.
+	var packages []string
+	var dueReaders []dueWholeTreeReader
+	if job.goTestRunner != "" {
+		phases.enter("whole tree ask")
+		packages, code = job.wholeTreeAsked(whole_tree_readers.Readers, gated.listing.packages, gated.races)
+		phases.enter(testsRestPhase)
+		if code != 0 {
+			return "", code
+		}
+	} else {
+		phases.enter("whole tree keys")
+		// A keyed run plan left in packages runs there with the module's, as plan said of it, so its fallback asks
+		// nothing more of the job.
+		var wholeTreeError error
+		packages, dueReaders, _, wholeTreeError = job.readers.plan(
+			whole_tree_readers.Readers,
+			gated.listing.packages,
+			gated.races,
+			func(importPaths []string, raceImportPaths []string) (wholeTreeBuilt, error) {
+				phases.enter("whole tree build")
+				defer phases.enter("whole tree keys")
+				return job.readers.buildWholeTreeReaders(script, pin, job.typeScript, importPaths, raceImportPaths,
+					job.errorStream)
+			},
+		)
+		phases.enter(testsRestPhase)
+		if wholeTreeError != nil {
+			fmt.Fprintf(job.errorStream, "steward: %v, so no test ran\n", wholeTreeError)
+			return "", 1
+		}
 	}
 	wholeTreeLine := wholeTreeScriptLine(job.readers, dueReaders)
 	gated.listing.packages = packages
-	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.readers.plan).
+	// A reader's -race run is keyed apart, so its token leaves the -race run's, skipped or due (job.readers.plan), or
+	// asked of root (takenForAsk).
 	gated.races = racesLeft(gated.races, job.readers.racesTaken)
 	// Under the verb a whole tree reader's tests would run in the recorded runs, on the work's copy and with no gate,
-	// so the tests refuse before any runs (#stewverb, M2); and the Swift shard the account's own go keeps is said.
+	// so the tests refuse before any runs (#stewverb, M2), which holds what root was asked to judge to every reader
+	// that must leave them (takenForAsk); and the Swift shard the account's own go keeps is said.
 	if job.goTestRunner != "" {
 		if named := wholeTreeReadersInRecordedRuns(whole_tree_readers.Readers, gated.listing.packages, gated.races,
 			job.readers.gating.keyed); len(named) > 0 {
