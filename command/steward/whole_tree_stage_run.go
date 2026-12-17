@@ -694,7 +694,7 @@ func (stage *wholeTreeStage) buildWholeTreeReaders(script string, pin string, ty
 	stage.goTool = child
 	// A build that says no git keys no reader that starts one, and says so; the others are keyed as before.
 	// On darwin a tool in /usr/bin, where macOS keeps its git, is xcrun's stand-in for the real one.
-	git, gitError := readWholeTreeGit(output, filepath.Dir(shimGit))
+	git, gitError := readWholeTreeGit(output, filepath.Dir(shimGit), stage.tree)
 	if gitError != nil {
 		stage.say("whole tree git not read, so a reader that starts git runs in Tests: %v", gitError)
 	}

@@ -23,8 +23,11 @@ var gitlinkListing = [][]string{{"ls-files", "--stage", "-z"}}
 // with stand-in tools, a git found through a link comes back as the link's target with its version and the digest of
 // its bytes, and its run line runs that real file sealed. On darwin a git that resolves into the stand-ins' directory,
 // as /usr/bin/git does, comes back as the real git xcrun names, with that git's version, and a git found elsewhere is
-// kept; either way its script holds `DEVELOPER_DIR` at the developer directory xcode-select answered. A `PATH` with no
-// git says nothing, which reads as no git, and a path or value holding a single quote is refused rather than quoted.
+// kept; either way its script holds `DEVELOPER_DIR` at the developer directory xcode-select answered. Its run line
+// trusts the readers' tree, symlinks resolved, as git's safe.directory, and sets core.fsmonitor and core.hooksPath to
+// nothing, each through git's environment configuration, and its keyed line names the tree by its role (#stewverb). A
+// `PATH` with no git says nothing, which reads as no git, a path or value holding a single quote is refused rather
+// than quoted, and so is a tree safe.directory couldn't name exactly.
 func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 	test.Parallel()
 	shell, lookError := exec.LookPath("sh")
@@ -62,10 +65,23 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 		}
 		return output
 	}
-	sealed := "GIT_CONFIG_NOSYSTEM='1' GIT_CONFIG_GLOBAL='/dev/null' "
-	// What the key holds of the line: git's path and the developer directory as tokens (#zbaxvhs).
-	keyedElsewhere := sealed + "exec '" + keyedGitTool + "' \"$@\"\n"
-	keyedOnDarwin := sealed + "DEVELOPER_DIR='" + keyedDeveloperDirectory + "' exec '" + keyedGitTool + "' \"$@\"\n"
+	// The tree the readers run in, as given and as git resolves it, which the run line trusts (#stewverb).
+	tree := test.TempDir()
+	trusted, resolveError := filepath.EvalSymlinks(tree)
+	if resolveError != nil {
+		test.Fatal(resolveError)
+	}
+	sealedTrusting := func(trusting string) string {
+		return "GIT_CONFIG_NOSYSTEM='1' GIT_CONFIG_GLOBAL='/dev/null' GIT_CONFIG_COUNT='3' " +
+			"GIT_CONFIG_KEY_0='safe.directory' GIT_CONFIG_VALUE_0='" + trusting + "' " +
+			"GIT_CONFIG_KEY_1='core.fsmonitor' GIT_CONFIG_VALUE_1='false' " +
+			"GIT_CONFIG_KEY_2='core.hooksPath' GIT_CONFIG_VALUE_2='/dev/null' "
+	}
+	sealed := sealedTrusting(trusted)
+	// What the key holds of the line: git's path, the developer directory and the tree as tokens (#zbaxvhs).
+	keyedElsewhere := sealedTrusting(keyedTreeRole) + "exec '" + keyedGitTool + "' \"$@\"\n"
+	keyedOnDarwin := sealedTrusting(keyedTreeRole) + "DEVELOPER_DIR='" + keyedDeveloperDirectory + "' exec '" +
+		keyedGitTool + "' \"$@\"\n"
 	for _, row := range []struct {
 		name, first, system string
 		want                wholeTreeGit
@@ -81,7 +97,7 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 				"' \"$@\"\n", keyedRun: keyedOnDarwin}},
 	} {
 		output := run(row.first, row.system)
-		git, readError := readWholeTreeGit(output, standIns)
+		git, readError := readWholeTreeGit(output, standIns, tree)
 		if readError != nil {
 			test.Errorf("%s: its lines don't read: %v\n%s", row.name, readError, output)
 			continue
@@ -90,7 +106,7 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 			test.Errorf("%s: the block's git read as %+v, want %+v, from:\n%s", row.name, *git, row.want, output)
 		}
 	}
-	if git, readError := readWholeTreeGit(run(resolvedTemporary(test), "linux"), standIns); readError == nil {
+	if git, readError := readWholeTreeGit(run(resolvedTemporary(test), "linux"), standIns, tree); readError == nil {
 		test.Errorf("a PATH with no git read as %+v", git)
 	}
 	quoted := filepath.Join(resolvedTemporary(test), "it's", "git")
@@ -120,8 +136,15 @@ func TestTheBuildSaysItsGitAsTheJobReadsIt(test *testing.T) {
 			filepath.Join(standIns, "git"),
 		),
 	} {
-		if git, readError := readWholeTreeGit([]byte(lines), standIns); readError == nil {
+		if git, readError := readWholeTreeGit([]byte(lines), standIns, tree); readError == nil {
 			test.Errorf("%s read as %+v", name, git)
+		}
+	}
+	// A tree git's safe.directory couldn't name exactly: no whole path, or one git reads as a prefix pattern.
+	for name, untrusted := range map[string]string{"no tree": "", "a pattern": filepath.Join(tree, "*")} {
+		lines := []byte(said(realGit, "linux", "", ""))
+		if git, readError := readWholeTreeGit(lines, standIns, untrusted); readError == nil {
+			test.Errorf("a git for %s read as %+v", name, git)
 		}
 	}
 }
@@ -217,7 +240,8 @@ func standInTools(test *testing.T) (string, *wholeTreeGit) {
 	writeExecutableFixture(test, filepath.Join(tools, "cc"), "#!/bin/sh\necho compiled\n")
 	writeExecutableFixture(test, filepath.Join(tools, "python3"), "#!/bin/sh\necho interpreted\n")
 	git, readError := readWholeTreeGit([]byte(boxWholeTreeGitMarker+"path "+filepath.Join(tools, "git")+"\n"+
-		boxWholeTreeGitMarker+"version git version 2.50.0\n"+boxWholeTreeGitMarker+"system linux\n"), "/usr/bin")
+		boxWholeTreeGitMarker+"version git version 2.50.0\n"+boxWholeTreeGitMarker+"system linux\n"), "/usr/bin",
+		resolvedTemporary(test))
 	if readError != nil {
 		test.Fatal(readError)
 	}
@@ -394,5 +418,93 @@ func TestTheGitScriptRunsOnlyWhatItsReaderAllows(test *testing.T) {
 			test.Errorf("%s: the script exited %d saying %q, want 97 and its arguments said, git never started",
 				row.name, exit, said)
 		}
+	}
+}
+
+// A reader's git run as another account reads the tree its script was read for and no other (#stewverb): a real git,
+// sealed as the script seals it and told the repository's owner differs (GIT_TEST_ASSUME_DIFFERENT_OWNER, git's own
+// way to try its check without a second account, which a test can't make without root), lists the index of that tree
+// through its script, and through a script read for another tree refuses it as dubious, exit 128. Through the script
+// git reads safe.directory as the command line's, at the tree's path, and core.fsmonitor and core.hooksPath at
+// nothing, over the repository's own config, which sets each otherwise. Two trees at other paths give one keyed
+// script, and two scripts that run.
+func TestTheGitScriptTrustsTheTreeItWasReadFor(test *testing.T) {
+	test.Parallel()
+	shell, lookError := exec.LookPath("sh")
+	if lookError != nil {
+		test.Fatalf("the script runs under sh, which isn't on PATH: %v", lookError)
+	}
+	realGit, gitError := exec.LookPath("git")
+	if gitError != nil {
+		test.Fatalf("the script runs a real git, which isn't on PATH: %v", gitError)
+	}
+	tree, _ := committedTree(test, map[string]string{"go.mod": "module example.com/trusted\n\ngo 1.27\n"})
+	other, _ := committedTree(test, map[string]string{"go.mod": "module example.com/other\n\ngo 1.27\n"})
+	// What the job account may write in the repository's own config, each of which the script's settings outweigh.
+	configuration, openError := os.OpenFile(filepath.Join(tree, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
+	if openError != nil {
+		test.Fatal(openError)
+	}
+	_, writeError := configuration.WriteString(
+		"[core]\n\tfsmonitor = true\n\thooksPath = " + filepath.Join(tree, "hooks") +
+			"\n[safe]\n\tdirectory = /elsewhere\n",
+	)
+	if closeError := configuration.Close(); writeError != nil || closeError != nil {
+		test.Fatalf("writing the repository's config: %v", errors.Join(writeError, closeError))
+	}
+	invocations := [][]string{{"ls-files", "--stage", "-z"}, {"config", "--show-origin", "--get", "safe.directory"},
+		{"config", "--get", "core.fsmonitor"}, {"config", "--get", "core.hooksPath"}}
+	readFor := func(checkout string) *wholeTreeGit {
+		test.Helper()
+		git, readError := readWholeTreeGit([]byte(boxWholeTreeGitMarker+"path "+realGit+"\n"+boxWholeTreeGitMarker+
+			"version git version 2.50.0\n"+boxWholeTreeGitMarker+"system linux\n"), "/usr/bin", checkout)
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		return git
+	}
+	trusting, trustingOther := readFor(tree), readFor(other)
+	run := func(git *wholeTreeGit, arguments ...string) (string, int) {
+		test.Helper()
+		script := filepath.Join(resolvedTemporary(test), "git")
+		writeExecutableFixture(test, script, git.script(invocations))
+		command := exec.Command(shell, append([]string{script}, arguments...)...)
+		command.Dir = tree
+		command.Env = append(os.Environ(), "GIT_TEST_ASSUME_DIFFERENT_OWNER=1")
+		output, runError := command.CombinedOutput()
+		var exited *exec.ExitError
+		if errors.As(runError, &exited) {
+			return strings.TrimSpace(string(output)), exited.ExitCode()
+		} else if runError != nil {
+			test.Fatal(runError)
+		}
+		return strings.TrimSpace(string(output)), 0
+	}
+	if said, exit := run(trusting, "ls-files", "--stage", "-z"); exit != 0 || !strings.HasSuffix(said, "\tgo.mod\x00") {
+		test.Errorf("the script read for the tree exited %d listing %q, want its index, go.mod in it", exit, said)
+	}
+	if said, exit := run(trustingOther, "ls-files", "--stage", "-z"); exit != 128 ||
+		!strings.Contains(said, "dubious ownership") {
+		test.Errorf("the script read for another tree exited %d saying %q, want git's refusal, 128", exit, said)
+	}
+	for _, row := range []struct {
+		arguments []string
+		want      string
+	}{
+		{[]string{"config", "--show-origin", "--get", "safe.directory"}, "command line:\t" + tree},
+		{[]string{"config", "--get", "core.fsmonitor"}, "false"},
+		{[]string{"config", "--get", "core.hooksPath"}, "/dev/null"},
+	} {
+		if said, exit := run(trusting, row.arguments...); exit != 0 || said != row.want {
+			test.Errorf("git %s through the script exited %d saying %q, want %q", strings.Join(row.arguments, " "),
+				exit, said, row.want)
+		}
+	}
+	if trusting.keyedScript(invocations) != trustingOther.keyedScript(invocations) {
+		test.Errorf("two trees gave two keyed scripts:\n%s\n%s", trusting.keyedScript(invocations),
+			trustingOther.keyedScript(invocations))
+	}
+	if trusting.script(invocations) == trustingOther.script(invocations) {
+		test.Error("two trees gave one script, so neither names its own")
 	}
 }

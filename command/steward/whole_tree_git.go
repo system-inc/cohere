@@ -15,8 +15,8 @@ import (
 // submodules with `git ls-files --stage -z` (project.GitlinksOf), so a test that reads a workspace starts git. Its key
 // and its proof take in that one child the way they take in go (whole_tree_go.go): the build of the readers says the
 // git its `PATH` finds (boxWholeTreeGitMarker), and the wrapper's `PATH` names a directory of the job's own holding one
-// script, git, that runs that git with its system and user configuration sealed, and only as the reader allows
-// (wholeTreeGit.script). git's own
+// script, git, that runs that git with its system and user configuration sealed, trusting the readers' tree alone
+// (wholeTreeGitTrusting), and only as the reader allows (wholeTreeGit.script). git's own
 // directory never goes on a `PATH`: on a Mac it is the Command Line Tools' bin, cc, clang and python3 beside it. On a
 // Mac the git a `PATH` finds is usually /usr/bin/git, xcrun's stand-in, which picks a real git by `DEVELOPER_DIR` or
 // xcode-select, so there the key holds the real git xcrun names and the script runs it with that `DEVELOPER_DIR`.
@@ -31,9 +31,10 @@ const boxWholeTreeGitMarker = "steward-gate: whole tree git "
 // wholeTreeGit is the git a reader's test starts, as the build of the readers found it: path, the real file its
 // `PATH` names, or on darwin the one xcrun names when that is xcrun's stand-in; version, its `git --version`; digest,
 // the sha256 of that file's bytes, so a git replaced in place under the same version moves the key; run, the line
-// that runs that path sealed, which every reader's script ends in (script); and keyedRun, that line with git's path
-// and the developer directory written as keyedGitTool and keyedDeveloperDirectory, which is what a key holds of it
-// (keyedScript), since its version and digest say what git is wherever it lies (#zbaxvhs).
+// that runs that path sealed and trusting the readers' tree (wholeTreeGitTrusting), which every reader's script ends
+// in (script); and keyedRun, that line with git's path, the developer directory and the tree written as keyedGitTool,
+// keyedDeveloperDirectory and keyedTreeRole, which is what a key holds of it (keyedScript), since its version and
+// digest say what git is wherever it lies, and the tree is the one the key reads wherever it lies (#zbaxvhs).
 type wholeTreeGit struct {
 	path     string
 	version  string
@@ -86,19 +87,43 @@ func gitScriptRunning(run string, invocations [][]string) string {
 // child reads the repository's own `.git` alone, which a copied tree that is its `HEAD` alone holds as the key names.
 var wholeTreeGitSealed = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null"}
 
+// wholeTreeGitTrusting is what the git script sets beside wholeTreeGitSealed for the readers' tree at tree, the top of
+// the repository their git reads (#stewverb). steward whole-tree --through-runner runs a reader's binary as another
+// account while the job account owns the checkout, and git refuses another owner's repository as dubious unless
+// safe.directory names it, which sealed, nothing else does. These are Loom's terms for that run, agreed on #stewverb:
+// safe.directory names the command's own tree by its exact path, never `*` nor a prefix pattern, through git's
+// environment configuration, which git reads as the command line's and honours for safe.directory, as it never does
+// the repository's own; and core.fsmonitor and core.hooksPath are set to nothing the same way, since either set in
+// the repository's config, which the job account writes, would have the other account's git start a program. git
+// reads each after the repository's config, so each is the value git uses. Where one account runs the readers and
+// owns the tree, as in the integrate job, git never consults safe.directory, and `ls-files --stage -z` starts no hook
+// and lists the same index with no monitor, so the readers' answers are the same.
+func wholeTreeGitTrusting(tree string) []string {
+	return []string{"GIT_CONFIG_COUNT=3", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=" + tree,
+		"GIT_CONFIG_KEY_1=core.fsmonitor", "GIT_CONFIG_VALUE_1=false",
+		"GIT_CONFIG_KEY_2=core.hooksPath", "GIT_CONFIG_VALUE_2=/dev/null"}
+}
+
 // readWholeTreeGit is the git the build of the readers said (boxWholeTreeGitMarker), its path resolved through every
-// link, or why output says none: a build that says no path, no version or no system names no git a key could hold,
-// and neither does a darwin build that says no developer directory. On darwin a git that resolves into standIns, the
-// directory of macOS's xcrun stand-ins, is read as the real git xcrun named, and one that still resolves there is
-// refused, since the git it runs is chosen past what the key holds.
-func readWholeTreeGit(output []byte, standIns string) (*wholeTreeGit, error) {
+// link, for readers run in tree, or why output says none: a build that says no path, no version or no system names no
+// git a key could hold, and neither does a darwin build that says no developer directory. On darwin a git that
+// resolves into standIns, the directory of macOS's xcrun stand-ins, is read as the real git xcrun named, and one that
+// still resolves there is refused, since the git it runs is chosen past what the key holds. Its run line trusts tree
+// by its real path, symlinks resolved as git resolves the path it checks, and its keyed line names it keyedTreeRole,
+// as the rest of a key does (wholeTreeGitTrusting); a tree with no whole path, or whose last segment is `*`, which git
+// reads as a prefix pattern, is refused.
+func readWholeTreeGit(output []byte, standIns string, tree string) (*wholeTreeGit, error) {
 	said, sayError := wholeTreeSaid(output, boxWholeTreeGitMarker)
 	if sayError != nil {
 		return nil, sayError
 	}
+	trusted := resolvedPath(tree)
+	if !filepath.IsAbs(trusted) || filepath.Base(trusted) == "*" {
+		return nil, fmt.Errorf("the tree %q is no whole path that git's safe.directory names exactly", tree)
+	}
 	found, version := said["path"], said["version"]
-	variables := slices.Clone(wholeTreeGitSealed)
-	keyedVariables := slices.Clone(wholeTreeGitSealed)
+	variables := slices.Concat(wholeTreeGitSealed, wholeTreeGitTrusting(trusted))
+	keyedVariables := slices.Concat(wholeTreeGitSealed, wholeTreeGitTrusting(keyedTreeRole))
 	switch system := strings.TrimSpace(said["system"]); system {
 	case "":
 		return nil, fmt.Errorf("the build said no system of its git %s", found)
