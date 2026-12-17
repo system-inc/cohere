@@ -736,10 +736,11 @@ func stageCohereConfigurationTypes(moduleDirectory string, packageDirectory stri
 const PolicyDirectoryName = "policy"
 
 // ShippedPolicyFileNames are the vocabularies the dispatcher package ships beside the binary that embeds
-// them. Shouting.json is the one list of capitals the shouting rules allow, and a consumer that keeps a
-// check of its own reads it from the install rather than keeping a copy, so `pnpm update` moves both at
-// once (#158ma2r).
-var ShippedPolicyFileNames = []string{"Shouting.json"}
+// them, each one a consumer's own check reads from the install rather than from a copy, so `pnpm update`
+// moves both at once. Shouting.json is the one list of capitals the shouting rules allow (#158ma2r).
+// Abbreviations.json and KeywordTerms.json are the abbreviation vocabulary and the keyword spellings
+// beside it, which ahra's ESLint twin compares its copies with at the cohere it pins (#qmjvt3a).
+var ShippedPolicyFileNames = []string{"Shouting.json", "Abbreviations.json", "KeywordTerms.json"}
 
 // stageShippedPolicies copies the shipped vocabularies into the dispatcher package. One that is missing,
 // empty or not JSON stops the release, since a consumer reading it would find no list, or one that
