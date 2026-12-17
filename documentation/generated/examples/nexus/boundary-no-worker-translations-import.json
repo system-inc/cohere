@@ -1,0 +1,4 @@
+{
+    "rule": "nexus/boundary-no-worker-translations-import",
+    "assertedMessageIds": ["workerImportsTranslations"]
+}

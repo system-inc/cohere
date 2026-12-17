@@ -186,7 +186,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 319,
+        "rulesOn": 320,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -903,6 +903,10 @@
             },
             {
                 "name": "nexus/boundary-no-internal-import",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
                 "severity": "error"
             },
             {
@@ -1785,7 +1789,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 384,
+        "rulesOn": 385,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -2414,6 +2418,10 @@
             },
             {
                 "name": "nexus/boundary-no-internal-import",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
                 "severity": "error"
             },
             {
@@ -4447,7 +4455,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 345,
+        "rulesOn": 346,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -5367,6 +5375,10 @@
                         "allowed": ["@project/Project"]
                     }
                 ]
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
+                "severity": "error"
             },
             {
                 "name": "nexus/concurrency-no-check-then-write",
@@ -6493,7 +6505,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 348,
+        "rulesOn": 349,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -7235,6 +7247,10 @@
                         ]
                     }
                 ]
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
+                "severity": "error"
             },
             {
                 "name": "nexus/concurrency-no-check-then-write",
@@ -8403,7 +8419,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 308,
+        "rulesOn": 309,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -9080,6 +9096,10 @@
             },
             {
                 "name": "nexus/boundary-no-internal-import",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
                 "severity": "error"
             },
             {
@@ -9957,7 +9977,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 296,
+        "rulesOn": 297,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -10586,6 +10606,10 @@
             },
             {
                 "name": "nexus/boundary-no-internal-import",
+                "severity": "error"
+            },
+            {
+                "name": "nexus/boundary-no-worker-translations-import",
                 "severity": "error"
             },
             {

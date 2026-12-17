@@ -497,6 +497,7 @@ var names = []string{
 	"nexus/boundary-no-internal-import",
 	"nexus/boundary-no-nexus-outside-import",
 	"nexus/boundary-no-project-import",
+	"nexus/boundary-no-worker-translations-import",
 	"nexus/concurrency-no-check-then-write",
 	"nexus/concurrency-no-lost-update",
 	"nexus/consistency-no-abbreviated-file-name",

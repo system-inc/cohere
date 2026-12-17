@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/boundary-no-worker-translations-import"
+    },
+    "messages": {
+        "workerImportsTranslations": {
+            "text": "This import loads {{file}}, a translations file, and this file runs on workerd from {{entry}} ({{configuration}}), so the words go into the worker's bundle. A worker answers with identifiers and parameters, and the client that shows the answer renders the words. Return a key and its values instead, and translate them in the client."
+        }
+    }
+}
