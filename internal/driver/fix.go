@@ -53,13 +53,15 @@ const slowFixNotice = 30 * time.Second
 // Unused-disable warnings are advisory: a check reports them without proposing their repairs,
 // while a writing run applies them. Otherwise their would-change finding would defeat warn.
 //
-// runtimeHold is what the runtimes need held (runtimeFixHoldBeforeFix): in a file a runtime will type-check, every
-// repair from a rule whose verdict reads the program, its checker or anything ProgramReads names, and in a file a
-// runtime will lint, every unused-disable repair too. This walk judges them under the project's own program alone, and
-// a runtime's globals or resolution may judge otherwise, so a repair made here could break the code under that
-// runtime, or delete a directive its findings need (#zbed9xx). Held alike when writing and when checking, so `--no-fix`
-// names no change `--fix` won't make. The finding itself is the runtime's to report, or the project's own program's
-// in a file no runtime lints. The zero hold holds nothing.
+// runtimeHold is what the runtimes judge (runtimeFixHoldBeforeFix), since this walk judges every repair under the
+// project's own program alone, and a runtime's globals, lib or resolution may judge otherwise (#zbed9xx). In a file a
+// runtime will type-check, a repair from a rule whose verdict reads the program, its checker or anything ProgramReads
+// names, lands only when every runtime that type-checks the file reports the same finding with the same edits and its
+// type check finds nothing new after it (askRuntimes); otherwise it is held, and returned with why, for the lint phase
+// to say beside its finding. In a file a runtime will lint, every unused-disable repair is held too, since a directive
+// dead here may suppress a finding a runtime makes. A later pass, which no runtime is asked about, holds what the
+// first pass would have asked. Decided alike when writing and when checking, so `--no-fix` names no change `--fix`
+// won't make. The zero hold holds nothing.
 func applyProposedFixes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -74,7 +76,7 @@ func applyProposedFixes(
 	write bool,
 	early *earlyFormat,
 	runtimeHold runtimeFixHold,
-) (edit.Summary, program.Result, *crlfFiles, error) {
+) (edit.Summary, program.Result, *crlfFiles, []heldRepair, error) {
 	// The rules whose repairs runtimeHold holds where a runtime type-checks: each that reads the program.
 	readsProgram := map[string]bool{}
 	for _, subject := range rules {
@@ -158,7 +160,7 @@ func applyProposedFixes(
 				speculation = early.speculationOf()
 			}
 			speculation.wait()
-			return edit.Summary{}, program.Result{}, nil, fmt.Errorf("collecting proposals: %w", walkError)
+			return edit.Summary{}, program.Result{}, nil, nil, fmt.Errorf("collecting proposals: %w", walkError)
 		}
 		// Before anything the walk prints, so the scope's own notes come where they always came.
 		takePlan()
@@ -200,6 +202,22 @@ func applyProposedFixes(
 	measuredOn := map[string]edit.Digest{}
 	withheld := map[string]struct{}{}
 	outsideRepository := map[string]int{}
+	collect := func(fileName string, diagnostic rule.Diagnostic) {
+		digest, hashed := measuredOn[fileName]
+		if !hashed {
+			digest = edit.DigestOf(diagnostic.SourceFile.Text())
+			measuredOn[fileName] = digest
+		}
+		for _, proposed := range diagnostic.Fixes {
+			byFileName[fileName] = append(byFileName[fileName], edit.Proposal{
+				RuleName:   diagnostic.RuleName,
+				Fix:        proposed,
+				MeasuredOn: digest,
+			})
+		}
+	}
+	// The repairs the runtimes are asked about, which land only if every one that type-checks the file lets them.
+	var askable []repairCandidate
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.SourceFile == nil || len(diagnostic.Fixes) == 0 {
 			continue
@@ -217,7 +235,7 @@ func applyProposedFixes(
 		// both names was fixed under one and formatted under the other, from the text before its fixes.
 		// Clean converts the separators there and changes nothing elsewhere.
 		fileName := filepath.Clean(diagnostic.SourceFile.FileName().AsString())
-		if heldForRuntimes(fileName, diagnostic.RuleName) {
+		if diagnostic.RuleName == settings.UnusedDisable && runtimeHold.linted[fileName] {
 			continue
 		}
 		if !writable.Everything && !writable.includes(fileName) {
@@ -230,18 +248,24 @@ func applyProposedFixes(
 				continue
 			}
 		}
-		digest, hashed := measuredOn[fileName]
-		if !hashed {
-			digest = edit.DigestOf(diagnostic.SourceFile.Text())
-			measuredOn[fileName] = digest
+		if readsProgram[diagnostic.RuleName] && runtimeHold.held[fileName] {
+			askable = append(askable, repairCandidate{fileName: fileName, diagnostic: diagnostic})
+			continue
 		}
-		for _, proposed := range diagnostic.Fixes {
-			byFileName[fileName] = append(byFileName[fileName], edit.Proposal{
-				RuleName:   diagnostic.RuleName,
-				Fix:        proposed,
-				MeasuredOn: digest,
-			})
+		collect(fileName, diagnostic)
+	}
+	verdicts, askError := askRuntimes(callerContext, runtimeHold, askable, rules)
+	if askError != nil {
+		speculation.wait()
+		return edit.Summary{}, program.Result{}, nil, nil, askError
+	}
+	var held []heldRepair
+	for index, candidate := range askable {
+		if verdicts[index] != (fixHeld{}) {
+			held = append(held, heldRepairOf(candidate, verdicts[index]))
+			continue
 		}
+		collect(candidate.fileName, candidate.diagnostic)
 	}
 	reportWithheld(invocation, withheld, writable)
 	reportOutsideRepository(accountOutput(invocation, invocation.streams.errors), outsideRepository)
@@ -281,7 +305,7 @@ func applyProposedFixes(
 		// with "the fixer never ran".
 		summary := edit.Summarize(nil)
 		summary.Checked = !write
-		return summary, result, lineEndings, nil
+		return summary, result, lineEndings, held, nil
 	}
 
 	// A run that writes writes only inside writeRoot, the run's root with every link resolved: a file a
@@ -422,7 +446,7 @@ func applyProposedFixes(
 	reportChangedDuringRun(accountOutput(invocation, invocation.streams.errors), summary.ChangedDuringRun)
 	showWarning(invocation)
 	summary.Checked = !write
-	return summary, result, lineEndings, nil
+	return summary, result, lineEndings, held, nil
 }
 
 // watchedFile runs one file's fix and format, and names the file on out if it is still running after after.

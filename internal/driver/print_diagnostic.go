@@ -69,24 +69,27 @@ func singleLineDescription(description string) string {
 // printRuleDiagnostic prints one rule finding in the same shape, with the rule name where the error
 // code goes, since a reader should not have to learn two formats. The settings give it its severity, and runtimes
 // are the runtimes whose programs made it, none for the project's own program's, said after the rule, so the
-// position, message and rule lead as they always have.
+// position, message and rule lead as they always have. held is why the fix phase did not make its repair, the zero
+// fixHeld when it did not hold one, said last.
 func printRuleDiagnostic(
 	invocation *cohereInvocation,
 	out *bufio.Writer,
 	diagnostic rule.Diagnostic,
 	lintConfiguration *settings.Configuration,
 	runtimes []string,
+	held fixHeld,
 ) {
 	finding := ruleFinding(diagnostic, lintConfiguration)
 	finding.Runtimes = runtimeNamesOf(runtimes)
+	finding.FixHeld = held
 	sourceFile := diagnostic.SourceFile
 	if sourceFile == nil {
 		printFinding(
 			invocation,
 			out,
 			finding,
-			fmt.Sprintf("error %s: %s%s\n", diagnostic.RuleName, diagnostic.Message.Description,
-				runtimesClause(runtimes)),
+			fmt.Sprintf("error %s: %s%s%s\n", diagnostic.RuleName, diagnostic.Message.Description,
+				runtimesClause(runtimes), fixHeldClause(held)),
 		)
 		return
 	}
@@ -106,8 +109,8 @@ func printRuleDiagnostic(
 	description := singleLineDescription(diagnostic.Message.Description)
 
 	printFinding(invocation, out, finding, fmt.Sprintf(
-		"%s:%d:%d - %s [%s/%s]%s\n",
+		"%s:%d:%d - %s [%s/%s]%s%s\n",
 		sourceFile.FileName(), line+1, character+1,
-		description, diagnostic.RuleName, diagnostic.Message.Id, runtimesClause(runtimes),
+		description, diagnostic.RuleName, diagnostic.Message.Id, runtimesClause(runtimes), fixHeldClause(held),
 	))
 }

@@ -19,6 +19,9 @@ type runFinding struct {
 	// Runtimes are the runtimes whose programs found this finding, a type error or a rule's, in name order. Absent for
 	// one the project's own program found, and for every other finding.
 	Runtimes runtimeNames `json:"runtimes,omitempty"`
+	// FixHeld is why the fix phase did not make this finding's repair: the runtimes that refused it and what they
+	// found (askRuntimes). Absent for a finding whose repair nobody held, and for every other finding.
+	FixHeld fixHeld `json:"fixHeld,omitzero"`
 }
 
 // typeScriptSummaryLanguage and formatSummaryLanguage are runSummary.Language for the run in this process: the
@@ -106,6 +109,10 @@ type runSummary struct {
 	NestedWouldChange           int
 	WouldChangeConsidered       int
 	NestedWouldChangeConsidered int
+	// RepairsHeld is the repairs the fix phase held because a runtime refused them (askRuntimes), counted as the
+	// findings that say so when lint runs, and as the fix phase held them when it does not: not a finding of its own,
+	// and not a gap, since every finding is still reported.
+	RepairsHeld int
 
 	// FormatIgnores is the part of Findings that are format-ignore directives the format phase reported: without a
 	// reason, or over a node the formatter prints the same (see format_ignores.go).

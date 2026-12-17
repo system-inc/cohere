@@ -928,3 +928,99 @@ func TestEditingTheRuntimesBlockMissesTheReplayAndKeepsTheBaseTypes(test *testin
 		test.Errorf("the project's own program's types section did not replay every file\n%s", output)
 	}
 }
+
+// heldBeyondTheBaseReach asserts that root's check names no rewrite of the file at path, relative to root, and that a
+// fixing run leaves its original text and reports no type error: the hold reached a file the project's own program
+// reaches some other way than the runtime's, or not at all.
+func heldBeyondTheBaseReach(test *testing.T, root string, path string, original string) {
+	test.Helper()
+	check, _ := runInProcess(test, root, nil, "--no-fix", "--no-format")
+	if wouldRewrite(check, filepath.Base(path)) {
+		test.Errorf("the check would rewrite %s, whose repair WebBrowser refuses\n%s", path, check)
+	}
+	fixing, _ := runInProcess(test, root, nil, "--no-format", "--json")
+	contents, readError := os.ReadFile(filepath.Join(root, path))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if string(contents) != original {
+		test.Errorf("the fix rewrote %s, which WebBrowser type-checks, to:\n%s\n%s", path, contents, fixing)
+	}
+	if found := typeErrorsIn(test, root, fixing); len(found) != 0 {
+		test.Errorf("the type errors are %+v, want none\n%s", found, fixing)
+	}
+}
+
+// checkJs turns allowJs on where allowJs is unset, so a runtime that sets checkJs alone resolves a JavaScript file the
+// project's own program does not (review 1246 delta N1, pG1): Page.ts imports bridge.js, which re-exports Shared.ts,
+// and only WebBrowser loads bridge.js. Shared.ts's boolean compare is needless under the project's types and needed
+// under WebBrowser's, so its repair is held.
+func TestARepairIsHeldInAFileOnlyARuntimesCheckJsReaches(test *testing.T) {
+	test.Parallel()
+	const original = "export const on: boolean = config.flag === true;\n"
+	root := writeRuntimesProject(test,
+		`{"rules":{"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error"},`+twoRuntimes+`}`,
+		map[string]string{
+			"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+			"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node-config"]`),
+			"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"],"checkJs":true`),
+			"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
+			"node_modules/@types/node-config/index.d.ts":   "declare const config: { flag: boolean };\n",
+			"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
+			"node_modules/@types/web-config/index.d.ts":    "declare const config: { flag: boolean | undefined };\n",
+			"source/shared/Shared.ts":                      original,
+			"source/web/bridge.js":                         "export { on } from '../shared/Shared';\n",
+			"source/web/Page.ts": "'use client';\n// @ts-ignore the base reads no JavaScript\n" +
+				"import { on } from './bridge.js';\nexport const page = on;\n",
+			"source/tools/Script.ts": "export const script = 1;\n",
+		})
+	heldBeyondTheBaseReach(test, root, "source/shared/Shared.ts", original)
+}
+
+// ownedShape is a file prefer-object-has-own repairs to Object.hasOwn, which an ES2021 lib does not declare.
+const ownedShape = "export interface Shape {\n    size: number;\n}\n" +
+	"export function owns(value: object, key: string): boolean {\n" +
+	"    return Object.prototype.hasOwnProperty.call(value, key);\n}\n"
+
+// A runtime's own type directives can bring a project file into its program that no root imports (review 1246 delta
+// N2, pG3): WebBrowser's typeRoots hold web-env, whose declaration imports Shape.ts's type, so WebBrowser type-checks
+// Shape.ts, and the Object.hasOwn repair is held. A root's `/// <reference path>` does the same (pG2).
+func TestARepairIsHeldInAFileOnlyARuntimesTypeDirectivesReach(test *testing.T) {
+	test.Parallel()
+	for _, variant := range []struct {
+		name  string
+		files map[string]string
+	}{
+		{"TypeRoots", map[string]string{
+			"tsconfig.web.json": runtimesTsconfig(`"lib":["ES2021","DOM"],"typeRoots":["./types"],"types":["web-env"]`),
+			"types/web-env/index.d.ts": "import type { Shape } from '../../source/shared/Shape';\n" +
+				"declare global {\n    var pageShape: Shape;\n}\n",
+			"source/web/Page.ts": "'use client';\nexport const page = 1;\n",
+		}},
+		{"ReferencePath", map[string]string{
+			"source/web/Page.ts": "/// <reference path=\"../shared/Shape.ts\" />\n'use client';\nexport const page = 1;\n",
+		}},
+	} {
+		test.Run(variant.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{
+				"tsconfig.json":          runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+				"tsconfig.node.json":     runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+				"source/shared/Shape.ts": ownedShape,
+				"source/tools/Script.ts": "export const script = 1;\n",
+			}
+			for name, contents := range variant.files {
+				files[name] = contents
+			}
+			// By its real path, since the compiler names a type root's declaration, and the files it imports, by
+			// theirs, and a temporary directory on macOS is reached through a link (/tmp is /private/tmp): under the
+			// link WebBrowser's Shape.ts is not the project's, and WebBrowser reports nothing there.
+			root, realPathError := filepath.EvalSymlinks(
+				writeRuntimesProject(test, `{"rules":{"prefer-object-has-own":"error"},`+twoRuntimes+`}`, files))
+			if realPathError != nil {
+				test.Fatal(realPathError)
+			}
+			heldBeyondTheBaseReach(test, root, "source/shared/Shape.ts", ownedShape)
+		})
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -30,97 +29,6 @@ import (
 type runtimeLintRequest struct {
 	rules   []rule.Entry
 	timings bool
-}
-
-// runtimeFixHold is what the fix phase holds for the runtimes (applyProposedFixes), each set by the base program's
-// cleaned file names: linted, the files the runtimes will lint, where an unused-disable repair is the runtimes' to
-// judge; and held, the files their programs will type-check, linted among them, where a repair from a rule that reads
-// the program may break that runtime's type check, since the project's program alone judged it.
-type runtimeFixHold struct {
-	linted map[string]bool
-	held   map[string]bool
-}
-
-// runtimeFixHoldBeforeFix is what the fix phase holds for the runtimes, read before it (#zbed9xx): for each runtime,
-// the files its program will hold, from its roots along every import, and the files it will lint, its run-time reach
-// among the files its settings govern and no ignore keeps from lint, as lintRuntime reads it. The runtimes are built
-// after the fix phase, from the bytes it leaves, so both are read before it, from the same bytes:
-//
-//   - from graph, the base program, when the runtime resolves every import as the base does
-//     (program.SameModuleResolution), since both reaches are then the same, and that costs nothing;
-//   - otherwise from the runtime's own program, built here for them alone, on one checker, and dropped: a runtime
-//     whose `paths`, conditions or resolution are its own reaches files the base's reach can't say.
-//
-// Empty for a run that neither type-checks nor lints, and when no runtime roots a file. A fix that changes a file's
-// imports can leave a file in it that no runtime lints or holds after the fix, whose repairs then wait a run.
-func runtimeFixHoldBeforeFix(
-	invocation *cohereInvocation,
-	location projectLocation,
-	graph *program.Graph,
-	configuration *settings.Configuration,
-	runtimesRun bool,
-) (runtimeFixHold, error) {
-	if !runtimesRun || graph == nil || configuration == nil {
-		return runtimeFixHold{}, nil
-	}
-	linted := map[tspath.PathKey]bool{}
-	held := map[tspath.PathKey]bool{}
-	for _, runtime := range projectRuntimesOf(configuration, location.Root) {
-		roots := runtimeRoots(graph, configuration, runtime)
-		if len(roots) == 0 {
-			continue
-		}
-		reachGraph := graph
-		runtimeConfiguration, readError := program.ReadProjectConfiguration(runtime.runtime.Configuration)
-		if readError != nil {
-			return runtimeFixHold{}, fmt.Errorf("reading the %s runtime's tsconfig: %w", runtime.label(), readError)
-		}
-		if !program.SameModuleResolution(graph.Program.Options(), runtimeConfiguration.CompilerOptions) {
-			built, buildError := program.Build(program.Options{
-				ConfigurationFileName: runtime.runtime.Configuration,
-				FallbackModules:       cohereFallbackModules(),
-				CurrentDirectory:      location.Root,
-				SingleThreaded:        true,
-				Roots:                 roots,
-				ProjectFileNames:      projectFileNamesOf(graph),
-				ContentPack:           openContentPack(invocation, location.Root),
-			})
-			if buildError != nil {
-				return runtimeFixHold{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(),
-					buildError)
-			}
-			reachGraph = built
-			for _, sourceFile := range built.ProjectFiles() {
-				held[sourceFile.PathKey()] = true
-			}
-		} else {
-			reached, reachError := graph.ImportReach(roots)
-			if reachError != nil {
-				return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime holds: %w", runtime.label(),
-					reachError)
-			}
-			for _, sourceFile := range graph.ProjectFiles() {
-				if reached[sourceFile.FileName().AsString()] {
-					held[sourceFile.PathKey()] = true
-				}
-			}
-		}
-		reach, reachError := reachGraph.RunTimeReach(roots)
-		if reachError != nil {
-			return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
-		}
-		for _, sourceFile := range runtimeLintable(reachGraph, reach, configuration, runtime) {
-			linted[sourceFile.PathKey()] = true
-			held[sourceFile.PathKey()] = true
-		}
-	}
-	hold := runtimeFixHold{linted: map[string]bool{}, held: map[string]bool{}}
-	for _, sourceFile := range graph.ProjectFiles() {
-		fileName := filepath.Clean(sourceFile.FileName().AsString())
-		hold.linted[fileName] = linted[sourceFile.PathKey()]
-		hold.held[fileName] = held[sourceFile.PathKey()]
-	}
-	return hold, nil
 }
 
 // runtimeLintable is every project file of runtimeGraph a runtime lints, whatever the run's scope: one reach holds,

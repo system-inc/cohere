@@ -279,3 +279,23 @@ func TestProposalsFromIgnoresSuggestions(test *testing.T) {
 		test.Fatalf("collected the suggestion instead of the fix: %+v", proposals[0])
 	}
 }
+
+// Apply writes what one pass of the fix phase writes, without a file: proposals in either order land back to front,
+// and one that overlaps an earlier one is refused and named.
+func TestApplyWritesTheTextAPassWouldWrite(test *testing.T) {
+	test.Parallel()
+	text, plan := Apply("let a = 1; let b = 2;", []Proposal{
+		proposal("second", 11, 14, "const"),
+		proposal("first", 0, 3, "const"),
+		proposal("overlapping", 1, 5, "x"),
+	})
+	if text != "const a = 1; const b = 2;" {
+		test.Errorf("the text is %q", text)
+	}
+	if got := appliedRules(plan); len(got) != 2 || got[0] != "first" || got[1] != "second" {
+		test.Errorf("the applied rules are %v, want first then second", got)
+	}
+	if len(plan.Rejected) != 1 || plan.Rejected[0].Proposal.RuleName != "overlapping" {
+		test.Errorf("the refused proposals are %+v, want the overlapping one", plan.Rejected)
+	}
+}

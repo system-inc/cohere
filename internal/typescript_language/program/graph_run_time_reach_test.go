@@ -220,6 +220,35 @@ func TestTheImportReachIsWhatAProgramFromTheRootsHolds(test *testing.T) {
 	}
 }
 
+// A file that names another by a `/// <reference path>` or `/// <reference types>` directive is said to carry one, and
+// a file that only imports is not.
+func TestAReachCarriesTheReferenceDirectivesOfItsFiles(test *testing.T) {
+	test.Parallel()
+	directory := writeProject(test, map[string]string{
+		"tsconfig.json": `{"compilerOptions":{"moduleResolution":"bundler","module":"esnext","noEmit":true,` +
+			`"types":[]},"include":["*.ts"]}`,
+		"plain.ts":       "import { shape } from './shape';\nexport const plain = shape;\n",
+		"shape.ts":       "export const shape = 1;\n",
+		"referencing.ts": "/// <reference path=\"./shape.ts\" />\nexport const referencing = 1;\n",
+	})
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	for root, want := range map[string]bool{"plain.ts": false, "referencing.ts": true} {
+		reached, reachError := graph.ImportReach([]string{filepath.Join(directory, root)})
+		if reachError != nil {
+			test.Fatal(reachError)
+		}
+		if got := graph.CarriesReferenceDirectives(reached); got != want {
+			test.Errorf("the reach from %s carries a reference directive: %t, want %t", root, got, want)
+		}
+	}
+}
+
 // Roots are refused where the reach could not be read honestly, or where there is nothing to build.
 func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 	test.Parallel()

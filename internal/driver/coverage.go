@@ -646,6 +646,8 @@ type lintReport struct {
 	// Counts is the summary's file, rule and node counts across every program's walk (lintFileCountsOf), nil when
 	// the base walk is the only one, whose coverage then says them.
 	Counts *lintFileCounts
+	// RepairsHeld is the repairs the fix phase held for the runtimes, said beside each one's finding.
+	RepairsHeld heldRepairs
 }
 
 // writeLintReport prints the findings, the lint line, and the coverage block.
@@ -657,13 +659,21 @@ type lintReport struct {
 //
 // Mutates: invocation the lint phase's counts and gaps are the run's summary
 func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lintReport) {
+	// The repairs held are counted as the findings that say so: a repair held in a file a runtime lints, which that
+	// runtime does not report, has no finding to say it beside, and is no repair a person is left to make.
+	repairsHeld := 0
 	for index, diagnostic := range report.Result.Diagnostics {
 		var runtimes []string
 		if index < len(report.FindingRuntimes) {
 			runtimes = report.FindingRuntimes[index]
 		}
-		printRuleDiagnostic(invocation, out, diagnostic, report.LintConfiguration, runtimes)
+		held := fixHeldFor(report.RepairsHeld, diagnostic)
+		if held != (fixHeld{}) {
+			repairsHeld++
+		}
+		printRuleDiagnostic(invocation, out, diagnostic, report.LintConfiguration, runtimes, held)
 	}
+	invocation.summary.RepairsHeld = repairsHeld
 	coverage := report.Result.Coverage
 	crashes := crashesFrom(coverage)
 	for _, crash := range crashes {

@@ -197,7 +197,8 @@ func jsonFields(structType reflect.Type) (fields, required []string) {
 			continue
 		}
 		fields = append(fields, name)
-		if !strings.Contains(options, "omitempty") {
+		// omitzero omits a field as omitempty does, for a struct whose zero value says nothing.
+		if !strings.Contains(options, "omitempty") && !strings.Contains(options, "omitzero") {
 			required = append(required, name)
 		}
 	}
