@@ -44,6 +44,7 @@ func (wire *lintCacheWire) cache() (*LintCache, error) {
 		entry := LintCacheEntry{
 			Path:            stored.Path,
 			ContentHash:     stored.ContentHash,
+			Settings:        stored.Settings,
 			TypeFingerprint: stored.TypeFingerprint,
 			VisitedNodes:    stored.VisitedNodes,
 			Findings:        stored.Findings,

@@ -113,7 +113,7 @@ func (reuse *FindingsReuse) Misses() string {
 		reasons = append(reasons, fmt.Sprintf("%d with no entry", count))
 	}
 	if count := reuse.changedEntries.Load(); count > 0 {
-		reasons = append(reasons, fmt.Sprintf("%d whose bytes or rules changed", count))
+		reasons = append(reasons, fmt.Sprintf("%d whose bytes, rules or settings changed", count))
 	}
 	if count := reuse.unmeasuredEntries.Load(); count > 0 {
 		reasons = append(reasons, fmt.Sprintf("%d taken without measuring readiness", count))
@@ -205,6 +205,7 @@ func ShapeClasses(typeAware []rule.Entry) (shaped []rule.Entry, typed []rule.Ent
 // each class that apply to it, and the two fingerprints the type-aware classes are keyed on.
 type cacheKeys struct {
 	contentHash      [sha256.Size]byte
+	settings         [sha256.Size]byte
 	pure             []string
 	typed            []string
 	typeFingerprint  [sha256.Size]byte
@@ -236,7 +237,9 @@ func (reuse *FindingsReuse) lookup(
 	spelling suppression.Spelling,
 ) (entry LintCacheEntry, hits classHits) {
 	entry, pureHit := reuse.previous.Lookup(path, keys.contentHash, reuse.key, keys.pure)
-	if pureHit && !withheldFits(entry, text, spelling) {
+	// The settings that govern the file are its own repository's (LintCacheEntry.Settings), checked here as the
+	// bytes are, so an edit to another repository's settings replays this file and one to its own does not.
+	if pureHit && (entry.Settings != keys.settings || !withheldFits(entry, text, spelling)) {
 		pureHit = false
 	}
 	switch {
@@ -463,6 +466,7 @@ func recordableEntry(
 	entry := LintCacheEntry{
 		Path:               sourceFile.FileName().AsString(),
 		ContentHash:        keys.contentHash,
+		Settings:           keys.settings,
 		Rules:              keys.pure,
 		TypedRules:         keys.typed,
 		TypeFingerprint:    keys.typeFingerprint,
@@ -573,6 +577,7 @@ func refreshClasses(
 	refreshed := LintCacheEntry{
 		Path:               old.Path,
 		ContentHash:        old.ContentHash,
+		Settings:           old.Settings,
 		Rules:              old.Rules,
 		TypedRules:         keys.typed,
 		TypeFingerprint:    keys.typeFingerprint,

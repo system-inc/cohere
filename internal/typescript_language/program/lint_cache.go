@@ -90,6 +90,12 @@ type LintCacheEntry struct {
 	// ContentHash is the hash of the file's bytes when these findings were produced.
 	ContentHash [sha256.Size]byte
 
+	// Settings is the fingerprint of the settings that governed the file when these findings were produced
+	// (settings.Configuration.SettingsFingerprintFor): its repository's chain, library and house sets (#r1wsj43). A
+	// hit needs the same now, so an edit to one repository's Cohere.ts re-judges that repository's files alone, and
+	// the key holds only what every file reads.
+	Settings [sha256.Size]byte
+
 	// Rules is the cacheable rules the configuration applied to this file, in order. A hit requires
 	// the same list now, so an override that changes which rules reach this file is a miss even under
 	// an unchanged key.
@@ -472,6 +478,7 @@ func (cache *LintCache) wire() *lintCacheWire {
 		wire.Entries = append(wire.Entries, lintCacheWireEntry{
 			Path:            entry.Path,
 			ContentHash:     entry.ContentHash,
+			Settings:        entry.Settings,
 			Rules:           intern(entry.Rules),
 			TypedRules:      intern(entry.TypedRules),
 			TypeFingerprint: entry.TypeFingerprint,

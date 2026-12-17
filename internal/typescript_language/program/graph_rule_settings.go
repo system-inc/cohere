@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 
@@ -153,12 +154,15 @@ func (graph *Graph) rootRelative(path string) string {
 	return filepath.ToSlash(relative)
 }
 
-// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with the first
-// file it is off for: exactly the rules RuleOffSomewhere answers off for, as `name file`. It is what the findings
-// cache's key holds of RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or
-// the first file one is off for, which a finding may name, while no settings file and no asked file's bytes change.
-// The override it names is fixed by the settings files' bytes, which the key holds already. Nil with no
-// configuration loaded, when RuleOffSomewhere answers off for every rule whatever the key holds.
+// RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with everything
+// RuleOffSomewhere's answer says of where: exactly the rules it answers off for, as `name file overrideIn patterns
+// settingsIn`, tab-separated, the patterns joined by commas. It is what the findings cache's key holds of
+// RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or the first file one is
+// off for, which a finding may name, while no settings file and no asked file's bytes change. The words of where it
+// is off are here too, the override's file and patterns and the nested repository's settings file
+// (rule.RuleOff.Where): a withdrawn trust's finding names them, and they may come from a repository other than the
+// finding's own, whose settings no entry's own fingerprint holds (#r1wsj43). Nil with no configuration loaded, when
+// RuleOffSomewhere answers off for every rule whatever the key holds.
 func (graph *Graph) RulesOffSomewhere() []string {
 	if graph.LintConfiguration == nil {
 		return nil
@@ -166,7 +170,8 @@ func (graph *Graph) RulesOffSomewhere() []string {
 	off := []string{}
 	for _, name := range graph.RegisteredRuleNames {
 		if where, isOff := graph.ruleOffSomewhere(name); isOff {
-			off = append(off, name+" "+where.File)
+			off = append(off, strings.Join([]string{name, where.File, where.OverrideIn,
+				strings.Join(where.OverrideFiles, ","), where.SettingsIn}, "\t"))
 		}
 	}
 	sort.Strings(off)
