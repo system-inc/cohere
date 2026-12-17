@@ -1,0 +1,10 @@
+{
+    "about": "The words the house has replaced, read by nexus/consistency-no-replaced-word through internal/text_rules/replaced_words. An entry is a word, the message a finding carries, which says what the house writes instead, and its reason. Unlike an abbreviation, which is judged only as a whole camelCase word, a replaced word is read inside any word of a name, so the words built on it count too: `refetch`, `prefetched`, `fetcher` and `fetchable` all hold `fetch`. A word of two or more capitals and nothing else is never read, since it spells another system's constant, as `GIT_NO_LAZY_FETCH` and `FETCH_HEAD` are git's, or an initialism. A word here is no entry of Abbreviations.json, so a name is never told two things about one word. TypeScript alone reads this file: each word's reason says which code it replaces, and a Go or Swift rule would need a census of its own.",
+    "replacedWords": [
+        {
+            "word": "fetch",
+            "message": "Code asks through Http.request and its typed members; an adapter sends. fetch is the platform's name, said only where we hand a library the function it demands.",
+            "reason": "Kirk's word in a code review (#rdj544w): the house moved away from fetch terminology. Nexus's Http capability asks with Http.request and its typed members, and an adapter's member is `send` (#m0k). The platform's own fetch keeps its name wherever it is called, since only a declaration is judged, and wherever a library's or the runtime's type names a key or member `fetch`, which the site declares by type, as `implements ExportedHandler` or `satisfies Fetcher` does."
+        }
+    ]
+}

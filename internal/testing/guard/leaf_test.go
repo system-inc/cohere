@@ -86,6 +86,11 @@ var allowedRuleImports = map[string]bool{
 	// standard library, policy and internal/text_rules/shouting, both on this list, so it is a leaf by its imports, and
 	// it changes only when the shared judgment does.
 	"github.com/system-inc/cohere/internal/text_rules/word_casing": true,
+	// The replaced-words reading nexus/consistency-no-replaced-word asks of a declared name and of a file's name: which
+	// word of it holds a word the house has replaced (#rdj544w). It imports only the standard library, policy,
+	// internal/text_rules/abbreviation and internal/text_rules/file_name_words, all on this list, so it is a leaf by
+	// its imports, and it changes only when the reading does.
+	"github.com/system-inc/cohere/internal/text_rules/replaced_words": true,
 	// What a directory below a Go module's own is to the module, and which files go reads as source, as go's walk of
 	// ./... decides them: the Go side's census and nexus/consistency-require-separated-folder-words read one decision,
 	// so the TypeScript rule leaves a Go package's folders to its cohere-go twin by the walk the census takes
