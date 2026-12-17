@@ -143,6 +143,13 @@ func runGoProject(
 			return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 		}
 	}
+	// After the replay check, so a replay pays nothing for the scan, whose listings are this run's inputs.
+	if checkNestedPlainFolderSettingsError := checkNestedPlainFolderSettings(
+		invocation,
+		location,
+	); checkNestedPlainFolderSettingsError != nil {
+		return runEnd{exitCode: 1}, checkNestedPlainFolderSettingsError
+	}
 
 	run := newContractRun(
 		invocation,

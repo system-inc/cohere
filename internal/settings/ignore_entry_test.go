@@ -42,7 +42,7 @@ func TestAnIgnoreEntryReadsAsAGlobOrAnObject(test *testing.T) {
 	if !reflect.DeepEqual(loaded.IgnoreEntries, want) {
 		test.Errorf("IgnoreEntries are\n  %+v\nwant\n  %+v", loaded.IgnoreEntries, want)
 	}
-	entries, ignoreEntriesOfError := settings_chain.IgnoreEntriesOf(settings)
+	entries, ignoreEntriesOfError := settings_chain.IgnoreEntriesOf(settings, "")
 	if ignoreEntriesOfError != nil || !reflect.DeepEqual(entries, want) {
 		test.Errorf("IgnoreEntriesOf = %+v (%v), want Load's", entries, ignoreEntriesOfError)
 	}

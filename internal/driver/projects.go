@@ -132,19 +132,26 @@ func checkDiscoveredProjects(
 	if rootIgnoreEntriesError != nil {
 		return 0, false, rootIgnoreEntriesError
 	}
-	// Asked here because a Swift-only run loads no lint configuration, so this is the one read of the root's
-	// file that every run makes. A file the command line named is cohere-swift's to read wherever it
-	// sits, and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader).
-	if settingsPath := settings_file.PathIn(root); settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
-		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
-			settingsPath,
-		); checkSwiftBlockHasAReaderError != nil {
-			return 0, false, checkSwiftBlockHasAReaderError
-		}
-	}
 	found, discoverProjectsError := discoverProjects(root, settings_file.IgnorePatternsFrom(ignoreEntries))
 	if discoverProjectsError != nil {
 		return 0, false, discoverProjectsError
+	}
+	// Asked here because a Swift-only run loads no lint configuration, so this is the one read of the settings
+	// governing the root that every run makes, and asked of the Swift projects discovery found, each governed by the
+	// settings at its repository's root. A file the command line named is cohere-swift's to read wherever it sits,
+	// and the projects' runs are handed it (see configuration.CheckSwiftBlockHasAReader). rootIgnoreEntries has
+	// refused already whatever governingSettingsFile would.
+	settingsPath, governingSettingsFileError := governingSettingsFile(root)
+	if governingSettingsFileError != nil {
+		return 0, false, governingSettingsFileError
+	}
+	if settingsPath != lintConfigFileName && isRegularFile(settingsPath) {
+		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
+			settingsPath,
+			func() (bool, error) { return found.governsSwiftProject(root, settingsPath) },
+		); checkSwiftBlockHasAReaderError != nil {
+			return 0, false, checkSwiftBlockHasAReaderError
+		}
 	}
 	// The folder check's setting is read only when the walk found a folder to report, so a tree with none pays no
 	// load of its chain, and a run that does not lint reports none (see folder_names.go).
@@ -689,15 +696,22 @@ func runProjects(
 		kinds = append(kinds, launch.project.Kind)
 	}
 	shares := projectMemoryShares(kinds, runsAtOnce)
+	// One project's run scans the repository's submodules for a plain folder's settings file, on its own cache miss,
+	// for every project here (checkNestedPlainFolderSettings).
+	scanner := submoduleScanner(launches)
 	var group sync.WaitGroup
 	running := make(chan struct{}, runsAtOnce)
 	for position, launch := range launches {
+		environment := withoutVariable(invocation.childEnvironment(), submoduleScanVariable)
+		if position == scanner {
+			environment = append(environment, submoduleScanVariable+"=1")
+		}
 		group.Add(1)
 		go func() {
 			defer group.Done()
 			running <- struct{}{}
 			defer func() { <-running }()
-			runs[launch.index] = runProject(invocation, invocation.childEnvironment(), found.Root, startedIn,
+			runs[launch.index] = runProject(invocation, environment, found.Root, startedIn,
 				launch.project, labels[launch.index],
 				launch.arguments, launch.yieldFile, launch.openPath, launch.summaryPath, shares[position], children,
 				invocation.output.Mode == outputJson)

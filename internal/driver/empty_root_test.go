@@ -229,8 +229,10 @@ func TestAnEmptyProjectPassesOnlyWhereNoFileOfItsLanguageIsLeftOut(test *testing
 				"tsconfig.json": `{"include": ["scr"]}`, "legacy/Old.ts": "export const old = 1;\n",
 				"Cohere.ts": settings_fixture.CohereTypeScript(legacyIgnoredSettings),
 			}},
-		// A file named Cohere.ts below the root is a source file, so the config leaving it out counts.
-		{name: "a Cohere.ts below the root",
+		// Outside every repository, where there is no boundary to refuse against, a file named Cohere.ts below the
+		// root is a source file like any other, so the config leaving it out counts. Inside one it is a plain folder's
+		// settings file, refused by name (TestAPlainFoldersSettingsFileIsRefusedByName, #r1wsj43).
+		{name: "a Cohere.ts below the root, outside every repository",
 			files: map[string]string{
 				"tsconfig.json": `{"include": ["scr"]}`, "src/Cohere.ts": "export const cohere = 1;\n",
 			},

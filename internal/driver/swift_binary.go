@@ -93,6 +93,13 @@ func runSwiftProject(
 			return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 		}
 	}
+	// After the replay check, so a replay pays nothing for the scan, whose listings are this run's inputs.
+	if checkNestedPlainFolderSettingsError := checkNestedPlainFolderSettings(
+		invocation,
+		location,
+	); checkNestedPlainFolderSettingsError != nil {
+		return runEnd{exitCode: 1}, checkNestedPlainFolderSettingsError
+	}
 
 	// Building the child is a step the launcher's progress shows: in full under --verbose, otherwise one
 	// line on a terminal, cleared before the report (#ytqqv8v).

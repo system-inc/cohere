@@ -270,7 +270,6 @@ func TestOneRunChecksEveryNestedProjectAndEachFileOnce(test *testing.T) {
 		"packages/a/src/inner.ts":  debugger,
 		"packages/a/notes.json":    `{"a":1}`,
 		"settings/Cohere.json":     settings,
-		"packages/a/Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules":{}}`),
 	})
 
 	output, code := runInProcessWithSwiftBinary(test, withChildren, "", root, "--no-fix", "--lint-configuration",

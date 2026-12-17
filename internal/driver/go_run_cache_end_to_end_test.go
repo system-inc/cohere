@@ -1019,13 +1019,13 @@ func TestEveryProjectOfAMixedRootReplays(test *testing.T) {
 		"web/tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
 			`"moduleResolution":"bundler","incremental":true,"tsBuildInfoFile":".cache/ts/tsconfig.tsbuildinfo"},` +
 			`"include":["source"]}`,
-		"web/Cohere.ts": settings_fixture.CohereTypeScript(
-			`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off",` +
+		// Both projects' settings in the repository's one file, at its root (#r1wsj43).
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"go":{"rules":{}},"rules":{"nexus/consistency-no-ambiguous-identifier":"off",` +
 				`"@typescript-eslint/no-inferrable-types":"off","no-debugger":"error"}}`,
 		),
-		"web/package.json":  `{"name":"fixture","private":true,"type":"module"}`,
-		"web/source/a.ts":   "export const a: number = 1;\n",
-		"service/Cohere.ts": settings_fixture.CohereTypeScript(`{"go":{"rules":{}}}`),
+		"web/package.json": `{"name":"fixture","private":true,"type":"module"}`,
+		"web/source/a.ts":  "export const a: number = 1;\n",
 	})
 	run := func() string {
 		test.Helper()

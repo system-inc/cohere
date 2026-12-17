@@ -3,11 +3,13 @@ package driver
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/edit/write_root"
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/testing/written_repository"
 )
 
 // TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore is Kirk's ruling of Dec 12 (#s1jv8bs): the
@@ -95,11 +97,13 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 	})
 }
 
-// TestASubmoduleGetsWhatAPlainFolderGets is Kirk's one standard (#s1jv8bs), through the binary: the same tree, its
-// library once a plain folder and once a submodule, comes out of a root run the same. The root's ignorePatterns reach
-// inside either; the library's own Cohere.ts leaves nothing out of a run at the root, in either; and every other
-// misformatted file is formatted in both.
-func TestASubmoduleGetsWhatAPlainFolderGets(test *testing.T) {
+// TestASubmodulesOwnCohereTsStandsWhereAPlainFoldersIsRefused is the rule of #r1wsj43 through the binary: the same
+// tree in a repository, its library once a plain folder and once a submodule. As a plain folder the library's
+// Cohere.ts is refused by name, and the run writes nothing. As a submodule it is the library's own, and the root run
+// formats the library, the root's ignorePatterns still reaching inside it: the parent decided not to check what they
+// name. The library's own ignorePatterns leave out what they name too, since the library's files are judged by its
+// own settings.
+func TestASubmodulesOwnCohereTsStandsWhereAPlainFoldersIsRefused(test *testing.T) {
 	test.Parallel()
 	const misformatted = "export const value   =   1\n"
 	rootSettings := `import type { CohereConfigurationInterface } from "@system-inc/cohere/CohereConfiguration";
@@ -117,9 +121,12 @@ export default {
 } satisfies CohereConfigurationInterface;
 `
 	files := []string{"library/Plain.ts", "library/own/Own.ts", "library/generated/Generated.ts"}
-	formattedAfterARootRun := func(submodule bool) []string {
+	rootRun := func(submodule bool) (string, int, []string) {
 		test.Helper()
 		root := test.TempDir()
+		if writeError := written_repository.Write(root); writeError != nil {
+			test.Fatal(writeError)
+		}
 		tree := map[string]string{
 			"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
 				"\"files\": [\"Root.ts\"] }\n",
@@ -139,24 +146,22 @@ export default {
 		}
 		writeTree(test, root, tree)
 		output, code := runCohereInProcess(test, root, "--no-cache")
-		if code != 0 {
-			test.Fatalf("submodule %t: the root run exited %d:\n%s", submodule, code, output)
-		}
 		formatted := []string{}
 		for _, file := range files {
 			if readForTest(test, filepath.Join(root, file)) != misformatted {
 				formatted = append(formatted, file)
 			}
 		}
-		return formatted
+		return output, code, formatted
 	}
 
-	want := []string{"library/Plain.ts", "library/own/Own.ts"}
-	asFolder, asSubmodule := formattedAfterARootRun(false), formattedAfterARootRun(true)
-	if !slices.Equal(asFolder, want) {
-		test.Errorf("as a plain folder the root run formatted %v, want %v", asFolder, want)
+	output, code, formatted := rootRun(false)
+	if code != 1 || !strings.Contains(output, "library/Cohere.ts "+plainFolderRefusal) || len(formatted) != 0 {
+		test.Errorf("as a plain folder: exit %d, formatted %v, want 1, the refusal of library/Cohere.ts and nothing "+
+			"written:\n%s", code, formatted, output)
 	}
-	if !slices.Equal(asSubmodule, asFolder) {
-		test.Errorf("as a submodule the root run formatted %v, as a plain folder %v", asSubmodule, asFolder)
+	output, code, formatted = rootRun(true)
+	if want := []string{"library/Plain.ts"}; code != 0 || !slices.Equal(formatted, want) {
+		test.Errorf("as a submodule: exit %d, formatted %v, want 0 and %v:\n%s", code, formatted, want, output)
 	}
 }

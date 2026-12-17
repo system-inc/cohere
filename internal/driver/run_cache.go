@@ -19,6 +19,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/format/format_options"
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -220,7 +221,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 // it, detected afresh (settings_chain.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
 // the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
 func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
-	return settings_chain.DetectionOf(location.LintConfigFileName).Outcome(anchor.Stable)
+	return settings_chain.DetectionOf(location.LintConfigFileName, location.Root).Outcome(anchor.Stable)
 }
 
 // runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
@@ -252,7 +253,10 @@ func beginRunCacheSession(
 	// run in process runs as the build its request names, the stamps another binary would carry, so a run as one
 	// formatter never replays a run as another.
 	labeled := append(slices.Clone(facts), "label="+invocation.environmentValue(projectLabelVariable),
-		fmt.Sprintf("build=%#v", invocation.provenance))
+		fmt.Sprintf("build=%#v", invocation.provenance),
+		// Whether this project's run scans the submodules for the root of several it is one of: a record made
+		// without the scan holds none of its listings, so a run that scans must never replay it.
+		"submodule-scan="+invocation.environmentValue(submoduleScanVariable))
 	keyParts, runCacheKeyPartsOfError := program.RunCacheKeyPartsOfRunning(
 		invocation.executable,
 		invocation.runningExecutable,
@@ -755,21 +759,117 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 	invocation.runCache.extraFiles = append(invocation.runCache.extraFiles, files...)
 }
 
+// lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
+// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory
+// (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
+// it is handed takes configuration.SourcesOnDisk of it.
+//
+// The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
+// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
+// which name inputs, from naming none.
+func lintConfigSources(path string, projectDirectory string) []string {
+	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
+	if sourcesOfError != nil || len(sources) == 0 {
+		return []string{path}
+	}
+	return sources
+}
+
 // declareLintConfigInputs adds the lint config and every file it extends to this run's inputs, each present or
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
 // replayed. Its absence is the input, since creating the file changes what runs.
-func declareLintConfigInputs(invocation *cohereInvocation, path string) {
+//
+// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers).
+func declareLintConfigInputs(invocation *cohereInvocation, path string, projectDirectory string) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path)) {
+	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory)) {
 		if _, statError := os.Stat(source); statError == nil {
 			session.extraFiles = append(session.extraFiles, source)
 		} else {
 			session.extraAbsent = append(session.extraAbsent, source)
 		}
+	}
+}
+
+// declareNestedLintConfigInputs adds what each nested repository's configuration was read from to this run's inputs,
+// as declareLintConfigInputs adds the run's: its chain, each file present or absent, and both names of its settings
+// file, so one created where a repository kept none misses. And every directory between a program file and the
+// settings that govern it, so a settings file or a `.git` created in a plain folder on the way, which the next run
+// refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
+// repository's rules were read from to leave a plain folder's settings file out, so the run that no longer leaves it
+// out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
+func declareNestedLintConfigInputs(
+	invocation *cohereInvocation,
+	lintConfiguration *settings.Configuration,
+	nested nestedConfigurations,
+) {
+	session := invocation.runCache
+	if session == nil {
+		return
+	}
+	for _, repository := range lintConfiguration.Nested() {
+		sources := settings_file.SourcesOnDisk(houseSources(nestedLocation(repository)))
+		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
+		for _, source := range sources {
+			if _, statError := os.Stat(source); statError == nil {
+				session.extraFiles = append(session.extraFiles, source)
+			} else {
+				session.extraAbsent = append(session.extraAbsent, source)
+			}
+		}
+	}
+	session.extraDirectories = append(session.extraDirectories, nested.walked...)
+	for _, ignoreFile := range nested.ignoreFiles {
+		if _, statError := os.Stat(ignoreFile); statError == nil {
+			session.extraFiles = append(session.extraFiles, ignoreFile)
+		} else {
+			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+		}
+	}
+	for _, index := range nested.indexes {
+		session.extraFiles = append(session.extraFiles, index.index)
+		session.trackedIgnored = append(session.trackedIgnored, index)
+	}
+}
+
+// declareListedWalk adds what a walk that answers a question of the tree read to the run cache's inputs, for a walk
+// whose answer is no file the run reads, the submodule scan's or the Swift block reader's: every directory it listed,
+// so a file created or deleted in one moves an input; each ignore file it read that is there, since an edit in place
+// moves no listing, and one it looked for and found absent only when no listed directory holds it, the exclude file,
+// since one created in a listed directory moves that listing; and the repository's index, when the walk read it whole,
+// keyed on what it decides there, so a `git add -f` misses too. A directory or file another walk declares as well is
+// one input: the record keeps one entry per path (program.RecordRunCacheWithin).
+//
+// Mutates: invocation the walk's directories, ignore files and index are inputs of its run cache
+func declareListedWalk(
+	invocation *cohereInvocation,
+	directories []string,
+	ignoreFiles []string,
+	index trackedIgnoredIndex,
+) {
+	session := invocation.runCache
+	if session == nil {
+		return
+	}
+	session.extraDirectories = append(session.extraDirectories, directories...)
+	listed := make(map[string]bool, len(directories))
+	for _, directory := range directories {
+		listed[filepath.Clean(directory)] = true
+	}
+	for _, ignoreFile := range ignoreFiles {
+		if _, statError := os.Stat(ignoreFile); statError == nil {
+			session.extraFiles = append(session.extraFiles, ignoreFile)
+		} else if !listed[filepath.Dir(ignoreFile)] {
+			session.extraAbsent = append(session.extraAbsent, ignoreFile)
+		}
+	}
+	if index.index != "" {
+		session.extraFiles = append(session.extraFiles, index.index)
+		session.trackedIgnored = append(session.trackedIgnored, index)
 	}
 }
 
@@ -843,7 +943,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 			continue
 		}
 		if settings_file.IsFileName(filepath.Base(path)) {
-			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path))...)
+			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path, ""))...)
 			continue
 		}
 		session.extraFiles = append(session.extraFiles, path)
@@ -1315,6 +1415,24 @@ func findingsCacheKey(
 	// Which library of ours gave the sets, and the module that recognized it: the outcome, never the module's bytes.
 	if graph.LintConfiguration != nil {
 		facts = append(facts, "library="+graph.LintConfiguration.Detection.Outcome(anchor.Stable))
+	}
+	// Each nested repository's settings, read as the run's are, since its files are judged by them, and a guard one
+	// turns off withdraws a trust in every file of the program (#r1wsj43). An edit to any of them re-judges every file:
+	// sound, if coarser than a key per file.
+	for _, repository := range graph.LintConfiguration.Nested() {
+		facts = append(facts, "nested-repository "+anchor.Stable(repository.SettingsFile))
+		for _, source := range houseSources(nestedLocation(repository)) {
+			contents, sourceContentsError := settings_chain.SourceContents(source)
+			if sourceContentsError != nil {
+				return program.RunCacheKeyParts{}, sourceContentsError
+			}
+			facts = append(facts,
+				fmt.Sprintf("nested-lint-configuration %s=%x", anchor.Stable(source), sha256.Sum256(contents)))
+		}
+		if fingerprint := repository.Configuration.DetectionFingerprint(); fingerprint != "" {
+			facts = append(facts, "nested-house-sets="+fingerprint)
+		}
+		facts = append(facts, "nested-library="+repository.Configuration.Detection.Outcome(anchor.Stable))
 	}
 	compilerFacts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {

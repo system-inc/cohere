@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/gitignore"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // Enumeration is what a walk found, and why each file did not survive it.
@@ -158,12 +159,13 @@ func EnumerateListed(root string, handles func(fileName string) bool, listing gi
 	return *treeWalker.enumeration, nil
 }
 
-// EnumerateGovernedBy walks root, a repository of its own below governing, as a directory of governing's walk is
-// walked: by git's rules for root's repository, as git reads them inside it, and by the ignore layers of the settings
-// governing governing, the house list and its ignorePatterns, judged at each file's own path. A run at a project's root
-// formats its submodules this way, so a submodule gets what a plain folder gets (#s1jv8bs): the root's ignorePatterns
-// reach inside it, and a Cohere.ts of the submodule's own, like a plain folder's, sets its files' format options and
-// governs a run started there, never what a run at the root leaves out.
+// EnumerateGovernedBy walks root, a repository of its own below governing, for governing's run: by git's rules for
+// root's repository, as git reads them inside it, by the ignore layers of the settings governing governing, the house
+// list and its ignorePatterns, judged at each file's own path, by the ignorePatterns of every repository between the
+// two, and by those of root's own Cohere.ts. A run at a project's root formats its submodules this way (#s1jv8bs): the
+// root's ignorePatterns, and those of every repository enclosing a submodule, reach inside it, since a parent's ignore
+// wins, and the submodule's own Cohere.ts, which governs its files, sets their format options and leaves out what it
+// names (#r1wsj43).
 func EnumerateGovernedBy(root string, governing string, handles func(fileName string) bool) (Enumeration, error) {
 	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, handles, nil)
 	if newWalkerError != nil {
@@ -173,6 +175,29 @@ func EnumerateGovernedBy(root string, governing string, handles func(fileName st
 		return *treeWalker.enumeration, fmt.Errorf("walking %s: %w", root, walkError)
 	}
 	return *treeWalker.enumeration, nil
+}
+
+// SettingsFilesGovernedBy is the walk EnumerateGovernedBy makes of root for governing's run, offering only settings
+// files, under either of settings_file.FileNames: the same directories entered and pruned, and the same ignores asked
+// of each file, reading each directory from listing where it holds one. A file of any other name is passed over before
+// any ignore is asked of it, so the walk costs what its directories cost (#r1wsj43). Its Files, Directories,
+// IgnoreFiles and index are what EnumerateGovernedBy's would be, for a run cache to declare; its counts say nothing
+// of the files passed over.
+func SettingsFilesGovernedBy(root string, governing string, listing gitignore.Listing) (Enumeration, error) {
+	treeWalker, newWalkerError := newWalkerGovernedBy(root, governing, isSettingsFile, listing)
+	if newWalkerError != nil {
+		return *treeWalker.enumeration, newWalkerError
+	}
+	treeWalker.handledFirst = true
+	if walkError := treeWalker.walk(root); walkError != nil {
+		return *treeWalker.enumeration, fmt.Errorf("walking %s: %w", root, walkError)
+	}
+	return *treeWalker.enumeration, nil
+}
+
+// isSettingsFile reports whether fileName is named as a settings file is.
+func isSettingsFile(fileName string) bool {
+	return settings_file.IsFileName(filepath.Base(fileName))
 }
 
 // JoinFixtures admits the files of the program that sit under a testdata directory the walk skipped, and returns
@@ -399,24 +424,6 @@ func holdsGoModuleListed(directory string, listing gitignore.Listing) bool {
 	for _, name := range []string{"go.mod", "go.work"} {
 		if information, statError := os.Stat(filepath.Join(directory, name)); statError == nil && !information.IsDir() {
 			return true
-		}
-	}
-	return false
-}
-
-// repositoryBoundaryBetween reports whether a repository of its own begins at root or between root and
-// the directory of the settings governing it. Then the settings belong to an outer repository: its
-// options still apply, the house formats one way, but its ignorePatterns describe its own tree, and
-// `projects/**` in ahra's list would otherwise leave a repository under projects/ offering nothing.
-func repositoryBoundaryBetween(root string, settingsDirectory string) bool {
-	cleanRoot := filepath.Clean(root)
-	cleanSettingsDirectory := filepath.Clean(settingsDirectory)
-	for directory := cleanRoot; directory != cleanSettingsDirectory; directory = filepath.Dir(directory) {
-		if HasOwnRepository(directory) {
-			return true
-		}
-		if parent := filepath.Dir(directory); parent == directory {
-			return false
 		}
 	}
 	return false

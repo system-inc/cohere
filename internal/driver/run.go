@@ -18,7 +18,6 @@ import (
 	"github.com/system-inc/cohere/internal/edit"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
@@ -473,27 +472,6 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	if *listRulesEnabled || *printConfiguration {
-		lintConfigPath := location.LintConfigFileName
-		if locateError != nil {
-			if !given["lint-configuration"] {
-				return runEnd{}, locateError
-			}
-			lintConfigPath = absoluteFrom(absoluteFrom(workingDirectory, *directory), *lintConfigFileName)
-		}
-		if locateError == nil && usesHouseSets(location) {
-			return runEnd{}, errorHouseSetsPerFile
-		}
-		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
-			lintConfigPath,
-			given["lint-configuration"],
-		); refuseMissingNamedSettingsError != nil {
-			return runEnd{}, refuseMissingNamedSettingsError
-		}
-		lintConfiguration, loadForError := settings.LoadFor(lintConfigPath, registeredRuleNames())
-		if loadForError != nil {
-			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
-		}
-
 		// Resolution is per file, because an override can turn a rule off for one path and leave it
 		// on everywhere else, so there is no single answer for the whole tree. The probe path names
 		// which file the answer is about, and it defaults to a plain TypeScript source at the root
@@ -506,6 +484,49 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		probePath := "index.ts"
 		if arguments := commandLine.Args(); len(arguments) > 0 {
 			probePath = absoluteFrom(absoluteFrom(workingDirectory, *directory), arguments[0])
+		}
+		lintConfigPath := location.LintConfigFileName
+		projectDirectory := location.Root
+		if locateError != nil {
+			if !given["lint-configuration"] {
+				return runEnd{}, locateError
+			}
+			lintConfigPath = absoluteFrom(absoluteFrom(workingDirectory, *directory), *lintConfigFileName)
+			projectDirectory = ""
+		} else if !given["lint-configuration"] && filepath.IsAbs(probePath) {
+			// A typed probe is answered by the settings that govern it: the Cohere.ts at the root of its own
+			// repository, a submodule's when it sits in one (#r1wsj43). Its library is recognized beside that file
+			// unless it is the project's own.
+			probeSettings, governingSettingsFileError := governingSettingsFileFrom(
+				location.Root,
+				filepath.Dir(probePath),
+			)
+			if governingSettingsFileError != nil {
+				return runEnd{}, governingSettingsFileError
+			}
+			if probeSettings != lintConfigPath {
+				lintConfigPath, projectDirectory = probeSettings, ""
+			}
+		}
+		// Zero config is asked of the file that answers, so a probe in a submodule that keeps no Cohere.ts is told its
+		// sets are decided per file, as one in a project with none is.
+		answering := location
+		answering.LintConfigFileName = lintConfigPath
+		if projectDirectory == "" {
+			answering.Root = filepath.Dir(lintConfigPath)
+		}
+		if locateError == nil && usesHouseSets(answering) {
+			return runEnd{}, errorHouseSetsPerFile
+		}
+		if refuseMissingNamedSettingsError := refuseMissingNamedSettings(
+			lintConfigPath,
+			given["lint-configuration"],
+		); refuseMissingNamedSettingsError != nil {
+			return runEnd{}, refuseMissingNamedSettingsError
+		}
+		lintConfiguration, loadForError := settings.LoadFor(lintConfigPath, projectDirectory, registeredRuleNames())
+		if loadForError != nil {
+			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {
@@ -732,6 +753,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if replay.replayed {
 		return runEnd{exitCode: replay.exitCode, skipsRunCache: true}, nil
 	}
+	// After the replay check, so a replay pays nothing for the scan, whose listings are this run's inputs.
+	if checkNestedPlainFolderSettingsError := checkNestedPlainFolderSettings(
+		invocation,
+		location,
+	); checkNestedPlainFolderSettingsError != nil {
+		return runEnd{}, checkNestedPlainFolderSettingsError
+	}
 
 	// The formatter, built here rather than in the fix phase, so a bare run can start the format walk now,
 	// beside the graph build, instead of after it: the walk reads only the disk, and on ahra it was about
@@ -854,7 +882,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 		// The build saw every file the compiler read. The lint config is read by the command, not the
 		// compiler, so it is named here, with every file it extends: a base edited alone changes what runs.
-		declareLintConfigInputs(invocation, location.LintConfigFileName)
+		declareLintConfigInputs(invocation, location.LintConfigFileName, location.Root)
 		declareRunCacheInputs(invocation, location.ConfigurationFileName)
 	}
 
@@ -1817,6 +1845,7 @@ func rebuildGraph(
 	}
 	rebuilt.LintConfiguration = lintConfiguration
 	rebuilt.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
+	rebuilt.NestedRuleOptions = nestedRuleOptions(lintConfiguration, directory)
 	rebuilt.RegisteredRuleNames = directiveRuleNames()
 	rebuilt.RuleAliases = registry.Aliases()
 	rebuilt.Readiness = requestedReadiness(invocation)
@@ -1858,6 +1887,13 @@ func configureLint(
 	if loadError != nil {
 		return nil, fmt.Errorf("loading the lint config: %w", loadError)
 	}
+	// Before the workers and the Base folders are looked for, so a rule a nested repository turns on for its files
+	// counts as on somewhere.
+	nested, attachNestedConfigurationsError := attachNestedConfigurations(graph, location, lintConfiguration)
+	if attachNestedConfigurationsError != nil {
+		return nil, attachNestedConfigurationsError
+	}
+	declareNestedLintConfigInputs(invocation, lintConfiguration, nested)
 	// A wrangler config that can't be read fails the run as an unreadable lint config does: read as "no workers", every
 	// file it runs on workerd would go unjudged without a word.
 	if attachWorkersError := attachWorkers(graph, lintConfiguration, location.Root); attachWorkersError != nil {
@@ -1870,6 +1906,7 @@ func configureLint(
 	if !location.LintConfigFileNameGiven && isRegularFile(location.LintConfigFileName) {
 		if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 			location.LintConfigFileName,
+			func() (bool, error) { return searchSwiftProject(invocation, filepath.Dir(location.LintConfigFileName)) },
 		); checkSwiftBlockHasAReaderError != nil {
 			return nil, fmt.Errorf("loading the lint config: %w", checkSwiftBlockHasAReaderError)
 		}
@@ -1881,12 +1918,13 @@ func configureLint(
 	//
 	// Measured while building the scope: `--lint OneFile.ts` refused to run, naming three
 	// overrides as vacuous, because the validator was handed the one file in scope.
-	wholeProgramFiles := graph.ProjectFiles()
-	projectFileNames := make([]string, 0, len(wholeProgramFiles))
-	for _, projectFile := range wholeProgramFiles {
-		projectFileNames = append(projectFileNames, projectFile.FileName().AsString())
-	}
-	if validateSelectorsError := lintConfiguration.ValidateSelectors(projectFileNames); validateSelectorsError != nil {
+	//
+	// Each configuration is validated over the files it governs (attachNestedConfigurations), so an override in the
+	// run's file that reaches only a nested repository's files is refused, naming where it belongs.
+	if validateSelectorsError := lintConfiguration.ValidateSelectorsGoverning(
+		nested.rootFiles,
+		nested.governed,
+	); validateSelectorsError != nil {
 		return nil, fmt.Errorf("validating the lint config: %w", validateSelectorsError)
 	}
 	base := optionsBase(lintConfiguration, location.Root)
@@ -1905,6 +1943,14 @@ func configureLint(
 			return nil, fmt.Errorf("validating the lint config: %w", checkSettingsError)
 		}
 		graph.RuleOptions = registry.OptionsAt(base)
+	}
+	if checkNestedConfigurationsError := checkNestedConfigurations(
+		graph,
+		location,
+		lintConfiguration,
+		nested,
+	); checkNestedConfigurationsError != nil {
+		return nil, checkNestedConfigurationsError
 	}
 	graph.LintConfiguration = lintConfiguration
 	graph.RegisteredRuleNames = directiveRuleNames()
@@ -1935,21 +1981,6 @@ func registeredRuleNames() []string {
 		names = append(names, registered.Name)
 	}
 	return names
-}
-
-// lintConfigSources is the lint config and every source it extends, or the config alone when the chain
-// cannot be read. An embedded set is named as `cohere:<name>`, which no file is; a caller that stats
-// what it is handed takes configuration.SourcesOnDisk of it.
-//
-// The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
-// so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
-// which name inputs, from naming none.
-func lintConfigSources(path string) []string {
-	sources, sourcesOfError := settings_chain.SourcesOf(path)
-	if sourcesOfError != nil || len(sources) == 0 {
-		return []string{path}
-	}
-	return sources
 }
 
 // round trims a duration to milliseconds, which is the resolution any of these numbers means

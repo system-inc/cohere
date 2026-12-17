@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -49,7 +50,10 @@ func (resolver *Resolver) resolve(directory string) resolved {
 
 // resolveHere is one step of the walk up. Old config is refused wherever the walk meets it, up to and
 // including the directory whose settings win: cohere never reads it, so keeping it is a second
-// statement of the options that nothing checks. A directory with neither answers as its parent does.
+// statement of the options that nothing checks. A repository's root answers with its own Cohere.ts, or the
+// house when it keeps none (#r1wsj43). A Cohere.ts in any other folder of a repository is refused, naming the
+// one that governs in its place; outside every repository it is the nearest, and answers. A directory with
+// neither answers as its parent does.
 func (resolver *Resolver) resolveHere(directory string) resolved {
 	leftover, found, prettierConfigurationInError := prettierConfigIn(directory)
 	if prettierConfigurationInError != nil {
@@ -70,7 +74,18 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		return resolved{resolveError: refusal}
 	}
 	path := settings_file.PathIn(directory)
-	if _, statError := os.Stat(path); statError == nil {
+	_, statError := os.Stat(path)
+	holdsSettings := statError == nil
+	if settings_file.IsRepositoryRoot(directory) {
+		if holdsSettings {
+			resolution, chainOfError := chainOf(path)
+			return resolved{resolution: resolution, resolveError: chainOfError, boundary: directory}
+		}
+		// A repository that keeps no settings is judged by cohere's defaults, never by a parent's.
+		resolution, houseResolutionError := houseResolution()
+		return resolved{resolution: resolution, resolveError: houseResolutionError, boundary: directory}
+	}
+	if holdsSettings && gitignore.RepositoryOf(directory) == "" {
 		resolution, chainOfError := chainOf(path)
 		return resolved{resolution: resolution, resolveError: chainOfError}
 	}
@@ -81,5 +96,33 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		resolution, houseResolutionError := houseResolution()
 		return resolved{resolution: resolution, resolveError: houseResolutionError}
 	}
-	return resolver.resolve(parent)
+	above := resolver.resolve(parent)
+	if holdsSettings && above.resolveError == nil && !leftOutByTheRun(above, path) {
+		return resolved{resolveError: settings_file.RefusePlainFolders(settings_file.Governing{
+			Directory:  above.boundary,
+			File:       settings_file.PathIn(above.boundary),
+			Repository: true,
+			Between:    []string{path},
+		}, above.boundary)}
+	}
+	return above
+}
+
+// leftOutByTheRun reports whether a run leaves the settings file at path out, as discovery does: the ignorePatterns of
+// the boundary's settings match it, or the boundary's repository's .gitignore files do. Nothing reads such a file, so
+// it hides no debt and is never refused (#r1wsj43).
+//
+// Only the innermost boundary is asked, where lint asks every configuration enclosing the file up to the run's
+// (driver.ignoredByEnclosing): a resolver knows no run's root to stop at. The two agree wherever an enclosing
+// repository's ignore takes the folder whole, since the format walk of a nested repository holds the ignorePatterns
+// of every repository enclosing it as layers and never offers a file below, so no option of that folder is resolved.
+// They part only where an enclosing repository names the settings file alone and not the folder's other files: then
+// formatting those files refuses it here, and each is named as not checked.
+func leftOutByTheRun(boundary resolved, path string) bool {
+	relative, relativeError := filepath.Rel(boundary.boundary, path)
+	if relativeError != nil {
+		return false
+	}
+	return settings_file.MatchAny(boundary.resolution.IgnorePatterns, filepath.ToSlash(relative)) ||
+		settings_file.GitignoreLeavesOut(boundary.boundary, path)
 }

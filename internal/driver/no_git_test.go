@@ -93,9 +93,10 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 		"ignored/Kept.ts":   "export const kept   =   1\n",
 		".gitmodules":       "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
 		"library/.git":      "gitdir: ../.git/modules/library\n",
-		// Unformatted, and carrying a fix no-debugger would apply: a whole-tree run fixes and formats it, as it
-		// does the project's own files (#s1jv8bs).
-		"library/Inner.ts":         "export function inner(): number {\n    debugger;\n    return 1;\n}\n",
+		// Unformatted by the house's four spaces, which a submodule with no Cohere.ts formats with (#r1wsj43), and
+		// carrying a fix no-debugger would apply: a whole-tree run fixes and formats it, as it does the project's own
+		// files (#s1jv8bs).
+		"library/Inner.ts":         "export function inner(): number {\n  debugger;\n  return 1;\n}\n",
 		"projects/clone/.git/HEAD": "ref: refs/heads/main\n",
 		"projects/clone/Outer.ts":  "export const outer   =   1\n",
 	})
@@ -190,7 +191,7 @@ func runNoGitSequence(test *testing.T, binary string, path string) []string {
 
 	step("--fix", "--format")
 	if inner := readForTest(test, filepath.Join(root, "library/Inner.ts")); strings.Contains(inner, "debugger") ||
-		strings.Contains(inner, "    return") {
+		!strings.Contains(inner, "\n    return") {
 		test.Fatalf("a run in the project did not fix and format the submodule:\n%s", inner)
 	}
 	for name, want := range map[string]string{

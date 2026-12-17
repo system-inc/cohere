@@ -86,9 +86,10 @@ func TestASwiftBlockInASetIsRefused(test *testing.T) {
 	refusedWith(test, filepath.Join(directory, "Cohere.ts"), `rule set cohere:swifty declares "swift"`)
 }
 
-// A swift block is read only beside a Swift project, by the linter's own rule: a regular Package.swift, a
-// regular project.yml, or exactly one .xcodeproj. Anywhere else it is refused naming the file and its
-// directory, and a file with no swift block, or one that does not parse, is not this check's to refuse.
+// A swift block is read only where it governs a Swift project, by the linter's own rule: a regular Package.swift, a
+// regular project.yml, or exactly one .xcodeproj, beside the file or below it in its repository (#r1wsj43). Anywhere
+// else it is refused naming the file and its directory, and a file with no swift block, or one that does not parse,
+// is not this check's to refuse.
 func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 	test.Parallel()
 	settings := `{` + swiftBlock + `}`
@@ -109,8 +110,9 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 		{name: "beside only a tsconfig", files: map[string]string{"tsconfig.json": "{}"}},
 		{name: "beside a directory named Package.swift", bundles: []string{"Package.swift"}},
 		{
-			name:  "with a Package.swift only below it",
+			name:  "with a Package.swift below it in its repository",
 			files: map[string]string{"apple/Toy/Package.swift": "// swift-tools-version:6.0\n"},
+			read:  true,
 		},
 	} {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -129,7 +131,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 				}
 			}
 			path := filepath.Join(directory, "Cohere.ts")
-			checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(path)
+			checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(path, governsSwiftProjectAt(path))
 			if testCase.read {
 				if checkSwiftBlockHasAReaderError != nil {
 					test.Fatalf("a swift block a Swift run reads was refused: %v", checkSwiftBlockHasAReaderError)
@@ -157,6 +159,7 @@ func TestASwiftBlockBesideNoSwiftProjectIsRefused(test *testing.T) {
 		for _, name := range []string{"Cohere.ts", "Broken.json"} {
 			if checkSwiftBlockHasAReaderError := settings_file.CheckSwiftBlockHasAReader(
 				filepath.Join(directory, name),
+				governsSwiftProjectAt(filepath.Join(directory, name)),
 			); checkSwiftBlockHasAReaderError != nil {
 				test.Errorf(
 					"%s was refused, and it has no swift block to read: %v",
@@ -176,8 +179,53 @@ func TestACommentedSwiftBlockWithNoReaderIsRefused(test *testing.T) {
 		"Cohere.jsonc": "{\n\t// a swift block beside no Swift project\n\t\"swift\": {\"rules\": {},},\n}\n",
 	})
 	path := filepath.Join(directory, "Cohere.jsonc")
-	refusal := settings_file.CheckSwiftBlockHasAReader(path)
+	refusal := settings_file.CheckSwiftBlockHasAReader(path, governsSwiftProjectAt(path))
 	if refusal == nil || !strings.Contains(refusal.Error(), `declares "swift"`) {
 		test.Errorf("a commented swift block nothing reads was passed: %v", refusal)
+	}
+}
+
+// governsSwiftProjectAt is the walk CheckSwiftBlockHasAReader asks for a settings file at path with no discovery to
+// read from, with no ignorePatterns.
+func governsSwiftProjectAt(path string) func() (bool, error) {
+	return func() (bool, error) {
+		search, searchError := settings_file.SearchSwiftProject(filepath.Dir(path), nil)
+		return search.Governs, searchError
+	}
+}
+
+// A root's swift block governs a Swift package below it in its repository (#r1wsj43), since the driver hands that
+// package the root's file, so it has a reader (TestASwiftBlockBesideNoSwiftProjectIsRefused). The walk never reaches a
+// package in a nested repository, which its own settings govern, or below a folder holding a settings file of its
+// own, so neither gives the block a reader.
+func TestASwiftBlockHasNoReaderInAnotherRepositoryOrBoundary(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name    string
+		files   map[string]string
+		governs bool
+	}{
+		{"a package in a nested repository", map[string]string{
+			"library/.git":          "gitdir: ../.git/modules/library\n",
+			"library/Package.swift": "// swift-tools-version:6.0\n",
+		}, false},
+		{"a package below a folder with its own settings", map[string]string{
+			"other/Cohere.ts":     settings_fixture.CohereTypeScript(`{"rules": {}}`),
+			"other/Package.swift": "// swift-tools-version:6.0\n",
+		}, false},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"swift": {"rules": {}}}`)}
+			for name, contents := range row.files {
+				files[name] = contents
+			}
+			directory := writeConfigs(test, files)
+			path := filepath.Join(directory, "Cohere.ts")
+			refusal := settings_file.CheckSwiftBlockHasAReader(path, governsSwiftProjectAt(path))
+			if (refusal == nil) != row.governs {
+				test.Errorf("refusal %v, want a reader %t", refusal, row.governs)
+			}
+		})
 	}
 }

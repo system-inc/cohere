@@ -123,3 +123,35 @@ func TestSwiftIsNeverHandedSettingsThatDoNotRead(test *testing.T) {
 		test.Errorf("got %v, want %q", refusal, want)
 	}
 }
+
+// A Swift package below its repository's root is handed the settings at the repository's root, the one file that
+// governs it (#r1wsj43): their source, their JSON, and the names a settings file there may have, which its inputs
+// record watches, never a file beside its Package.swift.
+func TestASwiftPackageBelowItsRepositorysRootIsHandedTheRootsSettings(test *testing.T) {
+	test.Parallel()
+	repository := writeSettingsRepository(test, `{"swift":{"rules":{"line-length":"off"}}}`, map[string]string{
+		"swift_language/Package.swift": discoveryPackage,
+	})
+	location, locateProjectError := locateProject(locationRequest{
+		WorkingDirectory:      filepath.Join(repository, "swift_language"),
+		ConfigurationFileName: projectMarker,
+		LintConfigFileName:    "Cohere.ts",
+	})
+	if locateProjectError != nil {
+		test.Fatal(locateProjectError)
+	}
+	cacheDirectory := test.TempDir()
+	arguments, argumentsError := swiftSettingsArguments(cacheDirectory, location)
+	if argumentsError != nil {
+		test.Fatal(argumentsError)
+	}
+	want := []string{
+		"--settings-candidate", filepath.Join(repository, "Cohere.ts"),
+		"--settings-candidate", filepath.Join(repository, "Cohere.jsonc"),
+		"--settings-source", filepath.Join(repository, "Cohere.ts"),
+		"--settings-json", filepath.Join(cacheDirectory, swiftSettingsFileName),
+	}
+	if !slices.Equal(arguments, want) {
+		test.Errorf("handed %q, want %q", arguments, want)
+	}
+}

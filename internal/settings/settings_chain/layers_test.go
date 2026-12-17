@@ -21,7 +21,7 @@ func TestAChainReadsCohereTsAndJsoncAlike(test *testing.T) {
 			"ignorePatterns": ["base/**"],
 		}`,
 	})
-	entries, entriesError := IgnoreEntriesOf(filepath.Join(directory, "Cohere.ts"))
+	entries, entriesError := IgnoreEntriesOf(filepath.Join(directory, "Cohere.ts"), "")
 	if entriesError != nil {
 		test.Fatal(entriesError)
 	}

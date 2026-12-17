@@ -244,6 +244,14 @@ func finishScopedTypeCheck(
 		if loadError != nil {
 			return nil, nil, fmt.Errorf("loading the lint config: %w", loadError)
 		}
+		// A nested repository's own ignores decide which of its files keep the type check, after its parent's.
+		if _, attachNestedConfigurationsError := attachNestedConfigurations(
+			graph,
+			location,
+			loaded,
+		); attachNestedConfigurationsError != nil {
+			return nil, nil, attachNestedConfigurationsError
+		}
 		settings = loaded
 	}
 	typeChecked, typesOnly := typeCheckedFiles(projectFiles, settings)

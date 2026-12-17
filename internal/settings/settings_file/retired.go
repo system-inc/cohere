@@ -6,9 +6,11 @@
 // package names a set (SetPrefix, IsSet) and never links one, so a change to a set never rebuilds what only names a
 // settings file (#12tv194). One reader of the file for every reader of its settings: the lint configuration builds
 // its rules on the layers, and discovery, the format walk and the Go census read the ignores. It imports nothing of
-// ours but those readers and project_kind, so a change to a rule never reaches what reads the ignores.
+// ours but those readers, project_kind and gitignore, which finds a directory's repository, so a change to a rule
+// never reaches what reads the ignores.
 //
-// It also finds a directory's settings file (PathIn), `Cohere.ts`, and refuses one it can't read for settings
+// It also finds a directory's settings file (PathIn), `Cohere.ts`, the one at its repository's root that governs it
+// (GoverningResolver), and refuses one it can't read for settings
 // (Refuse): a directory holding `Cohere.ts` and `Cohere.jsonc`, and one holding a name cohere no longer reads and not
 // its replacement, `Cohere.jsonc` among them since #znqn563. The Nexus tier's lives in `NexusCohere.jsonc` (Kirk's
 // word, Nov 30). The names before them are never read, as their own or as a fallback, so a directory still holding

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/house_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -24,10 +26,20 @@ import (
 // A `--lint-configuration` that names a missing file is still an error, as it always was: the person asked for
 // that file. Only the default file's absence means zero config.
 func loadLintConfiguration(graph *program.Graph, location projectLocation) (*settings.Configuration, error) {
+	return loadLintConfigurationOver(graph.ProjectFiles(), graph, location)
+}
+
+// loadLintConfigurationOver is loadLintConfiguration with the house sets detected from files alone: the program's, or
+// a nested repository's, whose sets are what its own files show (attachNestedConfigurations).
+func loadLintConfigurationOver(
+	files []*ast.SourceFile,
+	graph *program.Graph,
+	location projectLocation,
+) (*settings.Configuration, error) {
 	if !usesHouseSets(location) {
 		return loadOwnLintConfiguration(location)
 	}
-	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName)
+	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName, location.Root)
 	if ownSettingsOfError != nil {
 		return nil, ownSettingsOfError
 	}
@@ -35,7 +47,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 	// located, and a relative one resolves where the run was asked to stand.
 	settingsDirectory := absoluteFrom(location.WorkingDirectory, filepath.Dir(location.LintConfigFileName))
 	detection := house_sets.Detect(
-		graph.ProjectFiles(),
+		files,
 		location.Root,
 		graph.Program.Host().FS(),
 		ownSettings,
@@ -49,7 +61,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 			"\"extends\", or remove them", location.LintConfigFileName, settings.TailwindSetName,
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
 	}
-	return settings.LoadHouse(location.LintConfigFileName, registeredRuleNames(), detection)
+	return settings.LoadHouse(location.LintConfigFileName, location.Root, registeredRuleNames(), detection)
 }
 
 // loadOwnLintConfiguration loads the settings a project names its sets in, or takes them from the library it stands on
@@ -62,7 +74,7 @@ func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration
 	); refuseMissingNamedSettingsError != nil {
 		return nil, refuseMissingNamedSettingsError
 	}
-	return settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+	return settings.LoadFor(location.LintConfigFileName, location.Root, registeredRuleNames())
 }
 
 // refuseMissingNamedSettings is the error for a settings file --lint-configuration named that isn't there, nil when it
@@ -83,7 +95,7 @@ func usesHouseSets(location projectLocation) bool {
 	if _, statError := os.Stat(location.LintConfigFileName); statError != nil && location.LintConfigFileNameGiven {
 		return false
 	}
-	zero, isZeroConfigurationError := settings.IsZeroConfiguration(location.LintConfigFileName)
+	zero, isZeroConfigurationError := settings.IsZeroConfiguration(location.LintConfigFileName, location.Root)
 	// A chain that cannot be read is not zero config: LoadFor reads it again and fails the run naming why.
 	return isZeroConfigurationError == nil && zero
 }
@@ -92,9 +104,9 @@ func usesHouseSets(location projectLocation) bool {
 // has one, so a cache keyed on them changes when either does.
 func houseSources(location projectLocation) []string {
 	if !usesHouseSets(location) {
-		return lintConfigSources(location.LintConfigFileName)
+		return lintConfigSources(location.LintConfigFileName, location.Root)
 	}
-	sources, houseSourcesError := settings.HouseSources(location.LintConfigFileName)
+	sources, houseSourcesError := settings.HouseSources(location.LintConfigFileName, location.Root)
 	if houseSourcesError != nil {
 		return []string{location.LintConfigFileName}
 	}
@@ -103,13 +115,17 @@ func houseSources(location projectLocation) []string {
 
 // writeSetsLine prints the line that says, under zero config, which house sets apply where, and which
 // were looked for and not applied, with the evidence for each. Nothing for a configuration that names
-// its own sets. Then the line that says which wrangler configs the project holds and what each runs on
+// its own sets. Then the same line for each nested repository judged by the house stack or its library's sets,
+// prefixed by its directory. Then the line that says which wrangler configs the project holds and what each runs on
 // workerd, nothing for a project with none.
 //
 // Written to out and not as an invocation line: which sets applied is part of the verdict, true of the
 // tree rather than of this run, so a replay prints it too and nothing is ever applied silently.
 func writeSetsLine(out *bufio.Writer, lintConfiguration *settings.Configuration) {
 	if line := lintConfiguration.SetsLine(); line != "" {
+		fmt.Fprintln(out, line)
+	}
+	for _, line := range nestedSetsLines(lintConfiguration, lintConfiguration.Root) {
 		fmt.Fprintln(out, line)
 	}
 	if line := lintConfiguration.WorkersLine(); line != "" {

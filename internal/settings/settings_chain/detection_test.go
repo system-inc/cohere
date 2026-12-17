@@ -49,7 +49,7 @@ func layerPaths(layers []settings_file.Layer) []string {
 // the test when it can't.
 func readProject(test *testing.T, root string) []settings_file.Layer {
 	test.Helper()
-	layers, readLayersError := ReadLayers(settings_file.PathIn(root), nil)
+	layers, readLayersError := ReadLayers(settings_file.PathIn(root), "", nil)
 	if readLayersError != nil {
 		test.Fatal(readLayersError)
 	}
@@ -104,7 +104,7 @@ func TestAProjectOnStructureTakesStructuresSets(test *testing.T) {
 	}
 	module := filepath.Join(root, filepath.FromSlash(structureModulePath))
 	asWritten := func(path string) string { return path }
-	outcome := DetectionOf(filepath.Join(root, settings_file.FileName)).Outcome(asWritten)
+	outcome := DetectionOf(filepath.Join(root, settings_file.FileName), "").Outcome(asWritten)
 	if outcome != "Structure "+module {
 		test.Errorf("the outcome a cache keys on reads %q, want Structure and the module that recognized it", outcome)
 	}
@@ -212,11 +212,11 @@ func TestAMalformedPackageJsonFailsTheDetection(test *testing.T) {
 		nexusModulePath:        nexusModule,
 		"package.json":         `{"dependencies": {"react": `,
 	}))
-	if _, readLayersError := ReadLayers(settings_file.PathIn(root), nil); readLayersError == nil ||
+	if _, readLayersError := ReadLayers(settings_file.PathIn(root), "", nil); readLayersError == nil ||
 		!strings.Contains(readLayersError.Error(), filepath.Join(root, "package.json")) {
 		test.Errorf("a malformed package.json read as %v, want an error naming it", readLayersError)
 	}
-	_, detectionForError := settings_file.DetectionFor(filepath.Join(root, settings_file.FileName))
+	_, detectionForError := settings_file.DetectionFor(filepath.Join(root, settings_file.FileName), "")
 	if detectionForError == nil {
 		test.Error("DetectionFor read a malformed package.json without an error")
 	}
@@ -467,7 +467,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	if !strings.Contains(own.Detection.Account(), "and there is no Cohere.ts") {
 		test.Errorf("the account %q does not say there is no settings file", own.Detection.Account())
 	}
-	entries, ignoreEntriesOfError := IgnoreEntriesOf(filepath.Join(root, settings_file.FileName))
+	entries, ignoreEntriesOfError := IgnoreEntriesOf(filepath.Join(root, settings_file.FileName), "")
 	if ignoreEntriesOfError != nil {
 		test.Fatal(ignoreEntriesOfError)
 	}
@@ -477,7 +477,7 @@ func TestAProjectWithNoSettingsFileTakesTheLibrarysSets(test *testing.T) {
 	}
 
 	bare := written_project.Files(test, houseLayout(nil))
-	if _, readLayersError := ReadLayers(settings_file.PathIn(bare), nil); !errors.Is(
+	if _, readLayersError := ReadLayers(settings_file.PathIn(bare), "", nil); !errors.Is(
 		readLayersError,
 		fs.ErrNotExist,
 	) {

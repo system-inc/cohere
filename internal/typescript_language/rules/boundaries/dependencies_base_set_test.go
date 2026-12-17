@@ -11,22 +11,30 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-// baseLayout is the slice of a vendored Base the layering cases import across, one file in each layer.
+// baseLayout is the slice of Base the layering cases import across, one file in each layer, by its path from Base's
+// own root.
 var baseLayout = map[string]string{
-	"libraries/base/source/api/Api.ts":                           "export class Api {}",
-	"libraries/base/source/foundation/module/BaseModule.ts":      "export class BaseModule {}",
-	"libraries/base/command-line/commands/CleanCommand.ts":       "export class CleanCommand {}",
-	"libraries/base/source/foundation/module/BaseModuleProbe.ts": "",
+	"source/api/Api.ts":                           "export class Api {}",
+	"source/foundation/module/BaseModule.ts":      "export class BaseModule {}",
+	"source/foundation/module/BaseModuleProbe.ts": "",
+	"source/api/ApiProbe.ts":                      "",
 }
 
-// cohere:system-inc/base holds Base's layering for every Base project (#x3bd9ce item 4), so the options here are
-// read from the real embedded set through a project that extends it, not written by hand: Base's foundation may
-// import its api, and importing its command line is reported.
-func TestDependenciesUnderTheBaseSet(test *testing.T) {
+// baseSettings is Base's own layering as its Cohere.ts writes it from its own root (#r1wsj43): Base is a repository
+// of its own wherever a project vendors it, so its file governs its files, and no set can name its folders for every
+// project, since a set's globs resolve from the root of whichever repository extends it.
+const baseSettings = `{"extends": "cohere:system-inc/base", "overrides": [{"files": ["source/**/*.{ts,mts,tsx}"], ` +
+	`"rules": {"boundaries/dependencies": ["error", {"default": "disallow", "policies": [{"from": {"element": ` +
+	`{"type": "foundation"}}, "allow": {"to": {"element": {"types": {"anyOf": ["api"]}}}}}], "elements": [` +
+	`{"type": "api", "pattern": "source/api/**"}, {"type": "foundation", "pattern": "source/foundation/**"}]}]}}]}`
+
+// Base's layering, read as its own Cohere.ts states it over the real embedded set: its foundation may import its api,
+// and its api importing its foundation is reported.
+func TestDependenciesUnderBasesOwnSettings(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
 	settingsPath := filepath.Join(directory, "Cohere.ts")
-	contents := []byte(settings_fixture.CohereTypeScript(`{"extends": "cohere:system-inc/base"}`))
+	contents := []byte(settings_fixture.CohereTypeScript(baseSettings))
 	if writeError := os.WriteFile(settingsPath, contents, 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
@@ -34,28 +42,34 @@ func TestDependenciesUnderTheBaseSet(test *testing.T) {
 	if loadError != nil {
 		test.Fatal(loadError)
 	}
-	const subjectFile = "libraries/base/source/foundation/module/BaseModuleProbe.ts"
-	elements := loaded.Resolve(filepath.Join(directory, subjectFile)).RawOptionsFor(Dependencies.Name)
-	if len(elements) != 1 {
-		test.Fatalf("the set gives %s %d option elements on a foundation file, want one", Dependencies.Name,
-			len(elements))
-	}
-	options, decodeError := decodeDependenciesOptions(elements[0], rule.OptionsBase{})
-	if decodeError != nil {
-		test.Fatalf("the set's options do not decode as the rule reads them: %v", decodeError)
+	optionsAt := func(file string) DependenciesOptions {
+		test.Helper()
+		elements := loaded.Resolve(filepath.Join(directory, file)).RawOptionsFor(Dependencies.Name)
+		if len(elements) != 1 {
+			test.Fatalf("Base's settings give %s %d option elements on %s, want one", Dependencies.Name,
+				len(elements), file)
+		}
+		options, decodeError := decodeDependenciesOptions(elements[0], rule.OptionsBase{})
+		if decodeError != nil {
+			test.Fatalf("Base's options do not decode as the rule reads them: %v", decodeError)
+		}
+		return options
 	}
 
 	test.Run("foundation imports api", func(test *testing.T) {
 		test.Parallel()
+		const subjectFile = "source/foundation/module/BaseModuleProbe.ts"
 		source := "import { Api } from '../../api/Api';\nexport const used = Api;\n"
 		expectEveryRelativeImportResolves(test, baseLayout, subjectFile, source)
-		rule_testing.ExpectClean(test, runCase(test, baseLayout, subjectFile, source, options))
+		rule_testing.ExpectClean(test, runCase(test, baseLayout, subjectFile, source, optionsAt(subjectFile)))
 	})
-	test.Run("foundation imports the command line", func(test *testing.T) {
+	test.Run("api imports foundation", func(test *testing.T) {
 		test.Parallel()
-		source := "import { CleanCommand } from '../../../command-line/commands/CleanCommand';\n" +
-			"export const used = CleanCommand;\n"
+		const subjectFile = "source/api/ApiProbe.ts"
+		source := "import { BaseModule } from '../foundation/module/BaseModule';\n" +
+			"export const used = BaseModule;\n"
 		expectEveryRelativeImportResolves(test, baseLayout, subjectFile, source)
-		rule_testing.ExpectFindings(test, runCase(test, baseLayout, subjectFile, source, options), "noPolicyAllows")
+		rule_testing.ExpectFindings(test, runCase(test, baseLayout, subjectFile, source, optionsAt(subjectFile)),
+			"noPolicyAllows")
 	})
 }

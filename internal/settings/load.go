@@ -245,18 +245,19 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 // Load matches inherited rulings by exact key. LoadFor, which the command uses, also knows which rules
 // are registered, and that is what lets it tell a respelling from a twin; see sameRuling.
 func Load(path string) (*Configuration, error) {
-	return LoadFor(path, nil)
+	return LoadFor(path, "", nil)
 }
 
 // LoadFor is Load knowing the registered rule names, so a key spelled differently from the one it
-// inherits is matched to it by the rules the two actually reach rather than by the shape of the names.
-func LoadFor(path string, registeredNames []string) (*Configuration, error) {
+// inherits is matched to it by the rules the two actually reach rather than by the shape of the names, and the
+// project's own directory, whose tsconfig recognizes its library, empty for path's own (settings_chain.ReadLayers).
+func LoadFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
 	root, absolutePathError := filepath.Abs(filepath.Dir(path))
 	if absolutePathError != nil {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
 	}
 
-	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, nil)
+	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, projectDirectory, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -615,7 +616,7 @@ func narrowingOf(
 	writtenBy := map[string]string{}
 	var setOverrides []Override
 	for _, name := range rawOverride.RulesFrom {
-		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(name, nil)
+		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(name, "", nil)
 		if readConfigurationLayersError != nil {
 			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name,
 				readConfigurationLayersError)

@@ -1,13 +1,9 @@
 package project
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path/filepath"
 
-	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
@@ -22,11 +18,12 @@ type IgnoreReads struct {
 }
 
 // IgnoresFor is the ignore entries that govern the Go root at root, for TakeCensus, and every path it read to decide
-// them: those of the settings file explicitPath names when the driver named one, or else of the nearest settings file,
-// Cohere.ts or Cohere.jsonc, at root or above it, never above the repository root lies in. That is how the format walk
-// finds the settings governing a directory (format_options.Resolver, format_files' repository boundary), so a module
-// nested in a larger project, adamic's bench/game with a go.mod of its own, is governed by the project's file, and the
-// two walks leave out the same files (#en9z6vh). None found is a scope with no entries.
+// them: those of the settings file explicitPath names when the driver named one, or else of the Cohere.ts at the root
+// of the repository root lies in, or outside every repository the nearest at or above root
+// (settings_file.GoverningResolver, #r1wsj43). That is the file the format walk reads a directory's options and ignores
+// from, so a module nested in a larger project, adamic's bench/game with a go.mod of its own, is governed by the
+// project's file, and the two walks leave out the same files (#en9z6vh). A settings file in a folder between root and
+// that file is refused by name. None found is a scope with no entries.
 func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, IgnoreReads, error) {
 	reads := IgnoreReads{}
 	file := explicitPath
@@ -38,7 +35,7 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 		}
 		file = found
 	}
-	entries, entriesError := settings_chain.IgnoreEntriesOf(file)
+	entries, entriesError := settings_chain.IgnoreEntriesOf(file, "")
 	if entriesError != nil {
 		return settings_file.IgnoreScope{}, reads, fmt.Errorf(
 			"reading the ignorePatterns of %s: %w",
@@ -46,7 +43,7 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 			entriesError,
 		)
 	}
-	sources, sourcesError := settings_chain.SourcesOf(file)
+	sources, sourcesError := settings_chain.SourcesOf(file, "")
 	if sourcesError != nil {
 		return settings_file.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
 	}
@@ -54,37 +51,30 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 	return settings_file.IgnoreScope{File: file, From: filepath.Dir(file), Entries: entries}, reads, nil
 }
 
-// governingSettingsFile is the nearest settings file at root or above it, up to the repository root lies in, or up to
-// the file system's root where root lies in none, "" when there is none, and each candidate it found absent on the
-// way, each of its names, in order, the governing file's other name among them.
+// governingSettingsFile is the settings file that governs root, "" when there is none, and each candidate it found
+// absent on the way: each name in every folder from root up to the governing file's directory, and the governing
+// file's other name beside it, so one created in any of them moves the key, as a refusal or as the file read.
 func governingSettingsFile(root string) (string, []string, error) {
-	repository := gitignore.RepositoryOf(root)
-	var absent []string
-	for directory := filepath.Clean(root); ; {
-		// A directory holding both names is refused here, as the format walk refuses it, never read for one of them.
-		if refusal := settings_file.Refuse(directory); refusal != nil {
-			return "", absent, refusal
-		}
-		candidate := settings_file.PathIn(directory)
-		information, statError := os.Stat(candidate)
-		if statError == nil && information.Mode().IsRegular() {
-			// The governing file's other name is absent beside it, and one created there is refused by the next run,
-			// so it moves the key as the governing file's own edit does.
-			for _, other := range settings_file.CandidatesIn(directory) {
-				if other != candidate {
-					absent = append(absent, other)
-				}
-			}
-			return candidate, absent, nil
-		}
-		if statError != nil && !errors.Is(statError, fs.ErrNotExist) {
-			return "", absent, fmt.Errorf("looking for the settings that govern %s: %w", root, statError)
-		}
-		absent = append(absent, settings_file.CandidatesIn(directory)...)
-		parent := filepath.Dir(directory)
-		if directory == repository || parent == directory {
-			return "", absent, nil
-		}
-		directory = parent
+	governing, governingError := settings_file.NewGoverningResolver(root).For(root)
+	if governingError != nil {
+		return "", nil, governingError
 	}
+	if refusal := settings_file.RefusePlainFolders(governing, governing.Directory); refusal != nil {
+		return "", nil, refusal
+	}
+	var absent []string
+	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
+		for _, candidate := range settings_file.CandidatesIn(directory) {
+			if candidate != governing.File || !governing.Present {
+				absent = append(absent, candidate)
+			}
+		}
+		if directory == governing.Directory || filepath.Dir(directory) == directory {
+			break
+		}
+	}
+	if !governing.Present {
+		return "", absent, nil
+	}
+	return governing.File, absent, nil
 }

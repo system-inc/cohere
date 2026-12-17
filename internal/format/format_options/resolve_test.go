@@ -38,8 +38,9 @@ func project(test *testing.T, root string, block string) {
 	)
 }
 
-// TestResolveFindsTheNearestSettingsAbove pins inheritance: a nested library with no settings of its
-// own formats with its containing repository's options, as libraries/structure does inside ahra.
+// TestResolveFindsTheNearestSettingsAbove pins inheritance outside every repository, where there is no boundary to
+// stop at: a folder with no settings of its own formats with the nearest settings above it. Inside a repository the
+// root's settings decide, and a submodule's are its own (TestARepositorysRootDecidesItsFormat).
 func TestResolveFindsTheNearestSettingsAbove(test *testing.T) {
 	test.Parallel()
 	root := test.TempDir()
@@ -903,5 +904,87 @@ func TestTheWalkRefusesARetiredSettingsFileAlone(test *testing.T) {
 	_, resolveError := Resolve(filepath.Join(root, "app"))
 	if !errors.Is(resolveError, settings_file.ErrorRetired) {
 		test.Fatalf("resolving below a lone CohereSettings.json gave %v, want its refusal", resolveError)
+	}
+}
+
+// TestARepositorysRootDecidesItsFormat: inside a repository the Cohere.ts at its root decides how every folder of it
+// formats (#r1wsj43). A submodule formats with its own, or with the house when it keeps none, never with its parent's
+// options; a Cohere.ts in a plain folder is refused, naming the root's; and Prettier config left in a folder between a
+// directory and its repository's root is still refused.
+func TestARepositorysRootDecidesItsFormat(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	project(test, root, `{"tabWidth": 3, "printWidth": 90}`)
+	writeFile(test, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(root, "bare", ".git"), "gitdir: ../.git/modules/bare\n")
+	writeFile(test, filepath.Join(root, "bare", "source", "Thing.ts"), "")
+	writeFile(test, filepath.Join(root, "own", ".git"), "gitdir: ../.git/modules/own\n")
+	project(test, filepath.Join(root, "own"), `{"tabWidth": 6}`)
+	writeFile(test, filepath.Join(root, "tools", settings_file.FileName), settings_fixture.CohereTypeScript(`{}`))
+	writeFile(test, filepath.Join(root, "tools", "source", "Tool.ts"), "")
+	writeFile(test, filepath.Join(root, "apps", ".prettierrc"), `{"tabWidth": 2}`)
+	writeFile(test, filepath.Join(root, "apps", "source", "App.ts"), "")
+
+	house, houseResolutionError := houseResolution()
+	if houseResolutionError != nil {
+		test.Fatal(houseResolutionError)
+	}
+	bare, bareError := Resolve(filepath.Join(root, "bare", "source"))
+	if bareError != nil {
+		test.Fatal(bareError)
+	}
+	if bare.Source != "" || bare.Options != house.Options {
+		test.Errorf("a submodule with no settings resolved from %q to %+v, want the house's %+v", bare.Source,
+			bare.Options, house.Options)
+	}
+	own, ownError := Resolve(filepath.Join(root, "own"))
+	if ownError != nil {
+		test.Fatal(ownError)
+	}
+	if own.Source != filepath.Join(root, "own", settings_file.FileName) || own.Options.TabWidth != 6 {
+		test.Errorf("a submodule with its own settings resolved from %q to %+v, want its own tab width 6", own.Source,
+			own.Options)
+	}
+	if _, toolsError := Resolve(
+		filepath.Join(root, "tools", "source"),
+	); !errors.Is(toolsError, settings_file.ErrorPlainFolderSettings) ||
+		!strings.Contains(toolsError.Error(), "tools/Cohere.ts") {
+		test.Errorf("a plain folder's Cohere.ts resolved with %v, want its refusal by name", toolsError)
+	}
+	if _, appsError := Resolve(
+		filepath.Join(root, "apps", "source"),
+	); !errors.Is(appsError, ErrorPrettierConfigRemains) {
+		test.Errorf("Prettier config between a folder and its repository's root resolved with %v, want its refusal",
+			appsError)
+	}
+}
+
+// TestAPlainFoldersSettingsTheRunLeavesOutAreNotRefused: a Cohere.ts in a folder the repository root's ignorePatterns
+// match, or one its .gitignore leaves out, is read by nothing, as discovery leaves it alone, so resolving a directory
+// there gives the root's options rather than its refusal (#r1wsj43). One the run reads is still refused.
+func TestAPlainFoldersSettingsTheRunLeavesOutAreNotRefused(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	writeFile(test, filepath.Join(root, settings_file.NexusFileName), `{"format": {"tabWidth": 3}}`)
+	writeFile(test, filepath.Join(root, settings_file.FileName), settings_fixture.CohereTypeScript(
+		`{"extends": "./`+settings_file.NexusFileName+`", "ignorePatterns": ["fixtures/**"], "rules": {}}`,
+	))
+	writeFile(test, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main\n")
+	writeFile(test, filepath.Join(root, ".gitignore"), "scratch/\n")
+	for _, folder := range []string{"fixtures", "scratch", "tools"} {
+		writeFile(test, filepath.Join(root, folder, settings_file.FileName), settings_fixture.CohereTypeScript(`{}`))
+		writeFile(test, filepath.Join(root, folder, "source", "Thing.ts"), "")
+	}
+	for _, folder := range []string{"fixtures", "scratch"} {
+		resolution, resolveError := Resolve(filepath.Join(root, folder, "source"))
+		if resolveError != nil || resolution.Options.TabWidth != 3 {
+			test.Errorf("%s: resolved %+v (%v), want the root's tab width 3", folder, resolution.Options, resolveError)
+		}
+	}
+	if _, toolsError := Resolve(filepath.Join(root, "tools", "source")); !errors.Is(
+		toolsError,
+		settings_file.ErrorPlainFolderSettings,
+	) {
+		test.Errorf("tools/Cohere.ts resolved with %v, want its refusal", toolsError)
 	}
 }

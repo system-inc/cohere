@@ -107,43 +107,90 @@ type Settings struct {
 	// Note is empty when a go block was read. Otherwise it is the sentence the lint record carries as
 	// `configNote`, naming the defaults in force and where a config would go.
 	Note string
+
+	// File is the settings file the block was read from, or the one that would govern the root when there is none
+	// (Path): placed packages' paths are read from its directory.
+	File string
 }
 
 // Path is the settings file Load reads for cohere-go rooted at root: explicitPath when the driver named one
-// with `--lint-configuration`, or else the Cohere.ts beside go.work or go.mod, there or not. cohere-go's
-// inputs record names it, so a replay sees the file appear, change or go.
-func Path(root string, explicitPath string) string {
+// with `--lint-configuration`, or else the Cohere.ts at the root of the repository root is in, there or not, or
+// outside every repository the nearest at or above root, root's own when none is there
+// (settings_file.GoverningResolver, #r1wsj43). A settings file in a folder between
+// the two, the root's own directory among them, is refused by name, as is a repository's root holding both of its
+// names. cohere-go's inputs record names the file and every folder's candidates on the way to it (Candidates), so a
+// replay sees one appear, change or go.
+func Path(root string, explicitPath string) (string, error) {
 	if explicitPath != "" {
-		return explicitPath
+		return explicitPath, nil
 	}
-	return settings_file.PathIn(root)
+	governing, governingError := governingOf(root)
+	if governingError != nil {
+		return "", governingError
+	}
+	return governing.File, nil
+}
+
+// Candidates is every path whose appearing changes what Load reads for root with no file named: each name the
+// governing file may have, each name in every folder from root up to it, where one appearing is refused, and a `.git`
+// in each of those folders, which would make it the root of a repository of its own, whose settings then govern
+// root (#r1wsj43).
+func Candidates(root string) ([]string, error) {
+	governing, governingError := governingOf(root)
+	if governingError != nil {
+		return nil, governingError
+	}
+	candidates := []string{}
+	for directory := filepath.Clean(root); ; directory = filepath.Dir(directory) {
+		candidates = append(candidates, settings_file.CandidatesIn(directory)...)
+		if directory == governing.Directory || filepath.Dir(directory) == directory {
+			return candidates, nil
+		}
+		candidates = append(candidates, filepath.Join(directory, ".git"))
+	}
+}
+
+// governingOf is the settings file that governs the Go root at root, its plain folders' settings files refused.
+func governingOf(root string) (settings_file.Governing, error) {
+	governing, governingError := settings_file.NewGoverningResolver(root).For(root)
+	if governingError != nil {
+		return settings_file.Governing{}, governingError
+	}
+	if refusal := settings_file.RefusePlainFolders(governing, governing.Directory); refusal != nil {
+		return settings_file.Governing{}, refusal
+	}
+	return governing, nil
 }
 
 // Load reads the settings for cohere-go rooted at root, from the file Path names. knownRules is every rule name
 // cohere-go runs, and a key outside it is refused. modulePaths are the modules the root governs
 // (project.ModulePaths): when one is ours, every off the block makes must say why.
 func Load(root string, explicitPath string, knownRules []string, modulePaths []string) (Settings, error) {
-	// The root's settings file is found only after Refuse, which refuses a root holding both its names, so the Go child
-	// never reads one of two files alone.
-	if explicitPath == "" {
-		if refusal := settings_file.Refuse(root); refusal != nil {
-			return Settings{}, refusal
-		}
+	path, pathError := Path(root, explicitPath)
+	if pathError != nil {
+		return Settings{}, pathError
 	}
-	path := Path(root, explicitPath)
 	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) {
 		if explicitPath != "" {
 			return Settings{}, fmt.Errorf("reading %s: no such file, and a config named by flag is never replaced "+
 				"by the defaults", path)
 		}
-		return defaults(knownRules, fmt.Sprintf("config: no %s beside %s, so every house rule ran at error; "+
-			"put one at %s to change that", settings_file.FileName, rootManifest(root), path)), nil
+		where := "beside " + rootManifest(root)
+		if filepath.Dir(path) != filepath.Clean(root) {
+			where = "at the root of the repository " + rootManifest(root) + " is in"
+		}
+		defaulted := defaults(knownRules, fmt.Sprintf("config: no %s %s, so every house rule ran at error; put one "+
+			"at %s to change that", settings_file.FileName, where, path))
+		defaulted.File = path
+		return defaulted, nil
 	}
 	if readError != nil {
 		return Settings{}, fmt.Errorf("reading %s: %w", path, readError)
 	}
-	return parse(contents, path, knownRules, modulePaths)
+	parsed, parseError := parse(contents, path, knownRules, modulePaths)
+	parsed.File = path
+	return parsed, parseError
 }
 
 // ReadTargets is the go block's targets in the file Path names, as Load reads them (parseTargets), and none when the
@@ -151,12 +198,10 @@ func Load(root string, explicitPath string, knownRules []string, modulePaths []s
 // differential, which cannot import cohere-go that knows every rule's name, so it reads the builds cohere-go checks
 // without judging the rest of the block, which Load refuses on its own.
 func ReadTargets(root string, explicitPath string) ([]string, error) {
-	if explicitPath == "" {
-		if refusal := settings_file.Refuse(root); refusal != nil {
-			return nil, refusal
-		}
+	path, pathError := Path(root, explicitPath)
+	if pathError != nil {
+		return nil, pathError
 	}
-	path := Path(root, explicitPath)
 	contents, readError := settings_file.Read(path)
 	if errors.Is(readError, fs.ErrNotExist) && explicitPath == "" {
 		return nil, nil

@@ -35,7 +35,7 @@ import (
  * name reaches no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
  *
  * A row may give a set beside its own that only some of its library's projects want, and then the project's
- * package.json, beside its settings file, decides: the set applies when a dependency names its package. The code
+ * package.json, in its own directory, decides: the set applies when a dependency names its package. The code
  * would say so too, but the settings are read before any program is, by readers that never build one.
  */
 
@@ -43,14 +43,14 @@ import (
 // TypeScript import written with no extension.
 var moduleExtensions = []string{".ts", ".tsx"}
 
-// TsconfigFileName is the tsconfig a library is looked for through: the one beside the project's settings file, or at
-// its root when it has none. Under --tsconfig naming another tsconfig, or --lint-configuration a settings file
-// elsewhere, it is still this one, beside the settings file, since every reader of the settings knows the settings
-// file's path and nothing else.
+// TsconfigFileName is the tsconfig a library is looked for through: the one in the project's own directory, which is
+// beside its settings file unless the project sits below its repository's root, whose Cohere.ts governs it
+// (#r1wsj43). Under --tsconfig naming another tsconfig, or --lint-configuration a settings file elsewhere, it is still
+// this one, in that directory, since every reader of the settings knows that directory and nothing more.
 const TsconfigFileName = "tsconfig.json"
 
-// packageJsonFileName is the manifest a row's beside sets are decided by, looked for beside the project's settings
-// file as the tsconfig is.
+// packageJsonFileName is the manifest a row's beside sets are decided by, looked for in the project's own directory as
+// the tsconfig is.
 const packageJsonFileName = "package.json"
 
 // Detection is what a project's own settings file that names no `extends`, or only files in it, was looked up as: the
@@ -59,11 +59,16 @@ type Detection struct {
 	// SettingsFile is the project's settings file, absolute, whether or not it exists.
 	SettingsFile string
 
-	// TsconfigFiles are the tsconfig beside SettingsFile and every file it extends, empty when there is none. They
+	// ProjectDirectory is the project's own directory, absolute, the tsconfig and package.json a library is recognized
+	// through are read in: SettingsFile's directory, or the project's below it when the project sits below its
+	// repository's root (#r1wsj43).
+	ProjectDirectory string
+
+	// TsconfigFiles are the tsconfig in ProjectDirectory and every file it extends, empty when there is none. They
 	// decide where each specifier leads, so they are sources of the chain.
 	TsconfigFiles []string
 
-	// PackageJsonFile is the package.json beside SettingsFile, absolute, when the recognized row gives sets beside its
+	// PackageJsonFile is the package.json in ProjectDirectory, absolute, when the recognized row gives sets beside its
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
 
@@ -145,11 +150,19 @@ func relativeTo(root string, path string) string {
 }
 
 // DetectionFor looks up the library a project whose settings file is settingsFile, an absolute path as every reader of
-// the settings holds it, stands on, whether or not that file exists and whatever it says. A caller that has read the
+// the settings holds it, stands on, whether or not that file exists and whatever it says. projectDirectory is the
+// project's own directory, whose tsconfig and package.json it reads; empty means the settings file's own, for a reader
+// that has no project of its own to name, as the format walk and the Go census have none. A caller that has read the
 // file asks only when it names no `extends`, or only files in it; settings_chain.ReadLayers is the one that decides.
-func DetectionFor(settingsFile string) (*Detection, error) {
-	detection := &Detection{SettingsFile: filepath.Clean(settingsFile)}
-	tsconfig := filepath.Join(filepath.Dir(detection.SettingsFile), TsconfigFileName)
+func DetectionFor(settingsFile string, projectDirectory string) (*Detection, error) {
+	detection := &Detection{
+		SettingsFile:     filepath.Clean(settingsFile),
+		ProjectDirectory: filepath.Clean(projectDirectory),
+	}
+	if projectDirectory == "" {
+		detection.ProjectDirectory = filepath.Dir(detection.SettingsFile)
+	}
+	tsconfig := filepath.Join(detection.ProjectDirectory, TsconfigFileName)
 	mapping, readError := tsconfig_paths.Read(tsconfig)
 	if readError != nil {
 		return nil, fmt.Errorf("reading %s to find the library %s stands on: %w", tsconfig, detection.SettingsFile,
@@ -191,7 +204,7 @@ func DetectionFor(settingsFile string) (*Detection, error) {
 		if len(recognition.Beside) == 0 {
 			return detection, nil
 		}
-		packageJson := filepath.Join(filepath.Dir(detection.SettingsFile), packageJsonFileName)
+		packageJson := filepath.Join(detection.ProjectDirectory, packageJsonFileName)
 		dependencies, packageDependenciesError := packageDependencies(packageJson)
 		if packageDependenciesError != nil {
 			return nil, fmt.Errorf("reading %s to find the sets %s takes beside %s's: %w", packageJson,

@@ -63,7 +63,7 @@ func loadTextRulesHouse(test *testing.T) textRulesHouse {
 	); writeError != nil {
 		test.Fatal(writeError)
 	}
-	loaded, loadForError := settings.LoadFor(settingsPath, registry.Names())
+	loaded, loadForError := settings.LoadFor(settingsPath, "", registry.Names())
 	if loadForError != nil {
 		test.Fatalf("loading the house sets %v: %v", textRulesHouseSets, loadForError)
 	}

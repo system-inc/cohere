@@ -120,7 +120,7 @@ func (graph *Graph) Explain(
 			}
 		}
 
-		bound, decodeError := graph.Bind(subject, resolution.RawOptionsFor(subject.Name))
+		bound, decodeError := graph.Bind(subject, resolution, resolution.RawOptionsFor(subject.Name))
 		if decodeError != nil {
 			account.DeclinedBecause = fmt.Sprintf("its options could not be read: %v", decodeError)
 			explanation.Accounts = append(explanation.Accounts, account)

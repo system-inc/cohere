@@ -763,7 +763,7 @@ func proposalsForText(
 			if !resolution.Enabled(subject.Name) {
 				continue
 			}
-			bound, bindError := graph.Bind(subject, resolution.RawOptionsFor(subject.Name))
+			bound, bindError := graph.Bind(subject, resolution, resolution.RawOptionsFor(subject.Name))
 			if bindError != nil {
 				return nil, fmt.Errorf("decoding options for %s on %s: %w", subject.Name, fileName, bindError)
 			}

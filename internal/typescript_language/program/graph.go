@@ -79,6 +79,12 @@ type Graph struct {
 	// it. Empty means no rule takes options, which is what a test that did not set one expects.
 	RuleOptions settings.OptionsRegistry
 
+	// NestedRuleOptions is the registry each nested repository's settings decode options through, keyed by its
+	// settings file (settings.Resolved.SettingsFile), so a relative path option anchors at that repository and reads
+	// its own `settings` (#r1wsj43). A file resolved by the run's own settings decodes through RuleOptions, as every
+	// file does when this is nil.
+	NestedRuleOptions map[string]settings.OptionsRegistry
+
 	// RegisteredRuleNames is every rule the registry holds, whether or not this run selected it.
 	//
 	// The walk reads it to tell a suppression naming an unknown rule from one naming a real rule that
@@ -1247,7 +1253,7 @@ func (graph *Graph) selectRules(rules []rule.Entry, resolution settings.Resolved
 			if status == settings.StatusScopedOff || status == settings.StatusUnconfigured {
 				// Off for the chain and run for readiness: still counted as off below, since that is what
 				// the chain says, and run at the set's own options.
-				bound, decodeError := graph.Bind(subject, graph.Readiness.Options[subject.Name])
+				bound, decodeError := graph.Bind(subject, resolution, graph.Readiness.Options[subject.Name])
 				if decodeError != nil {
 					selection.decodeError = decodeError
 					return selection
@@ -1277,7 +1283,7 @@ func (graph *Graph) selectRules(rules []rule.Entry, resolution settings.Resolved
 		}
 
 		raw := resolution.RawOptionsFor(subject.Name)
-		bound, decodeError := graph.Bind(subject, raw)
+		bound, decodeError := graph.Bind(subject, resolution, raw)
 		if decodeError != nil {
 			selection.decodeError = decodeError
 			return selection
@@ -1289,16 +1295,24 @@ func (graph *Graph) selectRules(rules []rule.Entry, resolution settings.Resolved
 	return selection
 }
 
-// Bind decodes subject's option elements through the run's registry and returns the rule bound to them. A
-// rule the registry holds no entry for runs as its Unconfigured, as it ran with no options before: an empty
-// registry is a walk where no rule takes options (Graph.RuleOptions), and Decode still refuses any element
-// written for such a rule.
-func (graph *Graph) Bind(subject rule.Entry, elements []json.RawMessage) (rule.Bound, error) {
-	bound, decodeError := graph.RuleOptions.Decode(subject.Name, elements)
+// Bind decodes subject's option elements through the registry of the settings that resolved the file as resolution
+// (Graph.NestedRuleOptions, else the run's) and returns the rule bound to them. A rule the registry holds no entry
+// for runs as its Unconfigured, as it ran with no options before: an empty registry is a walk where no rule takes
+// options (Graph.RuleOptions), and Decode still refuses any element written for such a rule.
+func (graph *Graph) Bind(
+	subject rule.Entry,
+	resolution settings.Resolved,
+	elements []json.RawMessage,
+) (rule.Bound, error) {
+	registry := graph.RuleOptions
+	if nested, governs := graph.NestedRuleOptions[resolution.SettingsFile]; governs {
+		registry = nested
+	}
+	bound, decodeError := registry.Decode(subject.Name, elements)
 	if decodeError != nil {
 		return rule.Bound{}, decodeError
 	}
-	if _, declared := graph.RuleOptions[subject.Name]; !declared {
+	if _, declared := registry[subject.Name]; !declared {
 		return subject.Unconfigured, nil
 	}
 	return bound, nil

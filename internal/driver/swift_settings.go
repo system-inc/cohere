@@ -19,10 +19,12 @@ const swiftSettingsFileName = "swift-settings.json"
 // file once, through the reader every language's settings go through (settings_file.Read), so a Cohere.ts and a
 // Cohere.jsonc are read one way, and cohere-swift is given:
 //
-//   - `--settings-candidate`, each name the root's settings file may have, which its inputs record names there or
-//     absent, so a settings file appearing under either name misses the replay; none for a file named by flag;
+//   - `--settings-candidate`, each name the governing settings file may have, at the root of the repository the
+//     package is in (#r1wsj43), which its inputs record names there or absent, so a settings file appearing under
+//     either name misses the replay; none for a file named by flag. One appearing in a folder between is refused
+//     by the driver's own location of the project, which every run makes before cohere-swift starts;
 //   - `--settings-source` and `--settings-json` together, only when there is a file: the file its words name, the one
-//     `--lint-configuration` named or else the root's settings file (settings_file.PathIn), and what the driver read
+//     `--lint-configuration` named or else the governing settings file (locateProject), and what the driver read
 //     of it as JSON. cohere-swift refuses one without the other.
 //
 // cohere-swift reads one file, never a chain, so the source is read alone and never through `extends`. The JSON is
@@ -32,7 +34,7 @@ func swiftSettingsArguments(cacheDirectory string, location projectLocation) ([]
 	source := location.LintConfigFileName
 	var arguments []string
 	if !location.LintConfigFileNameGiven {
-		for _, candidate := range settings_file.CandidatesIn(location.Root) {
+		for _, candidate := range settings_file.CandidatesIn(filepath.Dir(location.LintConfigFileName)) {
 			arguments = append(arguments, "--settings-candidate", candidate)
 		}
 	}

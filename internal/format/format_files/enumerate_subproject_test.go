@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A walk at a project below its repository's root reads the repository's ignore files and index, as git
@@ -15,7 +13,8 @@ import (
 // offered, a `.gitignore` above the project still applies, and an index the walk cannot read is named, never silent.
 
 // subprojectRepository is a repository whose root ignores `*.generated.ts`, holding a project in app/ whose own
-// `.gitignore` ignores `scratch.ts`. Its `.git/index` is the recorded index named, one of testdata/index's, which git
+// `.gitignore` ignores `scratch.ts`, judged by the repository root's Cohere.ts, the one place a repository keeps its
+// settings (#r1wsj43). Its `.git/index` is the recorded index named, one of testdata/index's, which git
 // wrote for this tree with app/kept.generated.ts and app/scratch.ts added by force, so it tracks both and leaves
 // app/other.generated.ts and app/stray/scratch.ts untracked. Recorded rather than made by a git child, so the test
 // reads only the repository (testdata/index/README.md says how the bytes were made).
@@ -33,9 +32,6 @@ func subprojectRepository(test *testing.T, index string) (repository string, pro
 		"app/other.generated.ts": "export const other = 1;\n",
 		"app/scratch.ts":         "export const scratch = 1;\n",
 		"app/stray/scratch.ts":   "export const stray = 1;\n",
-		"app/Cohere.ts": settings_fixture.CohereTypeScript(
-			`{"extends": "../nexus/NexusCohere.jsonc", "rules": {}}`,
-		),
 		// The index alone makes the tree a repository to the walk: it finds the repository by its `.git`, and of the
 		// rest reads only the config and info/exclude, either of which may be absent. With no config the object
 		// format is SHA-1's, which these were recorded in.

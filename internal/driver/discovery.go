@@ -376,6 +376,8 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	// are part of the project (keptFolders).
 	var folders []folderFinding
 	covered := map[string]bool{}
+	// plainFolderSettings are the settings files the walk found below the root, absolute: each is refused.
+	var plainFolderSettings []string
 	fail := func(sourceError error) {
 		lock.Lock()
 		defer lock.Unlock()
@@ -442,6 +444,21 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			if directoryScope, enterError = scope.Enter(fromRepository(relative)); enterError != nil {
 				fail(enterError)
 				return
+			}
+		}
+		// A settings file below the root is in a plain folder, since a directory holding a `.git` returned above, and
+		// is refused once the walk ends (#r1wsj43). Not one .gitignore or the root's ignorePatterns match: nothing
+		// reads a file the run leaves out, so it hides no debt.
+		if relative != "." {
+			for _, name := range settings_file.FileNames {
+				settingsPath := path.Join(relative, name)
+				if names[name] && !directoryScope.Ignored(fromRepository(settingsPath), false) &&
+					!settings_file.MatchAny(ignorePatterns, settingsPath) {
+					lock.Lock()
+					plainFolderSettings = append(plainFolderSettings,
+						filepath.Join(root, filepath.FromSlash(settingsPath)))
+					lock.Unlock()
+				}
 			}
 		}
 		// Counted from the listing already read, so noting Swift no package holds costs no pass of its own. A
@@ -595,6 +612,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	if firstError != nil {
 		return discovery{}, firstError
 	}
+	if refusal := refusePlainFolderSettings(root, plainFolderSettings); refusal != nil {
+		return discovery{}, refusal
+	}
 
 	if countNamedPathsError := countNamedPaths(root, ignoreTally); countNamedPathsError != nil {
 		return discovery{}, countNamedPathsError
@@ -621,6 +641,46 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		return discovery{}, skipError
 	}
 	return found, nil
+}
+
+// refusePlainFolderSettings refuses the settings files the walk found below root, each in a plain folder, naming the
+// file that governs in their place, the one at the root of the repository root is in (settings_file.GoverningResolver).
+// Nil when it found none.
+//
+// Outside every repository nothing is refused here: there a folder holding a settings file is a boundary of its own
+// (settings_file.GoverningResolver), as the format resolver reads it, so in a folder of several projects, each beside
+// its own tsconfig and Cohere.ts, the file beside each tsconfig governs that project, never a plain folder's.
+func refusePlainFolderSettings(root string, found []string) error {
+	if len(found) == 0 || gitignore.RepositoryOf(root) == "" {
+		return nil
+	}
+	governing, governingError := settings_file.NewGoverningResolver(root).For(root)
+	if governingError != nil {
+		return governingError
+	}
+	sort.Strings(found)
+	governing.Between = append(found, governing.Between...)
+	return settings_file.RefusePlainFolders(governing, root)
+}
+
+// governsSwiftProject reports whether discovery found a Swift project, under root, that the settings file at
+// settingsPath governs. The root that holds Swift scripts and no package is no project cohere-swift reads a block for.
+func (found discovery) governsSwiftProject(root string, settingsPath string) (bool, error) {
+	for _, project := range found.Projects {
+		if project.Kind != projectKindSwiftPackage || (project.Directory == "." && found.ScriptsOnlyRoot) {
+			continue
+		}
+		governing, governingSettingsFileError := governingSettingsFile(
+			filepath.Join(root, filepath.FromSlash(project.Directory)),
+		)
+		if governingSettingsFileError != nil {
+			return false, governingSettingsFileError
+		}
+		if governing == settingsPath {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // swiftFileTotal is how many .swift files the walk counted under Root, each directory's count once.
@@ -1012,8 +1072,8 @@ func pathBefore(left string, right string) bool {
 	return len(leftSegments) < len(rightSegments)
 }
 
-// rootIgnorePatterns reads the ignorePatterns of the settings file at the root, as globs relative to it.
-// A root with no settings file has none.
+// rootIgnorePatterns reads the ignorePatterns of the settings file that governs the root, as globs relative to the
+// root (rootIgnoreEntries). A root governed by no settings file has none.
 func rootIgnorePatterns(root string) ([]string, error) {
 	entries, rootIgnoreEntriesError := rootIgnoreEntries(root)
 	if rootIgnoreEntriesError != nil {
@@ -1022,18 +1082,20 @@ func rootIgnorePatterns(root string) ([]string, error) {
 	return settings_file.IgnorePatternsFrom(entries), nil
 }
 
-// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it. A root holding
+// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it, read from the
+// settings file that governs root (governingSettingsFile, #r1wsj43), each pattern read from root (entriesBelow), as
+// every caller matches it, whether the file is at root or at the root of the repository above it. A boundary holding
 // a retired settings file and not its replacement is refused by name here, where discovery first looks for settings:
 // a root that is no project's own is never located, so nothing else would refuse it (#jxjbf8z).
 func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
-	if refusal := settings_file.Refuse(root); refusal != nil {
-		return nil, refusal
+	settingsPath, governingSettingsFileError := governingSettingsFile(root)
+	if governingSettingsFileError != nil {
+		return nil, governingSettingsFileError
 	}
-	settingsPath := settings_file.PathIn(root)
 	if !isRegularFile(settingsPath) {
 		// A root with no settings file whose tsconfig reaches a library of ours reads as a file that names the
 		// library's sets, so the sets' ignores apply here as they do to its lint.
-		detection, detectionForError := settings_file.DetectionFor(settingsPath)
+		detection, detectionForError := settings_file.DetectionFor(settingsPath, root)
 		if detectionForError != nil {
 			return nil, detectionForError
 		}
@@ -1041,7 +1103,32 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 			return nil, nil
 		}
 	}
-	return settings_chain.IgnoreEntriesOf(settingsPath)
+	entries, ignoreEntriesOfError := settings_chain.IgnoreEntriesOf(settingsPath, root)
+	if ignoreEntriesOfError != nil {
+		return nil, ignoreEntriesOfError
+	}
+	return entriesBelow(entries, filepath.Dir(settingsPath), root), nil
+}
+
+// entriesBelow is entries, written relative to from, read from root, a directory at or below from, as every reader
+// of rootIgnoreEntries matches paths relative to root: `web/generated/**` read from web is `generated/**`, and an
+// entry that reaches nothing below root, as `src/**` reaches nothing below web, is left out, since nothing root's
+// walk meets can match it (#r1wsj43).
+func entriesBelow(entries []settings_file.IgnoreEntry, from string, root string) []settings_file.IgnoreEntry {
+	prefix, relativeError := filepath.Rel(from, root)
+	if relativeError != nil || prefix == "." {
+		return entries
+	}
+	below := make([]settings_file.IgnoreEntry, 0, len(entries))
+	for _, entry := range entries {
+		pattern, reaches := settings_file.GlobBelow(entry.Pattern, filepath.ToSlash(prefix))
+		if !reaches {
+			continue
+		}
+		entry.Pattern = pattern
+		below = append(below, entry)
+	}
+	return below
 }
 
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which

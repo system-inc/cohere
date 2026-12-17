@@ -39,7 +39,7 @@ func TestARecognizedLibraryGivesAProjectItsSetsAsAWrittenExtendsWould(test *test
 		}
 		settingsPath := filepath.Join(root, settings_file.FileName)
 
-		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath)
+		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "")
 		if isZeroConfigurationError != nil || zero {
 			test.Fatalf("settings file %v: zero config reads %v, %v, want false: the library gave the sets",
 				withSettingsFile, zero, isZeroConfigurationError)
@@ -113,7 +113,7 @@ func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T
 		})
 		settingsPath := filepath.Join(root, settings_file.FileName)
 
-		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath)
+		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "")
 		if isZeroConfigurationError != nil {
 			test.Fatalf("reaches nexus %v: %v", reachesNexus, isZeroConfigurationError)
 		}
