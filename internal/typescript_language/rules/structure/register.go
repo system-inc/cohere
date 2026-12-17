@@ -19,7 +19,10 @@ func init() {
 	rule.Register(
 		rule.Registration[rule.NoOptions]{Rule: BoundaryNoProjectThemeValue},
 		rule.Registration[rule.NoOptions]{Rule: ConsistencyRequireOrganizedImports},
-		rule.Registration[rule.NoOptions]{Rule: NetworkNoDirectFetch},
+		rule.Registration[NetworkNoDirectFetchOptions]{
+			Rule:   NetworkNoDirectFetch,
+			Decode: decodeNetworkNoDirectFetchOptions,
+		},
 		rule.Registration[rule.NoOptions]{Rule: NetworkNoForbiddenImport},
 		rule.Registration[rule.NoOptions]{Rule: NetworkNoInvalidateCacheInOnSuccess},
 		rule.Registration[rule.NoOptions]{Rule: NetworkNoInvalidateCacheLiteralKey},

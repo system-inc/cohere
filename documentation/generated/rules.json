@@ -17677,7 +17677,10 @@
             "namespace": "structure",
             "origin": "house",
             "category": "network",
-            "typeAware": false,
+            "typeAware": true,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["noDirectFetch"],
             "sets": [
                 {

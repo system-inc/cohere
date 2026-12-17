@@ -221,7 +221,12 @@
         "structure/consistency-require-organized-imports": "error",
         "structure/localization-no-literal-text": "error",
         "structure/localization-require-translations-reach": "error",
-        "structure/network-no-direct-fetch": "error",
+        "structure/network-no-direct-fetch": [
+            "error",
+            {
+                "networkServiceModule": "@structure/source/services/network/NetworkService"
+            }
+        ],
         "structure/network-no-forbidden-import": "error",
         "structure/network-no-invalidate-cache-in-on-success": "error",
         "structure/network-no-invalidate-cache-literal-key": "error",
