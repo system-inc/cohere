@@ -6498,7 +6498,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Base",
             "representativeFile": "source/foundation/module/BaseModule.ts",
-            "written": 138,
+            "written": 139,
             "consumers": [
                 {
                     "chain": "the Base chain",
@@ -6549,8 +6549,8 @@
                     "rule": "nexus/consistency-no-abbreviated-identifier",
                     "kind": "Allowance",
                     "keys": [
-                        "frameworkParameterFilePatterns",
                         "frameworkConstantFilePatterns",
+                        "frameworkParameterFilePatterns",
                         "frameworkParameterScopeNames",
                         "frameworkParameterScopeSuffixes"
                     ]
@@ -6567,7 +6567,7 @@
                 },
                 {
                     "rule": "no-control-regex",
-                    "kind": "Allowance",
+                    "kind": "ChainsAgreement",
                     "keys": ["allowedEscapes"]
                 },
                 {
@@ -6586,7 +6586,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Nexus",
             "representativeFile": "source/capabilities/Capability.ts",
-            "written": 191,
+            "written": 192,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -6655,8 +6655,8 @@
                     "rule": "nexus/consistency-no-abbreviated-identifier",
                     "kind": "Allowance",
                     "keys": [
-                        "frameworkParameterFilePatterns",
                         "frameworkConstantFilePatterns",
+                        "frameworkParameterFilePatterns",
                         "frameworkParameterScopeNames",
                         "frameworkParameterScopeSuffixes"
                     ]
@@ -6673,7 +6673,7 @@
                 },
                 {
                     "rule": "no-control-regex",
-                    "kind": "Allowance",
+                    "kind": "ChainsAgreement",
                     "keys": ["allowedEscapes"]
                 },
                 {
@@ -6692,7 +6692,7 @@
             "generator": "internal/settings/sets/tools/generate_libraries",
             "library": "Phi's nexus-project",
             "representativeFile": "source/PhiIdentity.ts",
-            "written": 191,
+            "written": 192,
             "consumers": [
                 {
                     "chain": "the Structure chain",
@@ -6757,8 +6757,8 @@
                     "rule": "nexus/consistency-no-abbreviated-identifier",
                     "kind": "Allowance",
                     "keys": [
-                        "frameworkParameterFilePatterns",
                         "frameworkConstantFilePatterns",
+                        "frameworkParameterFilePatterns",
                         "frameworkParameterScopeNames",
                         "frameworkParameterScopeSuffixes"
                     ]
@@ -6775,7 +6775,7 @@
                 },
                 {
                     "rule": "no-control-regex",
-                    "kind": "Allowance",
+                    "kind": "ChainsAgreement",
                     "keys": ["allowedEscapes"]
                 },
                 {

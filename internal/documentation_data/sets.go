@@ -3,6 +3,8 @@ package documentation_data
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 
 	"github.com/system-inc/cohere/internal/settings"
@@ -57,7 +59,8 @@ type GeneratedMapping struct {
 	File       string `json:"file"`
 }
 
-// GeneratedRanking is one rule's ranking row: how the options its inputs set differently rank.
+// GeneratedRanking is one rule's ranking row: how the options its inputs set differently rank, and the allowance keys
+// it intersects, by name.
 type GeneratedRanking struct {
 	Rule string   `json:"rule"`
 	Kind string   `json:"kind"`
@@ -183,7 +186,7 @@ func generatedSet(
 		set.Rankings = append(set.Rankings, GeneratedRanking{
 			Rule: rule,
 			Kind: string(rankings[rule].Kind),
-			Keys: rankings[rule].Keys,
+			Keys: slices.Sorted(maps.Keys(rankings[rule].Keys)),
 		})
 	}
 	return set, nil

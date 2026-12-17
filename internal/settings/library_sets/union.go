@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -211,6 +212,10 @@ func writeSet(
 	if overridesError != nil {
 		return nil, report, overridesError
 	}
+	exceptionsError := declaredExceptions(&file, library, union, Exceptions)
+	if exceptionsError != nil {
+		return nil, report, exceptionsError
+	}
 	if len(file.Departures) == 0 {
 		file.Departures = nil
 	}
@@ -240,6 +245,8 @@ type ruling struct {
 	// decidedBy is the kind of ranking row that chose the stricter of options set differently, empty where every
 	// input gave the same.
 	decidedBy RankingKind
+	// agreementReason is the row's Reason where decidedBy is RankingChainsAgreement, which the departure says.
+	agreementReason string
 }
 
 // reason is the departure a library set gives for a rule it sets differently from cohere:typescript.
@@ -259,6 +266,9 @@ func (ruling ruling) reason(library Library, chainNames []string) string {
 	case ruling.decidedBy == RankingRestriction:
 		return from + everyOne(chainNames) + " turns it on, and this keeps every restriction any of them or " +
 			librarySetBase + " names, at error."
+	case ruling.decidedBy == RankingChainsAgreement:
+		return from + everyOne(chainNames) + " turns it on as written here, and this keeps that form over " +
+			librarySetBase + "'s, at error: " + ruling.agreementReason
 	}
 	return from + everyOne(chainNames) + " turns it on as written here, at error."
 }
@@ -341,6 +351,9 @@ func unionOf(
 		}
 		current.setting = settings.RuleSetting{Severity: settings.SeverityError, Options: options}
 		current.decidedBy = decidedBy
+		if decidedBy == RankingChainsAgreement {
+			current.agreementReason = Rankings[name].Reason
+		}
 		union[name] = current
 	}
 	if len(disagreements) > 0 {
@@ -376,6 +389,18 @@ func strictestOptions(
 		return options, ranking.Kind, allowanceError
 	case RankingRestriction:
 		return unionOfElements(inputs), ranking.Kind, nil
+	case RankingChainsAgreement:
+		if ranking.AgreedOption == "" || ranking.Reason == "" {
+			return nil, "", fmt.Errorf("%s's ranking row keeps the chains' agreed form, and does not name both the "+
+				"form and why", name)
+		}
+		if len(enabling) > 0 && allSameOptions(enabling) && len(enabling[0].Options) == 1 &&
+			sameJsonValue(enabling[0].Options[0], json.RawMessage(ranking.AgreedOption)) {
+			return enabling[0].Options, ranking.Kind, nil
+		}
+		// The chains give some other form, so the row keeps nothing of its own and the allowances rank as any do.
+		options, allowanceError := intersectAllowances(name, ranking, inputs)
+		return options, RankingAllowance, allowanceError
 	case RankingHouseDefault:
 		if house == nil {
 			return nil, "", fmt.Errorf("%s's ranking row keeps %s's form, and %s does not turn it on", name,
@@ -443,7 +468,8 @@ func intersectAllowances(name string, ranking Ranking, enabling []settings.RuleS
 
 	strictest := map[string]json.RawMessage{}
 	for _, key := range sortedKeys(keys) {
-		if !slices.Contains(ranking.Keys, key) {
+		absence, named := ranking.Keys[key]
+		if !named {
 			first, present := objects[0][key]
 			for _, object := range objects {
 				value, has := object[key]
@@ -454,6 +480,11 @@ func intersectAllowances(name string, ranking Ranking, enabling []settings.RuleS
 			}
 			strictest[key] = first
 			continue
+		}
+		if absence != KeyAbsenceStrict {
+			return nil, fmt.Errorf("%s's ranking row reads %q as an allowance whose absence is %q, and only a key "+
+				"whose absence is %q can be intersected: an intersection drops a key one chain leaves out, which "+
+				"grants the rule's default for it", name, key, absence, KeyAbsenceStrict)
 		}
 		value, intersectError := intersectAllowance(name, key, objects)
 		if intersectError != nil {
@@ -696,6 +727,37 @@ func inEvery(signatureSets []map[string]bool, signature string) bool {
 	return true
 }
 
+// declaredExceptions writes each exception, Exceptions for a set, as an override, after the ones the chains share. An exception for a
+// rule the set does not turn on would turn it on for those files alone, and one whose files reach every file would
+// be the rule's setting rather than an exception, so each fails the generator by name.
+func declaredExceptions(file *setFile, library Library, union map[string]ruling, exceptions []Exception) error {
+	for _, exception := range exceptions {
+		if _, on := union[exception.Rule]; !on {
+			return fmt.Errorf("library_sets: %s: the exception for %s names a rule the set does not turn on",
+				library.SetFile, exception.Rule)
+		}
+		for _, pattern := range exception.Files {
+			if pattern == "**" || settings.CoversEveryFileOfItsKind([]string{pattern}) {
+				return fmt.Errorf("library_sets: %s: the exception for %s reaches every file with %q, so it is no "+
+					"exception", library.SetFile, exception.Rule, pattern)
+			}
+		}
+		if !json.Valid([]byte(exception.Options)) {
+			return fmt.Errorf("library_sets: the exception for %s gives options that are not JSON: %s",
+				exception.Rule, exception.Options)
+		}
+		file.Overrides = append(file.Overrides, overrideFile{
+			Files: exception.Files,
+			Rules: map[string]json.RawMessage{exception.Rule: settingJson(settings.RuleSetting{
+				Severity: settings.SeverityError,
+				Options:  []json.RawMessage{json.RawMessage(exception.Options)},
+			})},
+			Reason: exception.Reason,
+		})
+	}
+	return nil
+}
+
 // settingJson is a setting as a set writes it: a bare severity, or the severity followed by its options.
 func settingJson(setting settings.RuleSetting) json.RawMessage {
 	severity, _ := json.Marshal(setting.Severity.String()) // Ignored: a string always marshals.
@@ -721,6 +783,16 @@ func sameOptions(left []json.RawMessage, right []json.RawMessage) bool {
 		}
 	}
 	return true
+}
+
+// sameJsonValue reports whether two JSON values decode to the same value, so `"\u001b"` and the byte it escapes are
+// one string.
+func sameJsonValue(left json.RawMessage, right json.RawMessage) bool {
+	var leftValue, rightValue any
+	if json.Unmarshal(left, &leftValue) != nil || json.Unmarshal(right, &rightValue) != nil {
+		return false
+	}
+	return reflect.DeepEqual(leftValue, rightValue)
 }
 
 // compact is a JSON value without insignificant whitespace, or as written where it does not parse.
