@@ -415,8 +415,9 @@ program. cohere reads and checks the block, refusing a bad name, a missing tscon
 key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots (#zbed9xx).
 
 Each runtime's files are type-checked under its own tsconfig. After the fix phase, a runtime's program is built from
-its roots, the project files a glob matches or whose prologue holds a directive, and it reports the type errors of
-every project file it holds, the ones it reaches by a type alone included; the project's own tsconfig reports the
+its roots, the project files a glob matches or whose prologue holds a directive, and from every declaration file the
+project's tsconfig includes, so an ambient `*.svg` module or a `declare global` serves a runtime as it serves the
+project. It reports the type errors of every project file it holds, the ones it reaches by a type alone included; the project's own tsconfig reports the
 files no runtime holds. A type error found by two runtimes is one finding naming both, `(Node, WebBrowser)` at the end
 of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its own `types under` line. A runtime whose
 roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.

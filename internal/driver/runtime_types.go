@@ -113,6 +113,26 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 	return roots
 }
 
+// runtimeProgramRoots is what a runtime's program is built from, roots and every declaration file among graph's project
+// files, the base program's (#n3was7n). A program built from roots holds only what they import, and a project's ambient
+// declarations are imported by nothing: a `.d.ts` declaring `*.svg` modules, or a `declare global`, reaches a file only
+// because the project's tsconfig includes it. Without them a runtime reads every import such a file answers as missing,
+// where the project's own program resolves it. They come from the project's tsconfig, never the runtime's, since a
+// runtime's tsconfig is shared across projects and names no file of this one, and roots replace its include. Every
+// runtime holds all of them, as tsc would build a program from that include: a declaration meant for one runtime alone
+// is reported under the others too. A declaration file carries no code that runs, so the runtime type-checks it and
+// never lints it: the run-time reach and the files a runtime lints are read from roots alone.
+func runtimeProgramRoots(graph *program.Graph, roots []string) []string {
+	programRoots := slices.Clone(roots)
+	for _, sourceFile := range graph.ProjectFiles() {
+		fileName := sourceFile.FileName().AsString()
+		if sourceFile.IsDeclarationFile && !slices.Contains(roots, fileName) {
+			programRoots = append(programRoots, fileName)
+		}
+	}
+	return programRoots
+}
+
 // checkRuntimes type-checks the project under each runtime its configurations name (projectRuntimesOf), and lints the
 // files each loads at run time, one runtime at a time, each only once the base program's check is done, so no two
 // programs' checkers run at once and the checker count is shared, never multiplied. A runtime is walked right after
@@ -193,7 +213,7 @@ func checkRuntimes(
 			CurrentDirectory:      location.Root,
 			SingleThreaded:        singleThreaded,
 			Checkers:              testCheckerCount(invocation),
-			Roots:                 roots[index],
+			Roots:                 runtimeProgramRoots(graph, roots[index]),
 			ProjectFileNames:      projectFileNames,
 			Inputs:                inputs,
 			ContentPack:           openContentPack(invocation, location.Root),
