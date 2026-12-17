@@ -2,8 +2,11 @@ package structure
 
 import (
 	"crypto/sha256"
+	"fmt"
+	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
@@ -18,17 +21,40 @@ func messageNoDirectFetch() rule.Message {
 	return rule.Message{Id: networkNoDirectFetchText.Id, Description: networkNoDirectFetchText.Render(nil)}
 }
 
-// networkServiceModule is the module the finding points a page to, as every Structure file imports
-// it, and networkServiceName the class it exports.
-const (
-	networkServiceModule = "@structure/source/services/network/NetworkService"
-	networkServiceName   = "NetworkService"
-)
+// networkServiceName is the class the finding points a page to.
+const networkServiceName = "NetworkService"
+
+// NetworkNoDirectFetchOptions name where the NetworkService a file is pointed to lives.
+type NetworkNoDirectFetchOptions struct {
+	// NetworkServiceModule is the module a file imports NetworkService from, written as the file's program
+	// imports it, the specifier its `paths` map: Structure's set names
+	// `@structure/source/services/network/NetworkService`. A file whose settings name none is skipped.
+	NetworkServiceModule string `json:"networkServiceModule"`
+}
+
+// decodeNetworkNoDirectFetchOptions is the rule's options as the config wrote them, refused where the module holds
+// whitespace, since no specifier a program's `paths` map does, so a config naming one fails to load naming the value
+// rather than reading no module and skipping every file.
+func decodeNetworkNoDirectFetchOptions(raw []byte) (NetworkNoDirectFetchOptions, error) {
+	decoded, decodeError := rule.DecodeOptionsInto[NetworkNoDirectFetchOptions]()(raw)
+	if decodeError != nil {
+		return decoded, decodeError
+	}
+	if strings.IndexFunc(decoded.NetworkServiceModule, text.IsWhitespace) >= 0 {
+		return decoded, fmt.Errorf(
+			"networkServiceModule is %q, which is no module specifier: it is written as a file imports the module, "+
+				"with no whitespace",
+			decoded.NetworkServiceModule,
+		)
+	}
+	return decoded, nil
+}
 
 // NetworkNoDirectFetch flags a direct call to fetch.
 //
 //	valid:   networkService.request(url)
 //	valid:   fetch(url)                     (inside NetworkService.ts only)
+//	valid:   fetch(url)                     (in a file whose settings name no NetworkService module)
 //	valid:   fetch(url)                     (in a program whose `paths` reach no NetworkService)
 //	invalid: fetch(url)
 //	invalid: window.fetch(url)
@@ -43,18 +69,23 @@ const (
 // wrapper is a fixed and knowable place rather than a judgment call, and a rule that forbids the
 // thing it asks people to use is a rule people learn to disable.
 //
-// A file is judged only where the class the finding points to is there to use: the program's `paths`
-// map `@structure/source/services/network/NetworkService` to a file that exports a value named
-// NetworkService, read through mapped_module.Export, the same gate nexus's capability rules have.
-// Nexus sits below Structure and can't import it, and its own native HTTP adapter is exactly where
-// fetch belongs, so a file of a program that reaches no Structure, Nexus judged by its own settings,
-// is quiet, while a Structure project's page is judged. The export is told by the module's own
-// symbol, so a NetworkService declared anywhere else opens nothing. It is read the first time a file
-// calls fetch, since most files never do.
+// A file is judged only where the class the finding points to is there to use, which two gates ask.
+//
+//   - The file's own settings name the module NetworkService lives in, the option networkServiceModule,
+//     as Structure's set does. Nexus sits below Structure and can't import it, and its own native HTTP
+//     adapter is exactly where fetch belongs, so Nexus's settings name none. Its files often sit in a
+//     Structure consumer's program, which maps Structure, so the program alone can't tell them from
+//     the consumer's pages; their settings can. A file whose settings name no module is skipped, and
+//     the skip is named, since the rule then checked nothing in it.
+//   - The program's `paths` map that module to a file that exports a value named NetworkService, read
+//     through mapped_module.Export, the same gate nexus's capability rules have, so a file of a
+//     program that reaches no Structure is quiet whatever its settings say. The export is told by the
+//     module's own symbol, so a NetworkService declared anywhere else opens nothing. It is read the
+//     first time a file calls fetch, since most files never do.
 //
 // No fix. Replacing a fetch with a NetworkService call means choosing a method, a response shape,
 // and an error path, which is the work the rule is asking for rather than something to generate.
-var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
+var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 	Name: "structure/network-no-direct-fetch",
 
 	// Whether NetworkService is there is what the module's file exports, asked of the checker.
@@ -64,7 +95,7 @@ var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	ProgramFingerprint: networkServiceFingerprint,
 
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	Run: func(ruleContext rule.Context, options rule.Given[NetworkNoDirectFetchOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
@@ -75,14 +106,23 @@ var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
-		// Whether the program's Structure exports NetworkService, read once per file, at its first fetch.
+		// The first gate: the file's settings name the module NetworkService lives in. A bare severity
+		// names none, as an options element without the key does.
+		configured, _ := options.Read()
+		if configured.NetworkServiceModule == "" {
+			ruleContext.Skip("the settings name no NetworkService module (networkServiceModule)")
+			return nil
+		}
+
+		// The second gate: the program's `paths` map that module to a file exporting NetworkService, read
+		// once per file, at its first fetch.
 		reachesNetworkService := false
 		reachesNetworkServiceRead := false
 		readReachesNetworkService := func() bool {
 			if !reachesNetworkServiceRead {
 				reachesNetworkServiceRead = true
 				reachesNetworkService = mapped_module.Export(ruleContext.Program, ruleContext.TypeChecker,
-					networkServiceModule, networkServiceName, ast.SymbolFlagsValue) != nil
+					configured.NetworkServiceModule, networkServiceName, ast.SymbolFlagsValue) != nil
 			}
 			return reachesNetworkService
 		}
@@ -97,10 +137,18 @@ var NetworkNoDirectFetch = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// networkServiceFingerprint is the rule's program fingerprint: the path and text of each file
-// Structure's NetworkService module maps to, since what it exports decides whether a file is judged.
-func networkServiceFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	return mapped_module.FilesContentFingerprint(program, []string{networkServiceModule})
+// networkServiceFingerprint is the rule's program fingerprint: the path and text of each file the
+// settings' NetworkService module maps to, since what it exports decides whether a file is judged.
+// Settings that name no module read no file.
+func networkServiceFingerprint(
+	program rule.Program,
+	options rule.Given[NetworkNoDirectFetchOptions],
+) [sha256.Size]byte {
+	configured, _ := options.Read()
+	if configured.NetworkServiceModule == "" {
+		return mapped_module.FilesContentFingerprint(program, nil)
+	}
+	return mapped_module.FilesContentFingerprint(program, []string{configured.NetworkServiceModule})
 }
 
 // fetchGlobalObjects are the globals fetch can be reached through.

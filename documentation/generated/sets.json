@@ -8254,7 +8254,12 @@
             },
             {
                 "name": "structure/network-no-direct-fetch",
-                "severity": "error"
+                "severity": "error",
+                "options": [
+                    {
+                        "networkServiceModule": "@structure/source/services/network/NetworkService"
+                    }
+                ]
             },
             {
                 "name": "structure/network-no-forbidden-import",

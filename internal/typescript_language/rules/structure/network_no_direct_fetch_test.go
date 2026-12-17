@@ -80,11 +80,32 @@ func networkFiles(subjectFile string, subject string, edits map[string]string) m
 	return files
 }
 
-// runNetwork runs the rule on subject at subjectFile in the fixture's Structure program, with edits.
+// structureNetworkServiceModule is the module Structure's set names as the rule's networkServiceModule.
+const structureNetworkServiceModule = "@structure/source/services/network/NetworkService"
+
+// structureNetworkOptions is the rule's options as Structure's set gives them, naming its NetworkService module.
+var structureNetworkOptions = rule.Configured(NetworkNoDirectFetchOptions{
+	NetworkServiceModule: structureNetworkServiceModule,
+})
+
+// runNetwork runs the rule on subject at subjectFile in the fixture's Structure program, with edits, under
+// Structure's settings.
 func runNetwork(test *testing.T, subjectFile string, subject string, edits map[string]string) rule_testing.Result {
 	test.Helper()
-	return rule_testing.RunTypedFiles(test, NetworkNoDirectFetch, networkFiles(subjectFile, subject, edits),
-		subjectFile)
+	return runNetworkGiven(test, subjectFile, subject, edits, structureNetworkOptions)
+}
+
+// runNetworkGiven is runNetwork under the options a row gives.
+func runNetworkGiven(
+	test *testing.T,
+	subjectFile string,
+	subject string,
+	edits map[string]string,
+	options rule.Given[NetworkNoDirectFetchOptions],
+) rule_testing.Result {
+	test.Helper()
+	return rule_testing.RunTypedFilesGiven(test, NetworkNoDirectFetch, networkFiles(subjectFile, subject, edits),
+		subjectFile, options)
 }
 
 // loadThroughFetch is a module calling fetch bare, the shape every gate case judges.
@@ -238,17 +259,27 @@ func TestNetworkNoDirectFetchJudgesOnlyWhereNetworkServiceIsExported(test *testi
 	})
 }
 
-// networkFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that
-// runs the rule's own ProgramFingerprint with the view the walk hands it.
+// networkFingerprintOf is the rule's program fingerprint over a fixture under Structure's settings.
 func networkFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {
+	test.Helper()
+	return networkFingerprintGiven(test, files, structureNetworkOptions)
+}
+
+// networkFingerprintGiven is the rule's program fingerprint over a fixture under options, read through a probe
+// that runs the rule's own ProgramFingerprint with the view the walk hands it.
+func networkFingerprintGiven(
+	test *testing.T,
+	files map[string]string,
+	options rule.Given[NetworkNoDirectFetchOptions],
+) [sha256.Size]byte {
 	test.Helper()
 	var fingerprint [sha256.Size]byte
 	probe := NetworkNoDirectFetch
-	probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	probe.Run = func(ruleContext rule.Context, options rule.Given[NetworkNoDirectFetchOptions]) rule.Listeners {
 		fingerprint = NetworkNoDirectFetch.ProgramFingerprint(ruleContext.Program, options)
 		return nil
 	}
-	rule_testing.RunTypedFiles(test, probe, files, networkFile)
+	rule_testing.RunTypedFilesGiven(test, probe, files, networkFile, options)
 	if fingerprint == ([sha256.Size]byte{}) {
 		test.Fatal("the probe never ran, so no fingerprint was read")
 	}
@@ -276,5 +307,112 @@ func TestNetworkNoDirectFetchFingerprintsNetworkService(test *testing.T) {
 		if networkFingerprintOf(test, files) != plain {
 			test.Errorf("%s moved the fingerprint, so the findings cache walks files whose verdict can't change", name)
 		}
+	}
+}
+
+// networkNoModuleSkip is the note a file whose settings name no NetworkService module is skipped with.
+const networkNoModuleSkip = rule.SkippedNotePrefix + "the settings name no NetworkService module (networkServiceModule)"
+
+// nexusAdapterFile is where Nexus's native HTTP adapter sits inside a Structure consumer: a library without a
+// tsconfig of its own, so its files are in the consumer's program, which maps Structure.
+const nexusAdapterFile = "libraries/nexus/source/protocols/http/HttpNativeAdapter.ts"
+
+// nexusAdapter calls fetch as Nexus's native HTTP adapter does, where fetch belongs.
+const nexusAdapter = "export function request(input: string, initial?: unknown) {\n" +
+	"    return globalThis.fetch(input, initial);\n}\n"
+
+// A file is judged only where its own settings name the module NetworkService lives in, as Structure's set does
+// (#930a4x9). Nexus's files sit in a Structure consumer's program, which maps Structure, so the program gate alone
+// opens for them; their settings name no module, and the file is skipped with the skip named. Each row is in a program
+// that maps Structure's NetworkService, so a quiet row is the settings' doing.
+func TestNetworkNoDirectFetchJudgesOnlyWhereItsSettingsNameNetworkService(test *testing.T) {
+	test.Parallel()
+	namingModule := func(moduleName string) rule.Given[NetworkNoDirectFetchOptions] {
+		return rule.Configured(NetworkNoDirectFetchOptions{NetworkServiceModule: moduleName})
+	}
+	cases := []struct {
+		name        string
+		fileName    string
+		sourceText  string
+		edits       map[string]string
+		options     rule.Given[NetworkNoDirectFetchOptions]
+		wantFinding bool
+		wantSkip    bool
+	}{
+		{
+			"a Structure page under Structure's settings", "app/page.tsx",
+			"export default async function Page() {\n    const response = await fetch('/posts');\n" +
+				"    return <main>{String(response)}</main>;\n}\n",
+			nil, structureNetworkOptions, true, false,
+		},
+		// The case the program gate alone misses: the same program, the same file, under Structure's settings.
+		{
+			"Nexus's adapter under Structure's settings", nexusAdapterFile, nexusAdapter,
+			nil, structureNetworkOptions, true, false,
+		},
+		{
+			"Nexus's adapter under settings naming no NetworkService", nexusAdapterFile, nexusAdapter,
+			nil, rule.Given[NetworkNoDirectFetchOptions]{}, false, true,
+		},
+		{
+			"an options element without networkServiceModule", networkFile, loadThroughFetch,
+			nil, rule.Configured(NetworkNoDirectFetchOptions{}), false, true,
+		},
+		// The module asked is the one the settings name: another module exporting NetworkService opens the gate,
+		// with Structure's own gone, and a module of Structure's that doesn't export it keeps the gate shut.
+		{
+			"settings naming another module that exports NetworkService", networkFile, loadThroughFetch,
+			map[string]string{
+				networkServiceFile: "",
+				"libraries/structure/source/network/NetworkService.ts": networkService,
+			},
+			namingModule("@structure/source/network/NetworkService"), true, false,
+		},
+		{
+			"settings naming a module that doesn't export NetworkService", networkFile, loadThroughFetch,
+			map[string]string{
+				"libraries/structure/source/services/network/NetworkCache.ts": "export class NetworkCache {}\n",
+			},
+			namingModule("@structure/source/services/network/NetworkCache"), false, false,
+		},
+		{
+			"settings naming a module mapped to no file", networkFile, loadThroughFetch,
+			nil, namingModule("@structure/source/services/network/Missing"), false, false,
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := runNetworkGiven(test, testCase.fileName, testCase.sourceText, testCase.edits, testCase.options)
+			if testCase.wantFinding {
+				rule_testing.ExpectFindings(test, result, "noDirectFetch")
+			} else {
+				rule_testing.ExpectClean(test, result)
+			}
+			skips := 0
+			if testCase.wantSkip {
+				skips = 1
+			}
+			if result.Notes[networkNoModuleSkip] != skips {
+				test.Errorf("the skip %q counted %d, want %d (all: %v)", networkNoModuleSkip,
+					result.Notes[networkNoModuleSkip], skips, result.Notes)
+			}
+		})
+	}
+}
+
+// The module the settings name is the one the fingerprint reads, so settings naming another module fingerprint the
+// same program otherwise, and a verdict taken under one is never replayed under the other.
+func TestNetworkNoDirectFetchFingerprintsTheModuleItsSettingsName(test *testing.T) {
+	test.Parallel()
+	files := networkFiles(networkFile, loadThroughFetch, map[string]string{
+		"libraries/structure/source/services/network/NetworkCache.ts": "export class NetworkCache {}\n",
+	})
+	structure := networkFingerprintOf(test, files)
+	other := networkFingerprintGiven(test, files, rule.Configured(NetworkNoDirectFetchOptions{
+		NetworkServiceModule: "@structure/source/services/network/NetworkCache",
+	}))
+	if structure == other {
+		test.Error("settings naming another module left the fingerprint unchanged")
 	}
 }

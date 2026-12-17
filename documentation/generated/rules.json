@@ -17636,6 +17636,9 @@
             "origin": "house",
             "category": "network",
             "typeAware": true,
+            "options": {
+                "elements": "one"
+            },
             "messageIds": ["noDirectFetch"],
             "sets": [
                 {
