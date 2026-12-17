@@ -58,7 +58,7 @@ func decodeLocalizationNoLiteralTextOptions(raw []byte) (LocalizationNoLiteralTe
 		return decoded, decodeError
 	}
 	for index, name := range decoded.Names {
-		if name == "" || strings.IndexFunc(name, unicode.IsSpace) >= 0 {
+		if name == "" || strings.IndexFunc(name, text.IsWhitespace) >= 0 {
 			return decoded, fmt.Errorf(
 				"names[%d] is %q, which is no attribute or property name: each entry is a name written as a JSX "+
 					"attribute or an object's key, with no whitespace",
@@ -251,8 +251,8 @@ func localizationNoLiteralTextCheckJsxText(ruleContext rule.Context, node *ast.N
 	if !holdsLetter(text.UnescapeStringLiteralText(raw)) {
 		return
 	}
-	trimmedStart := len(raw) - len(strings.TrimLeftFunc(raw, unicode.IsSpace))
-	trimmedEnd := len(strings.TrimRightFunc(raw, unicode.IsSpace))
+	trimmedStart := len(raw) - len(strings.TrimLeftFunc(raw, text.IsWhitespace))
+	trimmedEnd := len(strings.TrimRightFunc(raw, text.IsWhitespace))
 	ruleContext.ReportRange(
 		core.NewTextRange(start+trimmedStart, start+trimmedEnd),
 		localizationNoLiteralTextMessage(localizationNoLiteralTextChildText, ""),
