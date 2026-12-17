@@ -283,7 +283,7 @@ func formatFile(file string, options Options) outcome {
 			gofmtBuffers.Put(buffer)
 		}
 	}()
-	formatted, formatError := gofmtSource(original, buffer)
+	formatted, formatError := gofmtSettled(original, buffer)
 	if formatError != nil {
 		return notFormatted(file, formatFailureReason(formatError))
 	}
@@ -342,6 +342,33 @@ func gofmtSource(original []byte, output *bytes.Buffer) ([]byte, error) {
 		return nil, printError
 	}
 	return output.Bytes(), nil
+}
+
+// gofmtMaximumPasses bounds gofmtSettled. The layout known to need a second pass settles on it; the bound stops one
+// gofmt would change on every pass, which no file is known to hold.
+const gofmtMaximumPasses = 4
+
+// gofmtSettled is gofmtSource's output for original, printed again until gofmt leaves it as it is, into output, which
+// must be empty, and good until output is written again. One pass is not always enough, since go/printer is not
+// idempotent everywhere: a function literal whose signature it breaks across lines, an inline struct parameter it
+// expands, has its body joined onto the signature's closing line, as in `}) int { return f(` with the call's
+// arguments below it, because the printer measures the signature from the column it started at, from a line it has
+// since left, and reads a negative width that fits any body. The next pass reads that signature as several lines and
+// gives the body its own lines again (#45rk79x). A fix that wrote the first pass would leave a file the check, one pass
+// over what was written, still reports, so a fix writes the layout gofmt keeps, and a second fix changes nothing.
+func gofmtSettled(original []byte, output *bytes.Buffer) ([]byte, error) {
+	formatted, formatError := gofmtSource(original, output)
+	previous := original
+	for passes := 1; formatError == nil && !bytes.Equal(formatted, previous); passes++ {
+		if passes == gofmtMaximumPasses {
+			return nil, fmt.Errorf("gofmt changes its own output on each of %d passes", gofmtMaximumPasses)
+		}
+		// A copy, since formatted is output's bytes, which the next pass prints over.
+		previous = bytes.Clone(formatted)
+		output.Reset()
+		formatted, formatError = gofmtSource(previous, output)
+	}
+	return formatted, formatError
 }
 
 // readOriginal is the bytes formatFile formats: the run's held bytes of file under a check, when it holds them, and

@@ -3,6 +3,7 @@ package format
 import (
 	"errors"
 	"fmt"
+	goformat "go/format"
 	"go/parser"
 	"go/token"
 	"os"
@@ -209,6 +210,68 @@ func TestAWriteRewritesAnUnformattedFileAndKeepsItsMode(test *testing.T) {
 	if again := Run([]string{file}, Options{}); !reflect.DeepEqual(again, Result{FilesConsidered: 1}) {
 		test.Fatalf("the rewritten file is still not formatted: %+v", again)
 	}
+}
+
+// inlineStructParameterSource is a function literal whose parameter type is an inline struct gofmt expands, so its
+// signature breaks across lines. One pass of gofmt joins the body onto the signature's closing line, `}) int { return
+// strings.Compare(`, and a second gives the body its own lines again, inlineStructParameterSettled.
+const inlineStructParameterSource = `package fixture
+
+func SortReplacements(said Said) {
+	slices.SortFunc(said.Replace, func(left, right struct{ Old, New struct{ Path, Version string } }) int {
+		return strings.Compare(
+			left.Old.Path+"\x00"+left.Old.Version+"\x00"+left.New.Path+"\x00"+left.New.Version,
+			right.Old.Path+"\x00"+right.Old.Version+"\x00"+right.New.Path+"\x00"+right.New.Version,
+		)
+	})
+}
+`
+
+// inlineStructParameterSettled is inlineStructParameterSource as gofmt keeps it: the struct expanded, and the body on
+// lines of its own below `}) int {`.
+const inlineStructParameterSettled = `package fixture
+
+func SortReplacements(said Said) {
+	slices.SortFunc(said.Replace, func(left, right struct {
+		Old, New struct{ Path, Version string }
+	}) int {
+		return strings.Compare(
+			left.Old.Path+"\x00"+left.Old.Version+"\x00"+left.New.Path+"\x00"+left.New.Version,
+			right.Old.Path+"\x00"+right.Old.Version+"\x00"+right.New.Path+"\x00"+right.New.Version,
+		)
+	})
+}
+`
+
+// A write leaves what the check accepts, and a second write changes nothing, where one pass of gofmt does not settle
+// (#45rk79x): the write is gofmt's layout once gofmt keeps it, a check of it reports nothing, and writing again leaves
+// it byte for byte. Written from one pass, the check would report the file again at line 6, the folded `}) int {`.
+func TestAWriteSettlesALayoutOnePassOfGofmtWouldChangeAgain(test *testing.T) {
+	test.Parallel()
+
+	once, onceError := goformat.Source([]byte(inlineStructParameterSource))
+	if onceError != nil {
+		test.Fatal(onceError)
+	}
+	if string(once) == inlineStructParameterSettled {
+		test.Fatal("one pass of gofmt settles the fixture now, so it no longer holds a layout gofmt changes again; " +
+			"find a shape go/printer still lays out twice")
+	}
+	file := writeFile(test, inlineStructParameterSource)
+	root := rootOf(test, filepath.Dir(file))
+	written := Run([]string{file}, Options{Write: true, Root: root})
+	if len(written.Changed) != 1 || !written.Changed[0].Written {
+		test.Fatalf("the file was not rewritten: %+v", written)
+	}
+	requireContents(test, file, inlineStructParameterSettled)
+	if checked := Run([]string{file}, Options{}); !reflect.DeepEqual(checked, Result{FilesConsidered: 1}) {
+		test.Fatalf("a check reports the written file: %+v", checked)
+	}
+	if again := Run([]string{file}, Options{Write: true, Root: root}); !reflect.DeepEqual(again,
+		Result{FilesConsidered: 1}) {
+		test.Fatalf("a second write changed the file: %+v", again)
+	}
+	requireContents(test, file, inlineStructParameterSettled)
 }
 
 // A write through a symbolic link formats the file it points at and leaves the link a link.
