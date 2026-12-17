@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/provenance"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
@@ -41,6 +42,8 @@ var testInvocation *cohereInvocation
 // the table is keyed by the project root, so no two tests share a table; a test that needs a cold run
 // says `--no-cache`, and TestRunCacheEndToEnd sets a home of its own for its runs.
 func TestMain(suite *testing.M) {
+	// These tests read the rule sets cohere carries, which a program installs at its start.
+	carried_sets.Install()
 	// Taken first, as cohere's main takes it, so this binary and every child it starts, its own among them, holds
 	// no verdict descriptor and finds no variable naming one. See TakeVerdictFile.
 	verdictFile := TakeVerdictFile(os.Getenv(VerdictVariable))

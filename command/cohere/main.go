@@ -11,12 +11,15 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/release/provenance"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 // main is the one place the process exits, and the one place a run reads the process: it hands driver.RunRequest
 // the process's command line, environment, working directory, executable and standard files, and exits with the code
 // RunRequest returns, which went through the run's own finishing, since os.Exit runs no deferred call.
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	// The collector and memory limit are the process's, set here as the binary starts and never by importing a run.
 	driver.ApplyMemoryPolicy()
 	// The dispatcher's verdict descriptor, taken first, whatever this process goes on to be: marked close-on-exec, and

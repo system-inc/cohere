@@ -42,7 +42,11 @@ func globProbePaths(patterns []string) []string {
 func TestCompiledGlobsAnswerAsMatchDid(test *testing.T) {
 	test.Parallel()
 	forms := 0
-	for _, name := range settings_chain.SetNames() {
+	names, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
+	for _, name := range names {
 		directory := writeConfigs(test, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "` + name + `"}`),
 		})

@@ -15,9 +15,12 @@ import (
 	"os"
 
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	if len(os.Args) < 2 {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.
 		fmt.Fprintln(os.Stderr, "format_house: name the files to format")

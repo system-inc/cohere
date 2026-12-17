@@ -56,6 +56,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language/rules/receiver_name"
 	"github.com/system-inc/cohere/internal/go_language/rules/unused_write"
 	"github.com/system-inc/cohere/internal/go_language/rules/yoda_condition"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 // censusPair is a pair as the census runs it, with its port's gains file, relative to cohere's root, or empty for a
@@ -95,6 +96,8 @@ const (
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 

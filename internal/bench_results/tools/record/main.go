@@ -30,9 +30,12 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/bench_results"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	runsPath := flag.String("runs", "", "the run's runs.tsv")
 	binary := flag.String("binary", "", "the pinned cohere binary every run used")
 	project := flag.String("project", "", "the project's name")

@@ -15,9 +15,12 @@ import (
 	"slices"
 
 	"github.com/system-inc/cohere/internal/release/notices"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	files, generateError := notices.Generate(".")
 	if generateError != nil {
 		// Ignored: stderr is the last place left to say it, and the exit code says it whether or not this lands.

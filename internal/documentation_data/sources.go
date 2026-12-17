@@ -18,9 +18,13 @@ import (
 // replaces the examples when it recaptures.
 func SourceInputs(root string) (Inputs, error) {
 	names := registry.Names()
+	setNames, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		return Inputs{}, setNamesError
+	}
 	inputs := Inputs{
 		Registrations: rule.Registered(),
-		SetNames:      settings_chain.SetNames(),
+		SetNames:      setNames,
 		LoadSet: func(
 			name string,
 		) (*settings.Configuration, error) {

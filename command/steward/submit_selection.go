@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -119,9 +120,12 @@ func submitTested(packages []string) ([]string, []string) {
 // held only the code: pull request #715 changed only README.md, submit said nothing of it was cohere's to check, and
 // the integration refused it 33 seconds in, a queue cycle spent on `README.md:1:1 fix --fix would rewrite this file:
 // format`.
-func submitCohereTargets(root string, changed []string) ([]string, []string) {
+func submitCohereTargets(root string, changed []string) ([]string, []string, error) {
 	targets, swift := []string{}, []string{}
-	ignored := submitIgnored(root)
+	ignored, ignoredError := submitIgnored(root)
+	if ignoredError != nil {
+		return nil, nil, ignoredError
+	}
 	for _, changedPath := range changed {
 		if strings.HasPrefix(changedPath, typescript_submodule.Path+"/") ||
 			slices.Contains(strings.Split(changedPath, "/"), "testdata") {
@@ -150,22 +154,28 @@ func submitCohereTargets(root string, changed []string) ([]string, []string) {
 		}
 	}
 	slices.Sort(targets)
-	return targets, swift
+	return targets, swift, nil
 }
 
 // submitIgnored reports whether a path, relative to root, is one the ignorePatterns of the root's settings file leave
 // out, as cohere's own walk asks it (settings_file.IgnoreScope). A configuration that can't be read leaves nothing out,
-// so cohere reads every file and says what's wrong with it.
-func submitIgnored(root string) func(changedPath string) bool {
+// so cohere reads every file and says what's wrong with it. One that extends a rule set is refused: steward installs no
+// set, so it can't read that set's ignorePatterns, and cohere, which does, would read the file without complaint while
+// submit checked files its ignores leave out (#fhsb5ay).
+func submitIgnored(root string) (func(changedPath string) bool, error) {
 	entries, entriesError := settings_chain.IgnoreEntriesOf(settings_file.PathIn(root), root)
+	if errors.Is(entriesError, settings_chain.ErrorNoSetsInstalled) {
+		return nil, fmt.Errorf("submit reads the ignorePatterns of %s itself, and steward installs no rule set: "+
+			"%w", settings_file.PathIn(root), entriesError)
+	}
 	if entriesError != nil {
-		return func(string) bool { return false }
+		return func(string) bool { return false }, nil
 	}
 	scope := settings_file.IgnoreScope{From: root, Entries: entries}
 	return func(changedPath string) bool {
 		_, matched := scope.Matching(filepath.Join(root, filepath.FromSlash(changedPath)), false)
 		return matched
-	}
+	}, nil
 }
 
 // submitIsDirectory reports whether directory, relative to root, is still a folder of the tree.

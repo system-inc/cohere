@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 )
@@ -12,6 +13,8 @@ import (
 // TestMain seals every go command this package's tests start away from the machine's Go configuration, its cache
 // program, flags and go env file (own_go_cache.Seal), since a test never reads the machine's configuration.
 func TestMain(suite *testing.M) {
+	// These tests read the rule sets cohere carries, which a program installs at its start.
+	carried_sets.Install()
 	sealError := own_go_cache.Seal()
 	if sealError != nil {
 		// Ignored: the process exits with this line as its whole report, and a write to stderr that fails has nowhere

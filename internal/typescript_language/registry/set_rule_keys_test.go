@@ -27,7 +27,10 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 	if len(names) == 0 {
 		test.Fatal("the registry is empty, so this test proves nothing")
 	}
-	setNames := settings_chain.SetNames()
+	setNames, setNamesError := settings_chain.SetNames()
+	if setNamesError != nil {
+		test.Fatal(setNamesError)
+	}
 	if len(setNames) < 3 {
 		test.Fatalf("cohere carries %d sets (%v); the embedded tree did not load", len(setNames), setNames)
 	}

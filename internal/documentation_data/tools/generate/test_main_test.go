@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/testing/sealed_git"
@@ -15,6 +16,8 @@ import (
 // configuration (sealed_git). And it keeps the machine's Go configuration from every go command a test starts: a Go
 // cache of the process's own with no cache program, none of the machine's `GOFLAGS` and no go env file (own_go_cache).
 func TestMain(suite *testing.M) {
+	// These tests read the rule sets cohere carries, which a program installs at its start.
+	carried_sets.Install()
 	if sealError := sealed_git.Seal(); sealError != nil {
 		panic(sealError)
 	}

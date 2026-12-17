@@ -16,9 +16,12 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/bench_results"
+	"github.com/system-inc/cohere/internal/settings/carried_sets"
 )
 
 func main() {
+	// The settings reader reads the sets cohere carries only once they are installed, so this is first.
+	carried_sets.Install()
 	if len(os.Args) != 2 {
 		// Ignored: the exit code below says the run failed even when standard error cannot.
 		fmt.Fprintln(os.Stderr, "usage: run_output <log>")
