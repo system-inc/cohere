@@ -212,7 +212,7 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 			`["error",{"allowInterfaces":"with-single-extends"}]`,
 			`["error",{"allowInterfaces":"with-single-extends"}]`,
 		}, `"error"`},
-		// no-control-regex keeps the form its row names, ESC and BEL, where every chain gives exactly it.
+		// no-control-regex keeps the form its row names, the escape and bell bytes, where every chain gives exactly it.
 		{"no-control-regex", `"error"`, []string{
 			`["error",{"allowedEscapes":["\u001b","\u0007"]}]`,
 			`["error",{"allowedEscapes":["\u001b","\u0007"]}]`,
@@ -328,7 +328,7 @@ func TestAnExceptionReachingEveryFileOrNoRuleFailsByName(test *testing.T) {
 		{Exception{Rule: rule, Files: []string{"**/*.ts"}, Options: `{}`}, `reaches every file with "**/*.ts"`},
 		{Exception{Rule: "no-debugger", Files: []string{"**/*.test.ts"}, Options: `{}`}, "does not turn on"},
 	} {
-		exceptionsError := declaredExceptions(&setFile{}, Libraries[0], union, []Exception{check.exception})
+		_, exceptionsError := declaredExceptions(Libraries[0], union, []Exception{check.exception})
 		if exceptionsError == nil || !strings.Contains(exceptionsError.Error(), check.exception.Rule) ||
 			!strings.Contains(exceptionsError.Error(), check.want) {
 			test.Errorf("the exception %+v fails with %v, want it named with %q", check.exception, exceptionsError,

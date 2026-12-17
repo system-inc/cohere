@@ -83,8 +83,8 @@ func TestBanTsCommentAllowsADescribedExpectErrorOnlyInTests(test *testing.T) {
 	}
 }
 
-// Every library set keeps the chains' ESC and BEL allowance for no-control-regex, read from the set cohere carries:
-// a pattern matching ESC is quiet, and any other control character still reports.
+// Every library set keeps the chains' allowance of the escape and bell bytes for no-control-regex, read from the set
+// cohere carries: a pattern matching escape is quiet, and any other control character still reports.
 func TestNoControlRegexAllowsOnlyEscapeAndBell(test *testing.T) {
 	test.Parallel()
 	for _, library := range Libraries {

@@ -6,12 +6,6 @@
 // library's set: the test beside this file recomputes them and fails until they are written again.
 package library_sets
 
-import (
-	"strings"
-
-	"github.com/system-inc/cohere/internal/settings/settings_file"
-)
-
 // ConsumerChain is the sets a consumer repository's settings put over a library's code, in its `extends` order.
 type ConsumerChain struct {
 	// Name is how a reason names the chain.
@@ -42,20 +36,6 @@ type Mapping struct {
 type Consumer struct {
 	Chain    ConsumerChain
 	Mappings []Mapping
-}
-
-// Library is one library set to write: the set's file under internal/settings/sets, the library's name as a reason
-// says it, a file of the library's from its own root that every consumer chain is resolved on, and its consumers.
-type Library struct {
-	SetFile            string
-	Name               string
-	RepresentativeFile string
-	Consumers          []Consumer
-}
-
-// SetName is the library set's name as `extends` names it: `cohere:system-inc/nexus`.
-func (library Library) SetName() string {
-	return settings_file.SetPrefix + strings.TrimSuffix(library.SetFile, ".json")
 }
 
 // Libraries are the three library sets, in the order they are written.
@@ -181,7 +161,8 @@ var Rankings = map[string]Ranking{
 	"@typescript-eslint/ban-ts-comment": {Kind: RankingHouseDefault},
 	// Structure and Base allow an interface that extends one type and adds nothing, where the house allows none.
 	"@typescript-eslint/no-empty-object-type": {Kind: RankingHouseDefault},
-	// Structure and Base allow ESC and BEL written as escapes, where cohere:typescript allows no control character.
+	// Structure and Base allow the escape and bell bytes written as escapes, where cohere:typescript allows no
+	// control character.
 	"no-control-regex": {
 		Kind: RankingChainsAgreement,
 		// NoControlRegexOptions.AllowedEscapes absent is an empty list, which allows no escape.

@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/system-inc/cohere/internal/format/native"
+	"github.com/system-inc/cohere/internal/json_value"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
@@ -206,16 +208,25 @@ func writeSet(
 		}
 	}
 
-	sharedSettings(&file, &report, base, resolutions)
-	sharedIgnoreEntries(&file, &report, base, resolutions)
-	overridesError := sharedOverrides(&file, &report, library, base, resolutions, chainNames)
+	keptSettings, droppedSettings := sharedSettings(base, resolutions)
+	file.Settings = keptSettings
+	report.Dropped = append(report.Dropped, droppedSettings...)
+	keptIgnoreEntries, droppedIgnoreEntries := sharedIgnoreEntries(base, resolutions)
+	file.IgnorePatterns = keptIgnoreEntries
+	report.Dropped = append(report.Dropped, droppedIgnoreEntries...)
+	keptOverrides, overrideDepartures, droppedOverrides, overridesError := sharedOverrides(library, base,
+		resolutions, chainNames, file.Departures)
 	if overridesError != nil {
 		return nil, report, overridesError
 	}
-	exceptionsError := declaredExceptions(&file, library, union, Exceptions)
+	file.Overrides = keptOverrides
+	maps.Copy(file.Departures, overrideDepartures)
+	report.Dropped = append(report.Dropped, droppedOverrides...)
+	exceptionOverrides, exceptionsError := declaredExceptions(library, union, Exceptions)
 	if exceptionsError != nil {
 		return nil, report, exceptionsError
 	}
+	file.Overrides = append(file.Overrides, exceptionOverrides...)
 	if len(file.Departures) == 0 {
 		file.Departures = nil
 	}
@@ -233,70 +244,6 @@ func writeSet(
 		return nil, report, formatHouseError
 	}
 	return formatted, report, nil
-}
-
-// ruling is one rule's place in a library's union: its setting, and the chains it came from.
-type ruling struct {
-	setting settings.RuleSetting
-	// enabledBy is the chains that turn the rule on, empty for a rule only cohere:typescript turns on.
-	enabledBy []string
-	// offIn is the chains that turn off a rule cohere:typescript turns on.
-	offIn []string
-	// decidedBy is the kind of ranking row that chose the stricter of options set differently, empty where every
-	// input gave the same.
-	decidedBy RankingKind
-	// agreementReason is the row's Reason where decidedBy is RankingChainsAgreement, which the departure says.
-	agreementReason string
-}
-
-// reason is the departure a library set gives for a rule it sets differently from cohere:typescript.
-func (ruling ruling) reason(library Library, chainNames []string) string {
-	from := generatedFrom(library, chainNames)
-	switch {
-	case len(ruling.enabledBy) == 0:
-		return from + librarySetBase + " turns it on and " + joinWords(ruling.offIn) + " " +
-			verbFor(ruling.offIn, "turns", "turn") + " it off, and off is looser, so it is on, at error."
-	case len(ruling.offIn) > 0:
-		return from + joinWords(ruling.enabledBy) + " " + verbFor(ruling.enabledBy, "turns", "turn") +
-			" it on as written here and " + joinWords(ruling.offIn) + " " + verbFor(ruling.offIn, "turns", "turn") +
-			" it off, and off is looser, so it is on, at error."
-	case ruling.decidedBy == RankingAllowance:
-		return from + everyOne(chainNames) + " turns it on, and this keeps only the allowances all of them and " +
-			librarySetBase + " grant, at error."
-	case ruling.decidedBy == RankingRestriction:
-		return from + everyOne(chainNames) + " turns it on, and this keeps every restriction any of them or " +
-			librarySetBase + " names, at error."
-	case ruling.decidedBy == RankingChainsAgreement:
-		return from + everyOne(chainNames) + " turns it on as written here, and this keeps that form over " +
-			librarySetBase + "'s, at error: " + ruling.agreementReason
-	}
-	return from + everyOne(chainNames) + " turns it on as written here, at error."
-}
-
-// everyOne is how a reason names all of a library's chains as the subject of a sentence.
-func everyOne(chainNames []string) string {
-	if len(chainNames) == 1 {
-		return "it"
-	}
-	return "every one of them"
-}
-
-// generatedFrom opens every reason a library set gives: where the set came from, and the ruling it follows.
-func generatedFrom(library Library, chainNames []string) string {
-	chains := "the consumer chains that judge"
-	if len(chainNames) == 1 {
-		chains = "the one consumer chain that judges"
-	}
-	return "Generated as the strictest reading of " + chains + " the code of " + library.Name + ", " +
-		joinWords(chainNames) + " (" + ticket + "): "
-}
-
-// verbFor is singular for one name and plural for more.
-func verbFor(names []string, singular string, plural string) string {
-	if len(names) == 1 {
-		return singular
-	}
-	return plural
 }
 
 // unionOf is every rule a library's set turns on: each rule any consumer chain or cohere:typescript enables on the
@@ -616,8 +563,11 @@ func everyInputsValue(name string, resolutions []chainResolution, house *setting
 	return strings.Join(values, ", ")
 }
 
-// sharedSettings keeps each settings namespace every chain gives alike, and cohere:typescript does not already.
-func sharedSettings(file *setFile, report *Report, base baseSet, resolutions []chainResolution) {
+// sharedSettings is each settings namespace every chain gives alike, and cohere:typescript does not already, nil
+// where there is none, and what it leaves out for the report's Dropped.
+func sharedSettings(base baseSet, resolutions []chainResolution) (map[string]json.RawMessage, []string) {
+	var kept map[string]json.RawMessage
+	var dropped []string
 	namespaces := map[string]bool{}
 	for _, resolution := range resolutions {
 		for namespace := range resolution.configuration.Settings {
@@ -636,19 +586,22 @@ func sharedSettings(file *setFile, report *Report, base baseSet, resolutions []c
 			continue
 		}
 		if !shared {
-			report.Dropped = append(report.Dropped, fmt.Sprintf("settings[%q], which not every chain gives alike",
-				namespace))
+			dropped = append(dropped, fmt.Sprintf("settings[%q], which not every chain gives alike", namespace))
 			continue
 		}
-		if file.Settings == nil {
-			file.Settings = map[string]json.RawMessage{}
+		if kept == nil {
+			kept = map[string]json.RawMessage{}
 		}
-		file.Settings[namespace] = first
+		kept[namespace] = first
 	}
+	return kept, dropped
 }
 
-// sharedIgnoreEntries keeps each ignore entry a consumer set writes that every chain writes alike.
-func sharedIgnoreEntries(file *setFile, report *Report, base baseSet, resolutions []chainResolution) {
+// sharedIgnoreEntries is each ignore entry a consumer set writes that every chain writes alike, and what it leaves
+// out for the report's Dropped.
+func sharedIgnoreEntries(base baseSet, resolutions []chainResolution) ([]ignoreEntryFile, []string) {
+	var kept []ignoreEntryFile
+	var dropped []string
 	signatures := make([]map[string]bool, 0, len(resolutions))
 	for _, resolution := range resolutions {
 		signatureSet := map[string]bool{}
@@ -668,11 +621,11 @@ func sharedIgnoreEntries(file *setFile, report *Report, base baseSet, resolution
 			}
 			seen[signature] = true
 			if !inEvery(signatures, signature) {
-				report.Dropped = append(report.Dropped, fmt.Sprintf("ignore %q from %s, in %s alone",
-					entry.Pattern, entry.File, resolutions[index].chain.Name))
+				dropped = append(dropped, fmt.Sprintf("ignore %q from %s, in %s alone", entry.Pattern, entry.File,
+					resolutions[index].chain.Name))
 				continue
 			}
-			file.IgnorePatterns = append(file.IgnorePatterns, ignoreEntryFile{
+			kept = append(kept, ignoreEntryFile{
 				Pattern: entry.Pattern,
 				Reason:  entry.Reason,
 				Kind:    string(entry.Kind),
@@ -680,23 +633,26 @@ func sharedIgnoreEntries(file *setFile, report *Report, base baseSet, resolution
 			})
 		}
 	}
+	return kept, dropped
 }
 
 func ignoreSignature(entry settings_file.IgnoreEntry) string {
 	return strings.Join([]string{entry.Pattern, entry.Reason, string(entry.Kind), string(entry.Check)}, "\x00")
 }
 
-// sharedOverrides keeps each override a consumer set writes that every chain writes alike, with a departure for
-// each rule a kept block that covers every file of its kind sets differently from cohere:typescript, as the loader
-// requires.
+// sharedOverrides is each override a consumer set writes that every chain writes alike; the departure, beside the
+// set's departures so far, for each rule a kept block that covers every file of its kind sets differently from
+// cohere:typescript, as the loader requires; and what it leaves out for the report's Dropped.
 func sharedOverrides(
-	file *setFile,
-	report *Report,
 	library Library,
 	base baseSet,
 	resolutions []chainResolution,
 	chainNames []string,
-) error {
+	departures map[string]string,
+) ([]overrideFile, map[string]string, []string, error) {
+	var kept []overrideFile
+	added := map[string]string{}
+	var dropped []string
 	signatures := make([]map[string]bool, 0, len(resolutions))
 	for _, resolution := range resolutions {
 		signatureSet := map[string]bool{}
@@ -716,11 +672,11 @@ func sharedOverrides(
 			}
 			seen[signature] = true
 			if override.RulesFrom != nil {
-				return fmt.Errorf("library_sets: %s writes an override narrowed by rulesFrom, which a set cannot "+
-					"carry", override.File)
+				return nil, nil, nil, fmt.Errorf("library_sets: %s writes an override narrowed by rulesFrom, which a "+
+					"set cannot carry", override.File)
 			}
 			if !inEvery(signatures, signature) {
-				report.Dropped = append(report.Dropped, fmt.Sprintf("override for %s from %s, in %s alone",
+				dropped = append(dropped, fmt.Sprintf("override for %s from %s, in %s alone",
 					strings.Join(override.Files, ", "), override.File, resolutions[index].chain.Name))
 				continue
 			}
@@ -738,15 +694,17 @@ func sharedOverrides(
 				if sameSetting(compared, inherited) {
 					continue
 				}
-				if _, departs := file.Departures[name]; !departs {
-					file.Departures[name] = generatedFrom(library, chainNames) + everyOne(chainNames) +
+				_, departs := departures[name]
+				_, departsAlready := added[name]
+				if !departs && !departsAlready {
+					added[name] = generatedFrom(library, chainNames) + everyOne(chainNames) +
 						" sets it so for " + strings.Join(override.Files, ", ") + ". " + override.Reason
 				}
 			}
-			file.Overrides = append(file.Overrides, written)
+			kept = append(kept, written)
 		}
 	}
-	return nil
+	return kept, added, dropped, nil
 }
 
 func overrideSignature(override settings.Override) string {
@@ -766,26 +724,27 @@ func inEvery(signatureSets []map[string]bool, signature string) bool {
 	return true
 }
 
-// declaredExceptions writes each exception, Exceptions for a set, as an override, after the ones the chains share. An exception for a
-// rule the set does not turn on would turn it on for those files alone, and one whose files reach every file would
-// be the rule's setting rather than an exception, so each fails the generator by name.
-func declaredExceptions(file *setFile, library Library, union map[string]ruling, exceptions []Exception) error {
+// declaredExceptions is each exception, Exceptions for a set, as the override the set writes after the ones the
+// chains share. An exception for a rule the set does not turn on would turn it on for those files alone, and one whose
+// files reach every file would be the rule's setting rather than an exception, so each fails the generator by name.
+func declaredExceptions(library Library, union map[string]ruling, exceptions []Exception) ([]overrideFile, error) {
+	overrides := make([]overrideFile, 0, len(exceptions))
 	for _, exception := range exceptions {
 		if _, on := union[exception.Rule]; !on {
-			return fmt.Errorf("library_sets: %s: the exception for %s names a rule the set does not turn on",
+			return nil, fmt.Errorf("library_sets: %s: the exception for %s names a rule the set does not turn on",
 				library.SetFile, exception.Rule)
 		}
 		for _, pattern := range exception.Files {
 			if pattern == "**" || settings.CoversEveryFileOfItsKind([]string{pattern}) {
-				return fmt.Errorf("library_sets: %s: the exception for %s reaches every file with %q, so it is no "+
-					"exception", library.SetFile, exception.Rule, pattern)
+				return nil, fmt.Errorf("library_sets: %s: the exception for %s reaches every file with %q, so it "+
+					"is no exception", library.SetFile, exception.Rule, pattern)
 			}
 		}
 		if !json.Valid([]byte(exception.Options)) {
-			return fmt.Errorf("library_sets: the exception for %s gives options that are not JSON: %s",
+			return nil, fmt.Errorf("library_sets: the exception for %s gives options that are not JSON: %s",
 				exception.Rule, exception.Options)
 		}
-		file.Overrides = append(file.Overrides, overrideFile{
+		overrides = append(overrides, overrideFile{
 			Files: exception.Files,
 			Rules: map[string]json.RawMessage{exception.Rule: settingJson(settings.RuleSetting{
 				Severity: settings.SeverityError,
@@ -794,7 +753,7 @@ func declaredExceptions(file *setFile, library Library, union map[string]ruling,
 			Reason: exception.Reason,
 		})
 	}
-	return nil
+	return overrides, nil
 }
 
 // settingJson is a setting as a set writes it: a bare severity, or the severity followed by its options.
@@ -825,13 +784,52 @@ func sameOptions(left []json.RawMessage, right []json.RawMessage) bool {
 }
 
 // sameJsonValue reports whether two JSON values decode to the same value, so `"\u001b"` and the byte it escapes are
-// one string.
+// one string, and false where either does not parse.
 func sameJsonValue(left json.RawMessage, right json.RawMessage) bool {
-	var leftValue, rightValue any
-	if json.Unmarshal(left, &leftValue) != nil || json.Unmarshal(right, &rightValue) != nil {
+	leftValue, leftError := json_value.Parse(left)
+	if leftError != nil {
 		return false
 	}
-	return reflect.DeepEqual(leftValue, rightValue)
+	rightValue, rightError := json_value.Parse(right)
+	if rightError != nil {
+		return false
+	}
+	return sameParsedValue(leftValue, rightValue)
+}
+
+// sameParsedValue reports whether two parsed JSON values are the same: objects by their members in any order, arrays
+// element by element, numbers by the float64 each reads as, and strings, booleans and null as the plain values they
+// are.
+func sameParsedValue(left json_value.Value, right json_value.Value) bool {
+	switch leftValue := left.(type) {
+	case json_value.Object:
+		rightObject, isObject := right.(json_value.Object)
+		if !isObject || len(leftValue) != len(rightObject) {
+			return false
+		}
+		for key, leftMember := range leftValue {
+			rightMember, present := rightObject[key]
+			if !present || !sameParsedValue(leftMember, rightMember) {
+				return false
+			}
+		}
+		return true
+	case json_value.Array:
+		rightArray, isArray := right.(json_value.Array)
+		return isArray && slices.EqualFunc(leftValue, rightArray, sameParsedValue)
+	case json_value.Number:
+		rightNumber, isNumber := right.(json_value.Number)
+		if !isNumber {
+			return false
+		}
+		leftFloat, leftError := strconv.ParseFloat(string(leftValue), 64)
+		rightFloat, rightError := strconv.ParseFloat(string(rightNumber), 64)
+		return leftError == nil && rightError == nil && leftFloat == rightFloat
+	case json_value.String, json_value.Boolean, json_value.Null:
+		// Each is comparable, and values of two different shapes are unequal.
+		return left == right
+	}
+	return false
 }
 
 // compact is a JSON value without insignificant whitespace, or as written where it does not parse.

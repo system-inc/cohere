@@ -315,8 +315,6 @@ func bySpecifier(recognition Recognition, mapping *tsconfig_paths.Mapping) (*Rec
 // byMarker is what a Marker row recognizes in the project's own directory, nil unless its marker is a file there
 // that exports the row's name as its kind and every directory it names is one. Each path it looks at is added to the
 // detection's TreeInputs first, whether or not it is there.
-//
-// Mutates: detection its treeInputs gain the row's marker and directories
 func (detection *Detection) byMarker(recognition Recognition) (*Recognized, error) {
 	marker := filepath.Join(detection.ProjectDirectory, filepath.FromSlash(recognition.Marker))
 	directories := make([]string, 0, len(recognition.Directories))
