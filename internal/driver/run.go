@@ -1522,23 +1522,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				invocation.baseCaches(),
 			)
 		}
-		// The settings say which files a plain ignore keeps out of every check, and which runtimes the project runs
-		// in. A run that neither fixes nor lints has not loaded them yet.
-		typesSettings := lintConfiguration
-		if typesSettings == nil {
-			loaded, loadError := loadLintConfiguration(graph, location)
-			if loadError != nil {
-				return runEnd{}, fmt.Errorf("loading the lint config: %w", loadError)
-			}
-			// A nested repository's own ignores decide which of its files keep the type check, after its parent's.
-			if _, attachNestedConfigurationsError := attachNestedConfigurations(
-				graph,
-				location,
-				loaded,
-			); attachNestedConfigurationsError != nil {
-				return runEnd{}, attachNestedConfigurationsError
-			}
-			typesSettings = loaded
+		typesSettings, typesSettingsError := typesPhaseSettings(graph, location, lintConfiguration)
+		if typesSettingsError != nil {
+			return runEnd{}, typesSettingsError
 		}
 		// Each runtime's program is built here, after the fix phase and any rebuild, so it checks the bytes the fixes
 		// left, and the files a runtime holds are its to report. See checkRuntimeTypes.
@@ -1559,18 +1545,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 		// One finding per type error, however many programs found it, each naming the runtimes that did.
 		typeFindings := mergeTypeFindings(typeFindingsOf(graph, typeDiagnostics), runtimeChecks.checks)
-		foundDiagnostics := make([]*ast.Diagnostic, len(typeFindings))
-		for index, found := range typeFindings {
-			foundDiagnostics[index] = found.diagnostic
-			if file := found.diagnostic.File(); file != nil && !found.options {
-				typeErrorFiles[file.FileName().AsString()] = true
-			}
-		}
-		if !foldTypeDiagnostics(invocation, missingInputs, foundDiagnostics) {
-			for _, found := range typeFindings {
-				printCompilerDiagnostic(invocation, found.diagnostic, found.runtimes)
-			}
-		}
+		printTypeFindings(invocation, missingInputs, typeFindings, typeErrorFiles)
 		findings += len(typeFindings)
 		invocation.summary.TypeErrors += len(typeFindings)
 
@@ -1586,13 +1561,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			"types: %d diagnostics over %d files in %s%s\n",
 			len(typeFindings), len(typeChecked), round(typesDuration), replayedClause,
 		)
-		// Each runtime's own count, before the merge, and what its build and check took.
-		for _, runtimeCheck := range runtimeChecks.checks {
-			printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
-				"types under %s: %d diagnostics over %d files in %s\n",
-				runtimeCheck.name, len(runtimeCheck.findings), runtimeCheck.files, round(runtimeCheck.elapsed),
-			)
-		}
+		printRuntimeTypeLines(invocation, runtimeChecks.checks)
 		// The types phase's line is out before the lint phase's wait.
 		streams.Show(invocation.streams.output)
 		report.record(phaseTypes, outcomeRan, typesDuration, "")
@@ -1607,12 +1576,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// Only source diagnostics stop it. One about the compiler options, `baseUrl` removed in TypeScript
 		// 7 say, is still counted in the verdict above, but it does not make the semantics wrong; where it
 		// does, the source fails to type-check and that stops lint. See program.IsOptionsDiagnostic.
-		sourceDiagnostics := 0
-		for _, found := range typeFindings {
-			if !found.options {
-				sourceDiagnostics++
-			}
-		}
+		sourceDiagnostics := sourceTypeFindings(typeFindings)
 		if sourceDiagnostics > 0 && runLint {
 			// Under a hold the type check fails on what did not load, so lint's findings are held too, and the
 			// run says so beside the files it holds (#zhgt22a).

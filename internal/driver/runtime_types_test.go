@@ -2,8 +2,10 @@ package driver
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -11,11 +13,17 @@ import (
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
-// runtimesTsconfig is a tsconfig of the runtimes fixture with options added to what every one of them sets:
-// verbatimModuleSyntax among it, which a program built from roots needs.
+// runtimesTsconfig is a strict tsconfig of the runtimes fixture, including source/, with options added to what every
+// one of them sets (runtimesTsconfigOver).
 func runtimesTsconfig(options string) string {
-	return `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
-		`"moduleResolution":"bundler","verbatimModuleSyntax":true,` + options + `},"include":["source"]}`
+	return runtimesTsconfigOver(`"strict":true,`+options, `["source"]`)
+}
+
+// runtimesTsconfigOver is a tsconfig of the runtimes fixture including include, a JSON list, with options added to
+// what every one of them sets: verbatimModuleSyntax among it, which a program built from roots needs.
+func runtimesTsconfigOver(options string, include string) string {
+	return `{"compilerOptions":{"noEmit":true,"target":"es2022","module":"esnext",` +
+		`"moduleResolution":"bundler","verbatimModuleSyntax":true,` + options + `},"include":` + include + `}`
 }
 
 // twoRuntimes is a runtimes block of two: WebBrowser, rooted in every file that opens with `use client` and checked
@@ -262,5 +270,313 @@ func TestRuntimesLeaveTheFileCountsAsTheyAre(test *testing.T) {
 	}
 	if with, without := counts(`{`+twoRuntimes+`}`), counts(`{}`); with != without {
 		test.Errorf("the counts with runtimes are %s, without %s", with, without)
+	}
+}
+
+// A submodule's own Cohere.ts names the runtimes its files run in, and each configuration's runtimes root only the
+// files it governs (#r1wsj43): the root's Node, whose glob `**/tools/**` matches the library's tools too, roots the
+// root's Script.ts alone, so Tool.ts's type error names the library's Node alone, and the library's WebBrowser, rooted
+// by a directive the root's Page.ts opens with too, roots the library's View.ts alone. Both repositories name a Node,
+// so a nested repository's runtime is named by its path, in the finding, on the `--verbose` line, `Node in Library`,
+// and in its cache directory. The library's Edge roots a folder this run's program holds no file of, so it is noted and
+// left unchecked, never refused: this is not the library's own run. Shared.ts, the library's, is loaded by both
+// Nodes, and its finding names both by label, `Library: Node` before the root's `Node`.
+func TestASubmodulesRuntimesRootItsOwnFilesAndTheRootsRootNoneOfThem(test *testing.T) {
+	test.Parallel()
+	const importsNodeFs = "import { readFileSync } from 'node:fs';\n"
+	const importsShared = "import { shared } from '%s';\nexport const %s = shared;\n"
+	root := writeSettingsRepository(test,
+		`{"extends":"./NexusCohere.jsonc","runtimes":`+
+			`{"Node":{"configuration":"tsconfig.node.json","roots":["**/tools/**"]}}}`,
+		map[string]string{
+			".gitmodules":               "[submodule \"Library\"]\n\tpath = Library\n\turl = ../Library\n",
+			"Library/.git":              "gitdir: ../.git/modules/Library\n",
+			"Library/NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
+			"Library/Cohere.ts": settings_fixture.CohereTypeScript(`{"extends":"./NexusCohere.jsonc","runtimes":{` +
+				`"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]},` +
+				`"WebBrowser":{"configuration":"tsconfig.web.json","roots":[{"directive":"use client"}]},` +
+				`"Edge":{"configuration":"tsconfig.node.json","roots":["scripts/**"]}}}`),
+			"tsconfig.json": runtimesTsconfigOver(`"strict":true,"lib":["ES2022"],"types":["node"]`,
+				`["source","Library/source"]`),
+			"tsconfig.node.json":                    runtimesTsconfig(`"lib":["ES2022"],"types":["node"]`),
+			"Library/tsconfig.node.json":            runtimesTsconfig(`"lib":["ES2022"],"types":["node"]`),
+			"Library/tsconfig.web.json":             runtimesTsconfig(`"lib":["ES2021","DOM"],"types":[]`),
+			"node_modules/@types/node/package.json": `{"name":"@types/node","types":"index.d.ts"}`,
+			"node_modules/@types/node/index.d.ts": "declare module \"node:fs\" {\n" +
+				"    export function readFileSync(path: string): string;\n}\n",
+			"package.json": `{"name":"fixture","private":true,"type":"module"}`,
+			".gitignore":   ".cache/\nnode_modules/\n",
+			"source/tools/Script.ts": fmt.Sprintf(importsShared, "../../Library/source/shared/Shared", "script") +
+				"export const own: number = 'own';\n",
+			"source/web/Page.ts": "'use client';\n" + importsNodeFs +
+				"export const page = readFileSync('page');\n",
+			"Library/source/shared/Shared.ts": "export const shared: number = 'shared';\n",
+			"Library/source/tools/Tool.ts": fmt.Sprintf(importsShared, "../shared/Shared", "tool") +
+				"export const own: number = 'own';\n",
+			"Library/source/web/View.ts": "'use client';\n" + importsNodeFs +
+				"export const view = readFileSync('view');\n",
+		})
+	found, output := runTypeCheckOnly(test, root)
+	want := []printedTypeError{
+		{Path: "Library/source/shared/Shared.ts", Rule: "TS2322", Runtimes: []string{"Library: Node", "Node"}},
+		{Path: "Library/source/tools/Tool.ts", Rule: "TS2322", Runtimes: []string{"Library: Node"}},
+		{Path: "Library/source/web/View.ts", Rule: "TS2591", Runtimes: []string{"Library: WebBrowser"}},
+		{Path: "source/tools/Script.ts", Rule: "TS2322", Runtimes: []string{"Node"}},
+	}
+	if !slices.EqualFunc(found, want, func(left, right printedTypeError) bool {
+		return left.Path == right.Path && left.Rule == right.Rule && slices.Equal(left.Runtimes, right.Runtimes)
+	}) {
+		test.Fatalf("the type errors are %+v, want %+v\n%s", found, want, output)
+	}
+	const edgeNote = "note: the runtime Edge in Library roots none of this run's files, so it was not checked here\n"
+	if strings.Count(output, edgeNote) != 1 {
+		test.Errorf("the --json run does not say once that Edge in Library was not checked\n%s", output)
+	}
+
+	verbose, _ := runInProcess(test, root, nil, "--no-fix", "--types", "--verbose")
+	for _, line := range []string{
+		"types under Node: ",
+		"types under Node in Library: ",
+		"types under WebBrowser in Library: ",
+	} {
+		if !strings.Contains(verbose, "\n"+line) {
+			test.Errorf("the verbose run has no line starting %q\n%s", line, verbose)
+		}
+	}
+	if strings.Contains(verbose, "types under Edge") {
+		test.Errorf("the verbose run has a line for Edge in Library, which roots nothing here\n%s", verbose)
+	}
+	for _, slot := range []string{"Node", "Node@Library", "WebBrowser@Library"} {
+		information, statError := os.Stat(filepath.Join(root, ".cache", "cohere", "runtimes", slot))
+		if statError != nil || !information.IsDir() {
+			test.Errorf("the runtime's cache directory %s is not there (%v)", slot, statError)
+		}
+	}
+}
+
+// typeErrorLine is one type error as a `--verbose` run prints it, in tsc's shape.
+var typeErrorLine = regexp.MustCompile(`(?m)^\S+:\d+:\d+ - error TS\d+: .*$`)
+
+// runtimeReplayed matches a runtime's `--verbose` line when its slot replayed some file, its name captured.
+var runtimeReplayed = regexp.MustCompile(`(?m)^types under ([^:]+): [^\n]*; \d+ of \d+ files' semantic diagnostics ` +
+	`replayed from cache$`)
+
+// replayedRuntimes is every runtime whose slot replayed some file in a `--verbose` run's output.
+func replayedRuntimes(output string) []string {
+	var names []string
+	for _, match := range runtimeReplayed.FindAllStringSubmatch(output, -1) {
+		names = append(names, match[1])
+	}
+	return names
+}
+
+// A runtime whose slot can't be made says so and is checked whole: a file stands where Node's directory goes, so the
+// run notes it, naming the runtime and why, and still reports Node's type error.
+func TestARuntimeWhoseSlotCannotBeMadeSaysSo(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test,
+		`{"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`,
+		map[string]string{
+			"source/tools/Script.ts":      "export const script: number = 'script';\n",
+			".cache/cohere/runtimes/Node": "a file where the runtime's directory goes\n",
+		})
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--types", "--verbose")
+	const note = "note: the runtime Node keeps no types cache this run, so it is checked whole: its directory could " +
+		"not be made: "
+	if !strings.Contains(output, note) || !strings.Contains(output, "is a file, not a directory") {
+		test.Errorf("the run does not say why Node keeps no types cache\n%s", output)
+	}
+	if lines := typeErrorLine.FindAllString(output, -1); len(lines) != 1 || !strings.HasSuffix(lines[0], " (Node)") {
+		test.Errorf("the type errors are %q, want Script.ts's naming Node\n%s", lines, output)
+	}
+}
+
+// A file a directive moves from one runtime to another, and then out of every runtime, is reported by the program
+// that holds it now, warm as cold, and no runtime's slot replays it for the program it left. The type error at
+// Moving.ts names Node, then WebBrowser, then nothing, each warm run's lines a `--no-cache` run's. A held set kept from
+// a slot's last run would leave the file to WebBrowser once it left, and the project's program would say nothing of
+// it.
+func TestADirectiveMovingAFileBetweenRuntimesMovesItsTypeErrorWarmAsCold(test *testing.T) {
+	test.Parallel()
+	const typeError = "export const moving: number = 'moving';\n"
+	root := writeRuntimesProject(test, `{"runtimes":{`+
+		`"WebBrowser":{"configuration":"tsconfig.web.json","roots":[{"directive":"use client"}]},`+
+		`"Node":{"configuration":"tsconfig.node.json","roots":[{"directive":"use server"}]}}}`,
+		map[string]string{
+			"source/web/Keep.ts":   "'use client';\nexport const keepWeb = 1;\n",
+			"source/web/Other.ts":  "'use client';\nexport const otherWeb = 1;\n",
+			"source/node/Keep.ts":  "'use server';\nexport const keepNode = 1;\n",
+			"source/node/Other.ts": "'use server';\nexport const otherNode = 1;\n",
+			"source/Moving.ts":     "'use server';\n" + typeError,
+		})
+	run := func(arguments ...string) string {
+		test.Helper()
+		output, _ := runInProcess(test, root, nil,
+			append([]string{"--no-fix", "--types", "--verbose"}, arguments...)...)
+		return output
+	}
+	run()
+	for _, step := range []struct {
+		name, prologue, suffix string
+	}{
+		{"under Node", "'use server';\n", " (Node)"},
+		{"moved to WebBrowser", "'use client';\n", " (WebBrowser)"},
+		{"moved out of every runtime", "", " to type 'number'."},
+	} {
+		writeTree(test, root, map[string]string{"source/Moving.ts": step.prologue + typeError})
+		warm, cold := run(), run("--no-cache")
+		warmLines, coldLines := typeErrorLine.FindAllString(warm, -1), typeErrorLine.FindAllString(cold, -1)
+		if !slices.Equal(warmLines, coldLines) || len(warmLines) != 1 ||
+			!strings.Contains(warmLines[0], "Moving.ts") || !strings.HasSuffix(warmLines[0], step.suffix) {
+			test.Fatalf("%s: warm %q, cold %q, want one at Moving.ts ending %q\n--- warm\n%s\n--- cold\n%s",
+				step.name, warmLines, coldLines, step.suffix, warm, cold)
+		}
+		if replayed := replayedRuntimes(warm); len(replayed) != 2 {
+			test.Fatalf("%s: the warm run's slots replayed for %v, want both runtimes, or this proves nothing about "+
+				"replaying\n%s", step.name, replayed, warm)
+		}
+	}
+}
+
+// Two runtimes whose programs hold one file never take each other's verdict on it: WebBrowser is strict and Node is
+// not, under the same lib and types, so Loose.ts's implicit any is WebBrowser's type error alone, cold and on three
+// warm runs in a row, while each runtime's slot replays. The file's fingerprint is the same in both programs, so a
+// slot that served the other runtime would hand Node WebBrowser's error: each program holds the three other shared
+// files too, so most of a slot read across runtimes would replay, rather than fall back to a full check. A run under
+// `--no-cache` makes no slot.
+func TestTwoRuntimesSlotsNeverServeEachOther(test *testing.T) {
+	test.Parallel()
+	const sharedImports = "import { one } from '../shared/One';\nimport { two } from '../shared/Two';\n" +
+		"import { three } from '../shared/Three';\nexport const sum = one + two + three;\n"
+	root := writeRuntimesProject(test, `{"runtimes":{`+
+		`"WebBrowser":{"configuration":"tsconfig.web.json","roots":["source/web/**"]},`+
+		`"Node":{"configuration":"tsconfig.node.json","roots":["source/node/**"]}}}`,
+		map[string]string{
+			"tsconfig.web.json":      runtimesTsconfigOver(`"strict":true,"lib":["ES2022"],"types":[]`, `["source"]`),
+			"tsconfig.node.json":     runtimesTsconfigOver(`"strict":false,"lib":["ES2022"],"types":[]`, `["source"]`),
+			"source/shared/Loose.ts": "export function loose(value) {\n    return value;\n}\n",
+			"source/shared/One.ts":   "export const one = 1;\n",
+			"source/shared/Two.ts":   "export const two = 2;\n",
+			"source/shared/Three.ts": "export const three = 3;\n",
+			"source/web/Page.ts": "import { loose } from '../shared/Loose';\n" + sharedImports +
+				"export const page = loose(1);\n",
+			"source/node/Script.ts": "import { loose } from '../shared/Loose';\n" + sharedImports +
+				"export const script = loose(1);\n",
+		})
+	run := func(arguments ...string) string {
+		test.Helper()
+		output, _ := runInProcess(test, root, nil,
+			append([]string{"--no-fix", "--types", "--verbose"}, arguments...)...)
+		return output
+	}
+	cold := run("--no-cache")
+	if _, statError := os.Stat(filepath.Join(root, ".cache", "cohere", "runtimes")); statError == nil {
+		test.Errorf("a run under --no-cache made the runtimes' cache directory")
+	}
+	coldLines := typeErrorLine.FindAllString(cold, -1)
+	if len(coldLines) != 1 || !strings.Contains(coldLines[0], "Loose.ts") ||
+		!strings.Contains(coldLines[0], "TS7006") || !strings.HasSuffix(coldLines[0], " (WebBrowser)") {
+		test.Fatalf("the cold run's type errors are %q, want one TS7006 at Loose.ts naming WebBrowser\n%s", coldLines,
+			cold)
+	}
+	run()
+	for warmRun := range 3 {
+		warm := run()
+		if warmLines := typeErrorLine.FindAllString(warm, -1); !slices.Equal(warmLines, coldLines) {
+			test.Fatalf("warm run %d: the type errors are %q, the cold run's %q\n%s", warmRun+1, warmLines, coldLines,
+				warm)
+		}
+		if replayed := replayedRuntimes(warm); len(replayed) != 2 {
+			test.Fatalf("warm run %d: the slots replayed for %v, want both runtimes, or this proves nothing\n%s",
+				warmRun+1, replayed, warm)
+		}
+	}
+}
+
+// A file that gains a directive misses the run cache's replay, and the run after names the runtime it now roots in:
+// the file is read by the project's own program, so its bytes are the run's inputs whichever runtime roots it. The
+// runs leave the format walk out, whose inputs would cover the file whatever the program recorded.
+func TestAFileThatGainsADirectiveMissesTheReplay(test *testing.T) {
+	test.Parallel()
+	const page = "import { readFileSync } from 'node:fs';\nexport const page = readFileSync('page');\n"
+	root := writeRuntimesProject(test, `{`+twoRuntimes+`}`, map[string]string{
+		"source/web/Keep.ts":     "'use client';\nexport const keep = 1;\n",
+		"source/web/Page.ts":     page,
+		"source/tools/Script.ts": "export const script = 1;\n",
+	})
+	runCohereInProcess(test, root, "--no-fix", "--no-format")
+	if output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format"); !strings.HasPrefix(output, "cached: ") {
+		test.Fatalf("an unchanged tree did not replay, so the run below proves nothing:\n%s", output)
+	}
+	writeTree(test, root, map[string]string{"source/web/Page.ts": "'use client';\n" + page})
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format")
+	lines := typeErrorLine.FindAllString(output, -1)
+	if strings.HasPrefix(output, "cached: ") || len(lines) != 1 || !strings.Contains(lines[0], "Page.ts") ||
+		!strings.HasSuffix(lines[0], " (WebBrowser)") {
+		test.Errorf("after Page.ts gained `use client` the type errors are %q, want one at Page.ts naming "+
+			"WebBrowser\n%s", lines, output)
+	}
+}
+
+// A runtime's tsconfig, in no chain of the project's own, is an input of the run: an option it gains misses the run
+// cache's replay, and misses the runtime's own slot too, whose key holds that tsconfig's bytes, so the error it adds is
+// reported. Node turns on noImplicitAny, which moves no file's fingerprint. The runs leave the format walk out, which
+// reads the tsconfig too, so only the runtime's build records it.
+func TestARunWhoseRuntimeTsconfigChangesMissesTheReplay(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test,
+		`{"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`,
+		map[string]string{
+			"tsconfig.node.json": runtimesTsconfigOver(`"strict":false,"lib":["ES2022"],"types":["node"]`,
+				`["source"]`),
+			"source/tools/Script.ts": "export function loose(value) {\n    return value;\n}\n",
+			"source/tools/Other.ts":  "export const other = 1;\n",
+			"source/Lone.ts":         "export const lone = 1;\n",
+		})
+	runCohereInProcess(test, root, "--no-fix", "--no-format")
+	if output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format"); !strings.HasPrefix(output, "cached: ") {
+		test.Fatalf("an unchanged tree did not replay, so the run below proves nothing:\n%s", output)
+	}
+	writeTree(test, root, map[string]string{
+		"tsconfig.node.json": runtimesTsconfigOver(`"strict":false,"noImplicitAny":true,"lib":["ES2022"],`+
+			`"types":["node"]`, `["source"]`),
+	})
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format")
+	lines := typeErrorLine.FindAllString(output, -1)
+	if strings.HasPrefix(output, "cached: ") || len(lines) != 1 || !strings.Contains(lines[0], "TS7006") ||
+		!strings.HasSuffix(lines[0], " (Node)") {
+		test.Errorf("after Node's tsconfig turned on noImplicitAny the type errors are %q, want one TS7006 naming "+
+			"Node\n%s", lines, output)
+	}
+}
+
+// The runtimes block is in the project's settings, so editing it misses the run cache's replay, while the project's
+// own program's types section, keyed on the binary and its tsconfig chain alone, still replays: the project's program
+// records every file whichever runtime holds it, and only what it reports is narrowed after.
+func TestEditingTheRuntimesBlockMissesTheReplayAndKeepsTheBaseTypes(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"source/web/Page.ts":     "'use client';\nexport const page = 1;\n",
+		"source/tools/Script.ts": "export const script = 1;\n",
+		"source/orphan/Lone.ts":  "export const lone = 1;\n",
+		"source/orphan/Other.ts": "export const other = 1;\n",
+	}
+	root := writeRuntimesProject(test, `{`+twoRuntimes+`}`, files)
+	runCohereInProcess(test, root, "--no-fix", "--no-format")
+	if output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format"); !strings.HasPrefix(output, "cached: ") {
+		test.Fatalf("an unchanged tree did not replay, so the run below proves nothing:\n%s", output)
+	}
+	writeTree(test, root, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"runtimes":{` +
+			`"WebBrowser":{"configuration":"tsconfig.web.json","roots":[{"directive":"use client"}]},` +
+			`"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**","source/orphan/**"]}}}`),
+	})
+	output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format")
+	if strings.HasPrefix(output, "cached: ") {
+		test.Fatalf("the run after the runtimes block changed replayed the run before it:\n%s", output)
+	}
+	if !regexp.MustCompile(`(?m)^types: [^\n]*; 4 of 4 files' semantic diagnostics replayed from cache$`).
+		MatchString(output) {
+		test.Errorf("the project's own program's types section did not replay every file\n%s", output)
 	}
 }

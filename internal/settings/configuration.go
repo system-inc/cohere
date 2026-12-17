@@ -300,6 +300,16 @@ func (configuration *Configuration) Nested() []NestedRepository {
 	return configuration.repositories.repositories
 }
 
+// GoverningRepository is the nested repository whose configuration governs path, the innermost holding it, or nil when
+// the configuration's own does. Whatever an enclosing configuration's ignores say of path: a file is its repository's
+// whether or not a parent checks it.
+func (configuration *Configuration) GoverningRepository(path string) *NestedRepository {
+	if configuration == nil {
+		return nil
+	}
+	return configuration.repositories.governing(configuration, path)
+}
+
 // ignoredBy is the resolution of path when this configuration's own ignores leave it out, the zero resolution
 // otherwise. Under zero config the house's ignores are the whole stack's, which every variant shares.
 func (configuration *Configuration) ignoredBy(path string) Resolved {

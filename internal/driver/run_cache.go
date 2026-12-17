@@ -981,7 +981,7 @@ func abandonRunCache(invocation *cohereInvocation) {
 // failure. The record keeps the tree's own code and the caller is answered with ignoreVerdict's, since discovery
 // says its dead ignores again on every run, a replayed one included.
 //
-// Mutates: invocation the run's recording, or its types section, is written and let go here
+// Mutates: invocation the run's recording, or its types section, and each runtime's slot are written and let go here
 func finishRunCache(invocation *cohereInvocation, exitCode int) {
 	finishOpen(invocation)
 	session := invocation.runCache
@@ -1015,6 +1015,18 @@ func finishRunCache(invocation *cohereInvocation, exitCode int) {
 		record.write(invocation)
 		release()
 	}
+	// Each runtime's slot after the verdict too, under its own directory's lock. A run under `--no-cache` has none.
+	// The answer is sent here when neither branch above sent it, as when the base program's key could not be had,
+	// and is sent once whatever asks again (sendVerdict).
+	if len(invocation.runtimeCaches) > 0 {
+		sendVerdict(invocation, invocation.streams.finish(ignoreVerdict(invocation, exitCode)))
+	}
+	for _, slot := range invocation.runtimeCaches {
+		release := holdTableLock(slot.directory)
+		slot.write(invocation)
+		release()
+	}
+	invocation.runtimeCaches = nil
 }
 
 // signatureGraduationBudget is how long a run spends giving content-keyed shapes real signatures after its
@@ -1295,7 +1307,8 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if typesKey, typesCacheKeyError := typesCacheKey(
 		invocation,
 		graph,
-		location,
+		location.Root,
+		location.ConfigurationFileName,
 	); typesCacheKeyError == nil {
 		session.caches.types = program.NewTypeDiagnosticsReuse(session.caches.table.Types, typesKey)
 	}
@@ -1337,16 +1350,79 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 	if invocation.cacheOff || invocation.runCache != nil || graph == nil {
 		return
 	}
-	typesKey, typesCacheKeyError := typesCacheKey(invocation, graph, location)
+	typesKey, typesCacheKeyError := typesCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
 	if typesCacheKeyError != nil {
 		return
 	}
 	prepareCacheDirectory(invocation, location.Root)
-	directory := invocation.cacheDirectory(location.Root)
+	caches := readTypesSlot(
+		invocation,
+		graph,
+		invocation.cacheDirectory(location.Root),
+		program.NewPathAnchor(location.Root),
+		typesKey,
+	)
+	caches.shapesGraph = graph
+	invocation.pendingTypes = caches
+}
+
+// attachRuntimeTypesCache gives a runtime's program its own types section and shapes, read from the runtime's own
+// directory (cache_directory.Runtime) whether or not the run cache records the run, since its session reads the base
+// program's table alone. Nil under `--no-cache`, and when the key or the directory can't be had, so the runtime checks
+// cold and writes nothing; either of those is noted, as a table that can't be written is, so a runtime that is cold on
+// every run says why.
+//
+// The slot keeps no shapesGraph: nothing holds a runtime's program once it is checked (checkRuntimeTypes), so its
+// shapes are never graduated, and a body edit re-checks the edited file's importers in that runtime.
+//
+// Mutates: graph the runtime's program is what checks, so the shapes its types section is keyed on are set on it
+//
+// Mutates: invocation the slot is among the run's runtime slots, which finishRunCache writes after the verdict
+func attachRuntimeTypesCache(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+	runtime projectRuntime,
+) *programCaches {
+	if invocation.cacheOff {
+		return nil
+	}
+	projectDirectory := invocation.cacheDirectory(location.Root)
+	typesKey, typesCacheKeyError := runtimeTypesCacheKey(invocation, graph, location, runtime)
+	if typesCacheKeyError != nil {
+		cacheNote(invocation, projectDirectory, fmt.Sprintf(
+			"the runtime %s keeps no types cache this run, so it is checked whole: its key could not be read: %v",
+			runtime.spoken(), firstLine(typesCacheKeyError.Error())))
+		return nil
+	}
+	prepareCacheDirectory(invocation, location.Root)
+	directory := cache_directory.Runtime(projectDirectory, runtime.repository, runtime.runtime.Name)
+	if createDirectoryError := cache_directory.Make(directory); createDirectoryError != nil {
+		cacheNote(invocation, projectDirectory, fmt.Sprintf(
+			"the runtime %s keeps no types cache this run, so it is checked whole: its directory could not be "+
+				"made: %v", runtime.spoken(), firstLine(createDirectoryError.Error())))
+		return nil
+	}
+	caches := readTypesSlot(invocation, graph, directory, program.NewPathAnchor(location.Root), typesKey)
+	invocation.runtimeCaches = append(invocation.runtimeCaches, caches)
+	return caches
+}
+
+// readTypesSlot is the slot of graph whose table lives in directory, its types section under key: the types section
+// and the shapes it held, with graph's shapes computed from them, only what changed since. A table missing or
+// unreadable reads as empty, so both start cold and are written whole; beginRunCache is where a discarded table is
+// said.
+//
+// Mutates: graph its shapes are the slot's, which the types section is keyed on
+func readTypesSlot(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	directory string,
+	anchor program.PathAnchor,
+	key [sha256.Size]byte,
+) *programCaches {
 	release, _ := holdTableReadLock(directory, tableWriterWait)
-	anchor := program.NewPathAnchor(location.Root)
-	// Ignored: a table missing or unreadable reads as empty, so the types section and the shapes start cold and are
-	// written whole; beginRunCache is where a discarded table is said.
+	// Ignored: a table missing or unreadable reads as empty, as the comment above says.
 	table, _ := program.ReadCacheTable(
 		directory,
 		cacheTableIdentity(invocation),
@@ -1358,15 +1434,14 @@ func attachTypesCache(invocation *cohereInvocation, graph *program.Graph, locati
 		directory: directory,
 		anchor:    anchor,
 		table:     table,
-		types:     program.NewTypeDiagnosticsReuse(table.Types, typesKey),
+		types:     program.NewTypeDiagnosticsReuse(table.Types, key),
 	}
 	caches.shapes, caches.computedShapes = graph.Signatures(
 		context.Background(),
 		graph.SeedSignatures(table.Signatures),
 	)
-	caches.shapesGraph = graph
 	graph.Shapes = caches.shapes
-	invocation.pendingTypes = caches
+	return caches
 }
 
 // anyRuleKeyedOnShapes reports whether any rule declares rule.TypeReachShapes.
@@ -1404,7 +1479,7 @@ func findingsCacheKey(
 	location projectLocation,
 ) (program.RunCacheKeyParts, error) {
 	anchor := program.NewPathAnchor(location.Root)
-	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
+	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location.Root, location.ConfigurationFileName)
 	if compilerOptionsFactsError != nil {
 		return program.RunCacheKeyParts{}, compilerOptionsFactsError
 	}
@@ -1481,14 +1556,18 @@ func settingsFingerprintOf(
 }
 
 // typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the
-// binary, the project root, and the compiler options, as the bytes of the tsconfig and every file it extends.
-// The lint config and the rules are left out, since the compiler reads neither.
+// binary, the project root, and the compiler options, as the bytes of graph's tsconfig, configurationFileName, and
+// every file it extends. The lint config and the rules are left out, since the compiler reads neither. facts are what
+// else tells this program's section from another's, none for the project's own program, whose key is these alone, and
+// a runtime's name and roots for a runtime's (runtimeTypesCacheKey).
 func typesCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,
-	location projectLocation,
+	root string,
+	configurationFileName string,
+	facts ...string,
 ) ([sha256.Size]byte, error) {
-	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
+	keyFacts, compilerOptionsFactsError := compilerOptionsFacts(graph, root, configurationFileName)
 	if compilerOptionsFactsError != nil {
 		return [sha256.Size]byte{}, compilerOptionsFactsError
 	}
@@ -1496,8 +1575,8 @@ func typesCacheKey(
 		invocation.executable,
 		invocation.runningExecutable,
 		nil,
-		program.NewPathAnchor(location.Root).Resolved(),
-		facts...,
+		program.NewPathAnchor(root).Resolved(),
+		append(keyFacts, facts...)...,
 	)
 	if runCacheKeyError != nil {
 		return [sha256.Size]byte{}, runCacheKeyError
@@ -1505,11 +1584,37 @@ func typesCacheKey(
 	return sha256.Sum256([]byte(key)), nil
 }
 
-// compilerOptionsFacts is the tsconfig and every file in its extends chain, by path and bytes. It decides how
-// each file parses, which a cacheable rule walks, and how each checks, which the types section replays.
-func compilerOptionsFacts(graph *program.Graph, location projectLocation) ([]string, error) {
+// runtimeTypesCacheKey is typesCacheKey for runtime's program, graph: its own tsconfig chain, and the runtime's name,
+// its roots as written and, for a nested repository's, that repository, so no runtime's section is read as another's,
+// whichever directory holds it (cache_directory.Runtime). The roots are in it since they choose the program's root
+// files, which no file's fingerprint holds.
+func runtimeTypesCacheKey(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+	runtime projectRuntime,
+) ([sha256.Size]byte, error) {
+	roots := make([]string, 0, len(runtime.runtime.Roots))
+	for _, root := range runtime.runtime.Roots {
+		if root.Glob != "" {
+			roots = append(roots, "glob:"+root.Glob)
+		} else {
+			roots = append(roots, "directive:"+root.Directive)
+		}
+	}
+	facts := []string{"runtime=" + runtime.runtime.Name, "roots=" + strings.Join(roots, "\x00")}
+	if runtime.repository != "" {
+		facts = append(facts, "repository="+runtime.repository)
+	}
+	return typesCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration, facts...)
+}
+
+// compilerOptionsFacts is graph's tsconfig, configurationFileName, and every file in its extends chain, by path from
+// root and bytes. It decides how each file parses, which a cacheable rule walks, and how each checks, which the types
+// section replays.
+func compilerOptionsFacts(graph *program.Graph, root string, configurationFileName string) ([]string, error) {
 	facts := []string{}
-	anchor := program.NewPathAnchor(location.Root)
+	anchor := program.NewPathAnchor(root)
 	fileFact := func(label string, path string) error {
 		contents, readError := os.ReadFile(path)
 		if readError != nil {
@@ -1518,7 +1623,7 @@ func compilerOptionsFacts(graph *program.Graph, location projectLocation) ([]str
 		facts = append(facts, fmt.Sprintf("%s %s=%x", label, anchor.Stable(path), sha256.Sum256(contents)))
 		return nil
 	}
-	if fileFactError := fileFact("tsconfig", location.ConfigurationFileName); fileFactError != nil {
+	if fileFactError := fileFact("tsconfig", configurationFileName); fileFactError != nil {
 		return nil, fileFactError
 	}
 	if graph.Configuration != nil {

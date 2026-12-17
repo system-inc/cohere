@@ -268,6 +268,32 @@ func finishScopedTypeCheck(
 	return typeChecked, finishTypeCheck(invocation, callerContext, check, reported, persist)
 }
 
+// typesPhaseSettings is the settings the types phase reads, which say which files a plain ignore keeps out of every
+// check and which runtimes each repository's files run in: lintConfiguration when the fix phase or lint loaded it, and
+// otherwise loaded here, for a run that neither fixes nor lints, with each nested repository's attached, whose own
+// ignores decide which of its files keep the type check, after its parent's.
+func typesPhaseSettings(
+	graph *program.Graph,
+	location projectLocation,
+	lintConfiguration *settings.Configuration,
+) (*settings.Configuration, error) {
+	if lintConfiguration != nil {
+		return lintConfiguration, nil
+	}
+	loaded, loadError := loadLintConfiguration(graph, location)
+	if loadError != nil {
+		return nil, fmt.Errorf("loading the lint config: %w", loadError)
+	}
+	if _, attachNestedConfigurationsError := attachNestedConfigurations(
+		graph,
+		location,
+		loaded,
+	); attachNestedConfigurationsError != nil {
+		return nil, attachNestedConfigurationsError
+	}
+	return loaded, nil
+}
+
 // typeCheckedFiles is files less those a plain ignore matched, the files the type check reports on, and how many
 // of those kept an entry naming `"check": "Types"` matched (#cxeq6jw). A plain ignore means never checked at all,
 // so the files it matched are left out here and finishTypeCheck drops their type errors as it drops a

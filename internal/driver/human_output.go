@@ -103,7 +103,7 @@ func findingLine(finding runFinding, style textStyle) string {
 	// After the message, so the lead every reader keys on stays where it is.
 	runtimes := ""
 	if finding.Runtimes != "" {
-		runtimes = " " + style.dim("("+string(finding.Runtimes)+")")
+		runtimes = " " + style.dim("("+strings.Join(finding.Runtimes.list(), ", ")+")")
 	}
 	// The rule alone, without which of its messages this is: a person reads the message, and `--json`
 	// carries the message id for a program. A finding about no one file, such as a formatter that could not

@@ -418,8 +418,13 @@ every project file it holds, the ones it reaches by a type alone included; the p
 files no runtime holds. A type error found by two runtimes is one finding naming both, `(Node, WebBrowser)` at the end
 of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its own `types under` line. A runtime whose
 roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.
-A runtime's type check is cold on every run for now, and lint and fixes still read the project's own tsconfig alone,
-so a fix that only a runtime's globals would judge is not yet made under them (#zbed9xx).
+A submodule's own `Cohere.ts` names the runtimes of its files, and each repository's runtimes root only the files its
+settings govern; a submodule's runtime is named by its path, `libraries/base: Node`, since two repositories may each
+name a Node, and one that roots none of a root run's files is noted and left unchecked there rather than refused, since
+the root's run is not the submodule's own. Each runtime keeps its own types cache, in `.cache/cohere/runtimes/<Name>`, keyed on its name, its roots
+and its own tsconfig chain, so a warm run replays what that runtime's program found before and never another's. Lint
+and fixes still read the project's own tsconfig alone, so a fix that only a runtime's globals would judge is not yet
+made under them (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 
