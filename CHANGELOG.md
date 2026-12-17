@@ -425,9 +425,10 @@ settings govern, read from the repository's own listing, is refused; one that ro
 elsewhere, as a runtime the root's settings write for a project discovered below them, is noted in that project, named
 in `--json` under `gaps.runtimesNotChecked`, and left unchecked there. A runtime reports only the files its tsconfig
 type-checks, so a file it skips, under `noCheck`, `skipLibCheck` or JavaScript without `checkJs`, stays the project's
-own program's to report, and one that checks none of its files is noted the same way. Each runtime keeps its own types cache, in
-`.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run replays what
-that runtime's program found before and never another's.
+own program's to report, and one that checks none of its files is noted the same way. The footer counts every runtime
+a run did not check, `⚠ 1 runtime not checked`, so such a run never reads plain green. Each runtime keeps its own types
+cache, in `.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run
+replays what that runtime's program found before and never another's.
 
 Lint and fixes still run on the project's own program alone until lint goes per runtime, so lint can disagree with a
 runtime's types: a rule that reads types may report a file its runtime's globals type-check cleanly, `document` in a

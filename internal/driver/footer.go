@@ -347,6 +347,14 @@ func uncheckedMarkers(summary runSummary) []string {
 	if len(gaps.UntracedWorkers) > 0 {
 		markers = append(markers, "⚠ "+counted(len(gaps.UntracedWorkers), "worker not traced", "workers not traced"))
 	}
+	// A runtime the run did not check left its files to the project's own program, under the project's globals, so
+	// a run green otherwise must not read as checked under every runtime (#zbed9xx).
+	if len(gaps.RuntimesNotChecked) > 0 {
+		markers = append(
+			markers,
+			"⚠ "+counted(len(gaps.RuntimesNotChecked), "runtime not checked", "runtimes not checked"),
+		)
+	}
 	if gaps.CrashedFiles > 0 {
 		markers = append(markers, "⚠ "+counted(gaps.CrashedFiles, "file crashed", "files crashed"))
 	}

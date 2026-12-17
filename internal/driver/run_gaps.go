@@ -60,7 +60,7 @@ type runGaps struct {
 	// (checkRuntimeTypes): one that roots none of its files but some other file its settings govern, as a runtime the
 	// root's settings write for a project below them, and one whose tsconfig type-checks none of the files it holds.
 	// The files such a runtime would hold are the project's own program's to report. A gap, not a failure, said on its
-	// own line in every view.
+	// own line in every view and counted on the footer.
 	RuntimesNotChecked []string `json:"runtimesNotChecked,omitempty"`
 	// ModifiedBuild is a binary built from a modified tree, which no commit reproduces.
 	ModifiedBuild bool `json:"modifiedBuild"`

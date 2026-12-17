@@ -422,6 +422,12 @@ var productDataFiles = []productDataFile{
 			"build does not have.",
 	},
 	{
+		path:             "documentation/generated/changelog.json",
+		ceilingKilobytes: 60,
+		reason: "CHANGELOG.md rendered for the documentation site, regenerated from it by documentation_data's " +
+			"generator and held current by TestTheRenderedFilesAreCurrent, so it grows with each release's notes.",
+	},
+	{
 		path:             "schema/CohereOutput.schema.json",
 		ceilingKilobytes: 105,
 		reason: "The contract `cohere --json` writes to, published for programs that read it and held to the output " +
