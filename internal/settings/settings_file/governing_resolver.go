@@ -77,7 +77,7 @@ type governingAnswer struct {
 	refusal   error
 }
 
-// NewGoverningResolver starts a resolver for a run whose project root is anchor.
+// NewGoverningResolver starts a resolver for a run whose project root is anchor, an absolute path.
 func NewGoverningResolver(anchor string) *GoverningResolver {
 	cleanAnchor := absoluteClean(anchor)
 	anchorRepository := gitignore.RepositoryOf(cleanAnchor)
@@ -242,12 +242,9 @@ func relativeWhereBelow(root string, path string) string {
 	return filepath.ToSlash(relative)
 }
 
-// absoluteClean is path absolute and clean. A path Abs can't make absolute, which needs a working directory that is
-// gone, stays as Clean leaves it, and a run there fails reading it.
+// absoluteClean is path, which every caller hands absolute, made clean. It never resolves a relative path against the
+// working directory: that is the process's, which every run in the process shares, and a run's paths are made
+// absolute from its own directory before they reach here.
 func absoluteClean(path string) string {
-	absolute, absoluteError := filepath.Abs(path)
-	if absoluteError != nil {
-		return filepath.Clean(path)
-	}
-	return absolute
+	return filepath.Clean(path)
 }
