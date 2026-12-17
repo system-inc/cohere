@@ -154,7 +154,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 
 	// Test support, to a fixed point: a file whose every importer is a test or test support, with no test of its
 	// own, since an entry point (a command, a route) is often imported by its own test alone, and never a module
-	// root, which its loader runs whoever imports it.
+	// root, which its loader runs whoever imports it, nor a file the product names in a path.
 	for changed := true; changed; {
 		changed = false
 		for _, sourceFile := range survey.files {
@@ -174,6 +174,15 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 				survey.kinds[fileName] = testMaterialTestSupport
 				changed = true
 			}
+		}
+	}
+	// A support file a product file names in a path is run by the product, a command its dispatcher loads by its
+	// path, and so is everything only it imports (testMaterialSupportUnnamedByProduct). They are the product's, so
+	// their imports hold the folders they land in as any product file's do, and their reaches are no test's.
+	unnamed := testMaterialSupportUnnamedByProduct(survey)
+	for fileName, kind := range survey.kinds {
+		if kind == testMaterialTestSupport && !unnamed[fileName] {
+			survey.kinds[fileName] = testMaterialProduct
 		}
 	}
 

@@ -56,6 +56,8 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //     folder at any depth. That reading leans on names, and only ever toward silence: a folder read at runtime is the
 //     product's, and the rule cannot see a computed read, so it errs on the side of saying nothing. Its known gap:
 //     a product path built through a call whose name holds none of those words is not seen, so the folder can report.
+//     A command a dispatcher runs by its path, which only its load test imports, is the product's, and so is all it
+//     imports, so a `database/` its session cache imports is the product's though only that test imports the cache.
 //   - No file in F is a test's subject: one with a test of its stem beside it, or one a test of its stem imports. A
 //     module whose `Run.ts` is imported by a `Run.test.ts` elsewhere is a module, whatever else reads it.
 //
@@ -67,7 +69,7 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 // (testMaterialSupportFilesOf). A file is reported, once, at its start, when it is test support with no test of its
 // own, no product file names it in a path or imports a file that does, and it sits outside any `tests` folder and
 // outside every reported folder, which moves whole and is reported once as a folder. A command a dispatcher runs by
-// its path, which only its load test imports, is the product's, and so is all it imports. Files are judged only in
+// its path is the product's here as it is for the folders. Files are judged only in
 // an application: a project whose own settings declare `"project": "Library"` has its files imported by projects its
 // program never holds, so its run judges its folders alone and says it left the files to the cross-repository census.
 //
