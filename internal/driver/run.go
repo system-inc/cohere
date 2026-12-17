@@ -487,6 +487,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		lintConfigPath := location.LintConfigFileName
 		projectDirectory := location.Root
+		// Whether the probe is answered by a nested repository's own settings, whose `cohere` pin this run reports
+		// rather than refuses, as its lint does (LoadNestedFor).
+		nestedProbe := false
 		if locateError != nil {
 			if !given["lint-configuration"] {
 				return runEnd{}, locateError
@@ -505,7 +508,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				return runEnd{}, governingSettingsFileError
 			}
 			if probeSettings != lintConfigPath {
-				lintConfigPath, projectDirectory = probeSettings, ""
+				lintConfigPath, projectDirectory, nestedProbe = probeSettings, "", true
 			}
 		}
 		// Zero config is asked of the file that answers, so a probe in a submodule that keeps no Cohere.ts is told its
@@ -524,7 +527,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		); refuseMissingNamedSettingsError != nil {
 			return runEnd{}, refuseMissingNamedSettingsError
 		}
-		lintConfiguration, loadForError := settings.LoadFor(lintConfigPath, projectDirectory, registeredRuleNames())
+		lintConfiguration, loadForError := loadProbeSettings(invocation, location, lintConfigPath, projectDirectory,
+			nestedProbe)
 		if loadForError != nil {
 			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
 		}

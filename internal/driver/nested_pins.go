@@ -1,6 +1,10 @@
 package driver
 
 import (
+	"fmt"
+	"path/filepath"
+	"strconv"
+
 	"github.com/system-inc/cohere/internal/settings"
 )
 
@@ -17,54 +21,100 @@ type nestedPin struct {
 	// Pin is the range its `cohere` key writes, as written.
 	Pin string `json:"pin"`
 
-	// JudgedBy is the running binary's release.
+	// JudgedBy is the running binary's release, as its provenance says it, which may not read as a version.
 	JudgedBy string `json:"judgedBy"`
 }
 
 // nestedPinsOf is each nested repository whose `cohere` pin running does not meet, in the order the configuration
-// holds them, outermost first. None when running is "dev": a local build names no release, and no pin judges it, as
-// the run's own pin does not. A pin running does not read against is named too, since the run judged the
-// repository all the same.
+// holds them, outermost first, each named from the configuration's root (nestedPinOf).
 func nestedPinsOf(lintConfiguration *settings.Configuration, running string) []nestedPin {
-	if running == "dev" {
-		return nil
-	}
 	var pins []nestedPin
 	for _, nested := range lintConfiguration.Nested() {
-		pin := nested.Configuration.CohereVersion
-		if pin == nil {
-			continue
+		if pin, unmet := nestedPinOf(
+			nested.Configuration,
+			lintConfiguration.Root,
+			nested.SettingsFile,
+			running,
+		); unmet {
+			pins = append(pins, pin)
 		}
-		if admitted, admitsError := pin.Admits(running); admitsError == nil && admitted {
-			continue
-		}
-		pins = append(pins, nestedPin{
-			Repository:   relativeWhereBelow(lintConfiguration.Root, nested.Directory),
-			SettingsFile: relativeWhereBelow(lintConfiguration.Root, nested.SettingsFile),
-			Pin:          pin.Text,
-			JudgedBy:     running,
-		})
 	}
 	return pins
 }
 
-// runningRelease is the release the run is, as its request named it (cohereInvocation.provenance), "dev" for a local
-// build. COHERE_TEST_RELEASE_VERSION stands one in for a test run, which is a local build, so a nested pin's footer
-// can be read end to end; the run's own pin is still judged by the binary's own release (settings.LoadFor).
-func runningRelease(invocation *cohereInvocation) string {
-	if standIn := invocation.environmentValue("COHERE_TEST_RELEASE_VERSION"); standIn != "" {
-		return standIn
+// nestedPinOf is the nested repository whose settings file is settingsFile, loaded as configuration, when its
+// `cohere` pin running does not meet, named from root, and whether it is one. Not one when it pins nothing, or when
+// running is "dev": a local build names no release, and no pin judges it, as the run's own pin does not. A running
+// release that does not read as a version is named, never skipped as dev is: a dev build is a local build by its
+// own word, and a release stamped unreadable is a broken build whose pin would otherwise read as met.
+func nestedPinOf(
+	configuration *settings.Configuration,
+	root string,
+	settingsFile string,
+	running string,
+) (nestedPin, bool) {
+	pin := configuration.CohereVersion
+	if pin == nil || running == "dev" {
+		return nestedPin{}, false
 	}
+	if admitted, admitsError := pin.Admits(running); admitsError == nil && admitted {
+		return nestedPin{}, false
+	}
+	return nestedPin{
+		Repository:   relativeWhereBelow(root, filepath.Dir(settingsFile)),
+		SettingsFile: relativeWhereBelow(root, settingsFile),
+		Pin:          pin.Text,
+		JudgedBy:     running,
+	}, true
+}
+
+// runningRelease is the release the run is, as its request named it (cohereInvocation.provenance), "dev" for a local
+// build: the linker's stamp, which a test sets by building a stamped binary.
+func runningRelease(invocation *cohereInvocation) string {
 	return invocation.provenance.Version
 }
 
 // nestedPinsSegments is the footer's words for each nested pin, one segment each:
 //
 //	libraries/base pins cohere 0.2.1213, judged by 0.2.1224
+//	libraries/base pins cohere 0.2.1213, judged by a release that does not read as a version ("")
 func nestedPinsSegments(pins []nestedPin) []string {
 	segments := make([]string, 0, len(pins))
 	for _, pin := range pins {
-		segments = append(segments, pin.Repository+" pins cohere "+pin.Pin+", judged by "+pin.JudgedBy)
+		segments = append(segments, nestedPinSegment(pin))
 	}
 	return segments
+}
+
+// nestedPinSegment is one nested pin's words, the footer's and `--print-configuration`'s.
+func nestedPinSegment(pin nestedPin) string {
+	judgedBy := pin.JudgedBy
+	if !settings.ReadsAsVersion(pin.JudgedBy) {
+		judgedBy = "a release that does not read as a version (" + strconv.Quote(pin.JudgedBy) + ")"
+	}
+	return pin.Repository + " pins cohere " + pin.Pin + ", judged by " + judgedBy
+}
+
+// loadProbeSettings loads the settings `--print-configuration` answers its probe by, at path. A nested repository's
+// own, when nested says the probe is in one, is loaded as the run's lint loads it (LoadNestedFor): its `cohere` pin a
+// release does not meet refuses nothing, and the view notes it on standard error, in the footer's words. The run's own
+// file is loaded as always, its unmet pin refused.
+func loadProbeSettings(
+	invocation *cohereInvocation,
+	location projectLocation,
+	path string,
+	projectDirectory string,
+	nested bool,
+) (*settings.Configuration, error) {
+	if !nested {
+		return settings.LoadFor(path, projectDirectory, registeredRuleNames())
+	}
+	loaded, loadError := settings.LoadNestedFor(path, projectDirectory, registeredRuleNames())
+	if loadError != nil {
+		return nil, loadError
+	}
+	if pin, unmet := nestedPinOf(loaded, location.Root, path, runningRelease(invocation)); unmet {
+		fmt.Fprintf(invocation.streams.errors, "note: %s\n", nestedPinSegment(pin))
+	}
+	return loaded, nil
 }

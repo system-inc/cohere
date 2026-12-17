@@ -133,6 +133,13 @@ func caretCeiling(version semanticVersion) semanticVersion {
 	}
 }
 
+// ReadsAsVersion reports whether text is one version, `MAJOR.MINOR.PATCH` with an optional prerelease and build, as a
+// pin's range is read against: a release's own version, which a range admits or refuses, or else the reason it can't.
+func ReadsAsVersion(text string) bool {
+	_, parseSemanticVersionError := parseSemanticVersion(text)
+	return parseSemanticVersionError == nil
+}
+
 // parseSemanticVersion reads `MAJOR.MINOR.PATCH` with an optional prerelease and build, as semver.org
 // defines them. Build metadata is read and dropped, because it does not order versions.
 func parseSemanticVersion(text string) (semanticVersion, error) {
