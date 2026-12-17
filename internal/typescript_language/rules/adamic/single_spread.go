@@ -9,11 +9,16 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
+// singleSpreadName is the rule's name for what its own value can't name: exactHeldGuards, which SingleSpread's
+// Guards holds, so reading SingleSpread.Name there would be an initialization cycle. The registry reads the Name
+// field as written, so it stays a literal, and TestSingleSpreadNameIsOneName holds the two equal.
+const singleSpreadName = "adamic/single-spread"
+
 // The rule's messages, whose wording lives in `policy/messages/single-spread.json`, and each one's two ways of
-// saying whether the exact-const trust held: nothing, or why it was withdrawn.
+// saying whether the trust in an exact value held: nothing, or why it was withdrawn.
 var (
-	singleSpreadText    = policy.MessageOf("adamic/single-spread", "laterSpread")
-	hiddenUndefinedText = policy.MessageOf("adamic/single-spread", "hiddenUndefined")
+	singleSpreadText    = policy.MessageOf(singleSpreadName, "laterSpread")
+	hiddenUndefinedText = policy.MessageOf(singleSpreadName, "hiddenUndefined")
 
 	singleSpreadTrust = map[string]map[bool]policy.MessageOption{
 		"laterSpread": {
@@ -122,6 +127,22 @@ var (
  * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
  * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
  *
+ * # A spread of a value an `@exact` contract holds (#tyf8b6f, Adamic's ruling on #xvatt4g)
+ *
+ * A parameter its own declaration tags `@exact`, a readonly field assigned only exact values, a const holding one,
+ * and a conditional of them carry exactly the keys their type names too (exactHeld), so their spread is exempt the
+ * same way: mergedShapeOf's `{ ...shape, ...additional }`, both parameters tagged, passes. That holds only if every
+ * way into the body passes an exact value, so this rule checks the contract too, at every call and at every way to
+ * reach a tagged body without one (exact_parameter.go says what each is). The contract lives here because this
+ * rule's trust is all it serves, and Adamic's list of rule names is closed. The trust needs exactHeldGuards on for
+ * every linted file: the exact-const trust's two, nominal-class, and this rule itself, since a file it is off for
+ * can call a tagged function with anything. The guards are asked only when a spread is of such a value, and a
+ * withdrawn trust names its guard as the exact-const trust does.
+ *
+ * Each of the contract's findings lands where the call, the use or the override is written, in a file whose import
+ * closure holds the tagged declaration, so no verdict reads a file outside its closure and the rule declares no
+ * ReadsOtherFiles. A field's writes are read in its class's constructor, another reason for TypeReachContents.
+ *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
  * # No fix
@@ -131,61 +152,93 @@ var (
 var SingleSpread = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/single-spread",
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsCompilerOptions,
+	// The default library answers whether a member of a tagged function is lib's `call`, `apply` or `bind`.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
-	// that declares it: an edit there alone can turn a spread's verdict here.
+	// that declares it, and exactHeld a field's writes in its class's constructor: an edit there alone can turn a
+	// verdict here.
 	TypeReach: rule.TypeReachContents,
-	Guards:    exactConstGuards,
+	Guards:    exactHeldGuards,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		typeChecker := ruleContext.TypeChecker
 		// With exactOptionalPropertyTypes an optional key is absent or holds its type, so no spread hides an
 		// `undefined` and condition 1 alone accepts a spread after fields.
 		exactOptionalPropertyTypes := ruleContext.Program != nil &&
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
 		trust := trustsExactConsts(ruleContext)
-		// carriesExactKeys is a spread operand that carries exactly the keys its type names: a literal, or, where
-		// trusted is set, an exact const.
-		carriesExactKeys := func(expression *ast.Node, trusted bool) bool {
-			return spreadsALiteral(expression) || (trusted && exactConst(ruleContext.TypeChecker, expression))
+		// A value an `@exact` contract holds is trusted only while its four guards are. The guards are asked only
+		// when a spread is of such a value, so a file spreading none asks nothing beyond the exact-const trust.
+		var heldTrust *exactConstTrust
+		heldTrusted := func() exactConstTrust {
+			if heldTrust == nil {
+				asked := trustsUnder(ruleContext, exactHeldGuards)
+				heldTrust = &asked
+			}
+			return *heldTrust
 		}
-		carriesUnderTrust := func(expression *ast.Node) bool { return carriesExactKeys(expression, trust.held) }
-		carriesWithTrust := func(expression *ast.Node) bool { return carriesExactKeys(expression, true) }
-		return rule.Listeners{
-			ast.KindObjectLiteralExpression: func(node *ast.Node) {
-				// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
-				if flow.IsDestructuringTarget(node) {
-					return
-				}
-				reported := singleSpreadVerdicts(ruleContext.TypeChecker, exactOptionalPropertyTypes, node,
-					carriesUnderTrust)
-				// spared is each reported spread a held trust would accept, which says why the trust is withdrawn.
-				spared := map[*ast.Node]bool{}
-				if trust.withdrawn() && len(reported) > 0 {
-					for _, verdict := range reported {
-						spared[verdict.member] = true
-					}
-					for _, verdict := range singleSpreadVerdicts(ruleContext.TypeChecker, exactOptionalPropertyTypes,
-						node, carriesWithTrust) {
-						delete(spared, verdict.member)
-					}
-				}
+		// carriesUnderTrust is a spread operand that carries exactly the keys its type names: a literal, or an exact
+		// const or a held value whose trust holds. carriesWithTrust is the same with every trust held.
+		carriesUnderTrust := func(expression *ast.Node) bool {
+			if spreadsALiteral(expression) {
+				return true
+			}
+			if typeChecker == nil {
+				return false
+			}
+			if trust.held && exactConst(typeChecker, expression) {
+				return true
+			}
+			return exactHeld(typeChecker, expression) && heldTrusted().held
+		}
+		carriesWithTrust := func(expression *ast.Node) bool {
+			return spreadsALiteral(expression) || (typeChecker != nil && exactHeld(typeChecker, expression))
+		}
+		listeners := rule.Listeners{}
+		if typeChecker != nil {
+			listeners = exactParameterListeners(ruleContext, ruleContext.Program)
+		}
+		listeners[ast.KindObjectLiteralExpression] = func(node *ast.Node) {
+			// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.
+			if flow.IsDestructuringTarget(node) {
+				return
+			}
+			reported := singleSpreadVerdicts(typeChecker, exactOptionalPropertyTypes, node, carriesUnderTrust)
+			// spared is each reported spread a held trust would accept, which says why the trust is withdrawn.
+			spared := map[*ast.Node]bool{}
+			if len(reported) > 0 && (trust.withdrawn() || (heldTrust != nil && heldTrust.withdrawn())) {
 				for _, verdict := range reported {
-					handle := singleSpreadText
-					values := map[string]string{"what": verdict.what}
-					if verdict.id == "hiddenUndefined" {
-						handle, values = hiddenUndefinedText, map[string]string{}
-					}
-					if spared[verdict.member] {
-						values["guard"], values["where"] = trust.guard, trust.off.Where()
-					}
-					ruleContext.ReportNode(verdict.member, rule.Message{
-						Id:          verdict.id,
-						Description: handle.Render(values, singleSpreadTrust[verdict.id][spared[verdict.member]]),
-					})
+					spared[verdict.member] = true
 				}
-			},
+				for _, verdict := range singleSpreadVerdicts(typeChecker, exactOptionalPropertyTypes, node,
+					carriesWithTrust) {
+					delete(spared, verdict.member)
+				}
+			}
+			for _, verdict := range reported {
+				handle := singleSpreadText
+				values := map[string]string{"what": verdict.what}
+				if verdict.id == "hiddenUndefined" {
+					handle, values = hiddenUndefinedText, map[string]string{}
+				}
+				if spared[verdict.member] {
+					// A spread of an exact const is spared by the exact-const trust, any other by the held one, whose
+					// guards begin with the exact-const trust's.
+					withdrawn, trusted := trust, "exact consts"
+					if !exactConst(typeChecker, verdict.member.Expression()) {
+						withdrawn, trusted = heldTrusted(), "`@exact` contracts"
+					}
+					values["guard"], values["where"], values["trusted"] = withdrawn.guard, withdrawn.off.Where(),
+						trusted
+				}
+				ruleContext.ReportNode(verdict.member, rule.Message{
+					Id:          verdict.id,
+					Description: handle.Render(values, singleSpreadTrust[verdict.id][spared[verdict.member]]),
+				})
+			}
 		}
+		return listeners
 	},
 }
 

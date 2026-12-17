@@ -33,7 +33,12 @@ func (written *spreadWrites) field(member *ast.Node) {
 // of the union is a value of one of them, every key the member declares, and its index signatures. A `null` or
 // `undefined` member writes nothing.
 func (written *spreadWrites) spread(typeChecker *checker.Checker, expression *ast.Node) {
-	for part := range type_checking.UnionTypePartsSequence(typeChecker.GetTypeAtLocation(expression)) {
+	written.spreadType(typeChecker, typeChecker.GetTypeAtLocation(expression))
+}
+
+// spreadType records what a value of spreadType can write, as spread reads an operand's type.
+func (written *spreadWrites) spreadType(typeChecker *checker.Checker, spreadType *checker.Type) {
+	for part := range type_checking.UnionTypePartsSequence(spreadType) {
 		if part.Flags()&checker.TypeFlagsNullable != 0 {
 			continue
 		}

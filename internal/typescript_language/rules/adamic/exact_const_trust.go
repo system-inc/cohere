@@ -22,12 +22,25 @@ type exactConstTrust struct {
 	off   rule.RuleOff
 }
 
+// exactHeldGuards are the rules that keep a value an `@exact` contract holds exact (exact_parameter.go): the two
+// that keep any exact value so, nominal-class, without which a plain object typed as a class carries any value in a
+// field the class holds exact, and adamic/single-spread itself, which checks every call that reaches a tagged
+// parameter. A file it is off for can pass anything. In the order a withdrawn trust names them, the exact-const
+// guards first, so a guard that withdraws both trusts is named the same by either.
+var exactHeldGuards = []string{NoOptionalWidening.Name, NoHiddenKeyWrite.Name, NominalClass.Name, singleSpreadName}
+
 // trustsExactConsts is the exact-const trust for the file ruleContext is on.
 func trustsExactConsts(ruleContext rule.Context) exactConstTrust {
+	return trustsUnder(ruleContext, exactConstGuards)
+}
+
+// trustsUnder is the trust that guards keep, for the file ruleContext is on: held while the checker is there and
+// every guard is on for every file the program lints, and otherwise the first guard some linted file turns off.
+func trustsUnder(ruleContext rule.Context, guards []string) exactConstTrust {
 	if ruleContext.TypeChecker == nil {
 		return exactConstTrust{}
 	}
-	for _, guard := range exactConstGuards {
+	for _, guard := range guards {
 		if off, isOff := ruleContext.RuleOffSomewhere(guard); isOff {
 			return exactConstTrust{guard: guard, off: off}
 		}

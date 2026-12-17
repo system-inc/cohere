@@ -1,0 +1,240 @@
+package adamic
+
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+)
+
+// exactReading is one judgment of an expression, for exactConst or exactHeld: the checker, whether `@exact`-held
+// values count (held), and the declarations being judged further out (judging). A variable declaration, a member's
+// property assignment or a field is added while its value is judged and taken back out after, so a value two paths
+// reach (a diamond) is judged twice and only a true cycle ends as not exact.
+type exactReading struct {
+	typeChecker *checker.Checker
+	held        bool
+	judging     map[*ast.Node]bool
+}
+
+// newExactReading is a reading with nothing being judged yet.
+func newExactReading(typeChecker *checker.Checker, held bool) *exactReading {
+	return &exactReading{typeChecker: typeChecker, held: held, judging: map[*ast.Node]bool{}}
+}
+
+// value is whether expression is exact under the reading.
+func (reading *exactReading) value(expression *ast.Node) bool {
+	node := ast.SkipParentheses(expression)
+	if reading.held {
+		if literal := objectLiteralPastWrappers(node); literal != nil {
+			return reading.literal(literal)
+		}
+		if node.Kind == ast.KindConditionalExpression {
+			conditional := node.AsConditionalExpression()
+			return reading.value(conditional.WhenTrue) && reading.value(conditional.WhenFalse)
+		}
+	}
+	switch node.Kind {
+	case ast.KindIdentifier:
+		symbol := reading.typeChecker.GetSymbolAtLocation(node)
+		if reading.held && exactParameterHeld(reading.typeChecker, symbol) {
+			return true
+		}
+		return reading.binding(symbol)
+	case ast.KindPropertyAccessExpression:
+		access := node.AsPropertyAccessExpression()
+		if isNamespaceImport(reading.typeChecker, access.Expression) {
+			return reading.binding(reading.typeChecker.GetSymbolAtLocation(access.Name()))
+		}
+		property := reading.typeChecker.GetSymbolAtLocation(access.Name())
+		if reading.held && reading.heldField(property) {
+			return true
+		}
+		if !reading.value(access.Expression) {
+			return false
+		}
+		if property == nil || !checker.CheckerIsReadonlySymbol(reading.typeChecker, property) {
+			return false
+		}
+		declaration := property.ValueDeclaration()
+		if declaration == nil || declaration.Kind != ast.KindPropertyAssignment || reading.judging[declaration] {
+			return false
+		}
+		reading.judging[declaration] = true
+		defer delete(reading.judging, declaration)
+		initializer := declaration.AsPropertyAssignment().Initializer
+		if literal := objectLiteralPastWrappers(initializer); literal != nil {
+			return reading.literal(literal)
+		}
+		return reading.value(initializer)
+	}
+	return false
+}
+
+// binding is whether a symbol, followed through any import or re-export, is an exact const, or under a held reading
+// an unannotated const whose initializer is exact.
+func (reading *exactReading) binding(symbol *ast.Symbol) bool {
+	if symbol == nil {
+		return false
+	}
+	declaration := checker.SkipAlias(symbol, reading.typeChecker).ValueDeclaration()
+	// IsVarConst refuses `let`, `var`, `using` and `await using`, whose flags share const's bit.
+	if declaration == nil || declaration.Kind != ast.KindVariableDeclaration || !ast.IsVarConst(declaration) ||
+		reading.judging[declaration] {
+		return false
+	}
+	variable := declaration.AsVariableDeclaration()
+	if variable.Name().Kind != ast.KindIdentifier || variable.Type != nil || variable.Initializer == nil {
+		return false
+	}
+	literal := objectLiteralPastWrappers(variable.Initializer)
+	if literal == nil && !reading.held {
+		return false
+	}
+	reading.judging[declaration] = true
+	defer delete(reading.judging, declaration)
+	if literal == nil {
+		return reading.value(variable.Initializer)
+	}
+	return reading.literal(literal)
+}
+
+// literal is whether an object literal's members each write a key its type names, and nothing else.
+func (reading *exactReading) literal(literal *ast.Node) bool {
+	for _, member := range literal.AsObjectLiteralExpression().Properties.Nodes {
+		switch member.Kind {
+		case ast.KindShorthandPropertyAssignment:
+		case ast.KindPropertyAssignment:
+			if !isLiteralKey(member.Name()) {
+				return false
+			}
+			// `__proto__: value` sets the prototype and writes no key, so the type names a key the value
+			// never holds.
+			if member.Name().Kind != ast.KindNumericLiteral && member.Name().Text() == "__proto__" {
+				return false
+			}
+		case ast.KindGetAccessor, ast.KindMethodDeclaration:
+			if !isLiteralKey(member.Name()) {
+				return false
+			}
+		case ast.KindSpreadAssignment:
+			if inner := objectLiteralPastWrappers(member.Expression()); inner != nil {
+				if !reading.literal(inner) {
+					return false
+				}
+				continue
+			}
+			if !reading.value(member.Expression()) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// heldField is whether property is a readonly field every write of which is exact and fits its declared type: a
+// property declaration's initializer, a parameter property's `@exact` parameter, and every `this.field = value` in
+// the class (heldFieldWrites). A `declare` or abstract field holds what something else wrote, and is none.
+func (reading *exactReading) heldField(property *ast.Symbol) bool {
+	if property == nil || property.Flags()&ast.SymbolFlagsProperty == 0 {
+		return false
+	}
+	return reading.heldFieldDeclaration(property.ValueDeclaration())
+}
+
+// heldFieldDeclaration is heldField for the field's declaration.
+func (reading *exactReading) heldFieldDeclaration(declaration *ast.Node) bool {
+	if declaration == nil || reading.judging[declaration] ||
+		!ast.HasSyntacticModifier(declaration, ast.ModifierFlagsReadonly) {
+		return false
+	}
+	var class *ast.Node
+	switch declaration.Kind {
+	case ast.KindPropertyDeclaration:
+		if ast.HasSyntacticModifier(declaration, ast.ModifierFlagsAmbient|ast.ModifierFlagsAbstract) {
+			return false
+		}
+		class = declaration.Parent
+	case ast.KindParameter:
+		constructor := declaration.Parent
+		if constructor == nil || constructor.Kind != ast.KindConstructor ||
+			!exactParameterHeld(reading.typeChecker, declaration.Symbol()) {
+			return false
+		}
+		class = constructor.Parent
+	default:
+		return false
+	}
+	if class == nil || !ast.IsClassLike(class) {
+		return false
+	}
+	reading.judging[declaration] = true
+	defer delete(reading.judging, declaration)
+	// The declared type, never an instantiation's: every write in the class is typed in the class's own terms.
+	declaredType := checker.CheckerGetTypeOfSymbol(reading.typeChecker, declaration.Symbol())
+	if declaration.Kind == ast.KindPropertyDeclaration {
+		if initializer := declaration.Initializer(); initializer != nil && !reading.fits(initializer, declaredType) {
+			return false
+		}
+	}
+	return reading.heldFieldWrites(class, declaration, declaredType)
+}
+
+// heldFieldWrites is whether every write of the field declaration in its class is `this.field = value` with an exact
+// value that fits the declared type. tsc lets a readonly field be written only in its own class's constructor, so the
+// class holds every write; any other form of write, an element access, a destructuring target or a compound
+// assignment, is one this can't judge.
+func (reading *exactReading) heldFieldWrites(class *ast.Node, declaration *ast.Node, declaredType *checker.Type) bool {
+	name := declaration.Name().Text()
+	held := true
+	var visit ast.Visitor
+	visit = func(node *ast.Node) bool {
+		if !held {
+			return true
+		}
+		switch node.Kind {
+		case ast.KindPropertyAccessExpression:
+			access := node.AsPropertyAccessExpression()
+			if access.Name().Text() == name && ast.IsWriteAccess(node) {
+				written := reading.typeChecker.GetSymbolAtLocation(access.Name())
+				if written != nil && written.ValueDeclaration() == declaration &&
+					!reading.assignsExactly(node, declaredType) {
+					held = false
+					return true
+				}
+			}
+		case ast.KindElementAccessExpression:
+			argument := node.AsElementAccessExpression().ArgumentExpression
+			if argument != nil && ast.IsStringOrNumericLiteralLike(argument) && argument.Text() == name &&
+				ast.IsWriteAccess(node) {
+				held = false
+				return true
+			}
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	class.ForEachChild(visit)
+	return held
+}
+
+// assignsExactly is whether a written access is the left side of a plain `=` whose value is exact and fits slotType.
+func (reading *exactReading) assignsExactly(access *ast.Node, slotType *checker.Type) bool {
+	target := access
+	for target.Parent != nil && target.Parent.Kind == ast.KindParenthesizedExpression {
+		target = target.Parent
+	}
+	parent := target.Parent
+	if parent == nil || parent.Kind != ast.KindBinaryExpression {
+		return false
+	}
+	binary := parent.AsBinaryExpression()
+	return binary.OperatorToken.Kind == ast.KindEqualsToken && binary.Left == target &&
+		reading.fits(binary.Right, slotType)
+}
+
+// fits is whether an expression is exact under the reading and its type names no key slotType leaves out.
+func (reading *exactReading) fits(expression *ast.Node, slotType *checker.Type) bool {
+	return reading.value(expression) &&
+		exactKeysFit(reading.typeChecker, reading.typeChecker.GetTypeAtLocation(expression), slotType)
+}

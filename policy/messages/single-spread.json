@@ -5,7 +5,7 @@
     "phrases": {
         "trust": {
             "held": "",
-            "withdrawn": " With exact consts trusted this spread would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}."
+            "withdrawn": " With {{trusted}} trusted this spread would pass, and that trust needs {{guard}} on for every linted file, but the settings turn it off for {{where}}."
         }
     },
     "messages": {
@@ -14,6 +14,36 @@
         },
         "hiddenUndefined": {
             "text": "This spread's type declares every field before it, but an optional key it carries may be present and `undefined`, and the literal's type drops that `undefined`: `{ margin: '0', ...style }` is typed `{ margin: string }` though `style.margin` may be `undefined`. Write the literal straight into a declared, non-generic type whose overwritten keys are optional (an annotated variable, a parameter, a property of a declared type or a declared return), or turn on `exactOptionalPropertyTypes`.<<trust>>"
+        },
+        "inexactArgument": {
+            "text": "This value reaches `{{parameter}}`, which `{{callee}}` declares `@exact`, but it is none of the values the contract can see carry exactly the keys their type names: a fresh object literal, an exact const or a readonly member path into one, or a value already held exact (another `@exact` parameter, or a readonly field assigned only such values). Its type may hide a key, and a spread of the parameter would copy that key over whatever came before it. Pass one of those, or build the object here."
+        },
+        "hiddenKeyArgument": {
+            "text": "This value is exact, but its type, `{{source}}`, names a key that `{{target}}`, the type of `{{parameter}}` in `{{callee}}`, does not, so the parameter would hold a key its type hides and a spread of it would copy that key over whatever came before it. Pass only the keys the parameter declares."
+        },
+        "spreadArgument": {
+            "text": "This spread passes values to a parameter `{{callee}}` declares `@exact`, and which value lands there can't be read from a spread. Pass that argument by itself."
+        },
+        "takenAsValue": {
+            "text": "`{{name}}` declares an `@exact` parameter, and this uses it without calling it, so whatever calls it later (a variable, a callback, `call`, `apply` or `bind`, a JSX element, a template tag or a decorator) passes arguments the contract never checks. Call it here, or wrap the call in a function whose own parameters say what it accepts."
+        },
+        "seenAsUntagged": {
+            "text": "This value has a method `{{name}}` that declares an `@exact` parameter, and it is put where `{{target}}` is wanted, whose `{{name}}` declares none, so a call through `{{target}}` reaches the tagged body with an argument nothing checked. Tag `{{name}}` in `{{target}}` too, or pass a value without the tagged method."
+        },
+        "untaggedBase": {
+            "text": "This declares `{{parameter}}` `@exact`, but `{{other}}`, which it overrides or implements, does not, so a call through `{{other}}` reaches this body with an argument nothing checked. Tag the parameter in `{{other}}` too."
+        },
+        "untaggedHere": {
+            "text": "`{{other}}`, which this overrides, implements or overloads, declares its parameter at the position of `{{parameter}}` `@exact`, and this declaration does not. The tag belongs on every declaration in the chain, so a call is checked whichever one it resolves to: tag `{{parameter}}` here too."
+        },
+        "inexactFieldOverride": {
+            "text": "`{{other}}` holds its value exact, and `{{name}}` overrides it with one the contract can't see is exact, so a value typed as the base may hold this one. Make `{{name}}` readonly and assign it only exact values, or leave the base's field as it is."
+        },
+        "decoratedExact": {
+            "text": "A decorator receives `{{name}}`, which declares an `@exact` parameter, and can call it with arguments the contract never checks. Keep the tag and the decorator on different functions."
+        },
+        "unknownExactParameter": {
+            "text": "This `@exact` tag names none of its declaration's parameters, so it declares nothing. Write `@exact <parameter>` with the name of a plain parameter, never `this`, a rest parameter or a destructured one."
         }
     }
 }

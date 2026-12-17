@@ -1,0 +1,148 @@
+package program_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/adamic"
+)
+
+// adamic/single-spread holds every call of a function whose parameter is tagged `@exact` to the contract, and every
+// override of a tagged method to the tag. Each finding lands in the file of the call or the override, whose import
+// closure holds the tagged declaration, so no verdict reads a file outside its closure: the rule declares no
+// ReadsOtherFiles and no ProgramFingerprint, and its content-keyed reach is what has to carry an edit to the tag. These
+// rows prove it each way: an edit to the declaring file re-runs the rule on the caller's file and the override's,
+// and an edit to a file neither imports replays them.
+
+// exactProject is caller.ts calling lib.ts's merged with a value it can't see is exact, sub.ts overriding lib.ts's
+// Tagged.merge, and other.ts, which neither imports.
+func exactProject(test *testing.T, libSource string) string {
+	test.Helper()
+	return writeProject(test, map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"lib.ts":        libSource,
+		"caller.ts": "import { merged } from \"./lib\";\n" +
+			"declare const wide: { a: number };\n" +
+			"export const result = merged(wide);\n",
+		"sub.ts": "import { Tagged } from \"./lib\";\n" +
+			"export class Loose extends Tagged {\n" +
+			"    override merge(shape: { a: number }): object { return shape; }\n" +
+			"}\n",
+		"other.ts": "export const other = 1;\n",
+	})
+}
+
+// exactLibrary is lib.ts with merged's and Tagged.merge's parameters tagged when tagged is set.
+func exactLibrary(tagged bool) string {
+	tag := ""
+	if tagged {
+		tag = "/** @exact shape */\n"
+	}
+	return tag + "export function merged(shape: { a: number }): object { return { z: 1, ...shape }; }\n" +
+		"export class Tagged {\n" + tag +
+		"    merge(shape: { a: number }): object { return { z: 1, ...shape }; }\n" +
+		"}\n"
+}
+
+// exactConfiguration turns single-spread and every guard of its held trust on.
+func exactConfiguration(root string) *settings.Configuration {
+	on := settings.RuleSetting{Severity: settings.SeverityError}
+	return &settings.Configuration{
+		Root: root,
+		Rules: map[string]settings.RuleSetting{
+			adamic.SingleSpread.Name:       on,
+			adamic.NoOptionalWidening.Name: on,
+			adamic.NoHiddenKeyWrite.Name:   on,
+			adamic.NominalClass.Name:       on,
+		},
+	}
+}
+
+// exactFindings are the walk's findings in one file, by id.
+func exactFindings(result program.Result, file string) []string {
+	var ids []string
+	for _, diagnostic := range result.Diagnostics {
+		if filepath.Base(diagnostic.SourceFile.FileName().AsString()) == file {
+			ids = append(ids, diagnostic.Message.Id)
+		}
+	}
+	return ids
+}
+
+// TestATagEditReachesTheCallersAndTheOverridesVerdicts: lib.ts tags nothing in the recorded run, so caller.ts and
+// sub.ts are clean. Tagging both parameters in lib.ts must report the call's argument and the untagged override, in a
+// warm run keyed on the recorded one exactly as in a cold run, with the rule run again on both files.
+func TestATagEditReachesTheCallersAndTheOverridesVerdicts(test *testing.T) {
+	test.Parallel()
+	root := exactProject(test, exactLibrary(false))
+	counter := &countingRule{ran: map[string]int{}}
+	rules := spreadRule(test, counter)
+	key := program.HashRuleSet([]string{"fixture"})
+
+	before, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+	if ids := append(exactFindings(before, "caller.ts"), exactFindings(before, "sub.ts")...); len(ids) != 0 {
+		test.Fatalf("findings before any tag, so the ones after prove nothing: %v", ids)
+	}
+
+	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte(exactLibrary(true)), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	counter.ran = map[string]int{}
+	after, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, recorded, shapes)
+	ran := counter.snapshot()
+	truth, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+
+	if got := exactFindings(truth, "caller.ts"); !reflect.DeepEqual(got, []string{"inexactArgument"}) {
+		test.Fatalf("a cold run after the tag reports %v in caller.ts, want the argument", got)
+	}
+	if got := exactFindings(truth, "sub.ts"); !reflect.DeepEqual(got, []string{"untaggedHere"}) {
+		test.Fatalf("a cold run after the tag reports %v in sub.ts, want the override", got)
+	}
+	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+		test.Errorf("a warm run after the tag differs from a cold run:\n warm %v\n cold %v",
+			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
+	}
+	for _, file := range []string{"caller.ts", "sub.ts"} {
+		if ran[file] == 0 {
+			test.Errorf("the rule replayed on %s after the declaration it reads was tagged", file)
+		}
+	}
+}
+
+// TestAnEditOutsideTheClosureReplaysTheCallersVerdict: with lib.ts tagged throughout, an edit to other.ts, which no
+// file imports, leaves caller.ts and sub.ts replayed, their findings what a cold run gives.
+func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
+	test.Parallel()
+	root := exactProject(test, exactLibrary(true))
+	counter := &countingRule{ran: map[string]int{}}
+	rules := spreadRule(test, counter)
+	key := program.HashRuleSet([]string{"fixture"})
+
+	_, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+	if writeError := os.WriteFile(filepath.Join(root, "other.ts"), []byte("export const other = 2;\n"),
+		0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	counter.ran = map[string]int{}
+	after, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, recorded, shapes)
+	ran := counter.snapshot()
+	truth, _, _ := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
+
+	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
+		test.Errorf("a warm run after an unrelated edit differs from a cold run:\n warm %v\n cold %v",
+			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
+	}
+	if len(exactFindings(truth, "caller.ts")) == 0 || len(exactFindings(truth, "sub.ts")) == 0 {
+		test.Fatalf("the cold run reports nothing in caller.ts or sub.ts, so a replay proves nothing: %v",
+			diagnosticKeys(truth.Diagnostics))
+	}
+	for _, file := range []string{"caller.ts", "sub.ts"} {
+		if ran[file] != 0 {
+			test.Errorf("the rule ran on %s again after an edit outside its closure", file)
+		}
+	}
+}
