@@ -85,6 +85,9 @@ func (graph *Graph) registersRule(question string, ruleName string) bool {
 // to one file answers RuleOffSomewhere as a whole run does, and in path order, so the file it names is the same
 // whichever order the compiler lists the program in.
 func (graph *Graph) lintedResolutions() []lintedResolution {
+	if graph.RuleSettingsFrom != nil {
+		return graph.RuleSettingsFrom.lintedResolutions()
+	}
 	graph.ruleSettings.lintedOnce.Do(func() {
 		files := make([]lintedResolution, 0, len(graph.ProjectFiles()))
 		for _, sourceFile := range graph.ProjectFiles() {
@@ -120,6 +123,9 @@ func (graph *Graph) lintedResolutions() []lintedResolution {
 // the override whose setting is in force there when one is (settings.Configuration.OverrideDeciding). The
 // configuration must be loaded.
 func (graph *Graph) ruleOffSomewhere(ruleName string) (rule.RuleOff, bool) {
+	if graph.RuleSettingsFrom != nil {
+		return graph.RuleSettingsFrom.ruleOffSomewhere(ruleName)
+	}
 	graph.ruleSettings.offSomewhereMutex.Lock()
 	defer graph.ruleSettings.offSomewhereMutex.Unlock()
 	if answer, answered := graph.ruleSettings.offSomewhere[ruleName]; answered {

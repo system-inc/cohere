@@ -67,20 +67,26 @@ func singleLineDescription(description string) string {
 }
 
 // printRuleDiagnostic prints one rule finding in the same shape, with the rule name where the error
-// code goes, since a reader should not have to learn two formats. The settings give it its severity.
+// code goes, since a reader should not have to learn two formats. The settings give it its severity, and runtimes
+// are the runtimes whose programs made it, none for the project's own program's, said after the rule, so the
+// position, message and rule lead as they always have.
 func printRuleDiagnostic(
 	invocation *cohereInvocation,
 	out *bufio.Writer,
 	diagnostic rule.Diagnostic,
 	lintConfiguration *settings.Configuration,
+	runtimes []string,
 ) {
+	finding := ruleFinding(diagnostic, lintConfiguration)
+	finding.Runtimes = runtimeNamesOf(runtimes)
 	sourceFile := diagnostic.SourceFile
 	if sourceFile == nil {
 		printFinding(
 			invocation,
 			out,
-			ruleFinding(diagnostic, lintConfiguration),
-			fmt.Sprintf("error %s: %s\n", diagnostic.RuleName, diagnostic.Message.Description),
+			finding,
+			fmt.Sprintf("error %s: %s%s\n", diagnostic.RuleName, diagnostic.Message.Description,
+				runtimesClause(runtimes)),
 		)
 		return
 	}
@@ -99,9 +105,9 @@ func printRuleDiagnostic(
 	// paragraph: the message is the rule's to write and the line discipline is the printer's to keep.
 	description := singleLineDescription(diagnostic.Message.Description)
 
-	printFinding(invocation, out, ruleFinding(diagnostic, lintConfiguration), fmt.Sprintf(
-		"%s:%d:%d - %s [%s/%s]\n",
+	printFinding(invocation, out, finding, fmt.Sprintf(
+		"%s:%d:%d - %s [%s/%s]%s\n",
 		sourceFile.FileName(), line+1, character+1,
-		description, diagnostic.RuleName, diagnostic.Message.Id,
+		description, diagnostic.RuleName, diagnostic.Message.Id, runtimesClause(runtimes),
 	))
 }

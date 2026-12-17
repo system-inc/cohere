@@ -92,7 +92,7 @@
                 "runtimes": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "The runtimes whose programs found this type error, in name order. Absent for one the project's own program found, and for a rule's finding."
+                    "description": "The runtimes whose programs found this finding, a type error or a rule's, in name order. Absent for one the project's own program found."
                 }
             }
         },

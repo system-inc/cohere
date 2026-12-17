@@ -149,6 +149,13 @@ type Graph struct {
 	// ruleSettings is what the answers RuleSettingsFor hands a rule read once per graph. See ruleSettingsMemo.
 	ruleSettings ruleSettingsMemo
 
+	// RuleSettingsFrom, when set, is the graph whose files RuleOffSomewhere and RuleOnEverywhere answer from, in
+	// place of this one's own: a runtime's program (#zbed9xx) holds only the files its roots reach, and a guard off
+	// in a file it doesn't hold is still off somewhere in the project. Its answers, its memo, RulesOffSomewhere and
+	// WithdrawnTrusts are then that graph's, which must have the same LintConfiguration and RegisteredRuleNames.
+	// Nil answers from this graph's own ProjectFiles.
+	RuleSettingsFrom *Graph
+
 	// retired is set when the graph has been replaced, by Retire. See there.
 	retired atomic.Bool
 }
@@ -633,6 +640,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 	diagnostics := []rule.Diagnostic{}
 	filesReplayed, typeAwareRerun, shapeKeyedRerun, designSystemRerun, derivedRerun := 0, 0, 0, 0, 0
 	filesOnForeignCheckers := 0
+	replayedFiles := map[string]bool{}
 
 	// Computed once per walk, before any worker runs, and only when the findings cache is in use: about
 	// 47ms on ahra, the one cost type-aware caching adds over the walk. Shape fingerprints need this run's
@@ -710,6 +718,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 
 			localDiagnostics := []rule.Diagnostic{}
 			localReplayed := 0
+			var localReplayedFiles []string
 			localTypeAwareRerun := 0
 			localShapeKeyedRerun := 0
 			localDesignSystemRerun := 0
@@ -865,6 +874,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 							}
 						}
 						localReplayed++
+						localReplayedFiles = append(localReplayedFiles, sourceFile.FileName().AsString())
 						if !hits.typed && len(keys.typed) > 0 {
 							localTypeAwareRerun++
 						}
@@ -1139,6 +1149,9 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 			}
 			timings.merge(localTimings)
 			filesReplayed += localReplayed
+			for _, fileName := range localReplayedFiles {
+				replayedFiles[fileName] = true
+			}
 			typeAwareRerun += localTypeAwareRerun
 			shapeKeyedRerun += localShapeKeyedRerun
 			designSystemRerun += localDesignSystemRerun
@@ -1172,6 +1185,7 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 		Diagnostics:       diagnostics,
 		Timings:           timings,
 		FilesReplayed:     filesReplayed,
+		ReplayedFiles:     replayedFiles,
 		TypeAwareRerun:    typeAwareRerun,
 		ShapeKeyedRerun:   shapeKeyedRerun,
 		DesignSystemRerun: designSystemRerun,

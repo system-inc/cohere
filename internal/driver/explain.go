@@ -2,13 +2,16 @@ package driver
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
 // printExplanation renders what every rule did on one file.
@@ -103,6 +106,45 @@ func namesOf(accounts []program.RuleAccount) []string {
 		names = append(names, account.Name)
 	}
 	return names
+}
+
+// explainAfterRun explains the rules on the file named, explainFile, after the run rather than instead of it, so the
+// reader sees the whole-tree verdict and the single-file account together: asking why one file behaved the way it
+// did is usually a question about a run that already happened. Under the project's own program, whatever runtimes
+// lint the file (#zbed9xx).
+//
+// The typed path is tried where it was typed first, and only then by suffix. From a subdirectory the suffix alone can
+// name a same-named file in another module, and the explanation would be about a file the caller was not asking
+// after. A file not found is named rather than explained as nothing, because an empty explanation reads as a file
+// with nothing to say.
+func explainAfterRun(
+	invocation *cohereInvocation,
+	callerContext context.Context,
+	graph *program.Graph,
+	projectFiles []*ast.SourceFile,
+	location projectLocation,
+	explainFile string,
+	rules []rule.Entry,
+	lintConfiguration *settings.Configuration,
+) error {
+	subject := findExplainSubject(projectFiles, absoluteFrom(location.ArgumentBase, explainFile))
+	if subject == nil {
+		subject = findExplainSubject(projectFiles, explainFile)
+	}
+	if subject == nil {
+		fmt.Fprintf(
+			invocation.streams.output,
+			"\nexplain: %s is not in the program, so there is nothing to explain\n",
+			explainFile,
+		)
+		return nil
+	}
+	explanation, explainError := graph.Explain(callerContext, subject, rules)
+	if explainError != nil {
+		return fmt.Errorf("explaining %s: %w", explainFile, explainError)
+	}
+	printExplanation(invocation.streams.output, explanation, lintConfiguration.SetsAccount())
+	return nil
 }
 
 // findExplainSubject matches a file the user named against the program's own file list.

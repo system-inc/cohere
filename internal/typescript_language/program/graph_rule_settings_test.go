@@ -3,6 +3,7 @@ package program_test
 import (
 	"context"
 	"crypto/sha256"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -232,6 +233,65 @@ func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 	}
 	if off := ignored.RulesOffSomewhere(); len(off) != 0 {
 		test.Errorf("with held/ ignored RulesOffSomewhere is %v, want none", off)
+	}
+}
+
+// A graph handed RuleSettingsFrom answers RuleOffSomewhere and RuleOnEverywhere from that graph's files, never its
+// own: a program of open.ts alone, as a runtime's holding only what its roots reach, is told the guard is off
+// somewhere, as the whole project's program is, since held.ts has it off, and its RulesOffSomewhere and
+// WithdrawnTrusts are the whole program's. Without it, it reads the guard as on everywhere (#zbed9xx).
+func TestAGraphAnswersRuleOffSomewhereFromTheGraphItIsHanded(test *testing.T) {
+	test.Parallel()
+	root := ruleSettingsProject(test)
+	if writeError := os.WriteFile(filepath.Join(root, "open.json"), []byte(
+		`{"compilerOptions":{"target":"ES2022","module":"esnext","moduleResolution":"bundler",`+
+			`"strict":true,"noEmit":true},"files":["open.ts"]}`,
+	), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	rules := ruleSettingsRules(test, settingsGuardName)
+	configuration := ruleSettingsConfiguration(root, true)
+	whole := ruleSettingsGraph(test, root, configuration)
+	open, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "open.json"),
+		CurrentDirectory:      root,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	open.LintConfiguration = configuration
+	open.RegisteredRuleNames = whole.RegisteredRuleNames
+	if len(open.ProjectFiles()) != 1 {
+		test.Fatalf("the open.ts program holds %d project files, want 1", len(open.ProjectFiles()))
+	}
+	walk := func(graph *program.Graph) []string {
+		test.Helper()
+		result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rules)
+		if walkError != nil {
+			test.Fatal(walkError)
+		}
+		return answersByFile(result)
+	}
+	if got := walk(open); !slices.Contains(got, "open.ts "+settingsSweeperName+"="+settingsGuardOnId) {
+		test.Fatalf("on its own, the open.ts program was told %q, want the guard on everywhere, so this proves "+
+			"nothing", got)
+	}
+
+	handed, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "open.json"),
+		CurrentDirectory:      root,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	handed.LintConfiguration = configuration
+	handed.RegisteredRuleNames = whole.RegisteredRuleNames
+	handed.RuleSettingsFrom = whole
+	if got := walk(handed); !slices.Contains(got, "open.ts "+settingsSweeperName+"="+settingsGuardOffId) {
+		test.Errorf("handed the whole program, the open.ts program was told %q, want the guard off somewhere", got)
+	}
+	if got, want := handed.RulesOffSomewhere(), whole.RulesOffSomewhere(); !reflect.DeepEqual(got, want) {
+		test.Errorf("RulesOffSomewhere is %q, want the whole program's %q", got, want)
 	}
 }
 
