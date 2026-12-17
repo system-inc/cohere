@@ -18,6 +18,7 @@ const (
 	schemaNameInterfaceFile = "libraries/nexus/source/schema/SchemaInterface.ts"
 	schemaNameObjectFile    = "libraries/nexus/source/schema/ObjectSchema.ts"
 	schemaNameEntityFile    = "libraries/nexus/source/schema/EntitySchema.ts"
+	schemaNameStatusFile    = "libraries/nexus/source/schema/StatusEntitySchema.ts"
 	schemaNameFactoryFile   = "libraries/nexus/source/schema/Schema.ts"
 )
 
@@ -45,9 +46,15 @@ export interface SchemaInterface<Output> {
 export type SchemaOutputType<Schema> = Schema extends SchemaInterface<infer Output> ? Output : never;
 `
 
-// schemaNameObject stands in for nexus's object schema and the builders of a string and an object.
+// schemaNameObject stands in for nexus's object schema, the base class a schema of its own decoding extends, and the
+// builders of a string and an object.
 const schemaNameObject = `
 import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+export abstract class BaseSchema<Output> implements SchemaInterface<Output> {
+    abstract readonly typeName: string;
+    abstract readonly decode: (value: unknown) => Output;
+    readonly optional = (): SchemaInterface<Output | undefined> => this;
+}
 export type ObjectShapeType = Record<string, SchemaInterface<unknown>>;
 export type ObjectOutputType<Shape extends ObjectShapeType> = {
     [Key in keyof Shape]: Shape[Key] extends SchemaInterface<infer Output> ? Output : never;
@@ -74,11 +81,25 @@ export function objectSchema<Shape extends ObjectShapeType>(shape: Shape): Objec
 }
 `
 
-// schemaNameEntity stands in for nexus's entity schema: an object schema with a name and a primary key, and the
-// builder Schema.entity() calls.
+// schemaNameEntity stands in for nexus's entity schema: the interface every entity declares, the one a store keeps it
+// through, which extends it, an object schema with a name and a primary key that implements that, and the builder
+// Schema.entity() calls.
 const schemaNameEntity = `
-import { ObjectSchema, type ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
-export class EntitySchema<Shape extends ObjectShapeType> extends ObjectSchema<Shape> {
+import { ObjectSchema, type ObjectOutputType, type ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
+import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+export interface EntitySchemaInterface {
+    readonly name: string;
+    readonly shape: ObjectShapeType;
+    readonly primaryKey: readonly string[];
+}
+export interface StoredEntitySchemaInterface<Shape extends ObjectShapeType, Value>
+    extends EntitySchemaInterface, SchemaInterface<Value> {
+    readonly shape: Shape;
+    readonly primaryKey: readonly (keyof Shape & string)[];
+}
+export class EntitySchema<Shape extends ObjectShapeType>
+    extends ObjectSchema<Shape>
+    implements StoredEntitySchemaInterface<Shape, ObjectOutputType<Shape>> {
     readonly name: string;
     readonly primaryKey: readonly (keyof Shape & string)[];
     constructor(name: string, shape: Shape, primaryKey: readonly (keyof Shape & string)[]) {
@@ -96,11 +117,52 @@ export function entitySchema<Shape extends ObjectShapeType>(
 }
 `
 
+// schemaNameStatus stands in for nexus's status entity, an entity whose fields depend on its status: a schema of its
+// own decoding that extends no entity class and implements the interface a store keeps an entity through.
+const schemaNameStatus = `
+import { BaseSchema, type ObjectOutputType, type ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
+import type { StoredEntitySchemaInterface } from '@nexus/source/schema/EntitySchema';
+export type StatusShapesType = Record<string, ObjectShapeType>;
+export type StatusValueType<Shared extends ObjectShapeType, ByStatus extends StatusShapesType> = {
+    [Status in keyof ByStatus]: ObjectOutputType<Shared> & ObjectOutputType<ByStatus[Status]> & { status: Status };
+}[keyof ByStatus];
+export class StatusEntitySchema<Shared extends ObjectShapeType, ByStatus extends StatusShapesType>
+    extends BaseSchema<StatusValueType<Shared, ByStatus>>
+    implements StoredEntitySchemaInterface<Shared, StatusValueType<Shared, ByStatus>> {
+    readonly typeName = 'object';
+    readonly name: string;
+    readonly shape: Shared;
+    readonly primaryKey: readonly (keyof Shared & string)[];
+    readonly byStatus: ByStatus;
+    constructor(name: string, shape: Shared, primaryKey: readonly (keyof Shared & string)[], byStatus: ByStatus) {
+        super();
+        this.name = name;
+        this.shape = shape;
+        this.primaryKey = primaryKey;
+        this.byStatus = byStatus;
+    }
+    readonly decode = (value: unknown): StatusValueType<Shared, ByStatus> => value as StatusValueType<Shared, ByStatus>;
+}
+`
+
 // schemaNameFactory stands in for nexus's Schema module, whose builders every declaration calls through a namespace
-// import.
+// import: Schema.entity() makes an entity, or a status entity given the fields each status holds.
 const schemaNameFactory = `
+import { entitySchema } from '@nexus/source/schema/EntitySchema';
+import type { ObjectShapeType } from '@nexus/source/schema/ObjectSchema';
+import type { StatusEntitySchema, StatusShapesType } from '@nexus/source/schema/StatusEntitySchema';
 export { objectSchema as object, stringSchema as string } from '@nexus/source/schema/ObjectSchema';
-export { entitySchema as entity } from '@nexus/source/schema/EntitySchema';
+export declare function entity<Shape extends ObjectShapeType>(
+    name: string,
+    shape: Shape,
+    primaryKey: readonly (keyof Shape & string)[],
+): ReturnType<typeof entitySchema<Shape>>;
+export declare function entity<Shared extends ObjectShapeType, ByStatus extends StatusShapesType>(
+    name: string,
+    shared: Shared,
+    primaryKey: readonly (keyof Shared & string)[],
+    options: { readonly byStatus: ByStatus },
+): StatusEntitySchema<Shared, ByStatus>;
 `
 
 // schemaNameHelpers is a module of the product's own: helpers whose bodies alone say what they return, a schema, an
@@ -137,6 +199,42 @@ const schemaNameAccount = "export const AccountEmailSchema = Schema.object({ ema
 // schemaNameLookAlikeOutput is a type alias named as nexus's SchemaOutputType, declared outside nexus.
 const schemaNameLookAlikeOutput = "export type SchemaOutputType<Of> = Of;\n"
 
+// schemaNameLookAlikeEntity is an interface named as nexus's EntitySchemaInterface, declared outside nexus, and a
+// schema that implements it.
+const schemaNameLookAlikeEntity = `
+import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';
+export interface EntitySchemaInterface {
+    readonly name: string;
+    readonly primaryKey: readonly string[];
+}
+export class LedgerRecordSchema implements EntitySchemaInterface, SchemaInterface<string> {
+    readonly typeName = 'string';
+    readonly name = 'Ledger';
+    readonly primaryKey = ['id'];
+    readonly decode = (value: unknown): string => String(value);
+    readonly optional = (): SchemaInterface<string | undefined> => this;
+}
+`
+
+// schemaNameProbeJob is a status entity's builder call, the fields each status holds after the shared ones.
+const schemaNameProbeJob = "Schema.entity('ProbeJob', { id: Schema.string() }, ['id'], " +
+	"{ byStatus: { Pending: {}, Done: { result: Schema.string() } } });\n"
+
+// schemaNameShapedEntity is a class of the subject's own with every member nexus's EntitySchemaInterface reads and
+// a schema's, which declares only SchemaInterface.
+const schemaNameShapedEntity = "class KeptRecord implements SchemaInterface<string> {\n" +
+	"    readonly typeName = 'string';\n    readonly name = 'Kept';\n    readonly shape = {};\n" +
+	"    readonly primaryKey = ['id'];\n    readonly decode = (value: unknown): string => String(value);\n" +
+	"    readonly optional = (): SchemaInterface<string | undefined> => this;\n}\n"
+
+// schemaNameFactsEntity is a class of the subject's own that extends nexus's base schema and implements
+// EntitySchemaInterface alone.
+const schemaNameFactsEntity = "import { BaseSchema } from '@nexus/source/schema/ObjectSchema';\n" +
+	"import type { EntitySchemaInterface } from '@nexus/source/schema/EntitySchema';\n" +
+	"class ArchiveRecord extends BaseSchema<string> implements EntitySchemaInterface {\n" +
+	"    readonly typeName = 'string';\n    readonly name = 'Archive';\n    readonly shape = {};\n" +
+	"    readonly primaryKey = ['id'];\n    readonly decode = (value: unknown): string => String(value);\n}\n"
+
 // schemaNameFiles is the fixture's program with source, below the imports and above the uses, as the subject.
 func schemaNameFiles(source string) map[string]string {
 	return map[string]string{
@@ -144,9 +242,11 @@ func schemaNameFiles(source string) map[string]string {
 		schemaNameInterfaceFile:     schemaNameInterface,
 		schemaNameObjectFile:        schemaNameObject,
 		schemaNameEntityFile:        schemaNameEntity,
+		schemaNameStatusFile:        schemaNameStatus,
 		schemaNameFactoryFile:       schemaNameFactory,
 		"source/helpers/Helpers.ts": schemaNameHelpers,
 		"source/helpers/Output.ts":  schemaNameLookAlikeOutput,
+		"source/helpers/Ledger.ts":  schemaNameLookAlikeEntity,
 		schemaNameSubject:           schemaNameImports + source + schemaNameUses,
 	}
 }
@@ -208,6 +308,27 @@ func schemaNameFiringCases() []schemaNameCase {
 			"AccountSchema", schemaNameNotSchemaId},
 		{"a schema that isn't an entity, named EntitySchema",
 			"export const AccountEntitySchema = makeAccount();\n", "AccountEntitySchema", schemaNameNotEntityId},
+		{"an object schema named EntitySchema",
+			"export const AccountEntitySchema = Schema.object({ id: Schema.string() });\n",
+			"AccountEntitySchema", schemaNameNotEntityId},
+		{"a schema shaped as an entity that declares none, named EntitySchema",
+			schemaNameShapedEntity + "export const KeptEntitySchema = new KeptRecord();\n",
+			"KeptEntitySchema", schemaNameNotEntityId},
+		{"a schema implementing another module's EntitySchemaInterface, named EntitySchema",
+			"import { LedgerRecordSchema } from '../helpers/Ledger';\n" +
+				"export const LedgerEntitySchema = new LedgerRecordSchema();\n",
+			"LedgerEntitySchema", schemaNameNotEntityId},
+		{"a status entity named only Schema", "export const ProbeJobSchema = " + schemaNameProbeJob,
+			"ProbeJobSchema", schemaNameEntityId},
+		{"a status entity named without Schema", "export const ProbeJob = " + schemaNameProbeJob,
+			"ProbeJob", schemaNameEntityId},
+		{"an entity typed as EntitySchemaInterface, named without Schema",
+			"import type { EntitySchemaInterface } from '@nexus/source/schema/EntitySchema';\n" +
+				"export const Ledger: EntitySchemaInterface = Schema.entity('Ledger', { id: Schema.string() }, ['id']);\n",
+			"Ledger", schemaNameEntityId},
+		{"a schema implementing EntitySchemaInterface alone, named only Schema",
+			schemaNameFactsEntity + "export const ArchiveSchema = new ArchiveRecord();\n",
+			"ArchiveSchema", schemaNameEntityId},
 		{"an entity named only Schema",
 			"export const AccountEmailSchema = Schema.entity('AccountEmail', { id: Schema.string() }, ['id']);\n",
 			"AccountEmailSchema", schemaNameEntityId},
@@ -291,6 +412,15 @@ func schemaNameQuietCases() []schemaNameCase {
 			source: "class AuditedEntitySchema<Shape extends { id: StringSchema }> extends EntitySchema<Shape> {}\n" +
 				"export const AuditEntitySchema = new AuditedEntitySchema('Audit', { id: Schema.string() }, " +
 				"['id']);\n"},
+		{name: "a status entity named EntitySchema",
+			source: "export const ProbeJobEntitySchema = " + schemaNameProbeJob},
+		{name: "a schema implementing EntitySchemaInterface alone, named EntitySchema",
+			source: schemaNameFactsEntity + "export const ArchiveEntitySchema = new ArchiveRecord();\n"},
+		{name: "a schema shaped as an entity that declares none, named Schema",
+			source: schemaNameShapedEntity + "export const KeptSchema = new KeptRecord();\n"},
+		{name: "a schema implementing another module's EntitySchemaInterface, named Schema",
+			source: "import { LedgerRecordSchema } from '../helpers/Ledger';\n" +
+				"export const LedgerSchema = new LedgerRecordSchema();\n"},
 		{name: "an output type named Type",
 			source: schemaNameAccount +
 				"export type AccountEmailType = SchemaOutputType<typeof AccountEmailSchema>;\n"},
@@ -475,14 +605,35 @@ func schemaNameGateCases() []schemaNameGateCase {
 				"export interface SchemaOutputType<Schema> {\n    readonly of?: Schema;\n}",
 			}},
 			want: []string{schemaNameSchemaId, schemaNameNotSchemaId, schemaNameEntityId}},
-		{name: "EntitySchema exported under another name",
+		{name: "EntitySchema and EntitySchemaInterface exported under other names",
 			edits: map[string][]string{
 				schemaNameEntityFile: {"EntitySchema", "KeptEntity"},
+				schemaNameStatusFile: {
+					"{ StoredEntitySchemaInterface }", "{ StoredKeptEntityInterface as StoredEntitySchemaInterface }",
+				},
 				schemaNameSubject: {
 					"import { EntitySchema,", "import { KeptEntity as EntitySchema,",
 				},
 			},
 			want: []string{schemaNameSchemaId, schemaNameNotSchemaId, schemaNameOutputTypeId}},
+		{name: "EntitySchema exported under another name, and EntitySchemaInterface exported",
+			edits: map[string][]string{
+				schemaNameEntityFile: {
+					"class EntitySchema<", "class KeptEntity<",
+					"): EntitySchema<Shape>", "): KeptEntity<Shape>",
+					"new EntitySchema(", "new KeptEntity(",
+				},
+				schemaNameSubject: {
+					"import { EntitySchema,", "import { KeptEntity as EntitySchema,",
+				},
+			},
+			want: []string{schemaNameSchemaId, schemaNameNotSchemaId, schemaNameEntityId, schemaNameOutputTypeId}},
+		{name: "EntitySchemaInterface exported under another name, and EntitySchema exported",
+			edits: map[string][]string{schemaNameEntityFile: {
+				"interface EntitySchemaInterface {", "interface EntityFactsInterface {",
+				"extends EntitySchemaInterface,", "extends EntityFactsInterface,",
+			}},
+			want: []string{schemaNameSchemaId, schemaNameNotSchemaId, schemaNameEntityId, schemaNameOutputTypeId}},
 		{name: "no EntitySchema module",
 			edits: map[string][]string{"*": {
 				"@nexus/source/schema/EntitySchema", "@nexus/source/schema/KeptEntity",
@@ -599,6 +750,38 @@ func TestConsistencyRequireSchemaNameTellsANonEntityOnlyWhereNexusHasEntities(te
 				rule_testing.ExpectClean(test, result)
 				return
 			}
+			rule_testing.ExpectFindings(test, result, programCase.want...)
+		})
+	}
+}
+
+// TestConsistencyRequireSchemaNameReadsAStatusEntityThroughNexusInterface: a status entity, whose class extends no
+// entity class, is an entity where the program's nexus exports EntitySchemaInterface, which its class reaches through
+// what it implements. Where nexus exports only the class, an entity is what extends it, so the status entity is a
+// schema and no entity, and an entity of the class is still told.
+func TestConsistencyRequireSchemaNameReadsAStatusEntityThroughNexusInterface(test *testing.T) {
+	test.Parallel()
+	source := "export const ProbeJobEntitySchema = " + schemaNameProbeJob +
+		"export const AccountSchema = makeAccountEntity();\n"
+	withoutInterface := schemaNameGateCase{
+		edits: map[string][]string{schemaNameEntityFile: {
+			"interface EntitySchemaInterface {", "interface EntityFactsInterface {",
+			"extends EntitySchemaInterface,", "extends EntityFactsInterface,",
+		}},
+	}
+	for name, programCase := range map[string]struct {
+		files map[string]string
+		want  []string
+	}{
+		"nexus exports EntitySchemaInterface": {schemaNameFiles(source), []string{schemaNameEntityId}},
+		"nexus exports only EntitySchema": {withoutInterface.filesOf(source),
+			[]string{schemaNameNotEntityId, schemaNameEntityId}},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			expectSchemaNameProgramTypeChecks(test, programCase.files)
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireSchemaName, programCase.files,
+				schemaNameSubject)
 			rule_testing.ExpectFindings(test, result, programCase.want...)
 		})
 	}

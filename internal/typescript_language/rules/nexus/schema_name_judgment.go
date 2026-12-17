@@ -19,11 +19,12 @@ type schemaNameJudgment struct {
 	program rule.Program
 	// programRead is whether the program was read yet.
 	programRead bool
-	// schemaInterface is `SchemaInterface<unknown>`, what every schema is assignable to, entity the class an entity
-	// schema is, and outputType the type alias a schema's value type names, each nil when the program's nexus
-	// doesn't export it.
+	// schemaInterface is `SchemaInterface<unknown>`, what every schema is assignable to, and outputType the type alias
+	// a schema's value type names, each nil when the program's nexus doesn't export it. entities are the class
+	// EntitySchema and the interface EntitySchemaInterface, whichever the program's nexus exports, the declarations
+	// an entity's heritage reaches, and empty when it exports neither.
 	schemaInterface *checker.Type
-	entity          *ast.Symbol
+	entities        map[*ast.Symbol]bool
 	outputType      *ast.Symbol
 	// componentPropertiesTypes are the names of the types a component in the file takes as its properties, read
 	// on the first output type the rule would report, and componentPropertiesRead whether they were.
@@ -53,7 +54,15 @@ func (judgment *schemaNameJudgment) readProgram() {
 		program,
 		mapped_module.Paths(program.Options(), program.GetCurrentDirectory(), schemaEntityModule),
 	)
-	judgment.entity = schemaModuleExport(typeChecker, entityFiles, schemaEntityName, ast.SymbolFlagsClass)
+	judgment.entities = map[*ast.Symbol]bool{}
+	for name, flags := range map[string]ast.SymbolFlags{
+		schemaEntityName:          ast.SymbolFlagsClass,
+		schemaEntityInterfaceName: ast.SymbolFlagsInterface,
+	} {
+		if declared := schemaModuleExport(typeChecker, entityFiles, name, flags); declared != nil {
+			judgment.entities[declared] = true
+		}
+	}
 }
 
 // schemaModuleExport is the declaration one of a module's files exports under name, through any alias, when it is
@@ -129,7 +138,7 @@ func (judgment *schemaNameJudgment) checkVariables(node *ast.Node) {
 // judgeConst reports a const's name where it doesn't end in what its type says it is.
 func (judgment *schemaNameJudgment) judgeConst(name *ast.Node) {
 	judgment.readProgram()
-	if judgment.schemaInterface == nil && judgment.entity == nil {
+	if judgment.schemaInterface == nil && len(judgment.entities) == 0 {
 		return
 	}
 	typeChecker := judgment.ruleContext.TypeChecker
@@ -140,7 +149,7 @@ func (judgment *schemaNameJudgment) judgeConst(name *ast.Node) {
 		return
 	}
 	declared := name.Text()
-	if judgment.entity != nil && isEntitySchemaType(typeChecker, constType, judgment.entity) {
+	if len(judgment.entities) > 0 && isEntitySchemaType(typeChecker, constType, judgment.entities) {
 		if !hasSchemaNameSuffix(declared, schemaEntityNameSuffix) {
 			judgment.report(name, schemaNameEntityId)
 		}
@@ -151,7 +160,7 @@ func (judgment *schemaNameJudgment) judgeConst(name *ast.Node) {
 	}
 	isSchema := checker.CheckerIsTypeAssignableTo(typeChecker, constType, judgment.schemaInterface)
 	switch {
-	case isSchema && judgment.entity != nil && hasSchemaNameSuffix(declared, schemaEntityNameSuffix):
+	case isSchema && len(judgment.entities) > 0 && hasSchemaNameSuffix(declared, schemaEntityNameSuffix):
 		judgment.report(name, schemaNameNotEntityId)
 	case isSchema && !hasSchemaNameSuffix(declared, schemaNameSuffix):
 		judgment.report(name, schemaNameSchemaId)
@@ -178,33 +187,62 @@ func (judgment *schemaNameJudgment) makesSchema(typeChecker *checker.Checker, co
 	return true
 }
 
-// isEntitySchemaType says whether a type is an instance of nexus's entity schema class, or of a class that extends
-// it up its chain, by the class's symbol. Each class is read once, so a chain the checker can't break ends.
-func isEntitySchemaType(typeChecker *checker.Checker, candidate *checker.Type, entity *ast.Symbol) bool {
+// isEntitySchemaType says whether a type is an instance of a class or interface whose declared heritage reaches one of
+// entities, by each declaration's symbol: the bases the checker reads of a class's `extends` and an interface's, and
+// the interfaces a class's `implements` clauses name, transitively. Members are never compared, so only what a class
+// declares makes it an entity. Each class or interface is read once, so a chain the checker can't break ends.
+func isEntitySchemaType(typeChecker *checker.Checker, candidate *checker.Type, entities map[*ast.Symbol]bool) bool {
 	visited := map[*ast.Symbol]bool{}
 	pending := []*checker.Type{candidate}
 	for len(pending) > 0 {
 		current := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		class := schemaClassSymbol(current)
-		if class == nil || visited[class] {
+		declaration := schemaClassSymbol(current)
+		if declaration == nil || visited[declaration] {
 			continue
 		}
-		if class == entity {
+		if entities[declaration] {
 			return true
 		}
-		visited[class] = true
-		if class.Flags()&ast.SymbolFlagsClass == 0 {
+		visited[declaration] = true
+		if declaration.Flags()&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) == 0 {
 			continue
 		}
-		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, class)
+		declaredType := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, declaration)
 		if declaredType == nil ||
 			declaredType.ObjectFlags()&(checker.ObjectFlagsClass|checker.ObjectFlagsInterface) == 0 {
 			continue
 		}
 		pending = append(pending, checker.CheckerGetBaseTypes(typeChecker, declaredType)...)
+		pending = append(pending, implementedTypes(typeChecker, declaration)...)
 	}
 	return false
+}
+
+// implementedTypes are the types a class's `implements` clauses name, over each of its declarations, which the
+// checker's bases leave out, since a class inherits from what it extends and only promises what it implements.
+func implementedTypes(typeChecker *checker.Checker, class *ast.Symbol) []*checker.Type {
+	var implemented []*checker.Type
+	for _, declaration := range class.Declarations() {
+		if declaration.Kind != ast.KindClassDeclaration && declaration.Kind != ast.KindClassExpression {
+			continue
+		}
+		heritageClauses := declaration.ClassLikeData().HeritageClauses
+		if heritageClauses == nil {
+			continue
+		}
+		for _, clause := range heritageClauses.Nodes {
+			if clause.AsHeritageClause().Token != ast.KindImplementsKeyword {
+				continue
+			}
+			for _, typeNode := range clause.AsHeritageClause().Types.Nodes {
+				if named := checker.CheckerGetTypeFromTypeNode(typeChecker, typeNode); named != nil {
+					implemented = append(implemented, named)
+				}
+			}
+		}
+	}
+	return implemented
 }
 
 // schemaClassSymbol is the class or interface an object type is an instance of: a generic instance's target's

@@ -13,15 +13,18 @@ import (
 // as every file imports it.
 const schemaInterfaceModule = "@nexus/source/schema/SchemaInterface"
 
-// schemaEntityModule is the module nexus declares its entity schema in, the class Schema.entity() makes.
+// schemaEntityModule is the module nexus declares its entity schema in, the class Schema.entity() makes, and the
+// interface every entity declares, whatever its class.
 const schemaEntityModule = "@nexus/source/schema/EntitySchema"
 
-// The names the modules export the rule's types under: what a schema satisfies, the type a schema produces, and the
-// class an entity schema is.
+// The names the modules export the rule's types under: what a schema satisfies, the type a schema produces, the
+// class an entity schema is, and the interface every entity's class declares, which a status entity's
+// StatusEntitySchema implements through StoredEntitySchemaInterface without extending EntitySchema.
 const (
-	schemaInterfaceName  = "SchemaInterface"
-	schemaOutputTypeName = "SchemaOutputType"
-	schemaEntityName     = "EntitySchema"
+	schemaInterfaceName       = "SchemaInterface"
+	schemaOutputTypeName      = "SchemaOutputType"
+	schemaEntityName          = "EntitySchema"
+	schemaEntityInterfaceName = "EntitySchemaInterface"
 )
 
 // The suffixes the rule requires: a schema's, an entity schema's, and its value type's.
@@ -74,10 +77,17 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //   - A const whose type is assignable to nexus's `SchemaInterface<unknown>`, which every schema of any output is,
 //     ends in `Schema`. So a schema annotated with an alias of its class, one a helper returns, one read off another
 //     module, and one typed as `SchemaInterface<string>` are judged alike.
-//   - A const whose type is nexus's `EntitySchema`, what Schema.entity() makes, or a class extending it, ends in
-//     `EntitySchema`. An entity is an object schema with the facts a store keeps it by, so the name says both.
-//     A schema named `...EntitySchema` that is no entity is reported too, so that suffix can be trusted as well,
-//     where the program's nexus exports `EntitySchema`; without it, no schema can be told for an entity.
+//   - A const whose type is an entity ends in `EntitySchema`: an instance of nexus's `EntitySchema`, what
+//     Schema.entity() makes, or of a class whose declared heritage, its `extends` and `implements` clauses and each
+//     interface's own `extends`, reaches `EntitySchema` or nexus's `EntitySchemaInterface`, or a value typed as that
+//     interface itself. So a status entity, Schema.entity() given `byStatus`, whose StatusEntitySchema extends no
+//     entity class and implements StoredEntitySchemaInterface, is an entity too. It is judged by what a class
+//     declares, never by its members, so a class shaped as an entity that declares none, or one implementing an
+//     interface of that name another module declares, is no entity. An entity is an object schema with the facts a
+//     store keeps it by, so the name says both. A schema named `...EntitySchema` that is no entity is reported too,
+//     so that suffix can be trusted as well, where the program's nexus exports `EntitySchema` or
+//     `EntitySchemaInterface`; without either, no schema can be told for an entity, and with only the class, an
+//     entity is what extends it.
 //   - A const whose name ends in `Schema` and whose type is no schema is reported too, so the suffix can be trusted: a
 //     record of schemas, a module's record of its entities and inputs, a GraphQL schema, or a JSON Schema document
 //     written as an object. A const holding a function is judged by what it answers, as a function declaration is
@@ -108,10 +118,11 @@ var schemaNameTexts = map[string]policy.MessageHandle{
 //
 // Only one whose nexus has the types: its `paths` map `@nexus/source/schema/SchemaInterface` to a file that exports
 // the interface `SchemaInterface` and the type alias `SchemaOutputType`, and `@nexus/source/schema/EntitySchema` to
-// one that exports the class `EntitySchema`, each read through the checker by name. Each part is judged only where
-// its own type is exported: a const by `SchemaInterface`, an entity by `EntitySchema`, a type alias by
-// `SchemaOutputType`, so a project on a nexus without one of them is never told to name for it. Those files, each by
-// its path and its text, are the rule's program fingerprint.
+// one that exports the class `EntitySchema` and the interface `EntitySchemaInterface`, each read through the checker
+// by name and kind. Each part is judged only where its own type is exported: a const by `SchemaInterface`, an entity
+// by `EntitySchema` or `EntitySchemaInterface`, a type alias by `SchemaOutputType`, so a project on a nexus without
+// one of them is never told to name for it. Those files, each by its path and its text, are the rule's program
+// fingerprint.
 //
 // # No fix
 //
