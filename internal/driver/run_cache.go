@@ -1249,6 +1249,14 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 	if session == nil || graph == nil {
 		return
 	}
+	// Before the key, and before anything walks: a file's entry is looked up and recorded under its own settings.
+	if keepSettingsFingerprintsError := keepSettingsFingerprints(
+		graph,
+		location,
+	); keepSettingsFingerprintsError != nil {
+		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded.
+		return
+	}
 	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location)
 	if findingsCacheKeyError != nil {
 		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
@@ -1371,74 +1379,35 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 	return false
 }
 
-// findingsCacheKey covers everything a cacheable rule's answer depends on beyond a file's own bytes:
-// the binary, the project root, the bytes of every file in the lint config's and the tsconfig's extends chains,
-// and the rule set in order. Any change to one makes every entry a miss at once.
+// findingsCacheKey covers everything a cacheable rule's answer depends on that every file reads alike, beyond its own
+// bytes and its own settings: the binary, the project root, the bytes of every file in the tsconfig's extends chain,
+// the rule set in order, and where the program's linted files have each rule off. Any change to one makes every entry
+// a miss at once. A file's own settings are its entry's (program.LintCacheEntry.Settings, settingsFingerprintOf), so
+// an edit to one repository's Cohere.ts re-judges that repository's files alone (#r1wsj43).
 //
-// The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the
-// parse. Rule options come from the lint config and the root, both already here.
+// The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the parse.
 //
 // A rule may ask whether another rule is on (rule.Context.RuleOnFor, RuleOnEverywhere and RuleOffSomewhere), and
-// its verdict and its words then depend on that rule's settings, which no entry's own rule list holds. The key holds
-// them. A settings file is a literal cohere reads as data, so its bytes and its chain's fix every file's resolution,
-// the per-file overrides of every rule included, and so the override a finding names: an override toggled for one
-// file moves the key, and every rule runs again on every file. RuleOffSomewhere also reads which files the program
-// lints, which an added or removed file can change with no settings file changing, both whether a rule is off
-// anywhere and the first file it is off for, which a finding names (#pcdwwnr), so the rules some linted file has
-// off are in the key too, each with that file (Graph.RulesOffSomewhere). A narrower key, one keeping entries across
-// a settings edit, must keep every answer in it.
+// its verdict and its words then depend on that rule's settings, which no entry's own rule list holds. RuleOnFor
+// asks of the file's own resolution, which its own settings fingerprint fixes. RuleOnEverywhere and RuleOffSomewhere
+// ask of every linted file's, in every repository of the program, so their whole answer is in the key: each rule
+// some linted file has off, the first file it is off for, and the override or nested settings file that turns it off
+// there, which a withdrawn trust's finding names (Graph.RulesOffSomewhere, #pcdwwnr). A file added or removed, or a
+// guard turned off in any repository, moves it, and every rule runs again on every file.
+//
+// The directive catalog every file's directives are read against is the union of every configuration's rule keys,
+// and it is not in the key: a file with a directive is dispatched on every run, replay or not, and its directives
+// are read and tallied against this run's catalog (program.LintCacheEntry.Directives), so no cached answer holds it.
 func findingsCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,
 	location projectLocation,
 ) (program.RunCacheKeyParts, error) {
-	facts := []string{}
-	// Every file in the lint config's extends chain, as the tsconfig's chain is below: a base edited
-	// alone changes which rules run and with what options.
-	// Under zero config they are the house sets and the project's own file when it has one.
-	lintConfigFiles := houseSources(location)
 	anchor := program.NewPathAnchor(location.Root)
-	// An embedded set is hashed by its text, read the way the loader reads it, as a file is.
-	for _, lintConfigFile := range lintConfigFiles {
-		contents, sourceContentsError := settings_chain.SourceContents(lintConfigFile)
-		if sourceContentsError != nil {
-			return program.RunCacheKeyParts{}, sourceContentsError
-		}
-		facts = append(facts,
-			fmt.Sprintf("lint-configuration %s=%x", anchor.Stable(lintConfigFile), sha256.Sum256(contents)))
-	}
-	// Under zero config which sets a file gets is decided by the whole program, so a file can change sets
-	// without its own bytes changing, when another file starts importing next.
-	if fingerprint := graph.LintConfiguration.DetectionFingerprint(); fingerprint != "" {
-		facts = append(facts, "house-sets="+fingerprint)
-	}
-	// Which library of ours gave the sets, and the module that recognized it: the outcome, never the module's bytes.
-	if graph.LintConfiguration != nil {
-		facts = append(facts, "library="+graph.LintConfiguration.Detection.Outcome(anchor.Stable))
-	}
-	// Each nested repository's settings, read as the run's are, since its files are judged by them, and a guard one
-	// turns off withdraws a trust in every file of the program (#r1wsj43). An edit to any of them re-judges every file:
-	// sound, if coarser than a key per file.
-	for _, repository := range graph.LintConfiguration.Nested() {
-		facts = append(facts, "nested-repository "+anchor.Stable(repository.SettingsFile))
-		for _, source := range houseSources(nestedLocation(repository)) {
-			contents, sourceContentsError := settings_chain.SourceContents(source)
-			if sourceContentsError != nil {
-				return program.RunCacheKeyParts{}, sourceContentsError
-			}
-			facts = append(facts,
-				fmt.Sprintf("nested-lint-configuration %s=%x", anchor.Stable(source), sha256.Sum256(contents)))
-		}
-		if fingerprint := repository.Configuration.DetectionFingerprint(); fingerprint != "" {
-			facts = append(facts, "nested-house-sets="+fingerprint)
-		}
-		facts = append(facts, "nested-library="+repository.Configuration.Detection.Outcome(anchor.Stable))
-	}
-	compilerFacts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
+	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location)
 	if compilerOptionsFactsError != nil {
 		return program.RunCacheKeyParts{}, compilerOptionsFactsError
 	}
-	facts = append(facts, compilerFacts...)
 	facts = append(facts, "rules-off-somewhere="+strings.Join(graph.RulesOffSomewhere(), "\x00"))
 	names := make([]string, 0, len(registry.All()))
 	for _, registered := range registry.All() {
@@ -1447,6 +1416,68 @@ func findingsCacheKey(
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
 	return program.RunCacheKeyPartsOfRunning(
 		invocation.executable, invocation.runningExecutable, nil, anchor.Resolved(), facts...)
+}
+
+// keepSettingsFingerprints computes the settings fingerprint of the run's configuration and of each nested
+// repository's, once each, and keeps it on that configuration, which a file's cached findings are keyed on
+// (settings.Configuration.SettingsFingerprintFor).
+//
+// Mutates: graph its configuration and each nested one keep their fingerprints, which the walk keys entries on
+func keepSettingsFingerprints(graph *program.Graph, location projectLocation) error {
+	if graph.LintConfiguration == nil {
+		return nil
+	}
+	anchor := program.NewPathAnchor(location.Root)
+	fingerprint, settingsFingerprintOfError := settingsFingerprintOf(location, graph.LintConfiguration, anchor)
+	if settingsFingerprintOfError != nil {
+		return settingsFingerprintOfError
+	}
+	graph.LintConfiguration.KeepSettingsFingerprint(fingerprint)
+	for _, repository := range graph.LintConfiguration.Nested() {
+		nested, nestedFingerprintError := settingsFingerprintOf(
+			nestedLocation(repository),
+			repository.Configuration,
+			anchor,
+		)
+		if nestedFingerprintError != nil {
+			return nestedFingerprintError
+		}
+		repository.Configuration.KeepSettingsFingerprint(nested)
+	}
+	return nil
+}
+
+// settingsFingerprintOf is the digest of everything configuration, loaded for location, judges its files by:
+//
+//   - every source of its chain, each by its path from the project root and the hash of its bytes, an embedded set
+//     by its text, read the way the loader reads it. Under zero config they are the house sets and the project's own
+//     file when it has one (houseSources). A base edited alone changes which rules run and with what options, and a
+//     settings file's `settings` and `reasons` are among its bytes. The file's name is in it even when it is absent,
+//     since a Cohere.ts created where a repository kept none changes what judges its files;
+//   - under zero config, which per-file sets each file gets (DetectionFingerprint), decided by the files the
+//     configuration governs, so a file can change sets without its own bytes changing, when another starts
+//     importing next;
+//   - which library of ours gave the sets, and the module that recognized it: the outcome, never the module's
+//     bytes.
+func settingsFingerprintOf(
+	location projectLocation,
+	configuration *settings.Configuration,
+	anchor program.PathAnchor,
+) ([sha256.Size]byte, error) {
+	digest := sha256.New()
+	fmt.Fprintf(digest, "settings-file %s\n", anchor.Stable(location.LintConfigFileName))
+	for _, source := range houseSources(location) {
+		contents, sourceContentsError := settings_chain.SourceContents(source)
+		if sourceContentsError != nil {
+			return [sha256.Size]byte{}, sourceContentsError
+		}
+		fmt.Fprintf(digest, "source %s=%x\n", anchor.Stable(source), sha256.Sum256(contents))
+	}
+	fmt.Fprintf(digest, "house-sets=%s\n", configuration.DetectionFingerprint())
+	fmt.Fprintf(digest, "library=%s\n", configuration.Detection.Outcome(anchor.Stable))
+	var fingerprint [sha256.Size]byte
+	copy(fingerprint[:], digest.Sum(nil))
+	return fingerprint, nil
 }
 
 // typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the

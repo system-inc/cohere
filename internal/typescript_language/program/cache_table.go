@@ -113,6 +113,8 @@ type FormatEntry struct {
 // half is enforced by TestCacheTableShapeIsPinnedToItsVersion; the meaning half is the reason each
 // section also keeps its own version.
 //
+// 19: a findings entry carries the fingerprint of the settings that governed its file (#r1wsj43).
+//
 // 18: a run's index input carries the key it matches on when its bytes moved (#m1daxxk).
 //
 // 17: the table holds the duplicates report's section (#jfvhbj7).
@@ -151,7 +153,7 @@ type FormatEntry struct {
 // design system's key.
 //
 // 2: findings entries carry shape-keyed rules and their fingerprint, and the table holds Signatures.
-const cacheTableVersion = 18
+const cacheTableVersion = 19
 
 // cacheTableMagic opens every file of the table, so a file that is not one is refused on its first field.
 const cacheTableMagic = "cohere cache table"
@@ -243,6 +245,7 @@ func cacheTableFile(section string) string {
 type lintCacheWireEntry struct {
 	Path            string
 	ContentHash     [sha256.Size]byte
+	Settings        [sha256.Size]byte
 	Rules           int
 	TypedRules      int
 	TypeFingerprint [sha256.Size]byte

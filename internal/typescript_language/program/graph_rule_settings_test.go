@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -206,8 +207,12 @@ func TestRuleOnEverywhereReadsEveryLintedFileNotTheWalkedOnes(test *testing.T) {
 	if got := answersByFile(result); !reflect.DeepEqual(got, want) {
 		test.Errorf("a walk of open.ts alone was told\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if off := graph.RulesOffSomewhere(); !reflect.DeepEqual(off, []string{settingsGuardName + " held/held.ts"}) {
-		test.Errorf("RulesOffSomewhere is %v, want the guard alone, with the file it is off for", off)
+	// The override was built by hand, so it names no file it was written in, and no nested repository decides.
+	wantOff := strings.Join([]string{strconv.Quote(settingsGuardName), `"held/held.ts"`, `""`,
+		`[` + strconv.Quote(settingsHeldPattern) + `]`, `""`}, "\t")
+	if off := graph.RulesOffSomewhere(); !reflect.DeepEqual(off, []string{wantOff}) {
+		test.Errorf("RulesOffSomewhere is %q, want the guard alone, with the file it is off for and the override's "+
+			"patterns", off)
 	}
 
 	ignoring := ruleSettingsConfiguration(root, true)
