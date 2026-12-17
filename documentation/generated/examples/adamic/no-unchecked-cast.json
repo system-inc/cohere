@@ -21,6 +21,7 @@
     "assertedMessageIds": [
         "brandKeyDeclaredInManyModules",
         "brandMintOutsideItsModule",
+        "patternDoesNotProve",
         "uncheckedCast",
         "uncheckedCastUnderTsc",
         "uncheckedDowncast"

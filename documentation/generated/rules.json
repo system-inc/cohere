@@ -4560,6 +4560,7 @@
             "messageIds": [
                 "brandKeyDeclaredInManyModules",
                 "brandMintOutsideItsModule",
+                "patternDoesNotProve",
                 "uncheckedCast",
                 "uncheckedCastUnderTsc",
                 "uncheckedDowncast"

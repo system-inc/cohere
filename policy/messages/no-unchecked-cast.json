@@ -17,6 +17,9 @@
         },
         "uncheckedDowncast": {
             "text": "'{{source}}' can't be cast to '{{target}}' here: this program runs on tsc, which emits no runtime check behind a cast, so nothing confirms the value is '{{target}}' and every use after it inherits the guess. Narrow it with a type guard instead, a typeof, instanceof or discriminant test the checker narrows on, as `if (typeof value === 'string')` or `if (shape.kind === 'Circle')`, and use the value inside it with no cast."
+        },
+        "patternDoesNotProve": {
+            "text": "'{{source}}' can't be cast to '{{target}}' here: the pattern test before it doesn't prove the cast, since {{reason}}. A pattern test proves a template of `${number}` placeholders on its true side when the tested value is a parameter or variable written nowhere in its file, typed `string`, and the pattern is a regular expression literal, written in the test or held in a module `const` used only to call `test`, anchored by `^` and `$`, with no flag but `u` or `v`, built of literal characters, digit classes with counts and optional groups, and every string it matches is one tsc reads as the template."
         }
     }
 }

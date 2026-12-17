@@ -71,7 +71,9 @@ var instanceofLibraryNames = []string{
  *
  * No-type-predicate also takes a call to `Array.isArray` or `ArrayBuffer.isView` as proof of the claim lib declares
  * for it (Adamic.md#narrowing.builtin-predicates), which holds only while the program leaves each predicate as the
- * engine made it.
+ * engine made it. No-unchecked-cast takes a RegExp's `test` as proof that a string matches its pattern
+ * (Adamic.md#narrowing.pattern-proves-template, patternRegExpTest), which holds only while `RegExp.prototype.test`
+ * is lib's.
  *
  * # What it reports
  *
@@ -129,7 +131,8 @@ var instanceofLibraryNames = []string{
  *     is silent, and so is `Object.setPrototypeOf(this, new.target.prototype)`, which names no constructor.
  *   - `builtinPredicateAssigned`: a write to a library function no-type-predicate trusts as proof, `Array.isArray`,
  *     `ArrayBuffer.isView`, `Error.isError`, `Object.hasOwn`, or an array's `every`, lib's method of Array or
- *     ReadonlyArray however instantiated, written onto `Array.prototype` or onto an array
+ *     ReadonlyArray however instantiated, written onto `Array.prototype` or onto an array, or that no-unchecked-cast
+ *     trusts, a RegExp's `test`, written onto `RegExp.prototype` or onto a pattern
  *     (predicateTrustedLibraryFunction), whatever it writes: as a property,
  *     `Array.isArray`, `globalThis.Array.isArray` or through a `const` bound to the constructor, by the checker's
  *     symbol for the property; by an element key written as a string, `Array['isArray']`; and through a call, by a
@@ -483,8 +486,8 @@ func (guard *noInstanceofRedefinition) libraryConstructor(symbol *ast.Symbol) bo
 	return len(guard.ruleContext.TypeChecker.GetSignaturesOfType(constructor, checker.SignatureKindConstruct)) > 0
 }
 
-// builtinPredicate reports whether symbol is a library function no-type-predicate trusts as proof, `Array.isArray`,
-// `ArrayBuffer.isView` or `Object.hasOwn` as the default library declares it (predicateTrustedLibraryFunction).
+// builtinPredicate reports whether symbol is a library function a proof trusts, `Array.isArray`, `ArrayBuffer.isView`,
+// `Object.hasOwn` or a RegExp's `test` as the default library declares it (predicateTrustedLibraryFunction).
 func (guard *noInstanceofRedefinition) builtinPredicate(symbol *ast.Symbol) bool {
 	return predicateTrustedLibraryFunction(guard.ruleContext.TypeChecker, guard.ruleContext.Program, symbol)
 }
