@@ -95,6 +95,110 @@ func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
 	return reach, nil
 }
 
+// ImportReach is every file of this program roots reach along any import, a type's among them, by file name, the
+// roots too: the files a program built from those roots, under the same module resolution, holds as its own, which a
+// caller can read before that program exists (#zbed9xx). A file of a library (node_modules) or a bundled lib ends the
+// walk, as RunTimeReach's does. A `/// <reference>` directive is not followed, since what it names depends on options
+// the two programs may not share; CarriesReferenceDirectives says when a reach holds one.
+func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
+	reached := map[string]bool{}
+	var queue []*ast.SourceFile
+	for _, root := range roots {
+		sourceFile := graph.Program.GetSourceFile(tspath.RootedFilePath(tspath.NormalizePath(root)))
+		if sourceFile == nil {
+			return nil, fmt.Errorf("the import reach starts from %s, which the program does not hold", root)
+		}
+		queue = append(queue, sourceFile)
+	}
+	for len(queue) > 0 {
+		sourceFile := queue[0]
+		queue = queue[1:]
+		fileName := sourceFile.FileName().AsString()
+		if reached[fileName] || graph.Program.IsSourceFileFromExternalLibrary(sourceFile) ||
+			graph.Program.IsLibFile(sourceFile) {
+			continue
+		}
+		reached[fileName] = true
+		for _, specifier := range sourceFile.Imports() {
+			resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)
+			if resolution == nil || !resolution.IsResolved() {
+				continue
+			}
+			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil {
+				queue = append(queue, target)
+			}
+		}
+	}
+	return reached, nil
+}
+
+// CarriesReferenceDirectives reports whether any of fileNames, files of this program, names another file by a
+// `/// <reference path>` or `/// <reference types>` directive, which brings that file into a program though no import
+// names it, and which ImportReach does not follow.
+func (graph *Graph) CarriesReferenceDirectives(fileNames map[string]bool) bool {
+	for fileName := range fileNames {
+		sourceFile := graph.Program.GetSourceFile(tspath.RootedFilePath(fileName))
+		if sourceFile != nil && (len(sourceFile.ReferencedFiles) > 0 || len(sourceFile.TypeReferenceDirectives) > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// TypeDirectivesReachProjectFiles reports whether a file this program holds through a type directive, one its `types`
+// or type roots name or a `/// <reference types>` names, leads to one of its project files along any chain of
+// imports, type directives and `/// <reference path>` directives, through libraries' files too, since a type package
+// can be a workspace link back into the repository (#zbed9xx). A program from roots under the same type directives
+// holds those project files though no root imports them, which ImportReach cannot say.
+func (graph *Graph) TypeDirectivesReachProjectFiles() bool {
+	projectFiles := map[tspath.PathKey]bool{}
+	for _, sourceFile := range graph.ProjectFiles() {
+		projectFiles[sourceFile.PathKey()] = true
+	}
+	var queue []*ast.SourceFile
+	follow := func(fileName tspath.RootedFilePath) {
+		if target := graph.Program.GetSourceFile(fileName); target != nil {
+			queue = append(queue, target)
+		}
+	}
+	for _, resolutions := range graph.Program.GetResolvedTypeReferenceDirectives() {
+		for _, resolved := range resolutions {
+			if resolved != nil && resolved.IsResolved() {
+				follow(resolved.ResolvedFileName)
+			}
+		}
+	}
+	seen := map[tspath.PathKey]bool{}
+	for len(queue) > 0 {
+		sourceFile := queue[0]
+		queue = queue[1:]
+		if projectFiles[sourceFile.PathKey()] {
+			return true
+		}
+		if seen[sourceFile.PathKey()] || graph.Program.IsLibFile(sourceFile) {
+			continue
+		}
+		seen[sourceFile.PathKey()] = true
+		for _, specifier := range sourceFile.Imports() {
+			resolution := graph.Program.GetResolvedModuleFromModuleSpecifier(sourceFile, specifier)
+			if resolution != nil && resolution.IsResolved() {
+				follow(resolution.ResolvedFileName)
+			}
+		}
+		for _, reference := range sourceFile.TypeReferenceDirectives {
+			resolved := graph.Program.GetResolvedTypeReferenceDirectiveFromTypeReferenceDirective(reference, sourceFile)
+			if resolved != nil && resolved.IsResolved() {
+				follow(resolved.ResolvedFileName)
+			}
+		}
+		directory := tspath.GetDirectoryPath(sourceFile.FileName().AsString())
+		for _, reference := range sourceFile.ReferencedFiles {
+			follow(tspath.RootedFilePath(tspath.ResolvePath(directory, reference.FileName)))
+		}
+	}
+	return false
+}
+
 // loadsAtRunTime is whether the import or export that holds specifier loads its module when the file runs. See
 // RunTimeReach. Every kind of reference the compiler collects is named; one it adds later reads as loading, so a
 // new kind makes the reach larger, never quietly smaller.

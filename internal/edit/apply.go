@@ -261,6 +261,14 @@ func Resolve(proposals []Proposal) Plan {
 	return resolveOverlaps(proposals)
 }
 
+// Apply is text with proposals applied as one pass of the fix phase applies them: overlaps resolved by Resolve's rule,
+// then every admitted proposal written back to front. The plan says which landed and which were refused, and why.
+// For a caller that needs the text a set of repairs makes without writing it, as the check of a repair under another
+// program does.
+func Apply(text string, proposals []Proposal) (string, Plan) {
+	return applyToText(text, resolveOverlaps(proposals))
+}
+
 // ProposalsFrom collects the fixes out of a set of diagnostics.
 //
 // Suggestions are deliberately not collected. The split is intent rather than confidence: a fix

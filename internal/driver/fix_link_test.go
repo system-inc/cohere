@@ -242,7 +242,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				test.Fatal(writeError)
 			}
 
-			summary, _, _, fixError := applyProposedFixes(
+			summary, _, _, _, fixError := applyProposedFixes(
 				testInvocation,
 				context.Background(),
 				graph,
@@ -255,6 +255,7 @@ func TestAFileChangedDuringTheRunIsFixedFromTheTextItHolds(test *testing.T) {
 				0,
 				true,
 				nil,
+				func() (runtimeFixHold, error) { return runtimeFixHold{}, nil },
 			)
 			if fixError != nil {
 				test.Fatal(fixError)

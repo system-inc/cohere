@@ -112,6 +112,11 @@ func footer(summary runSummary, style textStyle, options footerOptions) string {
 	if summary.WouldChange > 0 {
 		line += " • " + style.red(wouldChangeSegment(summary))
 	}
+	// Beside what would change, since each is a repair `--fix` will not make: a runtime refused it, and its finding
+	// says why.
+	if summary.RepairsHeld > 0 {
+		line += " • ⚠ " + counted(summary.RepairsHeld, "repair held", "repairs held")
+	}
 	if summary.Gaps.nothingChecked() {
 		line += " • " + style.red(nothingCheckedSentence(summary.Gaps.Excluded))
 	}
@@ -353,6 +358,13 @@ func uncheckedMarkers(summary runSummary) []string {
 		markers = append(
 			markers,
 			"⚠ "+counted(len(gaps.RuntimesNotChecked), "runtime not checked", "runtimes not checked"),
+		)
+	}
+	// A runtime whose dynamic import names a module it can't resolve was not read whole (#zbed9xx).
+	if len(gaps.RuntimeUnreadImports) > 0 {
+		markers = append(
+			markers,
+			"⚠ "+counted(len(gaps.RuntimeUnreadImports), "dynamic import not read", "dynamic imports not read"),
 		)
 	}
 	if gaps.CrashedFiles > 0 {

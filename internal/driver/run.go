@@ -22,7 +22,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/unused_exports"
 )
 
 // processStart is stamped before anything else runs, so the phase line can say how much of the run its own numbers
@@ -1024,6 +1023,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// the graph was rebuilt underneath these diagnostics. Both cases are the same instruction, which
 	// is why one nil check covers them.
 	var reusableWalk *program.Result
+	// The repairs the fix phase held for the runtimes, for the lint phase to say beside their findings.
+	var repairsHeld heldRepairs
 
 	// `--format-only` proposes no fixes, so it reads no rules and its verdict cannot hang on their config.
 	if (runFix && !*formatOnly) || runLint {
@@ -1297,7 +1298,13 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			)
 			return formatting.timing(scopedTransform(judged, scope)), scope.formatCandidates()
 		}
-		fixSummary, fixWalk, lineEndings, applyProposedFixesError := applyProposedFixes(
+		// The files the runtimes will lint and type-check, where the repairs they may judge otherwise are asked of
+		// them, read only when the fix walk proposes one. See runtimeFixHoldBeforeFix.
+		runtimeHoldOf := func() (runtimeFixHold, error) {
+			return runtimeFixHoldBeforeFix(invocation, location, graph, lintConfiguration,
+				runTypes || runLint)
+		}
+		fixSummary, fixWalk, lineEndings, heldRepairs, applyProposedFixesError := applyProposedFixes(
 			invocation,
 			backgroundContext, graph, fixFiles, fixRules,
 			formatPlan,
@@ -1306,8 +1313,12 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			*maximumFixPasses,
 			mutate,
 			early,
+			runtimeHoldOf,
 		)
 		fixDuration := time.Since(fixStart)
+		repairsHeld = heldRepairsOf(heldRepairs)
+		// What the fix phase held; the lint phase, when it runs, counts the findings it says it beside instead.
+		invocation.summary.RepairsHeld = len(heldRepairs)
 		// With no formatter the transform only declines each file, which is not formatting.
 		if formatter != nil {
 			invocation.summary.Formatting = formatting.Total()
@@ -1510,6 +1521,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// The files the type phase reported in, which no readiness can call ready. See readiness.go.
 	typeErrorFiles := map[string]bool{}
 
+	// What each runtime's program found, its type errors and its lint walk, and what a run that lints hands each walk.
+	// See checkRuntimes.
+	var runtimeChecks runtimePrograms
+	runtimeLintRules := runtimeLintRequestOf(runLint, *showTiming)
+
 	// Phase 3: types. This is the phase that bails alone and loudly.
 	if !runTypes {
 		report.record(phaseTypes, outcomeSkipped, 0, "not requested")
@@ -1529,12 +1545,14 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			return runEnd{}, typesSettingsError
 		}
 		// Each runtime's program is built here, after the fix phase and any rebuild, so it checks the bytes the fixes
-		// left, and the files a runtime holds are its to report. See checkRuntimeTypes.
-		runtimeChecks, runtimesError := checkRuntimeTypes(invocation, backgroundContext, location, graph, check,
-			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix)
+		// left, and the files a runtime holds are its to report, and the files it loads its to lint. See
+		// checkRuntimes.
+		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, check,
+			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}
+		runtimeChecks = checkedRuntimes
 		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
 			typesSettings, projectFiles, runtimeChecks.held, !*noFix)
 		// The check's own time plus what finishing it took, rather than the wait here, which is nothing when the
@@ -1615,6 +1633,16 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		report.record(phaseLint, outcomeSkipped, 0, "not requested")
 	}
 
+	// A run that lints and doesn't type-check builds each runtime's program for its walk alone. See checkRuntimes.
+	if runLint && !runTypes {
+		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, nil,
+			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
+		if runtimesError != nil {
+			return runEnd{}, runtimesError
+		}
+		runtimeChecks = checkedRuntimes
+	}
+
 	if runLint {
 		rules := registry.All()
 
@@ -1641,8 +1669,14 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// empty timing table, which is a report that looks like a measurement.
 		var result program.Result
 		reusedWalk := reusableWalk != nil && !*showTiming
+		// The files no runtime lints are the base program's: every file in scope when the project names none.
+		baseFiles, runtimesLint := baseLintFiles(projectFiles, runtimeChecks.linted)
 		if reusedWalk {
-			result = *reusableWalk
+			// The fix phase walked every file in scope, and what it says of the runtimes' files is theirs to say.
+			result = program.ResultForFiles(
+				*reusableWalk,
+				func(fileName string) bool { return !runtimesLint[fileName] },
+			)
 		} else {
 			// Named paths that reached no program file are refused with the reason rather than with
 			// the walk's bare "the file set is empty", which could not say that the file was left out
@@ -1652,16 +1686,23 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 			// A config that matched no file leaves lint nothing to ask, as the fix phase does for no file in scope,
 			// and the walk refuses an empty set; the run reads as the project with no file of its language it is.
-			if !graph.EmptyProject() && len(projectFiles) > 0 {
-				walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
+			// Every file in scope may be a runtime's to lint, and then the base program walks nothing; baseFiles is
+			// empty whenever projectFiles is.
+			if !graph.EmptyProject() && len(baseFiles) > 0 {
+				walked, walkError := graph.Walk(backgroundContext, baseFiles, rules)
 				if walkError != nil {
 					return runEnd{}, fmt.Errorf("running rules: %w", walkError)
 				}
 				result = walked
-				reportForeignCheckers(invocation, graph, walked, len(projectFiles))
+				reportForeignCheckers(invocation, graph, walked, len(baseFiles))
 				reportTestCheckers(invocation, graph)
 			}
 		}
+		// One finding per lint finding, however many programs made it, each naming the runtimes that did.
+		merged := mergeLint(result, runtimeChecks.lints)
+		noteRuntimeUnreadImports(invocation, merged.lints)
+		lintCounts := lintFileCountsOf(merged, projectFiles, lintConfiguration)
+		result = merged.result
 		lintDuration := time.Since(lintStart)
 
 		// How the walk was paid for, rather than a duration that would read as this phase's cost.
@@ -1677,7 +1718,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 
 		findings += len(result.Diagnostics) - lintWarningCount(result.Diagnostics, lintConfiguration)
 		if invocation.adamicReadinessRequested {
-			invocation.summary.Adamic = readinessOf(graph, result, runTypes, typeErrorFiles)
+			invocation.summary.Adamic = readinessOf(graph, result, runTypes, typeErrorFiles, merged.lints)
 		}
 
 		// The findings, the lint line, and the coverage block, which prints unconditionally. See
@@ -1690,6 +1731,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			Details:           *showCoverage,
 			TrustsWithdrawn:   graph.WithdrawnTrusts(rules),
 			NestedOffs:        nestedOffsOf(graph, lintConfiguration),
+			FindingRuntimes:   merged.runtimes,
+			RuntimeLints:      merged.lints,
+			Counts:            lintCounts,
+			RepairsHeld:       repairsHeld,
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
 		streams.Show(invocation.streams.output)
@@ -1714,31 +1759,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 
 		if *explainFile != "" {
-			// Explained after the run rather than instead of it, so the reader sees the whole-tree
-			// verdict and the single-file account together. Asking why one file behaved the way it
-			// did is usually a question about a run that already happened.
-			//
-			// The typed path is tried where it was typed first, and only then by suffix. From a
-			// subdirectory the suffix alone can name a same-named file in another module, and the
-			// explanation would be about a file the caller was not asking after.
-			subject := findExplainSubject(projectFiles, absoluteFrom(location.ArgumentBase, *explainFile))
-			if subject == nil {
-				subject = findExplainSubject(projectFiles, *explainFile)
-			}
-			if subject == nil {
-				// Naming the file that was not found rather than explaining nothing, because an
-				// empty explanation reads as a file with nothing to say.
-				fmt.Fprintf(
-					invocation.streams.output,
-					"\nexplain: %s is not in the program, so there is nothing to explain\n",
-					*explainFile,
-				)
-			} else {
-				explanation, explainError := graph.Explain(backgroundContext, subject, rules)
-				if explainError != nil {
-					return runEnd{}, fmt.Errorf("explaining %s: %w", *explainFile, explainError)
-				}
-				printExplanation(invocation.streams.output, explanation, lintConfiguration.SetsAccount())
+			if explainError := explainAfterRun(invocation, backgroundContext, graph, projectFiles, location,
+				*explainFile, rules, lintConfiguration); explainError != nil {
+				return runEnd{}, explainError
 			}
 		}
 
@@ -1752,44 +1775,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	}
 
 	// Phase 5: unused. A report, run only when asked for, and never a reason to fail a build.
-	if !runUnused {
-		// The dash is escaped, not changed: documentation/contract/Contract.md fixes this detail's spelling for both
-		// languages.
-		report.record(phaseUnused, outcomeSkipped, 0, "not requested \u2014 this is a report, ask for it with --unused")
-	} else {
-		unusedStart := time.Now()
-
-		// The honest statement about what the findings are worth. The reference analysis is keyed on
-		// symbol identity, so unresolved symbols read as "nothing references this" and a broken build
-		// produces a longer report rather than an error. Saying so beside the findings is the whole
-		// difference between a report a reader can calibrate and one that quietly misleads.
-		//
-		// It is a warning rather than a refusal because the reachability half needs no types at all
-		// and is fully trustworthy either way, so refusing to run would withhold good findings over a
-		// caveat that only applies to the other half.
-		if !runTypes {
-			fmt.Fprintf(invocation.streams.output,
-				"\nunused: types did not run, so the reference half of this report is UNRELIABLE: "+
-					"unresolved symbols look exactly like unreferenced ones. The unreachable half "+
-					"below needs no types and is unaffected.\n",
-			)
-		}
-
-		unusedResult, runError := unused_exports.Run(backgroundContext, graph, projectFiles, *unusedDeep)
-		if runError != nil {
-			return runEnd{}, fmt.Errorf("running the unused report: %w", runError)
-		}
-		unusedDuration := time.Since(unusedStart)
-
-		if writeError := unused_exports.Write(invocation.streams.output, unusedResult, *unusedAll); writeError != nil {
-			return runEnd{}, writeError
-		}
-
-		// Deliberately not added to `findings`. The exit code is the gate's verdict, and this phase
-		// is not part of the gate: an export held for an external consumer is unused and correct, so
-		// failing a build over it would make the report something people route around rather than
-		// read.
-		report.record(phaseUnused, outcomeRan, unusedDuration, "")
+	if unusedError := runUnusedPhase(invocation, backgroundContext, report, graph, projectFiles, runUnused, runTypes,
+		*unusedDeep, *unusedAll, runtimeChecks.referencedExports); unusedError != nil {
+		return runEnd{}, unusedError
 	}
 	writeTypeScriptDuplicates(
 		invocation,
@@ -1848,12 +1836,7 @@ func rebuildGraph(
 	if buildError != nil {
 		return nil, time.Since(start), buildError
 	}
-	rebuilt.LintConfiguration = lintConfiguration
-	rebuilt.RuleOptions = registry.OptionsAt(optionsBase(lintConfiguration, directory))
-	rebuilt.NestedRuleOptions = nestedRuleOptions(lintConfiguration, directory)
-	rebuilt.RegisteredRuleNames = directiveRuleNames()
-	rebuilt.RuleAliases = registry.Aliases()
-	rebuilt.Readiness = requestedReadiness(invocation)
+	configureLintFrom(rebuilt, lintConfiguration, directory, invocation)
 	return rebuilt, time.Since(start), nil
 }
 

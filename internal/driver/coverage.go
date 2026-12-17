@@ -637,6 +637,17 @@ type lintReport struct {
 	TrustsWithdrawn []program.WithdrawnTrust
 	// NestedOffs is what each nested repository's own settings turn off for its files (nestedOffsOf).
 	NestedOffs []nestedOffs
+	// FindingRuntimes is, beside each of Result's findings, the runtimes whose programs made it (mergeLint), none
+	// for the project's own program's; nil names none for any.
+	FindingRuntimes [][]string
+	// RuntimeLints is each runtime's lint walk, for its own `--verbose` line, none for a project that names no
+	// runtime.
+	RuntimeLints []runtimeLint
+	// Counts is the summary's file, rule and node counts across every program's walk (lintFileCountsOf), nil when
+	// the base walk is the only one, whose coverage then says them.
+	Counts *lintFileCounts
+	// RepairsHeld is the repairs the fix phase held for the runtimes, said beside each one's finding.
+	RepairsHeld heldRepairs
 }
 
 // writeLintReport prints the findings, the lint line, and the coverage block.
@@ -648,9 +659,21 @@ type lintReport struct {
 //
 // Mutates: invocation the lint phase's counts and gaps are the run's summary
 func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lintReport) {
-	for _, diagnostic := range report.Result.Diagnostics {
-		printRuleDiagnostic(invocation, out, diagnostic, report.LintConfiguration)
+	// The repairs held are counted as the findings that say so: a repair held in a file a runtime lints, which that
+	// runtime does not report, has no finding to say it beside, and is no repair a person is left to make.
+	repairsHeld := 0
+	for index, diagnostic := range report.Result.Diagnostics {
+		var runtimes []string
+		if index < len(report.FindingRuntimes) {
+			runtimes = report.FindingRuntimes[index]
+		}
+		held := fixHeldFor(report.RepairsHeld, diagnostic)
+		if held != (fixHeld{}) {
+			repairsHeld++
+		}
+		printRuleDiagnostic(invocation, out, diagnostic, report.LintConfiguration, runtimes, held)
 	}
+	invocation.summary.RepairsHeld = repairsHeld
 	coverage := report.Result.Coverage
 	crashes := crashesFrom(coverage)
 	for _, crash := range crashes {
@@ -659,6 +682,12 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	printCrashGroups(invocation, out, crashes)
 	// The account below is `--verbose`'s; the footer carries what a reader needs of it in every view.
 	account := accountOutput(invocation, out)
+	// With runtimes the line counts every program's walk, as the summary does: the base walk alone may have walked
+	// no file.
+	rulesRun, filesWalked, nodesVisited := coverage.RulesRun, coverage.FilesWalked, coverage.NodesVisited
+	if counts := report.Counts; counts != nil {
+		rulesRun, filesWalked, nodesVisited = counts.rules, counts.inScope+counts.typesOnly, counts.nodes
+	}
 	// The dash is escaped, not changed: internal/differential finds this line by it, and
 	// documentation/contract/Contract.md names it as the line both languages print.
 	printInvocation(
@@ -666,13 +695,14 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		accountOutput(invocation, out),
 		"lint: %d findings \u2014 %d rules over %d files, %d nodes visited%s, %s%s\n",
 		len(report.Result.Diagnostics),
-		coverage.RulesRun,
-		coverage.FilesWalked,
-		coverage.NodesVisited,
+		rulesRun,
+		filesWalked,
+		nodesVisited,
 		nodesReplayedClause(coverage),
 		report.WalkCost,
 		replayedFromCache(report.Result),
 	)
+	printRuntimeLintLines(invocation, report.RuntimeLints)
 
 	summary := classifyTypeScriptCoverage(report.Rules, coverage, report.LintConfiguration)
 	summary.Notes = sumRuleNotes(report.Result.Notes)
@@ -709,6 +739,18 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.Gaps.RuleCrashes = len(summary.RuleCrashes)
 	invocation.summary.Gaps.Crashes = crashes
 	invocation.summary.Skips = rulesSkippingEveryFile(summary.Notes, coverage.RulesOffered)
+	// With runtimes, no one walk's coverage says what lint judged, so the counts are over every program's files.
+	if counts := report.Counts; counts != nil {
+		invocation.summary.Skips = counts.skips
+		invocation.summary.Rules = counts.rules
+		invocation.summary.FilesCached = counts.replayed
+		invocation.summary.Cache.FilesReplayed = counts.replayed
+		invocation.summary.FilesChecked = counts.inScope - counts.replayed
+		invocation.summary.FilesInScope = counts.inScope
+		invocation.summary.FilesTypesOnly = counts.typesOnly
+		invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
+		invocation.summary.Nodes = counts.nodes
+	}
 	invocation.summary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
 	writePatternTimeouts(account, invocation.summary.Gaps.PatternTimeouts)
 	declineRunCacheOnPatternTimeouts(invocation, invocation.summary.Gaps.PatternTimeouts)

@@ -92,7 +92,24 @@
                 "runtimes": {
                     "type": "array",
                     "items": { "type": "string" },
-                    "description": "The runtimes whose programs found this type error, in name order. Absent for one the project's own program found, and for a rule's finding."
+                    "description": "The runtimes whose programs found this finding, a type error or a rule's, in name order. Absent for one the project's own program found."
+                },
+                "fixHeld": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["runtimes", "reason"],
+                    "description": "Why the fix phase did not make this finding's repair: it came from a rule that reads the program, in a file a runtime type-checks, and a runtime refused it. Absent for a finding whose repair nobody held.",
+                    "properties": {
+                        "runtimes": {
+                            "type": "array",
+                            "items": { "type": "string" },
+                            "description": "The runtimes that refused the repair, in name order."
+                        },
+                        "reason": {
+                            "type": "string",
+                            "description": "What each found: that it does not report the finding, that it repairs it differently, or the type error the repair makes under it."
+                        }
+                    }
                 }
             }
         },
@@ -1015,6 +1032,10 @@
                     "type": "integer",
                     "description": "The nested repositories' files the formatter read, the scope nestedWouldChange was found in. Absent when zero."
                 },
+                "repairsHeld": {
+                    "type": "integer",
+                    "description": "The repairs the fix phase held because a runtime that type-checks the file refused them, each finding's fixHeld saying why. Absent when zero."
+                },
                 "formatIgnores": {
                     "type": "integer",
                     "description": "The part of findings that are format-ignore directives the format phase reported, each a `finding` line of the rule `format`: a directive without a reason (`ignore-without-reason`), or over a node the formatter prints the same (`ignore-over-formatted-node`), which `--fix` removes. Absent when zero."
@@ -1172,6 +1193,28 @@
                             "type": "array",
                             "items": { "type": "string" },
                             "description": "Each runtime, by the name a finding's runtimes field gives it (Node, or Library: Node for a nested repository's), that this run did not check: one that roots none of its files but some other file its settings govern, as a runtime the root's settings write for a project below them, and one whose tsconfig type-checks none of the files it holds. The project's own program reports the files it would have held. A gap, not a failure. Absent when every runtime was checked."
+                        },
+                        "runtimeUnreadImports": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["runtime", "path", "line", "column", "specifier"],
+                                "properties": {
+                                    "runtime": {
+                                        "type": "string",
+                                        "description": "The runtime, named as a finding's runtimes field names it."
+                                    },
+                                    "path": { "type": "string", "description": "The file the import is in." },
+                                    "line": { "type": "integer", "minimum": 1 },
+                                    "column": { "type": "integer", "minimum": 1 },
+                                    "specifier": {
+                                        "type": "string",
+                                        "description": "The import's argument as written."
+                                    }
+                                }
+                            },
+                            "description": "Each dynamic import in a file a runtime lints whose module that runtime's program could not resolve, import(variable) among them: what it loads is unknown, so the runtime was not read whole. A gap, not a failure. Absent when every runtime read every import."
                         },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },

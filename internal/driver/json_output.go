@@ -150,6 +150,9 @@ type summaryJson struct {
 	NestedWouldChange           int `json:"nestedWouldChange,omitempty"`
 	WouldChangeConsidered       int `json:"wouldChangeConsidered,omitempty"`
 	NestedWouldChangeConsidered int `json:"nestedWouldChangeConsidered,omitempty"`
+	// RepairsHeld is the repairs the fix phase held because a runtime refused them, each finding's `fixHeld` saying
+	// why. Absent when zero.
+	RepairsHeld int `json:"repairsHeld,omitempty"`
 	// FormatIgnores is the part of findings that are format-ignore directives the format phase reported, each a
 	// finding line of the rule `format`. Absent when zero.
 	FormatIgnores int `json:"formatIgnores,omitempty"`
@@ -268,6 +271,7 @@ func summaryAsJson(summary runSummary) summaryJson {
 		NestedWouldChange:           summary.NestedWouldChange,
 		WouldChangeConsidered:       summary.WouldChangeConsidered,
 		NestedWouldChangeConsidered: summary.NestedWouldChangeConsidered,
+		RepairsHeld:                 summary.RepairsHeld,
 		FormatIgnores:               summary.FormatIgnores,
 		Cohered:                     summary.cohered(),
 		FilesInScope:                summary.FilesInScope,

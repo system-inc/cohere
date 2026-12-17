@@ -33,7 +33,7 @@ func runFixture(test *testing.T, deep bool) *Report {
 	if buildError != nil {
 		test.Fatalf("building the fixture program: %v", buildError)
 	}
-	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), deep)
+	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), deep, nil)
 	if runError != nil {
 		test.Fatalf("running the report: %v", runError)
 	}
@@ -196,7 +196,7 @@ func TestReExportIsAPassThrough(test *testing.T) {
 	if buildError != nil {
 		test.Fatalf("building the barrel fixture: %v", buildError)
 	}
-	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), true)
+	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), true, nil)
 	if runError != nil {
 		test.Fatalf("running the report: %v", runError)
 	}
@@ -251,7 +251,7 @@ func TestDeadCodeReferenceStillCountsAsAUse(test *testing.T) {
 	if buildError != nil {
 		test.Fatalf("building the dead_reference fixture: %v", buildError)
 	}
-	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), true)
+	report, runError := Run(context.Background(), graph, graph.ProjectFiles(), true, nil)
 	if runError != nil {
 		test.Fatalf("running the report: %v", runError)
 	}

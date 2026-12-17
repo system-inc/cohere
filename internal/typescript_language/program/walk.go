@@ -30,6 +30,10 @@ type Result struct {
 	// verdict from a remembered one.
 	FilesReplayed int
 
+	// ReplayedFiles is the files FilesReplayed counts, by file name, so a caller that reports on some of the walked
+	// files alone (ResultForFiles) can count its own.
+	ReplayedFiles map[string]bool
+
 	// TypeAwareRerun and ShapeKeyedRerun are how many of the replayed files ran their content-keyed and
 	// their shape-keyed type-aware rules again, because something they import changed. The difference
 	// between the two is what shapes saved.
@@ -57,6 +61,38 @@ type Result struct {
 	// per rule rather than summed, because the findings cache stores a file's notes beside its findings
 	// and a refresh re-walks only some of a file's rules: a total could not be split back apart.
 	Notes map[string]RuleNotes
+}
+
+// ResultForFiles is result as it describes the walked files keep accepts, by file name: their findings, a finding about
+// no file kept too, their notes, readiness records and replays. Coverage stays the whole walk's, since its counts
+// are sums no file can be taken out of; a caller that reports on part of a walk counts its files itself (#zbed9xx).
+func ResultForFiles(result Result, keep func(fileName string) bool) Result {
+	kept := result
+	kept.Diagnostics = make([]rule.Diagnostic, 0, len(result.Diagnostics))
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.SourceFile == nil || keep(diagnostic.SourceFile.FileName().AsString()) {
+			kept.Diagnostics = append(kept.Diagnostics, diagnostic)
+		}
+	}
+	kept.Notes = keepFiles(result.Notes, keep)
+	kept.Adamic = keepFiles(result.Adamic, keep)
+	kept.ReplayedFiles = keepFiles(result.ReplayedFiles, keep)
+	kept.FilesReplayed = len(kept.ReplayedFiles)
+	return kept
+}
+
+// keepFiles is byFile's entries for the file names keep accepts, nil for nil.
+func keepFiles[Value any](byFile map[string]Value, keep func(fileName string) bool) map[string]Value {
+	if byFile == nil {
+		return nil
+	}
+	kept := make(map[string]Value, len(byFile))
+	for fileName, value := range byFile {
+		if keep(fileName) {
+			kept[fileName] = value
+		}
+	}
+	return kept
 }
 
 // RuleNotes is one file's notes: a count per key, per rule.
