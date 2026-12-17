@@ -43,7 +43,7 @@ func buildDominatorTree(function *Function) {
 	// Allocate space for 5 contiguous [n]*BasicBlock arrays:
 	// sdom, parent, ancestor, preorder, buckets.
 	space := make([]*BasicBlock, 5*blockCount)
-	lt := ltState{
+	lengauerTarjan := lengauerTarjanState{
 		sdom:     space[0:blockCount],
 		parent:   space[blockCount : 2*blockCount],
 		ancestor: space[2*blockCount : 3*blockCount],
@@ -52,10 +52,10 @@ func buildDominatorTree(function *Function) {
 	// Step 1.  Number vertices by depth-first preorder.
 	preorder := space[3*blockCount : 4*blockCount]
 	root := function.Blocks[0]
-	prenum := lt.dfs(root, 0, preorder)
+	prenum := lengauerTarjan.dfs(root, 0, preorder)
 	recover := function.Recover
 	if recover != nil {
-		lt.dfs(recover, prenum, preorder)
+		lengauerTarjan.dfs(recover, prenum, preorder)
 	}
 
 	buckets := space[4*blockCount : 5*blockCount]
@@ -67,8 +67,8 @@ func buildDominatorTree(function *Function) {
 
 		// Step 3. Implicitly define the immediate dominator of each node.
 		for bucket := buckets[index]; bucket != vertex; bucket = buckets[bucket.dom.pre] {
-			minimumVertex := lt.eval(bucket)
-			if lt.sdom[minimumVertex.Index].dom.pre < index {
+			minimumVertex := lengauerTarjan.eval(bucket)
+			if lengauerTarjan.sdom[minimumVertex.Index].dom.pre < index {
 				bucket.dom.idom = minimumVertex
 			} else {
 				bucket.dom.idom = vertex
@@ -76,21 +76,21 @@ func buildDominatorTree(function *Function) {
 		}
 
 		// Step 2. Compute the semidominators of all nodes.
-		lt.sdom[vertex.Index] = lt.parent[vertex.Index]
+		lengauerTarjan.sdom[vertex.Index] = lengauerTarjan.parent[vertex.Index]
 		for _, predecessor := range vertex.Predecessors {
-			minimumVertex := lt.eval(predecessor)
-			if lt.sdom[minimumVertex.Index].dom.pre < lt.sdom[vertex.Index].dom.pre {
-				lt.sdom[vertex.Index] = lt.sdom[minimumVertex.Index]
+			minimumVertex := lengauerTarjan.eval(predecessor)
+			if lengauerTarjan.sdom[minimumVertex.Index].dom.pre < lengauerTarjan.sdom[vertex.Index].dom.pre {
+				lengauerTarjan.sdom[vertex.Index] = lengauerTarjan.sdom[minimumVertex.Index]
 			}
 		}
 
-		lt.link(lt.parent[vertex.Index], vertex)
+		lengauerTarjan.link(lengauerTarjan.parent[vertex.Index], vertex)
 
-		if lt.parent[vertex.Index] == lt.sdom[vertex.Index] {
-			vertex.dom.idom = lt.parent[vertex.Index]
+		if lengauerTarjan.parent[vertex.Index] == lengauerTarjan.sdom[vertex.Index] {
+			vertex.dom.idom = lengauerTarjan.parent[vertex.Index]
 		} else {
-			buckets[index] = buckets[lt.sdom[vertex.Index].dom.pre]
-			buckets[lt.sdom[vertex.Index].dom.pre] = vertex
+			buckets[index] = buckets[lengauerTarjan.sdom[vertex.Index].dom.pre]
+			buckets[lengauerTarjan.sdom[vertex.Index].dom.pre] = vertex
 		}
 	}
 
@@ -105,7 +105,7 @@ func buildDominatorTree(function *Function) {
 		if block == root || block == recover {
 			block.dom.idom = nil
 		} else {
-			if block.dom.idom != lt.sdom[block.Index] {
+			if block.dom.idom != lengauerTarjan.sdom[block.Index] {
 				block.dom.idom = block.dom.idom.dom.idom
 			}
 			// Calculate Children relation as inverse of ImmediateDominator.

@@ -1,8 +1,8 @@
 package intermediate_representation
 
-// ltState holds the working state for Lengauer-Tarjan algorithm
+// lengauerTarjanState holds the working state for Lengauer-Tarjan algorithm
 // (during which domInformation.pre is repurposed for CFG DFS preorder number).
-type ltState struct {
+type lengauerTarjanState struct {
 	// Each slice is indexed by b.Index.
 	sdom     []*BasicBlock // b's semidominator
 	parent   []*BasicBlock // b's parent in DFS traversal of CFG
@@ -12,7 +12,7 @@ type ltState struct {
 // dfs implements the depth-first search part of the LT algorithm.
 //
 // Mutates: preorder gains each block the search reaches, at its preorder number
-func (state *ltState) dfs(block *BasicBlock, index int32, preorder []*BasicBlock) int32 {
+func (state *lengauerTarjanState) dfs(block *BasicBlock, index int32, preorder []*BasicBlock) int32 {
 	preorder[index] = block
 	block.dom.pre = index // For now: DFS preorder of spanning tree of CFG
 	nextIndex := index + 1
@@ -28,7 +28,7 @@ func (state *ltState) dfs(block *BasicBlock, index int32, preorder []*BasicBlock
 }
 
 // eval implements the `EVAL` part of the LT algorithm.
-func (state *ltState) eval(vertex *BasicBlock) *BasicBlock {
+func (state *lengauerTarjanState) eval(vertex *BasicBlock) *BasicBlock {
 	// It walks the whole ancestor chain, without the path compression of simple LT.
 	minimumVertex := vertex
 	for ancestor := vertex; state.ancestor[ancestor.Index] != nil; ancestor = state.ancestor[ancestor.Index] {
@@ -40,6 +40,6 @@ func (state *ltState) eval(vertex *BasicBlock) *BasicBlock {
 }
 
 // link implements the `LINK` part of the LT algorithm.
-func (state *ltState) link(parent, vertex *BasicBlock) {
+func (state *lengauerTarjanState) link(parent, vertex *BasicBlock) {
 	state.ancestor[vertex.Index] = parent
 }

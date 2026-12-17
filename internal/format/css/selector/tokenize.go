@@ -24,7 +24,7 @@ const (
 	tab          = 9
 	cr           = 13
 	plus         = 43
-	gt           = 62
+	greaterThan  = 62
 	tilde        = 126
 	pipe         = 124
 	comma        = 44
@@ -52,7 +52,7 @@ func atEnd(code int) bool {
 func wordEnd(css []uint16, index int) bool {
 	switch characterCodeAt(css, index) {
 	case space, newline, tab, cr, openBracket, closeBracket, asterisk, colon, semicolon, at, '!', ampersand,
-		singleQuote, doubleQuote, plus, pipe, tilde, gt, comma, openSq, closeSq, backslash:
+		singleQuote, doubleQuote, plus, pipe, tilde, greaterThan, comma, openSq, closeSq, backslash:
 		return true
 	case slash:
 		return characterCodeAt(css, index+1) == asterisk
@@ -147,12 +147,12 @@ func tokenize(css []uint16) []*token {
 			)
 			position = next - 1
 
-		case plus, gt, tilde, pipe:
+		case plus, greaterThan, tilde, pipe:
 			next = position
 			for {
 				next += 1
 				code = characterCodeAt(css, next)
-				if !(code == plus || code == gt || code == tilde || code == pipe) {
+				if !(code == plus || code == greaterThan || code == tilde || code == pipe) {
 					break
 				}
 			}
