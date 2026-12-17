@@ -527,10 +527,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		); refuseMissingNamedSettingsError != nil {
 			return runEnd{}, refuseMissingNamedSettingsError
 		}
-		lintConfiguration, loadForError := loadProbeSettings(invocation, location, lintConfigPath, projectDirectory,
-			nestedProbe)
-		if loadForError != nil {
-			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
+		lintConfiguration, excluded, loadForError := loadProbeSettings(invocation, location, lintConfigPath,
+			projectDirectory, nestedProbe, probePath)
+		if loadForError != nil || excluded {
+			return runEnd{}, probeLoadError(lintConfigPath, loadForError)
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {

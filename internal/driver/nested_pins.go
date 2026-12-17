@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
 // nestedPin is a nested repository whose own Cohere.ts pins cohere to releases the running binary is not (#r1wsj43,
@@ -95,26 +96,108 @@ func nestedPinSegment(pin nestedPin) string {
 	return pin.Repository + " pins cohere " + pin.Pin + ", judged by " + judgedBy
 }
 
-// loadProbeSettings loads the settings `--print-configuration` answers its probe by, at path. A nested repository's
-// own, when nested says the probe is in one, is loaded as the run's lint loads it (LoadNestedFor): its `cohere` pin a
-// release does not meet refuses nothing, and the view notes it on standard error, in the footer's words. The run's own
-// file is loaded as always, its unmet pin refused.
+// loadProbeSettings loads the settings `--print-configuration` answers its probe, probePath, by, at path. The run's own
+// file is loaded as always, its unmet pin refused. A nested repository's own, when nested says the probe is in one, is
+// answered as the run's lint answers its file (settings.Configuration.Resolve through the repository dispatch):
+//
+//   - the run's own settings are loaded first, as the lint loads them, so a pin of the run's own this release does
+//     not meet refuses the view as it refuses every run of this tree, which the view stands in for;
+//   - then the run's ignores, and each enclosing nested repository's, outermost in, are asked of the probe, and the
+//     first that takes it is said on standard error, naming the pattern and the file that wrote it, and excluded is
+//     true, since a parent's ignore wins and no rule of the probe's own repository runs on it;
+//   - only then is the probe's own file loaded as the lint loads it (LoadNestedFor): its `cohere` pin a release does
+//     not meet refuses nothing, and the view notes it on standard error, in the footer's words.
 func loadProbeSettings(
 	invocation *cohereInvocation,
 	location projectLocation,
 	path string,
 	projectDirectory string,
 	nested bool,
-) (*settings.Configuration, error) {
+	probePath string,
+) (configuration *settings.Configuration, excluded bool, loadError error) {
 	if !nested {
-		return settings.LoadFor(path, projectDirectory, registeredRuleNames())
+		loaded, loadForError := settings.LoadFor(path, projectDirectory, registeredRuleNames())
+		return loaded, false, loadForError
 	}
-	loaded, loadError := settings.LoadNestedFor(path, projectDirectory, registeredRuleNames())
-	if loadError != nil {
-		return nil, loadError
+	enclosingIgnore, enclosingIgnoreError := enclosingIgnoreOf(location, path, probePath)
+	if enclosingIgnoreError != nil {
+		return nil, false, enclosingIgnoreError
+	}
+	if enclosingIgnore != "" {
+		fmt.Fprintf(invocation.streams.errors, "note: %s is excluded by %s, so no rule applies to it\n", probePath,
+			enclosingIgnore)
+		return nil, true, nil
+	}
+	loaded, loadNestedForError := settings.LoadNestedFor(path, projectDirectory, registeredRuleNames())
+	if loadNestedForError != nil {
+		return nil, false, loadNestedForError
 	}
 	if pin, unmet := nestedPinOf(loaded, location.Root, path, runningRelease(invocation)); unmet {
 		fmt.Fprintf(invocation.streams.errors, "note: %s\n", nestedPinSegment(pin))
 	}
-	return loaded, nil
+	return loaded, false, nil
+}
+
+// probeLoadError is the error `--print-configuration` ends on after loadProbeSettings, path's in words, nil when it
+// loaded or excluded the probe without one.
+func probeLoadError(path string, loadError error) error {
+	if loadError == nil {
+		return nil
+	}
+	return fmt.Errorf("reading %s: %w", path, loadError)
+}
+
+// enclosingIgnoreOf is the ignore of the run's settings, or of a nested repository enclosing the one whose settings
+// file is governing, that takes probePath, outermost first, as `ignore pattern "library/**" in Cohere.ts`, empty when
+// none does. The run's own settings refuse as the lint's load refuses them, an unmet pin among them; an enclosing
+// nested repository's are loaded as the lint loads them, never refused for their pin (LoadNestedFor, LoadNestedHouse).
+func enclosingIgnoreOf(location projectLocation, governing string, probePath string) (string, error) {
+	resolver := settings_file.NewGoverningResolver(location.Root)
+	root, rootError := resolver.For(location.Root)
+	if rootError != nil {
+		return "", rootError
+	}
+	enclosing := []projectLocation{location}
+	var between []projectLocation
+	for directory := filepath.Dir(filepath.Dir(governing)); ; {
+		boundary, boundaryError := resolver.For(directory)
+		if boundaryError != nil {
+			return "", boundaryError
+		}
+		if boundary.Directory == root.Directory || filepath.Dir(boundary.Directory) == boundary.Directory {
+			break
+		}
+		between = append([]projectLocation{{Root: boundary.Directory, LintConfigFileName: boundary.File}}, between...)
+		directory = filepath.Dir(boundary.Directory)
+	}
+	enclosing = append(enclosing, between...)
+	for index, repository := range enclosing {
+		configuration, loadError := loadEnclosingSettings(repository, index > 0)
+		if loadError != nil {
+			return "", loadError
+		}
+		if resolved := configuration.Resolve(probePath); resolved.Ignored {
+			return "ignore pattern " + strconv.Quote(resolved.IgnoredBy) + " in " +
+				relativeWhereBelow(location.Root, repository.LintConfigFileName), nil
+		}
+	}
+	return "", nil
+}
+
+// loadEnclosingSettings loads location's settings as the lint loads them, with no program to detect per-file sets
+// from, which ignores never depend on: the whole house stack's under zero config. nested is whether they are a nested
+// repository's, whose unmet pin is kept rather than refused.
+func loadEnclosingSettings(location projectLocation, nested bool) (*settings.Configuration, error) {
+	switch {
+	case usesHouseSets(location) && nested:
+		return settings.LoadNestedHouse(location.LintConfigFileName, location.Root, registeredRuleNames(),
+			settings.HouseDetection{})
+	case usesHouseSets(location):
+		return settings.LoadHouse(location.LintConfigFileName, location.Root, registeredRuleNames(),
+			settings.HouseDetection{})
+	case nested:
+		return settings.LoadNestedFor(location.LintConfigFileName, location.Root, registeredRuleNames())
+	default:
+		return settings.LoadFor(location.LintConfigFileName, location.Root, registeredRuleNames())
+	}
 }

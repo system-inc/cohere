@@ -138,3 +138,18 @@ func TestANestedPinJudgedByAnUnreadableReleaseSaysSo(test *testing.T) {
 		test.Errorf("an unreadable release gave %q (unmet %t), want %q", nestedPinSegment(unreadable), unmet, want)
 	}
 }
+
+// `--print-configuration` for a file in a submodule stands in for a run of this tree, so a pin of the run's own that
+// the release does not meet refuses it as it refuses that run, whatever the submodule's own pin says (#r1wsj43).
+func TestThePrintedConfigurationOfANestedFileRefusesTheRunsOwnUnmetPin(test *testing.T) {
+	test.Parallel()
+	binary := stampedCohere(test, nestedPinRelease)
+	root := writeLibraryRepository(test, `{"extends":"cohere:typescript","cohere":"0.2.1213"}`,
+		`{"extends":"cohere:typescript","rules":{}}`,
+		map[string]string{"Root.ts": "export const root = 1;\n", "library/Thing.ts": "export const thing = 1;\n"})
+	stdout, stderr, code := runStamped(test, binary, root, test.TempDir(), "--print-configuration", "library/Thing.ts")
+	const want = `pins cohere to "0.2.1213", and this binary is cohere ` + nestedPinRelease
+	if code != 1 || !strings.Contains(stderr, want) {
+		test.Errorf("exit %d, want 1 and %q:\n%s%s", code, want, stdout, stderr)
+	}
+}
