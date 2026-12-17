@@ -35,7 +35,7 @@ import (
 // ends with, and otherwise starts recording this one. It does nothing for a run the run cache does not admit,
 // `--no-cache` among them.
 func beginSwiftRunCache(invocation *cohereInvocation, location projectLocation) runCacheReplay {
-	if !runCacheEligible(invocation) {
+	if !askRunCache(invocation) {
 		return runCacheReplay{}
 	}
 	anchor := program.NewPathAnchor(location.Root)

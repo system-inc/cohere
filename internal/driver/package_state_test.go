@@ -19,6 +19,7 @@ type packageState struct {
 	output                     outputSettings
 	streams                    *runStreams
 	runCache                   *runCacheSession
+	runCacheRefused            string
 	runCacheClock              time.Time
 	runCacheClockUnstamped     string
 	runCacheCheckStats         *program.StatSnapshot
@@ -83,6 +84,7 @@ func capturePackageState() packageState {
 		output:                     testInvocation.output,
 		streams:                    testInvocation.streams,
 		runCache:                   testInvocation.runCache,
+		runCacheRefused:            testInvocation.runCacheRefused,
 		runCacheClock:              testInvocation.runCacheClock,
 		runCacheClockUnstamped:     testInvocation.runCacheClockUnstamped,
 		runCacheCheckStats:         testInvocation.runCacheCheckStats,
@@ -134,6 +136,7 @@ func (state packageState) restore() {
 	testInvocation.output = state.output
 	testInvocation.streams = state.streams
 	testInvocation.runCache = state.runCache
+	testInvocation.runCacheRefused = state.runCacheRefused
 	testInvocation.runCacheClock = state.runCacheClock
 	testInvocation.runCacheClockUnstamped = state.runCacheClockUnstamped
 	testInvocation.runCacheCheckStats = state.runCacheCheckStats
