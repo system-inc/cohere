@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -33,11 +34,12 @@ const testExecFdVariable = "LOOM_TEST_EXEC_FD"
 // Steward's half: it hands each reader's wrapper test-exec's end at descriptor 8 (testExecEndInScript), named in
 // testExecFdVariable, and lends it to the readers' go tests alone (withTestExecLent). It writes each reader's keyed
 // binary into the stage's build folder, `whole-tree-binaries` in --work (wholeTreeBinaries), checked against the sum
-// its key holds. And it runs the binary from the reader's directory in the checkout, go test's working directory, with
-// the environment and the arguments the wrapper sets (wholeTreeWrapperTemplate): `PATH`, `TMPDIR` and `GOTMPDIR` at
-// the binary's temporary root, `CGO_ENABLED`, `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, a gated reader's
-// gate at 1, `-test.testlogfile` first and a gated reader's `-test.run` last. Every key holds those settings
-// (wholeTreeValue), so the binary must run with exactly them.
+// its key holds, and names that folder on its output's first line, flushed before any reader runs
+// (sayWholeTreeCommand). And it runs the binary from the reader's directory in the checkout, go test's working
+// directory, with the environment and the arguments the wrapper sets (wholeTreeWrapperTemplate): `PATH`, `TMPDIR` and
+// `GOTMPDIR` at the binary's temporary root, `CGO_ENABLED`, `COHERE_VERDICT_STORE` and `COHERE_VERDICT_PENDING`, a
+// gated reader's gate at 1, `-test.testlogfile` first and a gated reader's `-test.run` last. Every key holds those
+// settings (wholeTreeValue), so the binary must run with exactly them.
 //
 // loom-node's half, its test-exec: it takes a binary from the stage's build folder and a working directory inside the
 // checkout; it keeps that working directory, the wrapper's environment, the arguments in their order with `-test.run`
@@ -252,9 +254,10 @@ func wholeTreeCommand(arguments []string) int {
 // testExecEnd, test-exec's end, nil with no exec prefix, with the integrate job's own functions: the gate's packages
 // and race tokens from the checkout (gatePackagesOf), the script from the shared builder (gateScriptOf), the readers
 // planned and built (plan), the due ones run alone with the tree held still and proven (runDue), and their passes
-// kept in the store only when every due run passed. It says a line for each keyed run on standard output
-// (sayWholeTreeCommand) and returns 0 when none was red and 1 when any was, or when the stage couldn't run at all,
-// saying why.
+// kept in the store only when every due run passed. Once plan returns it says the binaries folder on standard output,
+// flushed before any reader runs, then a line for each keyed run (sayWholeTreeCommand), and returns 0 when none was
+// red and 1 when any was, or when the stage couldn't run at all, saying why on standard error alone, the folder
+// unsaid.
 func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git string, testExecEnd *os.File) int {
 	failed := func(format string, arguments ...any) int {
 		fmt.Fprintf(streams.Errors, "steward %s: %s\n", wholeTreeVerb, fmt.Sprintf(format, arguments...))
@@ -303,20 +306,35 @@ func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git s
 		return stage.runDue(script, pin, typeScript, due, withoutWholeTreeGates(os.Environ(),
 			whole_tree_readers.Readers), streams.Errors)
 	}
-	return sayWholeTreeCommand(streams.Output, stage, due, fallbacks, runDue)
+	return sayWholeTreeCommand(streams.Output, streams.Errors, stage, due, fallbacks, runDue)
 }
 
-// sayWholeTreeCommand is steward whole-tree once plan found due and fallbacks on stage: it runs due through runDue,
-// only when any is due, and says its output on output (sayWholeTreeOutcomes), returning the exit code. The output
-// holds each run plan skipped, each it left to a module run, red, since none stands behind the command
-// (fallbackOutcomes), each due run's outcome, what keeping their passes couldn't keep (notKept), read once runDue has
-// kept them, and the stage's notes of the readers it judged nothing of (wholeTreeNotes).
-func sayWholeTreeCommand(output io.Writer, stage *wholeTreeStage, due []dueWholeTreeReader,
-	fallbacks []wholeTreeFallback, runDue func(due []dueWholeTreeReader) []wholeTreeOutcome) int {
+// sayWholeTreeCommand is steward whole-tree once plan found due and fallbacks on stage, without error: it says the
+// folder plan built the readers into on output's first line, `binaries <folder>`, flushed to the runner before any
+// reader runs, since root checks that folder against the one --work implies before it runs a reader through
+// test-exec. It names the folder even when plan fell back before it built anything. A line that couldn't reach the
+// runner is exit 1, running no reader, since the folder it names went unchecked, and says so on errorOutput. Then it
+// runs due through runDue, only when any is due, and says the rest of its output on output (sayWholeTreeOutcomes),
+// returning the exit code. That rest holds each run plan skipped, each it left to a module run, red, since none
+// stands behind the command (fallbackOutcomes), each due run's outcome, what keeping their passes couldn't keep
+// (notKept), read once runDue has kept them, and the stage's notes of the readers it judged nothing of
+// (wholeTreeNotes).
+func sayWholeTreeCommand(output *bufio.Writer, errorOutput io.Writer, stage *wholeTreeStage,
+	due []dueWholeTreeReader, fallbacks []wholeTreeFallback,
+	runDue func(due []dueWholeTreeReader) []wholeTreeOutcome) int {
+	// Flushed here rather than shown (streams.Show), its error checked: a bufio.Writer's error is sticky, so a write
+	// that failed fails this flush too.
+	// Ignored: the flush below returns this write's error.
+	fmt.Fprintf(output, "binaries %s\n", stage.wholeTreeBinaries())
+	if flushError := output.Flush(); flushError != nil {
+		// Ignored: the exit code already says the command failed, and errors is where it would say so.
+		fmt.Fprintf(errorOutput, "steward %s: the binaries line couldn't reach the runner, so no reader ran: %v\n",
+			wholeTreeVerb, flushError)
+		return 1
+	}
 	outcomes := slices.Concat(skippedOutcomes(stage.skips), fallbackOutcomes(fallbacks))
 	if len(due) > 0 {
 		outcomes = append(outcomes, runDue(due)...)
 	}
-	return sayWholeTreeOutcomes(output, stage.wholeTreeBinaries(), append(outcomes, stage.unkept...),
-		stage.wholeTreeNotes())
+	return sayWholeTreeOutcomes(output, append(outcomes, stage.unkept...), stage.wholeTreeNotes())
 }

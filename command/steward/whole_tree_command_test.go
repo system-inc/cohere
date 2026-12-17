@@ -3,8 +3,10 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -387,8 +389,8 @@ func TestStewardWholeTreeReadsAFallbackAsRed(test *testing.T) {
 	}
 }
 
-// The output names the binaries folder, then says a line for each keyed run, skipped, passed or red with why, each
-// red's failures after it, what of a pass the store couldn't keep just after that pass, and then each note. Every run
+// After the binaries folder the output says a line for each keyed run, skipped, passed or red with why, each red's
+// failures after it, what of a pass the store couldn't keep just after that pass, and then each note. Every run
 // skipped or passed is exit 0, a pass left unkept among them, and any red is exit 1.
 func TestStewardWholeTreeSaysALinePerReaderAndExitsByThem(test *testing.T) {
 	test.Parallel()
@@ -399,12 +401,10 @@ func TestStewardWholeTreeSaysALinePerReaderAndExitsByThem(test *testing.T) {
 		{directory: "internal/reader", said: wholeTreeUnkept, why: "its record couldn't be kept: disk full"},
 	}
 	var output bytes.Buffer
-	if code := sayWholeTreeOutcomes(&output, "/work/whole-tree-binaries", green,
-		[]string{"gated internal/gated: a note"}); code != 0 {
+	if code := sayWholeTreeOutcomes(&output, green, []string{"gated internal/gated: a note"}); code != 0 {
 		test.Errorf("every run skipped or passed exited %d, want 0", code)
 	}
-	if want := "binaries /work/whole-tree-binaries\n" +
-		"skipped internal/cached: unchanged since abc, key j (q)\n" +
+	if want := "skipped internal/cached: unchanged since abc, key j (q)\n" +
 		"skipped internal/cached -race: unchanged since abc, key k (r)\n" +
 		"passed internal/reader\n" +
 		"unkept internal/reader: its record couldn't be kept: disk full\n" +
@@ -414,7 +414,7 @@ func TestStewardWholeTreeSaysALinePerReaderAndExitsByThem(test *testing.T) {
 	output.Reset()
 	red := append(slices.Clone(green), wholeTreeOutcome{directory: "internal/racer", race: true, said: wholeTreeRed,
 		why: "its test failed", failures: "  example.com/module/internal/racer TestRace\n    race seen\n"})
-	if code := sayWholeTreeOutcomes(&output, "/work/whole-tree-binaries", red, nil); code != 1 {
+	if code := sayWholeTreeOutcomes(&output, red, nil); code != 1 {
 		test.Errorf("a red run exited %d, want 1", code)
 	}
 	if want := "red internal/racer -race: its test failed\n  example.com/module/internal/racer TestRace\n" +
@@ -437,27 +437,33 @@ func TestStewardWholeTreeHoldsAnUnkeyableReaderRedAndSaysEveryReader(test *testi
 		ran++
 		return []wholeTreeOutcome{{directory: due[0].reader.Directory, said: wholeTreePassed}}
 	}
-	var output bytes.Buffer
-	if code := sayWholeTreeCommand(&output, stage, due, []wholeTreeFallback{{directory: "internal/unkeyable",
+	var reached bytes.Buffer
+	output := bufio.NewWriter(&reached)
+	// said is what reached the runner once the output is flushed, as the command's exit flushes it.
+	said := func() string {
+		if flushError := output.Flush(); flushError != nil {
+			test.Fatal(flushError)
+		}
+		return reached.String()
+	}
+	if code := sayWholeTreeCommand(output, io.Discard, stage, due, []wholeTreeFallback{{directory: "internal/unkeyable",
 		why: "their binaries didn't build"}}, passing); code != 1 || ran != 1 {
 		test.Errorf("an unkeyable reader beside a passing one exited %d, running the due readers %d times, want 1 and "+
 			"once", code, ran)
 	}
 	if want := "\nred internal/unkeyable: it falls back to a module run, and none stands behind this command: " +
-		"their binaries didn't build\n"; !strings.Contains(output.String(), want) ||
-		!strings.Contains(output.String(), "\npassed internal/reader\n") {
-		test.Errorf("the output reads\n%s\nwant the unkeyable reader red on its own line beside the pass",
-			output.String())
+		"their binaries didn't build\n"; !strings.Contains(said(), want) ||
+		!strings.Contains(said(), "\npassed internal/reader\n") {
+		test.Errorf("the output reads\n%s\nwant the unkeyable reader red on its own line beside the pass", said())
 	}
-	output.Reset()
+	reached.Reset()
 	ran = 0
-	if code := sayWholeTreeCommand(&output, stage, nil, nil, passing); code != 0 || ran != 0 ||
-		output.String() != "binaries /work/whole-tree-binaries\nskipped internal/cached: unchanged since abc, "+
-			"key j (q)\n" {
+	if code := sayWholeTreeCommand(output, io.Discard, stage, nil, nil, passing); code != 0 || ran != 0 ||
+		said() != "binaries /work/whole-tree-binaries\nskipped internal/cached: unchanged since abc, key j (q)\n" {
 		test.Errorf("with nothing due the command exited %d, running the due readers %d times, saying\n%s", code, ran,
-			output.String())
+			said())
 	}
-	output.Reset()
+	reached.Reset()
 	stage.gating.keyed = map[string]whole_tree_readers.Reader{"example.com/module/internal/gated": {
 		Directory: "internal/gated"}}
 	stage.unkeyed = []string{"internal/size", "internal/entry", "internal/size"}
@@ -466,7 +472,7 @@ func TestStewardWholeTreeHoldsAnUnkeyableReaderRedAndSaysEveryReader(test *testi
 		stage.notKept(due[0], "its record couldn't be kept: disk full")
 		return passing(due)
 	}
-	if code := sayWholeTreeCommand(&output, stage, due, nil, unkeeping); code != 0 {
+	if code := sayWholeTreeCommand(output, io.Discard, stage, due, nil, unkeeping); code != 0 {
 		test.Errorf("a pass the store couldn't keep exited %d, want 0", code)
 	}
 	if want := "binaries /work/whole-tree-binaries\n" +
@@ -477,9 +483,55 @@ func TestStewardWholeTreeHoldsAnUnkeyableReaderRedAndSaysEveryReader(test *testi
 		"census walks the root, stays the integrate job's, since it needs every package's log\n" +
 		"unkeyed internal/entry: it has no key, so only the integrate job's module run judges it\n" +
 		"unkeyed internal/size: it has no key, so only the integrate job's module run judges it\n" +
-		"unlisted internal/moved: the gate lists no package of it, so nothing here ran it\n"; output.String() !=
-		want {
-		test.Errorf("the output reads\n%s\nwant\n%s", output.String(), want)
+		"unlisted internal/moved: the gate lists no package of it, so nothing here ran it\n"; said() != want {
+		test.Errorf("the output reads\n%s\nwant\n%s", said(), want)
+	}
+}
+
+// steward whole-tree says its binaries folder once, on its first line, and flushes it to the runner before any due
+// reader runs, since root checks the folder the line names against the one --work implies before it runs a reader
+// through test-exec. A line that can't reach the runner runs no reader and exits 1, saying why, since its folder went
+// unchecked.
+func TestStewardWholeTreeSaysItsBinariesFolderBeforeAnyReaderRuns(test *testing.T) {
+	test.Parallel()
+	stage := &wholeTreeStage{scratch: "/work"}
+	due := []dueWholeTreeReader{{reader: whole_tree_readers.Reader{Directory: "internal/reader"}}}
+	var reached bytes.Buffer
+	reachedAtRun := ""
+	passing := func(due []dueWholeTreeReader) []wholeTreeOutcome {
+		reachedAtRun = reached.String()
+		return []wholeTreeOutcome{{directory: due[0].reader.Directory, said: wholeTreePassed}}
+	}
+	output := bufio.NewWriter(&reached)
+	code := sayWholeTreeCommand(output, io.Discard, stage, due, nil, passing)
+	if flushError := output.Flush(); flushError != nil {
+		test.Fatal(flushError)
+	}
+	if code != 0 || reachedAtRun != "binaries /work/whole-tree-binaries\n" {
+		test.Errorf("the command exited %d, the runner holding %q when the due readers ran, want 0 and the binaries "+
+			"line alone", code, reachedAtRun)
+	}
+	if want := "binaries /work/whole-tree-binaries\npassed internal/reader\n"; reached.String() != want {
+		test.Errorf("the output reads\n%s\nwant\n%s", reached.String(), want)
+	}
+	closed, createError := os.Create(filepath.Join(test.TempDir(), "output"))
+	if createError != nil {
+		test.Fatal(createError)
+	}
+	if closeError := closed.Close(); closeError != nil {
+		test.Fatal(closeError)
+	}
+	ran := false
+	var said bytes.Buffer
+	code = sayWholeTreeCommand(bufio.NewWriter(closed), &said, stage, due, nil,
+		func(due []dueWholeTreeReader) []wholeTreeOutcome {
+			ran = true
+			return passing(due)
+		})
+	if reason := "the binaries line couldn't reach the runner, so no reader ran"; code != 1 || ran ||
+		!strings.Contains(said.String(), reason) {
+		test.Errorf("a binaries line that couldn't reach the runner exited %d, running the due readers: %t, saying\n%s"+
+			"want 1, no run, and the reason said", code, ran, said.String())
 	}
 }
 
