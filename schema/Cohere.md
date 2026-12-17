@@ -85,7 +85,7 @@ For each rule this file sets differently from the file it extends, the reason wh
 
 What this file builds on: a path to another settings file, relative to this one, or a rule set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides and ignore patterns apply first and this file's after, so a shared tier holds most of the configuration and a project states only what differs. A base two entries share is read once, outermost. A project's own file that leaves it out takes the sets of the library of ours its tsconfig's paths reach, when they reach one; written, even as an empty list, it is taken whole and nothing is looked up.
 
-The rule sets cohere carries: `cohere:adamic`, `cohere:next`, `cohere:react`, `cohere:style`, `cohere:system-inc/base`, `cohere:system-inc/structure`, `cohere:tailwind`, `cohere:typescript`.
+The rule sets cohere carries: `cohere:adamic`, `cohere:next`, `cohere:react`, `cohere:style`, `cohere:system-inc/base`, `cohere:system-inc/base-library`, `cohere:system-inc/nexus`, `cohere:system-inc/nexus-project`, `cohere:system-inc/structure`, `cohere:tailwind`, `cohere:typescript`.
 
 ```json
 { "extends": ["cohere:typescript", "./NexusCohere.jsonc"] }
@@ -253,22 +253,30 @@ cohere-swift's rules, read by cohere-swift itself: under rules, each Swift rule'
 
 ## Our libraries
 
-cohere recognizes a library of ours by a module only it has, reached through the project's `paths` as
-`.ts` or `.tsx`, which declares and exports the class or function below at its top level, read by parsing
-that one file. The project gets that library's sets, and the first row recognized wins. A set given
+cohere recognizes a library of ours by a module only it has, which declares and exports the class or
+function below at its top level, read by parsing that one file. A project on the library reaches the
+module through its `paths` as `.ts` or `.tsx`. The library's own repository, which keeps no tsconfig
+reaching itself, is recognized by the module at its root, with the directories the row names beside
+it, or, checked out inside the project a run stands in, by that project's tsconfig mapping the row's
+alias onto it. The project gets that library's sets, and the first row recognized wins. A set given
 when a package is a dependency applies only when the package.json beside the settings file lists that
 package in `dependencies`, `devDependencies` or `peerDependencies`, and it comes before the row's own:
 
-| Library   | Module                                              | Exports                     | Sets                                                                            |
-| --------- | --------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| Structure | `@structure/source/services/network/NetworkService` | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
-| nexus     | `@nexus/source/capabilities/Capability`             | function `defineCapability` | `cohere:react` when `react` is a dependency, `cohere:system-inc/base`           |
+| Library       | Recognized by                                                                                                          | Exports                     | Sets                                                                            |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
+| nexus         | `source/capabilities/Capability.ts` at the project's root                                                              | function `defineCapability` | `cohere:system-inc/nexus`                                                       |
+| Base          | `source/foundation/module/BaseModule.ts` at the project's root, with the directories `source/api` and `source/modules` | class `BaseModule`          | `cohere:system-inc/base-library`                                                |
+| nexus-project | the `paths` of the project the run stands in mapping `@nexus-project/*` onto a repository nested in it                 | nothing read                | `cohere:system-inc/nexus-project`                                               |
+| Structure     | `@structure/source/services/network/NetworkService` through `paths`                                                    | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
+| nexus         | `@nexus/source/capabilities/Capability` through `paths`                                                                | function `defineCapability` | `cohere:react` when `react` is a dependency, `cohere:system-inc/base`           |
 
 Every tsconfig whose `paths` decide where a module is looked for is an input of the run, and so is
 the package.json a row's dependency sets were decided by, so editing one judges every file again.
 The caches key on the outcome, which row matched, the module it resolved and the sets its
 dependencies gave, detected afresh every run, and never on the module's bytes: an edit to the
-library's code re-judges nothing, and an export gone re-judges everything.
+library's code re-judges nothing, and an export gone re-judges everything. A nested repository's
+markers and directories, present or absent, are inputs of the run too, since a run's key holds the
+outcome of its own project alone.
 
 ## Severities
 

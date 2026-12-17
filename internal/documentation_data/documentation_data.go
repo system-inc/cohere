@@ -28,6 +28,7 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 	golanguagerule "github.com/system-inc/cohere/internal/go_language/rule"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -42,6 +43,11 @@ type Inputs struct {
 	SetNames    []string
 	LoadSet     func(name string) (*settings.Configuration, error)
 	SetContents func(name string) ([]byte, error)
+
+	// GeneratedSets are the sets a generator writes, which sets.json shows by their inputs and rules.json leaves
+	// out of each rule's sets, and Rankings the generator's ranking rows (internal/settings/library_sets).
+	GeneratedSets []library_sets.Library
+	Rankings      map[string]library_sets.Ranking
 
 	// SwiftVerdicts is swift_language/HouseRuleVerdicts.json.
 	SwiftVerdicts []byte

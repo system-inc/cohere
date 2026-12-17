@@ -27,6 +27,11 @@ type projectLocation struct {
 	// LintConfigFileName is the absolute path of the lint config.
 	LintConfigFileName string
 
+	// EnclosingRoot is the run's own Root when this is a repository nested in it that the run loads, whose library an
+	// AliasRoot row recognizes through the run's own tsconfig (settings_file.DetectionFor), and empty for the run's own
+	// project.
+	EnclosingRoot string
+
 	// LintConfigFileNameGiven is whether `--lint-configuration` named it. A named file that is missing is an
 	// error; the default one missing is zero config, the house stack (#bfxz13m).
 	LintConfigFileNameGiven bool

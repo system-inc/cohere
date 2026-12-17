@@ -221,7 +221,9 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 // it, detected afresh (settings_chain.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
 // the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
 func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
-	return settings_chain.DetectionOf(location.LintConfigFileName, location.Root).Outcome(anchor.Stable)
+	return settings_chain.DetectionOf(location.LintConfigFileName, location.Root, location.EnclosingRoot).Outcome(
+		anchor.Stable,
+	)
 }
 
 // runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
@@ -760,15 +762,16 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 }
 
 // lintConfigSources is the lint config and every source it extends, or the config alone when the chain cannot be read.
-// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory
+// projectDirectory is the project whose tsconfig recognizes its library, empty for the config's own directory, and
+// enclosingDirectory the run's own project when the config is a nested repository's, empty otherwise
 // (settings_chain.ReadLayers). An embedded set is named as `cohere:<name>`, which no file is; a caller that stats what
 // it is handed takes configuration.SourcesOnDisk of it.
 //
 // The fallback is not a way past a broken chain: configureLint loads the same chain and fails the run,
 // so a run with an unreadable base is never recorded or replayed. It only keeps the callers here,
 // which name inputs, from naming none.
-func lintConfigSources(path string, projectDirectory string) []string {
-	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
+func lintConfigSources(path string, projectDirectory string, enclosingDirectory string) []string {
+	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory, enclosingDirectory)
 	if sourcesOfError != nil || len(sources) == 0 {
 		return []string{path}
 	}
@@ -780,13 +783,14 @@ func lintConfigSources(path string, projectDirectory string) []string {
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
 // replayed. Its absence is the input, since creating the file changes what runs.
 //
-// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers).
+// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers). The config is
+// the run's own, so it names no enclosing project.
 func declareLintConfigInputs(invocation *cohereInvocation, path string, projectDirectory string) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory)) {
+	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory, "")) {
 		if _, statError := os.Stat(source); statError == nil {
 			session.extraFiles = append(session.extraFiles, source)
 		} else {
@@ -802,6 +806,12 @@ func declareLintConfigInputs(invocation *cohereInvocation, path string, projectD
 // refuses or reads as a new repository, misses too (#r1wsj43). And the git ignore files and index a nested
 // repository's rules were read from to leave a plain folder's settings file out, so the run that no longer leaves it
 // out misses and refuses it: the ignore files present or absent, the index keyed on what it decides there.
+//
+// And the markers and directories a repository's Marker rows looked for (settings_file.Detection.TreeInputs), each
+// present or absent, a marker by its bytes and a directory by its own signature, so a marker written, edited away from
+// its export or deleted, or a directory made or removed, misses and the repository is recognized afresh (#c8hbhd2).
+// The run's own project needs none of these: its key holds its outcome, detected afresh (libraryOutcome), and holds no
+// nested repository's.
 func declareNestedLintConfigInputs(
 	invocation *cohereInvocation,
 	lintConfiguration *settings.Configuration,
@@ -812,13 +822,25 @@ func declareNestedLintConfigInputs(
 		return
 	}
 	for _, repository := range lintConfiguration.Nested() {
-		sources := settings_file.SourcesOnDisk(houseSources(nestedLocation(repository)))
+		sources := settings_file.SourcesOnDisk(houseSources(nestedLocation(repository, nested.enclosingRoot)))
 		sources = append(sources, settings_file.CandidatesIn(repository.Directory)...)
 		for _, source := range sources {
 			if _, statError := os.Stat(source); statError == nil {
 				session.extraFiles = append(session.extraFiles, source)
 			} else {
 				session.extraAbsent = append(session.extraAbsent, source)
+			}
+		}
+		detection := settings_chain.DetectionOf(repository.SettingsFile, repository.Directory, nested.enclosingRoot)
+		for _, path := range detection.TreeInputs() {
+			information, statError := os.Stat(path)
+			switch {
+			case statError != nil:
+				session.extraAbsent = append(session.extraAbsent, path)
+			case information.IsDir():
+				session.extraDirectories = append(session.extraDirectories, path)
+			default:
+				session.extraFiles = append(session.extraFiles, path)
 			}
 		}
 	}
@@ -943,7 +965,10 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 			continue
 		}
 		if settings_file.IsFileName(filepath.Base(path)) {
-			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path, ""))...)
+			session.extraFiles = append(
+				session.extraFiles,
+				settings_file.SourcesOnDisk(lintConfigSources(path, "", ""))...,
+			)
 			continue
 		}
 		session.extraFiles = append(session.extraFiles, path)
@@ -1518,7 +1543,7 @@ func keepSettingsFingerprints(graph *program.Graph, location projectLocation) er
 	graph.LintConfiguration.KeepSettingsFingerprint(fingerprint)
 	for _, repository := range graph.LintConfiguration.Nested() {
 		nested, nestedFingerprintError := settingsFingerprintOf(
-			nestedLocation(repository),
+			nestedLocation(repository, location.Root),
 			repository.Configuration,
 			anchor,
 		)

@@ -105,8 +105,9 @@ func nestedPinSegment(pin nestedPin) string {
 //   - then the run's ignores, and each enclosing nested repository's, outermost in, are asked of the probe, and the
 //     first that takes it is said on standard error, naming the pattern and the file that wrote it, and excluded is
 //     true, since a parent's ignore wins and no rule of the probe's own repository runs on it;
-//   - only then is the probe's own file loaded as the lint loads it (LoadNestedFor): its `cohere` pin a release does
-//     not meet refuses nothing, and the view notes it on standard error, in the footer's words.
+//   - only then is the probe's own file loaded as the lint loads it (LoadNestedFor), with the run's own root as its
+//     enclosing project: its `cohere` pin a release does not meet refuses nothing, and the view notes it on standard
+//     error, in the footer's words.
 func loadProbeSettings(
 	invocation *cohereInvocation,
 	location projectLocation,
@@ -116,7 +117,7 @@ func loadProbeSettings(
 	probePath string,
 ) (configuration *settings.Configuration, excluded bool, loadError error) {
 	if !nested {
-		loaded, loadForError := settings.LoadFor(path, projectDirectory, registeredRuleNames())
+		loaded, loadForError := settings.LoadFor(path, projectDirectory, "", registeredRuleNames())
 		return loaded, false, loadForError
 	}
 	enclosingIgnore, enclosingIgnoreError := enclosingIgnoreOf(location, path, probePath)
@@ -128,7 +129,7 @@ func loadProbeSettings(
 			enclosingIgnore)
 		return nil, true, nil
 	}
-	loaded, loadNestedForError := settings.LoadNestedFor(path, projectDirectory, registeredRuleNames())
+	loaded, loadNestedForError := settings.LoadNestedFor(path, projectDirectory, location.Root, registeredRuleNames())
 	if loadNestedForError != nil {
 		return nil, false, loadNestedForError
 	}
@@ -167,7 +168,11 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 		if boundary.Directory == root.Directory || filepath.Dir(boundary.Directory) == boundary.Directory {
 			break
 		}
-		between = append([]projectLocation{{Root: boundary.Directory, LintConfigFileName: boundary.File}}, between...)
+		between = append([]projectLocation{{
+			Root:               boundary.Directory,
+			LintConfigFileName: boundary.File,
+			EnclosingRoot:      location.Root,
+		}}, between...)
 		directory = filepath.Dir(boundary.Directory)
 	}
 	enclosing = append(enclosing, between...)
@@ -190,14 +195,16 @@ func enclosingIgnoreOf(location projectLocation, governing string, probePath str
 func loadEnclosingSettings(location projectLocation, nested bool) (*settings.Configuration, error) {
 	switch {
 	case usesHouseSets(location) && nested:
-		return settings.LoadNestedHouse(location.LintConfigFileName, location.Root, registeredRuleNames(),
-			settings.HouseDetection{})
+		return settings.LoadNestedHouse(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames(), settings.HouseDetection{})
 	case usesHouseSets(location):
-		return settings.LoadHouse(location.LintConfigFileName, location.Root, registeredRuleNames(),
-			settings.HouseDetection{})
+		return settings.LoadHouse(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames(), settings.HouseDetection{})
 	case nested:
-		return settings.LoadNestedFor(location.LintConfigFileName, location.Root, registeredRuleNames())
+		return settings.LoadNestedFor(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames())
 	default:
-		return settings.LoadFor(location.LintConfigFileName, location.Root, registeredRuleNames())
+		return settings.LoadFor(location.LintConfigFileName, location.Root, location.EnclosingRoot,
+			registeredRuleNames())
 	}
 }

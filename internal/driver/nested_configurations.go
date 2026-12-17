@@ -37,6 +37,10 @@ type nestedConfigurations struct {
 	// configuration ignores left out.
 	governed map[string][]string
 
+	// enclosingRoot is the run's own root, the project every repository here is nested in, whose tsconfig an AliasRoot
+	// row asks (projectLocation.EnclosingRoot).
+	enclosingRoot string
+
 	// walked is every directory from a program file's up to its boundary, the boundary included, so a settings
 	// file or a `.git` created in any of them moves the run cache's key.
 	walked []string
@@ -63,7 +67,7 @@ func attachNestedConfigurations(
 	location projectLocation,
 	lintConfiguration *settings.Configuration,
 ) (nestedConfigurations, error) {
-	found := nestedConfigurations{governed: map[string][]string{}}
+	found := nestedConfigurations{governed: map[string][]string{}, enclosingRoot: location.Root}
 	resolver := settings_file.NewGoverningResolver(location.Root)
 	rootGoverning, rootGoverningError := resolver.For(location.Root)
 	if rootGoverningError != nil {
@@ -147,6 +151,7 @@ func attachNestedConfigurations(
 			Root:               directory,
 			Kind:               location.Kind,
 			LintConfigFileName: governing.File,
+			EnclosingRoot:      location.Root,
 			WorkingDirectory:   location.WorkingDirectory,
 		}, true)
 		if loadError != nil {
@@ -336,9 +341,14 @@ func nestedRuleOptions(
 }
 
 // nestedLocation is the location a nested repository's configuration was loaded for, which the caches read its sources
-// and its library from as they read the run's.
-func nestedLocation(repository settings.NestedRepository) projectLocation {
-	return projectLocation{Root: repository.Directory, LintConfigFileName: repository.SettingsFile}
+// and its library from as they read the run's. enclosingRoot is the run's own root, as attachNestedConfigurations
+// loaded it with.
+func nestedLocation(repository settings.NestedRepository, enclosingRoot string) projectLocation {
+	return projectLocation{
+		Root:               repository.Directory,
+		LintConfigFileName: repository.SettingsFile,
+		EnclosingRoot:      enclosingRoot,
+	}
 }
 
 // nestedSetsLines is the sets line of each nested repository whose configuration has one, prefixed by its directory

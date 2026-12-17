@@ -93,7 +93,8 @@ var ruleSourceNotes = map[string]string{
 	"messageIds": "the message ids the rule's own tests assert (examples/<rule>.json)",
 	"fixKind": "whether the rule's own tests show a fix, a suggestion, or both (examples/<rule>.json); for Go, " +
 		"\"fix\" when a run without --no-fix fixes the rule's findings (internal/go_language's FixingRules)",
-	"sets":            "each carried rule set as the loader resolves it, at warn or error, top-level rules only",
+	"sets": "each carried rule set as the loader resolves it, at warn or error, top-level rules only; a generated " +
+		"set (internal/settings/library_sets) is left out, since its rules are its consumers'",
 	"swift":           "swift_language/HouseRuleVerdicts.json",
 	"typeScriptRules": "swift_language/HouseRuleVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
 }
@@ -136,6 +137,10 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 	}
 	enabledBy := map[string][]RuleSetSeverity{}
 	for _, set := range sets {
+		// A generated set is its consumers' rules again, so naming it beside them would only say the same twice.
+		if set.Generated != nil {
+			continue
+		}
 		for _, setRule := range set.Rules {
 			if setRule.Severity == settings.SeverityOff.String() {
 				continue

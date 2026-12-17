@@ -43,7 +43,7 @@ func IgnoresFor(root string, explicitPath string) (settings_file.IgnoreScope, Ig
 			entriesError,
 		)
 	}
-	sources, sourcesError := settings_chain.SourcesOf(file, "")
+	sources, sourcesError := settings_chain.SourcesOf(file, "", "")
 	if sourcesError != nil {
 		return settings_file.IgnoreScope{}, reads, fmt.Errorf("reading the settings %s extends: %w", file, sourcesError)
 	}

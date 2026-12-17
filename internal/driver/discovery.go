@@ -1095,7 +1095,7 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 	if !isRegularFile(settingsPath) {
 		// A root with no settings file whose tsconfig reaches a library of ours reads as a file that names the
 		// library's sets, so the sets' ignores apply here as they do to its lint.
-		detection, detectionForError := settings_file.DetectionFor(settingsPath, root)
+		detection, detectionForError := settings_file.DetectionFor(settingsPath, root, "")
 		if detectionForError != nil {
 			return nil, detectionForError
 		}
