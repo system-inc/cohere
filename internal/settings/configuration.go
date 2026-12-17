@@ -95,6 +95,10 @@ type Configuration struct {
 	// every project extending it, and a set is never a project.
 	ProjectKind project_kind.Kind
 
+	// unmetPin is checkCoherePin's refusal of CohereVersion by this binary's release, nil when it pins none or the
+	// release meets it. LoadFor and LoadHouse return it; a nested repository's load keeps it (LoadNestedFor).
+	unmetPin error
+
 	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
 	// none. Only the project's own file may write them: a runtime's configuration is a path beside that file, and
 	// a set or a file another extends would decide for every project extending it. Nothing checks with them yet.

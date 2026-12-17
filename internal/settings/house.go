@@ -132,7 +132,38 @@ func OwnSettingsOf(path string, projectDirectory string) (map[string]json.RawMes
 // The returned configuration is the whole house stack: its rules are every rule any set asks for,
 // which is what parity, coverage and selector validation read. Resolve answers per file from the
 // variant that file gets. projectDirectory is as IsZeroConfiguration reads it.
+//
+// A `cohere` pin this binary's release does not meet refuses the load, as LoadFor refuses it.
 func LoadHouse(
+	path string,
+	projectDirectory string,
+	registeredNames []string,
+	detection HouseDetection,
+) (*Configuration, error) {
+	loaded, loadError := loadHouse(path, projectDirectory, registeredNames, detection)
+	if loadError != nil {
+		return nil, loadError
+	}
+	if loaded.unmetPin != nil {
+		return nil, loaded.unmetPin
+	}
+	return loaded, nil
+}
+
+// LoadNestedHouse is LoadHouse for a nested repository's own settings file, whose unmet `cohere` pin is kept on the
+// configuration rather than refused, as LoadNestedFor keeps it.
+func LoadNestedHouse(
+	path string,
+	projectDirectory string,
+	registeredNames []string,
+	detection HouseDetection,
+) (*Configuration, error) {
+	return loadHouse(path, projectDirectory, registeredNames, detection)
+}
+
+// loadHouse is LoadHouse with an unmet `cohere` pin kept on the configuration rather than refused. The whole stack's
+// configuration keeps it, since it is the one the run holds.
+func loadHouse(
 	path string,
 	projectDirectory string,
 	registeredNames []string,

@@ -251,7 +251,29 @@ func Load(path string) (*Configuration, error) {
 // LoadFor is Load knowing the registered rule names, so a key spelled differently from the one it
 // inherits is matched to it by the rules the two actually reach rather than by the shape of the names, and the
 // project's own directory, whose tsconfig recognizes its library, empty for path's own (settings_chain.ReadLayers).
+//
+// A `cohere` pin this binary's release does not meet refuses the load, naming both versions (checkCoherePin).
 func LoadFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
+	loaded, loadError := loadFor(path, projectDirectory, registeredNames)
+	if loadError != nil {
+		return nil, loadError
+	}
+	if loaded.unmetPin != nil {
+		return nil, loaded.unmetPin
+	}
+	return loaded, nil
+}
+
+// LoadNestedFor is LoadFor for a nested repository's own settings file, loaded by a run started above it (#r1wsj43).
+// A root run is one binary, which judges every repository of its program with itself, so a nested file's `cohere`
+// pin that this release does not meet never refuses the run: the configuration keeps the pin in CohereVersion, and
+// the run says on its footer which release judged it.
+func LoadNestedFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
+	return loadFor(path, projectDirectory, registeredNames)
+}
+
+// loadFor is LoadFor with an unmet `cohere` pin kept on the configuration rather than refused.
+func loadFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
 	root, absolutePathError := filepath.Abs(filepath.Dir(path))
 	if absolutePathError != nil {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
@@ -554,9 +576,9 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 		if parseVersionRangeError != nil {
 			return nil, fmt.Errorf("lint config %s: %w", own.Path, parseVersionRangeError)
 		}
-		if checkCoherePinError := checkCoherePin(own.Path, versionRange); checkCoherePinError != nil {
-			return nil, checkCoherePinError
-		}
+		// Kept rather than returned, so a nested repository's load can report it where the run's own refuses it
+		// (LoadFor, LoadNestedFor).
+		loaded.unmetPin = checkCoherePin(own.Path, versionRange)
 		loaded.CohereVersion = &versionRange
 	}
 

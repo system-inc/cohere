@@ -191,3 +191,37 @@ func TestAPublishedReleaseOutsideThePinRefusesNamingBothVersions(test *testing.T
 		test.Fatalf("a dev build should not be held to the pin: %v", loadError)
 	}
 }
+
+// A nested repository's own pin never refuses its load, where the run's own does (#r1wsj43, S6): a root run judges
+// every repository of its program with one binary, so LoadNestedFor and LoadNestedHouse keep the pin on the
+// configuration for the footer to name, while LoadFor and LoadHouse, which load the run's own file, refuse it as
+// they always did.
+//
+// Not parallel: it swaps releaseVersion, as the test above does, which every test loading a pinning config would see.
+func TestANestedRepositorysUnmetPinLoadsWhereTheRunsOwnRefuses(test *testing.T) {
+	original := releaseVersion
+	test.Cleanup(func() { releaseVersion = original })
+	releaseVersion = func() string { return "2.0.0" }
+	path := writeSettingsFiles(test, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(`{"cohere": "^1.0.0"}`),
+	})
+
+	if _, loadError := LoadFor(
+		path,
+		"",
+		nil,
+	); loadError == nil || !strings.Contains(loadError.Error(), "cohere 2.0.0") {
+		test.Errorf("LoadFor of the run's own file loaded under a pin 2.0.0 does not meet: %v", loadError)
+	}
+	if _, loadError := LoadHouse(path, "", nil, HouseDetection{}); loadError == nil {
+		test.Error("LoadHouse of the run's own file loaded under a pin 2.0.0 does not meet")
+	}
+	nested, nestedError := LoadNestedFor(path, "", nil)
+	if nestedError != nil || nested.CohereVersion == nil || nested.CohereVersion.Text != "^1.0.0" {
+		test.Errorf("LoadNestedFor gave %+v (%v), want the configuration with its pin ^1.0.0 kept", nested, nestedError)
+	}
+	house, houseError := LoadNestedHouse(path, "", nil, HouseDetection{})
+	if houseError != nil || house.CohereVersion == nil || house.CohereVersion.Text != "^1.0.0" {
+		test.Errorf("LoadNestedHouse gave %v, want the configuration with its pin ^1.0.0 kept", houseError)
+	}
+}
