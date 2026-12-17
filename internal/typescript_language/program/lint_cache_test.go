@@ -25,8 +25,10 @@ func sampleLintCache() *program.LintCache {
 			{
 				Path:        "/project/source/dirty.ts",
 				ContentHash: program.HashContent("debugger;\n"),
-				Rules:       []string{"no-debugger", "no-empty"},
-				TypedRules:  []string{"await-thenable"},
+				// Not zero, so an encoder that dropped it could not match the zero a decode defaults to.
+				Settings:   program.HashContent("the settings that judge dirty.ts"),
+				Rules:      []string{"no-debugger", "no-empty"},
+				TypedRules: []string{"await-thenable"},
 				// Not zero, so an encoder that dropped it could not match the zero a decode defaults to.
 				TypeFingerprint: program.HashContent("the types debugger; can see"),
 				ShapedRules:     []string{"no-floating-promises"},
@@ -170,6 +172,9 @@ func TestLintCacheRoundTripsEveryField(test *testing.T) {
 		}
 		if got.ContentHash != want.ContentHash {
 			test.Errorf("entry %d ContentHash: %x against %x", index, got.ContentHash, want.ContentHash)
+		}
+		if got.Settings != want.Settings {
+			test.Errorf("entry %d Settings: %x against %x", index, got.Settings, want.Settings)
 		}
 		if strings.Join(got.Rules, ",") != strings.Join(want.Rules, ",") {
 			test.Errorf("entry %d Rules: %v against %v", index, got.Rules, want.Rules)
@@ -418,6 +423,7 @@ func TestLintCacheEntryHasNoUncheckedFields(test *testing.T) {
 	compared := map[string]struct{}{
 		"Path":               {},
 		"ContentHash":        {},
+		"Settings":           {},
 		"Rules":              {},
 		"TypedRules":         {},
 		"TypeFingerprint":    {},

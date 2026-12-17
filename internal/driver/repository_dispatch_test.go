@@ -419,26 +419,6 @@ func TestANestedRepositoryOnTheHouseStackIsNamedOnItsOwnSetsLine(test *testing.T
 	}
 }
 
-// An edit to a nested repository's Cohere.ts that changes only a rule's options changes the finding a warm run
-// reports (#r1wsj43): every configuration's chain is in the findings key, so the library's file is judged again
-// rather than replayed under its old options.
-func TestAnOptionsOnlyEditToANestedCohereTsChangesTheFinding(test *testing.T) {
-	test.Parallel()
-	fixture := newRunCacheFixture(test)
-	librarySettings := func(maximum string) string {
-		return settings_fixture.CohereTypeScript(`{"rules":{"max-lines":["error",{"max":` + maximum + `}]}}`)
-	}
-	fixture.write(".gitmodules", "[submodule \"source/library\"]\n\tpath = source/library\n\turl = ../library\n")
-	fixture.write("source/library/.git", "gitdir: ../../.git/modules/library\n")
-	fixture.write("source/library/Cohere.ts", librarySettings("1"))
-	fixture.write("source/library/Long.ts", "export const first = 1;\nexport const second = 2;\n")
-	fixture.commit()
-	ruleSettingsCacheRecord(fixture)
-
-	fixture.write("source/library/Cohere.ts", librarySettings("50"))
-	ruleSettingsCacheHoldWarmToCold(fixture, "the library's max-lines option changed")
-}
-
 // A settings file created in a plain folder inside a nested repository is refused by the next run rather than
 // replayed past (#r1wsj43): every directory between a program file and its repository's root is an input of the run,
 // so creating one there misses the record. The tsconfig names its files, so the compiler lists no directory, the

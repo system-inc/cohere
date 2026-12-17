@@ -117,6 +117,10 @@ type Configuration struct {
 	// house is the per-file dispatch of a zero-config configuration, nil for one that names its sets.
 	house *houseSets
 
+	// settingsFingerprint is the digest of what this configuration's files are judged by, which the command computes
+	// once and keeps here (KeepSettingsFingerprint), zero until it does. See SettingsFingerprintFor.
+	settingsFingerprint [sha256.Size]byte
+
 	// repositories is the per-file dispatch to the nested repositories whose own settings govern their files
 	// (#r1wsj43), nil for a run with none and for every nested configuration itself.
 	repositories *repositoryDispatch
@@ -195,6 +199,27 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 		}
 	}
 	return nil
+}
+
+// KeepSettingsFingerprint keeps fingerprint as the digest of this configuration's settings: the bytes of every source
+// of its chain, its library outcome and its house fingerprint, which the command computes, since it knows the run's
+// path anchor (driver.settingsFingerprintOf). Kept once per configuration, the run's and each nested repository's.
+func (configuration *Configuration) KeepSettingsFingerprint(fingerprint [sha256.Size]byte) {
+	configuration.settingsFingerprint = fingerprint
+}
+
+// SettingsFingerprintFor is the settings fingerprint of the configuration that governs path: a nested repository's
+// when path is in one, the run's own otherwise (#r1wsj43). A file's cached findings are keyed on it, so an edit to
+// one repository's settings re-judges that repository's files alone. Zero with no configuration, and for one whose
+// fingerprint was never kept.
+func (configuration *Configuration) SettingsFingerprintFor(path string) [sha256.Size]byte {
+	if configuration == nil {
+		return [sha256.Size]byte{}
+	}
+	if nested := configuration.repositories.governing(configuration, path); nested != nil {
+		return nested.Configuration.settingsFingerprint
+	}
+	return configuration.settingsFingerprint
 }
 
 // SettingWriter is the file or set that wrote the setting in force for the rule key at path: the override that

@@ -787,8 +787,10 @@ func (graph *Graph) Walk(callerContext context.Context, files []*ast.SourceFile,
 				var replays map[string]bool
 				if reuse != nil {
 					classes := selection.classNames()
+					fileName := sourceFile.FileName().AsString()
 					keys = cacheKeys{
 						contentHash:      HashContent(sourceFile.Text()),
+						settings:         graph.LintConfiguration.SettingsFingerprintFor(fileName),
 						pure:             classes.pure,
 						typed:            classes.typed,
 						typeFingerprint:  fingerprints[sourceFile.PathKey()],
