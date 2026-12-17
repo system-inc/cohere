@@ -14,10 +14,18 @@ import (
 
 const baseLibraryFile = "/repo/libraries/base/source/Thing.ts"
 
+// libraryRootFile is a file of a library checked from its own root, where no vendored directory
+// names it as the library's.
+const libraryRootFile = "/repo/source/services/Thing.ts"
+
 var baseLibraryOptions = BoundaryNoProjectImportOptions{
 	LibraryDirectory: "/libraries/base/",
 	Allowed:          []string{"@project/Project"},
 }
+
+// bareAllowingProject is the bare form with one allowed specifier: no directory, so the whole
+// project is the library.
+var bareAllowingProject = BoundaryNoProjectImportOptions{Allowed: []string{"@project/Project"}}
 
 func TestBoundaryNoProjectImportFires(test *testing.T) {
 	test.Parallel()
@@ -42,6 +50,64 @@ func TestBoundaryNoProjectImportFires(test *testing.T) {
 				baseLibraryFile,
 				testCase.source,
 				baseLibraryOptions,
+			)
+			rule_testing.ExpectFindings(test, result, "forbiddenProjectImport")
+		})
+	}
+}
+
+// The bare form names no libraryDirectory, so every file is the library's and only an allowed
+// specifier passes. It is how a library checked from its own root lists the rule, and a skip here
+// would leave that library's every '@project' import unjudged.
+func TestBoundaryNoProjectImportBareJudgesTheWholeProject(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name     string
+		fileName string
+		source   string
+		options  rule.Given[BoundaryNoProjectImportOptions]
+	}{
+		{
+			"no options at all",
+			libraryRootFile,
+			"import { helper } from '@project/source/Helper';\n",
+			rule.Given[BoundaryNoProjectImportOptions]{},
+		},
+		{
+			"empty options",
+			libraryRootFile,
+			"import { helper } from '@project/source/Helper';\n",
+			rule.Configured(BoundaryNoProjectImportOptions{}),
+		},
+		{
+			"a file under a vendored-looking path",
+			baseLibraryFile,
+			"import { helper } from '@project/source/Helper';\n",
+			rule.Given[BoundaryNoProjectImportOptions]{},
+		},
+		{
+			"a specifier the allowed list does not name",
+			libraryRootFile,
+			"const helper = require('@project/source/Helper');\n",
+			rule.Configured(bareAllowingProject),
+		},
+		{
+			"near miss on the allowed list",
+			libraryRootFile,
+			"import { secret } from '@project/ProjectSecret';\n",
+			rule.Configured(bareAllowingProject),
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunGiven(
+				test,
+				BoundaryNoProjectImport,
+				testCase.fileName,
+				testCase.source,
+				testCase.options,
 			)
 			rule_testing.ExpectFindings(test, result, "forbiddenProjectImport")
 		})
@@ -87,20 +153,29 @@ func TestBoundaryNoProjectImportStaysSilent(test *testing.T) {
 			"import { helper } from '@project/source/Helper';\n",
 			rule.Configured(baseLibraryOptions),
 		},
-		// A rule registered without its required option must guard nothing rather than guard
-		// everything. Failing open here would have been a silent tree-wide false positive; the
-		// liveness harness in ahra reports exactly this rule as its one dead fixture.
 		{
-			"no options at all",
-			baseLibraryFile,
-			"import { helper } from '@project/source/Helper';\n",
+			"bare, an allowed specifier",
+			libraryRootFile,
+			"import { Project } from '@project/Project';\n",
+			rule.Configured(bareAllowingProject),
+		},
+		{
+			"bare, a sibling alias",
+			libraryRootFile,
+			"import { Thing } from '@structure/source/Thing';\n",
 			rule.Given[BoundaryNoProjectImportOptions]{},
 		},
 		{
-			"empty library directory",
-			baseLibraryFile,
-			"import { helper } from '@project/source/Helper';\n",
-			rule.Configured(BoundaryNoProjectImportOptions{}),
+			"bare, an unrelated package",
+			libraryRootFile,
+			"import { Thing } from '@projector/Thing';\n",
+			rule.Given[BoundaryNoProjectImportOptions]{},
+		},
+		{
+			"bare, a relative import",
+			libraryRootFile,
+			"import { Thing } from './Thing';\n",
+			rule.Given[BoundaryNoProjectImportOptions]{},
 		},
 	}
 	for _, testCase := range cases {

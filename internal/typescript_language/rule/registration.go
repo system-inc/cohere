@@ -35,11 +35,10 @@ type Registration[Options any] struct {
 	DecodeAt func(raw []byte, base OptionsBase) (Options, error)
 	// RequiresOptions is whether the rule declines every file without its options.
 	//
-	// The load-bearing field, and the whole lesson of the inert-rule defect.
-	// `boundary-no-project-import` was enabled and inert for months, declining every file because
-	// its configured directory was empty, which is correct behavior for a misconfigured guard and
-	// indistinguishable from a rule with nothing to report. Marking it required turns that silence
-	// into a failure.
+	// The load-bearing field, and the whole lesson of the inert-rule defect. A guard that declines
+	// every file without its options is behaving correctly for a misconfigured guard and is
+	// indistinguishable from a rule with nothing to report, so enabled without them it checks nothing
+	// in silence. Marking it required turns that silence into a failure.
 	RequiresOptions bool
 }
 

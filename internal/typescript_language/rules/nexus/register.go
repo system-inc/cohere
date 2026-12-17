@@ -20,9 +20,8 @@ func init() {
 		rule.Registration[rule.NoOptions]{Rule: BoundaryNoInternalImport},
 		rule.Registration[rule.NoOptions]{Rule: BoundaryNoNexusOutsideImport},
 		rule.Registration[BoundaryNoProjectImportOptions]{
-			Rule:            BoundaryNoProjectImport,
-			Decode:          rule.DecodeOptionsInto[BoundaryNoProjectImportOptions](),
-			RequiresOptions: true,
+			Rule:   BoundaryNoProjectImport,
+			Decode: rule.DecodeOptionsInto[BoundaryNoProjectImportOptions](),
 		},
 		rule.Registration[ConsistencyNoAbbreviatedIdentifierOptions]{
 			Rule:   ConsistencyNoAbbreviatedIdentifier,
