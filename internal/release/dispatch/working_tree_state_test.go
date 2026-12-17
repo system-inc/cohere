@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -32,7 +32,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 
 	clean, built := version()
 	if !built || strings.Contains(clean, modified) ||
-		!strings.Contains(clean, "commit:         "+release.ShortCommit(fixture.head(test))) {
+		!strings.Contains(clean, "commit:         "+provenance.ShortCommit(fixture.head(test))) {
 		test.Fatalf("a build from a clean tree (built=%v) says:\n%s", built, clean)
 	}
 
@@ -58,7 +58,7 @@ func TestADevelopmentBinaryReportsTheStateOfTheTreeItIsServedTo(test *testing.T)
 	fixture.commit(test, committedFixtureReadme, "README.md")
 	committed, built := version()
 	if strings.Contains(committed, modified) ||
-		!strings.Contains(committed, "commit:         "+release.ShortCommit(fixture.head(test))) {
+		!strings.Contains(committed, "commit:         "+provenance.ShortCommit(fixture.head(test))) {
 		test.Fatalf("after a commit the binary (built=%v) does not name it:\n%s", built, committed)
 	}
 }

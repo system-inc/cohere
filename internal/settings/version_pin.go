@@ -5,12 +5,12 @@ import (
 	"strconv"
 	"strings"
 
-	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // releaseVersion is the version this binary was published as, or "dev" for a local build. A variable
 // so a test can stand in a release.
-var releaseVersion = func() string { return release.Current().Version }
+var releaseVersion = func() string { return provenance.Current().Version }
 
 // checkCoherePin refuses a published release the project's pin does not admit, naming both versions.
 //

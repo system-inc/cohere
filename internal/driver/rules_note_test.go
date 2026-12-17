@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	release "github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // The note has to be true in both directions, like `-version`'s: a clean build of a named commit says
@@ -13,7 +13,7 @@ import (
 func TestRulesProvenanceNoteSaysWhetherACommitReproducesTheList(test *testing.T) {
 	test.Parallel()
 
-	clean := rulesProvenanceNote(release.Provenance{Version: "dev", SelfCommit: "7b434bb4105b"}, 464)
+	clean := rulesProvenanceNote(provenance.Provenance{Version: "dev", SelfCommit: "7b434bb4105b"}, 464)
 	if !strings.Contains(clean, "7b434bb4105b") || !strings.Contains(clean, "reproduces them") {
 		test.Fatalf("a clean build of a named commit does not name it as reproducing the list: %q", clean)
 	}
@@ -22,14 +22,14 @@ func TestRulesProvenanceNoteSaysWhetherACommitReproducesTheList(test *testing.T)
 	}
 
 	dirty := rulesProvenanceNote(
-		release.Provenance{Version: "dev", SelfCommit: "7b434bb4105b", SourceTreeModified: true},
+		provenance.Provenance{Version: "dev", SelfCommit: "7b434bb4105b", SourceTreeModified: true},
 		464,
 	)
 	if !strings.Contains(dirty, "not necessarily what is committed") {
 		test.Fatalf("a build from a dirty tree lost its disclaimer: %q", dirty)
 	}
 
-	unnamed := rulesProvenanceNote(release.Provenance{Version: "dev"}, 464)
+	unnamed := rulesProvenanceNote(provenance.Provenance{Version: "dev"}, 464)
 	if !strings.Contains(unnamed, "not necessarily what is committed") {
 		test.Fatalf("a build naming no commit claims something reproduces it: %q", unnamed)
 	}

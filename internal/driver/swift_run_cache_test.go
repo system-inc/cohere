@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/cache_directory"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -169,13 +169,13 @@ func TestOnlyASwiftBinaryBuiltFromTheWorkingTreeAsksTheTreesState(test *testing.
 // crosses from a child chosen one way to one chosen another.
 func TestSwiftBinaryChoiceFollowsTheResolvesOrder(test *testing.T) {
 	test.Parallel()
-	released := release.Provenance{Version: "1.2.3", SelfCommit: "0123456789abcdef0123456789abcdef01234567"}
-	clean := release.Provenance{Version: "dev", SelfCommit: "0123456789abcdef0123456789abcdef01234567"}
-	modified := release.Provenance{Version: "dev", SelfCommit: clean.SelfCommit, SourceTreeModified: true}
+	released := provenance.Provenance{Version: "1.2.3", SelfCommit: "0123456789abcdef0123456789abcdef01234567"}
+	clean := provenance.Provenance{Version: "dev", SelfCommit: "0123456789abcdef0123456789abcdef01234567"}
+	modified := provenance.Provenance{Version: "dev", SelfCommit: clean.SelfCommit, SourceTreeModified: true}
 	cases := []struct {
 		name       string
 		override   string
-		provenance release.Provenance
+		provenance provenance.Provenance
 		want       string
 	}{
 		{"an override wins over a release", "/tmp/cohere-swift", released, "named /tmp/cohere-swift"},

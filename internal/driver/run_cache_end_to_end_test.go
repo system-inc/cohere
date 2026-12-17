@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/testing/fixture_copy"
 	"github.com/system-inc/cohere/internal/testing/git_index_testing"
 	"github.com/system-inc/cohere/internal/testing/go_root"
@@ -102,7 +102,7 @@ func TestMain(suite *testing.M) {
 	testInvocation.streams.program = os.Args[0]
 	testInvocation.workingDirectory, testInvocation.workingDirectoryError = os.Getwd()
 	testInvocation.executable, testInvocation.executableError = os.Executable()
-	testInvocation.provenance = release.Current()
+	testInvocation.provenance = provenance.Current()
 	// Its log keeps only the lines go reads back, so a replay of its results takes seconds (#pp8rm6e).
 	code := test_log.Trim(suite.Run(), os.Stderr)
 	fixtureCopiesError := fixture_copy.Remove()

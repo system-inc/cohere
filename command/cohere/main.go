@@ -10,7 +10,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/driver"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // main is the one place the process exits, and the one place a run reads the process: it hands driver.RunRequest
@@ -51,6 +51,6 @@ func main() {
 		Errors:                 os.Stderr,
 		VerdictFile:            verdictFile,
 		Started:                driver.ProcessStart(),
-		Provenance:             release.Current(),
+		Provenance:             provenance.Current(),
 	}))
 }

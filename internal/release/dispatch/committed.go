@@ -16,6 +16,7 @@ import (
 
 	"github.com/system-inc/cohere/internal/program_path"
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
@@ -98,10 +99,13 @@ func buildCommitted(paths Paths, packagePath string, build committedBuild, binar
 		}
 	}
 
-	Report.Step("cohere: building from commit %s, its committed tree only", release.ShortCommit(build.Commit))
+	Report.Step("cohere: building from commit %s, its committed tree only", provenance.ShortCommit(build.Commit))
 
 	// A directory of its own, so two runs building at once never extract over each other.
-	created, temporaryDirectoryError := os.MkdirTemp(paths.SnapshotDirectory(), release.ShortCommit(build.Commit)+"-*")
+	created, temporaryDirectoryError := os.MkdirTemp(
+		paths.SnapshotDirectory(),
+		provenance.ShortCommit(build.Commit)+"-*",
+	)
 	if temporaryDirectoryError != nil {
 		return fmt.Errorf("creating a snapshot directory: %w", temporaryDirectoryError)
 	}
@@ -124,7 +128,7 @@ func buildCommitted(paths Paths, packagePath string, build committedBuild, binar
 		"",
 		snapshot,
 	); extractGitArchiveError != nil {
-		return fmt.Errorf("extracting commit %s: %w", release.ShortCommit(build.Commit), extractGitArchiveError)
+		return fmt.Errorf("extracting commit %s: %w", provenance.ShortCommit(build.Commit), extractGitArchiveError)
 	}
 
 	compiler, ensureCompilerError := ensureCompiler(paths, build.CompilerCommit)
@@ -227,7 +231,7 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 		if changeTimesError := os.Chtimes(compiler, time.Now(), time.Now()); changeTimesError != nil {
 			return "", fmt.Errorf(
 				"marking the compiler at %s in use: %w",
-				release.ShortCommit(compilerCommit),
+				provenance.ShortCommit(compilerCommit),
 				changeTimesError,
 			)
 		}
@@ -236,7 +240,7 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 
 	Report.Step(
 		"cohere: extracting the compiler at %s, once per pin (about seven seconds)",
-		release.ShortCommit(compilerCommit),
+		provenance.ShortCommit(compilerCommit),
 	)
 
 	partial, temporaryDirectoryError := os.MkdirTemp(paths.CompilerDirectory(), key+".partial-*")
@@ -263,7 +267,7 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 		return "", fmt.Errorf(
 			"extracting the compiler at %s (if the commit is missing, the submodule has not fetched it: "+
 				"run `git submodule sync && git submodule update --init` in %s): %w",
-			release.ShortCommit(compilerCommit),
+			provenance.ShortCommit(compilerCommit),
 			paths.ModuleDirectory,
 			extractGitArchiveError,
 		)
@@ -289,7 +293,6 @@ func ensureCompiler(paths Paths, compilerCommit string) (string, error) {
 // `GOWORK` is set to the snapshot's own workspace file. An inherited `GOWORK` pointing at the checkout
 // would build the checkout's modules from inside the snapshot without any error.
 func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build committedBuild, outputPath string) error {
-	const packagingPath = "github.com/system-inc/cohere/internal/release/packaging"
 
 	linkerFlags := []string{}
 	arguments := []string{"build", "-buildvcs=false"}
@@ -309,14 +312,14 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 		return formatterIdentityError
 	}
 	linkerFlags = append(linkerFlags,
-		"-X", packagingPath+".selfCommit="+build.Commit,
-		"-X", packagingPath+".compilerCommit="+build.CompilerCommit,
-		"-X", packagingPath+".formatterIdentity="+formatter,
+		"-X", provenance.StampPackage+".selfCommit="+build.Commit,
+		"-X", provenance.StampPackage+".compilerCommit="+build.CompilerCommit,
+		"-X", provenance.StampPackage+".formatterIdentity="+formatter,
 	)
 	// The repository the pin lives in, so `--version` names it beside the commit. Since ffaddb2 the pin is on
 	// a fork, and a bare commit sends a reader to microsoft/TypeScript, where it does not exist.
 	if upstream := committedCompilerUpstream(snapshot); upstream != "" {
-		linkerFlags = append(linkerFlags, "-X", packagingPath+".compilerUpstream="+upstream)
+		linkerFlags = append(linkerFlags, "-X", provenance.StampPackage+".compilerUpstream="+upstream)
 	}
 	arguments = append(arguments, "-ldflags="+strings.Join(linkerFlags, " "), "-o", outputPath, packagePath)
 
@@ -325,7 +328,7 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 		snapshot, slices.Concat(baseEnvironment(paths.environment), []string{workspace, "CGO_ENABLED=0"}))
 	goPath, lookGoError := program_path.InEnvironment(buildEnvironment, "go")
 	if lookGoError != nil {
-		return fmt.Errorf("building cohere from commit %s: %w", release.ShortCommit(build.Commit), lookGoError)
+		return fmt.Errorf("building cohere from commit %s: %w", provenance.ShortCommit(build.Commit), lookGoError)
 	}
 	command := exec.Command(goPath, arguments...)
 	command.Dir = snapshot
@@ -333,7 +336,7 @@ func goBuildSnapshot(paths Paths, snapshot string, packagePath string, build com
 	command.Stderr = os.Stderr
 
 	if runError := command.Run(); runError != nil {
-		return fmt.Errorf("building cohere from commit %s: %w", release.ShortCommit(build.Commit), runError)
+		return fmt.Errorf("building cohere from commit %s: %w", provenance.ShortCommit(build.Commit), runError)
 	}
 	if _, statError := os.Stat(outputPath); statError != nil {
 		return fmt.Errorf("go build reported success but produced no binary at %s: %w", outputPath, statError)
@@ -352,7 +355,7 @@ func proveCommittedBinary(binaryPath string, workingDirectory string, build comm
 	output, outputError := command.CombinedOutput()
 	if outputError != nil {
 		return fmt.Errorf("the binary built from %s failed its own --version (%w), so it was not cached:\n%s",
-			release.ShortCommit(build.Commit), outputError, output)
+			provenance.ShortCommit(build.Commit), outputError, output)
 	}
 	return checkCommittedVersion(string(output), build.Commit)
 }
@@ -363,7 +366,7 @@ func checkCommittedVersion(version string, commit string) error {
 	commitNamed := false
 	for line := range strings.SplitSeq(version, "\n") {
 		fields := strings.Fields(line)
-		if len(fields) == 2 && fields[0] == "commit:" && fields[1] == release.ShortCommit(commit) {
+		if len(fields) == 2 && fields[0] == "commit:" && fields[1] == provenance.ShortCommit(commit) {
 			commitNamed = true
 		}
 	}
@@ -372,7 +375,7 @@ func checkCommittedVersion(version string, commit string) error {
 		return fmt.Errorf(
 			"the binary built from %s does not name that commit in --version, so it cannot be traced back to it "+
 				"and was not cached:\n%s",
-			release.ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			version,
 		)
 	}
@@ -380,7 +383,7 @@ func checkCommittedVersion(version string, commit string) error {
 		return fmt.Errorf(
 			"the binary built from %s reports uncommitted changes, which a committed-tree build cannot have, "+
 				"so it was not cached:\n%s",
-			release.ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			version,
 		)
 	}
@@ -430,7 +433,7 @@ func extractGitArchive(
 	if written == 0 {
 		// An empty extraction builds into nothing that runs, or worse, into something that runs and
 		// checks nothing. A commit always has files, so zero is a failure that has to say so.
-		return fmt.Errorf("git archive of %s wrote no files, which cannot be right", release.ShortCommit(commit))
+		return fmt.Errorf("git archive of %s wrote no files, which cannot be right", provenance.ShortCommit(commit))
 	}
 	return nil
 }

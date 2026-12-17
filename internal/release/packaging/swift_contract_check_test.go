@@ -4,6 +4,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // A platforms-only build can leave the Swift contract check out, and `steward release --stage swift-contract` runs it
@@ -51,7 +53,7 @@ func TestADeferredSwiftContractNeedsPlatformsOnly(test *testing.T) {
 	}, answer.contains)
 	if answer.askedCommit != MinimumReleaseCommit {
 		test.Fatalf("a platforms-only build deferring its check stopped before asking about %s: %v",
-			ShortCommit(MinimumReleaseCommit), buildError)
+			provenance.ShortCommit(MinimumReleaseCommit), buildError)
 	}
 }
 

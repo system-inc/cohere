@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // cohere-swift a gate runs is built from the same commit as the cohere binary running it.
@@ -178,7 +179,7 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		// what was asked rather than guessing which one was missing.
 		return nil, fmt.Errorf(
 			"reading cohere-swift's inputs at %s (%s): %w",
-			release.ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			strings.Join(release.SwiftPackageInputs, ", "),
 			gitOutputError,
 		)
@@ -188,7 +189,7 @@ func swiftPackageInputObjects(paths Paths, commit string) ([]string, error) {
 		return nil, fmt.Errorf(
 			"asked git for %d cohere-swift inputs at %s and got %d answers",
 			len(release.SwiftPackageInputs),
-			release.ShortCommit(commit),
+			provenance.ShortCommit(commit),
 			len(objects),
 		)
 	}
@@ -272,7 +273,7 @@ func moveWorktree(paths Paths, worktree string, commit string) error {
 		return requireCleanWorktreeError
 	}
 	if _, gitOutputError := askGit(paths, worktree, "checkout", "--quiet", "--detach", commit); gitOutputError != nil {
-		return fmt.Errorf("moving cohere-swift's worktree to %s: %w", release.ShortCommit(commit), gitOutputError)
+		return fmt.Errorf("moving cohere-swift's worktree to %s: %w", provenance.ShortCommit(commit), gitOutputError)
 	}
 	return requireWorktreeAt(paths, worktree, commit)
 }
@@ -398,8 +399,8 @@ func requireWorktreeAt(paths Paths, worktree string, commit string) error {
 	if strings.TrimSpace(head) != commit {
 		return fmt.Errorf(
 			"cohere-swift's worktree is at %s after checking out %s",
-			release.ShortCommit(strings.TrimSpace(head)),
-			release.ShortCommit(commit),
+			provenance.ShortCommit(strings.TrimSpace(head)),
+			provenance.ShortCommit(commit),
 		)
 	}
 	return requireCleanWorktree(paths, worktree)
@@ -419,7 +420,7 @@ func proveCommittedSwiftBinary(environment []string, binaryPath string, commit s
 	output, outputError := command.Output()
 	if outputError != nil {
 		return fmt.Errorf("cohere-swift built from %s failed its own --version (%w), so it was not cached: %s",
-			release.ShortCommit(commit), outputError, strings.TrimSpace(standardError.String()))
+			provenance.ShortCommit(commit), outputError, strings.TrimSpace(standardError.String()))
 	}
 
 	scanner := bufio.NewScanner(bytes.NewReader(output))
@@ -434,20 +435,20 @@ func proveCommittedSwiftBinary(environment []string, binaryPath string, commit s
 		if record.SourceTreeModified == nil {
 			return fmt.Errorf(
 				"cohere-swift built from %s reported provenance without sourceTreeModified, so it was not cached",
-				release.ShortCommit(commit),
+				provenance.ShortCommit(commit),
 			)
 		}
 		if *record.SourceTreeModified {
 			return fmt.Errorf(
 				"cohere-swift built from %s reports a modified source tree, which a build from a clean worktree at that commit cannot have, so it was not cached",
-				release.ShortCommit(commit),
+				provenance.ShortCommit(commit),
 			)
 		}
 		return nil
 	}
 	return fmt.Errorf(
 		"cohere-swift built from %s printed no provenance record for --version, so it was not cached:\n%s",
-		release.ShortCommit(commit),
+		provenance.ShortCommit(commit),
 		output,
 	)
 }

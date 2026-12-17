@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -130,7 +130,7 @@ type cohereInvocation struct {
 	cachesOffReason string
 	// provenance is the build the run is, as its request named it (Request.Provenance): what its version
 	// report says, and what its caches are keyed on.
-	provenance release.Provenance
+	provenance provenance.Provenance
 	// started is when the run began, as close to it as the caller can say: main hands it ProcessStart, so a run's
 	// phase line says how much of the process its own numbers explain.
 	started time.Time

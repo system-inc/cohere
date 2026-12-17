@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // `cohere --version` may say which commit's Swift sources the child was built from only when the
@@ -58,12 +58,12 @@ func TestOnlyACleanNamedCohereOffersACommitToCohereSwift(test *testing.T) {
 	test.Parallel()
 	commit := "a97349d9534c52c831ec0835fe7ceba880637fd1"
 	cases := map[string]struct {
-		provenance release.Provenance
+		provenance provenance.Provenance
 		want       string
 	}{
-		"clean, named":       {release.Provenance{SelfCommit: commit}, commit},
-		"dirty, named":       {release.Provenance{SelfCommit: commit, SourceTreeModified: true}, ""},
-		"no commit to offer": {release.Provenance{}, ""},
+		"clean, named":       {provenance.Provenance{SelfCommit: commit}, commit},
+		"dirty, named":       {provenance.Provenance{SelfCommit: commit, SourceTreeModified: true}, ""},
+		"no commit to offer": {provenance.Provenance{}, ""},
 	}
 	for name, testCase := range cases {
 		if got := committedSwiftSource(testCase.provenance); got != testCase.want {
@@ -81,7 +81,7 @@ func TestASwiftBinaryNamedByTheOverrideVouchesForNoCommit(test *testing.T) {
 	invocation := testInvocationIn(test.TempDir(), dispatch.SwiftBinaryOverrideVariable+"="+swiftBinary)
 
 	// A clean named commit, so a resolver that handed the committed source to the override would show it.
-	clean := release.Provenance{SelfCommit: "a97349d9534c52c831ec0835fe7ceba880637fd1"}
+	clean := provenance.Provenance{SelfCommit: "a97349d9534c52c831ec0835fe7ceba880637fd1"}
 	binaryPath, sourceCommit, resolveSwiftBinaryError := resolveSwiftBinary(invocation, projectLocation{}, clean)
 	if resolveSwiftBinaryError != nil {
 		test.Fatal(resolveSwiftBinaryError)

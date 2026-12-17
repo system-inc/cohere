@@ -415,3 +415,46 @@ func TestBuildRefusesAMovedCompiler(test *testing.T) {
 		test.Fatalf("Build failed, but not on the moved compiler: %v", buildError)
 	}
 }
+
+func TestCompilerUpstreamNormalizesBothUrlShapes(test *testing.T) {
+	test.Parallel()
+
+	// git accepts ssh and https remotes, and a build machine's choice of clone should not change
+	// what a release reports. Otherwise two reports of the same pin look different, and a reader
+	// comparing them sees a discrepancy that is not one.
+	cases := map[string]string{
+		"git@github.com:microsoft/TypeScript.git":     "microsoft/TypeScript",
+		"https://github.com/microsoft/TypeScript.git": "microsoft/TypeScript",
+		"https://github.com/microsoft/TypeScript":     "microsoft/TypeScript",
+		"git@github.com:microsoft/typescript-go.git":  "microsoft/typescript-go",
+	}
+	for remote, expected := range cases {
+		if got := NormalizeUpstream(remote); got != expected {
+			test.Errorf("%s normalized to %q, wanted %q", remote, got, expected)
+		}
+	}
+
+	// Anything that is not a recognizable owner/name pair degrades rather than inventing a label.
+	//
+	// `https://github.com/` is the case a length check alone gets wrong, and it was wrong here: its
+	// segments are ["https:", "", "github.com", ""], four of them, so a guard on count passes and
+	// the last two join to "/github.com". That is not a repository, and `--version` printed it as
+	// though it were one. Both halves have to be non-empty, not merely present.
+	for _, unusable := range []string{"", "   ", "not-a-url", "https://github.com/", "https://github.com", "/"} {
+		if got := NormalizeUpstream(unusable); got != "unknown" {
+			test.Errorf("%q normalized to %q rather than unknown", unusable, got)
+		}
+	}
+
+	// Shapes git accepts that are not the two obvious ones. A scheme-prefixed ssh url and a plain
+	// local path both reach this function on a real machine, and neither should degrade.
+	for url, expected := range map[string]string{
+		"ssh://git@github.com/microsoft/TypeScript.git": "microsoft/TypeScript",
+		// Not a machine path: a local path NormalizeUpstream trims, read by no test.
+		"/Users/someone/local/prettier": "local/prettier",
+	} {
+		if got := NormalizeUpstream(url); got != expected {
+			test.Errorf("%s normalized to %q, wanted %q", url, got, expected)
+		}
+	}
+}

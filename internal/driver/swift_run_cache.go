@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/release/dispatch"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
@@ -163,7 +163,7 @@ func workingTreeModified(invocation *cohereInvocation) bool {
 // no hashing and no process: the binary the override names, the one a release ships beside cohere, one built from the
 // commit this cohere was built from, or one built from the working tree's sources. Which binary that is, is declared
 // once the run has it (declareSwiftRunCacheInputs); the choice is keyed so a replay never crosses from one to another.
-func swiftBinaryChoice(override string, provenance release.Provenance) string {
+func swiftBinaryChoice(override string, provenance provenance.Provenance) string {
 	switch {
 	case override != "":
 		return "named " + override

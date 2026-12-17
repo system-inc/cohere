@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // contractLanguage is the words a contract-3 run's output uses for the child that wrote it.
@@ -32,7 +32,7 @@ type contractLanguage struct {
 	// VersionLines are what `--version` prints about the child under cohere's own report, from its
 	// provenance record and the commit whose sources the driver vouches for, or empty when it vouches
 	// for none.
-	VersionLines func(provenance *contractProvenanceRecord, swiftSourceCommit string) []string
+	VersionLines func(record *contractProvenanceRecord, swiftSourceCommit string) []string
 
 	// ExpectedExclusionReasons are the reasons the child gives, in its own words, for files nobody expects a
 	// run to check. Every other reason a project record gives is the run's gap (contractRun.writeExcluded), so an
@@ -134,11 +134,11 @@ var swiftLanguage = contractLanguage{
 
 // swiftVersionLines is cohere-swift's `--version` lines. Only Swift has the source-commit line,
 // because only cohere-swift is built by the launcher from a commit's sources and cached by them.
-func swiftVersionLines(provenance *contractProvenanceRecord, swiftSourceCommit string) []string {
+func swiftVersionLines(record *contractProvenanceRecord, swiftSourceCommit string) []string {
 	lines := []string{fmt.Sprintf("swift: %s %s (commit %s, %s, swift-syntax %s, swift-format %s)",
-		provenance.Program, provenance.Version, provenance.Commit,
-		provenance.Toolchain, provenance.SwiftSyntax, provenance.SwiftFormat)}
-	if provenance.SourceTreeModified {
+		record.Program, record.Version, record.Commit,
+		record.Toolchain, record.SwiftSyntax, record.SwiftFormat)}
+	if record.SourceTreeModified {
 		lines = append(
 			lines,
 			"  cohere-swift was built from uncommitted changes to its own sources under swift_language/, "+
@@ -147,7 +147,7 @@ func swiftVersionLines(provenance *contractProvenanceRecord, swiftSourceCommit s
 	}
 	if swiftSourceCommit != "" {
 		lines = append(lines, fmt.Sprintf("  cohere-swift was built from Swift sources identical to commit %s, "+
-			"as the launcher's cache key requires", release.ShortCommit(swiftSourceCommit)))
+			"as the launcher's cache key requires", provenance.ShortCommit(swiftSourceCommit)))
 	}
 	return lines
 }
@@ -191,14 +191,14 @@ func goLanguage(container string) contractLanguage {
 // The line names the contract the child's record says it speaks. The `swift contract` line above it is
 // cohere's own and stays in every mode, Go's included, because the release reads it from a `--version` run
 // wherever it stands, and cohere's own repository is a Go root.
-func goVersionLines(provenance *contractProvenanceRecord, _ string) []string {
+func goVersionLines(record *contractProvenanceRecord, _ string) []string {
 	contract := "none"
-	if provenance.Contract != nil {
-		contract = fmt.Sprint(*provenance.Contract)
+	if record.Contract != nil {
+		contract = fmt.Sprint(*record.Contract)
 	}
 	lines := []string{fmt.Sprintf("go: %s %s (commit %s, %s, contract %s)",
-		provenance.Program, provenance.Version, provenance.Commit, provenance.Toolchain, contract)}
-	if provenance.SourceTreeModified {
+		record.Program, record.Version, record.Commit, record.Toolchain, contract)}
+	if record.SourceTreeModified {
 		lines = append(lines, "  cohere-go was built from a modified tree, so no commit reproduces it")
 	}
 	return lines

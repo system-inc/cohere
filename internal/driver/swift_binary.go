@@ -12,6 +12,7 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 	"github.com/system-inc/cohere/internal/release/dispatch"
 	"github.com/system-inc/cohere/internal/release/packaging"
+	"github.com/system-inc/cohere/internal/release/provenance"
 )
 
 // swiftFlags are the flags a Swift run takes. The pass-through switches are the ones cohere-swift reads
@@ -188,7 +189,7 @@ var swiftBinaryPlatform = release.Target{GoOperatingSystem: runtime.GOOS, GoArch
 func resolveSwiftBinary(
 	invocation *cohereInvocation,
 	location projectLocation,
-	provenance release.Provenance,
+	provenance provenance.Provenance,
 ) (string, string, error) {
 	if named := invocation.environmentValue(dispatch.SwiftBinaryOverrideVariable); named != "" {
 		if !isRegularFile(named) {
@@ -275,7 +276,7 @@ func resolveSwiftBinary(
 // rules were on disk there and report them under the release's version. A missing sibling is a broken
 // install, and it says so rather than checking nothing. It vouches for no commit: the release stamps
 // none into cohere, and the child's own provenance record names what it was built from.
-func shippedSwiftBinary(invocation *cohereInvocation, provenance release.Provenance) (string, error) {
+func shippedSwiftBinary(invocation *cohereInvocation, provenance provenance.Provenance) (string, error) {
 	executable, executableError := invocation.cohereExecutable()
 	if executableError != nil {
 		return "", fmt.Errorf(
@@ -303,7 +304,7 @@ func shippedSwiftBinary(invocation *cohereInvocation, provenance release.Provena
 // commit to offer: anything else could not be reproduced from one, so neither could a child built to
 // match it. That empty answer is also what keeps `cohere --version` from claiming a commit for a child
 // nothing vouches for.
-func committedSwiftSource(provenance release.Provenance) string {
+func committedSwiftSource(provenance provenance.Provenance) string {
 	if provenance.SelfCommit != "" && !provenance.SourceTreeModified {
 		return provenance.SelfCommit
 	}
