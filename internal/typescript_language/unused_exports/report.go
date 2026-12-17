@@ -22,10 +22,19 @@ import (
 // person ("what did I write that is not doing anything") while being two analyses with different
 // evidence behind them. The report keeps them in separate sections precisely so the reader can trust
 // them differently, which is the honest presentation of two claims of unequal strength.
-func Run(callerContext context.Context, graph *program.Graph, files []*ast.SourceFile, deep bool) (*Report, error) {
+//
+// referencedElsewhere is the exports other programs found referenced, which FindUnreferenced counts as referenced;
+// nil names none.
+func Run(
+	callerContext context.Context,
+	graph *program.Graph,
+	files []*ast.SourceFile,
+	deep bool,
+	referencedElsewhere map[string]map[string]bool,
+) (*Report, error) {
 	roots := module_roots.Build(files)
 
-	report, findUnreferencedError := FindUnreferenced(callerContext, graph, files, roots, deep)
+	report, findUnreferencedError := FindUnreferenced(callerContext, graph, files, roots, deep, referencedElsewhere)
 	if findUnreferencedError != nil {
 		return nil, findUnreferencedError
 	}

@@ -70,7 +70,9 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 // only for what changed (#hfv0ae3). And for every runtime's slot, in every run, since the run cache records the
 // base program's table alone (attachRuntimeTypesCache). The caller holds the table's lock.
 func (caches *programCaches) write(invocation *cohereInvocation) {
-	if caches.types.Unchanged() && caches.computedShapes == 0 {
+	// A runtime's slot on a recorded run holds its findings, which move with every walk, as the session's always
+	// written findings do.
+	if caches.types.Unchanged() && caches.computedShapes == 0 && caches.findings == nil {
 		return
 	}
 	table := program.NewCacheTable()

@@ -2,10 +2,15 @@ package driver
 
 import (
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // ruleFindingsIn is every finding of ruleName in a `--json` run's output, its file relative to root.
@@ -149,5 +154,254 @@ func TestRuntimesLeaveTheLintCountsAsTheyAre(test *testing.T) {
 	}
 	if with, without := counts(`{`+twoRuntimes+`}`), counts(`{}`); with != without {
 		test.Errorf("the lint counts with runtimes are %s, without %s", with, without)
+	}
+}
+
+// suppressionDirective is the directive Value.ts holds over a line no-unsafe-assignment judges by what `config` is.
+const suppressionDirective = "// eslint-disable-next-line @typescript-eslint/no-unsafe-assignment\n"
+
+// blanketDirective silences every rule on the next line, so it is dead wherever no rule reports there, which a fix
+// pass's own rules can prove, as they can't for a directive naming a rule that fixes nothing.
+const blanketDirective = "// eslint-disable-next-line\n"
+
+// writeSuppressionProject is a project where `config` is `any` under WebBrowser, whose types package declares it so
+// when webConfigurationAny holds, and a typed object under Node and under the project's own tsconfig. Value.ts,
+// loaded at run time by a root of each runtime, reads it under directive, which only a program where `config` is
+// `any` uses, and holds a let prefer-const fixes. runtimes is the runtimes block, after a comma, or empty for none.
+func writeSuppressionProject(test *testing.T, runtimes string, webConfigurationAny bool, directive string) string {
+	test.Helper()
+	webConfiguration := "declare const config: any;\n"
+	if !webConfigurationAny {
+		webConfiguration = "declare const config: { name: string };\n"
+	}
+	settings := `{"rules":{"@typescript-eslint/no-unsafe-assignment":"error","prefer-const":"error"}` + runtimes + `}`
+	return writeRuntimesProject(test, settings, map[string]string{
+		"tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":["node","node-config"]`),
+		"tsconfig.web.json":  runtimesTsconfig(`"lib":["ES2021","DOM"],"types":["web-config"]`),
+		"tsconfig.node.json": runtimesTsconfig(`"lib":["ES2022"],"types":["node","node-config"]`),
+		"node_modules/@types/web-config/package.json":  `{"name":"@types/web-config","types":"index.d.ts"}`,
+		"node_modules/@types/web-config/index.d.ts":    webConfiguration,
+		"node_modules/@types/node-config/package.json": `{"name":"@types/node-config","types":"index.d.ts"}`,
+		"node_modules/@types/node-config/index.d.ts":   "declare const config: { name: string };\n",
+		// The let is prefer-const's to fix, so a fixing run passes over Value.ts again and asks of its directive anew.
+		"source/shared/Value.ts": directive + "export const name: string = config.name;\n" +
+			"let counter = 1;\nexport const count = counter;\n",
+		"source/web/Page.ts": "'use client';\nimport { name } from '../shared/Value';\n" +
+			"export const page = name;\n",
+		"source/tools/Script.ts": "import { name } from '../shared/Value';\nexport const script = name;\n",
+	})
+}
+
+// A suppression is unused only if it is unused in every program that linted its file (#zbed9xx): Value.ts's directive
+// keeps WebBrowser's no-unsafe-assignment finding, where `config` is `any`, and keeps nothing under Node, so it is not
+// reported. With `config` typed under WebBrowser too it is dead in both, and is one finding naming both.
+func TestASuppressionOneRuntimeUsesIsNotReportedUnused(test *testing.T) {
+	test.Parallel()
+	unused := func(webConfigurationAny bool) []printedTypeError {
+		test.Helper()
+		root := writeSuppressionProject(test, `,`+twoRuntimes, webConfigurationAny, suppressionDirective)
+		output, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+		return ruleFindingsIn(test, root, output, "unused-disable")
+	}
+	if found := unused(false); len(found) != 1 || found[0].Path != "source/shared/Value.ts" ||
+		!slices.Equal(found[0].Runtimes, []string{"Node", "WebBrowser"}) {
+		test.Fatalf("with config typed everywhere the unused-disable findings are %+v, want one at Value.ts naming "+
+			"Node and WebBrowser, so this proves nothing", found)
+	}
+	if found := unused(true); len(found) != 0 {
+		test.Errorf("a directive WebBrowser uses is reported unused: %+v", found)
+	}
+}
+
+// The fix phase walks under the project's own program alone, before any runtime exists, so it holds the repair of a
+// directive in a file a runtime lints: Value.ts's blanket directive is dead under the project's tsconfig, where
+// `config` is typed, and WebBrowser uses it, so a fixing run leaves it in place, on its first pass and on the pass
+// after prefer-const's fix. The same tree with no runtimes removes it.
+func TestTheFixPhaseKeepsADirectiveARuntimeMayUse(test *testing.T) {
+	test.Parallel()
+	directiveAfterFixing := func(runtimes string) bool {
+		test.Helper()
+		root := writeSuppressionProject(test, runtimes, true, blanketDirective)
+		output, _ := runInProcess(test, root, nil, "--no-format")
+		contents, readError := os.ReadFile(filepath.Join(root, "source", "shared", "Value.ts"))
+		if readError != nil {
+			test.Fatal(readError)
+		}
+		if strings.Contains(output, "panic") {
+			test.Fatalf("the run panicked:\n%s", output)
+		}
+		// The prefer-const fix landing means the file was linted again after it, and its directive asked of anew.
+		if !strings.Contains(string(contents), "const counter = 1;") {
+			test.Fatalf("the prefer-const fix did not land, so no later pass asked of the directive:\n%s\n%s",
+				contents, output)
+		}
+		return strings.Contains(string(contents), "eslint-disable-next-line")
+	}
+	if directiveAfterFixing("") {
+		test.Fatalf("with no runtimes the fix left the dead directive in place, so this proves nothing")
+	}
+	if !directiveAfterFixing(`,` + twoRuntimes) {
+		test.Errorf("the fix removed a directive WebBrowser uses")
+	}
+}
+
+// runtimeLintReplayed matches a runtime's `--verbose` lint line when its slot replayed some file, its name captured.
+var runtimeLintReplayed = regexp.MustCompile(`(?m)^lint under (\S+): [^\n]* files replayed from cache`)
+
+// Two runtimes whose programs hold one file never take each other's lint verdict on it from their findings slots:
+// WebBrowser is strict and Node is not, under the same lib and types, so no-unnecessary-boolean-literal-compare, which
+// can't tell a nullable boolean from a plain one without strictNullChecks, says so in each file Node lints, and its
+// findings at Loose.ts, which both lint, name Node alone, cold and on three warm runs in a row, each warm run's slots
+// replaying. The file's fingerprint is the same in both programs, so a findings section one runtime wrote and the other
+// read would hand it the wrong verdict. Each warm run edits another file, so the run cache misses and the slots answer.
+// The warm runs follow a settings edit, which moves the findings key and not the types key, so they replay only if the
+// run after the edit kept its findings though its slots' types were unchanged.
+func TestTwoRuntimesFindingsSlotsNeverServeEachOther(test *testing.T) {
+	test.Parallel()
+	const sharedImport = "import { on } from '../shared/Loose';\n"
+	files := map[string]string{
+		"tsconfig.web.json":  runtimesTsconfigOver(`"strict":true,"lib":["ES2022"],"types":[]`, `["source"]`),
+		"tsconfig.node.json": runtimesTsconfigOver(`"strict":false,"lib":["ES2022"],"types":[]`, `["source"]`),
+		"source/shared/Loose.ts": "export function on(flag: boolean | undefined): boolean {\n" +
+			"    return flag === true;\n}\n",
+		"source/web/Page.ts":    sharedImport + "export const page = on(true);\n",
+		"source/node/Script.ts": sharedImport + "export const script = on(false);\n",
+		"source/orphan/Bump.ts": "export const bump = 0;\n",
+	}
+	const runtimes = `"runtimes":{"WebBrowser":{"configuration":"tsconfig.web.json","roots":["source/web/**"]},` +
+		`"Node":{"configuration":"tsconfig.node.json","roots":["source/node/**"]}}`
+	root := writeRuntimesProject(
+		test,
+		`{"rules":{"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error"},`+runtimes+`}`,
+		files,
+	)
+	assertions := func(output string) []printedTypeError {
+		test.Helper()
+		var atLoose []printedTypeError
+		for _, finding := range ruleFindingsIn(
+			test,
+			root,
+			output,
+			"@typescript-eslint/no-unnecessary-boolean-literal-compare",
+		) {
+			if finding.Path == "source/shared/Loose.ts" {
+				atLoose = append(atLoose, finding)
+			}
+		}
+		return atLoose
+	}
+	cold, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "--no-cache")
+	want := assertions(cold)
+	if len(want) == 0 || slices.ContainsFunc(want, func(finding printedTypeError) bool {
+		return !slices.Equal(finding.Runtimes, []string{"Node"})
+	}) {
+		test.Fatalf("the cold run's findings at Loose.ts are %+v, want some, each naming Node alone, so this proves "+
+			"nothing\n%s", want, cold)
+	}
+	runCohereInProcess(test, root, "--no-fix", "--no-format")
+	// A settings edit moves every findings key and no types key, so the run after it walks every file again and must
+	// keep what it found, though its slots' types and shapes are unchanged.
+	writeTree(test, root, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(
+		`{"rules":{"@typescript-eslint/no-unnecessary-boolean-literal-compare":"error","no-debugger":"error"},` +
+			runtimes + `}`,
+	)})
+	runCohereInProcess(test, root, "--no-fix", "--no-format")
+	for warmRun := range 3 {
+		writeTree(test, root, map[string]string{"source/orphan/Bump.ts": fmt.Sprintf("export const bump = %d;\n",
+			warmRun+1)})
+		verbose, _ := runCohereInProcess(test, root, "--no-fix", "--no-format")
+		if strings.HasPrefix(verbose, "cached: ") {
+			test.Fatalf("warm run %d replayed the run whole, so its slots answered nothing\n%s", warmRun+1, verbose)
+		}
+		var replayed []string
+		for _, match := range runtimeLintReplayed.FindAllStringSubmatch(verbose, -1) {
+			replayed = append(replayed, match[1])
+		}
+		if !slices.Equal(replayed, []string{"Node", "WebBrowser"}) {
+			test.Fatalf("warm run %d: the slots replayed for %v, want both runtimes, or this proves nothing\n%s",
+				warmRun+1, replayed, verbose)
+		}
+		lines := typeErrorLine.FindAllString(verbose, -1)
+		var assertionLines []string
+		for line := range strings.SplitSeq(verbose, "\n") {
+			if strings.Contains(line, "Loose.ts:") && strings.Contains(line, "no-unnecessary-boolean-literal-compare") {
+				assertionLines = append(assertionLines, line)
+			}
+		}
+		if len(lines) != 0 || len(assertionLines) != len(want) || slices.ContainsFunc(assertionLines,
+			func(line string) bool { return !strings.HasSuffix(line, " (Node)") }) {
+			test.Errorf("warm run %d: Loose.ts's findings are %q, want the cold run's %d, each naming Node alone\n%s",
+				warmRun+1, assertionLines, len(want), verbose)
+		}
+	}
+}
+
+// A dynamic import a runtime's program can't resolve, `import(name)`, leaves what it loads unread, so the runtime was
+// not read whole: `--json` names it among the summary's gaps, with the runtime, the file, where and its argument, and
+// the human footer counts it. It is a gap, not a failure, so the run ends as it would without it.
+func TestAnUnreadDynamicImportIsANamedGap(test *testing.T) {
+	test.Parallel()
+	root := writeRuntimesProject(test, `{`+twoRuntimes+`}`, map[string]string{
+		"source/web/Page.ts": "'use client';\nexport async function load(name: string): Promise<unknown> {\n" +
+			"    return import(name);\n}\n",
+		"source/tools/Script.ts": "export const script = 1;\n",
+	})
+	output, _ := runInProcess(test, root, nil, "--no-fix", "--json")
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	var summary struct {
+		Gaps struct {
+			RuntimeUnreadImports []runtimeUnreadImport `json:"runtimeUnreadImports"`
+		} `json:"gaps"`
+	}
+	if decodeError := json.Unmarshal([]byte(lines[len(lines)-1]), &summary); decodeError != nil {
+		test.Fatalf("the summary line does not decode (%v):\n%s", decodeError, output)
+	}
+	want := []runtimeUnreadImport{{
+		Runtime:   "WebBrowser",
+		Path:      filepath.Join(root, "source", "web", "Page.ts"),
+		Line:      3,
+		Column:    12,
+		Specifier: "name",
+	}}
+	if got := summary.Gaps.RuntimeUnreadImports; !slices.Equal(got, want) {
+		test.Errorf("the unread imports are %+v, want %+v\n%s", got, want, output)
+	}
+	human, _ := runInProcess(test, root, nil, "--no-fix")
+	humanLines := strings.Split(strings.TrimSpace(human), "\n")
+	if footer := humanLines[len(humanLines)-1]; !strings.Contains(footer, "⚠ 1 dynamic import not read") {
+		test.Errorf("the footer %q does not count the unread import\n%s", footer, human)
+	}
+}
+
+// An export a runtime's program refers to is used, though the project's own program resolves the import elsewhere:
+// `#shared` maps to Node.ts under the project's tsconfig and to Web.ts under WebBrowser's, so Page.ts's import uses
+// Web.ts's value only under WebBrowser. With the runtimes the unused report leaves Web.ts out; with none it names it.
+func TestTheUnusedReportCountsAnExportARuntimeImports(test *testing.T) {
+	test.Parallel()
+	paths := func(target string) string {
+		return `"paths":{"#shared":["./source/shared/` + target + `"]}`
+	}
+	unusedReportNamesWeb := func(settings string) bool {
+		test.Helper()
+		root := writeRuntimesProject(test, settings, map[string]string{
+			"tsconfig.json":          runtimesTsconfig(`"lib":["ES2022"],"types":["node"],` + paths("Node.ts")),
+			"tsconfig.web.json":      runtimesTsconfig(`"lib":["ES2021","DOM"],"types":[],` + paths("Web.ts")),
+			"tsconfig.node.json":     runtimesTsconfig(`"lib":["ES2022"],"types":["node"],` + paths("Node.ts")),
+			"source/shared/Node.ts":  "export const value = 'node';\n",
+			"source/shared/Web.ts":   "export const value = 'web';\n",
+			"source/web/Page.ts":     "'use client';\nimport { value } from '#shared';\nexport const page = value;\n",
+			"source/tools/Script.ts": "import { value } from '#shared';\nexport const script = value;\n",
+		})
+		output, _ := runInProcess(test, root, nil, "--no-fix", "--types", "--unused")
+		if !strings.Contains(output, "unused: a report") {
+			test.Fatalf("the run printed no unused report\n%s", output)
+		}
+		return strings.Contains(output, filepath.Join("source", "shared", "Web.ts")+" \u2014")
+	}
+	if !unusedReportNamesWeb(`{}`) {
+		test.Fatalf("with no runtimes the unused report does not name Web.ts, so this proves nothing")
+	}
+	if unusedReportNamesWeb(`{` + twoRuntimes + `}`) {
+		test.Errorf("the unused report names Web.ts, whose value WebBrowser imports")
 	}
 }

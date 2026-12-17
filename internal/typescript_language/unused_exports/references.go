@@ -177,12 +177,17 @@ func symbolOfDeclaration(node *ast.Node) *ast.Symbol {
 // imported names resolved through `GetAliasedSymbol` to a declaration in another file, with zero nil
 // symbols. Pointer identity is what makes a reference in one file and a declaration in another the
 // same fact.
+//
+// referencedElsewhere is the exports another program found referenced (ReferencedExports), by file name and then
+// export name: a runtime that resolves a module the project's own program doesn't (#zbed9xx). An export it names is
+// referenced, as one this program's index knows is. Nil names none. The closure reads this program's index alone.
 func FindUnreferenced(
 	callerContext context.Context,
 	graph *program.Graph,
 	files []*ast.SourceFile,
 	roots *module_roots.Set,
 	deep bool,
+	referencedElsewhere map[string]map[string]bool,
 ) (*Report, error) {
 	report := &Report{FilesAnalyzed: len(files)}
 
@@ -191,6 +196,144 @@ func FindUnreferenced(
 	var inventory []declarationRecord
 	rootSymbols := map[*ast.Symbol]bool{}
 
+	index := buildReferenceIndex(callerContext, graph, files)
+
+	// Pass two: every exported declaration, asked whether the index knows it.
+	for _, file := range files {
+		fileName := file.FileName()
+		if isRoot, _ := roots.IsRoot(fileName.AsString()); isRoot {
+			report.RootedFiles++
+			// A spared file's declarations are roots of the closure, not merely absent from the flat
+			// report. A `page.tsx` is loaded by the framework with no import anywhere, so everything
+			// it reaches is alive, and omitting these would darken every component the app renders.
+			if deep {
+				collectRootSymbols(file, rootSymbols)
+			}
+			continue
+		}
+
+		checker, release := graph.CheckerForFile(callerContext, file)
+		if checker == nil {
+			release()
+			continue
+		}
+
+		text := file.Text()
+		fileExports := 0
+		fileUnusedExports := 0
+		var fileFindings []Unreferenced
+
+		// The closure needs every declaration, not only the exported ones. The private helper that
+		// existed to serve an abandoned export is the second half of an island, and a report that
+		// inventoried only exports could never find it.
+		if deep {
+			inventory = append(inventory, fileDeclarations(file, text)...)
+		}
+
+		for _, statement := range file.Statements.Nodes {
+			for _, declaration := range exportedDeclarations(statement) {
+				name := declaration.name
+				if name == nil {
+					continue
+				}
+				fileExports++
+				report.ExportsAnalyzed++
+
+				symbol := checker.GetSymbolAtLocation(name)
+				if symbol == nil {
+					// A name that does not resolve is a question this analysis cannot answer, and
+					// answering it anyway is how live code gets reported as dead. Skipped and
+					// counted rather than guessed.
+					continue
+				}
+				if index.referenced[symbol] || referencedElsewhere[fileName.AsString()][name.Text()] {
+					continue
+				}
+
+				fileUnusedExports++
+				fileFindings = append(fileFindings, Unreferenced{
+					FileName:    fileName.AsString(),
+					Name:        name.Text(),
+					Kind:        declaration.kind,
+					Range:       TextSpan{Position: statement.Pos(), End: statement.End()},
+					Intentional: findIntentionalMarker(leadingText(text, statement)),
+				})
+			}
+		}
+
+		// A file where every export is unused reads better as one finding about the file than as a
+		// list of its parts. That is the case the brief calls the insight: an abandoned direction
+		// drags a small private world behind it, and naming the file is what makes the world visible.
+		if fileExports > 0 && fileUnusedExports == fileExports {
+			intentional := intentionalReason{}
+			for _, finding := range fileFindings {
+				if finding.Intentional.Present {
+					intentional = finding.Intentional
+					break
+				}
+			}
+			report.Files = append(report.Files, FileUnused{
+				FileName:    fileName.AsString(),
+				Exports:     fileExports,
+				Intentional: intentional,
+			})
+		} else {
+			report.Unreferenced = append(report.Unreferenced, fileFindings...)
+		}
+
+		release()
+	}
+
+	if deep {
+		report.Islands, report.ClosurePasses = computeIslands(index, inventory, rootSymbols)
+		report.DeclarationsAnalyzed = len(inventory)
+	}
+
+	return report, nil
+}
+
+// ReferencedExports is every export of files that something in files refers to, by file name and then export name:
+// the references half of FindUnreferenced asked of one program, so a caller can judge exports over several programs'
+// references, a runtime's among them (#zbed9xx). A file whose checker can't be had, and a name that doesn't resolve,
+// add nothing.
+func ReferencedExports(
+	callerContext context.Context,
+	graph *program.Graph,
+	files []*ast.SourceFile,
+) map[string]map[string]bool {
+	index := buildReferenceIndex(callerContext, graph, files)
+	referenced := map[string]map[string]bool{}
+	for _, file := range files {
+		checker, release := graph.CheckerForFile(callerContext, file)
+		if checker == nil {
+			release()
+			continue
+		}
+		fileName := file.FileName().AsString()
+		for _, statement := range file.Statements.Nodes {
+			for _, declaration := range exportedDeclarations(statement) {
+				if declaration.name == nil {
+					continue
+				}
+				if symbol := checker.GetSymbolAtLocation(declaration.name); symbol != nil && index.referenced[symbol] {
+					if referenced[fileName] == nil {
+						referenced[fileName] = map[string]bool{}
+					}
+					referenced[fileName][declaration.name.Text()] = true
+				}
+			}
+		}
+		release()
+	}
+	return referenced
+}
+
+// buildReferenceIndex is pass one: every symbol that anything in files refers to, and who refers to it.
+func buildReferenceIndex(
+	callerContext context.Context,
+	graph *program.Graph,
+	files []*ast.SourceFile,
+) *referenceIndex {
 	// Pass one: every symbol that anything anywhere refers to, and who refers to it.
 	//
 	// Built from identifier positions rather than from import statements, because a reference is a
@@ -244,98 +387,7 @@ func FindUnreferenced(
 		release()
 	}
 
-	// Pass two: every exported declaration, asked whether the index knows it.
-	for _, file := range files {
-		fileName := file.FileName()
-		if isRoot, _ := roots.IsRoot(fileName.AsString()); isRoot {
-			report.RootedFiles++
-			// A spared file's declarations are roots of the closure, not merely absent from the flat
-			// report. A `page.tsx` is loaded by the framework with no import anywhere, so everything
-			// it reaches is alive, and omitting these would darken every component the app renders.
-			if deep {
-				collectRootSymbols(file, rootSymbols)
-			}
-			continue
-		}
-
-		checker, release := graph.CheckerForFile(callerContext, file)
-		if checker == nil {
-			release()
-			continue
-		}
-
-		text := file.Text()
-		fileExports := 0
-		fileUnusedExports := 0
-		var fileFindings []Unreferenced
-
-		// The closure needs every declaration, not only the exported ones. The private helper that
-		// existed to serve an abandoned export is the second half of an island, and a report that
-		// inventoried only exports could never find it.
-		if deep {
-			inventory = append(inventory, fileDeclarations(file, text)...)
-		}
-
-		for _, statement := range file.Statements.Nodes {
-			for _, declaration := range exportedDeclarations(statement) {
-				name := declaration.name
-				if name == nil {
-					continue
-				}
-				fileExports++
-				report.ExportsAnalyzed++
-
-				symbol := checker.GetSymbolAtLocation(name)
-				if symbol == nil {
-					// A name that does not resolve is a question this analysis cannot answer, and
-					// answering it anyway is how live code gets reported as dead. Skipped and
-					// counted rather than guessed.
-					continue
-				}
-				if index.referenced[symbol] {
-					continue
-				}
-
-				fileUnusedExports++
-				fileFindings = append(fileFindings, Unreferenced{
-					FileName:    fileName.AsString(),
-					Name:        name.Text(),
-					Kind:        declaration.kind,
-					Range:       TextSpan{Position: statement.Pos(), End: statement.End()},
-					Intentional: findIntentionalMarker(leadingText(text, statement)),
-				})
-			}
-		}
-
-		// A file where every export is unused reads better as one finding about the file than as a
-		// list of its parts. That is the case the brief calls the insight: an abandoned direction
-		// drags a small private world behind it, and naming the file is what makes the world visible.
-		if fileExports > 0 && fileUnusedExports == fileExports {
-			intentional := intentionalReason{}
-			for _, finding := range fileFindings {
-				if finding.Intentional.Present {
-					intentional = finding.Intentional
-					break
-				}
-			}
-			report.Files = append(report.Files, FileUnused{
-				FileName:    fileName.AsString(),
-				Exports:     fileExports,
-				Intentional: intentional,
-			})
-		} else {
-			report.Unreferenced = append(report.Unreferenced, fileFindings...)
-		}
-
-		release()
-	}
-
-	if deep {
-		report.Islands, report.ClosurePasses = computeIslands(index, inventory, rootSymbols)
-		report.DeclarationsAnalyzed = len(inventory)
-	}
-
-	return report, nil
+	return index
 }
 
 // exportedDeclaration is one exported name and what kind of thing it names.

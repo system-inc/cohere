@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -28,6 +30,47 @@ import (
 type runtimeLintRequest struct {
 	rules   []rule.Entry
 	timings bool
+}
+
+// runtimeDirectivesHeld is the files the runtimes will lint, by cleaned file name, as near as the base program can
+// say before the fix phase (applyProposedFixes holds their unused-disable repairs): each runtime's roots in graph, and
+// what the base program reaches from them at run time, among the files the runtime's settings govern. The runtimes
+// are built after the fix phase, from the bytes it leaves, so this is read from the base program's resolution; a file
+// only a runtime's own resolution reaches keeps its repairs, and if one removes a directive that runtime needed, its
+// walk reports the finding the directive suppressed. Nil for a run that neither type-checks nor lints, and when no
+// runtime roots a file.
+func runtimeDirectivesHeld(
+	graph *program.Graph,
+	configuration *settings.Configuration,
+	root string,
+	runtimesRun bool,
+) map[string]bool {
+	if !runtimesRun || graph == nil || configuration == nil {
+		return nil
+	}
+	var held map[string]bool
+	for _, runtime := range projectRuntimesOf(configuration, root) {
+		roots := runtimeRoots(graph, configuration, runtime)
+		if len(roots) == 0 {
+			continue
+		}
+		// Ignored: every root is a file of graph, which RunTimeReach refuses only when one is not.
+		reach, _ := graph.RunTimeReach(roots)
+		for fileName := range reach.Files {
+			governingDirectory := ""
+			if governing := configuration.GoverningRepository(fileName); governing != nil {
+				governingDirectory = governing.Directory
+			}
+			if governingDirectory != runtime.repositoryDirectory {
+				continue
+			}
+			if held == nil {
+				held = map[string]bool{}
+			}
+			held[filepath.Clean(fileName)] = true
+		}
+	}
+	return held
 }
 
 // runtimeLintRequestOf is the request a run hands each runtime's walk, nil for a run that doesn't lint, which walks
@@ -56,18 +99,21 @@ func baseLintFiles(scope []*ast.SourceFile, linted map[string]bool) []*ast.Sourc
 
 // runtimeLint is one runtime's lint walk: its label (projectRuntime.label), which its findings name, and how its
 // `--verbose` line names it (projectRuntime.spoken); the files it linted, by file name; the walk's result; its
-// program's compiler options, which its files' readiness is measured under; and what the walk took.
+// program's compiler options, which its files' readiness is measured under; what the walk took; and the dynamic
+// imports in the files it linted whose module its program could not resolve.
 type runtimeLint struct {
-	name    string
-	spoken  string
-	files   map[string]bool
-	result  program.Result
-	options *core.CompilerOptions
-	elapsed time.Duration
+	name          string
+	spoken        string
+	files         map[string]bool
+	result        program.Result
+	options       *core.CompilerOptions
+	elapsed       time.Duration
+	unreadImports []program.UnresolvedDynamicImport
 }
 
 // lintRuntime walks the files runtime loads at run time in runtimeGraph, its program, with lint's rules, configured as
-// the base program, graph, is (configureLintFrom), and answering RuleOffSomewhere from the base's files. roots are the
+// the base program, graph, is (configureLintFrom), and answering RuleOffSomewhere from the base's files. slot is the
+// runtime's own, nil for none, whose findings section the walk replays and records on a recorded run. roots are the
 // runtime's roots, scope the run's files by PathKey, and configuration the run's, which says what governs each file
 // and which ignores reach it. A runtime that loads no file to lint walks nothing, and its result is empty.
 //
@@ -83,6 +129,7 @@ func lintRuntime(
 	roots []string,
 	scope map[tspath.PathKey]struct{},
 	request *runtimeLintRequest,
+	slot *programCaches,
 ) (runtimeLint, error) {
 	walkStart := time.Now()
 	reach, reachError := runtimeGraph.RunTimeReach(roots)
@@ -119,10 +166,17 @@ func lintRuntime(
 		files = append(files, sourceFile)
 		walked.files[fileName] = true
 	}
+	for _, unread := range reach.UnresolvedDynamicImports {
+		if walked.files[unread.File] {
+			walked.unreadImports = append(walked.unreadImports, unread)
+		}
+	}
 	if len(files) > 0 {
 		configureLintFrom(runtimeGraph, configuration, location.Root, invocation)
 		runtimeGraph.RuleSettingsFrom = graph
 		runtimeGraph.CollectTimings = request.timings
+		// After the settings and RuleSettingsFrom, which the findings key reads.
+		attachRuntimeFindingsCache(invocation, runtimeGraph, location, runtime, slot)
 		result, walkError := runtimeGraph.Walk(callerContext, files, request.rules)
 		if walkError != nil {
 			return runtimeLint{}, fmt.Errorf("running rules under the %s runtime: %w", runtime.label(), walkError)
@@ -189,13 +243,14 @@ func lintFindingIdentityOf(diagnostic rule.Diagnostic) lintFindingIdentity {
 }
 
 // mergeLint merges every runtime's lint walk into base, the base program's, which describes the files no runtime
-// lints (Result.ForFiles). With no runtime walk, base is returned as it is, so a project that names no runtime prints
-// what it always has.
+// lints (program.ResultForFiles). With no runtime walk, base is returned as it is, so a project that names no
+// runtime prints what it always has.
 //
-// A finding two runtimes make is one, naming both; the base lints none of a runtime's files, so no base finding is
-// also a runtime's. A crash in a runtime's walk is the run's crash. A file's notes and readiness are those of the
-// program that linted it, and of a file two runtimes linted, the first's notes, and the record that reads least ready
-// (worseAdamic). A file is replayed when every program that linted it replayed it.
+// A finding two runtimes make is one, naming both; the base lints none of a runtime's files, so no base finding is also
+// a runtime's. An unused-disable finding on a file two runtimes linted stands only if both made it
+// (unusedInSomeProgramOnly). A crash in a runtime's walk is the run's crash. A file's notes and readiness are those of
+// the program that linted it, and of a file two runtimes linted, the first's notes, and the record that reads least
+// ready (worseAdamic). A file is replayed when every program that linted it replayed it.
 func mergeLint(base program.Result, lints []runtimeLint) mergedLint {
 	merged := mergedLint{result: base, lints: lints}
 	if len(lints) == 0 {
@@ -268,6 +323,13 @@ func mergeLint(base program.Result, lints []runtimeLint) mergedLint {
 			replayed[fileName] = true
 		}
 	}
+	findings = slices.DeleteFunc(findings, func(finding found) bool {
+		return unusedInSomeProgramOnly(finding.diagnostic, finding.runtimes, lintedBy)
+	})
+	// The coverage block's dead suppressions follow the findings: each is named once, and the count is theirs.
+	merged.result.Coverage.DeadSuppressions = deadSuppressionsAcross(base.Coverage.DeadSuppressions, lints, lintedBy)
+	merged.result.Coverage.UnusedSuppressions = base.Coverage.UnusedSuppressionsForUnrunRules +
+		len(merged.result.Coverage.DeadSuppressions)
 	merged.result.Notes, merged.result.Adamic, merged.result.ReplayedFiles = notes, adamic, replayed
 	merged.result.FilesReplayed = len(replayed)
 	fileName := func(diagnostic rule.Diagnostic) string {
@@ -297,6 +359,51 @@ func mergeLint(base program.Result, lints []runtimeLint) mergedLint {
 		merged.runtimes[index] = finding.runtimes
 	}
 	return merged
+}
+
+// unusedInSomeProgramOnly reports whether diagnostic, found by the runtimes named, is an unused suppression some other
+// program that linted its file used: a directive is dead only if it is dead in every program that linted the file,
+// lintedBy counting them by file name, since a runtime's globals can make the finding it suppresses where another
+// runtime's don't. Every other finding stands as found.
+func unusedInSomeProgramOnly(diagnostic rule.Diagnostic, runtimes []string, lintedBy map[string]int) bool {
+	if diagnostic.RuleName != settings.UnusedDisable || diagnostic.SourceFile == nil {
+		return false
+	}
+	return len(runtimes) < lintedBy[diagnostic.SourceFile.FileName().AsString()]
+}
+
+// deadSuppressionsAcross is the directives that kept nothing in every program that linted their file: the base walk's
+// in the files it lints, and a runtime's where every runtime that linted the file found the directive dead, by file,
+// line and the rules it names. The base walk's sites in a runtime's files are dropped, since the base doesn't lint
+// them: the fix walk lint reuses walked every file, so it names them. The count of directives naming only unrun rules
+// stays the base walk's, which has no file to divide it by.
+func deadSuppressionsAcross(
+	base []program.DeadSuppression,
+	lints []runtimeLint,
+	lintedBy map[string]int,
+) []program.DeadSuppression {
+	key := func(dead program.DeadSuppression) string {
+		return fmt.Sprintf("%s\x00%d\x00%s", dead.File, dead.Line, strings.Join(dead.Rules, "\x00"))
+	}
+	var across []program.DeadSuppression
+	for _, dead := range base {
+		if lintedBy[dead.File] == 0 {
+			across = append(across, dead)
+		}
+	}
+	foundBy := map[string]int{}
+	for _, walked := range lints {
+		for _, dead := range walked.result.Coverage.DeadSuppressions {
+			if !walked.files[dead.File] {
+				continue
+			}
+			foundBy[key(dead)]++
+			if foundBy[key(dead)] == lintedBy[dead.File] {
+				across = append(across, dead)
+			}
+		}
+	}
+	return across
 }
 
 // worseAdamic is the record of two programs' measures of one file that reads least ready: one unmeasured, or else the
@@ -380,6 +487,30 @@ func lintFileCountsOf(
 	}
 	counts.rules = len(offered)
 	return counts
+}
+
+// noteRuntimeUnreadImports names each dynamic import a runtime's program could not resolve in a file it linted, one
+// note each under `--verbose`, and keeps every one among the summary's gaps, which `--json` names and the footer
+// counts.
+//
+// Mutates: invocation each unread import is among the summary's gaps
+func noteRuntimeUnreadImports(invocation *cohereInvocation, lints []runtimeLint) {
+	for _, walked := range lints {
+		for _, unread := range walked.unreadImports {
+			fmt.Fprintf(accountOutput(invocation, invocation.streams.errors),
+				"note: %s:%d:%d imports %s, which the runtime %s can't resolve, so what it loads was not read\n",
+				unread.File, unread.Line, unread.Column, unread.Specifier, walked.spoken)
+			invocation.summary.Gaps.RuntimeUnreadImports = append(invocation.summary.Gaps.RuntimeUnreadImports,
+				runtimeUnreadImport{
+					Runtime:   walked.name,
+					Path:      unread.File,
+					Line:      unread.Line,
+					Column:    unread.Column,
+					Specifier: unread.Specifier,
+				})
+		}
+	}
+	showWarning(invocation)
 }
 
 // printRuntimeLintLines prints each runtime's `--verbose` line after the lint phase's own: its findings before the

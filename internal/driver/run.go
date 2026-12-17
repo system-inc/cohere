@@ -1306,6 +1306,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			*maximumFixPasses,
 			mutate,
 			early,
+			runtimeDirectivesHeld(graph, lintConfiguration, location.Root, runTypes || runLint),
 		)
 		fixDuration := time.Since(fixStart)
 		// With no formatter the transform only declines each file, which is not formatting.
@@ -1537,7 +1538,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// left, and the files a runtime holds are its to report, and the files it loads its to lint. See
 		// checkRuntimes.
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, check,
-			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules)
+			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}
@@ -1625,7 +1626,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	// A run that lints and doesn't type-check builds each runtime's program for its walk alone. See checkRuntimes.
 	if runLint && !runTypes {
 		checkedRuntimes, runtimesError := checkRuntimes(invocation, backgroundContext, location, graph, nil,
-			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules)
+			lintConfiguration, projectFiles, *singleThreaded, runCacheInputs, !*noFix, runtimeLintRules, runUnused)
 		if runtimesError != nil {
 			return runEnd{}, runtimesError
 		}
@@ -1688,6 +1689,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		// One finding per lint finding, however many programs made it, each naming the runtimes that did.
 		merged := mergeLint(result, runtimeChecks.lints)
+		noteRuntimeUnreadImports(invocation, merged.lints)
 		lintCounts := lintFileCountsOf(merged, projectFiles, lintConfiguration)
 		result = merged.result
 		lintDuration := time.Since(lintStart)
@@ -1784,7 +1786,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			)
 		}
 
-		unusedResult, runError := unused_exports.Run(backgroundContext, graph, projectFiles, *unusedDeep)
+		unusedResult, runError := unused_exports.Run(backgroundContext, graph, projectFiles, *unusedDeep,
+			runtimeChecks.referencedExports)
 		if runError != nil {
 			return runEnd{}, fmt.Errorf("running the unused report: %w", runError)
 		}

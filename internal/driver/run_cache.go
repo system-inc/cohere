@@ -1269,7 +1269,7 @@ func attachFindingsCache(invocation *cohereInvocation, graph *program.Graph, loc
 		// Without a file's settings nothing of it can be proven unchanged, so nothing is replayed or recorded.
 		return
 	}
-	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location)
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
 	if findingsCacheKeyError != nil {
 		// Without a key nothing can be proven unchanged, so nothing is replayed or recorded.
 		return
@@ -1422,11 +1422,12 @@ func readTypesSlot(
 	key [sha256.Size]byte,
 ) *programCaches {
 	release, _ := holdTableReadLock(directory, tableWriterWait)
-	// Ignored: a table missing or unreadable reads as empty, as the comment above says.
+	// Ignored: a table missing or unreadable reads as empty, as the comment above says. A runtime's slot reads its
+	// findings too on a run the run cache records, the one kind that keeps them (attachRuntimeFindingsCache).
 	table, _ := program.ReadCacheTable(
 		directory,
 		cacheTableIdentity(invocation),
-		program.CacheTableSections{Signatures: true, Types: true},
+		program.CacheTableSections{Signatures: true, Types: true, Findings: invocation.runCache != nil},
 		anchor,
 	)
 	release()
@@ -1473,13 +1474,19 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 // The directive catalog every file's directives are read against is the union of every configuration's rule keys,
 // and it is not in the key: a file with a directive is dispatched on every run, replay or not, and its directives
 // are read and tallied against this run's catalog (program.LintCacheEntry.Directives), so no cached answer holds it.
+//
+// graph's tsconfig is configurationFileName, and facts are what else tells this program's section from another's: none
+// for the project's own program, whose key is the above alone, and a runtime's name, roots and repository for a
+// runtime's (runtimeKeyFacts), whose own slot keeps its findings (#zbed9xx).
 func findingsCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,
-	location projectLocation,
+	root string,
+	configurationFileName string,
+	runtimeFacts ...string,
 ) (program.RunCacheKeyParts, error) {
-	anchor := program.NewPathAnchor(location.Root)
-	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, location.Root, location.ConfigurationFileName)
+	anchor := program.NewPathAnchor(root)
+	facts, compilerOptionsFactsError := compilerOptionsFacts(graph, root, configurationFileName)
 	if compilerOptionsFactsError != nil {
 		return program.RunCacheKeyParts{}, compilerOptionsFactsError
 	}
@@ -1489,6 +1496,7 @@ func findingsCacheKey(
 		names = append(names, registered.Name)
 	}
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
+	facts = append(facts, runtimeFacts...)
 	return program.RunCacheKeyPartsOfRunning(
 		invocation.executable, invocation.runningExecutable, nil, anchor.Resolved(), facts...)
 }
@@ -1597,6 +1605,12 @@ func runtimeTypesCacheKey(
 	location projectLocation,
 	runtime projectRuntime,
 ) ([sha256.Size]byte, error) {
+	return typesCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration, runtimeKeyFacts(runtime)...)
+}
+
+// runtimeKeyFacts is what a runtime's types and findings keys hold beyond its own tsconfig chain: its name, its roots
+// as written and, for a nested repository's, that repository.
+func runtimeKeyFacts(runtime projectRuntime) []string {
 	roots := make([]string, 0, len(runtime.runtime.Roots))
 	for _, root := range runtime.runtime.Roots {
 		if root.Glob != "" {
@@ -1609,7 +1623,44 @@ func runtimeTypesCacheKey(
 	if runtime.repository != "" {
 		facts = append(facts, "repository="+runtime.repository)
 	}
-	return typesCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration, facts...)
+	return facts
+}
+
+// attachRuntimeFindingsCache gives a runtime's program, graph, the findings section of its own slot, as
+// attachFindingsCache gives the base program the run cache's: only for a run the run cache records, so it is exactly
+// as narrow as the base's, and only once graph is configured for lint and answers RuleOffSomewhere from the base's
+// files (lintRuntime), which its key holds. Its key is the base's with the runtime's own tsconfig chain and facts
+// (runtimeKeyFacts), so no runtime's findings serve another's, whatever directory holds them. Nothing with no slot:
+// the runtime then walks every file.
+//
+// Mutates: graph its findings cache is its slot's, which its walk consults and records
+//
+// Mutates: slot its findings section is what this run records into it
+func attachRuntimeFindingsCache(
+	invocation *cohereInvocation,
+	graph *program.Graph,
+	location projectLocation,
+	runtime projectRuntime,
+	slot *programCaches,
+) {
+	if slot == nil || invocation.runCache == nil {
+		return
+	}
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, runtime.runtime.Configuration,
+		runtimeKeyFacts(runtime)...)
+	if findingsCacheKeyError != nil {
+		cacheNote(invocation, slot.directory, fmt.Sprintf(
+			"the runtime %s keeps no findings cache this run, so every file it lints is walked: its key could not "+
+				"be read: %v", runtime.spoken(), firstLine(findingsCacheKeyError.Error())))
+		return
+	}
+	slot.findingsKeyParts = parts
+	slot.findings = program.NewFindingsReuse(sha256.Sum256([]byte(parts.Key())), slot.table.Findings, slot.anchor)
+	graph.FindingsReuse = slot.findings
+	// An entry recorded by a run that did not measure readiness was never measured, as attachFindingsCache says.
+	if graph.Readiness != nil {
+		slot.findings.MeasureReadiness()
+	}
 }
 
 // compilerOptionsFacts is graph's tsconfig, configurationFileName, and every file in its extends chain, by path from

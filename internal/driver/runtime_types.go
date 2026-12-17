@@ -20,6 +20,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/unused_exports"
 )
 
 // A project's runtimes (#zbed9xx) are each a program of its own, built from the runtime's roots under its own tsconfig
@@ -44,6 +45,10 @@ type runtimePrograms struct {
 	linted      map[string]bool
 	lints       []runtimeLint
 	lintStopped bool
+
+	// referencedExports is every export some runtime's program refers to, by file name and then export name, which
+	// the unused report counts as referenced (unused_exports.ReferencedExports); nil in a run that doesn't ask for it.
+	referencedExports map[string]map[string]bool
 }
 
 // runtimeTypeCheck is one runtime's type check: its label (projectRuntime.label), which its findings name, and how its
@@ -116,7 +121,8 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 // a walk of a runtime checked before it is thrown away with the rest of lint when the types phase bails.
 //
 // baseCheck is nil in a run that doesn't type-check, and then no runtime is checked either. lint is nil in a run that
-// doesn't lint, and then no runtime is walked.
+// doesn't lint, and then no runtime is walked. unused asks each runtime's program what exports it refers to, for the
+// unused report, since a runtime may resolve a module the project's own program doesn't.
 //
 // Each runtime checks against its own slot (attachRuntimeTypesCache) and keeps its build info in the slot's directory,
 // so a warm run replays what its own program found before, never another's.
@@ -145,6 +151,7 @@ func checkRuntimes(
 	inputs *program.InputRecorder,
 	persist bool,
 	lint *runtimeLintRequest,
+	unused bool,
 ) (runtimePrograms, error) {
 	var runtimes []projectRuntime
 	var roots [][]string
@@ -211,12 +218,15 @@ func checkRuntimes(
 			noteRuntimeNotChecked(invocation, runtime, "type-checks none of the files it holds")
 			continue
 		}
+		// A run that type-checks keeps each runtime's slot, its types section and, on a recorded run, its findings,
+		// which lint reads below. A run that only lints is never recorded, and keeps none.
+		var slot *programCaches
 		if baseCheck != nil {
 			// The build parsed beside the base program's check; the slot, whose shapes may take a declaration emit,
 			// and the checking wait for it to end.
 			baseCheck.wait()
 			checkStart := time.Now()
-			slot := attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)
+			slot = attachRuntimeTypesCache(invocation, runtimeGraph, location, runtime)
 			check := startTypeCheck(invocation, callerContext, runtimeGraph,
 				runtimeBuildInformationStore(invocation, location.Root, slot), slot)
 			var reported []*ast.SourceFile
@@ -243,11 +253,15 @@ func checkRuntimes(
 			found.checks = append(found.checks, typeCheck)
 			found.lintStopped = found.lintStopped || sourceTypeFindings(typeCheck.findings) > 0
 		}
+		if unused {
+			found.referencedExports = mergeReferencedExports(found.referencedExports,
+				unused_exports.ReferencedExports(callerContext, runtimeGraph, runtimeGraph.ProjectFiles()))
+		}
 		if lint == nil || found.lintStopped {
 			continue
 		}
 		walked, walkError := lintRuntime(callerContext, invocation, location, graph, runtimeGraph, configuration,
-			runtime, roots[index], scope, lint)
+			runtime, roots[index], scope, lint, slot)
 		if walkError != nil {
 			return runtimePrograms{}, walkError
 		}
@@ -257,6 +271,27 @@ func checkRuntimes(
 		found.lints = append(found.lints, walked)
 	}
 	return found, nil
+}
+
+// mergeReferencedExports is into with every export in more added, each by file name and then export name, made when
+// into is nil and more names some.
+func mergeReferencedExports(
+	into map[string]map[string]bool,
+	more map[string]map[string]bool,
+) map[string]map[string]bool {
+	merged := into
+	for fileName, names := range more {
+		if merged == nil {
+			merged = map[string]map[string]bool{}
+		}
+		if merged[fileName] == nil {
+			merged[fileName] = map[string]bool{}
+		}
+		for name := range names {
+			merged[fileName][name] = true
+		}
+	}
+	return merged
 }
 
 // noteRuntimeNotChecked says that runtime was not checked in this run, and why, in every mode, `--json` among them,

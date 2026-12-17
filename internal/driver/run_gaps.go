@@ -62,6 +62,11 @@ type runGaps struct {
 	// The files such a runtime would hold are the project's own program's to report. A gap, not a failure, said on its
 	// own line in every view and counted on the footer.
 	RuntimesNotChecked []string `json:"runtimesNotChecked,omitempty"`
+	// RuntimeUnreadImports is each dynamic import in a file a runtime lints whose module that runtime's program
+	// could not resolve, `import(variable)` among them (program.RunTimeReach): what it loads is unknown, so the
+	// runtime was not read whole. A gap, not a failure, since everything readable was read: named on its own line under
+	// `--verbose` and counted on the footer.
+	RuntimeUnreadImports []runtimeUnreadImport `json:"runtimeUnreadImports,omitempty"`
 	// ModifiedBuild is a binary built from a modified tree, which no commit reproduces.
 	ModifiedBuild bool `json:"modifiedBuild"`
 	// Unread is files the run could not check for any other reason, said as the run said it.
@@ -161,6 +166,16 @@ type patternTimeout struct {
 	Pattern string `json:"pattern"`
 	Path    string `json:"path"`
 	Count   int    `json:"count"`
+}
+
+// runtimeUnreadImport is one dynamic import a runtime could not read: the runtime, by its label (`Node`, `Library:
+// Node`), the file and where in it, one-based, and its argument as written.
+type runtimeUnreadImport struct {
+	Runtime   string `json:"runtime"`
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
+	Column    int    `json:"column"`
+	Specifier string `json:"specifier"`
 }
 
 // unrecordedReason is what a run that checked nothing says of the files no reason counted. Such a file was kept
