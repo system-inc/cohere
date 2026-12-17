@@ -78,12 +78,14 @@ func printFinding(invocation *cohereInvocation, out *bufio.Writer, finding runFi
 	streams.Show(out)
 }
 
-// compilerFinding is a type error as a runFinding: its rule is its TypeScript code.
-func compilerFinding(diagnostic *ast.Diagnostic) runFinding {
+// compilerFinding is a type error as a runFinding: its rule is its TypeScript code, and runtimes the runtimes whose
+// programs found it, none for the project's own program.
+func compilerFinding(diagnostic *ast.Diagnostic, runtimes []string) runFinding {
 	finding := runFinding{
 		Severity: "error",
 		Rule:     fmt.Sprintf("TS%d", diagnostic.Code()),
 		Message:  singleLineDescription(diagnosticMessage(diagnostic)),
+		Runtimes: runtimeNamesOf(runtimes),
 	}
 	if sourceFile := diagnostic.File(); sourceFile != nil {
 		line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())

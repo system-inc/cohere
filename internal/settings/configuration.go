@@ -101,7 +101,8 @@ type Configuration struct {
 
 	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
 	// none. Only the project's own file may write them: a runtime's configuration is a path beside that file, and
-	// a set or a file another extends would decide for every project extending it. Nothing checks with them yet.
+	// a set or a file another extends would decide for every project extending it. The types phase checks each
+	// runtime's files under its tsconfig (the driver's checkRuntimeTypes).
 	Runtimes []Runtime
 
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. Only

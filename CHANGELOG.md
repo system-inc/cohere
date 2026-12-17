@@ -409,9 +409,17 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   add them.
 
 A `Cohere.ts` may name the `runtimes` its TypeScript runs in, each with its own tsconfig and the roots of its
-program. So far cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file
-and key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots; nothing
-is checked per runtime yet (#zbed9xx).
+program. cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file and
+key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots (#zbed9xx).
+
+Each runtime's files are type-checked under its own tsconfig. After the fix phase, a runtime's program is built from
+its roots, the project files a glob matches or whose prologue holds a directive, and it reports the type errors of
+every project file it holds, the ones it reaches by a type alone included; the project's own tsconfig reports the
+files no runtime holds. A type error found by two runtimes is one finding naming both, `(Node, WebBrowser)` at the end
+of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its own `types under` line. A runtime whose
+roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.
+A runtime's type check is cold on every run for now, and lint and fixes still read the project's own tsconfig alone,
+so a fix that only a runtime's globals would judge is not yet made under them (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 

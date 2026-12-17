@@ -94,25 +94,32 @@ func fixingRules(fixedBy map[string]int) string {
 }
 
 // findingLine is one finding as the human view prints it: `path:line:col severity rule message`, the
-// severity and rule dim, an error's severity red.
+// severity and rule dim, an error's severity red, and a type error a runtime found ending in the runtimes, dim.
 func findingLine(finding runFinding, style textStyle) string {
 	severity := style.dim(finding.Severity)
 	if finding.Severity == "error" {
 		severity = style.red(finding.Severity)
 	}
+	// After the message, so the lead every reader keys on stays where it is.
+	runtimes := ""
+	if finding.Runtimes != "" {
+		runtimes = " " + style.dim("("+string(finding.Runtimes)+")")
+	}
 	// The rule alone, without which of its messages this is: a person reads the message, and `--json`
 	// carries the message id for a program. A finding about no one file, such as a formatter that could not
 	// run at all, has no location to lead with.
 	if finding.Path == "" {
-		return fmt.Sprintf("%s %s %s", severity, style.dim(finding.Rule), singleLineDescription(finding.Message))
+		return fmt.Sprintf("%s %s %s%s", severity, style.dim(finding.Rule), singleLineDescription(finding.Message),
+			runtimes)
 	}
 	return fmt.Sprintf(
-		"%s:%d:%d %s %s %s",
+		"%s:%d:%d %s %s %s%s",
 		finding.Path,
 		finding.Line,
 		finding.Column,
 		severity,
 		style.dim(finding.Rule),
 		singleLineDescription(finding.Message),
+		runtimes,
 	)
 }

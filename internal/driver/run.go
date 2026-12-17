@@ -1522,12 +1522,33 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				invocation.baseCaches(),
 			)
 		}
-		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(
-			invocation,
-			backgroundContext, check, graph, location, lintConfiguration, projectFiles, !*noFix)
-		if scopeError != nil {
-			return runEnd{}, scopeError
+		// The settings say which files a plain ignore keeps out of every check, and which runtimes the project runs
+		// in. A run that neither fixes nor lints has not loaded them yet.
+		typesSettings := lintConfiguration
+		if typesSettings == nil {
+			loaded, loadError := loadLintConfiguration(graph, location)
+			if loadError != nil {
+				return runEnd{}, fmt.Errorf("loading the lint config: %w", loadError)
+			}
+			// A nested repository's own ignores decide which of its files keep the type check, after its parent's.
+			if _, attachNestedConfigurationsError := attachNestedConfigurations(
+				graph,
+				location,
+				loaded,
+			); attachNestedConfigurationsError != nil {
+				return runEnd{}, attachNestedConfigurationsError
+			}
+			typesSettings = loaded
 		}
+		// Each runtime's program is built here, after the fix phase and any rebuild, so it checks the bytes the fixes
+		// left, and the files a runtime holds are its to report. See checkRuntimeTypes.
+		runtimeChecks, runtimesError := checkRuntimeTypes(invocation, backgroundContext, location, graph, check,
+			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix)
+		if runtimesError != nil {
+			return runEnd{}, runtimesError
+		}
+		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
+			typesSettings, projectFiles, runtimeChecks.held, !*noFix)
 		// The check's own time plus what finishing it took, rather than the wait here, which is nothing when the
 		// check ran alongside the walk. The phase line can then add up to more than the run, and says by how much.
 		finishing := check.finished
@@ -1536,18 +1557,22 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		typesDuration := check.elapsed + time.Since(finishing)
 
-		for _, diagnostic := range typeDiagnostics {
-			if file := diagnostic.File(); file != nil && !graph.IsOptionsDiagnostic(diagnostic) {
+		// One finding per type error, however many programs found it, each naming the runtimes that did.
+		typeFindings := mergeTypeFindings(typeFindingsOf(graph, typeDiagnostics), runtimeChecks.checks)
+		foundDiagnostics := make([]*ast.Diagnostic, len(typeFindings))
+		for index, found := range typeFindings {
+			foundDiagnostics[index] = found.diagnostic
+			if file := found.diagnostic.File(); file != nil && !found.options {
 				typeErrorFiles[file.FileName().AsString()] = true
 			}
 		}
-		if !foldTypeDiagnostics(invocation, missingInputs, typeDiagnostics) {
-			for _, diagnostic := range typeDiagnostics {
-				printCompilerDiagnostic(invocation, diagnostic)
+		if !foldTypeDiagnostics(invocation, missingInputs, foundDiagnostics) {
+			for _, found := range typeFindings {
+				printCompilerDiagnostic(invocation, found.diagnostic, found.runtimes)
 			}
 		}
-		findings += len(typeDiagnostics)
-		invocation.summary.TypeErrors += len(typeDiagnostics)
+		findings += len(typeFindings)
+		invocation.summary.TypeErrors += len(typeFindings)
 
 		// Counted among the files reported on: the check covers the whole program whatever the scope.
 		replayedClause := ""
@@ -1559,8 +1584,15 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 			"types: %d diagnostics over %d files in %s%s\n",
-			len(typeDiagnostics), len(typeChecked), round(typesDuration), replayedClause,
+			len(typeFindings), len(typeChecked), round(typesDuration), replayedClause,
 		)
+		// Each runtime's own count, before the merge, and what its build and check took.
+		for _, runtimeCheck := range runtimeChecks.checks {
+			printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
+				"types under %s: %d diagnostics over %d files in %s\n",
+				runtimeCheck.name, len(runtimeCheck.findings), runtimeCheck.files, round(runtimeCheck.elapsed),
+			)
+		}
 		// The types phase's line is out before the lint phase's wait.
 		streams.Show(invocation.streams.output)
 		report.record(phaseTypes, outcomeRan, typesDuration, "")
@@ -1576,8 +1608,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// 7 say, is still counted in the verdict above, but it does not make the semantics wrong; where it
 		// does, the source fails to type-check and that stops lint. See program.IsOptionsDiagnostic.
 		sourceDiagnostics := 0
-		for _, diagnostic := range typeDiagnostics {
-			if !graph.IsOptionsDiagnostic(diagnostic) {
+		for _, found := range typeFindings {
+			if !found.options {
 				sourceDiagnostics++
 			}
 		}

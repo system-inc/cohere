@@ -15,23 +15,28 @@ import (
 // The printers of one finding: TypeScript's own and a rule's, in the one shape tsc uses.
 
 // printCompilerDiagnostic prints one of TypeScript's own findings, in the shape tsc uses so an
-// editor's problem matcher recognizes it.
-func printCompilerDiagnostic(invocation *cohereInvocation, diagnostic *ast.Diagnostic) {
+// editor's problem matcher recognizes it, with the runtimes whose programs found it after the message, so the
+// position, code and message lead as tsc's do.
+func printCompilerDiagnostic(invocation *cohereInvocation, diagnostic *ast.Diagnostic, runtimes []string) {
 	sourceFile := diagnostic.File()
 	if sourceFile == nil {
 		printFinding(
 			invocation,
 			invocation.streams.output,
-			compilerFinding(diagnostic),
-			fmt.Sprintf("error TS%d: %s\n", diagnostic.Code(), diagnosticMessage(diagnostic)),
+			compilerFinding(diagnostic, runtimes),
+			fmt.Sprintf(
+				"error TS%d: %s%s\n",
+				diagnostic.Code(), diagnosticMessage(diagnostic), runtimesClause(runtimes),
+			),
 		)
 		return
 	}
 
 	line, character := scanner.GetECMALineAndByteOffsetOfPosition(sourceFile, diagnostic.Loc().Pos())
-	printFinding(invocation, invocation.streams.output, compilerFinding(diagnostic), fmt.Sprintf(
-		"%s:%d:%d - error TS%d: %s\n",
+	printFinding(invocation, invocation.streams.output, compilerFinding(diagnostic, runtimes), fmt.Sprintf(
+		"%s:%d:%d - error TS%d: %s%s\n",
 		sourceFile.FileName(), line+1, character+1, diagnostic.Code(), diagnosticMessage(diagnostic),
+		runtimesClause(runtimes),
 	))
 }
 
