@@ -1,0 +1,22 @@
+{
+    "rules": {
+        "TypeScript": "structure/localization-require-translations-reach"
+    },
+    "phrases": {
+        "reasoning": "Words are read one way everywhere, `const translations = useTranslations(...)` and then `translations.<Section>.<key>` where a word is needed, so any line that shows a word says which section and key it comes from."
+    },
+    "messages": {
+        "translationsNotNamed": {
+            "text": "Structure's `useTranslations` result is bound to `{{name}}`. Name it `translations`. <<reasoning>> There is no fix, since the rename reaches every line that reads it."
+        },
+        "translationsNotBound": {
+            "text": "Structure's `useTranslations` result is used here without being bound to a name. Bind it once, `const translations = useTranslations(...)`, and read words from it by reach. <<reasoning>>"
+        },
+        "translationsAliased": {
+            "text": "`{{name}}` is another name for the `useTranslations` result. Read `translations` itself. <<reasoning>>"
+        },
+        "sectionAliased": {
+            "text": "`{{name}}` holds a section of the `useTranslations` result. Read the words by reach from `translations` instead, as `translations.<Section>.<key>`. <<reasoning>> There is no fix, since each read of `{{name}}` becomes a longer reach."
+        }
+    }
+}
