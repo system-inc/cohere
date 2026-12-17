@@ -517,16 +517,22 @@ func TestConsistencyRequireSchemaNameJudgesEachPartOnlyWhereNexusExportsItsType(
 const schemaNameComponentSchema = "export const AccountDeletedEmailPropertiesSchema = " +
 	"Schema.object({ email: Schema.string() });\n"
 
-// TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule: an output type a component in the file
-// takes as its properties is named by structure/react-component-require-properties-type-suffix, so the rule leaves
-// it alone, however it is named. The same alias anywhere else, in a component file with no component taking it or in
-// a file that can't hold a component, ends in `Type`.
-func TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule(test *testing.T) {
+// TestConsistencyRequireSchemaNameJudgesAComponentsPropertiesType: an output type ends in `Type` wherever it is, and
+// a component taking it as its properties changes nothing, since the name is this rule's and
+// structure/react-component-require-properties-type-suffix leaves it alone (#yqz2era). So one named `...Properties`
+// is reported in a component's own file as anywhere else, and one named `...Type` passes there.
+func TestConsistencyRequireSchemaNameJudgesAComponentsPropertiesType(test *testing.T) {
 	test.Parallel()
 	alias := "export type AccountDeletedEmailProperties = " +
 		"SchemaOutputType<typeof AccountDeletedEmailPropertiesSchema>;\n"
 	component := "export function AccountDeletedEmail(properties: AccountDeletedEmailProperties) {\n" +
 		"    return properties.email;\n}\n"
+	renamed := func(name string) *strings.Replacer {
+		return strings.NewReplacer(
+			"type AccountDeletedEmailProperties ", "type AccountDeletedEmail"+name+" ",
+			"properties: AccountDeletedEmailProperties", "properties: AccountDeletedEmail"+name,
+		)
+	}
 	cases := []struct {
 		name    string
 		subject string
@@ -534,22 +540,17 @@ func TestConsistencyRequireSchemaNameLeavesAComponentsPropertiesToTheReactRule(t
 		want    []string
 	}{
 		{"a component's properties type named Properties", "source/emails/AccountDeletedEmail.tsx",
-			schemaNameComponentSchema + alias + component, nil},
-		{"a component's properties type declared as a const component",
+			schemaNameComponentSchema + alias + component, []string{schemaNameOutputTypeId}},
+		{"a component's properties type declared as a const component, named Properties",
 			"source/emails/AccountDeletedEmail.tsx", schemaNameComponentSchema + alias +
 				"export const AccountDeletedEmail = function(properties: AccountDeletedEmailProperties) {\n" +
-				"    return properties.email;\n};\n", nil},
-		{"a component's properties type named otherwise, which the React rule reports",
-			"source/emails/AccountDeletedEmail.tsx",
-			schemaNameComponentSchema + strings.NewReplacer(
-				"type AccountDeletedEmailProperties ", "type AccountDeletedEmailShape ",
-				"properties: AccountDeletedEmailProperties", "properties: AccountDeletedEmailShape",
-			).Replace(alias+component), nil},
+				"    return properties.email;\n};\n", []string{schemaNameOutputTypeId}},
+		{"a component's properties type named otherwise", "source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + renamed("Shape").Replace(alias+component), []string{schemaNameOutputTypeId}},
+		{"a component's properties type named Type", "source/emails/AccountDeletedEmail.tsx",
+			schemaNameComponentSchema + renamed("Type").Replace(alias+component), nil},
 		{"the alias with no component taking it", "source/emails/AccountDeletedEmail.tsx",
 			schemaNameComponentSchema + alias, []string{schemaNameOutputTypeId}},
-		{"the alias taken by a function that is no component", "source/emails/AccountDeletedEmail.tsx",
-			schemaNameComponentSchema + alias + strings.Replace(component, "function AccountDeletedEmail(",
-				"function sendAccountDeletedEmail(", 1), []string{schemaNameOutputTypeId}},
 		{"the alias and its component in a file that can't hold one", "source/emails/AccountDeletedEmail.ts",
 			schemaNameComponentSchema + alias + component, []string{schemaNameOutputTypeId}},
 	}

@@ -1,6 +1,7 @@
 package structure
 
 import (
+	"crypto/sha256"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -9,6 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -54,6 +56,13 @@ func messageUseTypeAliasSuffix() rule.Message {
 	return rule.Message{Id: messageUseTypeAliasSuffixText.Id, Description: messageUseTypeAliasSuffixText.Render(nil)}
 }
 
+// schemaOutputModule is the module nexus declares the type a schema produces in, as every file imports it, and
+// schemaOutputTypeName the name it exports that type under.
+const (
+	schemaOutputModule   = "@nexus/source/schema/SchemaInterface"
+	schemaOutputTypeName = "SchemaOutputType"
+)
+
 // ReactComponentRequirePropertiesTypeSuffix flags a component property type not named `*Properties`.
 //
 //	valid:   function Button(properties: ButtonProperties) { ... }
@@ -94,12 +103,45 @@ func messageUseTypeAliasSuffix() rule.Message {
 // `PageProperties<'/x'>`, a name nothing declares, so the fix broke type checking. Ownership is decided
 // by where the type is declared rather than how it is spelled, which takes the checker. Without one the
 // rule cannot establish ownership and leaves the name alone.
+//
+// A schema's value type is nexus/consistency-require-schema-name's to name, and it ends in `Type`
+// (#yqz2era): `WelcomeEmailType = SchemaOutputType<typeof WelcomeEmailSchema>`, which a component in
+// its own file or any other takes as its properties. Each naming shape has one owning rule (#4b337jk),
+// so a properties type that is a type alias whose target is nexus's `SchemaOutputType` is left alone,
+// at the parameter and at the declaration, however it is named. The target is told by symbol, through
+// any import alias or namespace, against the `SchemaOutputType` the module
+// `@nexus/source/schema/SchemaInterface` exports where the program's `paths` map it, as the schema rule
+// reads it, so a look-alike declared anywhere else is no schema's value type, and a program whose nexus
+// doesn't export it has none. An alias that wraps it, `Readonly<SchemaOutputType<...>>`, names a type of
+// its own, which the schema rule doesn't judge, so it is this rule's and still ends in `Properties`.
 var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 	Name:             "structure/react-component-require-properties-type-suffix",
 	NeedsTypeChecker: true,
+
+	// Whether a properties type is a schema's value type reads what nexus's SchemaInterface module exports: the
+	// `paths` that map it, a compiler option, and the file they map it to, so its text is the program fingerprint.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramFingerprint: schemaOutputFingerprint,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
 			return nil
+		}
+
+		// nexus's SchemaOutputType, nil where the program's nexus exports none, read of the program the first time a
+		// properties type is a type alias of a type reference, since most files have none.
+		var schemaOutputType *ast.Symbol
+		schemaOutputTypeRead := false
+		readSchemaOutputType := func() *ast.Symbol {
+			if !schemaOutputTypeRead {
+				schemaOutputTypeRead = true
+				schemaOutputType = mapped_module.Export(ruleContext.Program, ruleContext.TypeChecker,
+					schemaOutputModule, schemaOutputTypeName, ast.SymbolFlagsTypeAlias)
+			}
+			return schemaOutputType
+		}
+		isSchemaOutput := func(typeNode *ast.Node) bool {
+			return isSchemaOutputAlias(ruleContext, typeNode, readSchemaOutputType)
 		}
 
 		// Type names seen at a component's first parameter that lack the suffix. Filled by the
@@ -161,6 +203,9 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 				return
 			}
 			if react.IsUnownedPropertiesType(ruleContext, parameterTypeNode(parameters[0])) {
+				return
+			}
+			if isSchemaOutput(parameterTypeNode(parameters[0])) {
 				return
 			}
 
@@ -226,7 +271,8 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 				for name := range module.AllDeclaredTypeNames(ruleContext.SourceFile) {
 					declaredTypeNames[name] = true
 				}
-				collectComponentPropertyTypeNames(ruleContext, componentPropertyTypes, componentPropertySymbols)
+				collectComponentPropertyTypeNames(ruleContext, isSchemaOutput, componentPropertyTypes,
+					componentPropertySymbols)
 			},
 
 			ast.KindFunctionDeclaration: func(node *ast.Node) {
@@ -278,26 +324,57 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 // needs the complete set before it judges anything and walk order does not supply that. Reaching
 // every component means walking the whole tree rather than the top level: a component can be
 // declared inside a function, and the original's map was filled from a listener that saw those too.
-// What a component's properties type is lives on the react shelf (react.ForEachComponentPropertiesType),
-// which nexus/consistency-require-schema-name asks too, so the two read one predicate.
+// What a component's properties type is lives on the react shelf (react.ForEachComponentPropertiesType).
 //
 // A dependency's type is left out, so a declaration of ours that happens to share its name is not
-// renamed on its account.
+// renamed on its account. So is a schema's value type, whose name is the schema rule's.
 //
 // Mutates: into gains each property type name the walk finds, so the listener's one set holds the whole file
 // Mutates: symbolsInto gains each property type's symbol, so a declaration is renamed only as a component's type
 func collectComponentPropertyTypeNames(
 	ruleContext rule.Context,
+	isSchemaOutput func(typeNode *ast.Node) bool,
 	into map[string]bool,
 	symbolsInto map[*ast.Symbol]bool,
 ) {
 	react.ForEachComponentPropertiesType(ruleContext, func(typeName string, typeNode *ast.Node) {
-		if strings.HasSuffix(typeName, "Properties") {
+		if strings.HasSuffix(typeName, "Properties") || isSchemaOutput(typeNode) {
 			return
 		}
 		into[typeName] = true
 		symbolsInto[propertyTypeSymbol(ruleContext, typeNode)] = true
 	})
+}
+
+// isSchemaOutputAlias says whether a properties type is a type alias whose target is nexus's SchemaOutputType: the
+// alias the reference names, followed through an import, declared as a reference whose name resolves, through any
+// import alias or namespace, to the symbol outputType answers, which nexus exports and which is read only once an
+// alias of a reference is found.
+func isSchemaOutputAlias(ruleContext rule.Context, typeNode *ast.Node, outputType func() *ast.Symbol) bool {
+	alias := propertyTypeSymbol(ruleContext, typeNode)
+	if alias == nil || alias.Flags()&ast.SymbolFlagsTypeAlias == 0 {
+		return false
+	}
+	for _, declaration := range alias.Declarations() {
+		if declaration.Kind != ast.KindTypeAliasDeclaration || declaration.AsTypeAliasDeclaration().Type == nil {
+			continue
+		}
+		target := ast.SkipTypeParentheses(declaration.AsTypeAliasDeclaration().Type)
+		if target.Kind != ast.KindTypeReference {
+			continue
+		}
+		if exported := outputType(); exported != nil &&
+			resolvedSymbolAt(ruleContext, target.AsTypeReferenceNode().TypeName) == exported {
+			return true
+		}
+	}
+	return false
+}
+
+// schemaOutputFingerprint is the rule's program fingerprint: the path and text of each file nexus's SchemaInterface
+// module maps to, since what it exports decides which properties types are a schema's value type.
+func schemaOutputFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return mapped_module.FilesContentFingerprint(program, []string{schemaOutputModule})
 }
 
 // propertyTypeSymbol is the type a parameter's type reference names, followed through an import to

@@ -3,12 +3,13 @@
 // program whose `paths` don't map the name, or map it to no file in the program, has no such module for a file to use.
 // nexus/correctness-require-narrow-catch reads its bug check's module this way, nexus/consistency-no-node-buffer the
 // byte encodings it sends a file to, nexus/import-no-node-builtin the File that says its nexus wraps Node,
-// nexus/correctness-require-literal-graphql the modules its gql comes from, and
-// structure/network-require-hook-variables-type the module a typed document's variables type is declared in.
+// nexus/correctness-require-literal-graphql the modules its gql comes from,
+// structure/network-require-hook-variables-type the module a typed document's variables type is declared in, and
+// structure/react-component-require-properties-type-suffix the `SchemaOutputType` nexus exports.
 //
 // Each is a read beyond the file a rule was handed: the `paths` are ReadsCompilerOptions, and a file looked up by name
-// is ReadsOtherFiles, so a rule calling Files, ProgramHas or a fingerprint declares both and puts the files it found
-// in its program fingerprint. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions alone.
+// is ReadsOtherFiles, so a rule calling Files, Export, ProgramHas or a fingerprint declares both and puts the files it
+// found in its program fingerprint. IsDeclaredIn looks up no file, so it is ReadsCompilerOptions alone.
 //
 // It sits on the shared shelf because rule packages in two namespaces ask it, nexus's and Structure's, and a rule
 // package imports only leaf packages (TestRulePackagesStayLeaves). type_checking's shelf rather than ecmascript's,
@@ -20,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -68,6 +70,42 @@ func Files(program rule.Program, modulePaths []string) []*ast.SourceFile {
 		}
 	}
 	return moduleFiles
+}
+
+// Export is the declaration one of the files a module's name maps to exports under name, followed through any
+// alias, when it is of the kind flags names, and nil when none is, so a rule compares a symbol with the module's own
+// by identity rather than by its spelling. What a file exports is its text, so a rule asking keeps the files in its
+// program fingerprint by their text (FilesContentFingerprint).
+func Export(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	moduleName string,
+	name string,
+	flags ast.SymbolFlags,
+) *ast.Symbol {
+	if program == nil || typeChecker == nil {
+		return nil
+	}
+	for _, moduleFile := range Files(program, Paths(program.Options(), program.GetCurrentDirectory(), moduleName)) {
+		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
+		if module == nil {
+			// A file that isn't a module exports nothing.
+			continue
+		}
+		for _, exported := range typeChecker.GetExportsOfModule(module) {
+			if exported.Name() != name {
+				continue
+			}
+			declared := exported
+			if exported.Flags()&ast.SymbolFlagsAlias != 0 {
+				declared = checker.SkipAlias(exported, typeChecker)
+			}
+			if declared != nil && declared.Flags()&flags != 0 {
+				return declared
+			}
+		}
+	}
+	return nil
 }
 
 // IsFile says whether a file is one a module's name maps to: a mapped path, from Paths, with

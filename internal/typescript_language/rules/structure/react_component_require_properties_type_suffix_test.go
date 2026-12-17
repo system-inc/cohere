@@ -2,6 +2,7 @@ package structure
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"strings"
 	"testing"
@@ -768,4 +769,230 @@ func typeSuffixTypeErrors(test *testing.T, source string) []string {
 		typeErrors = append(typeErrors, diagnostic.Message.Description)
 	}
 	return typeErrors
+}
+
+// schemaOutputSubject is the email component each schema output case judges.
+const schemaOutputSubject = "source/emails/WelcomeEmail.tsx"
+
+// Where the schema output fixture keeps nexus's SchemaInterface module, the email's schema, the module of types a
+// component in another file imports, and a SchemaOutputType of the product's own.
+const (
+	schemaOutputInterfaceFile = "libraries/nexus/source/schema/SchemaInterface.ts"
+	schemaOutputSchemaFile    = "source/emails/WelcomeEmailSchema.ts"
+	schemaOutputTypesFile     = "source/emails/WelcomeEmailTypes.tsx"
+	schemaOutputLookAlikeFile = "source/emails/Output.ts"
+)
+
+// schemaOutputTsconfig is a project that reaches nexus by its alias, as every Structure project does.
+const schemaOutputTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"types": [],
+		"jsx": "preserve",
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] }
+	},
+	"include": ["**/*.ts", "**/*.tsx"]
+}`
+
+// schemaOutputInterface stands in for nexus's SchemaInterface module: what a schema is, and the type it produces.
+const schemaOutputInterface = `
+export interface SchemaInterface<Output> {
+    readonly decode: (value: unknown) => Output;
+}
+export type SchemaOutputType<Schema> = Schema extends SchemaInterface<infer Output> ? Output : never;
+`
+
+// schemaOutputImports brings in nexus's output type and the email's schema.
+const schemaOutputImports = "import type { SchemaOutputType } from '@nexus/source/schema/SchemaInterface';\n" +
+	"import type { WelcomeEmailSchema } from './WelcomeEmailSchema';\n"
+
+// schemaOutputAlias is the email's value type, named as nexus/consistency-require-schema-name wants it.
+const schemaOutputAlias = "export type WelcomeEmailType = SchemaOutputType<typeof WelcomeEmailSchema>;\n"
+
+// schemaOutputComponent is the email, taking the value type as its properties.
+const schemaOutputComponent = "export function WelcomeEmail(properties: WelcomeEmailType) {\n" +
+	"    return properties.name;\n}\n"
+
+// schemaOutputFiles is the fixture's program with subject as the email component, and each of edits' files in place
+// of the fixture's own.
+func schemaOutputFiles(subject string, edits map[string]string) map[string]string {
+	files := map[string]string{
+		"tsconfig.json":           schemaOutputTsconfig,
+		schemaOutputInterfaceFile: schemaOutputInterface,
+		schemaOutputSchemaFile: "import type { SchemaInterface } from '@nexus/source/schema/SchemaInterface';\n" +
+			"export declare const WelcomeEmailSchema: SchemaInterface<{ name: string }>;\n",
+		schemaOutputTypesFile:     schemaOutputImports + schemaOutputAlias,
+		schemaOutputLookAlikeFile: "export type SchemaOutputType<Of> = Of;\n",
+		schemaOutputSubject:       subject,
+	}
+	for name, contents := range edits {
+		files[name] = contents
+	}
+	return files
+}
+
+// A schema's value type is nexus/consistency-require-schema-name's to name, `...Type`, so a component taking one as
+// its properties is left alone, at the parameter and at the declaration, whether the alias is in its file or another
+// (#yqz2era). It is told by the alias's target, nexus's own SchemaOutputType by symbol, never by the `Type` its name
+// ends in: an interface, a plain alias, an alias wrapping the output and an alias of a look-alike, each named
+// `...Type`, are still this rule's, and so is every alias where the program's nexus doesn't export SchemaOutputType.
+func TestReactComponentRequirePropertiesTypeSuffixLeavesASchemaOutputToTheSchemaRule(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name    string
+		subject string
+		edits   map[string]string
+		wantIds []string
+	}{
+		{name: "a component in the alias's file taking a schema output named Type",
+			subject: schemaOutputImports + schemaOutputAlias + schemaOutputComponent},
+		{name: "a component in another file taking a schema output named Type",
+			subject: "import type { WelcomeEmailType } from './WelcomeEmailTypes';\n" + schemaOutputComponent},
+		{name: "a const component taking a schema output named Type",
+			subject: schemaOutputImports + schemaOutputAlias +
+				"export const WelcomeEmail = (properties: WelcomeEmailType) => properties.name;\n"},
+		{name: "a schema output through a namespace import of nexus, named Type",
+			subject: "import type * as Schemas from '@nexus/source/schema/SchemaInterface';\n" +
+				"import type { WelcomeEmailSchema } from './WelcomeEmailSchema';\n" +
+				"export type WelcomeEmailType = Schemas.SchemaOutputType<typeof WelcomeEmailSchema>;\n" +
+				schemaOutputComponent},
+		{name: "a schema output named Properties",
+			subject: schemaOutputImports + strings.ReplaceAll(schemaOutputAlias+schemaOutputComponent,
+				"WelcomeEmailType", "WelcomeEmailProperties")},
+		{name: "a plain interface named Type",
+			subject: schemaOutputImports + "interface WelcomeEmailType {\n    name: string;\n}\n" +
+				schemaOutputComponent,
+			wantIds: []string{"useInterfaceSuffix", "useComponentPropertyTypeSuffix"}},
+		{name: "a type alias named Type that is no schema output",
+			subject: schemaOutputImports + "type WelcomeEmailType = { name: string };\n" + schemaOutputComponent,
+			wantIds: []string{"useTypeAliasSuffix", "useComponentPropertyTypeSuffix"}},
+		{name: "an alias wrapping a schema output, named Type",
+			subject: schemaOutputImports +
+				"type WelcomeEmailType = Readonly<SchemaOutputType<typeof WelcomeEmailSchema>>;\n" +
+				schemaOutputComponent,
+			wantIds: []string{"useTypeAliasSuffix", "useComponentPropertyTypeSuffix"}},
+		{name: "an alias of a SchemaOutputType declared outside nexus, named Type",
+			subject: "import type { SchemaOutputType } from './Output';\n" +
+				"type WelcomeEmailType = SchemaOutputType<{ name: string }>;\n" + schemaOutputComponent,
+			wantIds: []string{"useTypeAliasSuffix", "useComponentPropertyTypeSuffix"}},
+		{name: "a schema output where nexus exports SchemaOutputType under another name",
+			subject: strings.Replace(schemaOutputImports, "{ SchemaOutputType }",
+				"{ SchemaValueType as SchemaOutputType }", 1) + schemaOutputAlias + schemaOutputComponent,
+			edits: map[string]string{
+				schemaOutputInterfaceFile: strings.Replace(schemaOutputInterface,
+					"export type SchemaOutputType<Schema>",
+					"export type { SchemaOutputType as SchemaValueType };\ntype SchemaOutputType<Schema>", 1),
+				// The module of types imports the name this nexus no longer exports, so it is left out.
+				schemaOutputTypesFile: "export {};\n",
+			},
+			wantIds: []string{"useTypeAliasSuffix", "useComponentPropertyTypeSuffix"}},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := schemaOutputFiles(testCase.subject, testCase.edits)
+			expectSchemaOutputProgramTypeChecks(test, files)
+			result := rule_testing.RunTypedFiles(test, ReactComponentRequirePropertiesTypeSuffix, files,
+				schemaOutputSubject)
+			if len(testCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+		})
+	}
+}
+
+// expectSchemaOutputProgramTypeChecks fails a case whose program has a type error in a file of its own, since a
+// properties type the checker can't resolve is no type the program owns, which the rule leaves alone, so a quiet
+// case would pass for the wrong reason.
+func expectSchemaOutputProgramTypeChecks(test *testing.T, files map[string]string) {
+	test.Helper()
+	probe := rule.Rule[rule.NoOptions]{
+		Name:             "test/program-type-check",
+		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsOtherFiles,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					for _, sourceFile := range ruleContext.Program.SourceFiles() {
+						if !isSchemaOutputFixtureFile(files, sourceFile.FileName().AsString()) {
+							continue
+						}
+						// The checker the probe already holds, never Program.GetSemanticDiagnostics, which waits on
+						// the lock the harness holds while a rule runs.
+						for _, diagnostic := range ruleContext.TypeChecker.GetDiagnostics(context.Background(),
+							sourceFile) {
+							ruleContext.ReportNode(node, rule.Message{
+								Id: "typeError",
+								Description: fmt.Sprintf("%s: TS%d %s", sourceFile.FileName().AsString(),
+									diagnostic.Code(), diagnostic.MessageText()),
+							})
+						}
+					}
+				},
+			}
+		},
+	}
+	for _, diagnostic := range rule_testing.RunTypedFiles(test, probe, files, schemaOutputSubject).Diagnostics {
+		test.Errorf("the fixture has a type error: %s", diagnostic.Message.Description)
+	}
+}
+
+// isSchemaOutputFixtureFile says whether a program's file is one of the fixture's own, rather than the default
+// library.
+func isSchemaOutputFixtureFile(files map[string]string, fileName string) bool {
+	for name := range files {
+		if strings.HasSuffix(fileName, "/"+name) {
+			return true
+		}
+	}
+	return false
+}
+
+// schemaOutputFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that runs the
+// rule's own ProgramFingerprint with the view the walk hands it.
+func schemaOutputFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {
+	test.Helper()
+	var fingerprint [sha256.Size]byte
+	probe := ReactComponentRequirePropertiesTypeSuffix
+	probe.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		fingerprint = ReactComponentRequirePropertiesTypeSuffix.ProgramFingerprint(ruleContext.Program, options)
+		return nil
+	}
+	rule_testing.RunTypedFiles(test, probe, files, schemaOutputSubject)
+	if fingerprint == ([sha256.Size]byte{}) {
+		test.Fatal("the probe never ran, so no fingerprint was read")
+	}
+	return fingerprint
+}
+
+// What nexus's SchemaInterface module exports turns a component the rule passed into one it reports, with the
+// component's file unchanged, so the module's file is the cache's input: the fingerprint moves with it, and holds
+// across an edit that can't change what the rule reads of the program.
+func TestReactComponentRequirePropertiesTypeSuffixFingerprintsNexusSchemaInterface(test *testing.T) {
+	test.Parallel()
+	subject := "import type { WelcomeEmailType } from './WelcomeEmailTypes';\n" + schemaOutputComponent
+	plain := schemaOutputFingerprintOf(test, schemaOutputFiles(subject, nil))
+	edited := func(name string, contents string) map[string]string {
+		return schemaOutputFiles(subject, map[string]string{name: contents})
+	}
+	if schemaOutputFingerprintOf(test, edited(schemaOutputInterfaceFile,
+		schemaOutputInterface+"export const kept = 1;\n")) == plain {
+		test.Error("an edit to nexus's SchemaInterface module left the fingerprint unchanged, " +
+			"so a file's verdict would replay")
+	}
+	for name, files := range map[string]map[string]string{
+		"an edit to the subject": edited(schemaOutputSubject, subject+"export const kept = 1;\n"),
+		"an edit to the alias's module": edited(schemaOutputTypesFile,
+			schemaOutputImports+schemaOutputAlias+"export const kept = 1;\n"),
+		"a module the rule never reads": edited("source/world/World.ts", "export const world = 1;\n"),
+	} {
+		if schemaOutputFingerprintOf(test, files) != plain {
+			test.Errorf("%s moved the fingerprint, so the findings cache walks files whose verdict can't change", name)
+		}
+	}
 }
