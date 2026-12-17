@@ -220,8 +220,9 @@ func TestConsistencyRequireAssertReasonLeavesAReExport(test *testing.T) {
 export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`))
 }
 
-// A test may leave its reasons out: a `*.test.*` or `*.spec.*` file, or one under a `tests` folder at any depth. A
-// folder whose name only holds the word is not one.
+// A test may leave its reasons out: a `.test` name before a script extension (source_name.IsTestFile), or a file under
+// a `tests` folder at any depth. A folder whose name only holds the word is not one, and neither is a `.spec` name or
+// a test's helper, `.test.` in the middle of its name.
 func TestConsistencyRequireAssertReasonLeavesATestFile(test *testing.T) {
 	test.Parallel()
 
@@ -229,7 +230,7 @@ func TestConsistencyRequireAssertReasonLeavesATestFile(test *testing.T) {
 export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`
 	for _, path := range []string{
 		"source/Split.test.ts",
-		"source/Split.spec.ts",
+		"source/Split.node.test.ts",
 		"source/tests/Split.ts",
 		"source/tests/recorded-streams/Split.ts",
 	} {
@@ -238,7 +239,13 @@ export function first(text: string): string { return Assert.exists(text.split('-
 			rule_testing.ExpectClean(test, runAssertReason(test, path, source))
 		})
 	}
-	for _, path := range []string{"source/contests/Split.ts", "source/tests-data/Split.ts", "source/Split.tests.ts"} {
+	for _, path := range []string{
+		"source/contests/Split.ts",
+		"source/tests-data/Split.ts",
+		"source/Split.tests.ts",
+		"source/Split.spec.ts",
+		"source/Split.test.helpers.ts",
+	} {
 		test.Run(path, func(test *testing.T) {
 			test.Parallel()
 			expectAssertWithoutReason(test, runAssertReason(test, path, source), "Assert.exists", "exists")

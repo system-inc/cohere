@@ -123,6 +123,18 @@ func TestReactComponentRequireMatchingFileNameFires(test *testing.T) {
 			"Button.client.tsx",
 			"export function Button() {\n    return <div />;\n}\n",
 		},
+		// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec`
+		// name and a test's helper are dotted names like any other.
+		{
+			"a spec file",
+			"Button.spec.tsx",
+			"function Harness() {\n    return <div />;\n}\n",
+		},
+		{
+			"a test's helper",
+			"Button.test.helpers.tsx",
+			"function Harness() {\n    return <div />;\n}\n",
+		},
 		// The three detection arms, one each. The first is IsLikelyReactComponent's parameter arm,
 		// with no JSX at all. The second is JSX that only HasJsxOrReactHookCalls reaches, since
 		// IsLikelyReactComponent looks at top-level returns only. The third is a hook call alone.
@@ -334,8 +346,8 @@ func TestReactComponentRequireMatchingFileNameStaysSilent(test *testing.T) {
 			"function Harness() {\n    return <div />;\n}\n",
 		},
 		{
-			"a spec file",
-			"Button.spec.tsx",
+			"a jsx test file",
+			"Button.test.jsx",
 			"function Harness() {\n    return <div />;\n}\n",
 		},
 		{

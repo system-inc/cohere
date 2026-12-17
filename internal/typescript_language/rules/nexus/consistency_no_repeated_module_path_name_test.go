@@ -66,6 +66,16 @@ func TestConsistencyNoRepeatedModulePathNameFires(test *testing.T) {
 			"/project/source/system/machine/Machine.node.ts",
 			"system/machine/Machine.node.ts", "system/Machine.node.ts", "machine",
 		},
+		// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a
+		// test's helper are judged as modules.
+		{
+			"/project/source/serialization/json/Json.spec.tsx",
+			"serialization/json/Json.spec.tsx", "serialization/Json.spec.tsx", "json",
+		},
+		{
+			"/project/source/serialization/json/Json.test.helpers.ts",
+			"serialization/json/Json.test.helpers.ts", "serialization/Json.test.helpers.ts", "json",
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.fileName, func(test *testing.T) {
@@ -120,7 +130,7 @@ func TestConsistencyNoRepeatedModulePathNameStaysSilent(test *testing.T) {
 		"/project/source/serialization/json/JsonParser.ts",
 		// A test, by its name or its folder.
 		"/project/source/serialization/json/Json.test.ts",
-		"/project/source/serialization/json/Json.spec.tsx",
+		"/project/source/serialization/json/Json.test.tsx",
 		"/project/source/serialization/json/Json.node.test.ts",
 		"/project/source/serialization/tests/json/Json.ts",
 		// A declaration file.

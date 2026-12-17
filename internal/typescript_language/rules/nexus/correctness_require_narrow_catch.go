@@ -6,6 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -207,7 +208,8 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		if isTestFileName(fileName) || isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
+		if source_name.IsTestFile(fileName) ||
+			isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
 			return nil
 		}
 		judgment := &narrowCatchJudgment{

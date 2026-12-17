@@ -106,7 +106,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		fileName := sourceFile.FileName().AsString()
 		survey.files = append(survey.files, sourceFile)
 		switch {
-		case isTestFileName(fileName):
+		case source_name.IsTestFile(fileName):
 			survey.kinds[fileName] = testMaterialTest
 		case isToolConfigurationFileName(fileName):
 			survey.kinds[fileName] = testMaterialConfiguration

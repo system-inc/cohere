@@ -39,8 +39,10 @@ func TreatedAs(fileName string) string {
 var testFileExtensions = []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"}
 
 // IsTestFile reports whether a name is a test file by the house's notion: a `.test` suffix before a
-// script extension, `Dog.test.ts`, `Dog.test.tsx`, `Dog.test.js` and their kin. One notion for every rule
-// that exempts a test, so the rules cannot drift apart on what a test is.
+// script extension, `Dog.test.ts`, `Dog.test.tsx`, `Dog.test.js` and their kin. A `.spec` name and a name
+// holding `.test.` in its middle, `Dog.test.helpers.ts`, are not tests. It is the one notion every reader
+// of a test asks, the rules that exempt a test, TestFileStems, and module_roots's runner-loaded roots, so
+// they cannot drift apart on what a test is.
 func IsTestFile(fileName string) bool {
 	treated := TreatedAs(fileName)
 	for _, extension := range testFileExtensions {
@@ -60,7 +62,7 @@ var testScriptExtensions = map[string]bool{
 }
 
 // IsTestScriptExtension reports whether an extension, read without its dot, is one a test or its subject is written
-// in (TestFileStems).
+// in: nexus's test-material rules read a file of test support or a tool's configuration by it.
 func IsTestScriptExtension(extension string) bool {
 	return testScriptExtensions[extension]
 }
@@ -70,26 +72,22 @@ func baseFileName(fileName string) string {
 	return fileName[strings.LastIndexAny(fileName, "/\\")+1:]
 }
 
-// TestFileStems are the stems a test file is named for, most specific first, and false when the file is not a test.
-// A test is named `<stem>.test.<extension>` or `<stem>.spec.<extension>`, with any words between the stem and the
-// marker: `Run.node.test.ts` is named for `Run.node`, then for `Run`, so it sits beside `Run.ts` and beside a
-// `Run.node.ts` alike. The marker is the last `test` or `spec` word before the extension, and a name that is only a
-// marker and an extension, `test.ts`, is a file named test, never a test of nothing. It is how a test is paired with
-// its subject: nexus/consistency-require-test-beside-subject and the test-material rules read it, and so does
-// adapter_interface for an adapter's own test. Which file a rule exempts as a test is IsTestFile's.
+// TestFileStems are the stems a test file is named for, most specific first, and false when the file is not a test or
+// is named for nothing. A file is a test by IsTestFile alone, so a test is named `<stem>.test.<extension>`, with any
+// words between the stem and the marker: `Run.node.test.ts` is named for `Run.node`, then for `Run`, so it sits beside
+// `Run.ts` and beside a `Run.node.ts` alike. The marker is the `test` word right before the extension, and a test
+// holding nothing before its marker, `.test.ts`, is named for nothing. It is how a test is paired with its subject:
+// nexus/consistency-require-test-beside-subject and the test-material rules read it, and so does adapter_interface for
+// an adapter's own test.
 func TestFileStems(fileName string) ([]string, bool) {
-	words := strings.Split(baseFileName(fileName), ".")
-	if len(words) < 3 || !testScriptExtensions[words[len(words)-1]] {
+	if !IsTestFile(fileName) {
 		return nil, false
 	}
-	marker := -1
-	for index := len(words) - 2; index >= 1; index-- {
-		if words[index] == "test" || words[index] == "spec" {
-			marker = index
-			break
-		}
-	}
-	if marker < 1 || words[0] == "" {
+	// IsTestFile holds the last two words as `test` and a script extension, read through TreatedAs, so `Dog.test.a`
+	// has the stem `Dog` as `Dog.test.ts` does.
+	words := strings.Split(baseFileName(TreatedAs(fileName)), ".")
+	marker := len(words) - 2
+	if words[0] == "" {
 		return nil, false
 	}
 	stems := make([]string, 0, marker)

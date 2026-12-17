@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -36,7 +37,8 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //   - F is not named `tests` and sits inside no `tests` folder, nor inside node_modules or a folder whose name a
 //     tool gives with a dot (`.github`, `.next`), nor inside another repository kept in the project, a folder holding
 //     its own `.git` or one the project's `.gitmodules` declares, which is that repository's to move.
-//   - A test reaches F. A test is a `*.test.*` or `*.spec.*` file; it reaches a file by an import, `import()` or
+//   - A test reaches F. A test is a `.test` name before a script extension (source_name.IsTestFile); it reaches a
+//     file by an import, `import()` or
 //     `require` the program's module resolution resolves into F, or by a path it writes that resolves into F
 //     (testMaterialReachesOf lists the forms). A path that resolves to a folder reads the folder whole, unless the
 //     folder holds the reader, or the path sits in a `const` the file only builds longer paths on, which are then
@@ -119,7 +121,7 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 				Description: consistencyRequireTestSupportInTestsFolderText.Render(nil),
 			})
 		}
-		if !isTestFileName(fileName) || len(folders.reported) == 0 {
+		if !source_name.IsTestFile(fileName) || len(folders.reported) == 0 {
 			return nil
 		}
 		message := func(folder string) rule.Message {

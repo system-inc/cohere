@@ -93,17 +93,22 @@ func TestANexusFileIsUnderNexus(test *testing.T) {
 	}
 }
 
-// A test names its subject by the words before its marker, most specific first, and a file is a test only by a
-// marker before a script extension.
+// A test names its subject by the words before its marker, most specific first, and a file is a test only as
+// IsTestFile reads one: a `.spec` name, a name holding `.test.` in its middle, and a `.test` name before an extension
+// IsTestFile does not take are no tests, so they name no subject.
 func TestTestFileStemsReadTheNameBeforeTheMarker(test *testing.T) {
 	test.Parallel()
 
 	cases := map[string][]string{
 		"/p/Run.test.ts":             {"Run"},
 		"/p/Run.node.test.ts":        {"Run.node", "Run"},
-		"/p/Run.spec.tsx":            {"Run"},
 		"/p/page.test.tsx":           {"page"},
 		"/p/a.b.integration.test.js": {"a.b.integration", "a.b", "a"},
+		"/p/Dog.test.a":              {"Dog"},
+		"/p/Run.spec.tsx":            nil,
+		"/p/Run.spec.ts":             nil,
+		"/p/Run.test.helpers.ts":     nil,
+		"/p/Run.test.mjs":            nil,
 		"/p/test.ts":                 nil,
 		"/p/Run.ts":                  nil,
 		"/p/Run.test.json":           nil,

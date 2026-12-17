@@ -3,6 +3,8 @@ package module_roots
 import (
 	"slices"
 	"strings"
+
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // Set decides which files are alive by definition.
@@ -36,8 +38,10 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 	}
 
 	// A test runner loads test files by glob. They import the code under test and nothing imports
-	// them, which is exactly the shape the reference index reports as unused.
-	if isTestFile(stem) {
+	// them, which is exactly the shape the reference index reports as unused. A test is the house's
+	// one notion, source_name.IsTestFile, so a `.spec` name or a `Run.test.helpers.ts` is judged by its
+	// importers like any other module.
+	if source_name.IsTestFile(fileName) {
 		return true, ReasonTest
 	}
 

@@ -22,7 +22,7 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 // Dec 5): `Run.ts`, then `Run.test.ts` beside it, never a `test/Run.test.ts` in a tree that mirrors the source. A
 // reader of one finds the other without a search, and a move of one carries the other.
 //
-// A test names its subject by its stem: `Run.test.ts`, `Run.node.test.ts` and `Run.spec.ts` test `Run`, and
+// A test names its subject by its stem: `Run.test.ts`, `Run.node.test.ts` and `Run.test.tsx` test `Run`, and
 // `Run.node.test.ts` tests a `Run.node.ts` first (source_name.TestFileStems). The test is reported on an import that
 // the program's module resolution resolves to a file of its stem in another folder, unless another of its imports
 // resolves to a file of its stem beside it. The verdict is the import's target, never a match of names across the
