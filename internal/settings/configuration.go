@@ -193,6 +193,32 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 	return nil
 }
 
+// SettingWriter is the file or set that wrote the setting in force for the rule key at path: the override that
+// decides it there, or else the file of the chain that wrote it at top level, through the nested repository and the
+// house variant that resolve path. Empty when no file wrote it, as for an off the house pads into a variant for a set
+// the file does not get, and when only a narrowing's `rulesFrom` turned it off, which is the narrowing's ruling and
+// counted as one (rulesFromFiles).
+func (configuration *Configuration) SettingWriter(path string, key string) string {
+	if configuration == nil {
+		return ""
+	}
+	if nested := configuration.repositories.governing(configuration, path); nested != nil {
+		return nested.Configuration.SettingWriter(path, key)
+	}
+	if configuration.house != nil {
+		return configuration.house.variantFor(path).SettingWriter(path, key)
+	}
+	if override := configuration.OverrideDeciding(path, key); override != nil {
+		for written := range override.Rules {
+			if KeyReachesRule(written, key) {
+				return override.File
+			}
+		}
+		return ""
+	}
+	return configuration.ruleWriters[key]
+}
+
 // RuleKeys returns every rule name the config mentions, in the base block or any override, at any
 // severity, `off` included, and every name each nested repository's configuration mentions, since a directive in
 // any file of the program is read against the one catalog.
