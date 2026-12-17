@@ -1,0 +1,10 @@
+{
+    "rules": {
+        "TypeScript": "nexus/consistency-no-constants-file-name"
+    },
+    "messages": {
+        "constantsFileName": {
+            "text": "File name \"{{fileName}}\" ends in \"{{word}}\", so it holds values with no home, apart from the code that gives them their meaning. Move each value into the file that uses it most and export it from there, so a reader finds it beside what it means."
+        }
+    }
+}
