@@ -103,7 +103,7 @@ func loadBase(scratch string, registeredNames []string) (baseSet, error) {
 	if loadError != nil {
 		return baseSet{}, loadError
 	}
-	layers, readLayersError := settings_chain.ReadLayers(librarySetBase, "", nil)
+	layers, readLayersError := settings_chain.ReadLayers(librarySetBase, "", "", nil)
 	if readLayersError != nil {
 		return baseSet{}, readLayersError
 	}
@@ -132,7 +132,7 @@ func loadChain(scratch string, chain ConsumerChain, registeredNames []string) (*
 	if writeError := os.WriteFile(path, extends, 0o644); writeError != nil {
 		return nil, writeError
 	}
-	configuration, loadError := settings.LoadFor(path, "", registeredNames)
+	configuration, loadError := settings.LoadFor(path, "", "", registeredNames)
 	if removeError := os.Remove(path); removeError != nil && loadError == nil {
 		loadError = removeError
 	}

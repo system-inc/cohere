@@ -136,7 +136,7 @@ func TestEachLineOfASettingsFingerprintMovesItAlone(test *testing.T) {
 	fingerprint := func(settingsFile string, detection settings.HouseDetection) [sha256.Size]byte {
 		test.Helper()
 		location := projectLocation{Root: root, LintConfigFileName: filepath.Join(root, settingsFile)}
-		configuration, loadError := settings.LoadHouse(location.LintConfigFileName, root, nil, detection)
+		configuration, loadError := settings.LoadHouse(location.LintConfigFileName, root, "", nil, detection)
 		if loadError != nil {
 			test.Fatal(loadError)
 		}

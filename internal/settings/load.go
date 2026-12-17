@@ -245,16 +245,22 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 // Load matches inherited rulings by exact key. LoadFor, which the command uses, also knows which rules
 // are registered, and that is what lets it tell a respelling from a twin; see sameRuling.
 func Load(path string) (*Configuration, error) {
-	return LoadFor(path, "", nil)
+	return LoadFor(path, "", "", nil)
 }
 
 // LoadFor is Load knowing the registered rule names, so a key spelled differently from the one it
 // inherits is matched to it by the rules the two actually reach rather than by the shape of the names, and the
-// project's own directory, whose tsconfig recognizes its library, empty for path's own (settings_chain.ReadLayers).
+// project's own directory, whose tsconfig recognizes its library, empty for path's own, and the run's own project when
+// this one is a repository nested in it, empty otherwise (settings_chain.ReadLayers).
 //
 // A `cohere` pin this binary's release does not meet refuses the load, naming both versions (checkCoherePin).
-func LoadFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
-	loaded, loadError := loadFor(path, projectDirectory, registeredNames)
+func LoadFor(
+	path string,
+	projectDirectory string,
+	enclosingDirectory string,
+	registeredNames []string,
+) (*Configuration, error) {
+	loaded, loadError := loadFor(path, projectDirectory, enclosingDirectory, registeredNames)
 	if loadError != nil {
 		return nil, loadError
 	}
@@ -267,19 +273,29 @@ func LoadFor(path string, projectDirectory string, registeredNames []string) (*C
 // LoadNestedFor is LoadFor for a nested repository's own settings file, loaded by a run started above it (#r1wsj43).
 // A root run is one binary, which judges every repository of its program with itself, so a nested file's `cohere`
 // pin that this release does not meet never refuses the run: the configuration keeps the pin in CohereVersion, and
-// the run says on its footer which release judged it.
-func LoadNestedFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
-	return loadFor(path, projectDirectory, registeredNames)
+// the run says on its footer which release judged it. enclosingDirectory is the run's own project, as LoadFor reads it.
+func LoadNestedFor(
+	path string,
+	projectDirectory string,
+	enclosingDirectory string,
+	registeredNames []string,
+) (*Configuration, error) {
+	return loadFor(path, projectDirectory, enclosingDirectory, registeredNames)
 }
 
 // loadFor is LoadFor with an unmet `cohere` pin kept on the configuration rather than refused.
-func loadFor(path string, projectDirectory string, registeredNames []string) (*Configuration, error) {
+func loadFor(
+	path string,
+	projectDirectory string,
+	enclosingDirectory string,
+	registeredNames []string,
+) (*Configuration, error) {
 	root, absolutePathError := filepath.Abs(filepath.Dir(path))
 	if absolutePathError != nil {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
 	}
 
-	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, projectDirectory, nil)
+	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, projectDirectory, enclosingDirectory, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -638,7 +654,7 @@ func narrowingOf(
 	writtenBy := map[string]string{}
 	var setOverrides []Override
 	for _, name := range rawOverride.RulesFrom {
-		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(name, "", nil)
+		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(name, "", "", nil)
 		if readConfigurationLayersError != nil {
 			return nil, nil, fmt.Errorf("%s names %q under \"rulesFrom\": %w", where, name,
 				readConfigurationLayersError)

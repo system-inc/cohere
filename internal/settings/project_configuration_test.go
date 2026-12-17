@@ -206,7 +206,7 @@ func TestBothPathsAgreeOnEveryPluginDefault(test *testing.T) {
 // (#rkm5a31), now the sets cohere carries (#njhfftt): the forty lines moved into the Nexus tier, so
 // reading a project's file alone reported all forty dropped to warn while every one still ran at error.
 func ruleNamesInChain(path string) (map[string]RuleSetting, error) {
-	sources, sourcesOfError := settings_chain.SourcesOf(path, "")
+	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil {
 		return nil, sourcesOfError
 	}

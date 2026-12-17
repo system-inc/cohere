@@ -209,18 +209,19 @@ func TestANestedRepositorysUnmetPinLoadsWhereTheRunsOwnRefuses(test *testing.T) 
 	if _, loadError := LoadFor(
 		path,
 		"",
+		"",
 		nil,
 	); loadError == nil || !strings.Contains(loadError.Error(), "cohere 2.0.0") {
 		test.Errorf("LoadFor of the run's own file loaded under a pin 2.0.0 does not meet: %v", loadError)
 	}
-	if _, loadError := LoadHouse(path, "", nil, HouseDetection{}); loadError == nil {
+	if _, loadError := LoadHouse(path, "", "", nil, HouseDetection{}); loadError == nil {
 		test.Error("LoadHouse of the run's own file loaded under a pin 2.0.0 does not meet")
 	}
-	nested, nestedError := LoadNestedFor(path, "", nil)
+	nested, nestedError := LoadNestedFor(path, "", "", nil)
 	if nestedError != nil || nested.CohereVersion == nil || nested.CohereVersion.Text != "^1.0.0" {
 		test.Errorf("LoadNestedFor gave %+v (%v), want the configuration with its pin ^1.0.0 kept", nested, nestedError)
 	}
-	house, houseError := LoadNestedHouse(path, "", nil, HouseDetection{})
+	house, houseError := LoadNestedHouse(path, "", "", nil, HouseDetection{})
 	if houseError != nil || house.CohereVersion == nil || house.CohereVersion.Text != "^1.0.0" {
 		test.Errorf("LoadNestedHouse gave %v, want the configuration with its pin ^1.0.0 kept", houseError)
 	}
