@@ -8,7 +8,7 @@ package react_conformance_score
 // this joins two answers for every function upstream considered:
 //
 //   - upstream's, from babel-plugin-react-compiler 1.0.0 run over each fixture with its pragmas in the
-//     harness's `all` mode, vendored in testdata/compiler_verdicts.json. The installed plugin, not the
+//     harness's `all` mode, vendored in testdata/compiler_verdicts.tsv. The installed plugin, not the
 //     goldens, is the truth: the goldens come from an earlier commit of React and disagree with 1.0.0 on
 //     25 fixtures.
 //   - the port's: a function bails when a react-hooks rule whose validator upstream runs by default
@@ -20,10 +20,11 @@ package react_conformance_score
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -35,32 +36,62 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rules/react/conformance"
 )
 
-// compilerVerdictsPath is upstream's per-function verdicts for the corpus.
-const compilerVerdictsPath = "testdata/compiler_verdicts.json"
+// compilerVerdictsPath is upstream's per-function verdicts for the corpus, one function to a line: the
+// fixture, the function's first and last lines as Babel counts them from one, the verdict, and then one
+// column per bailout. A bailout is its category, followed by `: ` and upstream's reason for the `Todo` and
+// `Suppression` categories this test compares by reason. A fixture Babel could not parse has no line.
+const compilerVerdictsPath = "testdata/compiler_verdicts.tsv"
 
-// upstreamFixtureVerdict is one fixture's entry in compilerVerdictsPath.
+// upstreamFixtureVerdict is one fixture's functions in compilerVerdictsPath.
 type upstreamFixtureVerdict struct {
-	Fixture string `json:"fixture"`
-	// Unparsed is Babel's parse error for a fixture the oracle could not read.
-	Unparsed  string                    `json:"unparsed"`
-	Functions []upstreamFunctionVerdict `json:"functions"`
+	Fixture   string
+	Functions []upstreamFunctionVerdict
 }
 
-// upstreamFunctionVerdict is one function upstream considered, located as Babel locates it: lines from
-// one, columns from zero.
+// upstreamFunctionVerdict is one function upstream considered.
 type upstreamFunctionVerdict struct {
-	StartLine   int `json:"startLine"`
-	StartColumn int `json:"startColumn"`
-	EndLine     int `json:"endLine"`
-	EndColumn   int `json:"endColumn"`
+	StartLine int
+	EndLine   int
 	// Verdict is `Compiled`, `Bailed`, or `Skipped` for an opt-out directive.
-	Verdict  string            `json:"verdict"`
-	Bailouts []upstreamBailout `json:"bailouts"`
+	Verdict  string
+	Bailouts []upstreamBailout
 }
 
 type upstreamBailout struct {
-	Category string `json:"category"`
-	Reason   string `json:"reason"`
+	Category string
+	// Reason is upstream's reason, kept for the `Todo` and `Suppression` categories only.
+	Reason string
+}
+
+// readCompilerVerdicts reads compilerVerdictsPath, grouped by fixture in file order.
+func readCompilerVerdicts(test *testing.T) []upstreamFixtureVerdict {
+	test.Helper()
+	contents, readError := os.ReadFile(compilerVerdictsPath)
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	var verdicts []upstreamFixtureVerdict
+	for _, line := range strings.Split(strings.TrimSuffix(string(contents), "\n"), "\n") {
+		columns := strings.Split(line, "\t")
+		if len(columns) < 4 {
+			test.Fatalf("a verdict line has %d columns, want at least 4: %q", len(columns), line)
+		}
+		startLine, startError := strconv.Atoi(columns[1])
+		endLine, endError := strconv.Atoi(columns[2])
+		if startError != nil || endError != nil {
+			test.Fatalf("a verdict line has no line numbers: %q", line)
+		}
+		function := upstreamFunctionVerdict{StartLine: startLine, EndLine: endLine, Verdict: columns[3]}
+		for _, column := range columns[4:] {
+			category, reason, _ := strings.Cut(column, ": ")
+			function.Bailouts = append(function.Bailouts, upstreamBailout{Category: category, Reason: reason})
+		}
+		if len(verdicts) == 0 || verdicts[len(verdicts)-1].Fixture != columns[0] {
+			verdicts = append(verdicts, upstreamFixtureVerdict{Fixture: columns[0]})
+		}
+		verdicts[len(verdicts)-1].Functions = append(verdicts[len(verdicts)-1].Functions, function)
+	}
+	return verdicts
 }
 
 // defaultOnRules are the react-hooks rules whose validators upstream runs with the options Next passes,
@@ -257,14 +288,7 @@ func TestCompilerBailoutCeiling(test *testing.T) {
 // answer for it.
 func joinCompilerVerdicts(test *testing.T) []functionJoin {
 	test.Helper()
-	contents, readError := os.ReadFile(compilerVerdictsPath)
-	if readError != nil {
-		test.Fatal(readError)
-	}
-	var verdicts []upstreamFixtureVerdict
-	if decodeError := json.Unmarshal(contents, &verdicts); decodeError != nil {
-		test.Fatal(decodeError)
-	}
+	verdicts := readCompilerVerdicts(test)
 	fixtures, loadError := react_conformance.Load(fixtureRoot)
 	if loadError != nil {
 		test.Fatal(loadError)
@@ -276,9 +300,6 @@ func joinCompilerVerdicts(test *testing.T) []functionJoin {
 
 	var joins []functionJoin
 	for _, verdict := range verdicts {
-		if verdict.Unparsed != "" || len(verdict.Functions) == 0 {
-			continue
-		}
 		fixture, found := byName[verdict.Fixture]
 		if !found {
 			test.Errorf("the verdicts name %s, which the corpus does not hold", verdict.Fixture)
@@ -351,8 +372,7 @@ func joinFixture(test *testing.T, fixture react_conformance.Fixture, verdict ups
 		}
 		node := functionAt(sourceFile, function)
 		if node == nil {
-			test.Errorf("%s: no function at %d:%d to %d:%d", fixture.Name, function.StartLine, function.StartColumn,
-				function.EndLine, function.EndColumn)
+			test.Errorf("%s: no function on lines %d to %d", fixture.Name, function.StartLine, function.EndLine)
 			continue
 		}
 		ruleBails := slices.ContainsFunc(findingLines, func(line int) bool {

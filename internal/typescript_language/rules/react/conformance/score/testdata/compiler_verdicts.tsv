@@ -1,0 +1,372 @@
+allow-global-mutation-in-effect-indirect-usecallback.js	6	21	Compiled
+array-pattern-spread-creates-array.js	5	23	Compiled
+dont-memoize-primitive-function-call-non-escaping-useMemo.js	5	12	Compiled
+ecma/error.reserved-words.ts	3	13	Bailed	UnsupportedSyntax
+error._todo.computed-lval-in-destructure.js	1	6	Bailed	Todo: (BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern
+error.assign-global-in-component-tag-function.js	1	6	Bailed	Globals
+error.assign-global-in-jsx-children.js	1	9	Bailed	Globals
+error.assign-ref-in-effect-hint.js	3	7	Bailed	Immutability
+error.bailout-on-flow-suppression.js	3	7	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React rule violations were reported by Flow
+error.bailout-on-suppression-of-custom-rule.js	4	9	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.bug-infer-mutation-aliasing-effects.js	3	18	Bailed	Invariant
+error.bug-invariant-codegen-methodcall.js	1	5	Bailed	Invariant
+error.bug-invariant-couldnt-find-binding-for-decl.js	3	11	Compiled
+error.bug-invariant-expected-consistent-destructuring.js	4	16	Bailed	Invariant
+error.bug-invariant-local-or-context-references.js	2	2	Compiled
+error.bug-invariant-local-or-context-references.js	4	18	Bailed	Invariant
+error.bug-invariant-unnamed-temporary.js	3	11	Bailed	Invariant
+error.bug-transitive-freeze-nested-function-captures.js	2	17	Bailed	Immutability
+error.call-args-destructuring-asignment-complex.js	1	5	Bailed	Invariant
+error.capitalized-function-call-aliased.js	2	5	Bailed	CapitalizedCalls
+error.capitalized-function-call.js	2	6	Bailed	CapitalizedCalls
+error.capitalized-method-call.js	2	6	Bailed	CapitalizedCalls
+error.capture-ref-for-mutation.tsx	4	18	Bailed	Refs	Refs
+error.conditional-hook-unknown-hook-react-namespace.js	1	7	Bailed	Hooks
+error.conditional-hooks-as-method-call.js	1	7	Bailed	Hooks
+error.context-variable-only-chained-assign.js	3	14	Bailed	Immutability
+error.declare-reassign-variable-in-function-declaration.js	1	8	Bailed	Immutability
+error.default-param-accesses-local.js	1	8	Bailed	Todo: (BuildHIR::node.lowerReorderableExpression) Expression type `ArrowFunctionExpression` cannot be safely reordered
+error.dont-hoist-inline-reference.js	2	5	Bailed	Todo: [hoisting] EnterSSA: Expected identifier to be defined before being used
+error.fault-tolerance-reports-multiple-errors.js	9	19	Bailed	Immutability
+error.function-expression-references-variable-its-assigned-to.js	1	6	Bailed	Immutability
+error.handle-unexpected-exception-pipeline.ts	3	3	Bailed	PipelineError
+error.hoist-optional-member-expression-with-conditional-optional.js	3	15	Bailed	PreserveManualMemo
+error.hoist-optional-member-expression-with-conditional.js	3	15	Bailed	PreserveManualMemo
+error.hoisting-simple-function-declaration.js	1	9	Bailed	Todo: Support functions with unreachable code that may contain hoisted declarations
+error.hook-call-freezes-captured-identifier.tsx	4	15	Bailed	Immutability
+error.hook-call-freezes-captured-memberexpr.jsx	4	15	Bailed	Immutability
+error.hook-property-load-local-hook.js	1	1	Compiled
+error.hook-property-load-local-hook.js	2	4	Compiled
+error.hook-property-load-local-hook.js	6	9	Bailed	Hooks	Hooks
+error.hook-ref-value.js	3	6	Bailed	Refs	Refs
+error.invalid-ReactUseMemo-async-callback.js	1	6	Bailed	UseMemo
+error.invalid-access-ref-during-render.js	2	6	Bailed	Refs
+error.invalid-access-ref-in-reducer-init.js	3	12	Bailed	Refs
+error.invalid-access-ref-in-reducer.js	3	8	Bailed	Refs
+error.invalid-access-ref-in-render-mutate-object-with-ref-function.js	3	9	Bailed	Refs
+error.invalid-access-ref-in-state-initializer.js	3	8	Bailed	Refs
+error.invalid-aliased-ref-in-callback-invoked-during-render-.js	2	10	Bailed	Refs
+error.invalid-array-push-frozen.js	1	6	Bailed	Immutability
+error.invalid-assign-hook-to-local.js	1	5	Bailed	Hooks
+error.invalid-computed-store-to-frozen-value.js	1	7	Bailed	Immutability
+error.invalid-conditional-call-aliased-hook-import.js	3	9	Bailed	Hooks
+error.invalid-conditional-call-aliased-react-hook.js	3	9	Bailed	Hooks
+error.invalid-conditional-call-non-hook-imported-as-hook.js	3	9	Bailed	Hooks
+error.invalid-conditional-setState-in-useMemo.js	1	13	Bailed	RenderSetState	RenderSetState
+error.invalid-delete-computed-property-of-frozen-value.js	1	7	Bailed	Immutability
+error.invalid-delete-property-of-frozen-value.js	1	7	Bailed	Immutability
+error.invalid-derived-computation-in-effect.js	4	15	Bailed	EffectDerivationsOfState
+error.invalid-destructure-assignment-to-global.js	1	4	Bailed	Globals
+error.invalid-destructure-to-local-global-variables.js	1	6	Bailed	Globals
+error.invalid-disallow-mutating-ref-in-render.js	2	7	Bailed	Refs
+error.invalid-disallow-mutating-refs-in-render-transitive.js	2	12	Bailed	Refs
+error.invalid-eval-unsupported.js	1	4	Bailed	UnsupportedSyntax
+error.invalid-function-expression-mutates-immutable-value.js	1	9	Bailed	Immutability
+error.invalid-global-reassignment-indirect.js	5	21	Bailed	Globals
+error.invalid-hoisting-setstate.js	5	23	Bailed	Immutability
+error.invalid-hook-function-argument-mutates-local-variable.js	3	8	Bailed	Immutability
+error.invalid-impure-functions-in-render.js	3	8	Bailed	Purity	Purity	Purity
+error.invalid-jsx-captures-context-variable.js	4	31	Bailed	Immutability
+error.invalid-known-incompatible-function.js	3	6	Compiled
+error.invalid-known-incompatible-hook-return-property.js	3	6	Compiled
+error.invalid-known-incompatible-hook.js	3	6	Compiled
+error.invalid-mutate-after-aliased-freeze.js	1	16	Bailed	Immutability
+error.invalid-mutate-after-freeze.js	1	10	Bailed	Immutability
+error.invalid-mutate-context-in-callback.js	1	15	Bailed	Immutability
+error.invalid-mutate-context.js	1	5	Bailed	Immutability
+error.invalid-mutate-global-in-render-helper-phi-return-prop.js	1	16	Bailed	Immutability
+error.invalid-mutate-global-in-render-helper-prop.js	1	12	Bailed	Immutability
+error.invalid-mutate-phi-which-could-be-frozen.js	3	12	Bailed	Immutability
+error.invalid-mutate-props-in-effect-fixpoint.js	3	16	Bailed	Immutability
+error.invalid-mutate-props-via-for-of-iterator.js	1	8	Bailed	Immutability
+error.invalid-mutation-in-closure.js	1	7	Bailed	Immutability
+error.invalid-mutation-of-possible-props-phi-indirect.js	1	10	Bailed	Immutability
+error.invalid-nested-function-reassign-local-variable-in-effect.js	2	37	Bailed	Immutability
+error.invalid-non-imported-reanimated-shared-value-writes.jsx	7	15	Bailed	Immutability
+error.invalid-numeric-literal-computed-property-assignment.js	4	8	Bailed	Immutability	Immutability
+error.invalid-optional-member-expression-as-memo-dep-non-optional-in-body.js	2	9	Bailed	PreserveManualMemo
+error.invalid-pass-hook-as-call-arg.js	1	3	Bailed	Hooks
+error.invalid-pass-hook-as-prop.js	1	3	Bailed	Hooks
+error.invalid-pass-mutable-function-as-prop.js	2	8	Bailed	Immutability
+error.invalid-pass-ref-to-function.js	2	6	Bailed	Refs
+error.invalid-prop-mutation-indirect.js	1	9	Bailed	Immutability
+error.invalid-property-store-to-frozen-value.js	1	7	Bailed	Immutability
+error.invalid-props-mutation-in-effect-indirect.js	1	9	Bailed	Immutability
+error.invalid-read-ref-prop-in-render-destructure.js	2	5	Bailed	Refs
+error.invalid-read-ref-prop-in-render-property-load.js	2	5	Bailed	Refs
+error.invalid-reassign-const.js	1	4	Bailed	Syntax
+error.invalid-reassign-local-in-hook-return-value.js	1	6	Bailed	Immutability
+error.invalid-reassign-local-variable-in-async-callback.js	1	16	Bailed	Immutability
+error.invalid-reassign-local-variable-in-effect.js	3	38	Bailed	Immutability
+error.invalid-reassign-local-variable-in-hook-argument.js	4	39	Bailed	Immutability
+error.invalid-reassign-local-variable-in-jsx-callback.js	1	32	Bailed	Immutability
+error.invalid-reassign-local-variable-in-multiple-async-callbacks.tsx	1	10	Bailed	Immutability
+error.invalid-reassign-variable-in-usememo.js	1	10	Compiled
+error.invalid-ref-in-callback-invoked-during-render.js	2	9	Bailed	Refs
+error.invalid-ref-value-as-props.js	2	5	Bailed	Refs
+error.invalid-return-mutable-function-from-hook.js	4	10	Bailed	Immutability
+error.invalid-set-and-read-ref-during-render.js	2	6	Bailed	Refs	Refs
+error.invalid-set-and-read-ref-nested-property-during-render.js	2	6	Bailed	Refs	Refs
+error.invalid-setState-in-render-unbound-state.js	1	7	Compiled
+error.invalid-setState-in-useMemo-indirect-useCallback.js	3	17	Bailed	RenderSetState
+error.invalid-setState-in-useMemo.js	1	11	Bailed	RenderSetState	RenderSetState
+error.invalid-setstate-unconditional-with-keyed-state.js	4	8	Bailed	RenderSetState
+error.invalid-sketchy-code-use-forget.js	3	8	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.invalid-ternary-with-hook-values.js	1	4	Bailed	Hooks	Hooks	Hooks	Hooks
+error.invalid-type-provider-hook-name-not-typed-as-hook-namespace.js	3	5	Compiled
+error.invalid-type-provider-hook-name-not-typed-as-hook.js	3	5	Compiled
+error.invalid-type-provider-hooklike-module-default-not-hook.js	3	5	Compiled
+error.invalid-type-provider-nonhook-name-typed-as-hook.js	3	5	Compiled
+error.invalid-unclosed-eslint-suppression.js	13	27	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.invalid-unclosed-eslint-suppression.js	3	7	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.invalid-unclosed-eslint-suppression.js	9	11	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.invalid-unconditional-set-state-hook-return-in-render.js	12	14	Compiled
+error.invalid-unconditional-set-state-hook-return-in-render.js	2	10	Bailed	RenderSetState	RenderSetState
+error.invalid-unconditional-set-state-in-render.js	2	10	Bailed	RenderSetState	RenderSetState
+error.invalid-unconditional-set-state-prop-in-render.js	2	9	Bailed	RenderSetState	RenderSetState
+error.invalid-use-ref-added-to-dep-without-type-info.js	2	13	Bailed	Refs	Refs
+error.invalid-useMemo-async-callback.js	1	6	Bailed	UseMemo
+error.invalid-useMemo-callback-args.js	1	4	Bailed	UseMemo
+error.invalid-write-but-dont-read-ref-in-render.js	2	8	Bailed	Refs
+error.invalid-write-ref-prop-in-render.js	2	6	Bailed	Refs
+error.modify-state-2.js	3	8	Bailed	Immutability
+error.modify-state.js	3	7	Bailed	Immutability
+error.modify-useReducer-state.js	3	7	Bailed	Immutability
+error.mutable-range-shared-inner-outer-function.js	3	18	Bailed	Immutability
+error.mutate-function-property.js	1	6	Bailed	Immutability
+error.mutate-global-increment-op-invalid-react.js	3	6	Bailed	Todo: (BuildHIR::lowerExpression) Support UpdateExpression where argument is a global
+error.mutate-hook-argument.js	1	4	Bailed	Immutability	Immutability
+error.mutate-property-from-global.js	3	6	Bailed	Immutability
+error.mutate-props.js	1	4	Bailed	Immutability
+error.not-useEffect-external-mutate.js	3	8	Bailed	Immutability	Immutability
+error.propertyload-hook.js	1	4	Bailed	Hooks	Hooks
+error.reassign-global-fn-arg.js	10	10	Compiled
+error.reassign-global-fn-arg.js	3	8	Bailed	Globals
+error.reassignment-to-global-indirect.js	1	8	Bailed	Globals	Globals
+error.reassignment-to-global.js	1	5	Bailed	Globals	Globals
+error.ref-like-name-not-Ref.js	4	6	Compiled
+error.ref-like-name-not-Ref.js	8	16	Bailed	PreserveManualMemo
+error.ref-like-name-not-a-ref.js	4	6	Compiled
+error.ref-like-name-not-a-ref.js	8	16	Bailed	PreserveManualMemo
+error.ref-optional.js	3	6	Bailed	Refs
+error.repro-preserve-memoization-inner-destructured-value-mistaken-as-dependency-later-mutation.js	18	25	Bailed	PreserveManualMemo
+error.repro-preserve-memoization-inner-destructured-value-mistaken-as-dependency-mutated-dep.js	16	27	Bailed	PreserveManualMemo
+error.repro-preserve-memoization-inner-destructured-value-mistaken-as-dependency-mutated-dep.js	29	31	Compiled
+error.sketchy-code-rules-of-hooks.js	3	6	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+error.store-property-in-global.js	3	6	Bailed	Immutability
+error.todo-allow-assigning-to-inferred-ref-prop-in-callback.js	3	20	Bailed	Immutability
+error.todo-await-using-declaration.js	1	4	Compiled
+error.todo-for-await-loops.js	1	7	Bailed	Todo: (BuildHIR::lowerStatement) Handle for-await loops
+error.todo-for-in-loop-with-context-variable-iterator.js	3	17	Bailed	Todo: Support non-trivial for..in inits
+error.todo-for-loop-with-context-variable-iterator.js	3	24	Bailed	Immutability
+error.todo-for-of-loop-with-context-variable-iterator.js	3	17	Bailed	Todo: Support non-trivial for..of inits
+error.todo-function-expression-references-later-variable-declaration.js	1	8	Bailed	Immutability
+error.todo-functiondecl-hoisting.tsx	11	17	Bailed	Todo: [PruneHoistedContexts] Rewrite hoisted function references
+error.todo-handle-update-context-identifiers.js	1	8	Bailed	Todo: (BuildHIR::lowerExpression) Handle UpdateExpression to variables captured within lambdas.
+error.todo-hir_unsupported_node_format.js	6	6	Bailed	Todo: (BuildHIR::lowerExpression) Handle Import expressions
+error.todo-hoist-function-decls.js	1	6	Bailed	Todo: Support functions with unreachable code that may contain hoisted declarations
+error.todo-hoisted-function-in-unreachable-code.js	2	7	Bailed	Todo: Support functions with unreachable code that may contain hoisted declarations
+error.todo-hoisting-simple-var-declaration.js	1	10	Bailed	Todo: (BuildHIR::lowerStatement) Handle var kinds in VariableDeclaration
+error.todo-hook-call-spreads-mutable-iterator.js	3	6	Bailed	Todo: Support spread syntax for hook arguments
+error.todo-invalid-jsx-in-catch-in-outer-try-with-finally.js	4	17	Bailed	Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+error.todo-invalid-jsx-in-try-with-finally.js	2	10	Bailed	Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+error.todo-kitchensink.js	1	68	Bailed	Todo: (BuildHIR::lowerStatement) Handle var kinds in VariableDeclaration	UnsupportedSyntax	Todo: (BuildHIR::lowerStatement) Handle non-variable initialization in ForStatement	Todo: (BuildHIR::lowerStatement) Handle non-variable initialization in ForStatement	Todo: (BuildHIR::lowerStatement) Handle non-variable initialization in ForStatement	Todo: (BuildHIR::lowerStatement) Handle empty test in ForStatement	Todo: (BuildHIR::lowerExpression) Handle tagged template with interpolations	Todo: (BuildHIR::lowerExpression) Handle tagged template where cooked value is different from raw value	Todo: (BuildHIR::node.lowerReorderableExpression) Expression type `MemberExpression` cannot be safely reordered	Todo: (BuildHIR::node.lowerReorderableExpression) Expression type `BinaryExpression` cannot be safely reordered
+error.todo-missing-source-locations.js	4	43	Compiled
+error.todo-nested-method-calls-lower-property-load-into-temporary.js	4	8	Bailed	Invariant
+error.todo-new-target-meta-property.js	3	6	Bailed	Todo: (BuildHIR::lowerExpression) Handle MetaProperty expressions other than import.meta
+error.todo-object-expression-get-syntax.js	1	8	Bailed	Todo: (BuildHIR::lowerExpression) Handle get functions in ObjectExpression
+error.todo-object-expression-set-syntax.js	1	10	Bailed	Todo: (BuildHIR::lowerExpression) Handle set functions in ObjectExpression
+error.todo-preserve-memo-deps-mixed-optional-nonoptional-property-chain.js	25	28	Skipped
+error.todo-preserve-memo-deps-mixed-optional-nonoptional-property-chain.js	6	23	Bailed	PreserveManualMemo
+error.todo-reassign-const.js	3	12	Bailed	Todo: Support destructuring of context variables
+error.todo-repro-named-function-with-shadowed-local-same-name.js	1	10	Bailed	Invariant
+error.todo-repro-unmemoized-callback-captured-in-context-variable.tsx	5	30	Bailed	PreserveManualMemo
+error.todo-rust-as-expression-assignment-target.tsx	1	4	Bailed	Todo: [FindContextIdentifiers] Cannot handle Object destructuring assignment target TSAsExpression
+error.todo-useCallback-set-ref-nested-property-ref-modified-later-preserve-memoization.js	4	17	Bailed	Refs
+error.todo-using-declaration.js	1	4	Compiled
+error.todo-valid-functiondecl-hoisting.tsx	9	20	Bailed	Todo: [PruneHoistedContexts] Rewrite hoisted function references
+error.todo.try-catch-with-throw.js	1	9	Bailed	Todo: (BuildHIR::lowerStatement) Support ThrowStatement inside of try/catch
+error.typescript-this-param-in-compiled-function.ts	1	12	Bailed	UnsupportedSyntax
+error.unconditional-set-state-in-render-after-loop-break.js	2	13	Bailed	RenderSetState
+error.unconditional-set-state-in-render-after-loop.js	2	8	Bailed	RenderSetState
+error.unconditional-set-state-in-render-with-loop-throw.js	2	13	Bailed	RenderSetState
+error.unconditional-set-state-lambda.js	2	11	Bailed	RenderSetState
+error.unconditional-set-state-nested-function-expressions.js	2	19	Bailed	RenderSetState
+error.update-global-should-bailout.tsx	2	5	Bailed	Globals
+error.useCallback-accesses-ref-mutated-later-via-function-preserve-memoization.js	4	20	Bailed	Refs
+error.useCallback-set-ref-nested-property-dont-preserve-memoization.js	4	16	Bailed	Refs
+error.useMemo-callback-generator.js	1	9	Bailed	Todo: (BuildHIR::lowerExpression) Handle YieldExpression expressions
+error.useMemo-non-literal-depslist.ts	5	13	Bailed	UseMemo
+error.validate-mutate-ref-arg-in-render.js	4	7	Bailed	Refs
+error.validate-object-entries-mutation.js	4	11	Bailed	PreserveManualMemo	PreserveManualMemo
+error.validate-object-values-mutation.js	4	11	Bailed	PreserveManualMemo	PreserveManualMemo
+exhaustive-deps/error.exhaustive-deps-effect-events.js	4	27	Compiled
+exhaustive-deps/error.invalid-dep-on-ref-current-value.js	3	10	Compiled
+exhaustive-deps/error.invalid-exhaustive-deps-disallow-unused-stable-types.js	6	14	Compiled
+exhaustive-deps/error.invalid-exhaustive-deps.js	5	42	Bailed	PreserveManualMemo	PreserveManualMemo
+exhaustive-deps/error.invalid-exhaustive-effect-deps-extra-only.js	4	24	Compiled
+exhaustive-deps/error.invalid-exhaustive-effect-deps-missing-only.js	4	24	Compiled
+exhaustive-deps/error.invalid-exhaustive-effect-deps.js	4	24	Compiled
+exhaustive-deps/error.invalid-missing-nonreactive-dep-inner-function.js	6	15	Compiled
+exhaustive-deps/error.invalid-missing-nonreactive-dep-unmemoized.js	6	13	Bailed	PreserveManualMemo
+exhaustive-deps/error.invalid-missing-nonreactive-dep.js	6	10	Compiled
+exhaustive-deps/error.sketchy-code-exhaustive-deps.js	4	14	Bailed	Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled
+fault-tolerance/error.try-finally-and-mutation-of-props.js	7	19	Bailed	Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+fault-tolerance/error.try-finally-and-ref-access.js	8	22	Bailed	Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+fault-tolerance/error.try-finally-ref-access-and-mutation.js	9	26	Bailed	Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause
+fault-tolerance/error.var-declaration-and-mutation-of-props.js	7	15	Bailed	Todo: (BuildHIR::lowerStatement) Handle var kinds in VariableDeclaration
+fault-tolerance/error.var-declaration-and-ref-access.js	8	23	Bailed	Todo: (BuildHIR::lowerStatement) Handle var kinds in VariableDeclaration
+fbt/error.todo-fbt-as-local.js	17	36	Bailed	Todo: Support local variables named `fbt`
+fbt/error.todo-fbt-plural-in-expression-container.js	2	19	Bailed	Todo: Support duplicate fbt tags
+fbt/error.todo-fbt-unknown-enum-value.js	3	10	Bailed	Todo: Support duplicate fbt tags
+fbt/error.todo-locally-require-fbt.js	1	5	Bailed	Todo: Support local variables named `fbt`
+fbt/error.todo-multiple-fbt-plural.tsx	26	39	Bailed	Todo: Support duplicate fbt tags
+gating/dynamic-gating-bailout-nopanic.js	6	16	Bailed	PreserveManualMemo
+gating/error.dynamic-gating-invalid-identifier.js	3	6	Bailed	Gating
+hoisting-setstate-captured-indirectly-jsx.js	2	17	Compiled
+memoize-primitive-function-calls.js	5	10	Compiled
+new-mutability/error.invalid-impure-functions-in-render.js	3	8	Bailed	Purity	Purity	Purity
+new-mutability/error.invalid-reassign-local-variable-in-jsx-callback.js	2	33	Bailed	Immutability
+new-mutability/error.invalid-useCallback-captures-reassigned-context.js	6	16	Bailed	PreserveManualMemo	PreserveManualMemo
+new-mutability/error.mutate-frozen-value.js	2	7	Bailed	Immutability
+new-mutability/error.mutate-hook-argument.js	2	5	Bailed	Immutability	Immutability
+new-mutability/error.not-useEffect-external-mutate.js	4	9	Bailed	Immutability	Immutability
+new-mutability/error.reassignment-to-global-indirect.js	2	9	Bailed	Globals	Globals
+new-mutability/error.reassignment-to-global.js	2	6	Bailed	Globals	Globals
+new-mutability/error.todo-repro-named-function-with-shadowed-local-same-name.js	2	11	Bailed	Invariant
+object-keys.js	6	24	Compiled
+object-values.js	6	27	Compiled
+optional-member-expression-as-memo-dep.js	5	12	Compiled
+optional-member-expression-inverted-optionals-parallel-paths.js	3	11	Compiled
+optional-member-expression-single-with-unconditional.js	3	11	Compiled
+optional-member-expression-single.js	4	11	Compiled
+preserve-memo-deps-conditional-property-chain-less-precise-deps.js	6	20	Compiled
+preserve-memo-deps-conditional-property-chain.js	6	18	Compiled
+preserve-memo-deps-optional-property-chain.js	20	23	Skipped
+preserve-memo-deps-optional-property-chain.js	6	18	Compiled
+preserve-memo-validation/error.false-positive-useMemo-dropped-infer-always-invalidating.ts	10	16	Bailed	PreserveManualMemo
+preserve-memo-validation/error.false-positive-useMemo-infer-mutate-deps.ts	9	15	Bailed	PreserveManualMemo
+preserve-memo-validation/error.false-positive-useMemo-overlap-scopes.ts	17	26	Bailed	PreserveManualMemo
+preserve-memo-validation/error.hoist-useCallback-conditional-access-own-scope.ts	4	12	Bailed	PreserveManualMemo
+preserve-memo-validation/error.hoist-useCallback-infer-conditional-value-block.ts	5	15	Bailed	PreserveManualMemo	PreserveManualMemo
+preserve-memo-validation/error.invalid-useCallback-captures-reassigned-context.ts	7	17	Bailed	PreserveManualMemo	PreserveManualMemo
+preserve-memo-validation/error.maybe-mutable-ref-not-preserved.ts	6	9	Bailed	Refs
+preserve-memo-validation/error.preserve-use-memo-ref-missing-reactive.ts	4	14	Bailed	PreserveManualMemo
+preserve-memo-validation/error.todo-useCallback-captures-invalidating-value.ts	8	14	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useCallback-aliased-var.ts	5	10	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useCallback-conditional-access-noAlloc.ts	4	11	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useCallback-infer-less-specific-conditional-access.ts	5	15	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useCallback-property-call-dep.ts	4	8	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useMemo-aliased-var.ts	5	10	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useMemo-infer-less-specific-conditional-access.ts	5	15	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useMemo-infer-less-specific-conditional-value-block.ts	5	15	Bailed	PreserveManualMemo	PreserveManualMemo
+preserve-memo-validation/error.useMemo-property-call-chained-object.ts	4	10	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useMemo-property-call-dep.ts	4	8	Bailed	PreserveManualMemo
+preserve-memo-validation/error.useMemo-unrelated-mutation-in-depslist.ts	13	21	Bailed	PreserveManualMemo
+preserve-memo-validation/error.validate-useMemo-named-function.js	8	11	Bailed	UseMemo
+preserve-memo-validation/maybe-invalid-useMemo-no-memoblock-sideeffect.ts	18	18	Compiled
+preserve-memo-validation/maybe-invalid-useMemo-no-memoblock-sideeffect.ts	8	14	Compiled
+preserve-memo-validation/preserve-use-callback-stable-built-ins.ts	12	28	Bailed	PreserveManualMemo
+preserve-memo-validation/preserve-use-memo-ref-missing-ok.ts	4	12	Compiled
+preserve-memo-validation/preserve-use-memo-transition.ts	4	10	Compiled
+preserve-memo-validation/prune-nonescaping-useMemo-mult-returns-primitive.ts	6	14	Compiled
+preserve-memo-validation/prune-nonescaping-useMemo-mult-returns.ts	6	14	Compiled
+preserve-memo-validation/prune-nonescaping-useMemo.ts	10	12	Compiled
+preserve-memo-validation/repro-maybe-invalid-useCallback-read-maybeRef.ts	4	8	Compiled
+preserve-memo-validation/repro-maybe-invalid-useMemo-read-maybeRef.ts	4	8	Compiled
+preserve-memo-validation/todo-ensure-constant-prop-decls-get-removed.ts	10	14	Compiled
+preserve-memo-validation/useCallback-alias-property-load-dep.ts	5	10	Compiled
+preserve-memo-validation/useCallback-captures-reassigned-context-property.tsx	16	27	Compiled
+preserve-memo-validation/useCallback-captures-reassigned-context.ts	7	15	Compiled
+preserve-memo-validation/useCallback-dep-scope-pruned.ts	12	18	Compiled
+preserve-memo-validation/useCallback-dep-scope-pruned.ts	5	5	Compiled
+preserve-memo-validation/useCallback-extended-contextvar-scope.tsx	16	27	Compiled
+preserve-memo-validation/useCallback-in-other-reactive-block.ts	7	17	Compiled
+preserve-memo-validation/useCallback-infer-fewer-deps.ts	6	8	Compiled
+preserve-memo-validation/useCallback-infer-more-specific.ts	10	12	Compiled
+preserve-memo-validation/useCallback-infer-read-dep.ts	5	11	Compiled
+preserve-memo-validation/useCallback-infer-scope-global.ts	7	9	Compiled
+preserve-memo-validation/useCallback-nonescaping-invoked-callback-escaping-return.js	4	18	Compiled
+preserve-memo-validation/useCallback-nonescaping.js	4	15	Compiled
+preserve-memo-validation/useCallback-with-no-depslist.ts	6	11	Compiled
+preserve-memo-validation/useMemo-alias-property-load-dep.ts	5	10	Compiled
+preserve-memo-validation/useMemo-conditional-access-alloc.ts	5	12	Compiled
+preserve-memo-validation/useMemo-conditional-access-noAlloc.ts	4	11	Compiled
+preserve-memo-validation/useMemo-conditional-access-own-scope.ts	4	12	Compiled
+preserve-memo-validation/useMemo-constant-prop.ts	5	16	Compiled
+preserve-memo-validation/useMemo-dep-array-literal-access.ts	10	14	Compiled
+preserve-memo-validation/useMemo-in-other-reactive-block.ts	7	17	Compiled
+preserve-memo-validation/useMemo-infer-fewer-deps.ts	6	8	Compiled
+preserve-memo-validation/useMemo-infer-more-specific.ts	10	12	Compiled
+preserve-memo-validation/useMemo-infer-nonallocating.ts	7	9	Compiled
+preserve-memo-validation/useMemo-infer-scope-global.ts	7	9	Compiled
+preserve-memo-validation/useMemo-inner-decl.ts	5	10	Compiled
+preserve-memo-validation/useMemo-invoke-prop.ts	13	16	Skipped
+preserve-memo-validation/useMemo-invoke-prop.ts	5	7	Compiled
+preserve-memo-validation/useMemo-with-no-depslist.ts	6	11	Compiled
+preserve-use-memo-transition-no-ispending.js	4	10	Bailed	PreserveManualMemo
+preserve-use-memo-unused-state.js	4	10	Bailed	PreserveManualMemo
+propagate-scope-deps-hir-fork/error.todo-optional-member-expression-with-conditional-optional.js	3	15	Bailed	PreserveManualMemo
+propagate-scope-deps-hir-fork/error.todo-optional-member-expression-with-conditional.js	3	15	Bailed	PreserveManualMemo
+propagate-scope-deps-hir-fork/optional-member-expression-as-memo-dep.js	5	12	Compiled
+propagate-scope-deps-hir-fork/optional-member-expression-inverted-optionals-parallel-paths.js	3	11	Compiled
+propagate-scope-deps-hir-fork/optional-member-expression-single-with-unconditional.js	3	11	Compiled
+propagate-scope-deps-hir-fork/optional-member-expression-single.js	4	11	Compiled
+ref-like-name-in-effect.js	4	6	Compiled
+ref-like-name-in-effect.js	8	16	Compiled
+ref-like-name-in-useCallback-2.js	4	6	Compiled
+ref-like-name-in-useCallback-2.js	8	16	Compiled
+ref-like-name-in-useCallback.js	4	6	Compiled
+ref-like-name-in-useCallback.js	8	16	Compiled
+repro-object-fromEntries-entries.js	6	24	Compiled
+repro-preserve-memoization-inner-destructured-value-mistaken-as-dependency.js	16	22	Compiled
+repro-preserve-memoization-inner-destructured-value-mistaken-as-dependency.js	24	26	Compiled
+repro-slow-validate-preserve-memo.ts	4	16	Compiled
+rules-of-hooks/error.bail.rules-of-hooks-3d692676194b.js	6	11	Bailed	Hooks
+rules-of-hooks/error.bail.rules-of-hooks-8503ca76d6f8.js	6	11	Bailed	Hooks
+rules-of-hooks/error.invalid-call-phi-possibly-hook.js	1	9	Bailed	Hooks	Hooks	Hooks
+rules-of-hooks/error.invalid-conditionally-call-local-named-like-hook.js	3	8	Bailed	Hooks
+rules-of-hooks/error.invalid-conditionally-call-prop-named-like-hook.js	1	5	Bailed	Hooks
+rules-of-hooks/error.invalid-conditionally-methodcall-hooklike-property-of-local.js	3	8	Bailed	Hooks
+rules-of-hooks/error.invalid-condtionally-call-hooklike-property-of-local.js	3	9	Bailed	Hooks
+rules-of-hooks/error.invalid-dynamic-hook-via-hooklike-local.js	1	5	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-after-early-return.js	1	6	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-as-conditional-test.js	1	4	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-as-prop.js	1	3	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-for.js	1	7	Bailed	Hooks	Hooks
+rules-of-hooks/error.invalid-hook-from-hook-return.js	1	5	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-from-property-of-other-hook.js	1	5	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-if-alternate.js	1	8	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-if-consequent.js	1	7	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-in-nested-function-expression-object-expression.js	2	19	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-in-nested-object-method.js	2	15	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-optional-methodcall.js	1	4	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-optional-property.js	1	4	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-optionalcall.js	1	4	Bailed	Hooks
+rules-of-hooks/error.invalid-hook-reassigned-in-conditional.js	1	5	Bailed	Hooks	Hooks	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-1b9527f967f3.js	5	16	Bailed	Hooks	Hooks	Hooks	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-2aabd222fc6a.js	5	9	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-49d341e5d68f.js	5	10	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-79128a755612.js	5	9	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-9718e30b856c.js	5	13	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-9bf17c174134.js	5	8	Bailed	Hooks	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-b4dcda3d60ed.js	5	7	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-c906cace44e9.js	5	8	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-d740d54e9c21.js	5	9	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-d85c144bdf40.js	5	11	Bailed	Hooks	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-ea7c2fb545a9.js	5	9	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-f3d6c5e9c83d.js	5	13	Bailed	Hooks
+rules-of-hooks/error.invalid-rules-of-hooks-f69800950ff0.js	5	9	Bailed	Hooks	Hooks	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-0a1dbff27ba0.js	3	9	Bailed	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-0de1224ce64b.js	3	9	Bailed	Hooks	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-449a37146a83.js	3	9	Bailed	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-76a74b4666e9.js	3	7	Bailed	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-d842d36db450.js	3	9	Bailed	Hooks
+rules-of-hooks/error.invalid.invalid-rules-of-hooks-d952b82c2597.js	3	7	Bailed	Hooks
+rules-of-hooks/todo.error.invalid-rules-of-hooks-368024110a58.js	6	11	Bailed	Hooks
+rules-of-hooks/todo.error.invalid-rules-of-hooks-8566f9a360e2.js	6	11	Bailed	Hooks
+rules-of-hooks/todo.error.invalid-rules-of-hooks-a0058f0b446d.js	6	10	Bailed	Hooks
+rules-of-hooks/todo.error.rules-of-hooks-27c18dc8dad2.js	6	11	Bailed	Hooks
+rules-of-hooks/todo.error.rules-of-hooks-d0935abedc42.js	6	10	Bailed	Hooks
+rules-of-hooks/todo.error.rules-of-hooks-e29c874aa913.js	6	11	Bailed	Hooks
+todo.error.object-pattern-computed-key.js	4	7	Bailed	Todo: (BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern
