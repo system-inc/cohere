@@ -3,6 +3,7 @@ package driver
 import (
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -129,7 +130,9 @@ func TestATerminatorBeforeTheNamedPathsRoutesThem(test *testing.T) {
 	root := solutionRepository(test)
 	output, exitCode := runCohere(test, binary, root, "--no-fix", "--lint-configuration", "Cohere.ts", "--",
 		filepath.Join("node", "src", "environment.ts"))
-	if exitCode != 0 || strings.Contains(output, "--lint-configuration") {
+	// The cache's line names the flag that keeps the run off its record, which is no misrouting.
+	routed := regexp.MustCompile(`(?m)^ *cache: not replayed whole: .*\n`).ReplaceAllString(output, "")
+	if exitCode != 0 || strings.Contains(routed, "--lint-configuration") {
 		test.Errorf("a run given `--` did not route its path (exit %d):\n%s", exitCode, output)
 	}
 }

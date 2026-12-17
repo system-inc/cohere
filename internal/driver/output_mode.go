@@ -138,6 +138,11 @@ func writeRunEnd(invocation *cohereInvocation, report *pipelineReport, out *bufi
 	if report.cacheOff {
 		summary.Cache.OffReason = invocation.cachesOffReason
 	}
+	// A run whose command line the run cache never records says which argument keeps it off, as a run that missed says
+	// why: under `--verbose` and in `--json` (#1rckjwz). One with every cache off says that instead.
+	if invocation.runCache == nil && !report.cacheOff {
+		summary.Cache.MissReason = invocation.runCacheRefused
+	}
 	if session := invocation.runCache; session != nil {
 		summary.Cache.MissReason = session.missed
 		if session.caches != nil {

@@ -92,6 +92,11 @@ type cohereInvocation struct {
 	contentPackRoot string
 	// runCache is the recording in progress, nil when this run is not being recorded.
 	runCache *runCacheSession
+
+	// runCacheRefused is the argument that kept the run cache from this run, from runCacheRefusal, said under
+	// `--verbose` and in `--json`; empty when the run cache served it, every cache is off, or no language asked
+	// (#1rckjwz).
+	runCacheRefused string
 	// runCacheClock is when the run began reading its inputs, the time a recording's inputs must not have changed
 	// since. Set by startRunCacheClock.
 	runCacheClock time.Time

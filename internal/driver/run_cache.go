@@ -119,14 +119,35 @@ func recordRunSummary(invocation *cohereInvocation, summary runSummary) {
 // ineligible, but the promise that flag makes, nothing read and nothing written, should not rest on which
 // arguments happen to be admitted next.
 //
+// `--cache-directory <path>` chooses where the run's caches live and changes nothing it computes, so it may join any
+// of those runs, once. The key holds the path as given, so a run over another folder never replays this one's record,
+// which lives in that folder anyway (#1rckjwz).
+//
 // One of discovery's children is judged by the command line its parent was given (see runCacheArguments).
 func runCacheEligible(invocation *cohereInvocation) bool {
 	if invocation.cacheOff {
 		return false
 	}
-	return runCacheAdmits(
-		runCacheArguments(invocation.commandArguments(), invocation.environmentValue(projectKindVariable) != ""),
-	)
+	return runCacheAdmits(runCacheJudgedArguments(invocation))
+}
+
+// askRunCache is runCacheEligible for a language about to replay or record its run, which keeps the argument that
+// refuses it, so the run says why the cache never answered it (runCacheRefused).
+//
+// Mutates: invocation the argument that keeps the run cache from it, when one does
+func askRunCache(invocation *cohereInvocation) bool {
+	if runCacheEligible(invocation) {
+		return true
+	}
+	if !invocation.cacheOff {
+		invocation.runCacheRefused = runCacheRefusal(runCacheJudgedArguments(invocation))
+	}
+	return false
+}
+
+// runCacheJudgedArguments is the command line the run cache judges for invocation (runCacheArguments).
+func runCacheJudgedArguments(invocation *cohereInvocation) []string {
+	return runCacheArguments(invocation.commandArguments(), invocation.environmentValue(projectKindVariable) != "")
 }
 
 // runCacheArguments is the part of a command line the run cache judges. For one of discovery's children (child, its
@@ -159,32 +180,53 @@ func runCacheArguments(arguments []string, child bool) []string {
 
 // runCacheAdmits reports whether arguments are a command line the run cache serves. See runCacheEligible.
 func runCacheAdmits(arguments []string) bool {
+	return runCacheRefusal(arguments) == ""
+}
+
+// runCacheRefusal is why the run cache serves no run given arguments, naming the argument that keeps it off the
+// record, and empty when it serves one. A run it refuses says so under `--verbose` and in `--json` (#1rckjwz), since
+// one that is never recorded and says nothing reads as a cache that failed. See runCacheEligible.
+func runCacheRefusal(arguments []string) string {
 	seen := map[string]bool{}
-	for _, argument := range arguments {
-		switch argument {
-		case "--no-fix", "--format", "--no-format", "--verbose", "--json", "--phases", "--adamic-readiness",
-			"--host-build-only", "--no-system-cache":
+	for index := 0; index < len(arguments); index++ {
+		argument := arguments[index]
+		name := argument
+		switch {
+		case argument == "--no-fix", argument == "--format", argument == "--no-format", argument == "--verbose",
+			argument == "--json", argument == "--phases", argument == "--adamic-readiness",
+			argument == "--host-build-only", argument == "--no-system-cache":
+		// The folder, either way the command line spells it, its value in the next argument or after `=`.
+		case argument == "--cache-directory" && index+1 < len(arguments):
+			index++
+		case strings.HasPrefix(argument, "--cache-directory="):
+			name = "--cache-directory"
 		// Named, though the default refuses them too, so admitting either above is a duplicate case the compiler
 		// refuses rather than a replay of another run's clock (runCacheEligible).
-		case "--timing", "--timeline":
-			return false
+		case argument == "--timing", argument == "--timeline":
+			return "the run cache records no run given " + argument
 		default:
-			return false
+			return "the run cache records no run given " + argument
 		}
-		if seen[argument] {
-			return false
+		if seen[name] {
+			return "the run cache records no run given " + name + " twice"
 		}
-		seen[argument] = true
+		seen[name] = true
 	}
 	// Refused by the command line before anything runs, and never a run to record.
-	return !(seen["--format"] && seen["--no-format"]) && !(seen["--verbose"] && seen["--json"])
+	if seen["--format"] && seen["--no-format"] {
+		return "the run cache records no run given both --format and --no-format"
+	}
+	if seen["--verbose"] && seen["--json"] {
+		return "the run cache records no run given both --verbose and --json"
+	}
+	return ""
 }
 
 // beginRunCache replays a recorded run if every input is unchanged, and otherwise starts recording this
 // one. It returns the recorder the graph build should report its inputs to, or nil when this run is not
 // eligible, and the replay, after which the run ends with the replay's code.
 func beginRunCache(invocation *cohereInvocation, location projectLocation) (*program.InputRecorder, runCacheReplay) {
-	if !runCacheEligible(invocation) {
+	if !askRunCache(invocation) {
 		return nil, runCacheReplay{}
 	}
 	// No format scope is in the key. Without a formatter (`--no-format`) the scope is a constant. With one,

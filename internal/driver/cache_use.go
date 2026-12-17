@@ -15,9 +15,10 @@ type cacheUse struct {
 	// found, and every cache is keyed on it (Request.RunningExecutableError). Absent when the run could name it.
 	OffReason string `json:"offReason,omitempty"`
 
-	// MissReason is why a run the cache could have answered whole was not, and FindingsMissReason why its
-	// files' findings were not replayed: nothing on record, a key whose named part moved, or files with no
-	// entry or with changed bytes. Empty when there is nothing to explain (#547dhjz).
+	// MissReason is why a run the cache could have answered whole was not, or the argument that keeps a run off the
+	// record (runCacheRefusal), and FindingsMissReason why its files' findings were not replayed: nothing on record, a
+	// key whose named part moved, or files with no entry or with changed bytes. Empty when there is nothing to explain
+	// (#547dhjz).
 	MissReason         string `json:"missReason,omitempty"`
 	FindingsMissReason string `json:"findingsMissReason,omitempty"`
 }
