@@ -116,8 +116,9 @@ type Graph struct {
 	Shapes map[string]SignatureEntry
 
 	// projectFiles is the program's files that the tsconfig named, matched once by Build and verified
-	// complete there. ProjectFiles returns it rather than recomputing, so the check that every named
-	// file made it into the program happens where a failure can be returned instead of panicked.
+	// complete there, then widened to the project's files the program holds for a program built from roots
+	// and handed them (Options.ProjectFileNames). ProjectFiles returns it rather than recomputing, so the check
+	// that every named file made it into the program happens where a failure can be returned instead of panicked.
 	projectFiles []*ast.SourceFile
 
 	// YieldedFiles is how many files the tsconfig named that a nearer one owns, left out of ProjectFiles.
@@ -183,6 +184,36 @@ func (graph *Graph) yield(yielded map[string]struct{}) {
 		kept = append(kept, sourceFile)
 	}
 	graph.projectFiles = kept
+}
+
+// widenProjectFiles makes ProjectFiles every file of the program among names, the roots first and the rest in the
+// program's order, and refuses a root not among them. Matched by path key, as verifyProjectFiles matches the roots,
+// since a case-insensitive disk can spell one file two ways. See Options.ProjectFileNames.
+func (graph *Graph) widenProjectFiles(names []string) error {
+	owned := make(map[tspath.PathKey]struct{}, len(names))
+	for _, name := range names {
+		owned[toPath(name, graph.Anchor.Root(), graph.Configuration.CaseSensitivity())] = struct{}{}
+	}
+	widened := slices.Clone(graph.projectFiles)
+	roots := make(map[tspath.PathKey]struct{}, len(widened))
+	for _, root := range widened {
+		if _, isOwned := owned[root.PathKey()]; !isOwned {
+			return fmt.Errorf("program: the root %s of a program from %s is not among the project's files it was "+
+				"given, so the program would report on a file the project does not hold", root.FileName(),
+				graph.ConfigurationFileName)
+		}
+		roots[root.PathKey()] = struct{}{}
+	}
+	for _, sourceFile := range graph.Program.GetSourceFiles() {
+		if _, isRoot := roots[sourceFile.PathKey()]; isRoot {
+			continue
+		}
+		if _, isOwned := owned[sourceFile.PathKey()]; isOwned {
+			widened = append(widened, sourceFile)
+		}
+	}
+	graph.projectFiles = widened
+	return nil
 }
 
 // timedVerify is verifyProjectFiles against the disk, timed when the build is. A build over another

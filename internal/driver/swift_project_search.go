@@ -20,5 +20,5 @@ func searchSwiftProject(invocation *cohereInvocation, directory string) (bool, e
 	}
 	declareListedWalk(invocation, search.Directories, search.IgnoreFiles,
 		trackedIgnoredIndex{index: search.Index, root: search.IndexRoot, scope: search.IndexScope})
-	return search.Governs, nil
+	return search.Found, nil
 }

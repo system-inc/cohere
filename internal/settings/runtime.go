@@ -65,10 +65,18 @@ func runtimesOf(own settings_file.Layer) ([]Runtime, error) {
 	}
 
 	runtimes := make([]Runtime, 0, len(entries))
-	for _, entry := range entries {
+	for index, entry := range entries {
 		if !runtimeNamePattern.MatchString(entry.key) {
 			return refuse("\"runtimes\" names a runtime %q, and a runtime's name is PascalCase "+
 				"(%s)", entry.key, runtimeNamePattern)
+		}
+		// A runtime keeps its cache in a directory named for it, and a disk that folds case, as macOS's does, makes
+		// two names that differ in case alone one directory.
+		for _, earlier := range entries[:index] {
+			if strings.EqualFold(earlier.key, entry.key) {
+				return refuse("\"runtimes\" names %q and %q, which differ in case alone, and a disk that folds case "+
+					"would keep both runtimes' caches in one directory: name them apart", earlier.key, entry.key)
+			}
 		}
 		runtime, runtimeError := runtimeOf(own, entry.key, entry.value)
 		if runtimeError != nil {

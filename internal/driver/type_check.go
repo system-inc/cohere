@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -145,6 +146,11 @@ func startTypeCheck(
 	return check
 }
 
+// wait returns once the check is done.
+func (check *typeCheck) wait() {
+	<-check.done
+}
+
 // typesBuildInformationStore is where the type check keeps the incremental build info for the project at root: the
 // run's cache directory for it, under this binary's identity, or none under `--no-cache`, which reads and writes no
 // cache.
@@ -220,12 +226,17 @@ func finishTypeCheck(
 }
 
 // finishScopedTypeCheck finishes the check over the files the settings leave type-checked, and returns them with
-// their diagnostics (#cxeq6jw). The settings say which files a plain ignore keeps out of every check, so a run
-// that neither fixes nor lints, lintConfiguration nil, loads them here: `--types` reported the type errors of
-// files the settings never check. Until lint counts its own, the summary counts here as in a run lint reaches:
-// a file a plain ignore matched is not checked, and one an entry keeping the type check matched is types-only.
-// Every file lint checks the type check reports on, so with none to report on the run checked nothing, and what
-// kept each file out is counted here, where the settings are (#08cv2mp).
+// the diagnostics of those no runtime holds (#cxeq6jw). The settings say which files a plain ignore keeps out of every
+// check: the caller loads them when lint did not, since `--types` once reported the type errors of files the settings
+// never check. Until lint counts its own, the summary counts here as in a run lint reaches: a file a plain ignore
+// matched is not checked, and one an entry keeping the type check matched is types-only. Every file lint checks the
+// type check reports on, so with none to report on the run checked nothing, and what kept each file out is counted
+// here, where the settings are (#08cv2mp).
+//
+// heldByRuntimes is every project file some runtime's program holds (checkRuntimeTypes), whose type errors that
+// runtime reports, so the base program reports the rest; nil when the project names no runtime. The counts are over
+// the whole scoped list either way: every file a runtime reports on is in it, and a file two runtimes hold is still
+// one file.
 //
 // Mutates: invocation the files the type check judged are the run's summary counts
 func finishScopedTypeCheck(
@@ -234,33 +245,53 @@ func finishScopedTypeCheck(
 	check *typeCheck,
 	graph *program.Graph,
 	location projectLocation,
-	lintConfiguration *settings.Configuration,
+	projectSettings *settings.Configuration,
 	projectFiles []*ast.SourceFile,
+	heldByRuntimes map[tspath.PathKey]struct{},
 	persist bool,
-) ([]*ast.SourceFile, []*ast.Diagnostic, error) {
-	settings := lintConfiguration
-	if settings == nil {
-		loaded, loadError := loadLintConfiguration(graph, location)
-		if loadError != nil {
-			return nil, nil, fmt.Errorf("loading the lint config: %w", loadError)
-		}
-		// A nested repository's own ignores decide which of its files keep the type check, after its parent's.
-		if _, attachNestedConfigurationsError := attachNestedConfigurations(
-			graph,
-			location,
-			loaded,
-		); attachNestedConfigurationsError != nil {
-			return nil, nil, attachNestedConfigurationsError
-		}
-		settings = loaded
-	}
-	typeChecked, typesOnly := typeCheckedFiles(projectFiles, settings)
+) ([]*ast.SourceFile, []*ast.Diagnostic) {
+	typeChecked, typesOnly := typeCheckedFiles(projectFiles, projectSettings)
 	invocation.summary.FilesInScope = len(typeChecked) - typesOnly
 	invocation.summary.FilesChecked, invocation.summary.FilesTypesOnly = invocation.summary.FilesInScope, typesOnly
 	if len(typeChecked) == 0 {
-		addTypeScriptExcluded(invocation, graph, projectFiles, settings, location.Root)
+		addTypeScriptExcluded(invocation, graph, projectFiles, projectSettings, location.Root)
 	}
-	return typeChecked, finishTypeCheck(invocation, callerContext, check, typeChecked, persist), nil
+	reported := typeChecked
+	if heldByRuntimes != nil {
+		reported = make([]*ast.SourceFile, 0, len(typeChecked))
+		for _, sourceFile := range typeChecked {
+			if _, held := heldByRuntimes[sourceFile.PathKey()]; !held {
+				reported = append(reported, sourceFile)
+			}
+		}
+	}
+	return typeChecked, finishTypeCheck(invocation, callerContext, check, reported, persist)
+}
+
+// typesPhaseSettings is the settings the types phase reads, which say which files a plain ignore keeps out of every
+// check and which runtimes each repository's files run in: lintConfiguration when the fix phase or lint loaded it, and
+// otherwise loaded here, for a run that neither fixes nor lints, with each nested repository's attached, whose own
+// ignores decide which of its files keep the type check, after its parent's.
+func typesPhaseSettings(
+	graph *program.Graph,
+	location projectLocation,
+	lintConfiguration *settings.Configuration,
+) (*settings.Configuration, error) {
+	if lintConfiguration != nil {
+		return lintConfiguration, nil
+	}
+	loaded, loadError := loadLintConfiguration(graph, location)
+	if loadError != nil {
+		return nil, fmt.Errorf("loading the lint config: %w", loadError)
+	}
+	if _, attachNestedConfigurationsError := attachNestedConfigurations(
+		graph,
+		location,
+		loaded,
+	); attachNestedConfigurationsError != nil {
+		return nil, attachNestedConfigurationsError
+	}
+	return loaded, nil
 }
 
 // typeCheckedFiles is files less those a plain ignore matched, the files the type check reports on, and how many

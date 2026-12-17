@@ -173,6 +173,43 @@ func TestEveryProjectsCacheIsInTheRunRootsFolder(test *testing.T) {
 	}
 }
 
+// TestEachRuntimeHasADirectoryOfItsOwn: a runtime of the project's own settings keeps `runtimes/<name>`, and a nested
+// repository's the repository's path in its directory's name, so no runtime's directory is another's, or inside one:
+// a repository at `Node` is not the runtime Node's, and two paths that differ in a slash alone are two (#zbed9xx).
+func TestEachRuntimeHasADirectoryOfItsOwn(test *testing.T) {
+	test.Parallel()
+	project := filepath.Join(string(filepath.Separator), "work", "repository", ".cache", "cohere")
+	runtimes := filepath.Join(project, "runtimes")
+	seen := map[string]string{}
+	for _, row := range []struct {
+		repository string
+		name       string
+		want       string
+	}{
+		{"", "Node", filepath.Join(runtimes, "Node")},
+		{"", "WebBrowser", filepath.Join(runtimes, "WebBrowser")},
+		{"libraries/base", "Node", filepath.Join(runtimes, "Node@libraries%2Fbase")},
+		{"Node", "Web", filepath.Join(runtimes, "Web@Node")},
+		{"libraries%2Fbase", "Node", filepath.Join(runtimes, "Node@libraries%252Fbase")},
+		{"a@b", "Node", filepath.Join(runtimes, "Node@a%40b")},
+		{"a b", "Node", filepath.Join(runtimes, "Node@a+b")},
+		{"a+b", "Node", filepath.Join(runtimes, "Node@a%2Bb")},
+	} {
+		got := Runtime(project, row.repository, row.name)
+		if got != row.want {
+			test.Errorf("Runtime(%s, %q, %q) is %s, want %s", project, row.repository, row.name, got, row.want)
+		}
+		if filepath.Dir(got) != runtimes {
+			test.Errorf("Runtime(%s, %q, %q) is %s, not one directory in %s", project, row.repository, row.name, got,
+				runtimes)
+		}
+		if other, taken := seen[got]; taken {
+			test.Errorf("%q and %s share %s", row.repository+": "+row.name, other, got)
+		}
+		seen[got] = row.repository + ": " + row.name
+	}
+}
+
 // TestAProjectOutsideTheRunRootIsRefused: a project that would name a folder outside the run root's is no path
 // discovery gives, and For refuses it rather than name one.
 func TestAProjectOutsideTheRunRootIsRefused(test *testing.T) {

@@ -1522,12 +1522,19 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				invocation.baseCaches(),
 			)
 		}
-		typeChecked, typeDiagnostics, scopeError := finishScopedTypeCheck(
-			invocation,
-			backgroundContext, check, graph, location, lintConfiguration, projectFiles, !*noFix)
-		if scopeError != nil {
-			return runEnd{}, scopeError
+		typesSettings, typesSettingsError := typesPhaseSettings(graph, location, lintConfiguration)
+		if typesSettingsError != nil {
+			return runEnd{}, typesSettingsError
 		}
+		// Each runtime's program is built here, after the fix phase and any rebuild, so it checks the bytes the fixes
+		// left, and the files a runtime holds are its to report. See checkRuntimeTypes.
+		runtimeChecks, runtimesError := checkRuntimeTypes(invocation, backgroundContext, location, graph, check,
+			typesSettings, projectFiles, *singleThreaded, runCacheInputs, !*noFix)
+		if runtimesError != nil {
+			return runEnd{}, runtimesError
+		}
+		typeChecked, typeDiagnostics := finishScopedTypeCheck(invocation, backgroundContext, check, graph, location,
+			typesSettings, projectFiles, runtimeChecks.held, !*noFix)
 		// The check's own time plus what finishing it took, rather than the wait here, which is nothing when the
 		// check ran alongside the walk. The phase line can then add up to more than the run, and says by how much.
 		finishing := check.finished
@@ -1536,18 +1543,11 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		typesDuration := check.elapsed + time.Since(finishing)
 
-		for _, diagnostic := range typeDiagnostics {
-			if file := diagnostic.File(); file != nil && !graph.IsOptionsDiagnostic(diagnostic) {
-				typeErrorFiles[file.FileName().AsString()] = true
-			}
-		}
-		if !foldTypeDiagnostics(invocation, missingInputs, typeDiagnostics) {
-			for _, diagnostic := range typeDiagnostics {
-				printCompilerDiagnostic(invocation, diagnostic)
-			}
-		}
-		findings += len(typeDiagnostics)
-		invocation.summary.TypeErrors += len(typeDiagnostics)
+		// One finding per type error, however many programs found it, each naming the runtimes that did.
+		typeFindings := mergeTypeFindings(typeFindingsOf(graph, typeDiagnostics), runtimeChecks.checks)
+		printTypeFindings(invocation, missingInputs, typeFindings, typeErrorFiles)
+		findings += len(typeFindings)
+		invocation.summary.TypeErrors += len(typeFindings)
 
 		// Counted among the files reported on: the check covers the whole program whatever the scope.
 		replayedClause := ""
@@ -1559,8 +1559,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		printInvocation(invocation, accountOutput(invocation, invocation.streams.output),
 			"types: %d diagnostics over %d files in %s%s\n",
-			len(typeDiagnostics), len(typeChecked), round(typesDuration), replayedClause,
+			len(typeFindings), len(typeChecked), round(typesDuration), replayedClause,
 		)
+		printRuntimeTypeLines(invocation, runtimeChecks.checks)
 		// The types phase's line is out before the lint phase's wait.
 		streams.Show(invocation.streams.output)
 		report.record(phaseTypes, outcomeRan, typesDuration, "")
@@ -1575,12 +1576,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// Only source diagnostics stop it. One about the compiler options, `baseUrl` removed in TypeScript
 		// 7 say, is still counted in the verdict above, but it does not make the semantics wrong; where it
 		// does, the source fails to type-check and that stops lint. See program.IsOptionsDiagnostic.
-		sourceDiagnostics := 0
-		for _, diagnostic := range typeDiagnostics {
-			if !graph.IsOptionsDiagnostic(diagnostic) {
-				sourceDiagnostics++
-			}
-		}
+		sourceDiagnostics := sourceTypeFindings(typeFindings)
 		if sourceDiagnostics > 0 && runLint {
 			// Under a hold the type check fails on what did not load, so lint's findings are held too, and the
 			// run says so beside the files it holds (#zhgt22a).

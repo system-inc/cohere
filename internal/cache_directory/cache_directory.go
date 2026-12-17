@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 )
@@ -72,6 +73,31 @@ func Under(folder string, project string) string {
 		return folder
 	}
 	return filepath.Join(folder, "projects", local)
+}
+
+// Runtime is the cache directory of one runtime's program (#zbed9xx), its own types section and build info, inside
+// projectDirectory, the cache directory of the project that runs it: `<projectDirectory>/runtimes/<name>` for a
+// runtime of the project's own settings, and `<projectDirectory>/runtimes/<name>@<repository>` for one a nested
+// repository's settings name, repository its path from the project's root in slashes, query-escaped.
+//
+// No two runtimes share one. A runtime's name is PascalCase letters and digits, so it holds no `@`, and a directory
+// with one is always a nested repository's, whose name ends at its `@`. The escape leaves letters, digits and `-_.~`
+// as they are and spells every other byte, `/`, `@` and `%` among them, as `%XX` (a space as `+`, a `+` as `%2B`), so
+// it holds no `@` or `/` and two repositories' paths escape to two names. Beside the root project's directory the
+// other projects' are under `projects/`, so none is in `runtimes/`.
+//
+// A disk that folds case parts them too, since one settings file may not name two runtimes that differ in case alone
+// (settings.runtimesOf), and two repositories whose paths do can't both be on it. One case still shares a directory: a
+// project's directory below the root's is `projects/<project>`, so a discovered project at `<project>/runtimes/<name>`
+// names this runtime's. There a types section written for the other program is read as missing, since a runtime's is
+// keyed on its name, its repository and its own tsconfig chain, and build info is named by its tsconfig's path. The
+// shapes the table holds carry no key, and are taken as each file's bytes allow, as a project's own are.
+func Runtime(projectDirectory string, repository string, name string) string {
+	leaf := name
+	if repository != "" {
+		leaf += "@" + url.QueryEscape(repository)
+	}
+	return filepath.Join(projectDirectory, "runtimes", leaf)
 }
 
 // Handed is the cache directory a run at root keeps, given handed, Variable's value: handed itself when a parent run

@@ -190,7 +190,7 @@ func TestACommentedSwiftBlockWithNoReaderIsRefused(test *testing.T) {
 func governsSwiftProjectAt(path string) func() (bool, error) {
 	return func() (bool, error) {
 		search, searchError := settings_file.SearchSwiftProject(filepath.Dir(path), nil)
-		return search.Governs, searchError
+		return search.Found, searchError
 	}
 }
 

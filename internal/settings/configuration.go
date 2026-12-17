@@ -101,7 +101,8 @@ type Configuration struct {
 
 	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
 	// none. Only the project's own file may write them: a runtime's configuration is a path beside that file, and
-	// a set or a file another extends would decide for every project extending it. Nothing checks with them yet.
+	// a set or a file another extends would decide for every project extending it. The types phase checks each
+	// runtime's files under its tsconfig (the driver's checkRuntimeTypes).
 	Runtimes []Runtime
 
 	// Settings is the project's own `settings`, keyed by plugin namespace, each value as written. Only
@@ -297,6 +298,16 @@ func (configuration *Configuration) Nested() []NestedRepository {
 		return nil
 	}
 	return configuration.repositories.repositories
+}
+
+// GoverningRepository is the nested repository whose configuration governs path, the innermost holding it, or nil when
+// the configuration's own does. Whatever an enclosing configuration's ignores say of path: a file is its repository's
+// whether or not a parent checks it.
+func (configuration *Configuration) GoverningRepository(path string) *NestedRepository {
+	if configuration == nil {
+		return nil
+	}
+	return configuration.repositories.governing(configuration, path)
 }
 
 // ignoredBy is the resolution of path when this configuration's own ignores leave it out, the zero resolution

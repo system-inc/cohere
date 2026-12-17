@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -113,6 +114,75 @@ func TestAProgramBuiltFromRootsHoldsTheirClosureAlone(test *testing.T) {
 	}
 }
 
+// ownedFixture is a root that loads one file at run time and names three by type alone: one of the project's, one a
+// nearer tsconfig owns and so is left out of the project's files, and a library's declaration. A file of the project's
+// that nothing imports stays out of the program.
+var ownedFixture = map[string]string{
+	"tsconfig.json": runtimeConfiguration,
+	"root.ts": strings.Join([]string{
+		"import { value } from './runtime';",
+		"import type { Shape } from './shape';",
+		"import type { Elsewhere } from './elsewhere';",
+		"import type { Library } from 'library';",
+		"export const used: Shape | Elsewhere | Library | number = value;",
+		"",
+	}, "\n"),
+	"runtime.ts":                        "export const value = 1;\n",
+	"shape.ts":                          "export type Shape = number;\n",
+	"elsewhere.ts":                      "export type Elsewhere = number;\n",
+	"unreached.ts":                      "export const nobody = 1;\n",
+	"node_modules/library/package.json": `{"name":"library","types":"index.d.ts"}`,
+	"node_modules/library/index.d.ts":   "export type Library = string;\n",
+}
+
+// buildOwning builds ownedFixture's root, handed the project files named, relative to directory.
+func buildOwning(test *testing.T, directory string, projectFiles ...string) (*program.Graph, error) {
+	test.Helper()
+	names := make([]string, len(projectFiles))
+	for index, projectFile := range projectFiles {
+		names[index] = filepath.Join(directory, projectFile)
+	}
+	return program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+		CurrentDirectory:      directory,
+		Roots:                 []string{filepath.Join(directory, "root.ts")},
+		ProjectFileNames:      names,
+	})
+}
+
+// A program built from roots and handed the project's files holds as its own every one of them it loads, the roots
+// first, whether it loads the file at run time or names it by a type alone. A file it loads that is not among them,
+// a library's declaration or a file a nearer tsconfig owns, is no project file, and one among them that it never
+// loads is not in it at all.
+func TestAProgramHandedTheProjectFileNamesHoldsEveryOneItLoads(test *testing.T) {
+	test.Parallel()
+	directory := writeProject(test, ownedFixture)
+	graph, buildError := buildOwning(test, directory, "root.ts", "runtime.ts", "shape.ts", "unreached.ts")
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	var projectFiles []string
+	for _, sourceFile := range graph.ProjectFiles() {
+		projectFiles = append(projectFiles, filepath.Base(sourceFile.FileName().AsString()))
+	}
+	if len(projectFiles) == 0 || projectFiles[0] != "root.ts" {
+		test.Fatalf("the project files are %v, want the root first", projectFiles)
+	}
+	slices.Sort(projectFiles)
+	if want := []string{"root.ts", "runtime.ts", "shape.ts"}; !slices.Equal(projectFiles, want) {
+		test.Errorf("the project files are %v, want %v", projectFiles, want)
+	}
+	// By suffix, since the compiler names a package's file by its real path, and a temporary directory on macOS is
+	// reached through a link (/var is /private/var).
+	for _, held := range []string{"/elsewhere.ts", "/node_modules/library/index.d.ts"} {
+		if !slices.ContainsFunc(graph.SourceFiles(), func(sourceFile *ast.SourceFile) bool {
+			return strings.HasSuffix(sourceFile.FileName().AsString(), held)
+		}) {
+			test.Errorf("%s is not in the program, so its absence from the project files proves nothing", held)
+		}
+	}
+}
+
 // Roots are refused where the reach could not be read honestly, or where there is nothing to build.
 func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 	test.Parallel()
@@ -145,6 +215,26 @@ func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 		})
 		if buildError == nil {
 			test.Error("a relative root built")
+		}
+	})
+	test.Run("a root the project file names leave out", func(test *testing.T) {
+		test.Parallel()
+		directory := writeProject(test, ownedFixture)
+		_, buildError := buildOwning(test, directory, "runtime.ts", "shape.ts")
+		if buildError == nil || !strings.Contains(buildError.Error(), filepath.Join(directory, "root.ts")) {
+			test.Errorf("a root outside the project's files built, or was refused as %v", buildError)
+		}
+	})
+	test.Run("project file names without roots", func(test *testing.T) {
+		test.Parallel()
+		directory := writeProject(test, ownedFixture)
+		_, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(directory, "tsconfig.json"),
+			CurrentDirectory:      directory,
+			ProjectFileNames:      []string{filepath.Join(directory, "root.ts")},
+		})
+		if buildError == nil || !strings.Contains(buildError.Error(), "no roots") {
+			test.Errorf("project file names without roots built, or were refused as %v", buildError)
 		}
 	})
 	test.Run("a reach from a file the program doesn't hold", func(test *testing.T) {

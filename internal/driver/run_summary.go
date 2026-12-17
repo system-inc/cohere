@@ -16,6 +16,9 @@ type runFinding struct {
 	// MessageId names which of a rule's messages this is. Empty for a type error.
 	MessageId string `json:"messageId,omitempty"`
 	Message   string `json:"message"`
+	// Runtimes are the runtimes whose programs found this type error, in name order. Absent for one the project's
+	// own program found, and for every other finding.
+	Runtimes runtimeNames `json:"runtimes,omitempty"`
 }
 
 // typeScriptSummaryLanguage and formatSummaryLanguage are runSummary.Language for the run in this process: the

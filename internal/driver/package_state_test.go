@@ -22,6 +22,7 @@ type packageState struct {
 	runCacheClockUnstamped     string
 	runCacheCheckStats         *program.StatSnapshot
 	pendingTypes               *programCaches
+	runtimeCaches              []*programCaches
 	cacheOff                   bool
 	open                       *openReport
 	contentPack                *program.ContentPack
@@ -84,6 +85,7 @@ func capturePackageState() packageState {
 		runCacheClockUnstamped:     testInvocation.runCacheClockUnstamped,
 		runCacheCheckStats:         testInvocation.runCacheCheckStats,
 		pendingTypes:               testInvocation.pendingTypes,
+		runtimeCaches:              testInvocation.runtimeCaches,
 		cacheOff:                   testInvocation.cacheOff,
 		open:                       testInvocation.open,
 		contentPack:                testInvocation.contentPack,
@@ -133,6 +135,7 @@ func (state packageState) restore() {
 	testInvocation.runCacheClockUnstamped = state.runCacheClockUnstamped
 	testInvocation.runCacheCheckStats = state.runCacheCheckStats
 	testInvocation.pendingTypes = state.pendingTypes
+	testInvocation.runtimeCaches = state.runtimeCaches
 	testInvocation.cacheOff = state.cacheOff
 	testInvocation.open = state.open
 	testInvocation.contentPack = state.contentPack

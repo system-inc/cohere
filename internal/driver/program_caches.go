@@ -8,7 +8,8 @@ import (
 
 // programCaches is one program's slot in the cache table: where its table lives, what was read from it when the run
 // began, and what the run records into it. A run has one for its base program, kept on the run cache's session or,
-// for a run nothing records, on the invocation (see baseCaches).
+// for a run nothing records, on the invocation (see baseCaches), and one for each runtime's program, on the
+// invocation (runtimeCaches).
 type programCaches struct {
 	// directory is where this program's table lives, and anchor the root its paths are named relative to.
 	directory string
@@ -66,7 +67,8 @@ func (caches *programCaches) recorded() (*program.LintCache, *program.TypesSecti
 
 // write puts the types section, and the shapes when any was computed, into their files, and writes nothing when
 // neither moved. For a run the run cache does not record, which carries no recording; those runs pay the table
-// only for what changed (#hfv0ae3). The caller holds the table's lock.
+// only for what changed (#hfv0ae3). And for every runtime's slot, in every run, since the run cache records the
+// base program's table alone (attachRuntimeTypesCache). The caller holds the table's lock.
 func (caches *programCaches) write(invocation *cohereInvocation) {
 	if caches.types.Unchanged() && caches.computedShapes == 0 {
 		return

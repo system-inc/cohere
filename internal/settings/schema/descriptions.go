@@ -80,10 +80,14 @@ var topLevelDescriptions = map[string]string{
 		"types, lint) first in the footer's parentheses, as --phases does. Read only from the file cohere reads " +
 		"first, and a key outside this block's is refused.",
 
-	"runtimes": "The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), " +
-		"with the tsconfig it is type-checked under and the roots of its program. Read and printed only, so far: " +
-		"nothing checks with it yet. At least one runtime when written. Only the project's own file may write it, " +
-		"never a file it extends or a set.",
+	"runtimes": "The runtimes this project's TypeScript runs in, each named in PascalCase (WebBrowser, Node), no " +
+		"two differing in case alone, with the tsconfig it is type-checked under and the roots of its program. Each " +
+		"runtime's program reports the type errors of every project file it holds and type-checks, and each such " +
+		"error names the runtimes that found it; the project's own tsconfig reports the rest. Lint and fixes still " +
+		"read the project's own tsconfig alone. A runtime whose roots match no file this file governs and leaves " +
+		"checked is refused; one that roots none of a project's files, but some elsewhere, is noted in that project " +
+		"and left unchecked there, and so is one whose tsconfig type-checks none of the files it holds. At least one " +
+		"runtime when written. Only the project's own file may write it, never a file it extends or a set.",
 
 	"settings": "Per-plugin settings, read for better-tailwindcss: its rules read settings[\"better-tailwindcss\"] " +
 		"(or \"eslint-plugin-better-tailwindcss\") between their defaults and their own options, as upstream does, " +

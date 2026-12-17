@@ -100,6 +100,9 @@ type cohereInvocation struct {
 	// pendingTypes is the base program's slot for a run the run cache does not record, holding its types section
 	// and shapes, nil for every other run.
 	pendingTypes *programCaches
+	// runtimeCaches are each runtime's slot this run, its own types section and shapes (attachRuntimeTypesCache),
+	// written by finishRunCache whether or not the run cache records the run. None under `--no-cache`.
+	runtimeCaches []*programCaches
 
 	// arguments are the run's command line as os.Args spells one, the program's name first.
 	arguments []string

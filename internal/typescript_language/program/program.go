@@ -88,10 +88,22 @@ type Options struct {
 	// a runtime's program is the closure of the files that start it, never a glob (#zbed9xx). Everything else still
 	// comes from the tsconfig, its options, extends, paths and types. The guard holds the program to these as it
 	// holds one to the tsconfig's own files, so a root the program fails to load is refused, and ProjectFiles is
-	// these. The tsconfig must set verbatimModuleSyntax, since a runtime's reach is read from its imports' syntax
-	// (Graph.RunTimeReach), which only that option makes the truth. Nil builds from the tsconfig's own files; an
-	// empty list is refused, since a program with no roots checks nothing.
+	// these, or every project file the program holds when ProjectFileNames says which those are. The tsconfig must
+	// set verbatimModuleSyntax, since a runtime's reach is read from its imports' syntax (Graph.RunTimeReach), which
+	// only that option makes the truth. Nil builds from the tsconfig's own files; an empty list is refused, since a
+	// program with no roots checks nothing.
 	Roots []string
+
+	// ProjectFileNames, with Roots, is which files are the project's, absolute paths: a runtime's program is handed
+	// the project files of the program built from the project's own tsconfig (#zbed9xx). ProjectFiles is then every
+	// file this program holds that is among them, the roots first, so a file the roots reach, by a type alone
+	// included, is checked, fingerprinted and cached as the project's, and a library's declaration never is. The
+	// types section, the shapes and the fingerprints all read ProjectFiles, so with the roots alone a file reached
+	// only by type would have its diagnostics on a cold check and none on a warm one. A root not among them is refused,
+	// since this program reports on its roots and that one is no file of the project's. Nil leaves ProjectFiles the
+	// roots; given without Roots it is refused, since a program from the tsconfig's own files has its project files
+	// already.
+	ProjectFileNames []string
 
 	// Inputs, when set, is told every path the build reads or looks for on disk, so the run cache can
 	// record what this build depended on by observation rather than by a list. Nil records nothing and
@@ -245,6 +257,12 @@ func Build(options Options) (*Graph, error) {
 			answered.ExtraRoots = append(answered.ExtraRoots, fallbackDeclaration(graph, fallback))
 		}
 		return Build(answered)
+	}
+	// After verifying, which holds the program to every root, so the widened list starts from roots all loaded.
+	if options.Roots != nil && options.ProjectFileNames != nil {
+		if widenError := graph.widenProjectFiles(options.ProjectFileNames); widenError != nil {
+			return nil, widenError
+		}
 	}
 	// After verifying, which holds the program to every file the config named, yielded ones included.
 	graph.yield(options.Yielded)
@@ -478,6 +496,9 @@ func buildOnce(options Options) (*Graph, error) {
 			return nil, rootsError
 		}
 		parsedCommandLine.ParsedConfig.FileNames = roots
+	} else if options.ProjectFileNames != nil {
+		return nil, fmt.Errorf("a program from %s was given the project's files and no roots, and only a program "+
+			"built from roots takes them", configurationFileName)
 	}
 
 	// The config resolving to zero files is a configuration error, not a clean tree, unless the compiler's own

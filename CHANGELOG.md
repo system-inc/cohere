@@ -409,9 +409,30 @@ check-ignore` decides from there: a `.gitignore` above the project applies, and 
   add them.
 
 A `Cohere.ts` may name the `runtimes` its TypeScript runs in, each with its own tsconfig and the roots of its
-program. So far cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file
-and key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots; nothing
-is checked per runtime yet (#zbed9xx).
+program. cohere reads and checks the block, refusing a bad name, a missing tsconfig or an empty `roots` by file and
+key, and `--print-configuration` names each runtime and whether the file asked about is one of its roots (#zbed9xx).
+
+Each runtime's files are type-checked under its own tsconfig. After the fix phase, a runtime's program is built from
+its roots, the project files a glob matches or whose prologue holds a directive, and it reports the type errors of
+every project file it holds, the ones it reaches by a type alone included; the project's own tsconfig reports the
+files no runtime holds. A type error found by two runtimes is one finding naming both, `(Node, WebBrowser)` at the end
+of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its own `types under` line. A runtime whose
+roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.
+A submodule's own `Cohere.ts` names the runtimes of its files, and each repository's runtimes root only the files its
+settings govern; a submodule's runtime is named by its path, `libraries/base: Node`, since two repositories may each
+name a Node, and two names that differ in case alone are refused. A runtime whose roots match none of the files its
+settings govern, read from the repository's own listing, is refused; one that roots none of a project's files but some
+elsewhere, as a runtime the root's settings write for a project discovered below them, is noted in that project, named
+in `--json` under `gaps.runtimesNotChecked`, and left unchecked there. A runtime reports only the files its tsconfig
+type-checks, so a file it skips, under `noCheck`, `skipLibCheck` or JavaScript without `checkJs`, stays the project's
+own program's to report, and one that checks none of its files is noted the same way. Each runtime keeps its own types cache, in
+`.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run replays what
+that runtime's program found before and never another's.
+
+Lint and fixes still run on the project's own program alone until lint goes per runtime, so lint can disagree with a
+runtime's types: a rule that reads types may report a file its runtime's globals type-check cleanly, `document` in a
+WebBrowser file whose project tsconfig has no DOM, and a fix that only a runtime's globals would judge is not made
+under them (#zbed9xx).
 
 ## 0.1.1 (2026-11-03)
 
