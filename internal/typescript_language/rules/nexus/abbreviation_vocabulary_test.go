@@ -43,8 +43,8 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 		// The switch (13), the early group (7), exactAbbreviations (10), the thirteen Go words @system_cohere
 		// added for every language on #ec8mvbg, the twenty-three go/ast, go/types and go/ir taught (#r0fa8pa),
 		// `vars` (#1ykwdb9), `auth`, `authn` and `authz` (#3yv60pn), `impl` (#ftpcgxt), `sync` (#h8xahnf), `info`
-		// (#p8vappq), and `admins` and `admin` (#1jsseat). Whole-word matches cannot overlap, so this one is compared
-		// as a set.
+		// (#p8vappq), `admins` and `admin` (#1jsseat), and `gte`, `gt` and `lt` (#szg7j0g). Whole-word matches cannot
+		// overlap, so this one is compared as a set.
 		{"whole", wholeWords, sortedCopy([]string{
 			"prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "acc", "char", "fn", "str",
 			"ctx", "db", "tx", "opts", "cur", "pct", "prev",
@@ -52,7 +52,7 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz", "impl", "sync", "info", "admins", "admin",
+			"auth", "authn", "authz", "impl", "sync", "info", "admins", "admin", "gte", "gt", "lt",
 		})},
 		// The early group's loop, in its order.
 		{"early prefix", abbreviationsOf(vocabulary.EarlyPrefixes), []string{
@@ -60,33 +60,35 @@ func TestAbbreviationVocabularyCarriesEveryWordInOrder(test *testing.T) {
 		}},
 		// The late group (9), the role prefixes (3), prefixAbbreviations (10), `vars`, the thirteen Go words, the
 		// syntax tree's twenty-three, the three auth words, `impl` and `sync`, then `min` and `max`, moved last with
-		// their segment form, and `info` (#p8vappq), then `admins` and `admin` (#1jsseat). No two of these can match
-		// one name, so their relative order was never observable; the file's order is pinned.
+		// their segment form, and `info` (#p8vappq), then `admins` and `admin` (#1jsseat), then `gte`, `gt` and `lt`
+		// (#szg7j0g). No two of these can match one name, so their relative order was never observable; the file's
+		// order is pinned.
 		{"late prefix", abbreviationsOf(vocabulary.LatePrefixes), []string{
 			"prop", "props", "param", "params", "ref", "config", "idx", "arg", "args", "char", "fn", "str",
 			"val", "arr", "obj", "num", "res", "err", "req", "msg", "vars",
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin",
+			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
 		}},
 		// The hand-written suffix chain (12), the millisecond check where it ran, and suffixAbbreviations (10), in the
-		// chain's order, then `info` (#p8vappq), `admins` and `admin` (#1jsseat). No name ends in two of these, so
-		// `min` and `max` moving last with their segment form changes no suffix finding.
+		// chain's order, then `info` (#p8vappq), `admins` and `admin` (#1jsseat), `gte`, `gt` and `lt` (#szg7j0g). No
+		// name ends in two of these, so `min` and `max` moving last with their segment form changes no suffix finding.
 		{"suffix", abbreviationsOf(vocabulary.Suffixes), []string{
 			"prop", "props", "param", "params", "ms", "ref", "config", "idx", "arg", "args", "char", "fn", "str",
 			"val", "arr", "obj", "num", "res", "err", "req", "msg", "min", "max", "info", "admins", "admin",
+			"gte", "gt", "lt",
 		}},
 		// wordSegmentAbbreviations (10), in order, then the thirteen Go words @system_cohere added for every language
 		// on #ec8mvbg, the syntax tree's twenty-three (#r0fa8pa), the three auth words (#3yv60pn), `impl` (#ftpcgxt),
-		// `sync` (#h8xahnf), `min`, `max` and `info` (#p8vappq), and `admins` and `admin` (#1jsseat), each after the
-		// last so no earlier entry's order moves: `MaxLen` still reports `Len`.
+		// `sync` (#h8xahnf), `min`, `max` and `info` (#p8vappq), `admins` and `admin` (#1jsseat), and `gte`, `gt` and
+		// `lt` (#szg7j0g), each after the last so no earlier entry's order moves: `MaxLen` still reports `Len`.
 		{"segment", abbreviationsOf(vocabulary.Segments), []string{
 			"cwd", "dir", "env", "cli", "len", "seq", "db", "tx", "vars", "var",
 			"buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
 			"instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
 			"expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin",
+			"auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
 		}},
 		{"allowed segment", vocabulary.AllowedSegments, []string{"InnoDb", "oAuth"}},
 	}
@@ -156,9 +158,9 @@ func TestAbbreviationVocabularyJudgesEveryForm(test *testing.T) {
 		}
 		judged++
 	}
-	// 75 whole, 74 prefix, 26 suffix, 56 segment: the counts the table above pins.
-	if judged != 231 {
-		test.Errorf("judged %d forms, want 231", judged)
+	// 78 whole, 77 prefix, 29 suffix, 59 segment: the counts the table above pins.
+	if judged != 243 {
+		test.Errorf("judged %d forms, want 243", judged)
 	}
 }
 
@@ -172,7 +174,9 @@ func TestAbbreviationVocabularyJudgesEveryForm(test *testing.T) {
 // never read `Synchronize`, `Synchronous` or `Synchronized`, nor the `sync` inside `async` and `Async` (#h8xahnf).
 // `Max` must never read `Maximum` or `Maxwell`, `Min` `Minutes`, `Minimum` or `Mint`, nor `Info` `Information` or
 // `Informal` (#p8vappq). `Admin` must never read `Administrator`, `Administration` or `Administered`, and
-// `AdministratorPanel` still holds `min`'s letters inside a word (#1jsseat).
+// `AdministratorPanel` still holds `min`'s letters inside a word (#1jsseat). `Gt` must never read `Gtin` or `GTE`,
+// nor `Gte` read as `Gt`, and `Lt` must never read `Ltd`, nor the `lt` inside `alternate`, `filter` or `Result`, nor
+// `lte`, which is no entry (#szg7j0g).
 func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 	test.Parallel()
 	for _, name := range []string{
@@ -191,6 +195,9 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"getMaximumAge", "Maxwell", "readMinutes", "isMinimum", "AdministratorPanel", "MintColor",
 		"getPeriodInformation", "isInformal",
 		"administrator", "isAdministrator", "Administration", "administered", "userAdministratorPanel",
+		"greaterThan", "isGreaterThanOrEqual", "lessThan", "alternate", "isAlternate", "light", "filter", "getResult",
+		"length", "productGtin", "gtagEvent", "GtkWindow", "ltrDirection", "CompanyLtd", "OPERATOR_GTE", "lte",
+		"isLte", "lteValue", "LteSignalStrength",
 	} {
 		if finding, found := findAbbreviation(name, true); found {
 			test.Errorf("%q reads as an abbreviation: %+v", name, finding)
@@ -207,6 +214,8 @@ func TestAbbreviationSegmentsJudgeOnlyTheWholeWord(test *testing.T) {
 		"getPeriodInfo", "userInfoPanel", "infoPanel", "info",
 		"admin", "adminUser", "getAdminUser", "isAdmin", "requireAdmin", "userAdminPanel", "admins", "getAdmins",
 		"AdminPanel",
+		"gt", "gtValue", "isGt", "whereGtValue", "GtCondition", "gte", "gteValue", "isGte", "GteCondition", "lt",
+		"ltValue", "isLt", "whereLtValue", "LtCondition",
 	} {
 		if _, found := findAbbreviation(name, true); !found {
 			test.Errorf("%q holds a whole abbreviated word and was not judged", name)
