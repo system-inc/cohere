@@ -85,7 +85,7 @@ For each rule this file sets differently from the file it extends, the reason wh
 
 What this file builds on: a path to another settings file, relative to this one, or a rule set cohere carries, named cohere:<name>, or a list of them applied in order. Their rules, overrides and ignore patterns apply first and this file's after, so a shared tier holds most of the configuration and a project states only what differs. A base two entries share is read once, outermost. A project's own file that leaves it out takes the sets of the library of ours its tsconfig's paths reach, when they reach one; written, even as an empty list, it is taken whole and nothing is looked up.
 
-The rule sets cohere carries: `cohere:adamic`, `cohere:next`, `cohere:react`, `cohere:style`, `cohere:system-inc/base`, `cohere:system-inc/base-library`, `cohere:system-inc/nexus`, `cohere:system-inc/nexus-project`, `cohere:system-inc/structure`, `cohere:tailwind`, `cohere:typescript`.
+The rule sets cohere carries: `cohere:adamic`, `cohere:next`, `cohere:react`, `cohere:style`, `cohere:system-inc/base`, `cohere:system-inc/base-library`, `cohere:system-inc/nexus`, `cohere:system-inc/nexus-project`, `cohere:system-inc/structure`, `cohere:system-inc/structure-library`, `cohere:tailwind`, `cohere:typescript`.
 
 ```json
 { "extends": ["cohere:typescript", "./NexusCohere.jsonc"] }
@@ -262,13 +262,14 @@ alias onto it. The project gets that library's sets, and the first row recognize
 when a package is a dependency applies only when the package.json beside the settings file lists that
 package in `dependencies`, `devDependencies` or `peerDependencies`, and it comes before the row's own:
 
-| Library       | Recognized by                                                                                                          | Exports                     | Sets                                                                            |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------- |
-| nexus         | `source/capabilities/Capability.ts` at the project's root                                                              | function `defineCapability` | `cohere:system-inc/nexus`                                                       |
-| Base          | `source/foundation/module/BaseModule.ts` at the project's root, with the directories `source/api` and `source/modules` | class `BaseModule`          | `cohere:system-inc/base-library`                                                |
-| nexus-project | the `paths` of the project the run stands in mapping `@nexus-project/*` onto a repository nested in it                 | nothing read                | `cohere:system-inc/nexus-project`                                               |
-| Structure     | `@structure/source/services/network/NetworkService` through `paths`                                                    | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
-| nexus         | `@nexus/source/capabilities/Capability` through `paths`                                                                | function `defineCapability` | `cohere:react` when `react` is a dependency, `cohere:system-inc/base`           |
+| Library       | Recognized by                                                                                                                  | Exports                     | Sets                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------- |
+| nexus         | `source/capabilities/Capability.ts` at the project's root                                                                      | function `defineCapability` | `cohere:system-inc/nexus`                                                       |
+| Base          | `source/foundation/module/BaseModule.ts` at the project's root, with the directories `source/api` and `source/modules`         | class `BaseModule`          | `cohere:system-inc/base-library`                                                |
+| Structure     | `source/services/network/NetworkService.ts` at the project's root, with the directories `source/components` and `source/theme` | class `NetworkService`      | `cohere:system-inc/structure-library`                                           |
+| nexus-project | the `paths` of the project the run stands in mapping `@nexus-project/*` onto a repository nested in it                         | nothing read                | `cohere:system-inc/nexus-project`                                               |
+| Structure     | `@structure/source/services/network/NetworkService` through `paths`                                                            | class `NetworkService`      | `cohere:react`, `cohere:next`, `cohere:tailwind`, `cohere:system-inc/structure` |
+| nexus         | `@nexus/source/capabilities/Capability` through `paths`                                                                        | function `defineCapability` | `cohere:react` when `react` is a dependency, `cohere:system-inc/base`           |
 
 Every tsconfig whose `paths` decide where a module is looked for is an input of the run, and so is
 the package.json a row's dependency sets were decided by, so editing one judges every file again.

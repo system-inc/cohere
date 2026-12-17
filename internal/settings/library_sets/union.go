@@ -37,12 +37,22 @@ type Report struct {
 	// Dropped is each override, ignore and settings block a consumer chain gives that another does not, which
 	// the set leaves out.
 	Dropped []string
+	// Ranked are the rules whose options a Rankings row decided in this set, sorted: those its inputs set
+	// differently.
+	Ranked []string
 }
 
 // Build is every library set's file, keyed by its path from the module root and house-formatted, and what each
 // holds. registeredNames are the registered rules, so a chain loads as a command loads it; scratch is a directory
 // the consumer chains' settings files are written into and removed from.
 func Build(scratch string, registeredNames []string) (map[string][]byte, []Report, error) {
+	if keptByError := consumerLocationsKeptByError(ConsumerLocations, Libraries); keptByError != nil {
+		return nil, nil, keptByError
+	}
+	declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides, Libraries)
+	if declaredError != nil {
+		return nil, nil, declaredError
+	}
 	base, baseError := loadBase(scratch, registeredNames)
 	if baseError != nil {
 		return nil, nil, baseError
@@ -73,7 +83,11 @@ func Build(scratch string, registeredNames []string) (map[string][]byte, []Repor
 				resolved:      resolved,
 			})
 		}
-		contents, report, writeSetError := writeSet(library, base, scratch, resolutions)
+		projectImport, projectImportError := projectImportSetting(scratch, library, registeredNames)
+		if projectImportError != nil {
+			return nil, nil, projectImportError
+		}
+		contents, report, writeSetError := writeSet(library, base, scratch, resolutions, projectImport)
 		if writeSetError != nil {
 			return nil, nil, writeSetError
 		}
@@ -169,12 +183,14 @@ type overrideFile struct {
 	Reason string                     `json:"reason,omitempty"`
 }
 
-// writeSet is one library's set, house-formatted, and its report.
+// writeSet is one library's set, house-formatted, and its report. projectImport is projectImportRule's setting in
+// it (projectImportSetting).
 func writeSet(
 	library Library,
 	base baseSet,
 	scratch string,
 	resolutions []chainResolution,
+	projectImport settings.RuleSetting,
 ) ([]byte, Report, error) {
 	report := Report{SetFile: library.SetFile}
 	chainNames := make([]string, 0, len(resolutions))
@@ -183,7 +199,7 @@ func writeSet(
 	}
 	baseResolved := base.configuration.Resolve(filepath.Join(scratch, filepath.FromSlash(library.RepresentativeFile)))
 
-	union, unionError := unionOf(library, baseResolved, resolutions)
+	union, unionError := unionOf(library, baseResolved, resolutions, projectImport)
 	if unionError != nil {
 		return nil, report, unionError
 	}
@@ -191,6 +207,9 @@ func writeSet(
 	for _, name := range sortedKeys(union) {
 		ruling := union[name]
 		report.RulesOn++
+		if ruling.decidedBy != "" {
+			report.Ranked = append(report.Ranked, name)
+		}
 		inherited, inheritedConfigured := baseResolved.Rules[name]
 		if inheritedConfigured && sameSetting(ruling.setting, inherited) {
 			continue
@@ -209,7 +228,11 @@ func writeSet(
 	}
 
 	keptSettings, droppedSettings := sharedSettings(base, resolutions)
-	file.Settings = keptSettings
+	overriddenSettings, settingOverridesError := withSettingOverrides(library, keptSettings, SettingOverrides)
+	if settingOverridesError != nil {
+		return nil, report, settingOverridesError
+	}
+	file.Settings = overriddenSettings
 	report.Dropped = append(report.Dropped, droppedSettings...)
 	keptIgnoreEntries, droppedIgnoreEntries := sharedIgnoreEntries(base, resolutions)
 	file.IgnorePatterns = keptIgnoreEntries
@@ -247,12 +270,13 @@ func writeSet(
 }
 
 // unionOf is every rule a library's set turns on: each rule any consumer chain or cohere:typescript enables on the
-// representative file, at error, with the strictest options. A rule cohere:typescript turns on that a chain turns
-// off is in it, since off is looser.
+// representative file, at error, with the strictest options, and projectImportRule as projectImport gives it. A rule
+// cohere:typescript turns on that a chain turns off is in it, since off is looser.
 func unionOf(
 	library Library,
 	baseResolved settings.Resolved,
 	resolutions []chainResolution,
+	projectImport settings.RuleSetting,
 ) (map[string]ruling, error) {
 	names := map[string]bool{}
 	for _, resolution := range resolutions {
@@ -270,7 +294,7 @@ func unionOf(
 	delete(names, projectImportRule)
 
 	union := map[string]ruling{projectImportRule: {
-		setting:   settings.RuleSetting{Severity: settings.SeverityError},
+		setting:   projectImport,
 		enabledBy: []string{"every recognized library (#g1rnk3t)"},
 	}}
 	var disagreements []string
@@ -296,7 +320,7 @@ func unionOf(
 				everyInputsValue(name, resolutions, house))
 			continue
 		}
-		options, dropError := withoutConsumerLocations(name, options)
+		options, dropError := withoutConsumerLocations(library, name, options)
 		if dropError != nil {
 			return nil, dropError
 		}
@@ -314,12 +338,13 @@ func unionOf(
 }
 
 // withoutConsumerLocations is options with every ConsumerLocations key of the rule taken out of its one option
-// object, and no options at all once that object is empty. A key the table names for an options shape it can't read
-// fails the generator by name rather than leaving a consumer's location in a library's set.
-func withoutConsumerLocations(name string, options []json.RawMessage) ([]json.RawMessage, error) {
+// object, but the keys whose KeptBy names library's set, and no options at all once that object is empty. A key the
+// table names for an options shape it can't read fails the generator by name rather than leaving a consumer's
+// location in a library's set.
+func withoutConsumerLocations(library Library, name string, options []json.RawMessage) ([]json.RawMessage, error) {
 	var keys []string
 	for _, location := range ConsumerLocations {
-		if location.Rule == name {
+		if location.Rule == name && !slices.Contains(location.KeptBy, library.SetName()) {
 			keys = append(keys, location.Key)
 		}
 	}
@@ -346,6 +371,140 @@ func withoutConsumerLocations(name string, options []json.RawMessage) ([]json.Ra
 		return nil, encodeError
 	}
 	return []json.RawMessage{encoded}, nil
+}
+
+// projectImportSetting is projectImportRule's setting in library's set: at error, with the `allowed` list of the
+// consumer set its ProjectImportAllowances row names, exactly as that set gives it, and no libraryDirectory; bare at
+// error for a library with no row. The source set is loaded alone, as a project extending it alone loads it, so its
+// list is the one cohere carries. A source set that does not turn the rule on with one option object holding
+// `allowed` fails by name, since the library's contract would otherwise read as empty.
+func projectImportSetting(scratch string, library Library, registeredNames []string) (settings.RuleSetting, error) {
+	setting := settings.RuleSetting{Severity: settings.SeverityError}
+	index := slices.IndexFunc(ProjectImportAllowances, func(allowance ProjectImportAllowance) bool {
+		return allowance.Library == library.SetName()
+	})
+	if index < 0 {
+		return setting, nil
+	}
+	source := ProjectImportAllowances[index].Source
+	configuration, loadError := loadChain(scratch, ConsumerChain{Name: source, Extends: []string{source}},
+		registeredNames)
+	if loadError != nil {
+		return setting, loadError
+	}
+	given, configured := configuration.Rules[projectImportRule]
+	if !configured || given.Severity == settings.SeverityOff || len(given.Options) != 1 {
+		return setting, fmt.Errorf("library_sets: %s takes %s's allowed list from %s, which does not turn it on "+
+			"with one option object", library.SetFile, projectImportRule, source)
+	}
+	var object struct {
+		Allowed *[]string `json:"allowed"`
+	}
+	if decodeError := json.Unmarshal(given.Options[0], &object); decodeError != nil {
+		return setting, fmt.Errorf("library_sets: %s takes %s's allowed list from %s, whose option does not "+
+			"decode: %w", library.SetFile, projectImportRule, source, decodeError)
+	}
+	if object.Allowed == nil {
+		return setting, fmt.Errorf("library_sets: %s takes %s's allowed list from %s, which gives it none",
+			library.SetFile, projectImportRule, source)
+	}
+	encoded, encodeError := json.Marshal(map[string][]string{"allowed": *object.Allowed})
+	if encodeError != nil {
+		return setting, encodeError
+	}
+	setting.Options = []json.RawMessage{encoded}
+	return setting, nil
+}
+
+// withSettingOverrides is a copy of kept, the settings namespaces a library's chains share, with each of overrides for
+// the library's set written over its key, the rest of the namespace as the chains share it. An override for a
+// namespace the chains do not share, or whose block is not an object, fails by name, since it would write a block no
+// chain gives.
+func withSettingOverrides(
+	library Library,
+	kept map[string]json.RawMessage,
+	overrides []SettingOverride,
+) (map[string]json.RawMessage, error) {
+	overridden := maps.Clone(kept)
+	for _, override := range overrides {
+		if override.Library != library.SetName() {
+			continue
+		}
+		shared, present := overridden[override.Namespace]
+		if !present {
+			return nil, fmt.Errorf("library_sets: %s overrides settings[%q].%s, a namespace its consumer chains do "+
+				"not share", library.SetFile, override.Namespace, override.Key)
+		}
+		var block map[string]json.RawMessage
+		if decodeError := json.Unmarshal(shared, &block); decodeError != nil {
+			return nil, fmt.Errorf("library_sets: %s overrides settings[%q].%s, and the chains' block is not an "+
+				"object: %w", library.SetFile, override.Namespace, override.Key, decodeError)
+		}
+		if !json.Valid([]byte(override.Value)) {
+			return nil, fmt.Errorf("library_sets: %s overrides settings[%q].%s with a value that is not JSON: %s",
+				library.SetFile, override.Namespace, override.Key, override.Value)
+		}
+		block[override.Key] = json.RawMessage(override.Value)
+		encoded, encodeError := json.Marshal(block)
+		if encodeError != nil {
+			return nil, encodeError
+		}
+		overridden[override.Namespace] = encoded
+	}
+	return overridden, nil
+}
+
+// declaredPerLibraryError fails by name a ProjectImportAllowances or SettingOverrides row whose Library names a set
+// no library writes, that names no source or key, or that gives no reason, since a misspelled set would leave the
+// library it meant without its contract, and a declaration with no reason would read as an oversight.
+func declaredPerLibraryError(
+	allowances []ProjectImportAllowance,
+	overrides []SettingOverride,
+	libraries []Library,
+) error {
+	written := func(name string) bool {
+		return slices.ContainsFunc(libraries, func(library Library) bool { return library.SetName() == name })
+	}
+	for _, allowance := range allowances {
+		if !written(allowance.Library) {
+			return fmt.Errorf("library_sets: the %s allowance for %s names a set no library in Libraries writes",
+				projectImportRule, allowance.Library)
+		}
+		if allowance.Source == "" || allowance.Reason == "" {
+			return fmt.Errorf("library_sets: the %s allowance for %s names no source set or gives no reason",
+				projectImportRule, allowance.Library)
+		}
+	}
+	for _, override := range overrides {
+		if !written(override.Library) {
+			return fmt.Errorf("library_sets: the settings[%q].%s override for %s names a set no library in "+
+				"Libraries writes", override.Namespace, override.Key, override.Library)
+		}
+		if override.Namespace == "" || override.Key == "" || override.Reason == "" {
+			return fmt.Errorf("library_sets: a settings override for %s names no namespace or key, or gives no "+
+				"reason", override.Library)
+		}
+	}
+	return nil
+}
+
+// consumerLocationsKeptByError fails by name a ConsumerLocations row whose KeptBy names a set no library writes, or
+// gives no KeptReason, since a misspelled set would drop the key from the library that owns the module, and a kept
+// key with no reason would read as an oversight.
+func consumerLocationsKeptByError(locations []ConsumerLocation, libraries []Library) error {
+	for _, location := range locations {
+		if len(location.KeptBy) > 0 && location.KeptReason == "" {
+			return fmt.Errorf("library_sets: %s's %q is kept by %s, and its row gives no KeptReason", location.Rule,
+				location.Key, strings.Join(location.KeptBy, ", "))
+		}
+		for _, kept := range location.KeptBy {
+			if !slices.ContainsFunc(libraries, func(library Library) bool { return library.SetName() == kept }) {
+				return fmt.Errorf("library_sets: %s's %q is kept by %s, which no library in Libraries writes",
+					location.Rule, location.Key, kept)
+			}
+		}
+	}
+	return nil
 }
 
 // strictestOptions is a rule's options in a library's set, and the ranking kind that decided them, empty where

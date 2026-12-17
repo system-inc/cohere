@@ -1,6 +1,6 @@
 // Command generate_libraries writes the library sets (internal/settings/library_sets) into internal/settings/sets/
-// system-inc: the strictest reading every consumer chain gives Nexus, Phi's nexus-project and Base, each from the
-// library's own root (#c8hbhd2). Run it from the module root:
+// system-inc: the strictest reading every consumer chain gives Nexus, Phi's nexus-project, Base and Structure, each
+// from the library's own root (#c8hbhd2). Run it from the module root:
 //
 //	go run ./internal/settings/sets/tools/generate_libraries          write the files, and say what each holds
 //	go run ./internal/settings/sets/tools/generate_libraries -check   exit 1 if any is stale, writing nothing

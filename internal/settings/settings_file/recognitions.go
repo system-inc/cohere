@@ -65,8 +65,8 @@ type BesideSet struct {
 // The rows that recognize a library's own repository come first (#c8hbhd2): such a repository is judged by its own
 // set, though its tree may hold what a project on another library reaches, as Base holds nexus under libraries/. Each
 // reads the project's own directory, never a library below it, so a project on a library is never taken for the
-// library. Then Structure comes before nexus: Structure vendors nexus, so a project on Structure reaches both, and
-// Structure's row is the one that describes it.
+// library. Then Structure's `paths` row comes before nexus's: Structure vendors nexus, so a project on Structure
+// reaches both, and Structure's row is the one that describes it.
 var Recognitions = []Recognition{
 	{
 		// defineCapability is the function every capability nexus exports is declared through, so it moves only when
@@ -90,6 +90,19 @@ var Recognitions = []Recognition{
 		Kind:        ExportClass,
 		Directories: []string{"source/api", "source/modules"},
 		Extends:     []string{"cohere:system-inc/base-library"},
+	},
+	{
+		// NetworkService is the class every Structure page reads the network through, and
+		// source/services/network/NetworkService.ts at the root of a tree is where Structure's own repository keeps
+		// it, with source/components and source/theme, Structure's components and its theme, beside it. A project on
+		// Structure reaches NetworkService only below libraries/structure, through @structure, and the Structure row
+		// below recognizes it there, so only Structure's own repository holds the three at its root.
+		Library:     "Structure",
+		Marker:      "source/services/network/NetworkService.ts",
+		Export:      "NetworkService",
+		Kind:        ExportClass,
+		Directories: []string{"source/components", "source/theme"},
+		Extends:     []string{"cohere:system-inc/structure-library"},
 	},
 	{
 		// @nexus-project is the alias every project mounts its shared code under, libraries/nexus-project, and the

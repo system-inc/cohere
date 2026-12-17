@@ -45,9 +45,11 @@ type Inputs struct {
 	SetContents func(name string) ([]byte, error)
 
 	// GeneratedSets are the sets a generator writes, which sets.json shows by their inputs and rules.json leaves
-	// out of each rule's sets, and Rankings the generator's ranking rows (internal/settings/library_sets).
+	// out of each rule's sets, Rankings the generator's ranking rows (internal/settings/library_sets), and
+	// RankedRules the rules whose options a row decided in each generated set, by the set's name.
 	GeneratedSets []library_sets.Library
 	Rankings      map[string]library_sets.Ranking
+	RankedRules   map[string][]string
 
 	// SwiftVerdicts is swift_language/HouseRuleVerdicts.json.
 	SwiftVerdicts []byte

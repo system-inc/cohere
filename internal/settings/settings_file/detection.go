@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -85,7 +86,8 @@ type Detection struct {
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
 
-	// treeInputs are the markers and directories the Marker rows looked for (TreeInputs).
+	// treeInputs are the markers and directories the Marker rows looked for, and the enclosing tsconfig chain an
+	// AliasRoot row read (TreeInputs).
 	treeInputs []string
 
 	// WrittenFiles are the files the project's settings file names in `extends`, as written, when it names only files:
@@ -98,12 +100,13 @@ type Detection struct {
 
 // inputs are the files the detection read that decide the sets: the tsconfig chain, which decides where each
 // specifier leads, and the package.json that decides a row's beside sets, when one was read. The enclosing project's
-// tsconfig chain, which decides what an alias maps onto, is the run's own, an input of every run already (the program
-// reads it and the findings key holds its bytes), so it is not repeated here. The recognized module's bytes are not
-// among them, a marker's included, since a library's code changes far more often than what it is, and keying on them
-// would judge every file again on each edit to it. The caches key on the outcome instead, which row matched, the module
-// it resolved and the beside sets that applied (Outcome), detected afresh every run. The markers and directories the
-// Marker rows looked for are TreeInputs instead, for the run cache of a nested repository, whose key holds no outcome.
+// tsconfig chain, which decides what an alias maps onto, is not among them: it is another project's, and the run's
+// program may be built from another tsconfig altogether (--tsconfig), so it is a TreeInput of the nested repository.
+// The recognized module's bytes are not among them, a marker's included, since a library's code changes far more often
+// than what it is, and keying on them would judge every file again on each edit to it. The caches key on the outcome
+// instead, which row matched, the module it resolved and the beside sets that applied (Outcome), detected afresh every
+// run. The markers and directories the Marker rows looked for are TreeInputs too, for the run cache of a nested
+// repository, whose key holds no outcome.
 func (detection *Detection) inputs() []string {
 	if detection == nil {
 		return nil
@@ -115,11 +118,13 @@ func (detection *Detection) inputs() []string {
 	return inputs
 }
 
-// TreeInputs are the markers and directories the Marker rows looked for, absolute, present or absent, in the table's
-// order, up to the row that matched, and nil for no detection. Whether each is there, and what a marker exports,
-// decide those rows, so a cache whose key holds no outcome keys on these. They are not among inputs: every reader of
-// those reads them as settings files are read, and a marker is TypeScript, a directory has no bytes, and either may be
-// absent.
+// TreeInputs are the markers and directories the Marker rows looked for, and the enclosing project's tsconfig and every
+// file it extends that an AliasRoot row read, absolute, present or absent, in the table's order, up to the row that
+// matched, and nil for no detection. Whether each is there, what a marker exports and where the enclosing tsconfig maps
+// the alias decide those rows, so a cache whose key holds no outcome keys on these: a run under --tsconfig builds its
+// program from another file, so nothing else declares the enclosing tsconfig for the nested repository. They are not
+// among inputs: every reader of those reads them as settings files are read, and a marker is TypeScript, a directory
+// has no bytes, and any of them may be absent.
 func (detection *Detection) TreeInputs() []string {
 	if detection == nil {
 		return nil
@@ -314,7 +319,8 @@ func bySpecifier(recognition Recognition, mapping *tsconfig_paths.Mapping) (*Rec
 
 // byMarker is what a Marker row recognizes in the project's own directory, nil unless its marker is a file there
 // that exports the row's name as its kind and every directory it names is one. Each path it looks at is added to the
-// detection's TreeInputs first, whether or not it is there.
+// detection's TreeInputs first, whether or not it is there. A path that can't be looked at is refused rather than read
+// as absent (statOrAbsent).
 func (detection *Detection) byMarker(recognition Recognition) (*Recognized, error) {
 	marker := filepath.Join(detection.ProjectDirectory, filepath.FromSlash(recognition.Marker))
 	directories := make([]string, 0, len(recognition.Directories))
@@ -322,19 +328,37 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
 	}
 	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
-	if information, statError := os.Stat(marker); statError != nil || !information.Mode().IsRegular() {
-		return nil, nil
+	information, statError := statOrAbsent(marker, recognition)
+	if statError != nil || information == nil || !information.Mode().IsRegular() {
+		return nil, statError
 	}
 	exports, exportsNameError := exportsName(marker, recognition.Export, recognition.Kind)
 	if exportsNameError != nil || !exports {
 		return nil, exportsNameError
 	}
 	for _, directory := range directories {
-		if information, statError := os.Stat(directory); statError != nil || !information.IsDir() {
-			return nil, nil
+		directoryInformation, directoryStatError := statOrAbsent(directory, recognition)
+		if directoryStatError != nil || directoryInformation == nil || !directoryInformation.IsDir() {
+			return nil, directoryStatError
 		}
 	}
 	return &Recognized{Recognition: recognition, Module: marker}, nil
+}
+
+// statOrAbsent is what is at path, nil when nothing is: the path is missing, or a directory above it is a file. Any
+// other failure, a permission refused among them, is an error naming the path and the row, never an absence, since
+// reading a library's own marker as absent would drop its repository to the next row or the house stack, which holds
+// fewer of the library's rules, and the run would pass on what the library's set refuses.
+func statOrAbsent(path string, recognition Recognition) (fs.FileInfo, error) {
+	information, statError := os.Stat(path)
+	if errors.Is(statError, fs.ErrNotExist) || errors.Is(statError, syscall.ENOTDIR) {
+		return nil, nil
+	}
+	if statError != nil {
+		return nil, fmt.Errorf("looking at %s to find whether this is %s's own repository: %w", path,
+			recognition.Library, statError)
+	}
+	return information, nil
 }
 
 // byAliasRoot is what an AliasRoot row recognizes through the enclosing project's tsconfig, nil when there is no
@@ -351,6 +375,15 @@ func (detection *Detection) byAliasRoot(recognition Recognition) (*Recognized, e
 	if readError != nil {
 		return nil, fmt.Errorf("reading %s to find whether %s maps %s onto %s: %w", tsconfig,
 			detection.EnclosingDirectory, recognition.AliasRoot, detection.ProjectDirectory, readError)
+	}
+	// The tsconfig whether or not it is there, since writing one can map the alias, and every file it extends.
+	detection.treeInputs = append(detection.treeInputs, tsconfig)
+	if mapping != nil {
+		for _, file := range mapping.Files {
+			if !slices.Contains(detection.treeInputs, file) {
+				detection.treeInputs = append(detection.treeInputs, file)
+			}
+		}
 	}
 	// The alias with nothing after it: its `/*` pattern matches with the star empty, so the target names the directory
 	// the alias maps onto rather than a file in it. A nil mapping resolves nothing.

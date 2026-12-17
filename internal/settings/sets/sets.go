@@ -7,8 +7,9 @@ package sets
 import "embed"
 
 // Files are the sets, each named by its path here: `typescript.json`, `system-inc/structure.json`. The library sets,
-// `system-inc/nexus.json`, `system-inc/nexus-project.json` and `system-inc/base-library.json`, are written by
-// tools/generate_libraries from the sets their consumers stand on, never by hand (#c8hbhd2).
+// `system-inc/nexus.json`, `system-inc/nexus-project.json`, `system-inc/base-library.json` and
+// `system-inc/structure-library.json`, are written by tools/generate_libraries from the sets their consumers stand on,
+// never by hand (#c8hbhd2).
 //
 //go:embed *.json system-inc
 var Files embed.FS

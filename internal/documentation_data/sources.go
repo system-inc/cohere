@@ -23,6 +23,10 @@ func SourceInputs(root string) (Inputs, error) {
 	if setNamesError != nil {
 		return Inputs{}, setNamesError
 	}
+	ranked, rankedError := rankedRules(names)
+	if rankedError != nil {
+		return Inputs{}, rankedError
+	}
 	inputs := Inputs{
 		Registrations: rule.Registered(),
 		SetNames:      setNames,
@@ -34,6 +38,7 @@ func SourceInputs(root string) (Inputs, error) {
 		SetContents:   settings_chain.SourceContents,
 		GeneratedSets: library_sets.Libraries,
 		Rankings:      library_sets.Rankings,
+		RankedRules:   ranked,
 		GoRules:       rules.All(),
 		GoFixingRules: go_language.FixingRules(),
 	}
@@ -59,4 +64,26 @@ func SourceInputs(root string) (Inputs, error) {
 	var readCommittedExamplesError error
 	inputs.Examples, readCommittedExamplesError = ReadCommittedExamples(root)
 	return inputs, readCommittedExamplesError
+}
+
+// rankedRules are the rules whose options a ranking row decided in each library set, by the set's `extends` name, as
+// the library sets' generator decides them, its consumer chains written into a scratch directory removed after.
+func rankedRules(names []string) (map[string][]string, error) {
+	scratch, temporaryDirectoryError := os.MkdirTemp("", "cohere-documentation-library-sets-")
+	if temporaryDirectoryError != nil {
+		return nil, temporaryDirectoryError
+	}
+	_, reports, buildError := library_sets.Build(scratch, names)
+	// Build removes the one file it writes there, so the directory is empty.
+	if removeError := os.Remove(scratch); removeError != nil && buildError == nil {
+		buildError = removeError
+	}
+	if buildError != nil {
+		return nil, buildError
+	}
+	ranked := make(map[string][]string, len(reports))
+	for _, report := range reports {
+		ranked[library_sets.Library{SetFile: report.SetFile}.SetName()] = report.Ranked
+	}
+	return ranked, nil
 }

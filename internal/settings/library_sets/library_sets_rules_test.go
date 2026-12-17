@@ -3,6 +3,7 @@ package library_sets
 import (
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/core"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/typescript"
 )
 
@@ -105,10 +107,18 @@ func TestNoControlRegexAllowsOnlyEscapeAndBell(test *testing.T) {
 	}
 }
 
+// structureLibrarySet is the set judging Structure's own repository, the one library whose own module
+// networkServiceModule names.
+const structureLibrarySet = "cohere:system-inc/structure-library"
+
+// structureNetworkServiceModule is the module cohere:system-inc/structure names for networkServiceModule.
+const structureNetworkServiceModule = "@structure/source/services/network/NetworkService"
+
 // A library set drops every option key that names a module in a consumer's own tree (ConsumerLocations), so a rule
-// that turns on carries none of a consumer's locations. Read from the sets cohere carries, and against the chains:
-// cohere:system-inc/structure names Structure's NetworkService, and no library set does (#1247, #c8hbhd2).
-func TestALibrarySetCarriesNoConsumersModuleLocation(test *testing.T) {
+// that turns on carries none of a consumer's locations, but the sets a row's KeptBy names, whose own module the key
+// names, keep it. Read from the sets cohere carries: cohere:system-inc/structure names Structure's NetworkService,
+// which structure-library keeps, since it is Structure's own, and every other library set drops (#1247, #c8hbhd2).
+func TestOnlyTheLibraryWhoseModuleItNamesKeepsAConsumerLocation(test *testing.T) {
 	test.Parallel()
 	for _, library := range Libraries {
 		test.Run(library.Name, func(test *testing.T) {
@@ -116,17 +126,29 @@ func TestALibrarySetCarriesNoConsumersModuleLocation(test *testing.T) {
 			set := loadSet(test, library)
 			resolved := set.configuration.Resolve(filepath.Join(set.directory,
 				filepath.FromSlash(library.RepresentativeFile)))
-			// The pair is named here as well as read from the table, so emptying the table can't empty the test.
-			locations := append([]ConsumerLocation{{
-				Rule: "structure/network-no-direct-fetch",
-				Key:  "networkServiceModule",
-			}}, ConsumerLocations...)
-			for _, location := range locations {
-				for _, element := range resolved.RawOptionsFor(location.Rule) {
-					if strings.Contains(string(element), `"`+location.Key+`"`) {
-						test.Errorf("%s gives %s the consumer's %s: %s", library.SetName(), location.Rule,
-							location.Key, element)
-					}
+			// The pair and the set that keeps it are named here as well as read from the table, so emptying the
+			// table, or its KeptBy, can't empty the test.
+			const rule = "structure/network-no-direct-fetch"
+			fetchOptions := resolved.RawOptionsFor(rule)
+			if library.SetName() == structureLibrarySet {
+				want := `{"networkServiceModule":"` + structureNetworkServiceModule + `"}`
+				if len(fetchOptions) != 1 || compact(fetchOptions[0]) != want {
+					test.Errorf("%s gives %s %s, want Structure's own NetworkService, %s", library.SetName(), rule,
+						joinOptions(fetchOptions), want)
+				}
+			} else if len(fetchOptions) > 0 {
+				test.Errorf("%s gives %s the consumer's networkServiceModule: %s", library.SetName(), rule,
+					joinOptions(fetchOptions))
+			}
+			for _, location := range ConsumerLocations {
+				kept := slices.Contains(location.KeptBy, library.SetName())
+				carried := slices.ContainsFunc(resolved.RawOptionsFor(location.Rule),
+					func(element json.RawMessage) bool {
+						return strings.Contains(string(element), `"`+location.Key+`"`)
+					})
+				if carried != kept {
+					test.Errorf("%s carries %s's %s: %v, and its row keeps it for this set: %v", library.SetName(),
+						location.Rule, location.Key, carried, kept)
 				}
 			}
 		})
@@ -138,18 +160,244 @@ func TestALibrarySetCarriesNoConsumersModuleLocation(test *testing.T) {
 func TestWithoutConsumerLocationsDropsTheKeyOrFailsByName(test *testing.T) {
 	test.Parallel()
 	const rule = "structure/network-no-direct-fetch"
-	kept, keptError := withoutConsumerLocations(rule,
+	kept, keptError := withoutConsumerLocations(Libraries[0], rule,
 		[]json.RawMessage{json.RawMessage(`{"networkServiceModule":"@structure/x","other":true}`)})
 	if keptError != nil || len(kept) != 1 || string(kept[0]) != `{"other":true}` {
 		test.Errorf("dropping the key from a larger object gives %s, %v, want {\"other\":true}", kept, keptError)
 	}
-	bare, bareError := withoutConsumerLocations(rule,
+	bare, bareError := withoutConsumerLocations(Libraries[0], rule,
 		[]json.RawMessage{json.RawMessage(`{"networkServiceModule":"@structure/x"}`)})
 	if bareError != nil || bare != nil {
 		test.Errorf("dropping the only key gives %s, %v, want no options", bare, bareError)
 	}
-	_, shapeError := withoutConsumerLocations(rule, []json.RawMessage{json.RawMessage(`"a string"`)})
+	_, shapeError := withoutConsumerLocations(Libraries[0], rule, []json.RawMessage{json.RawMessage(`"a string"`)})
 	if shapeError == nil || !strings.Contains(shapeError.Error(), rule) {
 		test.Errorf("a string option gives %v, want an error naming %s", shapeError, rule)
+	}
+}
+
+// The library a row's KeptBy names keeps the key, whatever else the object holds, and a library it does not name
+// drops it.
+func TestWithoutConsumerLocationsKeepsTheKeyForTheLibraryKeptByNames(test *testing.T) {
+	test.Parallel()
+	const rule = "structure/network-no-direct-fetch"
+	options := []json.RawMessage{json.RawMessage(`{"networkServiceModule":"` + structureNetworkServiceModule + `"}`)}
+	for _, library := range Libraries {
+		got, dropError := withoutConsumerLocations(library, rule, options)
+		if dropError != nil {
+			test.Fatalf("%s: %v", library.SetName(), dropError)
+		}
+		if library.SetName() == structureLibrarySet {
+			if len(got) != 1 || compact(got[0]) != compact(options[0]) {
+				test.Errorf("%s drops the key it keeps: %s", library.SetName(), joinOptions(got))
+			}
+			continue
+		}
+		if got != nil {
+			test.Errorf("%s keeps a consumer's location: %s", library.SetName(), joinOptions(got))
+		}
+	}
+}
+
+// A ConsumerLocations row whose KeptBy names a set no library writes, or that gives no reason for keeping, fails by
+// the rule's name and the set's, so a misspelled set never drops the key from the library whose module it names. The
+// table cohere carries passes.
+func TestAKeptByNamingNoLibraryOrNoReasonFailsByName(test *testing.T) {
+	test.Parallel()
+	if keptByError := consumerLocationsKeptByError(ConsumerLocations, Libraries); keptByError != nil {
+		test.Errorf("the table cohere carries fails: %v", keptByError)
+	}
+	const rule = "structure/network-no-direct-fetch"
+	for _, check := range []struct {
+		location ConsumerLocation
+		want     string
+	}{
+		{ConsumerLocation{Rule: rule, Key: "networkServiceModule", KeptBy: []string{"cohere:system-inc/structures"},
+			KeptReason: "a reason"}, "cohere:system-inc/structures"},
+		{ConsumerLocation{Rule: rule, Key: "networkServiceModule", KeptBy: []string{structureLibrarySet}},
+			"no KeptReason"},
+	} {
+		keptByError := consumerLocationsKeptByError([]ConsumerLocation{check.location}, Libraries)
+		if keptByError == nil || !strings.Contains(keptByError.Error(), rule) ||
+			!strings.Contains(keptByError.Error(), check.want) {
+			test.Errorf("the row %+v fails with %v, want it named with %q", check.location, keptByError, check.want)
+		}
+	}
+}
+
+// projectImportSources are the consumer sets whose `allowed` list each library set takes for projectImportRule, named
+// here as well as read from ProjectImportAllowances, so a row dropped from the table fails rather than leaving a
+// library's contract out. A library set not named here takes none.
+var projectImportSources = map[string]string{
+	structureLibrarySet:              "cohere:system-inc/structure",
+	"cohere:system-inc/base-library": "cohere:system-inc/base",
+}
+
+// allowedOf is projectImportRule's `allowed` list as configuration gives it, and whether it names a libraryDirectory,
+// failing the test unless the rule is on with at most one option object.
+func allowedOf(test *testing.T, configuration *settings.Configuration) ([]string, bool) {
+	test.Helper()
+	setting, configured := configuration.Rules[projectImportRule]
+	if !configured || setting.Severity == settings.SeverityOff || len(setting.Options) > 1 {
+		test.Fatalf("%s is not on with at most one option object: %s", projectImportRule, settingJson(setting))
+	}
+	if len(setting.Options) == 0 {
+		return nil, false
+	}
+	var options nexus.BoundaryNoProjectImportOptions
+	if decodeError := json.Unmarshal(setting.Options[0], &options); decodeError != nil {
+		test.Fatalf("%s's options do not decode as the rule reads them: %v", projectImportRule, decodeError)
+	}
+	return options.Allowed, options.LibraryDirectory != ""
+}
+
+// Each library set's `allowed` list for projectImportRule is its source set's, exactly, with no libraryDirectory, so a
+// new entry in a library's contract, written in the consumer set, reaches the library's own set when it is generated
+// again, and fails here until it is. A library with no source allows nothing. Read from the sets cohere carries.
+func TestEachLibrarySetAllowsExactlyItsSourceSetsProjectImports(test *testing.T) {
+	test.Parallel()
+	for _, library := range Libraries {
+		test.Run(library.Name, func(test *testing.T) {
+			test.Parallel()
+			set := loadSet(test, library)
+			allowed, namesDirectory := allowedOf(test, set.configuration)
+			if namesDirectory {
+				test.Errorf("%s names a libraryDirectory, which means nothing from the library's own root",
+					library.SetName())
+			}
+			source, takesAllowed := projectImportSources[library.SetName()]
+			row := slices.IndexFunc(ProjectImportAllowances, func(allowance ProjectImportAllowance) bool {
+				return allowance.Library == library.SetName()
+			})
+			if takesAllowed != (row >= 0) || (row >= 0 && ProjectImportAllowances[row].Source != source) {
+				test.Fatalf("ProjectImportAllowances does not name %s for %s", source, library.SetName())
+			}
+			if !takesAllowed {
+				if allowed != nil {
+					test.Errorf("%s allows %v, and its library takes no contract", library.SetName(), allowed)
+				}
+				return
+			}
+			sourceSet, loadError := loadChain(set.directory, ConsumerChain{Name: source, Extends: []string{source}},
+				registry.Names())
+			if loadError != nil {
+				test.Fatal(loadError)
+			}
+			sourceAllowed, _ := allowedOf(test, sourceSet)
+			if len(sourceAllowed) == 0 || !slices.Equal(allowed, sourceAllowed) {
+				test.Errorf("%s allows %v, and %s allows %v: run %s", library.SetName(), allowed, source,
+					sourceAllowed, regenerate)
+			}
+		})
+	}
+}
+
+// projectImportRows are the imports projectImportRule is run on, from each library set cohere carries: Structure and
+// Base import their contract's `@project/Project` quietly, and nexus may import nothing from @project/.
+func TestProjectImportRowsFromTheLibrarySets(test *testing.T) {
+	test.Parallel()
+	const projectImport = "import { Project } from '@project/Project';\nexport const name = Project.name;\n"
+	const otherImport = "import { Other } from '@project/Other';\nexport const other = Other;\n"
+	for _, row := range []struct {
+		set    string
+		source string
+		want   []string
+	}{
+		{structureLibrarySet, projectImport, nil},
+		{structureLibrarySet, otherImport, []string{"forbiddenProjectImport"}},
+		{"cohere:system-inc/base-library", projectImport, nil},
+		{"cohere:system-inc/base-library", otherImport, []string{"forbiddenProjectImport"}},
+		{"cohere:system-inc/nexus", projectImport, []string{"forbiddenProjectImport"}},
+	} {
+		index := slices.IndexFunc(Libraries, func(library Library) bool { return library.SetName() == row.set })
+		if index < 0 {
+			test.Fatalf("no library writes %s", row.set)
+		}
+		set := loadSet(test, Libraries[index])
+		var options nexus.BoundaryNoProjectImportOptions
+		for _, element := range set.configuration.Rules[projectImportRule].Options {
+			if decodeError := json.Unmarshal(element, &options); decodeError != nil {
+				test.Fatalf("%s's options do not decode: %v", row.set, decodeError)
+			}
+		}
+		result := rule_testing.RunWithOptions(test, nexus.BoundaryNoProjectImport, "/repository/source/Thing.ts",
+			row.source, options)
+		if len(row.want) == 0 {
+			rule_testing.ExpectClean(test, result)
+			continue
+		}
+		rule_testing.ExpectFindings(test, result, row.want...)
+	}
+}
+
+// structure-library's Tailwind settings are cohere:system-inc/structure's block with the entryPoint its
+// SettingOverrides row names, Structure's own stylesheet, and every other key as the chain gives it. Read from the
+// sets cohere carries.
+func TestStructureLibraryReadsTailwindFromItsOwnStylesheet(test *testing.T) {
+	test.Parallel()
+	index := slices.IndexFunc(Libraries, func(library Library) bool { return library.SetName() == structureLibrarySet })
+	if index < 0 {
+		test.Fatalf("no library writes %s", structureLibrarySet)
+	}
+	set := loadSet(test, Libraries[index])
+	const source = "cohere:system-inc/structure"
+	sourceSet, loadError := loadChain(set.directory, ConsumerChain{Name: source, Extends: []string{source}},
+		registry.Names())
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	blocks := make([]map[string]json.RawMessage, 0, 2)
+	for _, configuration := range []*settings.Configuration{set.configuration, sourceSet} {
+		var block map[string]json.RawMessage
+		if decodeError := json.Unmarshal(configuration.Settings["better-tailwindcss"], &block); decodeError != nil {
+			test.Fatalf("settings[\"better-tailwindcss\"] is not an object: %v", decodeError)
+		}
+		blocks = append(blocks, block)
+	}
+	if entryPoint := compact(blocks[0]["entryPoint"]); entryPoint != `"./source/theme/styles/global.css"` {
+		test.Errorf("structure-library's entryPoint is %s, want Structure's own stylesheet", entryPoint)
+	}
+	if len(blocks[0]) != len(blocks[1]) {
+		test.Errorf("structure-library's block holds %d keys, and %s's %d", len(blocks[0]), source, len(blocks[1]))
+	}
+	for key, value := range blocks[1] {
+		if key != "entryPoint" && compact(blocks[0][key]) != compact(value) {
+			test.Errorf("structure-library's %s is %s, and %s's %s", key, blocks[0][key], source, value)
+		}
+	}
+}
+
+// A settings override for a namespace the chains do not share, or a declared row naming a set no library writes or
+// giving no reason, fails by name.
+func TestADeclaredPerLibraryRowItCannotApplyFailsByName(test *testing.T) {
+	test.Parallel()
+	if declaredError := declaredPerLibraryError(ProjectImportAllowances, SettingOverrides,
+		Libraries); declaredError != nil {
+		test.Errorf("the tables cohere carries fail: %v", declaredError)
+	}
+	override := SettingOverride{Library: structureLibrarySet, Namespace: "better-tailwindcss", Key: "entryPoint",
+		Value: `"./a.css"`, Reason: "a reason"}
+	_, unsharedError := withSettingOverrides(Libraries[len(Libraries)-1], map[string]json.RawMessage{},
+		[]SettingOverride{override})
+	if unsharedError == nil || !strings.Contains(unsharedError.Error(), `settings["better-tailwindcss"].entryPoint`) {
+		test.Errorf("an override of an unshared namespace fails with %v", unsharedError)
+	}
+	for _, check := range []struct {
+		allowances []ProjectImportAllowance
+		overrides  []SettingOverride
+		want       string
+	}{
+		{[]ProjectImportAllowance{{Library: "cohere:system-inc/bases", Source: "cohere:system-inc/base",
+			Reason: "a reason"}}, nil, "cohere:system-inc/bases"},
+		{[]ProjectImportAllowance{{Library: structureLibrarySet, Source: "cohere:system-inc/structure"}}, nil,
+			"gives no reason"},
+		{nil, []SettingOverride{{Library: "cohere:system-inc/structures", Namespace: "better-tailwindcss",
+			Key: "entryPoint", Value: `"./a.css"`, Reason: "a reason"}}, "cohere:system-inc/structures"},
+	} {
+		declaredError := declaredPerLibraryError(check.allowances, check.overrides, Libraries)
+		if declaredError == nil || !strings.Contains(declaredError.Error(), check.want) {
+			test.Errorf("%+v %+v fails with %v, want it named with %q", check.allowances, check.overrides,
+				declaredError, check.want)
+		}
 	}
 }

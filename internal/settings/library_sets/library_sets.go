@@ -1,5 +1,6 @@
 // Package library_sets writes the house sets that judge our libraries from their own roots (#c8hbhd2):
-// cohere:system-inc/nexus, cohere:system-inc/nexus-project and cohere:system-inc/base-library. Each is the strictest
+// cohere:system-inc/nexus, cohere:system-inc/nexus-project, cohere:system-inc/base-library and
+// cohere:system-inc/structure-library. Each is the strictest
 // reading of what the repositories that vendor the library already hold its code to: the union of every rule any
 // consumer chain turns on for the library's files, the stricter option kept where two chains disagree. Written by a
 // generator from the consumer sets, never by hand, so a rule a consumer set turns on later cannot drift out of the
@@ -38,7 +39,7 @@ type Consumer struct {
 	Mappings []Mapping
 }
 
-// Libraries are the three library sets, in the order they are written.
+// Libraries are the library sets, in the order they are written.
 var Libraries = []Library{
 	{
 		SetFile:            "system-inc/nexus.json",
@@ -88,17 +89,33 @@ var Libraries = []Library{
 			}},
 		},
 	},
+	{
+		SetFile:            "system-inc/structure-library.json",
+		Name:               "Structure",
+		RepresentativeFile: "source/services/network/NetworkService.ts",
+		Consumers: []Consumer{
+			{Chain: structureChain, Mappings: []Mapping{
+				// "@structure/*": ["../../libraries/structure/*"]
+				{Repository: "ahra", File: "libraries/structure/TypeScript.jsonc"},
+				// The same line, in the Structure www-phi-health vendors.
+				{Repository: "www-phi-health", File: "libraries/structure/TypeScript.jsonc"},
+				// "@structure/*": ["./libraries/structure/*"]
+				{Repository: "connected", File: "www-connected-app-cohere-zero/tsconfig.json"},
+			}},
+		},
+	},
 }
 
 // librarySetBase is what every library set extends: the house sets every consumer chain already stands on, so a
 // library set writes only where the union departs from them.
 const librarySetBase = "cohere:typescript"
 
-// projectImportRule is put in every library set at error with no options, and the consumer chains' own setting
-// of it is left out of the union. A consumer names the library it guards by a libraryDirectory, the folder it
-// vendors the library at, which means nothing from the library's own root; the rule is being taught that a
-// recognized library's files may import nothing from @project/ at all (#g1rnk3t), the strictest reading, which
-// needs no options. Until it is, the rule with no libraryDirectory declines every file.
+// projectImportRule is put in every library set at error, and the consumer chains' own setting of it is left out
+// of the union. A consumer names the library it guards by a libraryDirectory, the folder it vendors the library at,
+// which means nothing from the library's own root, so a library set names none: the rule's bare form, which judges
+// every file as the library's (#g1rnk3t). What the library may import from @project/ is its contract with the
+// project that vendors it, declared per library in ProjectImportAllowances rather than ranked, and a library with
+// no row there may import nothing from @project/ at all.
 const projectImportRule = "nexus/boundary-no-project-import"
 
 // RankingKind is how a ranking row orders a rule's options.
@@ -226,22 +243,87 @@ var Rankings = map[string]Ranking{
 }
 
 // ConsumerLocation is an option key that names where a module lives in a consumer's own tree, so it describes the
-// consumer and never the library: a library judged from its own root reaches no such module. Every library set
-// drops the key, and the rule, given none, skips each file and says so on the run's coverage, which is the honest
-// reading where the module isn't there.
+// consumer and never the library: a library judged from its own root reaches no such module. A library set drops
+// the key, and the rule, given none, skips each file and says so on the run's coverage, which is the honest reading
+// where the module isn't there. The one exception is the library whose own module the key names, which reaches it
+// from its own root as its consumers do, so the key describes that library: KeptBy names each such library's set,
+// and that set keeps the key.
 type ConsumerLocation struct {
 	Rule   string
 	Key    string
 	Reason string
+	// KeptBy are the library sets, by `extends` name, whose own module the key names, each keeping it.
+	KeptBy []string
+	// KeptReason is why each set in KeptBy keeps the key.
+	KeptReason string
 }
 
-// ConsumerLocations are the keys every library set drops from the union's options.
+// ConsumerLocations are the keys the library sets drop from the union's options.
 var ConsumerLocations = []ConsumerLocation{
 	{
 		Rule: "structure/network-no-direct-fetch",
 		Key:  "networkServiceModule",
 		Reason: "cohere:system-inc/structure names Structure's NetworkService, which a page sends its requests " +
 			"through, and a library below Structure can't import it, so fetch is the transport there (#1247).",
+		KeptBy: []string{"cohere:system-inc/structure-library"},
+		KeptReason: "the module is Structure's own NetworkService, which Structure's code imports through " +
+			"@structure as a page does, so a fetch anywhere else in Structure is the call the rule points to " +
+			"NetworkService. Dropped, the rule would skip every file of Structure's.",
+	},
+}
+
+// ProjectImportAllowance is a library set that takes the `allowed` list of projectImportRule from one consumer set,
+// the set that states the library's contract with the project vendoring it: the `@project/` specifiers the
+// library's own code imports because the project answers what the library asks. The set writes the rule as
+// `["error", {"allowed": [...]}]`, the source set's list exactly, and no libraryDirectory.
+type ProjectImportAllowance struct {
+	// Library is the library set, by `extends` name, and Source the consumer set whose `allowed` it takes.
+	Library string
+	Source  string
+	Reason  string
+}
+
+// ProjectImportAllowances are the library sets whose code may import from @project/, each with the set its list is
+// taken from. Nexus and Phi's nexus-project have no row, so the rule stays bare in their sets and allows nothing.
+var ProjectImportAllowances = []ProjectImportAllowance{
+	{
+		Library: "cohere:system-inc/structure-library",
+		Source:  "cohere:system-inc/structure",
+		Reason: "Structure reads its project's Project, theme names, ops pages, package.json and theme stylesheet " +
+			"through @project/, the files a Structure project keeps for Structure to read.",
+	},
+	{
+		Library: "cohere:system-inc/base-library",
+		Source:  "cohere:system-inc/base",
+		Reason:  "Base reads its project's Project through @project/, as every Base project keeps it.",
+	},
+}
+
+// SettingOverride is one key of a settings namespace a library set writes over the block its consumer chains share,
+// declared here because the chains' value names a file in a consumer's own tree, which the library's own root does
+// not hold, and the library keeps the same file at a place of its own. The rest of the namespace stays as the
+// chains share it.
+type SettingOverride struct {
+	// Library is the library set, by `extends` name.
+	Library   string
+	Namespace string
+	Key       string
+	// Value is the key's value, as JSON.
+	Value  string
+	Reason string
+}
+
+// SettingOverrides are the declared settings keys the library sets write over their chains' shared blocks.
+var SettingOverrides = []SettingOverride{
+	{
+		Library:   "cohere:system-inc/structure-library",
+		Namespace: "better-tailwindcss",
+		Key:       "entryPoint",
+		Value:     `"./source/theme/styles/global.css"`,
+		Reason: "cohere:system-inc/structure names a project's theme at ./app/_theme/styles/theme.css, which " +
+			"Structure's own root does not hold. That theme imports Structure's own stylesheet, " +
+			"source/theme/styles/global.css, which imports tailwindcss and Structure's variables, utilities and " +
+			"animations, so the Tailwind rules read Structure's classes there.",
 	},
 }
 
