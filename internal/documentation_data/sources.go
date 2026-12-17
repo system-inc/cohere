@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/go_language"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -31,6 +32,8 @@ func SourceInputs(root string) (Inputs, error) {
 			return settings.LoadFor(name, "", names)
 		},
 		SetContents:   settings_chain.SourceContents,
+		GeneratedSets: library_sets.Libraries,
+		Rankings:      library_sets.Rankings,
 		GoRules:       rules.All(),
 		GoFixingRules: go_language.FixingRules(),
 	}
