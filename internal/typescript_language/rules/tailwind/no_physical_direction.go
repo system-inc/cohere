@@ -80,6 +80,14 @@ var physicalToLogical = []directionMapping{
 	{prefix: "scroll-pr-", replacement: "scroll-pe-"},
 }
 
+// NoPhysicalDirectionOptions are the better-tailwindcss settings this rule reads, the ones its siblings read:
+// where the project's stylesheet is, and the attributes, callees, tags and variables that carry classes.
+// A project sets them once, in settings["better-tailwindcss"], and every rule judging classes agrees on them.
+type NoPhysicalDirectionOptions struct {
+	TailwindLocationOptions
+	TailwindClassLiteralOptions
+}
+
 // NoPhysicalDirection reports a Tailwind class that names left or right instead of start or end.
 //
 //	valid:   <div className="ms-4 text-start" />
@@ -89,17 +97,34 @@ var physicalToLogical = []directionMapping{
 //
 // Ported from `structure/tailwind-no-physical-direction`.
 //
-// # Every string literal, not only the class surfaces
+// # Only classes, where Tailwind is the design system
 //
-// The other rules in this package read the attributes, callees and variables the configuration
-// names. This one visits every string and template literal in the file, matching the original, and
-// that breadth is load-bearing rather than incidental: Structure's positioning classes sit in bare
-// string entries of theme object arrays, reached by neither an attribute nor a known callee, and the
-// class-literal reader would report none of them and look correct.
+// A string is judged as a class list only where both of these hold, and anywhere else the rule is
+// quiet:
 //
-// The cost of that breadth is a false-positive risk on strings that are not classes at all, which
-// the original manages with a shape test rather than a whitelist. That test is reproduced exactly:
-// a string qualifies if any of its space-separated tokens looks like a Tailwind class.
+//   - Tailwind is the project's design system: its stylesheet is found as the better-tailwindcss
+//     rules find it (DesignSystemForProgramAt, at the location the settings name), and `tailwindcss`
+//     resolves. A project with neither has no Tailwind classes to judge, even in a `className`.
+//   - The string sits where classes go: a value the class-literal reader finds under the settings'
+//     attributes, callees, tags and variables, upstream's defaults where the settings name none. That
+//     is the same reading every better-tailwindcss rule makes, so this rule judges exactly the strings
+//     they do.
+//
+// Both gates exist because the rule once visited every string and template literal in the file, and
+// a library below Structure, with no Tailwind and no class attribute anywhere, had its tests' strings
+// read as classes: an npm package's name, `'left-pad'`, and a test title about right-to-left text.
+// The shape test below keeps prose out, but a single hyphenated word has the shape of a class.
+//
+// A class string the settings do not name, such as a bare entry in a theme object's array, is not
+// judged. A project whose classes sit there names the variable in settings["better-tailwindcss"],
+// which every rule in this package then reads alike.
+//
+// A design system that was found and failed to build still opens the gate: the stylesheet is there,
+// so Tailwind is the design system, and this rule reads none of what the build produces. Declining
+// over it is the better-tailwindcss rules' job, which do read it.
+//
+// Within a class position, the original's shape test still applies, reproduced exactly: a string
+// qualifies if any of its space-separated tokens looks like a Tailwind class.
 //
 // # Prefixes strip, and two of them exempt
 //
@@ -127,15 +152,19 @@ var physicalToLogical = []directionMapping{
 // This is a house rule named `structure/tailwind-no-physical-direction`, the name Structure's own
 // ESLint rule carried. The `better-tailwindcss` package ships no such rule; its nearest equivalent is
 // `enforce-logical-properties`, a different rule that is not enabled here. Only that package's
-// `settings` block appears in the config, which is what makes the namespace look shared.
+// `settings` block appears in the config, which this rule reads as its siblings do, and that is what
+// makes the namespace look shared.
 //
 // The name matters because a disable comment names a rule. The directives written for this rule
 // match it only under this exact name; a rule registered under any other would ignore every one of
 // them and report sites their authors had already decided about, as extra findings rather than an
 // error.
-var NoPhysicalDirection = rule.Rule[rule.NoOptions]{
+var NoPhysicalDirection = rule.Rule[NoPhysicalDirectionOptions]{
 	Name: "structure/tailwind-no-physical-direction",
-	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+	// The design system's location, read through the recording file system (DesignSystemFileSystem), so
+	// a stylesheet that appears or goes re-runs the rule on files that did not change.
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDesignSystem,
+	Run: func(ruleContext rule.Context, options rule.Given[NoPhysicalDirectionOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
@@ -146,39 +175,46 @@ var NoPhysicalDirection = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
-		report := func(node *ast.Node, text string) {
-			for _, violation := range physicalDirectionViolationsIn(text) {
-				ruleContext.ReportNode(node, messagePhysicalDirection(violation.original, violation.replacement))
+		// Read before the design system is resolved, as no-unknown-classes reads it: a run that skips
+		// for want of a Tailwind entry point must still reach it, or the registry's decoder agreement
+		// check never looks at this rule (#zwd43jn).
+		configured, isConfigured := options.Read()
+
+		// The first gate: Tailwind is this project's design system.
+		if ruleContext.Program == nil {
+			return nil
+		}
+		designSystem := DesignSystemForProgramAt(ruleContext.Program, configured.Location())
+		if designSystem.Error != nil && skipWithoutTailwind(ruleContext, designSystem.Error) {
+			return nil
+		}
+
+		// The second gate: the string sits where the settings say classes go.
+		surfaces := DefaultClassLiteralSurfaces()
+		if isConfigured {
+			surfaces = configured.ClassLiteralSurfaces()
+		}
+		reader := surfaces.ReaderFor(ruleContext.FileCache)
+
+		// Each run of static class text is judged on its own: a plain string, a string in a conditional's
+		// branch or an array, and each piece of a template between its holes, since `flex ${x} ml-4` holds
+		// a class after the first interpolation that a reading of the head alone would miss.
+		report := func(node *ast.Node) {
+			for _, segment := range reader.ClassSegmentsIn(node) {
+				for _, violation := range physicalDirectionViolationsIn(segment.Text) {
+					ruleContext.ReportRange(
+						segment.Range,
+						messagePhysicalDirection(violation.original, violation.replacement),
+					)
+				}
 			}
 		}
 
-		return rule.Listeners{
-			ast.KindStringLiteral: func(node *ast.Node) {
-				report(node, node.Text())
-			},
-			ast.KindNoSubstitutionTemplateLiteral: func(node *ast.Node) {
-				report(node, node.Text())
-			},
-			// An interpolated template is checked one static piece at a time, because the pieces are
-			// what hold classes and the holes hold expressions. `flex ${x} ml-4` has to report on
-			// its tail, and a rule reading only the head would miss every class after the first
-			// interpolation.
-			ast.KindTemplateExpression: func(node *ast.Node) {
-				template := node.AsTemplateExpression()
-				if template.Head != nil {
-					report(template.Head, template.Head.Text())
-				}
-				if template.TemplateSpans == nil {
-					return
-				}
-				for _, span := range template.TemplateSpans.Nodes {
-					literal := span.AsTemplateSpan().Literal
-					if literal != nil {
-						report(literal, literal.Text())
-					}
-				}
-			},
+		listeners := rule.Listeners{}
+		for _, kind := range ListenerKinds() {
+			listeners[kind] = report
 		}
+		return listeners
 	},
 }
 
