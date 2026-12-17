@@ -6493,7 +6493,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 347,
+        "rulesOn": 348,
         "rules": [
             {
                 "name": "@eslint-community/eslint-comments/require-description",
@@ -8242,6 +8242,10 @@
             },
             {
                 "name": "structure/import-require-react-namespace",
+                "severity": "error"
+            },
+            {
+                "name": "structure/localization-no-literal-text",
                 "severity": "error"
             },
             {

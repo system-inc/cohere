@@ -606,6 +606,12 @@
         "reason": "This is a React import style."
     },
     {
+        "typeScriptRule": "structure/localization-no-literal-text",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "The positions it reads are JSX's and Structure's notifications; the Swift counterpart would read SwiftUI's Text and its String Catalog, and neither proving ground localizes yet."
+    },
+    {
         "typeScriptRule": "structure/localization-require-translations-reach",
         "verdict": "NotApplicable",
         "swiftRule": null,
