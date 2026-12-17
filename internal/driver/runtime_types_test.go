@@ -469,6 +469,49 @@ func TestARuntimeWrittenForAProjectBelowDoesNotStopTheRootsRun(test *testing.T) 
 	}
 }
 
+// A runtime the run did not check marks the human footer, counted, so a run that is otherwise green never reads as
+// checked under every runtime: one whose tsconfig type-checks none of its files (noCheck), and the root's two in a
+// project discovered below them, which roots none of their files.
+func TestARuntimeNotCheckedMarksTheFooter(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name, settings, directory, marker string
+		files                             map[string]string
+	}{
+		{
+			name:     "a runtime that type-checks none of its files",
+			settings: `{"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}}`,
+			marker:   "⚠ 1 runtime not checked",
+			files: map[string]string{
+				"tsconfig.node.json":     runtimesTsconfig(`"lib":["ES2022"],"types":["node"],"noCheck":true`),
+				"source/tools/Script.ts": "export const script = 1;\n",
+			},
+		},
+		{
+			name:      "the root's runtimes in a project below them",
+			settings:  `{` + twoRuntimes + `}`,
+			directory: filepath.Join("packages", "app"),
+			marker:    "⚠ 2 runtimes not checked",
+			files: map[string]string{
+				"source/web/Keep.ts":         "'use client';\nexport const keepWeb = 1;\n",
+				"source/tools/Keep.ts":       "export const keepNode = 1;\n",
+				"packages/app/tsconfig.json": runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+				"packages/app/source/App.ts": "export const app = 1;\n",
+			},
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeRuntimesProject(test, row.settings, row.files)
+			output, _ := runInProcess(test, filepath.Join(root, row.directory), nil, "--no-fix", "--types")
+			lines := strings.Split(strings.TrimSpace(output), "\n")
+			if footer := lines[len(lines)-1]; strings.Count(footer, row.marker) != 1 {
+				test.Errorf("the footer %q does not carry %q once\n%s", footer, row.marker, output)
+			}
+		})
+	}
+}
+
 // runtimesNotCheckedIn is the runtimes a `--json` run's summary names among its gaps as not checked.
 func runtimesNotCheckedIn(test *testing.T, output string) []string {
 	test.Helper()
