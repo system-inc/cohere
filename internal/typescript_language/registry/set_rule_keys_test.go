@@ -44,7 +44,7 @@ func TestEveryKeyInEverySetReachesARegisteredRule(test *testing.T) {
 		); writeError != nil {
 			test.Fatal(writeError)
 		}
-		if _, loadForError := settings.LoadFor(path, "", names); loadForError != nil {
+		if _, loadForError := settings.LoadFor(path, "", "", names); loadForError != nil {
 			test.Errorf("%s does not load against the registry: %v", setName, loadForError)
 		}
 

@@ -29,7 +29,7 @@ func TestZeroConfigAppliesEachPerFileSetOnlyWhereItFits(test *testing.T) {
 	component := filepath.Join(root, "source", "Button.tsx")
 	route := filepath.Join(root, "app", "page.tsx")
 	server := filepath.Join(root, "server", "index.ts")
-	loaded, loadHouseError := LoadHouse(filepath.Join(root, "Cohere.ts"), "", nil, HouseDetection{
+	loaded, loadHouseError := LoadHouse(filepath.Join(root, "Cohere.ts"), "", "", nil, HouseDetection{
 		ReactFiles:      map[string]bool{component: true, route: true},
 		NextFiles:       map[string]bool{route: true},
 		TailwindSkipped: "no Tailwind stylesheet",
@@ -107,7 +107,7 @@ func TestZeroConfigWithNoReactFileAppliesNoReactRule(test *testing.T) {
 	withHouseSetsForTest(test)
 	root := test.TempDir()
 	loaded, loadHouseError := LoadHouse(
-		filepath.Join(root, "Cohere.ts"), "",
+		filepath.Join(root, "Cohere.ts"), "", "",
 		nil,
 		HouseDetection{TailwindSkipped: "none"},
 	)
@@ -129,7 +129,7 @@ func TestZeroConfigAppliesTailwindEverywhereWhenTheStylesheetIsTailwinds(test *t
 	withHouseSetsForTest(test)
 	root := test.TempDir()
 	loaded, loadHouseError := LoadHouse(
-		filepath.Join(root, "Cohere.ts"), "",
+		filepath.Join(root, "Cohere.ts"), "", "",
 		nil,
 		HouseDetection{TailwindEntryPoint: filepath.Join(root, "app", "globals.css")},
 	)
@@ -159,11 +159,11 @@ func TestZeroConfigPutsTheProjectsOwnFileOnTop(test *testing.T) {
 		),
 	})
 	path := filepath.Join(directory, "Cohere.ts")
-	if zero, isZeroConfigurationError := IsZeroConfiguration(path, ""); isZeroConfigurationError != nil || !zero {
+	if zero, isZeroConfigurationError := IsZeroConfiguration(path, "", ""); isZeroConfigurationError != nil || !zero {
 		test.Fatalf("a file that names no set is zero config: %v %v", zero, isZeroConfigurationError)
 	}
 	component := filepath.Join(directory, "View.tsx")
-	loaded, loadHouseError := LoadHouse(path, "", nil, HouseDetection{ReactFiles: map[string]bool{component: true}})
+	loaded, loadHouseError := LoadHouse(path, "", "", nil, HouseDetection{ReactFiles: map[string]bool{component: true}})
 	if loadHouseError != nil {
 		test.Fatal(loadHouseError)
 	}
@@ -193,12 +193,12 @@ func TestAChainThatNamesASetIsNotZeroConfiguration(test *testing.T) {
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./base.json"}`),
 	})
 	if zero, isZeroConfigurationError := IsZeroConfiguration(
-		filepath.Join(directory, "Cohere.ts"), "",
+		filepath.Join(directory, "Cohere.ts"), "", "",
 	); isZeroConfigurationError != nil || zero {
 		test.Fatalf("a chain naming a set chose its sets: zero=%v err=%v", zero, isZeroConfigurationError)
 	}
 	if zero, isZeroConfigurationError := IsZeroConfiguration(
-		filepath.Join(directory, "Missing.json"), "",
+		filepath.Join(directory, "Missing.json"), "", "",
 	); isZeroConfigurationError != nil || !zero {
 		test.Fatalf("no settings file is zero config: zero=%v err=%v", zero, isZeroConfigurationError)
 	}
@@ -215,7 +215,7 @@ func TestSelectorValidationSkipsTheSetsOwnOverrides(test *testing.T) {
 			`{"overrides": [{"files": ["missing/**"], "rules": {"no-var": "warn"}}]}`,
 		),
 	})
-	loaded, loadHouseError := LoadHouse(filepath.Join(directory, "Cohere.ts"), "", nil, HouseDetection{})
+	loaded, loadHouseError := LoadHouse(filepath.Join(directory, "Cohere.ts"), "", "", nil, HouseDetection{})
 	if loadHouseError != nil {
 		test.Fatal(loadHouseError)
 	}

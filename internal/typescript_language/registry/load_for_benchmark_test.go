@@ -19,7 +19,7 @@ import (
 func BenchmarkLoadForAProjectConfiguration(benchmark *testing.B) {
 	names := Names()
 	for benchmark.Loop() {
-		if _, loadForError := settings.LoadFor(projectConfigurationPath(), "", names); loadForError != nil {
+		if _, loadForError := settings.LoadFor(projectConfigurationPath(), "", "", names); loadForError != nil {
 			benchmark.Fatal(loadForError)
 		}
 	}

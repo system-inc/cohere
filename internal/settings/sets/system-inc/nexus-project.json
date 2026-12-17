@@ -252,6 +252,8 @@
         "structure/consistency-require-matching-file-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/import-require-react-namespace": "error",
+        "structure/localization-no-literal-text": "error",
+        "structure/localization-require-translations-reach": "error",
         "structure/network-no-direct-fetch": "error",
         "structure/network-no-forbidden-import": "error",
         "structure/network-no-invalidate-cache-in-on-success": "error",

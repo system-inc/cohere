@@ -4,12 +4,15 @@ package settings_file
 type Recognized struct {
 	Recognition Recognition
 
-	// Pattern and Target are the tsconfig `paths` entry that led to the module, as written: `@structure/*` and its
-	// first target.
+	// Pattern and Target are the tsconfig `paths` entry that led to the module, or for an AliasRoot row the enclosing
+	// project's entry that maps the alias onto the project, as written: `@structure/*` and its first target. Empty for
+	// a Marker row, which reads no tsconfig.
 	Pattern string
 	Target  string
 
-	// Module is the file that exports the row's name, absolute: with the row, the outcome the caches key on.
+	// Module is the file that exports the row's name, absolute, the marker itself for a Marker row, and for an
+	// AliasRoot row, which reads no module, the directory the alias resolved to, the project's own: with the row, the
+	// outcome the caches key on.
 	Module string
 
 	// Beside is the row's beside sets whose package the project's package.json depends on, in the row's order.

@@ -34,6 +34,14 @@ import (
  * taken whole, so an explicit choice of sets always wins and the two are never merged. A stranger's alias of the same
  * name reaches no module of ours, so the stranger keeps the house stack and is never judged as one of ours.
  *
+ * A library's own repository keeps no tsconfig that reaches itself, and is checked out inside the projects that
+ * stand on it, where each nested repository is judged as a project of its own with its root as the project's
+ * directory (#r1wsj43). So a row may recognize the project as the library itself (#c8hbhd2): by a marker, a module
+ * only the library's tree holds at its root, exporting the row's name, with the directories the row names beside it,
+ * or by an alias the enclosing project's tsconfig, the run's own, maps onto the nested repository's root. These rows
+ * are tried first, under the same condition as the rest: only a settings file that leaves `extends` out, or names only
+ * files in it, or none.
+ *
  * A row may give a set beside its own that only some of its library's projects want, and then the project's
  * package.json, in its own directory, decides: the set applies when a dependency names its package. The code
  * would say so too, but the settings are read before any program is, by readers that never build one.
@@ -64,6 +72,11 @@ type Detection struct {
 	// repository's root (#r1wsj43).
 	ProjectDirectory string
 
+	// EnclosingDirectory is the run's own project, absolute, when this project is a repository nested in it that the
+	// run loads, and empty for the run's own project and for a reader with no run. Its tsconfig is the one an
+	// AliasRoot row asks, so with it empty no AliasRoot row matches.
+	EnclosingDirectory string
+
 	// TsconfigFiles are the tsconfig in ProjectDirectory and every file it extends, empty when there is none. They
 	// decide where each specifier leads, so they are sources of the chain.
 	TsconfigFiles []string
@@ -71,6 +84,9 @@ type Detection struct {
 	// PackageJsonFile is the package.json in ProjectDirectory, absolute, when the recognized row gives sets beside its
 	// own and the file exists. It decides which of them apply, so it is a source of the chain. Empty otherwise.
 	PackageJsonFile string
+
+	// treeInputs are the markers and directories the Marker rows looked for (TreeInputs).
+	treeInputs []string
 
 	// WrittenFiles are the files the project's settings file names in `extends`, as written, when it names only files:
 	// they follow the recognized sets. Empty when it leaves `extends` out, or there is no settings file.
@@ -81,10 +97,13 @@ type Detection struct {
 }
 
 // inputs are the files the detection read that decide the sets: the tsconfig chain, which decides where each
-// specifier leads, and the package.json that decides a row's beside sets, when one was read. The recognized module's
-// bytes are not among them, since a library's code changes far more often than what it is, and keying on them would
-// judge every file again on each edit to it. The caches key on the outcome instead, which row matched, the module it
-// resolved and the beside sets that applied (Outcome), detected afresh every run.
+// specifier leads, and the package.json that decides a row's beside sets, when one was read. The enclosing project's
+// tsconfig chain, which decides what an alias maps onto, is the run's own, an input of every run already (the program
+// reads it and the findings key holds its bytes), so it is not repeated here. The recognized module's bytes are not
+// among them, a marker's included, since a library's code changes far more often than what it is, and keying on them
+// would judge every file again on each edit to it. The caches key on the outcome instead, which row matched, the module
+// it resolved and the beside sets that applied (Outcome), detected afresh every run. The markers and directories the
+// Marker rows looked for are TreeInputs instead, for the run cache of a nested repository, whose key holds no outcome.
 func (detection *Detection) inputs() []string {
 	if detection == nil {
 		return nil
@@ -96,13 +115,35 @@ func (detection *Detection) inputs() []string {
 	return inputs
 }
 
-// Outcome is what the detection concluded, for a cache's key: the library recognized, the module that recognized it,
-// as a relative name whose form the caller decides, and each beside set that applied, or "none".
+// TreeInputs are the markers and directories the Marker rows looked for, absolute, present or absent, in the table's
+// order, up to the row that matched, and nil for no detection. Whether each is there, and what a marker exports,
+// decide those rows, so a cache whose key holds no outcome keys on these. They are not among inputs: every reader of
+// those reads them as settings files are read, and a marker is TypeScript, a directory has no bytes, and either may be
+// absent.
+func (detection *Detection) TreeInputs() []string {
+	if detection == nil {
+		return nil
+	}
+	return detection.treeInputs
+}
+
+// Outcome is what the detection concluded, for a cache's key: the library recognized, how the row reached it, the
+// module that recognized it, as a relative name whose form the caller decides, and each beside set that applied, or
+// "none". A Marker row says `marker` before its module, and an AliasRoot row `alias`, the pattern and the directory
+// it resolved to, so no two rows read alike even where they name one library and one file, and an edit to the
+// enclosing project's `paths` that moves the alias moves the outcome of the repository it reached.
 func (detection *Detection) Outcome(relative func(path string) string) string {
 	if detection == nil || detection.Found == nil {
 		return "none"
 	}
-	outcome := detection.Found.Recognition.Library + " " + relative(detection.Found.Module)
+	outcome := detection.Found.Recognition.Library + " "
+	switch {
+	case detection.Found.Recognition.Marker != "":
+		outcome += "marker "
+	case detection.Found.Recognition.AliasRoot != "":
+		outcome += "alias " + detection.Found.Pattern + " "
+	}
+	outcome += relative(detection.Found.Module)
 	for _, beside := range detection.Found.Beside {
 		outcome += " " + beside.Set
 	}
@@ -113,7 +154,9 @@ func (detection *Detection) Outcome(relative func(path string) string) string {
 // --explain: `extends cohere:react, ..., since @structure resolves NetworkService
 // (libraries/structure/source/services/network/NetworkService.ts) and Cohere.ts names none`, with the package.json
 // dependencies that gave a beside set named after the module, and the files the settings file names, when it names
-// only files, listed after the sets they apply over. Empty when no library was recognized.
+// only files, listed after the sets they apply over. A Marker row says `since source/capabilities/Capability.ts
+// exports defineCapability, and ...`, naming its directories after the export, and an AliasRoot row `since the
+// enclosing project's tsconfig maps @nexus-project/* here, and ...`. Empty when no library was recognized.
 func (detection *Detection) Account() string {
 	if detection == nil || detection.Found == nil {
 		return ""
@@ -126,18 +169,31 @@ func (detection *Detection) Account() string {
 	} else if _, statError := os.Stat(detection.SettingsFile); statError != nil {
 		why = "there is no " + settingsName
 	}
-	alias, _, _ := strings.Cut(detection.Found.Recognition.Specifier, "/")
+	recognition := detection.Found.Recognition
+	since := ""
+	switch {
+	case recognition.Marker != "":
+		since = relativeTo(root, detection.Found.Module) + " exports " + recognition.Export
+		if len(recognition.Directories) > 0 {
+			since += " and " + strings.Join(recognition.Directories, " and ") + " are directories"
+		}
+		since += ","
+	case recognition.AliasRoot != "":
+		since = "the enclosing project's tsconfig maps " + detection.Found.Pattern + " here,"
+	default:
+		alias, _, _ := strings.Cut(recognition.Specifier, "/")
+		since = alias + " resolves " + recognition.Export + " (" + relativeTo(root, detection.Found.Module) + ")"
+	}
 	dependencies := make([]string, 0, len(detection.Found.Beside))
 	for _, beside := range detection.Found.Beside {
 		dependencies = append(dependencies, beside.Dependency)
 	}
-	because := ""
 	if len(dependencies) > 0 {
-		because = " and " + packageJsonFileName + " depends on " + strings.Join(dependencies, " and ") + ","
+		since = strings.TrimSuffix(since, ",") + " and " + packageJsonFileName + " depends on " +
+			strings.Join(dependencies, " and ") + ","
 	}
-	return fmt.Sprintf("extends %s, since %s resolves %s (%s)%s and %s",
-		strings.Join(append(detection.Found.Extends(), detection.WrittenFiles...), ", "), alias,
-		detection.Found.Recognition.Export, relativeTo(root, detection.Found.Module), because, why)
+	return fmt.Sprintf("extends %s, since %s and %s",
+		strings.Join(append(detection.Found.Extends(), detection.WrittenFiles...), ", "), since, why)
 }
 
 // relativeTo is path from root, slash-separated, or path itself when it lies outside root.
@@ -152,9 +208,11 @@ func relativeTo(root string, path string) string {
 // DetectionFor looks up the library a project whose settings file is settingsFile, an absolute path as every reader of
 // the settings holds it, stands on, whether or not that file exists and whatever it says. projectDirectory is the
 // project's own directory, whose tsconfig and package.json it reads; empty means the settings file's own, for a reader
-// that has no project of its own to name, as the format walk and the Go census have none. A caller that has read the
-// file asks only when it names no `extends`, or only files in it; settings_chain.ReadLayers is the one that decides.
-func DetectionFor(settingsFile string, projectDirectory string) (*Detection, error) {
+// that has no project of its own to name, as the format walk and the Go census have none. enclosingDirectory is the
+// run's own project when this one is a repository nested in it (Detection.EnclosingDirectory), and empty otherwise. A
+// caller that has read the file asks only when it names no `extends`, or only files in it; settings_chain.ReadLayers is
+// the one that decides.
+func DetectionFor(settingsFile string, projectDirectory string, enclosingDirectory string) (*Detection, error) {
 	detection := &Detection{
 		SettingsFile:     filepath.Clean(settingsFile),
 		ProjectDirectory: filepath.Clean(projectDirectory),
@@ -162,45 +220,45 @@ func DetectionFor(settingsFile string, projectDirectory string) (*Detection, err
 	if projectDirectory == "" {
 		detection.ProjectDirectory = filepath.Dir(detection.SettingsFile)
 	}
+	if enclosingDirectory != "" {
+		detection.EnclosingDirectory = filepath.Clean(enclosingDirectory)
+	}
 	tsconfig := filepath.Join(detection.ProjectDirectory, TsconfigFileName)
 	mapping, readError := tsconfig_paths.Read(tsconfig)
 	if readError != nil {
 		return nil, fmt.Errorf("reading %s to find the library %s stands on: %w", tsconfig, detection.SettingsFile,
 			readError)
 	}
-	if mapping == nil {
-		return detection, nil
+	// A project with no tsconfig has no `paths`, and a nil mapping resolves nothing, so only a Marker row can match it.
+	if mapping != nil {
+		detection.TsconfigFiles = mapping.Files
 	}
-	detection.TsconfigFiles = mapping.Files
 	for _, recognition := range Recognitions {
-		resolution, matched := mapping.Resolve(recognition.Specifier)
-		if !matched {
-			continue
-		}
-		module := ""
-		for _, extension := range moduleExtensions {
-			candidate := resolution.Path + extension
-			if information, statError := os.Stat(candidate); statError == nil && information.Mode().IsRegular() {
-				module = candidate
-				break
+		var found *Recognized
+		switch {
+		case recognition.Marker != "":
+			markerFound, markerError := detection.byMarker(recognition)
+			if markerError != nil {
+				return nil, markerError
 			}
+			found = markerFound
+		case recognition.AliasRoot != "":
+			aliasFound, aliasError := detection.byAliasRoot(recognition)
+			if aliasError != nil {
+				return nil, aliasError
+			}
+			found = aliasFound
+		default:
+			specifierFound, specifierError := bySpecifier(recognition, mapping)
+			if specifierError != nil {
+				return nil, specifierError
+			}
+			found = specifierFound
 		}
-		if module == "" {
+		if found == nil {
 			continue
 		}
-		exports, exportsNameError := exportsName(module, recognition.Export, recognition.Kind)
-		if exportsNameError != nil {
-			return nil, exportsNameError
-		}
-		if !exports {
-			continue
-		}
-		detection.Found = &Recognized{
-			Recognition: recognition,
-			Pattern:     resolution.Pattern,
-			Target:      resolution.Target,
-			Module:      module,
-		}
+		detection.Found = found
 		if len(recognition.Beside) == 0 {
 			return detection, nil
 		}
@@ -222,6 +280,104 @@ func DetectionFor(settingsFile string, projectDirectory string) (*Detection, err
 		return detection, nil
 	}
 	return detection, nil
+}
+
+// bySpecifier is what a Specifier row recognizes through mapping, nil when its module is not reached or does not
+// export the row's name as its kind.
+func bySpecifier(recognition Recognition, mapping *tsconfig_paths.Mapping) (*Recognized, error) {
+	resolution, matched := mapping.Resolve(recognition.Specifier)
+	if !matched {
+		return nil, nil
+	}
+	module := ""
+	for _, extension := range moduleExtensions {
+		candidate := resolution.Path + extension
+		if information, statError := os.Stat(candidate); statError == nil && information.Mode().IsRegular() {
+			module = candidate
+			break
+		}
+	}
+	if module == "" {
+		return nil, nil
+	}
+	exports, exportsNameError := exportsName(module, recognition.Export, recognition.Kind)
+	if exportsNameError != nil || !exports {
+		return nil, exportsNameError
+	}
+	return &Recognized{
+		Recognition: recognition,
+		Pattern:     resolution.Pattern,
+		Target:      resolution.Target,
+		Module:      module,
+	}, nil
+}
+
+// byMarker is what a Marker row recognizes in the project's own directory, nil unless its marker is a file there
+// that exports the row's name as its kind and every directory it names is one. Each path it looks at is added to the
+// detection's TreeInputs first, whether or not it is there.
+//
+// Mutates: detection its treeInputs gain the row's marker and directories
+func (detection *Detection) byMarker(recognition Recognition) (*Recognized, error) {
+	marker := filepath.Join(detection.ProjectDirectory, filepath.FromSlash(recognition.Marker))
+	directories := make([]string, 0, len(recognition.Directories))
+	for _, directory := range recognition.Directories {
+		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
+	}
+	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
+	if information, statError := os.Stat(marker); statError != nil || !information.Mode().IsRegular() {
+		return nil, nil
+	}
+	exports, exportsNameError := exportsName(marker, recognition.Export, recognition.Kind)
+	if exportsNameError != nil || !exports {
+		return nil, exportsNameError
+	}
+	for _, directory := range directories {
+		if information, statError := os.Stat(directory); statError != nil || !information.IsDir() {
+			return nil, nil
+		}
+	}
+	return &Recognized{Recognition: recognition, Module: marker}, nil
+}
+
+// byAliasRoot is what an AliasRoot row recognizes through the enclosing project's tsconfig, nil when there is no
+// enclosing project or no tsconfig in it, or unless the pattern `<AliasRoot>/*` is the one module resolution picks for
+// the alias and its first target resolves to this project's own directory. Only the run's own project is asked, never
+// a repository between it and this one: the alias is how the run's program reaches the code, and the shared code
+// mounted below another library is that library's to name.
+func (detection *Detection) byAliasRoot(recognition Recognition) (*Recognized, error) {
+	if detection.EnclosingDirectory == "" {
+		return nil, nil
+	}
+	tsconfig := filepath.Join(detection.EnclosingDirectory, TsconfigFileName)
+	mapping, readError := tsconfig_paths.Read(tsconfig)
+	if readError != nil {
+		return nil, fmt.Errorf("reading %s to find whether %s maps %s onto %s: %w", tsconfig,
+			detection.EnclosingDirectory, recognition.AliasRoot, detection.ProjectDirectory, readError)
+	}
+	// The alias with nothing after it: its `/*` pattern matches with the star empty, so the target names the directory
+	// the alias maps onto rather than a file in it. A nil mapping resolves nothing.
+	resolution, matched := mapping.Resolve(recognition.AliasRoot + "/")
+	if !matched || resolution.Pattern != recognition.AliasRoot+"/*" ||
+		!sameDirectory(resolution.Path, detection.ProjectDirectory) {
+		return nil, nil
+	}
+	return &Recognized{
+		Recognition: recognition,
+		Pattern:     resolution.Pattern,
+		Target:      resolution.Target,
+		Module:      resolution.Path,
+	}, nil
+}
+
+// sameDirectory reports whether two absolute paths name one directory, spelled alike or through symbolic links, as
+// a tsconfig extended from node_modules writes its `paths` against the real path.
+func sameDirectory(first string, second string) bool {
+	if filepath.Clean(first) == filepath.Clean(second) {
+		return true
+	}
+	firstReal, firstError := filepath.EvalSymlinks(first)
+	secondReal, secondError := filepath.EvalSymlinks(second)
+	return firstError == nil && secondError == nil && firstReal == secondReal
 }
 
 // packageDependencies is every package the package.json at path lists in `dependencies`, `devDependencies` or

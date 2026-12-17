@@ -10,8 +10,8 @@ const (
 	ExportFunction ExportKind = "Function"
 )
 
-// Recognition is one row of the table: a module only one library has, the name and kind it exports, and the sets a
-// project whose `paths` reach that module gets.
+// Recognition is one row of the table: what only one library has, and the sets a project that has it gets. A row names
+// exactly one of Specifier, Marker and AliasRoot, which say how it is looked for.
 type Recognition struct {
 	// Library is the library's name, for the account a run gives.
 	Library string
@@ -20,7 +20,21 @@ type Recognition struct {
 	// through the project's tsconfig `paths`, its first segment the alias the account names.
 	Specifier string
 
-	// Export and Kind are what the module declares and exports at its top level.
+	// Marker is the module looked for in the project's own directory instead, a slash path from it,
+	// `source/capabilities/Capability.ts`: the library is the project, a checkout of the library's own repository,
+	// which keeps no tsconfig to reach itself through.
+	Marker string
+
+	// Directories are slash paths from the project's directory that a Marker row also needs to be directories there.
+	Directories []string
+
+	// AliasRoot is an alias, `@nexus-project`, that the enclosing project's tsconfig, the run's own, maps onto a nested
+	// repository's root, as `<AliasRoot>/*` to a target that resolves there: the repository is the code the alias
+	// names. Only a nested repository the run loads is asked (Detection.EnclosingDirectory).
+	AliasRoot string
+
+	// Export and Kind are what the module, reached by Specifier or found at Marker, declares and exports at its top
+	// level. An AliasRoot row reads no module and names neither.
 	Export string
 	Kind   ExportKind
 
@@ -42,11 +56,50 @@ type BesideSet struct {
 	Dependency string
 }
 
-// Recognitions are tried in order, and the first whose module the project's `paths` reach, exporting its name as its
-// kind, gives the project its sets (#v0bpjbt). The table is cohere's, beside the sets it ships, since a library
-// carries none of its linter's configuration. Structure comes before nexus: Structure vendors nexus, so a project on
-// Structure reaches both, and Structure's row is the one that describes it.
+// Recognitions are tried in order, and the first that matches gives the project its sets (#v0bpjbt): a Specifier row
+// when the project's `paths` reach its module, exporting its name as its kind, a Marker row when its marker exports
+// the name and every directory is there, an AliasRoot row when the enclosing project's tsconfig maps the alias onto the
+// project. The table
+// is cohere's, beside the sets it ships, since a library carries none of its linter's configuration.
+//
+// The rows that recognize a library's own repository come first (#c8hbhd2): such a repository is judged by its own
+// set, though its tree may hold what a project on another library reaches, as Base holds nexus under libraries/. Each
+// reads the project's own directory, never a library below it, so a project on a library is never taken for the
+// library. Then Structure comes before nexus: Structure vendors nexus, so a project on Structure reaches both, and
+// Structure's row is the one that describes it.
 var Recognitions = []Recognition{
+	{
+		// defineCapability is the function every capability nexus exports is declared through, so it moves only when
+		// nexus's own shape does, and source/capabilities/Capability.ts at the root of a tree is where nexus's own
+		// repository keeps it. A project on nexus reaches the same file below libraries/, through @nexus, and the
+		// rows below recognize it there.
+		Library: "nexus",
+		Marker:  "source/capabilities/Capability.ts",
+		Export:  "defineCapability",
+		Kind:    ExportFunction,
+		Extends: []string{"cohere:system-inc/nexus"},
+	},
+	{
+		// BaseModule is the class every Base module is declared through, at the root of Base's foundation layer, and
+		// source/api and source/modules are Base's other two layers beside it. A project on Base keeps modules of its
+		// own, and reaches BaseModule below libraries/ through @base, so only Base's own repository holds the three
+		// at its root.
+		Library:     "Base",
+		Marker:      "source/foundation/module/BaseModule.ts",
+		Export:      "BaseModule",
+		Kind:        ExportClass,
+		Directories: []string{"source/api", "source/modules"},
+		Extends:     []string{"cohere:system-inc/base-library"},
+	},
+	{
+		// @nexus-project is the alias every project mounts its shared code under, libraries/nexus-project, and the
+		// shared code keeps no tsconfig of its own, so the project it is checked out in names it: a nested repository
+		// the run's own tsconfig maps the alias onto is that shared code. The project mapping it is never taken for it,
+		// since its own detection names no enclosing project.
+		Library:   "nexus-project",
+		AliasRoot: "@nexus-project",
+		Extends:   []string{"cohere:system-inc/nexus-project"},
+	},
 	{
 		// NetworkService is the class every Structure page reads the network through, and the one Structure's own
 		// rules point a page to (structure/network-no-direct-fetch), so it is as old and as settled as Structure's

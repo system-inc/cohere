@@ -39,7 +39,7 @@ func TestARecognizedLibraryGivesAProjectItsSetsAsAWrittenExtendsWould(test *test
 		}
 		settingsPath := filepath.Join(root, settings_file.FileName)
 
-		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "")
+		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "", "")
 		if isZeroConfigurationError != nil || zero {
 			test.Fatalf("settings file %v: zero config reads %v, %v, want false: the library gave the sets",
 				withSettingsFile, zero, isZeroConfigurationError)
@@ -113,7 +113,7 @@ func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T
 		})
 		settingsPath := filepath.Join(root, settings_file.FileName)
 
-		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "")
+		zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "", "")
 		if isZeroConfigurationError != nil {
 			test.Fatalf("reaches nexus %v: %v", reachesNexus, isZeroConfigurationError)
 		}
@@ -155,5 +155,56 @@ func TestAnExtendsNamingOnlyFilesTakesTheLibrarysSetsBeneathThem(test *testing.T
 		if line != want {
 			test.Errorf("the sets line reads %q, want %q", line, want)
 		}
+	}
+}
+
+// Base's own repository, whose Cohere.ts holds only overrides and keeps no tsconfig, loads as the same file with Base's
+// set written in `extends` would (#c8hbhd2): it is not zero config, it is in our tiers, and its override turning a rule
+// off for the api layer applies over the set, which keeps the rule on everywhere else.
+func TestBasesOverridesOnlyCohereTsLoadsOverBasesSet(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	overrides := "overrides: [{ files: ['source/api/**'], reason: 'The api layer is stepped through with the " +
+		"debugger.', rules: { 'no-debugger': 'off' } }]"
+	writeProject(test, root, map[string]string{
+		"source/foundation/module/BaseModule.ts": "export class BaseModule {}\n",
+		"source/api/Api.ts":                      "export const api = 1;\n",
+		"source/modules/Modules.ts":              "export const modules = 1;\n",
+		settings_file.FileName:                   cohereTs("{ " + overrides + " }"),
+		"Written.ts": cohereTs(
+			"{ extends: ['cohere:system-inc/base-library'], " + overrides + " }",
+		),
+	})
+	settingsPath := filepath.Join(root, settings_file.FileName)
+	zero, isZeroConfigurationError := IsZeroConfiguration(settingsPath, "", "")
+	if isZeroConfigurationError != nil || zero {
+		test.Fatalf("zero config reads %v, %v, want false: Base's tree gave the set", zero, isZeroConfigurationError)
+	}
+	loaded, loadError := Load(settingsPath)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	written, writtenLoadError := Load(filepath.Join(root, "Written.ts"))
+	if writtenLoadError != nil {
+		test.Fatal(writtenLoadError)
+	}
+	if !loaded.InOurTiers() {
+		test.Error("Base's own repository is not in our tiers")
+	}
+	for _, file := range []string{"source/api/Api.ts", "source/modules/Modules.ts"} {
+		path := filepath.Join(root, filepath.FromSlash(file))
+		enabled := loaded.Resolve(path).Enabled("no-debugger")
+		if enabled != written.Resolve(path).Enabled("no-debugger") {
+			test.Errorf("%s: no-debugger reads %v, not as the written set and overrides give it", file, enabled)
+		}
+		if wantEnabled := file != "source/api/Api.ts"; enabled != wantEnabled {
+			test.Errorf("%s: no-debugger enabled %v, want %v: the set has it on, the override off", file, enabled,
+				wantEnabled)
+		}
+	}
+	want := "sets: extends cohere:system-inc/base-library, since source/foundation/module/BaseModule.ts exports " +
+		"BaseModule and source/api and source/modules are directories, and Cohere.ts names none"
+	if line := loaded.SetsLine(); line != want {
+		test.Errorf("the sets line reads %q, want %q", line, want)
 	}
 }

@@ -29,7 +29,7 @@ func SourceInputs(root string) (Inputs, error) {
 		LoadSet: func(
 			name string,
 		) (*settings.Configuration, error) {
-			return settings.LoadFor(name, "", names)
+			return settings.LoadFor(name, "", "", names)
 		},
 		SetContents:   settings_chain.SourceContents,
 		GeneratedSets: library_sets.Libraries,

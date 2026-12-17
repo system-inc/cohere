@@ -257,7 +257,7 @@ func TestADepartureCannotHideBehindAnotherSpelling(test *testing.T) {
 				),
 			})
 			if _, loadForError := LoadFor(
-				filepath.Join(undeclared, "Cohere.ts"), "",
+				filepath.Join(undeclared, "Cohere.ts"), "", "",
 				registered,
 			); loadForError == nil ||
 				!strings.Contains(loadForError.Error(), "differently") {
@@ -270,7 +270,7 @@ func TestADepartureCannotHideBehindAnotherSpelling(test *testing.T) {
 					"departures": {"` + testCase.project + `": "enums are generated here"},
 					"rules": {"` + testCase.project + `": "off"}}`),
 			})
-			loaded, loadForError := LoadFor(filepath.Join(declared, "Cohere.ts"), "", registered)
+			loaded, loadForError := LoadFor(filepath.Join(declared, "Cohere.ts"), "", "", registered)
 			if loadForError != nil {
 				test.Fatal(loadForError)
 			}
@@ -584,7 +584,7 @@ func TestATwinRuleKeepsItsOwnKeyWhenAProjectWritesTheOther(test *testing.T) {
 			"departures": {"no-invalid-this": "the core rule is off here"},
 			"rules": {"no-invalid-this": "off"}}`),
 	})
-	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), "", registered)
+	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), "", "", registered)
 	if loadForError != nil {
 		test.Fatal(loadForError)
 	}
@@ -605,7 +605,7 @@ func TestATwinRuleKeepsItsOwnKeyWhenAProjectWritesTheOther(test *testing.T) {
 			`{"extends": "./base.json", "rules": {"no-invalid-this": "off"}}`,
 		),
 	})
-	if _, loadForError := LoadFor(filepath.Join(undeclared, "Cohere.ts"), "", registered); loadForError == nil {
+	if _, loadForError := LoadFor(filepath.Join(undeclared, "Cohere.ts"), "", "", registered); loadForError == nil {
 		test.Error("the core key changed the ruling the twin's key carried for it, and no reason was demanded")
 	}
 }

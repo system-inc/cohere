@@ -187,12 +187,13 @@ func folderCheckSeverity(root string, lintConfigFileName string) (settings.Sever
 	if zero, isZeroConfigurationError := settings.IsZeroConfiguration(
 		settingsPath,
 		root,
+		"",
 	); isZeroConfigurationError == nil && zero {
 		// The per-file sets' evidence is the program's, which discovery does not build, and a folder is no file, so
 		// the stack is read without it: every set reaches cohere:style, where the check is ruled on.
-		loaded, loadError = settings.LoadHouse(settingsPath, root, registeredRuleNames(), settings.HouseDetection{})
+		loaded, loadError = settings.LoadHouse(settingsPath, root, "", registeredRuleNames(), settings.HouseDetection{})
 	} else {
-		loaded, loadError = settings.LoadFor(settingsPath, root, registeredRuleNames())
+		loaded, loadError = settings.LoadFor(settingsPath, root, "", registeredRuleNames())
 	}
 	if loadError != nil {
 		return settings.SeverityOff, fmt.Errorf(

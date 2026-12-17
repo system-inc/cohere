@@ -152,7 +152,7 @@ func chainOf(path string) (Resolution, error) {
 		return entry.resolution, nil
 	}
 
-	sources, sourcesOfError := settings_chain.SourcesOf(path, "")
+	sources, sourcesOfError := settings_chain.SourcesOf(path, "", "")
 	if sourcesOfError != nil {
 		return Resolution{}, sourcesOfError
 	}
@@ -200,7 +200,7 @@ func isNexusTier(source string) bool {
 // read for a block: the tsconfig a project's library was found through is a source of the chain, keyed
 // beside it, but no settings file.
 func resolveChain(path string) (Resolution, error) {
-	layers, readLayersError := settings_chain.ReadLayers(path, "", nil)
+	layers, readLayersError := settings_chain.ReadLayers(path, "", "", nil)
 	if readLayersError != nil {
 		return Resolution{}, readLayersError
 	}
