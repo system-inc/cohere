@@ -23,8 +23,11 @@ import (
 // project's file does, and a key blind to the base replays the old verdict. The `paths` that reach a
 // library decide the sets as a written `extends` would, so they are keyed the same way, and which
 // library they reached is keyed by the sets it gave, which are layers of the chain.
-func SourcesOf(path string) ([]string, error) {
-	layers, readConfigurationLayersError := ReadLayers(path, nil)
+//
+// projectDirectory is the project's own directory, whose tsconfig recognizes its library (settings_file.DetectionFor),
+// empty for the settings file's own.
+func SourcesOf(path string, projectDirectory string) ([]string, error) {
+	layers, readConfigurationLayersError := ReadLayers(path, projectDirectory, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -38,8 +41,10 @@ func SourcesOf(path string) ([]string, error) {
 // from formatting too, from one list. It reads the list here rather than through Load because the walk
 // has no opinion on rules, and a rule key Load would refuse must not stop the formatter from knowing
 // which files it may touch.
+//
+// The format walk has no project of its own, so the library is recognized beside path.
 func IgnorePatternsOf(path string) ([]string, error) {
-	entries, ignoreEntriesOfError := IgnoreEntriesOf(path)
+	entries, ignoreEntriesOfError := IgnoreEntriesOf(path, "")
 	if ignoreEntriesOfError != nil {
 		return nil, ignoreEntriesOfError
 	}
@@ -48,9 +53,9 @@ func IgnorePatternsOf(path string) ([]string, error) {
 
 // IgnoreEntriesOf is IgnorePatternsOf with each entry whole: its pattern, its reason, kind and check when it
 // gave them, and the file that wrote it. Discovery reads this, to say on every run which paths each entry kept
-// out of it and why.
-func IgnoreEntriesOf(path string) ([]settings_file.IgnoreEntry, error) {
-	layers, readConfigurationLayersError := ReadLayers(path, nil)
+// out of it and why. projectDirectory is as SourcesOf reads it.
+func IgnoreEntriesOf(path string, projectDirectory string) ([]settings_file.IgnoreEntry, error) {
+	layers, readConfigurationLayersError := ReadLayers(path, projectDirectory, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -72,7 +77,11 @@ func IgnoreEntriesOf(path string) ([]settings_file.IgnoreEntry, error) {
 // reads as a file that says nothing but those sets, so every reader of the settings, discovery's ignores
 // among them, sees what the project stands on. With no library recognized, a missing file is refused as
 // it always was.
-func ReadLayers(path string, chain []string) ([]settings_file.Layer, error) {
+//
+// projectDirectory is the project's own directory, whose tsconfig and package.json the library is recognized through:
+// below path's when the project sits below its repository's root, whose Cohere.ts governs it (#r1wsj43), and empty for
+// path's own. Only the head reads it, so a set or a base is read with none.
+func ReadLayers(path string, projectDirectory string, chain []string) ([]settings_file.Layer, error) {
 	absolute := path
 	if !settings_file.IsSet(path) {
 		resolved, absolutePathError := filepath.Abs(path)
@@ -84,7 +93,7 @@ func ReadLayers(path string, chain []string) ([]settings_file.Layer, error) {
 	isHead := len(chain) == 0 && !settings_file.IsSet(absolute)
 	if isHead {
 		if _, statError := os.Stat(absolute); errors.Is(statError, fs.ErrNotExist) {
-			detection, detectionForError := settings_file.DetectionFor(absolute)
+			detection, detectionForError := settings_file.DetectionFor(absolute, projectDirectory)
 			if detectionForError != nil {
 				return nil, detectionForError
 			}
@@ -140,7 +149,7 @@ func ReadLayers(path string, chain []string) ([]settings_file.Layer, error) {
 	// A written set is a choice of sets, and an empty list a choice of none, so either is taken whole: only a file
 	// that leaves `extends` out, or names only files in it, is given a library's sets.
 	if isHead && (!present["extends"] || namesOnlyFiles(raw.Extends)) {
-		detection, detectionForError := settings_file.DetectionFor(absolute)
+		detection, detectionForError := settings_file.DetectionFor(absolute, projectDirectory)
 		if detectionForError != nil {
 			return nil, detectionForError
 		}
@@ -180,7 +189,7 @@ func withBases(layer settings_file.Layer, chain []string) ([]settings_file.Layer
 				base = filepath.Join(filepath.Dir(absolute), base)
 			}
 		}
-		baseLayers, readConfigurationLayersError := ReadLayers(base, append(chain, absolute))
+		baseLayers, readConfigurationLayersError := ReadLayers(base, "", append(chain, absolute))
 		if readConfigurationLayersError != nil {
 			if layer.Detection != nil && layer.Detection.Found != nil {
 				return nil, fmt.Errorf("lint config %s stands on %s, recognized by %s, whose sets name %s: %w",

@@ -276,5 +276,5 @@ func (request invocation) keysByIdentity() bool {
 func (request *invocation) takeSettings(ruleSettings settings.Settings) {
 	request.targets = ruleSettings.Targets
 	request.placedPackages = ruleSettings.PlacedPackages
-	request.placedFrom = filepath.Dir(settings.Path(request.root, request.lintConfiguration))
+	request.placedFrom = filepath.Dir(ruleSettings.File)
 }

@@ -25,9 +25,12 @@ import (
  * (configuration.InOurTiers, the predicate the lint loader shares) takes its block from the Nexus tier alone, and a
  * `format` key anywhere else in it is refused, naming the file, as is a Nexus tier without the block.
  *
- * So this resolves from the nearest Cohere.ts walking up from the directory and follows its
- * `extends` chain as the lint loader does. Prettier config left behind in its old place is refused
- * wherever the walk meets it, whatever it says: cohere reads format options from Cohere.ts
+ * So this resolves from the Cohere.ts at the root of the repository the directory is in, the one that
+ * governs it for every language (#r1wsj43), and follows its `extends` chain as the lint loader does. A
+ * repository that keeps none formats with the house, never with a parent repository's options, and a
+ * Cohere.ts in a folder between is refused by name. Outside every repository the nearest Cohere.ts walking
+ * up still governs, since there is no boundary to stop at. Prettier config left behind in its old place is
+ * refused wherever the walk meets it, whatever it says: cohere reads format options from Cohere.ts
  * alone. A refusal says which file and why.
  */
 
@@ -118,6 +121,10 @@ func ResolveFile(path string) (Resolution, error) {
 type resolved struct {
 	resolution   Resolution
 	resolveError error
+
+	// boundary is the repository's root the answer was read at, "" outside every repository, for a plain folder
+	// below it to name in its refusal.
+	boundary string
 }
 
 // NewResolver starts a Resolver that remembers nothing yet.
@@ -145,7 +152,7 @@ func chainOf(path string) (Resolution, error) {
 		return entry.resolution, nil
 	}
 
-	sources, sourcesOfError := settings_chain.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path, "")
 	if sourcesOfError != nil {
 		return Resolution{}, sourcesOfError
 	}
@@ -193,7 +200,7 @@ func isNexusTier(source string) bool {
 // read for a block: the tsconfig a project's library was found through is a source of the chain, keyed
 // beside it, but no settings file.
 func resolveChain(path string) (Resolution, error) {
-	layers, readLayersError := settings_chain.ReadLayers(path, nil)
+	layers, readLayersError := settings_chain.ReadLayers(path, "", nil)
 	if readLayersError != nil {
 		return Resolution{}, readLayersError
 	}

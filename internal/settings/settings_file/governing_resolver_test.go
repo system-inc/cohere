@@ -214,3 +214,23 @@ func TestAResolverKeepsItsAnswersForOneRun(test *testing.T) {
 		test.Errorf("a new resolver did not see the file: %+v, %v", fresh, freshError)
 	}
 }
+
+// Outside every repository, an anchor with no settings file of its own is governed by the nearest one above it, as the
+// format walk and the Go census read it before there were boundaries, and the folders between are no plain folders.
+func TestOutsideEveryRepositoryTheNearestSettingsAboveTheAnchorGovern(test *testing.T) {
+	test.Parallel()
+	base := test.TempDir()
+	writeFiles(test, base, map[string]string{
+		"Cohere.ts":            typeScriptSettings("{}"),
+		"tools/bench/go.mod":   "module example.com/bench\n",
+		"tools/bench/source/a": "",
+	})
+	anchor := filepath.Join(base, "tools", "bench")
+	governing, governingError := NewGoverningResolver(anchor).For(filepath.Join(anchor, "source"))
+	if governingError != nil {
+		test.Fatal(governingError)
+	}
+	if governing.Directory != base || !governing.Present || governing.Repository || len(governing.Between) != 0 {
+		test.Errorf("got %+v, want the nearest settings above the anchor, %s, nothing between", governing, base)
+	}
+}

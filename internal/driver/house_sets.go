@@ -27,7 +27,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 	if !usesHouseSets(location) {
 		return loadOwnLintConfiguration(location)
 	}
-	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName)
+	ownSettings, ownSettingsOfError := settings.OwnSettingsOf(location.LintConfigFileName, location.Root)
 	if ownSettingsOfError != nil {
 		return nil, ownSettingsOfError
 	}
@@ -49,7 +49,7 @@ func loadLintConfiguration(graph *program.Graph, location projectLocation) (*set
 			"\"extends\", or remove them", location.LintConfigFileName, settings.TailwindSetName,
 			strings.TrimSuffix(detection.TailwindSkipped, ", so its rules are skipped"), settings.TailwindSetName)
 	}
-	return settings.LoadHouse(location.LintConfigFileName, registeredRuleNames(), detection)
+	return settings.LoadHouse(location.LintConfigFileName, location.Root, registeredRuleNames(), detection)
 }
 
 // loadOwnLintConfiguration loads the settings a project names its sets in, or takes them from the library it stands on
@@ -62,7 +62,7 @@ func loadOwnLintConfiguration(location projectLocation) (*settings.Configuration
 	); refuseMissingNamedSettingsError != nil {
 		return nil, refuseMissingNamedSettingsError
 	}
-	return settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+	return settings.LoadFor(location.LintConfigFileName, location.Root, registeredRuleNames())
 }
 
 // refuseMissingNamedSettings is the error for a settings file --lint-configuration named that isn't there, nil when it
@@ -83,7 +83,7 @@ func usesHouseSets(location projectLocation) bool {
 	if _, statError := os.Stat(location.LintConfigFileName); statError != nil && location.LintConfigFileNameGiven {
 		return false
 	}
-	zero, isZeroConfigurationError := settings.IsZeroConfiguration(location.LintConfigFileName)
+	zero, isZeroConfigurationError := settings.IsZeroConfiguration(location.LintConfigFileName, location.Root)
 	// A chain that cannot be read is not zero config: LoadFor reads it again and fails the run naming why.
 	return isZeroConfigurationError == nil && zero
 }
@@ -92,9 +92,9 @@ func usesHouseSets(location projectLocation) bool {
 // has one, so a cache keyed on them changes when either does.
 func houseSources(location projectLocation) []string {
 	if !usesHouseSets(location) {
-		return lintConfigSources(location.LintConfigFileName)
+		return lintConfigSources(location.LintConfigFileName, location.Root)
 	}
-	sources, houseSourcesError := settings.HouseSources(location.LintConfigFileName)
+	sources, houseSourcesError := settings.HouseSources(location.LintConfigFileName, location.Root)
 	if houseSourcesError != nil {
 		return []string{location.LintConfigFileName}
 	}

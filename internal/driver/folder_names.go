@@ -12,7 +12,6 @@ import (
 	"github.com/system-inc/cohere/internal/format/format_files"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings"
-	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 )
@@ -167,8 +166,9 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 	return outermost
 }
 
-// folderCheckSeverity is the folder check's setting in the root's settings, or in the lint config the command line
-// named: the chain's top-level one, under zero config the house stack's, and off where it is unconfigured.
+// folderCheckSeverity is the folder check's setting in the settings governing root (governingSettingsFile), or in the
+// lint config the command line named: the chain's top-level one, under zero config the house stack's, and off where it
+// is unconfigured. root is the project whose tsconfig recognizes its library.
 //
 // A chain that does not load is the run's failure, named, never an off: a Go or Swift project's run never loads the
 // TypeScript chain, so a root of only those, its settings refused and a docs/ in it, read green (#zyq63kk, proven
@@ -176,18 +176,23 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 func folderCheckSeverity(root string, lintConfigFileName string) (settings.Severity, error) {
 	settingsPath := lintConfigFileName
 	if settingsPath == "" {
-		settingsPath = settings_file.PathIn(root)
+		governingFile, governingSettingsFileError := governingSettingsFile(root)
+		if governingSettingsFileError != nil {
+			return settings.SeverityOff, governingSettingsFileError
+		}
+		settingsPath = governingFile
 	}
 	var loaded *settings.Configuration
 	var loadError error
 	if zero, isZeroConfigurationError := settings.IsZeroConfiguration(
 		settingsPath,
+		root,
 	); isZeroConfigurationError == nil && zero {
 		// The per-file sets' evidence is the program's, which discovery does not build, and a folder is no file, so
 		// the stack is read without it: every set reaches cohere:style, where the check is ruled on.
-		loaded, loadError = settings.LoadHouse(settingsPath, registeredRuleNames(), settings.HouseDetection{})
+		loaded, loadError = settings.LoadHouse(settingsPath, root, registeredRuleNames(), settings.HouseDetection{})
 	} else {
-		loaded, loadError = settings.LoadFor(settingsPath, registeredRuleNames())
+		loaded, loadError = settings.LoadFor(settingsPath, root, registeredRuleNames())
 	}
 	if loadError != nil {
 		return settings.SeverityOff, fmt.Errorf(

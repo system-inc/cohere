@@ -295,7 +295,9 @@ func newWalkerGovernedBy(
 		}
 		layers = append(layers, ignoreLayer{name: HouseIgnoreLayer, lines: house})
 	}
-	if resolution.Source != "" && !repositoryBoundaryBetween(governing, filepath.Dir(resolution.Source)) {
+	// The settings governing a directory are never above its repository's root (format_options' resolver stops there),
+	// so their ignorePatterns always describe this tree.
+	if resolution.Source != "" {
 		entries := make([]settings_file.IgnoreEntry, 0, len(resolution.IgnorePatterns))
 		for _, pattern := range resolution.IgnorePatterns {
 			entries = append(entries, settings_file.IgnoreEntry{Pattern: pattern})

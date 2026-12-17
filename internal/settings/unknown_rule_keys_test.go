@@ -32,7 +32,7 @@ func TestARuleKeyThatReachesNoRuleIsRefused(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(contents)})
 			settingsPath := filepath.Join(directory, "Cohere.ts")
-			if _, loadForError := LoadFor(settingsPath, registered); loadForError != nil {
+			if _, loadForError := LoadFor(settingsPath, "", registered); loadForError != nil {
 				test.Fatalf("a key that reaches a rule was refused: %v", loadForError)
 			}
 		})
@@ -97,7 +97,7 @@ func TestARuleKeyThatReachesNoRuleIsRefused(test *testing.T) {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			directory := writeConfigs(test, testCase.files)
-			_, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), registered)
+			_, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), "", registered)
 			if loadForError == nil {
 				test.Fatal("a key that reaches no registered rule loaded")
 			}

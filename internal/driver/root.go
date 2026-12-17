@@ -135,22 +135,36 @@ func locateProject(request locationRequest) (projectLocation, error) {
 	if request.LintConfigFileNameGiven {
 		location.LintConfigFileName = absoluteFrom(base, request.LintConfigFileName)
 	} else {
-		// The settings file at the root of the repository the project is in governs it, and one in a folder between,
-		// the project's own directory included, is refused by name (#r1wsj43). The boundary is refused as every reader
-		// refuses a directory's settings: a settings file under its old name alone would leave the run on defaults,
-		// green over what it meant, and one under both its names would read one and show the other.
-		governing, governingError := settings_file.NewGoverningResolver(location.Root).For(location.Root)
-		if governingError != nil {
-			return projectLocation{}, governingError
+		governingFile, governingSettingsFileError := governingSettingsFile(location.Root)
+		if governingSettingsFileError != nil {
+			return projectLocation{}, governingSettingsFileError
 		}
-		// Named from the boundary, which the project's own directory is at or below, so each path reads as it does in
-		// the file that governs in its place.
-		if refusal := settings_file.RefusePlainFolders(governing, governing.Directory); refusal != nil {
-			return projectLocation{}, refusal
-		}
-		location.LintConfigFileName = governing.File
+		location.LintConfigFileName = governingFile
 	}
 	return location, nil
+}
+
+// governingSettingsFile is the settings file that governs directory, there or not: the Cohere.ts at the root of the
+// repository directory is in, or outside every repository the nearest at or above directory, directory's own when none
+// is there (settings_file.GoverningResolver, #r1wsj43). One in a folder between, directory's own included, is refused
+// by name, each path named from the boundary so it reads as it does in the file that governs in its place. The boundary
+// is refused as every reader refuses a directory's settings: a settings file under its old name alone would leave the
+// run on defaults, green over what it meant, and one under both its names would read one and show the other.
+func governingSettingsFile(directory string) (string, error) {
+	return governingSettingsFileFrom(directory, directory)
+}
+
+// governingSettingsFileFrom is governingSettingsFile of directory for a run whose project root is anchor, from which
+// the walk for a stand-in starts outside every repository (settings_file.NewGoverningResolver).
+func governingSettingsFileFrom(anchor string, directory string) (string, error) {
+	governing, governingError := settings_file.NewGoverningResolver(anchor).For(directory)
+	if governingError != nil {
+		return "", governingError
+	}
+	if refusal := settings_file.RefusePlainFolders(governing, governing.Directory); refusal != nil {
+		return "", refusal
+	}
+	return governing.File, nil
 }
 
 // findProjectRoot walks up from a directory to the nearest one holding a tsconfig.json, a Package.swift,

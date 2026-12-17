@@ -20,8 +20,10 @@ import (
  * A settings file in any other folder is no boundary. It is refused by name (RefusePlainFolders), so nothing hides
  * debt one folder down: inside one repository a narrower scope is an override in the root's file.
  *
- * Outside every repository, in a fixture or a tarball, the run's project root stands in for the repository's root, so
- * such a tree reads the project root's file as it always did.
+ * Outside every repository, in a fixture or a tarball, the nearest directory at or above the run's project root that
+ * holds a settings file stands in for the repository's root, the project root itself when none does, so such a tree
+ * reads the file it always did: the project root's, or the nearest above it, as the format walk and the Go census
+ * found it before there were boundaries.
  */
 
 // ErrorPlainFolderSettings is the error a settings file in a plain folder is refused with: no reader reads it, so its
@@ -30,15 +32,15 @@ var ErrorPlainFolderSettings = errors.New("is not at a repository's root, where 
 
 // Governing is the settings file that governs a directory, and the settings files met on the way to it.
 type Governing struct {
-	// Directory is the boundary: the root of the repository the directory is in, or the resolver's anchor outside
-	// every repository.
+	// Directory is the boundary: the root of the repository the directory is in, or outside every repository the
+	// directory standing in for one (NewGoverningResolver).
 	Directory string
 
 	// File is the settings file in Directory, there or not (PathIn), and Present whether it is there.
 	File    string
 	Present bool
 
-	// Repository is whether Directory is a repository's root, false for the anchor standing in outside every
+	// Repository is whether Directory is a repository's root, false for the directory standing in outside every
 	// repository. The refusal's words name which it is.
 	Repository bool
 
@@ -54,8 +56,9 @@ type Governing struct {
 // Answers are kept for the resolver's life, one run: a settings file or a `.git` appearing mid-run is not seen until
 // the next.
 type GoverningResolver struct {
-	// anchor is the run's project root, absolute, and anchorRepository the repository it is in, or the anchor itself
-	// when it is in none.
+	// anchor is the run's project root, absolute, and anchorRepository the repository it is in, or, when it is in
+	// none, the nearest directory at or above it holding a settings file, the anchor itself when none does
+	// (nearestSettingsDirectory).
 	anchor           string
 	anchorRepository string
 
@@ -75,7 +78,7 @@ func NewGoverningResolver(anchor string) *GoverningResolver {
 	cleanAnchor := absoluteClean(anchor)
 	anchorRepository := gitignore.RepositoryOf(cleanAnchor)
 	if anchorRepository == "" {
-		anchorRepository = cleanAnchor
+		anchorRepository = nearestSettingsDirectory(cleanAnchor)
 	}
 	return &GoverningResolver{
 		anchor:           cleanAnchor,
@@ -116,7 +119,7 @@ func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer
 	if !isWithin(directory, resolver.anchorRepository) {
 		return resolver.resolve(resolver.anchor)
 	}
-	holdsRepository := holdsGitMarker(directory)
+	holdsRepository := IsRepositoryRoot(directory)
 	if holdsRepository || directory == resolver.anchorRepository {
 		if refusal := Refuse(directory); refusal != nil {
 			return governingAnswer{refusal: refusal}
@@ -144,6 +147,22 @@ func (resolver *GoverningResolver) resolveHere(directory string) governingAnswer
 		governing.Between = append(here, governing.Between...)
 	}
 	return governingAnswer{governing: governing}
+}
+
+// nearestSettingsDirectory is the nearest directory at or above anchor, which is in no repository, holding a settings
+// file, or one Refuse refuses, so the refusal is the answer there, as the readers before boundaries refused each
+// directory on their way up. anchor itself when none does.
+func nearestSettingsDirectory(anchor string) string {
+	for directory := anchor; ; {
+		if Refuse(directory) != nil || isRegularFile(PathIn(directory)) {
+			return directory
+		}
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			return anchor
+		}
+		directory = parent
+	}
 }
 
 // RefusePlainFolders refuses each settings file governing met in a plain folder, in words that name the file, the
@@ -178,9 +197,10 @@ func RefusePlainFolders(governing Governing, root string) error {
 	return errors.Join(refusals...)
 }
 
-// holdsGitMarker reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,
-// asked as gitignore.RepositoryOf asks it, so the boundary here is the repository git finds.
-func holdsGitMarker(directory string) bool {
+// IsRepositoryRoot reports whether directory holds a `.git`, a clone's directory or a submodule's or worktree's file,
+// asked as gitignore.RepositoryOf asks it, so a boundary is the repository git finds. Every reader that walks up to a
+// directory's governing settings stops where this answers true.
+func IsRepositoryRoot(directory string) bool {
 	_, statError := os.Lstat(filepath.Join(directory, ".git"))
 	return statError == nil
 }

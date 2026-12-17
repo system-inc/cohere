@@ -80,7 +80,7 @@ func writeTypeScriptDuplicates(
 	}
 	projectSettings := lintConfiguration
 	if projectSettings == nil {
-		loaded, loadForError := settings.LoadFor(location.LintConfigFileName, registeredRuleNames())
+		loaded, loadForError := settings.LoadFor(location.LintConfigFileName, location.Root, registeredRuleNames())
 		if loadForError != nil {
 			writeDuplicatesReport(
 				invocation,

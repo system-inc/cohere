@@ -389,12 +389,14 @@ func TestALibraryIsFormattedFromItsOwnRootAndCheckedFromItsProject(test *testing
 		"NexusCohere.jsonc": `{"format":{"ignore":[]}}`,
 		// The project's own files: a fixable finding and a formatting one, which no run inside the
 		// library may touch.
-		"Producer.ts":         "export function value(): number {\n  debugger;\n  return 1;\n}\n",
-		"Ugly.ts":             "export const ugly   =   1\n",
-		".gitmodules":         "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
-		"library/.git":        "gitdir: ../.git/modules/library\n",
+		"Producer.ts":  "export function value(): number {\n  debugger;\n  return 1;\n}\n",
+		"Ugly.ts":      "export const ugly   =   1\n",
+		".gitmodules":  "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+		"library/.git": "gitdir: ../.git/modules/library\n",
+		// The library keeps no Cohere.ts, so it formats with the house, four spaces, never with the project's
+		// options (#r1wsj43): Inner.ts is its one formatting drift, and Debugged.ts only carries a fix.
 		"library/Inner.ts":    "export const inner   =   1\n",
-		"library/Debugged.ts": "export function debugged(): number {\n  debugger;\n  return 1;\n}\n",
+		"library/Debugged.ts": "export function debugged(): number {\n    debugger;\n    return 1;\n}\n",
 	})
 	project := func() map[string]string {
 		snapshot := treeSnapshot(test, root)

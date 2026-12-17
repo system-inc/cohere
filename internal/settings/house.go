@@ -73,15 +73,18 @@ type houseVariant struct {
 // A chain that names any `cohere:` set chose its sets, and is loaded as written, and so is one whose sets a
 // recognized library gave, which ReadLayers puts in the chain of a file that leaves `extends` out or names only files
 // in it, so the chain this reads names them and both readers agree.
-func IsZeroConfiguration(path string) (bool, error) {
+//
+// projectDirectory is the project's own directory, whose tsconfig recognizes its library, empty for path's own
+// (settings_chain.ReadLayers).
+func IsZeroConfiguration(path string, projectDirectory string) (bool, error) {
 	if _, statError := os.Stat(path); errors.Is(statError, fs.ErrNotExist) {
-		detection, detectionForError := settings_file.DetectionFor(path)
+		detection, detectionForError := settings_file.DetectionFor(path, projectDirectory)
 		if detectionForError != nil {
 			return false, detectionForError
 		}
 		return detection.Found == nil, nil
 	}
-	sources, sourcesOfError := settings_chain.SourcesOf(path)
+	sources, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
 	if sourcesOfError != nil {
 		return false, sourcesOfError
 	}
@@ -95,11 +98,12 @@ func IsZeroConfiguration(path string) (bool, error) {
 
 // HouseSources is every source a zero-config configuration at path reads: the house sets, then the
 // project's own file and what it extends when there is one. Anything keyed on a configuration's bytes
-// reads these, so an edit to the project's file still changes the key.
-func HouseSources(path string) ([]string, error) {
+// reads these, so an edit to the project's file still changes the key. projectDirectory is as IsZeroConfiguration reads
+// it.
+func HouseSources(path string, projectDirectory string) ([]string, error) {
 	sources := []string{}
 	if _, statError := os.Stat(path); statError == nil {
-		own, sourcesOfError := settings_chain.SourcesOf(path)
+		own, sourcesOfError := settings_chain.SourcesOf(path, projectDirectory)
 		if sourcesOfError != nil {
 			return nil, sourcesOfError
 		}
@@ -110,12 +114,12 @@ func HouseSources(path string) ([]string, error) {
 
 // OwnSettingsOf returns the `settings` the project's own file at path and the files it extends write,
 // merged as Load merges them (settingsOf), which zero config's detection reads before LoadHouse runs, or nil
-// when there is no file or its chain writes none.
-func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
+// when there is no file or its chain writes none. projectDirectory is as IsZeroConfiguration reads it.
+func OwnSettingsOf(path string, projectDirectory string) (map[string]json.RawMessage, error) {
 	if _, statError := os.Stat(path); statError != nil {
 		return nil, nil
 	}
-	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, nil)
+	layers, readConfigurationLayersError := settings_chain.ReadLayers(path, projectDirectory, nil)
 	if readConfigurationLayersError != nil {
 		return nil, readConfigurationLayersError
 	}
@@ -127,8 +131,13 @@ func OwnSettingsOf(path string) (map[string]json.RawMessage, error) {
 //
 // The returned configuration is the whole house stack: its rules are every rule any set asks for,
 // which is what parity, coverage and selector validation read. Resolve answers per file from the
-// variant that file gets.
-func LoadHouse(path string, registeredNames []string, detection HouseDetection) (*Configuration, error) {
+// variant that file gets. projectDirectory is as IsZeroConfiguration reads it.
+func LoadHouse(
+	path string,
+	projectDirectory string,
+	registeredNames []string,
+	detection HouseDetection,
+) (*Configuration, error) {
 	root, absolutePathError := filepath.Abs(filepath.Dir(path))
 	if absolutePathError != nil {
 		return nil, fmt.Errorf("resolving the config directory for %s: %w", path, absolutePathError)
@@ -136,7 +145,7 @@ func LoadHouse(path string, registeredNames []string, detection HouseDetection) 
 	var ownLayers []settings_file.Layer
 	if _, statError := os.Stat(path); statError == nil {
 		var readConfigurationLayersError error
-		ownLayers, readConfigurationLayersError = settings_chain.ReadLayers(path, nil)
+		ownLayers, readConfigurationLayersError = settings_chain.ReadLayers(path, projectDirectory, nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}
@@ -269,7 +278,7 @@ func loadHouseVariant(
 	var layers []settings_file.Layer
 	read := map[string]bool{}
 	for _, set := range sets {
-		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(set, nil)
+		setLayers, readConfigurationLayersError := settings_chain.ReadLayers(set, "", nil)
 		if readConfigurationLayersError != nil {
 			return nil, readConfigurationLayersError
 		}

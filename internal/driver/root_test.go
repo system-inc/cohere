@@ -139,8 +139,10 @@ func TestLocateProjectWalksUpToTheNearestTsconfig(test *testing.T) {
 		if location.Root != nested {
 			test.Errorf("an explicit tsconfig did not anchor the root: %s", location.Root)
 		}
-		if location.LintConfigFileName != filepath.Join(nested, "Cohere.ts") {
-			test.Errorf("the default lint config did not follow the root: %s", location.LintConfigFileName)
+		// The default lint config is the one that governs the new root: outside every repository the nearest at or
+		// above it, which is the tree's own here, since the nested project keeps none (#r1wsj43).
+		if location.LintConfigFileName != filepath.Join(root, "Cohere.ts") {
+			test.Errorf("the default lint config is not the one governing the root: %s", location.LintConfigFileName)
 		}
 	})
 

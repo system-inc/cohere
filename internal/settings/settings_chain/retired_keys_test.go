@@ -18,7 +18,7 @@ func TestASchemaKeyInACohereTypeScriptIsRefusedWithItsLine(test *testing.T) {
 		test.Fatal(writeError)
 	}
 
-	_, readLayersError := ReadLayers(path, nil)
+	_, readLayersError := ReadLayers(path, "", nil)
 	if readLayersError == nil {
 		test.Fatal("a Cohere.ts holding `$schema` was read")
 	}
@@ -43,7 +43,7 @@ func TestASchemaKeyInAJsonSettingsFileIsRefusedWithoutALine(test *testing.T) {
 		test.Fatal(writeError)
 	}
 
-	_, readLayersError := ReadLayers(path, nil)
+	_, readLayersError := ReadLayers(path, "", nil)
 	if readLayersError == nil {
 		test.Fatal("a JSON settings file holding `$schema` was read")
 	}

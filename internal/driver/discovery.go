@@ -1062,18 +1062,19 @@ func rootIgnorePatterns(root string) ([]string, error) {
 	return settings_file.IgnorePatternsFrom(entries), nil
 }
 
-// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it. A root holding
-// a retired settings file and not its replacement is refused by name here, where discovery first looks for settings:
-// a root that is no project's own is never located, so nothing else would refuse it (#jxjbf8z).
+// rootIgnoreEntries is rootIgnorePatterns with each entry whole, its reason and the file that wrote it, read from the
+// settings file that governs root (governingSettingsFile, #r1wsj43). A boundary holding a retired settings file and
+// not its replacement is refused by name here, where discovery first looks for settings: a root that is no project's
+// own is never located, so nothing else would refuse it (#jxjbf8z).
 func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
-	if refusal := settings_file.Refuse(root); refusal != nil {
-		return nil, refusal
+	settingsPath, governingSettingsFileError := governingSettingsFile(root)
+	if governingSettingsFileError != nil {
+		return nil, governingSettingsFileError
 	}
-	settingsPath := settings_file.PathIn(root)
 	if !isRegularFile(settingsPath) {
 		// A root with no settings file whose tsconfig reaches a library of ours reads as a file that names the
 		// library's sets, so the sets' ignores apply here as they do to its lint.
-		detection, detectionForError := settings_file.DetectionFor(settingsPath)
+		detection, detectionForError := settings_file.DetectionFor(settingsPath, root)
 		if detectionForError != nil {
 			return nil, detectionForError
 		}
@@ -1081,7 +1082,7 @@ func rootIgnoreEntries(root string) ([]settings_file.IgnoreEntry, error) {
 			return nil, nil
 		}
 	}
-	return settings_chain.IgnoreEntriesOf(settingsPath)
+	return settings_chain.IgnoreEntriesOf(settingsPath, root)
 }
 
 // isTheLocatedProject reports whether discovery found exactly the one project the walk up located, which

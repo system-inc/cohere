@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
+	"github.com/system-inc/cohere/internal/go_language/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -73,8 +74,14 @@ func (pipeline *pipeline) inputsRecord(loaded *load.Loaded) contract.InputsRecor
 	if pipeline.request.lintConfiguration != "" {
 		fileOrAbsent(pipeline.request.lintConfiguration)
 	} else {
-		// Each name the root's settings file may have, so the other one appearing misses the replay.
-		for _, candidate := range settings_file.CandidatesIn(pipeline.request.root) {
+		// Each name the governing settings file may have, and each name in every folder on the way up to it, so the
+		// other one appearing, or one in a plain folder, which is refused, misses the replay (#r1wsj43). An error is a
+		// refusal Load already ended the run on, so it is never met here, and the root's own names stand for it.
+		candidates, candidatesError := settings.Candidates(pipeline.request.root)
+		if candidatesError != nil {
+			candidates = settings_file.CandidatesIn(pipeline.request.root)
+		}
+		for _, candidate := range candidates {
 			fileOrAbsent(candidate)
 		}
 	}

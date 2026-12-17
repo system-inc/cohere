@@ -404,24 +404,6 @@ func holdsGoModuleListed(directory string, listing gitignore.Listing) bool {
 	return false
 }
 
-// repositoryBoundaryBetween reports whether a repository of its own begins at root or between root and
-// the directory of the settings governing it. Then the settings belong to an outer repository: its
-// options still apply, the house formats one way, but its ignorePatterns describe its own tree, and
-// `projects/**` in ahra's list would otherwise leave a repository under projects/ offering nothing.
-func repositoryBoundaryBetween(root string, settingsDirectory string) bool {
-	cleanRoot := filepath.Clean(root)
-	cleanSettingsDirectory := filepath.Clean(settingsDirectory)
-	for directory := cleanRoot; directory != cleanSettingsDirectory; directory = filepath.Dir(directory) {
-		if HasOwnRepository(directory) {
-			return true
-		}
-		if parent := filepath.Dir(directory); parent == directory {
-			return false
-		}
-	}
-	return false
-}
-
 // NestedRepositoriesBelow finds every repository of its own below root, the outermost of each, relative
 // to root: what a corpus harness measures beside root, each as its own corpus.
 //

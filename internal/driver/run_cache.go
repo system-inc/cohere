@@ -220,7 +220,7 @@ func beginRunCache(invocation *cohereInvocation, location projectLocation) (*pro
 // it, detected afresh (settings_chain.DetectionOf): a key on the outcome, never on the module's bytes, so an edit to
 // the library's code re-judges nothing while an export gone, or a module newly reached, is a different key.
 func libraryOutcome(location projectLocation, anchor program.PathAnchor) string {
-	return settings_chain.DetectionOf(location.LintConfigFileName).Outcome(anchor.Stable)
+	return settings_chain.DetectionOf(location.LintConfigFileName, location.Root).Outcome(anchor.Stable)
 }
 
 // runCacheReplay is whether a run cache's beginning replayed a recorded run in place of this one, and the code
@@ -759,12 +759,14 @@ func declareRunCacheInputs(invocation *cohereInvocation, files ...string) {
 // absent by what is on disk. Zero config is the default settings file missing (#e0tybvv): declared as a file the
 // run read, recording stat'ed a file that was not there and refused the record, so a zero-config project never
 // replayed. Its absence is the input, since creating the file changes what runs.
-func declareLintConfigInputs(invocation *cohereInvocation, path string) {
+//
+// projectDirectory is the project whose tsconfig recognizes its library (settings_chain.ReadLayers).
+func declareLintConfigInputs(invocation *cohereInvocation, path string, projectDirectory string) {
 	session := invocation.runCache
 	if session == nil {
 		return
 	}
-	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path)) {
+	for _, source := range settings_file.SourcesOnDisk(lintConfigSources(path, projectDirectory)) {
 		if _, statError := os.Stat(source); statError == nil {
 			session.extraFiles = append(session.extraFiles, source)
 		} else {
@@ -843,7 +845,7 @@ func declareFormatWalk(invocation *cohereInvocation, enumeration format_files.En
 			continue
 		}
 		if settings_file.IsFileName(filepath.Base(path)) {
-			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path))...)
+			session.extraFiles = append(session.extraFiles, settings_file.SourcesOnDisk(lintConfigSources(path, ""))...)
 			continue
 		}
 		session.extraFiles = append(session.extraFiles, path)

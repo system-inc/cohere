@@ -29,9 +29,11 @@ func writeTree(test *testing.T, root string, files map[string]string) {
 	}
 }
 
-// The settings governing a Go root are the nearest Cohere.ts at it or above it, never above the repository it lies
-// in, or the one the driver named, as the format walk finds them (#en9z6vh). A module nested in a larger project
-// with no settings of its own, adamic's bench/game, is governed by the project's.
+// The settings governing a Go root are the Cohere.ts at the root of the repository it lies in, never one above it, or
+// the one the driver named, as the format walk finds them (#en9z6vh, #r1wsj43). A module nested in a larger project
+// with no settings of its own, adamic's bench/game, is governed by the project's, and one beside a module's go.mod
+// below its repository's root is a plain folder's, refused by name. Outside every repository the nearest at or above
+// the root governs, as it always did.
 func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 	test.Parallel()
 	base, resolveError := filepath.EvalSymlinks(test.TempDir())
@@ -59,22 +61,29 @@ func TestIgnoresForFindsTheSettingsTheFormatWalkReads(test *testing.T) {
 	for _, row := range []struct {
 		name, root, explicit, wantFile string
 		wantPatterns                   []string
+		refused                        bool
 	}{
-		{"at the root", repository, "", "repository/Cohere.ts", []string{"vendored/{plain,brace}/**"}},
+		{"at the root", repository, "", "repository/Cohere.ts", []string{"vendored/{plain,brace}/**"},
+			false},
 		{"a nested module, its project's", filepath.Join(repository, "bench"), "", "repository/Cohere.ts",
-			[]string{"vendored/{plain,brace}/**"}},
-		{"its own beside it", filepath.Join(repository, "own"), "", "repository/own/Cohere.ts",
-			[]string{"own/**"}},
+			[]string{"vendored/{plain,brace}/**"}, false},
+		{"its own beside it, a plain folder's, refused", filepath.Join(repository, "own"), "", "", nil, true},
 		{"the one named", repository, filepath.Join(repository, "named", "Cohere.ts"),
-			"repository/named/Cohere.ts", []string{"named/**"}},
+			"repository/named/Cohere.ts", []string{"named/**"}, false},
 		{"none inside its repository, never the one above it", filepath.Join(repository, "unsettled", "sub"), "",
-			"", nil},
+			"", nil, false},
 		{"in no repository, the nearest up to the file system's root", filepath.Join(base, "bare"), "",
-			"Cohere.ts", []string{"above/**"}},
+			"Cohere.ts", []string{"above/**"}, false},
 	} {
 		// Not parallel: each reads the tree just written, a few microseconds.
 		test.Run(row.name, func(test *testing.T) {
 			scope, _, scopeError := IgnoresFor(row.root, row.explicit)
+			if row.refused {
+				if !errors.Is(scopeError, settings_file.ErrorPlainFolderSettings) {
+					test.Fatalf("got %v, want the refusal of a plain folder's settings file", scopeError)
+				}
+				return
+			}
 			if scopeError != nil {
 				test.Fatal(scopeError)
 			}

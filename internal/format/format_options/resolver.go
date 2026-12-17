@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -49,7 +50,10 @@ func (resolver *Resolver) resolve(directory string) resolved {
 
 // resolveHere is one step of the walk up. Old config is refused wherever the walk meets it, up to and
 // including the directory whose settings win: cohere never reads it, so keeping it is a second
-// statement of the options that nothing checks. A directory with neither answers as its parent does.
+// statement of the options that nothing checks. A repository's root answers with its own Cohere.ts, or the
+// house when it keeps none (#r1wsj43). A Cohere.ts in any other folder of a repository is refused, naming the
+// one that governs in its place; outside every repository it is the nearest, and answers. A directory with
+// neither answers as its parent does.
 func (resolver *Resolver) resolveHere(directory string) resolved {
 	leftover, found, prettierConfigurationInError := prettierConfigIn(directory)
 	if prettierConfigurationInError != nil {
@@ -70,7 +74,18 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		return resolved{resolveError: refusal}
 	}
 	path := settings_file.PathIn(directory)
-	if _, statError := os.Stat(path); statError == nil {
+	_, statError := os.Stat(path)
+	holdsSettings := statError == nil
+	if settings_file.IsRepositoryRoot(directory) {
+		if holdsSettings {
+			resolution, chainOfError := chainOf(path)
+			return resolved{resolution: resolution, resolveError: chainOfError, boundary: directory}
+		}
+		// A repository that keeps no settings is judged by cohere's defaults, never by a parent's.
+		resolution, houseResolutionError := houseResolution()
+		return resolved{resolution: resolution, resolveError: houseResolutionError, boundary: directory}
+	}
+	if holdsSettings && gitignore.RepositoryOf(directory) == "" {
 		resolution, chainOfError := chainOf(path)
 		return resolved{resolution: resolution, resolveError: chainOfError}
 	}
@@ -81,5 +96,14 @@ func (resolver *Resolver) resolveHere(directory string) resolved {
 		resolution, houseResolutionError := houseResolution()
 		return resolved{resolution: resolution, resolveError: houseResolutionError}
 	}
-	return resolver.resolve(parent)
+	above := resolver.resolve(parent)
+	if holdsSettings && above.resolveError == nil {
+		return resolved{resolveError: settings_file.RefusePlainFolders(settings_file.Governing{
+			Directory:  above.boundary,
+			File:       settings_file.PathIn(above.boundary),
+			Repository: true,
+			Between:    []string{path},
+		}, above.boundary)}
+	}
+	return above
 }

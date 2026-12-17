@@ -226,7 +226,7 @@ func TestWriteCohereTsLeavesTheSchemaKeyOut(test *testing.T) {
 			); sameError != nil || !same {
 				test.Errorf("the written file reads as %s (%v)", converted, sameError)
 			}
-			if _, layersError := settings_chain.ReadLayers(typeScriptPath, nil); layersError != nil {
+			if _, layersError := settings_chain.ReadLayers(typeScriptPath, "", nil); layersError != nil {
 				test.Errorf("the written file does not load: %v", layersError)
 			}
 		})

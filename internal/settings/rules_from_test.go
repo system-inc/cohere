@@ -124,7 +124,7 @@ func TestRulesFromDropsAKeyThatRulesWhatANarrowedKeyRules(test *testing.T) {
 	directory := writeConfigs(test, map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{
 		"rules": {"nexus/consistency-no-enum": "off"},
 		"overrides": [{"files": ["holdout/**"], "reason": "Measured as written.", "rulesFrom": ["cohere:narrow"]}]}`)})
-	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), []string{"consistency-no-enum"})
+	loaded, loadForError := LoadFor(filepath.Join(directory, "Cohere.ts"), "", []string{"consistency-no-enum"})
 	if loadForError != nil {
 		test.Fatal(loadForError)
 	}

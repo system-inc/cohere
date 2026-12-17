@@ -571,3 +571,93 @@ func TestARootHoldingBothSettingsNamesIsRefused(test *testing.T) {
 		test.Errorf("ReadTargets gave %v, want a refusal wrapping ErrorBothSettingsFiles", targetsError)
 	}
 }
+
+// writeRepositoryTree writes files, by slash path below root, and a `.git` directory at root, which makes it a
+// repository's root to the resolver of the governing settings.
+func writeRepositoryTree(test *testing.T, root string, files map[string]string) {
+	test.Helper()
+	if makeError := os.MkdirAll(filepath.Join(root, ".git"), 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	for name, contents := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+}
+
+// A Go root below its repository's root is governed by the Cohere.ts at the repository's root, as the format walk and
+// the census read it (#r1wsj43): its go block's rules and targets are the root's, the placed packages read from its
+// directory, and every folder's names on the way up are candidates a replay watches. With none at the repository's
+// root the defaults say where one would go.
+func TestAGoRootBelowItsRepositorysRootReadsTheRootsGoBlock(test *testing.T) {
+	test.Parallel()
+	repository := test.TempDir()
+	writeRepositoryTree(test, repository, map[string]string{
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			`{"go": {"rules": {"` + parallelRule + `": "off"}, "targets": ["linux/amd64"]}}`,
+		),
+		"tools/bench/go.mod": "module example.com/bench\n\ngo 1.27\n",
+	})
+	module := filepath.Join(repository, "tools", "bench")
+	loaded, loadError := Load(module, "", knownRules, nil)
+	if loadError != nil {
+		test.Fatal(loadError)
+	}
+	if loaded.Rules[parallelRule].Severity != SeverityOff || loaded.File != filepath.Join(repository, "Cohere.ts") {
+		test.Errorf("%s is %+v read from %s, want off as the repository root's Cohere.ts says", parallelRule,
+			loaded.Rules[parallelRule], loaded.File)
+	}
+	if targets, targetsError := ReadTargets(module, ""); targetsError != nil ||
+		!slices.Equal(targets, []string{"linux/amd64"}) {
+		test.Errorf("the targets read as %q (%v), want the repository root's linux/amd64", targets, targetsError)
+	}
+	candidates, candidatesError := Candidates(module)
+	if candidatesError != nil {
+		test.Fatal(candidatesError)
+	}
+	for _, directory := range []string{module, filepath.Join(repository, "tools"), repository} {
+		for _, name := range settings_file.FileNames {
+			if !slices.Contains(candidates, filepath.Join(directory, name)) {
+				test.Errorf("the candidates do not name %s: %v", filepath.Join(directory, name), candidates)
+			}
+		}
+	}
+
+	unsettled := test.TempDir()
+	writeRepositoryTree(test, unsettled, map[string]string{"bench/go.mod": "module example.com/bench\n\ngo 1.27\n"})
+	defaulted, defaultedError := Load(filepath.Join(unsettled, "bench"), "", knownRules, nil)
+	if defaultedError != nil {
+		test.Fatal(defaultedError)
+	}
+	requireEveryRuleAtError(test, defaulted)
+	want := "config: no Cohere.ts at the root of the repository go.mod is in, so every house rule ran at error; put " +
+		"one at " + filepath.Join(unsettled, "Cohere.ts") + " to change that"
+	if defaulted.Note != want {
+		test.Errorf("note is %q, want %q", defaulted.Note, want)
+	}
+}
+
+// A Cohere.ts beside a go.mod below its repository's root is a plain folder's, refused by name by every reader of the
+// go block, never read for its rules while the repository's root says others (#r1wsj43).
+func TestAGoRootsOwnCohereTsBelowItsRepositorysRootIsRefused(test *testing.T) {
+	test.Parallel()
+	repository := test.TempDir()
+	writeRepositoryTree(test, repository, map[string]string{
+		"Cohere.ts":          settings_fixture.CohereTypeScript(`{"go": {"rules": {}}}`),
+		"tools/go.mod":       "module example.com/tools\n\ngo 1.27\n",
+		"tools/Cohere.ts":    settings_fixture.CohereTypeScript(`{"go": {"rules": {"` + parallelRule + `": "off"}}}`),
+		"tools/sub/Thing.go": "package sub\n",
+	})
+	tools := filepath.Join(repository, "tools")
+	if _, loadError := Load(tools, "", knownRules, nil); !errors.Is(loadError, settings_file.ErrorPlainFolderSettings) {
+		test.Errorf("Load gave %v, want the refusal of tools/Cohere.ts", loadError)
+	}
+	if _, targetsError := ReadTargets(tools, ""); !errors.Is(targetsError, settings_file.ErrorPlainFolderSettings) {
+		test.Errorf("ReadTargets gave %v, want the refusal of tools/Cohere.ts", targetsError)
+	}
+}
