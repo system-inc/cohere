@@ -444,7 +444,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				Reason: strings.TrimSpace(rawOverride.Reason),
 				File:   layer.Path,
 			}
-			coversEverything := coversEveryFileOfItsKind(rawOverride.Files)
+			coversEverything := CoversEveryFileOfItsKind(rawOverride.Files)
 			for name, value := range rawOverride.Rules {
 				setting, parseRuleSettingError := parseRuleSetting(value)
 				if parseRuleSettingError != nil {
@@ -778,9 +778,9 @@ func newRuleReach(registeredNames []string) *ruleReach {
 // file name and `source/**/*.ts` names a directory, so neither is one.
 var wholeTreePattern = regexp.MustCompile(`^\*\*/\*(\.[A-Za-z0-9]+|\.\{[A-Za-z0-9]+(,[A-Za-z0-9]+)*\})?$`)
 
-// coversEveryFileOfItsKind reports whether every pattern of an override is a whole-tree pattern, so
+// CoversEveryFileOfItsKind reports whether every pattern of an override is a whole-tree pattern, so
 // the override applies to every file of the kinds it names.
-func coversEveryFileOfItsKind(patterns []string) bool {
+func CoversEveryFileOfItsKind(patterns []string) bool {
 	if len(patterns) == 0 {
 		return false
 	}

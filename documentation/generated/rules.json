@@ -9,7 +9,7 @@
         "namespace": "the registered name, before its last slash",
         "options": "the rule's registration: which decoder it carries and whether it requires options",
         "origin": "for TypeScript, the registered namespace, and for a bare name the Go package that registers it; for Swift, the origin each rule declares (swift_language/Rules.json); for Go, the origin each rule declares (internal/go_language/rules)",
-        "sets": "each carried rule set as the loader resolves it, at warn or error, top-level rules only",
+        "sets": "each carried rule set as the loader resolves it, at warn or error, top-level rules only; a generated set (internal/settings/library_sets) is left out, since its rules are its consumers'",
         "swift": "swift_language/HouseRuleVerdicts.json",
         "typeAware": "the rule's NeedsTypeChecker declaration, or for Swift the typeAware swift_language/Rules.json declares, or for Go the TypeAware its registration declares",
         "typeScriptRules": "swift_language/HouseRuleVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",

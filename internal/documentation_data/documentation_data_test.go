@@ -19,6 +19,7 @@ import (
 	golanguagerules "github.com/system-inc/cohere/internal/go_language/rules"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -738,5 +739,57 @@ func TestTheDocumentationGeneratorOwnsWhatBuildMakes(test *testing.T) {
 	made := slices.Sorted(maps.Keys(owned))
 	if owns := slices.Sorted(slices.Values(paths.Owned())); !slices.Equal(owns, made) {
 		test.Errorf("the documentation generator owns %q, and its program writes %q", owns, made)
+	}
+}
+
+// A generated set's rules are its consumers' rules again (internal/settings/library_sets), so rules.json leaves it out
+// of every rule's sets, and sets.json shows it by its inputs, with no rule list. Read from the committed files and
+// from a fresh build alike, so neither a stale file nor the builder can name one.
+func TestTheDocumentationShowsAGeneratedSetByItsInputs(test *testing.T) {
+	test.Parallel()
+	generated := map[string]bool{}
+	for _, library := range library_sets.Libraries {
+		generated[library.SetName()] = true
+	}
+	files := built(test, sourceInputs(test))
+	for _, source := range []string{"committed", "built"} {
+		rulesFile, setsFile := files[paths.RulesPath], files[paths.SetsPath]
+		if source == "committed" {
+			var readError error
+			if rulesFile, readError = os.ReadFile(filepath.Join(moduleRoot, paths.RulesPath)); readError != nil {
+				test.Fatal(readError)
+			}
+			if setsFile, readError = os.ReadFile(filepath.Join(moduleRoot, paths.SetsPath)); readError != nil {
+				test.Fatal(readError)
+			}
+		}
+		var rules Rules
+		if decodeError := json.Unmarshal(rulesFile, &rules); decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		for _, row := range rules.Rules {
+			for _, set := range row.Sets {
+				if generated[set.Set] {
+					test.Errorf("%s rules.json names the generated set %s for %s", source, set.Set, row.Name)
+				}
+			}
+		}
+		var sets []RuleSet
+		if decodeError := json.Unmarshal(setsFile, &sets); decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		shown := 0
+		for _, set := range sets {
+			if !generated[set.Name] {
+				continue
+			}
+			shown++
+			if set.Generated == nil || len(set.Rules) > 0 || len(set.Generated.Consumers) == 0 {
+				test.Errorf("%s sets.json shows %s by its rules rather than its inputs", source, set.Name)
+			}
+		}
+		if shown != len(generated) {
+			test.Errorf("%s sets.json shows %d of the %d generated sets", source, shown, len(generated))
+		}
 	}
 }

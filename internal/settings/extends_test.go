@@ -564,8 +564,8 @@ func TestWholeTreePatternsAreDecidedByShape(test *testing.T) {
 		{nil, false},
 	}
 	for _, testCase := range cases {
-		if got := coversEveryFileOfItsKind(testCase.patterns); got != testCase.want {
-			test.Errorf("coversEveryFileOfItsKind(%v) = %v, want %v", testCase.patterns, got, testCase.want)
+		if got := CoversEveryFileOfItsKind(testCase.patterns); got != testCase.want {
+			test.Errorf("CoversEveryFileOfItsKind(%v) = %v, want %v", testCase.patterns, got, testCase.want)
 		}
 	}
 }

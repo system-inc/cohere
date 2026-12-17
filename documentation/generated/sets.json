@@ -6490,6 +6490,302 @@
         ]
     },
     {
+        "name": "cohere:system-inc/base-library",
+        "extends": ["cohere:typescript"],
+        "rulesOn": 433,
+        "generated": {
+            "file": "internal/settings/sets/system-inc/base-library.json",
+            "generator": "internal/settings/sets/tools/generate_libraries",
+            "library": "Base",
+            "representativeFile": "source/foundation/module/BaseModule.ts",
+            "written": 138,
+            "consumers": [
+                {
+                    "chain": "the Base chain",
+                    "extends": ["cohere:react", "cohere:system-inc/base"],
+                    "mappings": [
+                        {
+                            "repository": "api-phi-health",
+                            "file": "libraries/base/TypeScript.jsonc"
+                        }
+                    ]
+                }
+            ],
+            "rankings": [
+                {
+                    "rule": "@typescript-eslint/ban-ts-comment",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-empty-object-type",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-extraneous-class",
+                    "kind": "Allowance",
+                    "keys": ["allowWithDecorator"]
+                },
+                {
+                    "rule": "@typescript-eslint/unified-signatures",
+                    "kind": "Allowance",
+                    "keys": ["ignoreDifferentlyNamedParameters"]
+                },
+                {
+                    "rule": "adamic/no-optional-widening",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedMembers"]
+                },
+                {
+                    "rule": "adamic/no-void-widening",
+                    "kind": "Allowance",
+                    "keys": ["callbackOrigins"]
+                },
+                {
+                    "rule": "adamic/nominal-class",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedCalls"]
+                },
+                {
+                    "rule": "nexus/consistency-no-abbreviated-identifier",
+                    "kind": "Allowance",
+                    "keys": [
+                        "frameworkParameterFilePatterns",
+                        "frameworkConstantFilePatterns",
+                        "frameworkParameterScopeNames",
+                        "frameworkParameterScopeSuffixes"
+                    ]
+                },
+                {
+                    "rule": "nexus/consistency-require-constant-casing",
+                    "kind": "Allowance",
+                    "keys": ["frameworkConstantNames"]
+                },
+                {
+                    "rule": "nexus/correctness-require-environment-variable",
+                    "kind": "Allowance",
+                    "keys": ["buildInlinedEnvironmentVariables"]
+                },
+                {
+                    "rule": "no-control-regex",
+                    "kind": "Allowance",
+                    "keys": ["allowedEscapes"]
+                },
+                {
+                    "rule": "no-restricted-globals",
+                    "kind": "Restriction"
+                }
+            ]
+        }
+    },
+    {
+        "name": "cohere:system-inc/nexus",
+        "extends": ["cohere:typescript"],
+        "rulesOn": 484,
+        "generated": {
+            "file": "internal/settings/sets/system-inc/nexus.json",
+            "generator": "internal/settings/sets/tools/generate_libraries",
+            "library": "Nexus",
+            "representativeFile": "source/capabilities/Capability.ts",
+            "written": 189,
+            "consumers": [
+                {
+                    "chain": "the Structure chain",
+                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
+                    "mappings": [
+                        {
+                            "repository": "www-phi-health",
+                            "file": "libraries/structure/TypeScript.jsonc"
+                        },
+                        {
+                            "repository": "ahra",
+                            "file": "libraries/structure/TypeScript.jsonc"
+                        },
+                        {
+                            "repository": "connected",
+                            "file": "www-connected-app-cohere-zero/tsconfig.json"
+                        }
+                    ]
+                },
+                {
+                    "chain": "the Base chain",
+                    "extends": ["cohere:react", "cohere:system-inc/base"],
+                    "mappings": [
+                        {
+                            "repository": "api-phi-health",
+                            "file": "libraries/base/TypeScript.jsonc"
+                        }
+                    ]
+                }
+            ],
+            "rankings": [
+                {
+                    "rule": "@typescript-eslint/ban-ts-comment",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-empty-object-type",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-extraneous-class",
+                    "kind": "Allowance",
+                    "keys": ["allowWithDecorator"]
+                },
+                {
+                    "rule": "@typescript-eslint/unified-signatures",
+                    "kind": "Allowance",
+                    "keys": ["ignoreDifferentlyNamedParameters"]
+                },
+                {
+                    "rule": "adamic/no-optional-widening",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedMembers"]
+                },
+                {
+                    "rule": "adamic/no-void-widening",
+                    "kind": "Allowance",
+                    "keys": ["callbackOrigins"]
+                },
+                {
+                    "rule": "adamic/nominal-class",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedCalls"]
+                },
+                {
+                    "rule": "nexus/consistency-no-abbreviated-identifier",
+                    "kind": "Allowance",
+                    "keys": [
+                        "frameworkParameterFilePatterns",
+                        "frameworkConstantFilePatterns",
+                        "frameworkParameterScopeNames",
+                        "frameworkParameterScopeSuffixes"
+                    ]
+                },
+                {
+                    "rule": "nexus/consistency-require-constant-casing",
+                    "kind": "Allowance",
+                    "keys": ["frameworkConstantNames"]
+                },
+                {
+                    "rule": "nexus/correctness-require-environment-variable",
+                    "kind": "Allowance",
+                    "keys": ["buildInlinedEnvironmentVariables"]
+                },
+                {
+                    "rule": "no-control-regex",
+                    "kind": "Allowance",
+                    "keys": ["allowedEscapes"]
+                },
+                {
+                    "rule": "no-restricted-globals",
+                    "kind": "Restriction"
+                }
+            ]
+        }
+    },
+    {
+        "name": "cohere:system-inc/nexus-project",
+        "extends": ["cohere:typescript"],
+        "rulesOn": 484,
+        "generated": {
+            "file": "internal/settings/sets/system-inc/nexus-project.json",
+            "generator": "internal/settings/sets/tools/generate_libraries",
+            "library": "Phi's nexus-project",
+            "representativeFile": "source/PhiIdentity.ts",
+            "written": 189,
+            "consumers": [
+                {
+                    "chain": "the Structure chain",
+                    "extends": ["cohere:react", "cohere:next", "cohere:tailwind", "cohere:system-inc/structure"],
+                    "mappings": [
+                        {
+                            "repository": "www-phi-health",
+                            "file": "libraries/structure/TypeScript.jsonc"
+                        },
+                        {
+                            "repository": "connected",
+                            "file": "www-connected-app-cohere-zero/tsconfig.json"
+                        }
+                    ]
+                },
+                {
+                    "chain": "the Base chain",
+                    "extends": ["cohere:react", "cohere:system-inc/base"],
+                    "mappings": [
+                        {
+                            "repository": "api-phi-health",
+                            "file": "libraries/base/TypeScript.jsonc"
+                        }
+                    ]
+                }
+            ],
+            "rankings": [
+                {
+                    "rule": "@typescript-eslint/ban-ts-comment",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-empty-object-type",
+                    "kind": "HouseDefault"
+                },
+                {
+                    "rule": "@typescript-eslint/no-extraneous-class",
+                    "kind": "Allowance",
+                    "keys": ["allowWithDecorator"]
+                },
+                {
+                    "rule": "@typescript-eslint/unified-signatures",
+                    "kind": "Allowance",
+                    "keys": ["ignoreDifferentlyNamedParameters"]
+                },
+                {
+                    "rule": "adamic/no-optional-widening",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedMembers"]
+                },
+                {
+                    "rule": "adamic/no-void-widening",
+                    "kind": "Allowance",
+                    "keys": ["callbackOrigins"]
+                },
+                {
+                    "rule": "adamic/nominal-class",
+                    "kind": "Allowance",
+                    "keys": ["uncheckedCalls"]
+                },
+                {
+                    "rule": "nexus/consistency-no-abbreviated-identifier",
+                    "kind": "Allowance",
+                    "keys": [
+                        "frameworkParameterFilePatterns",
+                        "frameworkConstantFilePatterns",
+                        "frameworkParameterScopeNames",
+                        "frameworkParameterScopeSuffixes"
+                    ]
+                },
+                {
+                    "rule": "nexus/consistency-require-constant-casing",
+                    "kind": "Allowance",
+                    "keys": ["frameworkConstantNames"]
+                },
+                {
+                    "rule": "nexus/correctness-require-environment-variable",
+                    "kind": "Allowance",
+                    "keys": ["buildInlinedEnvironmentVariables"]
+                },
+                {
+                    "rule": "no-control-regex",
+                    "kind": "Allowance",
+                    "keys": ["allowedEscapes"]
+                },
+                {
+                    "rule": "no-restricted-globals",
+                    "kind": "Restriction"
+                }
+            ]
+        }
+    },
+    {
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
