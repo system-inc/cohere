@@ -420,11 +420,12 @@ of its line and `runtimes` in `--json`, and `--verbose` gives each runtime its o
 roots match no file, ignored files aside, is refused by name, since a runtime that checks nothing can't read green.
 A submodule's own `Cohere.ts` names the runtimes of its files, and each repository's runtimes root only the files its
 settings govern; a submodule's runtime is named by its path, `libraries/base: Node`, since two repositories may each
-name a Node, and two names that differ in case alone are refused. A runtime that roots none of a run's files is refused
-only in the project at its settings file's own directory: a submodule's at a root run, or one in a project discovered
-below its settings file, is noted, named in `--json` under `gaps.runtimesNotChecked`, and left unchecked there. A
-runtime reports only the files its tsconfig type-checks, so a file it skips, under `noCheck`, `skipLibCheck` or
-JavaScript without `checkJs`, stays the project's own program's to report. Each runtime keeps its own types cache, in
+name a Node, and two names that differ in case alone are refused. A runtime whose roots match none of the files its
+settings govern, read from the repository's own listing, is refused; one that roots none of a project's files but some
+elsewhere, as a runtime the root's settings write for a project discovered below them, is noted in that project, named
+in `--json` under `gaps.runtimesNotChecked`, and left unchecked there. A runtime reports only the files its tsconfig
+type-checks, so a file it skips, under `noCheck`, `skipLibCheck` or JavaScript without `checkJs`, stays the project's
+own program's to report, and one that checks none of its files is noted the same way. Each runtime keeps its own types cache, in
 `.cache/cohere/runtimes/<Name>`, keyed on its name, its roots and its own tsconfig chain, so a warm run replays what
 that runtime's program found before and never another's.
 

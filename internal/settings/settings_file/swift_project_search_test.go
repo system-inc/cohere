@@ -71,8 +71,8 @@ func TestTheSwiftBlockReadersWalkHonoursTheRepositorysIgnores(test *testing.T) {
 			if searchError != nil {
 				test.Fatal(searchError)
 			}
-			if search.Governs != row.governs {
-				test.Errorf("governs %t, want %t", search.Governs, row.governs)
+			if search.Found != row.governs {
+				test.Errorf("governs %t, want %t", search.Found, row.governs)
 			}
 			if !slices.Contains(search.Directories, root) ||
 				!slices.Contains(search.IgnoreFiles, filepath.Join(root, ".gitignore")) {

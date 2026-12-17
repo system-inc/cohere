@@ -1171,7 +1171,7 @@
                         "runtimesNotChecked": {
                             "type": "array",
                             "items": { "type": "string" },
-                            "description": "Each runtime, by the name a finding's runtimes field gives it (Node, or Library: Node for a nested repository's), that rooted none of this run's files where that is no refusal: a nested repository's runtime at a root run, and a settings file's own in a project discovered below it. The project's own program reports the files it would have held. A gap, not a failure. Absent when every runtime was checked."
+                            "description": "Each runtime, by the name a finding's runtimes field gives it (Node, or Library: Node for a nested repository's), that this run did not check: one that roots none of its files but some other file its settings govern, as a runtime the root's settings write for a project below them, and one whose tsconfig type-checks none of the files it holds. The project's own program reports the files it would have held. A gap, not a failure. Absent when every runtime was checked."
                         },
                         "formattingNotChecked": { "type": "boolean" },
                         "nothingToCheck": { "type": "boolean", "description": "The project had no files to check." },

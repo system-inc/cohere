@@ -286,6 +286,7 @@ func TestAFileARuntimeHoldsButDoesNotCheckIsReportedByTheBase(test *testing.T) {
 		name, nodeOptions, baseOptions string
 		files                          map[string]string
 		path, rule                     string
+		checksNone                     bool
 	}{
 		{
 			name:        "skipLibCheck with a project declaration file",
@@ -305,8 +306,9 @@ func TestAFileARuntimeHoldsButDoesNotCheckIsReportedByTheBase(test *testing.T) {
 			files: map[string]string{
 				"source/tools/Library.js": "const count = 1;\ncount.foo();\nexport {};\n",
 			},
-			path: "source/tools/Library.js",
-			rule: "TS2339",
+			path:       "source/tools/Library.js",
+			rule:       "TS2339",
+			checksNone: true,
 		},
 		{
 			name:        "noCheck",
@@ -314,6 +316,7 @@ func TestAFileARuntimeHoldsButDoesNotCheckIsReportedByTheBase(test *testing.T) {
 			files:       map[string]string{"source/tools/Script.ts": "export const script: string = 1;\n"},
 			path:        "source/tools/Script.ts",
 			rule:        "TS2322",
+			checksNone:  true,
 		},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -331,6 +334,12 @@ func TestAFileARuntimeHoldsButDoesNotCheckIsReportedByTheBase(test *testing.T) {
 			if len(found) != 1 || found[0].Path != row.path || found[0].Rule != row.rule || found[0].Runtimes != nil {
 				test.Errorf("the type errors are %+v, want one %s at %s naming no runtime\n%s", found, row.rule,
 					row.path, output)
+			}
+			// Node roots files, and when it checks none of them it is said, as one that roots none is.
+			const note = "note: the runtime Node type-checks none of the files it holds, so it was not checked here\n"
+			if said, gaps := strings.Count(output, note) == 1, runtimesNotCheckedIn(test, output); said !=
+				row.checksNone || slices.Equal(gaps, []string{"Node"}) != row.checksNone {
+				test.Errorf("Node said unchecked %t with gaps %q, want %t\n%s", said, gaps, row.checksNone, output)
 			}
 		})
 	}
@@ -367,6 +376,99 @@ func TestARootsRuntimeIsNotRefusedInAProjectBelowItThatItRootsNothingIn(test *te
 	}
 }
 
+// What decides that a runtime that roots none of a run's files roots one elsewhere is an input of the run cache: the
+// folders listed, and the files read for a directive. A glob's only root deleted, or a directive taken from the only
+// file that held it, misses the replay, and the runtime that now roots nothing anywhere is refused. Neither file is in
+// the program, and the runs leave the format walk out, so the decision's own inputs are all that see them.
+func TestWhatDecidesARuntimeRootsSomethingElsewhereIsARunInput(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name, roots, contents, edited string
+		remove                        bool
+	}{
+		{"a glob's only root deleted", `["scripts/**"]`, "export const build = 1;\n", "", true},
+		{
+			"a directive taken from the only file that held it", `[{"directive":"use client"}]`,
+			"'use client';\nexport const build = 1;\n", "export const build = 1;\n", false,
+		},
+	} {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			root := writeRuntimesProject(test,
+				`{"runtimes":{"WebBrowser":{"configuration":"tsconfig.web.json","roots":`+row.roots+`}}}`,
+				map[string]string{
+					"source/Lone.ts":   "export const lone = 1;\n",
+					"scripts/Build.ts": row.contents,
+				})
+			const note = "note: the runtime WebBrowser roots none of this run's files, so it was not checked here"
+			if output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format"); !strings.Contains(output, note) {
+				test.Fatalf("the first run does not note WebBrowser, so this proves nothing\n%s", output)
+			}
+			if output, _ := runCohereInProcess(test, root, "--no-fix", "--no-format"); !strings.HasPrefix(output,
+				"cached: ") {
+				test.Fatalf("an unchanged tree did not replay, so the run below proves nothing:\n%s", output)
+			}
+			script := filepath.Join(root, "scripts", "Build.ts")
+			if row.remove {
+				if removeError := os.Remove(script); removeError != nil {
+					test.Fatal(removeError)
+				}
+			} else {
+				writeTree(test, root, map[string]string{"scripts/Build.ts": row.edited})
+			}
+			output, code := runCohereInProcess(test, root, "--no-fix", "--no-format")
+			if strings.HasPrefix(output, "cached: ") || code != 1 ||
+				!strings.Contains(output, `"runtimes.WebBrowser.roots" roots none of`) {
+				test.Errorf("exit %d, want 1 with WebBrowser refused, not replayed\n%s", code, output)
+			}
+		})
+	}
+}
+
+// A runtime the root's settings write for a project discovered below them, the only place it can be written, roots
+// none of the root project's files, and the root's run is not refused for it: the runtime roots a file its settings
+// govern, in packages/app, so the root project notes it and names it among its gaps, and packages/app checks View.ts
+// under WebBrowser's DOM. A runtime whose roots match no file its settings govern at all, a typo, is still refused,
+// though no project sits at the settings file's own directory to refuse it there.
+func TestARuntimeWrittenForAProjectBelowDoesNotStopTheRootsRun(test *testing.T) {
+	test.Parallel()
+	children := buildCohere(test)
+	write := func(glob string, rootProject bool) string {
+		test.Helper()
+		files := map[string]string{
+			"packages/app/tsconfig.json":      runtimesTsconfig(`"lib":["ES2022"],"types":[]`),
+			"packages/app/source/web/View.ts": "export const title = document.title;\n",
+			"packages/app/source/Other.ts":    "export const other = 1;\n",
+			"source/Root.ts":                  "export const root = 1;\n",
+		}
+		root := writeRuntimesProject(test, `{"runtimes":{"WebBrowser":{"configuration":"tsconfig.web.json",`+
+			`"roots":["`+glob+`"]}}}`, files)
+		if !rootProject {
+			if removeError := os.Remove(filepath.Join(root, "tsconfig.json")); removeError != nil {
+				test.Fatal(removeError)
+			}
+		}
+		return root
+	}
+
+	root := write("packages/app/source/web/**", true)
+	output, code := runInProcessAs(test, inProcessRun{children: children}, root, nil, "--no-fix", "--types", "--json")
+	if code != 0 || strings.Contains(strings.ToLower(output), "validating the lint config") ||
+		strings.Count(output, "note: the runtime WebBrowser roots none of this run's files") != 1 {
+		test.Errorf("exit %d, want 0 with one note for the root project and no refusal\n%s", code, output)
+	}
+	if !strings.Contains(output, `"runtimesNotChecked":["WebBrowser"]`) {
+		test.Errorf("no project's summary names WebBrowser among its gaps\n%s", output)
+	}
+
+	typo := write("pakages/app/source/web/**", false)
+	output, code = runInProcessAs(test, inProcessRun{children: children}, typo, nil, "--no-fix", "--types")
+	if code != 1 || !strings.Contains(output, `"runtimes.WebBrowser.roots" roots none of`) {
+		test.Errorf("a typo'd glob: exit %d, want 1 with the refusal naming runtimes.WebBrowser.roots\n%s", code,
+			output)
+	}
+}
+
 // runtimesNotCheckedIn is the runtimes a `--json` run's summary names among its gaps as not checked.
 func runtimesNotCheckedIn(test *testing.T, output string) []string {
 	test.Helper()
@@ -387,8 +489,9 @@ func runtimesNotCheckedIn(test *testing.T, output string) []string {
 // root's Script.ts alone, so Tool.ts's type error names the library's Node alone, and the library's WebBrowser, rooted
 // by a directive the root's Page.ts opens with too, roots the library's View.ts alone. Both repositories name a Node,
 // so a nested repository's runtime is named by its path, in the finding, on the `--verbose` line, `Node in Library`,
-// and in its cache directory. The library's Edge roots a folder this run's program holds no file of, so it is noted and
-// left unchecked, never refused: this is not the library's own run. Shared.ts, the library's, is loaded by both
+// and in its cache directory. The library's Edge roots a folder this run's program holds no file of, scripts/, so it
+// is noted and left unchecked, never refused: it roots a file the library's settings govern, and this is not the
+// library's own run. Shared.ts, the library's, is loaded by both
 // Nodes, and its finding names both by label, `Library: Node` before the root's `Node`.
 func TestASubmodulesRuntimesRootItsOwnFilesAndTheRootsRootNoneOfThem(test *testing.T) {
 	test.Parallel()
@@ -420,6 +523,7 @@ func TestASubmodulesRuntimesRootItsOwnFilesAndTheRootsRootNoneOfThem(test *testi
 			"source/web/Page.ts": "'use client';\n" + importsNodeFs +
 				"export const page = readFileSync('page');\n",
 			"Library/source/shared/Shared.ts": "export const shared: number = 'shared';\n",
+			"Library/scripts/Build.ts":        "export const build = 1;\n",
 			"Library/source/tools/Tool.ts": fmt.Sprintf(importsShared, "../shared/Shared", "tool") +
 				"export const own: number = 'own';\n",
 			"Library/source/web/View.ts": "'use client';\n" + importsNodeFs +

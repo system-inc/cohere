@@ -1,8 +1,10 @@
 package driver
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -10,10 +12,14 @@ import (
 	"time"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/core"
+	"github.com/microsoft/TypeScript/tsc/shim/parser"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // A project's runtimes (#zbed9xx) are each a program of its own, built from the runtime's roots under its own tsconfig
@@ -109,11 +115,13 @@ func runtimeRoots(graph *program.Graph, configuration *settings.Configuration, r
 // recorded, so a runtime's tsconfig and everything its build reads are the run's inputs too. persist is the base
 // check's (finishScopedTypeCheck).
 //
-// A runtime that roots nothing is refused before any is built, since a runtime that checks nothing can't read green,
-// but only in the project at its settings file's own directory, the one its runtimes are written for. Anywhere else it
-// is noted, and named among the summary's gaps, and passed over: a nested repository's, since a root run is not that
-// repository's own, and its settings' in a project discovered below them, whose program may hold none of the files the
-// runtime roots. Refused there, they would stop every run of the root, or of that project.
+// A runtime that roots none of this run's files is refused before any is built, since a runtime that checks nothing
+// can't read green, when no file its settings govern roots it either (runtimeRootedAnywhere): its roots are wrong
+// wherever it is run. One that roots some file this run's program doesn't hold is noted, named among the summary's
+// gaps, and passed over: a runtime the root's settings write for a project discovered below them, the only place it
+// can be written, a nested repository's at a root run, and the root's runtimes in a project below. Refused there, it
+// would stop every run of the root, or of that project. So is a runtime whose tsconfig type-checks none of the files
+// it holds, as under noCheck: it roots files, and checks nothing.
 func checkRuntimeTypes(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -133,20 +141,20 @@ func checkRuntimeTypes(
 		switch {
 		case len(rooted) > 0:
 			runtimes, roots = append(runtimes, runtime), append(roots, rooted)
-		case filepath.Clean(runtime.configuration.Root) == filepath.Clean(location.Root):
-			return runtimeTypes{}, fmt.Errorf("validating the lint config: lint config %s: %q roots none of the "+
-				"program's files this file governs and leaves checked, and a runtime that checks nothing can't read "+
-				"green: name a glob one of them matches, or a directive one of them opens with",
-				runtime.runtime.DeclaredIn, "runtimes."+runtime.runtime.Name+".roots")
-		default:
-			// In every mode, `--json` among them, since the files the runtime would have checked are reported by the
-			// project's own program instead, and a reader should not take that for the runtime's verdict.
-			fmt.Fprintf(invocation.streams.errors, "note: the runtime %s roots none of this run's files, so it was "+
-				"not checked here\n", runtime.spoken())
-			showWarning(invocation)
-			invocation.summary.Gaps.RuntimesNotChecked = append(invocation.summary.Gaps.RuntimesNotChecked,
-				runtime.label())
+			continue
 		}
+		rootedAnywhere, rootedAnywhereError := runtimeRootedAnywhere(invocation, configuration, runtime)
+		if rootedAnywhereError != nil {
+			return runtimeTypes{}, fmt.Errorf("reading what the %s runtime roots: %w", runtime.label(),
+				rootedAnywhereError)
+		}
+		if !rootedAnywhere {
+			return runtimeTypes{}, fmt.Errorf("validating the lint config: lint config %s: %q roots none of the "+
+				"files this file governs and leaves checked, and a runtime that checks nothing can't read green: "+
+				"name a glob one of them matches, or a directive one of them opens with",
+				runtime.runtime.DeclaredIn, "runtimes."+runtime.runtime.Name+".roots")
+		}
+		noteRuntimeNotChecked(invocation, runtime, "roots none of this run's files")
 	}
 	if len(runtimes) == 0 {
 		return runtimeTypes{}, nil
@@ -178,6 +186,18 @@ func checkRuntimeTypes(
 			return runtimeTypes{}, fmt.Errorf("building the %s runtime's type graph: %w", runtime.label(), buildError)
 		}
 		buildDuration := time.Since(buildStart)
+		// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it under its
+		// own tsconfig: held, nobody would, and the summary would still count it checked.
+		var checked []*ast.SourceFile
+		for _, sourceFile := range runtimeGraph.ProjectFiles() {
+			if runtimeTypeChecksFile(runtimeGraph, sourceFile) {
+				checked = append(checked, sourceFile)
+			}
+		}
+		if len(checked) == 0 {
+			noteRuntimeNotChecked(invocation, runtime, "type-checks none of the files it holds")
+			continue
+		}
 		// The build parsed beside the base program's check; the slot, whose shapes may take a declaration emit, and the
 		// checking wait for it to end.
 		baseCheck.wait()
@@ -186,12 +206,7 @@ func checkRuntimeTypes(
 		check := startTypeCheck(invocation, callerContext, runtimeGraph,
 			runtimeBuildInformationStore(invocation, location.Root, slot), slot)
 		var reported []*ast.SourceFile
-		for _, sourceFile := range runtimeGraph.ProjectFiles() {
-			// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it
-			// under its own tsconfig: held, nobody would, and the summary would still count it checked.
-			if !runtimeTypeChecksFile(runtimeGraph, sourceFile) {
-				continue
-			}
+		for _, sourceFile := range checked {
 			found.held[sourceFile.PathKey()] = struct{}{}
 			if _, inScope := scope[sourceFile.PathKey()]; inScope {
 				reported = append(reported, sourceFile)
@@ -213,6 +228,119 @@ func checkRuntimeTypes(
 		})
 	}
 	return found, nil
+}
+
+// noteRuntimeNotChecked says that runtime was not checked in this run, and why, in every mode, `--json` among them,
+// and names it among the summary's gaps: the files it would have checked are the project's own program's to report,
+// and a reader must not take that for the runtime's verdict.
+//
+// Mutates: invocation the runtime is among the summary's runtimes not checked
+func noteRuntimeNotChecked(invocation *cohereInvocation, runtime projectRuntime, why string) {
+	fmt.Fprintf(invocation.streams.errors, "note: the runtime %s %s, so it was not checked here\n", runtime.spoken(),
+		why)
+	showWarning(invocation)
+	invocation.summary.Gaps.RuntimesNotChecked = append(invocation.summary.Gaps.RuntimesNotChecked, runtime.label())
+}
+
+// runtimeRootedAnywhere reports whether some file runtime's settings govern roots it, asked of the repository's own
+// listing rather than this run's program (settings_file.WalkGoverned, the walk discovery makes): a runtime the root's
+// settings write for a project discovered below them roots none of the root project's files, and one written for the
+// root roots none of a project's below. Asked only of a runtime that roots none of this run's files, so a run each of
+// whose runtimes roots one of its own walks nothing.
+//
+// A file counts as runtimeRoots counts it: a TypeScript or JavaScript source neither git's rules, the ignorePatterns
+// nor a plain ignore leave out, matched against the runtime's roots from its settings file's directory. The glob roots
+// are matched over the whole listing first, which reads no file. Only when none matches is any file read, for its
+// prologue, nearest first, stopping at the first that holds a directive root; a file whose bytes don't hold the
+// directive at all is not parsed, so one written with an escape in its quotes is not found, and refused, never let by.
+// Every directory the walk listed, every ignore file it read and every file opened is an input of the run cache, so a
+// typo fixed, or a root file added or deleted, misses the replay.
+func runtimeRootedAnywhere(
+	invocation *cohereInvocation,
+	configuration *settings.Configuration,
+	runtime projectRuntime,
+) (bool, error) {
+	ignorePatterns, rootIgnorePatternsError := rootIgnorePatterns(runtime.configuration.Root)
+	if rootIgnorePatternsError != nil {
+		return false, rootIgnorePatternsError
+	}
+	var candidates []string
+	walk, walkError := settings_file.WalkGoverned(
+		runtime.configuration.Root,
+		ignorePatterns,
+		func(listed settings_file.GovernedDirectory) bool {
+			for _, entry := range listed.Entries {
+				if !entry.Type().IsRegular() || listed.IgnoredByPatterns(entry.Name()) ||
+					listed.IgnoredByGit(entry.Name(), false) {
+					continue
+				}
+				fileName := filepath.Join(listed.Path, entry.Name())
+				if !isRuntimeSource(fileName) {
+					continue
+				}
+				if resolved := configuration.Resolve(fileName); resolved.Ignored && !resolved.TypesOnly {
+					continue
+				}
+				if runtime.configuration.Rooted(runtime.runtime, fileName, func(string) bool { return false }) {
+					return true
+				}
+				candidates = append(candidates, fileName)
+			}
+			return false
+		},
+	)
+	if walkError != nil {
+		return false, walkError
+	}
+	declareListedWalk(invocation, walk.Directories, walk.IgnoreFiles,
+		trackedIgnoredIndex{index: walk.Index, root: walk.IndexRoot, scope: walk.IndexScope})
+	if walk.Found {
+		return true, nil
+	}
+	var directives []string
+	for _, root := range runtime.runtime.Roots {
+		if root.Directive != "" {
+			directives = append(directives, root.Directive)
+		}
+	}
+	if len(directives) == 0 {
+		return false, nil
+	}
+	for _, fileName := range candidates {
+		text, readError := os.ReadFile(fileName)
+		if readError != nil {
+			return false, readError
+		}
+		declareRunCacheInputs(invocation, fileName)
+		if !slices.ContainsFunc(directives, func(directive string) bool {
+			return bytes.Contains(text, []byte(directive))
+		}) {
+			continue
+		}
+		rooted := tspath.NormalizePath(fileName)
+		sourceFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+			FileName: tspath.RootedFilePath(rooted),
+			PathKey:  tspath.PathKey(rooted),
+		}, string(text), core.GetScriptKindFromFileName(tspath.RootedFilePath(source_name.TreatedAs(rooted))))
+		if runtime.configuration.Rooted(runtime.runtime, fileName, func(directive string) bool {
+			return next_js.HasFileDirective(sourceFile, directive)
+		}) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// isRuntimeSource reports whether the file at fileName is one a runtime's program could root: TypeScript or
+// JavaScript, as the program parses it, an Adamic `.a` file as TypeScript (source_name.TreatedAs).
+func isRuntimeSource(fileName string) bool {
+	switch core.GetScriptKindFromFileName(
+		tspath.RootedFilePath(source_name.TreatedAs(tspath.NormalizePath(fileName))),
+	) {
+	case core.ScriptKindTS, core.ScriptKindTSX, core.ScriptKindJS, core.ScriptKindJSX:
+		return true
+	}
+	return false
 }
 
 // runtimeTypeChecksFile reports whether graph, a runtime's program, type-checks sourceFile as it does a TypeScript

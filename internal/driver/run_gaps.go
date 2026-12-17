@@ -56,10 +56,11 @@ type runGaps struct {
 	// that worker's code. A gap, not a failure, said on its own line in every view and counted on the footer. Next's
 	// build as OpenNext writes it is no gap but a known build (runSummary.KnownBuilds).
 	UntracedWorkers []string `json:"untracedWorkers,omitempty"`
-	// RuntimesNotChecked is each runtime, by its label (`Node`, `Library: Node`), that rooted none of this run's files
-	// where that is no refusal: a nested repository's at a root run, and its settings' own in a project discovered
-	// below them (checkRuntimeTypes). The files such a runtime would hold are the project's own program's to report.
-	// A gap, not a failure, said on its own line in every view.
+	// RuntimesNotChecked is each runtime, by its label (`Node`, `Library: Node`), this run did not check
+	// (checkRuntimeTypes): one that roots none of its files but some other file its settings govern, as a runtime the
+	// root's settings write for a project below them, and one whose tsconfig type-checks none of the files it holds.
+	// The files such a runtime would hold are the project's own program's to report. A gap, not a failure, said on its
+	// own line in every view.
 	RuntimesNotChecked []string `json:"runtimesNotChecked,omitempty"`
 	// ModifiedBuild is a binary built from a modified tree, which no commit reproduces.
 	ModifiedBuild bool `json:"modifiedBuild"`
