@@ -117,4 +117,59 @@ func TestPrintConfigurationAnswersAFileByItsOwnRepositorysSettings(test *testing
 		!strings.Contains(output, perFile) {
 		test.Errorf("bare/Thing.ts: exit %d, want 1 and %q:\n%s", code, perFile, output)
 	}
+
+	// A parent's ignore wins, as it does in the lint (#r1wsj43): a file the root's ignorePatterns take, or an
+	// intermediate repository's, is answered as ignored, naming the pattern and the file that wrote it, never by the
+	// rules of the repository it sits in.
+	for _, row := range []struct {
+		name, rootSettings, probe, want string
+		files                           map[string]string
+	}{
+		{
+			name:         "the root ignores the library",
+			rootSettings: `{"extends":"cohere:adamic","ignorePatterns":["library/**"],"rules":{"no-debugger":"off"}}`,
+			probe:        "library/Thing.ts",
+			want:         `is excluded by ignore pattern "library/**" in Cohere.ts`,
+			files: map[string]string{
+				".gitmodules":  "[submodule \"library\"]\n\tpath = library\n\turl = ../library\n",
+				"library/.git": "gitdir: ../.git/modules/library\n",
+				"library/Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"extends":"cohere:adamic","rules":{"no-debugger":"error"}}`,
+				),
+				"library/Thing.ts": "export const thing = 1;\n",
+			},
+		},
+		{
+			name:         "an intermediate repository ignores its own submodule",
+			rootSettings: `{"extends":"cohere:adamic","rules":{"no-debugger":"off"}}`,
+			probe:        "a/b/Thing.ts",
+			want:         `is excluded by ignore pattern "b/**" in a/Cohere.ts`,
+			files: map[string]string{
+				".gitmodules":   "[submodule \"a\"]\n\tpath = a\n\turl = ../a\n",
+				"a/.git":        "gitdir: ../.git/modules/a\n",
+				"a/.gitmodules": "[submodule \"b\"]\n\tpath = b\n\turl = ../b\n",
+				"a/Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"extends":"cohere:adamic","ignorePatterns":["b/**"],"rules":{"no-debugger":"off"}}`,
+				),
+				"a/b/.git": "gitdir: ../../.git/modules/a/modules/b\n",
+				"a/b/Cohere.ts": settings_fixture.CohereTypeScript(
+					`{"extends":"cohere:adamic","rules":{"no-debugger":"error"}}`,
+				),
+				"a/b/Thing.ts": "export const thing = 1;\n",
+			},
+		},
+	} {
+		files := map[string]string{
+			"tsconfig.json": `{"compilerOptions": {"strict": true, "noEmit": true}, "include": ["**/*.ts"]}`,
+			"Index.ts":      "export const index = 1;\n",
+		}
+		for name, contents := range row.files {
+			files[name] = contents
+		}
+		ignoring := writeSettingsRepository(test, row.rootSettings, files)
+		output, code := runInProcess(test, ignoring, nil, "--print-configuration", row.probe)
+		if code != 0 || !strings.Contains(output, row.want) || strings.Contains(output, `"rules"`) {
+			test.Errorf("%s: exit %d, want 0, %q and no rules:\n%s", row.name, code, row.want, output)
+		}
+	}
 }

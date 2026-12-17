@@ -487,6 +487,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		}
 		lintConfigPath := location.LintConfigFileName
 		projectDirectory := location.Root
+		// Whether the probe is answered by a nested repository's own settings, whose `cohere` pin this run reports
+		// rather than refuses, as its lint does (LoadNestedFor).
+		nestedProbe := false
 		if locateError != nil {
 			if !given["lint-configuration"] {
 				return runEnd{}, locateError
@@ -505,7 +508,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 				return runEnd{}, governingSettingsFileError
 			}
 			if probeSettings != lintConfigPath {
-				lintConfigPath, projectDirectory = probeSettings, ""
+				lintConfigPath, projectDirectory, nestedProbe = probeSettings, "", true
 			}
 		}
 		// Zero config is asked of the file that answers, so a probe in a submodule that keeps no Cohere.ts is told its
@@ -524,9 +527,10 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		); refuseMissingNamedSettingsError != nil {
 			return runEnd{}, refuseMissingNamedSettingsError
 		}
-		lintConfiguration, loadForError := settings.LoadFor(lintConfigPath, projectDirectory, registeredRuleNames())
-		if loadForError != nil {
-			return runEnd{}, fmt.Errorf("reading %s: %w", lintConfigPath, loadForError)
+		lintConfiguration, excluded, loadForError := loadProbeSettings(invocation, location, lintConfigPath,
+			projectDirectory, nestedProbe, probePath)
+		if loadForError != nil || excluded {
+			return runEnd{}, probeLoadError(lintConfigPath, loadForError)
 		}
 		resolved := lintConfiguration.Resolve(probePath)
 		if resolved.Ignored {
@@ -1029,6 +1033,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		// What a library's run leaves of the test material rule, for the summary's gaps.
 		invocation.testSupportFilesNotJudged = testSupportFilesNotJudged(lintConfiguration)
 		writeSetsLine(accountOutput(invocation, invocation.streams.output), lintConfiguration)
+		// What release judged each nested repository whose own pin names another: its pin never refuses the run.
+		invocation.summary.NestedPins = nestedPinsOf(lintConfiguration, runningRelease(invocation))
 		noteUntracedWorkers(invocation, lintConfiguration)
 		noteKnownBuilds(invocation, lintConfiguration)
 		// The run cache's second layer, attached once the config is known and before anything walks.
@@ -1685,6 +1691,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			WalkCost:          lintWalkCost,
 			Details:           *showCoverage,
 			TrustsWithdrawn:   graph.WithdrawnTrusts(rules),
+			NestedOffs:        nestedOffsOf(graph, lintConfiguration),
 		})
 		// The lint phase's line and its coverage are out before whatever runs next, the unused report among it.
 		streams.Show(invocation.streams.output)

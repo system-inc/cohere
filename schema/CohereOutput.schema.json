@@ -1063,6 +1063,36 @@
                         }
                     }
                 },
+                "nestedOffs": {
+                    "type": "array",
+                    "description": "Each nested repository whose own settings turn rules off for its files, one entry a repository, sorted: its root and settings file, relative to the run's root, the rules a file of its own chain turns off for some file it governs, never a set's, and how many of its linted files carry at least one. The footer names each, as `libraries/base: 2 rules off for 2 files (its Cohere.ts)`, and no gap, since an off is a ruling with its reason. Absent when there is none, and a nested repository on cohere's defaults has none.",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["repository", "settingsFile", "rules", "files"],
+                        "properties": {
+                            "repository": { "type": "string" },
+                            "settingsFile": { "type": "string" },
+                            "rules": { "type": "array", "items": { "type": "string" } },
+                            "files": { "type": "integer" }
+                        }
+                    }
+                },
+                "nestedPins": {
+                    "type": "array",
+                    "description": "Each nested repository whose own settings pin cohere to releases the running binary is not, one entry a repository, outermost first: its root and settings file, relative to the run's root, the pin as written and the release that judged it. A root run judges every repository with itself and the pin refuses nothing, so the footer says it as `libraries/base pins cohere 0.2.1213, judged by 0.2.1224`. Absent when there is none, and on a local build, which names no release.",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["repository", "settingsFile", "pin", "judgedBy"],
+                        "properties": {
+                            "repository": { "type": "string" },
+                            "settingsFile": { "type": "string" },
+                            "pin": { "type": "string" },
+                            "judgedBy": { "type": "string" }
+                        }
+                    }
+                },
                 "excludedByIgnorePatterns": {
                     "type": "object",
                     "description": "The files a Go run's settings file's ignorePatterns left out, by each entry's kind, \"none\" for an entry that named none: never linted, fixed or formatted, and no gap, since the project declared them not its own. Absent when they left out none, and for every other run.",

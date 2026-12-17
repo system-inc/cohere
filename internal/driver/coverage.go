@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/system-inc/cohere/internal/settings"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -245,6 +246,11 @@ func classifyTypeScriptCoverage(
 				entry.OffWithoutReason = true
 			}
 		}
+		// A nested repository's reason says whose files it judges, since a set's sentence names the project it was
+		// written for, and Nexus's files under cohere:system-inc/base are not api's (#r1wsj43).
+		if scopedOff > 0 {
+			entry.Details = append(entry.Details, nestedOffReasons(lintConfiguration, name)...)
+		}
 
 		summary.Entries = append(summary.Entries, entry)
 	}
@@ -273,6 +279,23 @@ func classifyTypeScriptCoverage(
 
 	summary.sortEntries()
 	return summary
+}
+
+// nestedOffReasons is why each nested repository's settings turn the rule named name off, each naming the repository
+// whose files it judges and the file or set that said so: `off for libraries/nexus's files by cohere:system-inc/base
+// because ...`. A reason the run's own settings give word for word, from the same file, is said once, as the run's.
+func nestedOffReasons(lintConfiguration *settings.Configuration, name string) []string {
+	own, ownReasoned := lintConfiguration.OffReasonFor(name)
+	var reasons []string
+	for _, nested := range lintConfiguration.Nested() {
+		offReason, reasoned := nested.Configuration.OffReasonFor(name)
+		if !reasoned || (ownReasoned && offReason == own) {
+			continue
+		}
+		reasons = append(reasons, "off for "+relativeWhereBelow(lintConfiguration.Root, nested.Directory)+
+			"'s files by "+relativeWhereBelow(lintConfiguration.Root, offReason.File)+" because "+offReason.Reason)
+	}
+	return reasons
 }
 
 // partOfTheTreeDetail says where a rule ran and where it did not, as terms that add up to every file it
@@ -612,6 +635,8 @@ type lintReport struct {
 	// TrustsWithdrawn is every rule in the run whose trust a guard turned off somewhere withdraws
 	// (Graph.WithdrawnTrusts).
 	TrustsWithdrawn []program.WithdrawnTrust
+	// NestedOffs is what each nested repository's own settings turn off for its files (nestedOffsOf).
+	NestedOffs []nestedOffs
 }
 
 // writeLintReport prints the findings, the lint line, and the coverage block.
@@ -675,6 +700,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.FilesInScope = coverage.FilesWalked - coverage.FilesIgnored
 	invocation.summary.FilesTypesOnly = coverage.FilesTypesOnly
 	invocation.summary.LintedByRulesFrom = rulesFromFilesOf(coverage.FilesNarrowed)
+	invocation.summary.NestedOffs = report.NestedOffs
 	invocation.summary.Gaps.Held.countInScope(invocation.summary.FilesInScope)
 	invocation.summary.Nodes = coverage.NodesVisited
 	invocation.summary.Findings += len(report.Result.Diagnostics)
@@ -778,31 +804,51 @@ func writeUnrunRuleReferences(out *bufio.Writer, references map[string]int) {
 // one with no reason; printing it is what stops a reasoned one becoming a quiet allowance, because a
 // reader of any run can see each place the project and the house disagree and judge whether the reason
 // still holds.
+//
+// Each nested repository's departures follow the run's, named by the repository whose files they judge (#r1wsj43),
+// but for a set's the run's own lines already say word for word.
 func writeDepartures(out *bufio.Writer, lintConfiguration *settings.Configuration) {
-	if lintConfiguration == nil || len(lintConfiguration.Departures) == 0 {
+	if lintConfiguration == nil {
 		return
 	}
-	names := make([]string, 0, len(lintConfiguration.Departures))
-	for name := range lintConfiguration.Departures {
+	said := map[string]bool{}
+	writeDeparturesOf(out, lintConfiguration, lintConfiguration.Root, "", said)
+	for _, nested := range lintConfiguration.Nested() {
+		writeDeparturesOf(out, nested.Configuration, lintConfiguration.Root,
+			" in "+relativeWhereBelow(lintConfiguration.Root, nested.Directory), said)
+	}
+}
+
+// writeDeparturesOf is writeDepartures for one configuration, its files named from root, each line's label followed
+// by where, which names a nested repository and is empty for the run's own. said is what the run's own lines said,
+// filled by the run's and read by each nested repository's, which leaves out a set's departure said there already.
+//
+// Mutates: said the run's own lines fill it, so each nested repository's leaves out what they said
+func writeDeparturesOf(
+	out *bufio.Writer,
+	configuration *settings.Configuration,
+	root string,
+	where string,
+	said map[string]bool,
+) {
+	names := make([]string, 0, len(configuration.Departures))
+	for name := range configuration.Departures {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		departure := lintConfiguration.Departures[name]
+		departure := configuration.Departures[name]
 		file := departure.File
-		if relative, relativePathError := filepath.Rel(
-			lintConfiguration.Root,
-			departure.File,
-		); relativePathError == nil {
+		if relative, relativePathError := filepath.Rel(root, departure.File); relativePathError == nil {
 			file = relative
 		}
-		fmt.Fprintf(
-			out,
-			"  departure: %s is set differently from the house ruling in %s: %s\n",
-			name,
-			file,
-			departure.Reason,
-		)
+		body := fmt.Sprintf("%s is set differently from the house ruling in %s: %s", name, file, departure.Reason)
+		if where == "" {
+			said[body] = true
+		} else if settings_file.IsSet(departure.File) && said[body] {
+			continue
+		}
+		fmt.Fprintf(out, "  departure%s: %s\n", where, body)
 	}
 }
 
@@ -810,19 +856,58 @@ func writeDepartures(out *bufio.Writer, lintConfiguration *settings.Configuratio
 // on every run and by default. A scoped override needs no reason, so one that gives a reason is usually
 // standing in for unfinished work, and printing it keeps that work in front of whoever reads a run until
 // the override can go.
+//
+// Each nested repository's follow the run's, named by the repository whose files they judge (#r1wsj43), but for a
+// set's the run's own lines already say word for word, and then its own chain's reasons for each rule it turns off at
+// top level, which no override line says.
 func writeOverrideReasons(out *bufio.Writer, lintConfiguration *settings.Configuration) {
 	if lintConfiguration == nil {
 		return
 	}
-	for _, override := range lintConfiguration.Overrides {
+	said := map[string]bool{}
+	writeOverrideReasonsOf(out, lintConfiguration, lintConfiguration.Root, "", said)
+	for _, nested := range lintConfiguration.Nested() {
+		where := relativeWhereBelow(lintConfiguration.Root, nested.Directory)
+		writeOverrideReasonsOf(out, nested.Configuration, lintConfiguration.Root, " in "+where, said)
+		writeOwnOffReasons(out, nested.Configuration, lintConfiguration.Root, where)
+	}
+}
+
+// writeOwnOffReasons names each rule configuration turns off at top level by a file of its own chain, never a set,
+// with the reason that file gave: `off in libraries/base: adamic/no-type-predicate by libraries/base/Cohere.ts: ...`.
+func writeOwnOffReasons(out *bufio.Writer, configuration *settings.Configuration, root string, where string) {
+	names := make([]string, 0, len(configuration.OffReasons))
+	for name, offReason := range configuration.OffReasons {
+		if !settings_file.IsSet(offReason.File) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		offReason := configuration.OffReasons[name]
+		fmt.Fprintf(out, "  off in %s: %s by %s: %s\n", where, name, relativeWhereBelow(root, offReason.File),
+			offReason.Reason)
+	}
+}
+
+// writeOverrideReasonsOf is writeOverrideReasons for one configuration, its files named from root, each line's label
+// followed by where, which names a nested repository and is empty for the run's own. said is as writeDeparturesOf
+// reads it.
+//
+// Mutates: said the run's own lines fill it, so each nested repository's leaves out what they said
+func writeOverrideReasonsOf(
+	out *bufio.Writer,
+	configuration *settings.Configuration,
+	root string,
+	where string,
+	said map[string]bool,
+) {
+	for _, override := range configuration.Overrides {
 		if override.Reason == "" {
 			continue
 		}
 		file := override.File
-		if relative, relativePathError := filepath.Rel(
-			lintConfiguration.Root,
-			override.File,
-		); relativePathError == nil {
+		if relative, relativePathError := filepath.Rel(root, override.File); relativePathError == nil {
 			file = relative
 		}
 		names := make([]string, 0, len(override.Rules))
@@ -838,8 +923,14 @@ func writeOverrideReasons(out *bufio.Writer, lintConfiguration *settings.Configu
 		if len(names) > 0 || override.RulesFrom == nil {
 			says = append(says, "sets "+strings.Join(names, ", "))
 		}
-		fmt.Fprintf(out, "  override: %s in %s %s: %s\n",
-			strings.Join(override.Files, ", "), file, strings.Join(says, " and "), override.Reason)
+		body := fmt.Sprintf("%s in %s %s: %s", strings.Join(override.Files, ", "), file, strings.Join(says, " and "),
+			override.Reason)
+		if where == "" {
+			said[body] = true
+		} else if settings_file.IsSet(override.File) && said[body] {
+			continue
+		}
+		fmt.Fprintf(out, "  override%s: %s\n", where, body)
 	}
 }
 

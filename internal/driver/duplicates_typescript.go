@@ -55,8 +55,8 @@ func writeDuplicatesNotRun(invocation *cohereInvocation, requested bool, reason 
 // writeTypeScriptDuplicates prints the duplicates report under `--duplicates` (requested), after every phase, over the
 // graph they checked. A run that built no graph, as `--format-only` builds none, says the report did not run. A run
 // that neither fixes nor lints loaded no settings, so they are read here, since the report leaves out what they
-// ignore, and settings that cannot be read say the report did not run rather than fail a run the report must not
-// move.
+// ignore, each nested repository's by its own (attachNestedConfigurations), and settings that cannot be read say the
+// report did not run rather than fail a run the report must not move.
 func writeTypeScriptDuplicates(
 	invocation *cohereInvocation,
 	callerContext context.Context,
@@ -87,6 +87,24 @@ func writeTypeScriptDuplicates(
 				invocation.streams.output,
 				duplicate_functions.Report{Floor: duplicate_functions.Floor,
 					NotRun: fmt.Sprintf("reading %s: %v", location.LintConfigFileName, loadForError)},
+			)
+			return
+		}
+		// A submodule's files are left out by its own ignores, after its parent's, as its lint leaves them out
+		// (#r1wsj43).
+		if _, attachNestedConfigurationsError := attachNestedConfigurations(
+			graph,
+			location,
+			loaded,
+		); attachNestedConfigurationsError != nil {
+			writeDuplicatesReport(
+				invocation,
+				invocation.streams.output,
+				duplicate_functions.Report{Floor: duplicate_functions.Floor,
+					NotRun: fmt.Sprintf(
+						"reading the nested repositories' settings: %v",
+						attachNestedConfigurationsError,
+					)},
 			)
 			return
 		}

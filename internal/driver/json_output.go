@@ -171,6 +171,12 @@ type summaryJson struct {
 	// LintedByRulesFrom is the checked files an override's `rulesFrom` narrowed, each entry the sets one narrowing
 	// named and how many files it held, linted by those sets' rules alone. Absent when nothing was narrowed.
 	LintedByRulesFrom []rulesFromFiles `json:"lintedByRulesFrom,omitempty"`
+	// NestedOffs is each nested repository whose own settings turn rules off for its files: the repository, its
+	// settings file, the rules and how many of its linted files carry one. Absent when there is none.
+	NestedOffs []nestedOffs `json:"nestedOffs,omitempty"`
+	// NestedPins is each nested repository whose own `cohere` pin the running release does not meet: the repository,
+	// its settings file, the pin as written and the release that judged it. Absent when there is none.
+	NestedPins []nestedPin `json:"nestedPins,omitempty"`
 	// ExcludedByIgnorePatterns is the files a Go run's settings file's ignorePatterns left out, by each entry's kind,
 	// "none" for an entry that named none. Absent when they left out none, and for every other run.
 	ExcludedByIgnorePatterns map[string]int `json:"excludedByIgnorePatterns,omitempty"`
@@ -271,6 +277,8 @@ func summaryAsJson(summary runSummary) summaryJson {
 		TypesOnly:                   summary.FilesTypesOnly,
 		FormatJoinedFromTestdata:    summary.FormatJoinedFromTestdata,
 		LintedByRulesFrom:           summary.LintedByRulesFrom,
+		NestedOffs:                  summary.NestedOffs,
+		NestedPins:                  summary.NestedPins,
 		ExcludedByIgnorePatterns:    summary.ExcludedByIgnorePatterns,
 		Nodes:                       summary.Nodes,
 		Gaps:                        summary.Gaps,

@@ -127,6 +127,14 @@ type runSummary struct {
 	// narrowing named: linted by those sets' rules alone, so a reader never takes them for fully linted (#xm60qr6).
 	// Nil when nothing was narrowed. A replay keeps it, since the verdict it repeats was reached with those rules.
 	LintedByRulesFrom []rulesFromFiles
+	// NestedOffs is what each nested repository's own settings turn off for its files, by repository (#r1wsj43): the
+	// root's footer names each, so a submodule's debt stays visible from the root. Nil when no nested repository's own
+	// chain turns anything off. A replay keeps it, since the verdict it repeats was reached under those settings.
+	NestedOffs []nestedOffs
+	// NestedPins is each nested repository whose own `cohere` pin the running release does not meet, which judged it
+	// all the same (#r1wsj43, S6). Nil when there is none. A replay keeps it, since the release that judged it is
+	// the one the replay repeats.
+	NestedPins []nestedPin
 	// ExcludedByIgnorePatterns is how many files a Go project record left out by the settings file's ignorePatterns,
 	// by the kind each entry named, "none" for one that named no kind (#en9z6vh). Nil when it left out none.
 	ExcludedByIgnorePatterns map[string]int

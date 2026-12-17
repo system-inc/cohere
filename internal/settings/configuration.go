@@ -95,6 +95,10 @@ type Configuration struct {
 	// every project extending it, and a set is never a project.
 	ProjectKind project_kind.Kind
 
+	// unmetPin is checkCoherePin's refusal of CohereVersion by this binary's release, nil when it pins none or the
+	// release meets it. LoadFor and LoadHouse return it; a nested repository's load keeps it (LoadNestedFor).
+	unmetPin error
+
 	// Runtimes is each runtime the project's own file names under `runtimes`, sorted by name, or nil when it names
 	// none. Only the project's own file may write them: a runtime's configuration is a path beside that file, and
 	// a set or a file another extends would decide for every project extending it. Nothing checks with them yet.
@@ -191,6 +195,32 @@ func (configuration *Configuration) OverrideDeciding(path string, ruleName strin
 		}
 	}
 	return nil
+}
+
+// SettingWriter is the file or set that wrote the setting in force for the rule key at path: the override that
+// decides it there, or else the file of the chain that wrote it at top level, through the nested repository and the
+// house variant that resolve path. Empty when no file wrote it, as for an off the house pads into a variant for a set
+// the file does not get, and when only a narrowing's `rulesFrom` turned it off, which is the narrowing's ruling and
+// counted as one (rulesFromFiles).
+func (configuration *Configuration) SettingWriter(path string, key string) string {
+	if configuration == nil {
+		return ""
+	}
+	if nested := configuration.repositories.governing(configuration, path); nested != nil {
+		return nested.Configuration.SettingWriter(path, key)
+	}
+	if configuration.house != nil {
+		return configuration.house.variantFor(path).SettingWriter(path, key)
+	}
+	if override := configuration.OverrideDeciding(path, key); override != nil {
+		for written := range override.Rules {
+			if KeyReachesRule(written, key) {
+				return override.File
+			}
+		}
+		return ""
+	}
+	return configuration.ruleWriters[key]
 }
 
 // RuleKeys returns every rule name the config mentions, in the base block or any override, at any
