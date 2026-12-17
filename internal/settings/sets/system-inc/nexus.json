@@ -1,6 +1,7 @@
 {
     "extends": "cohere:typescript",
     "departures": {
+        "no-control-regex": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on as written here, and this keeps that form over cohere:typescript's, at error: terminal parsing matches those two bytes, ESC and BEL, and spelling them through `String.fromCharCode` would only hide them.",
         "no-implicit-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): the Base chain turns it on as written here and the Structure chain turns it off, and off is looser, so it is on, at error.",
         "no-restricted-globals": "Generated as the strictest reading of the consumer chains that judge the code of Nexus, the Structure chain and the Base chain (#c8hbhd2): every one of them turns it on, and this keeps every restriction any of them or cohere:typescript names, at error."
     },
@@ -101,6 +102,12 @@
             "error",
             {
                 "aliasesFromTsconfigPaths": true
+            }
+        ],
+        "no-control-regex": [
+            "error",
+            {
+                "allowedEscapes": ["\u001b", "\u0007"]
             }
         ],
         "no-implicit-globals": "error",
@@ -283,5 +290,31 @@
         "structure/react-hook-require-result-naming": "error",
         "structure/storage-no-direct-local-storage": "error",
         "structure/tailwind-no-physical-direction": "error"
-    }
+    },
+    "overrides": [
+        {
+            "files": [
+                "**/*.test.ts",
+                "**/*.test.tsx",
+                "**/*.test.js",
+                "**/*.test.jsx",
+                "**/*.test.mts",
+                "**/*.test.cts",
+                "**/*.test.a",
+                "**/tests/**"
+            ],
+            "rules": {
+                "@typescript-eslint/ban-ts-comment": [
+                    "error",
+                    {
+                        "ts-expect-error": "allow-with-description",
+                        "ts-ignore": true,
+                        "ts-nocheck": true,
+                        "ts-check": true
+                    }
+                ]
+            },
+            "reason": "A test may write `@ts-expect-error` with a description: a test that a call does not compile has no other spelling, and the description says what must not compile. `@ts-ignore` and `@ts-nocheck` stay refused here too, as does `@ts-check`, as everywhere in the library (#c8hbhd2)."
+        }
+    ]
 }

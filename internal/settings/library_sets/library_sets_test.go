@@ -2,13 +2,17 @@ package library_sets
 
 import (
 	"encoding/json"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/sets"
+	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // regenerate is the command that writes the library sets again, for a failure to name.
@@ -208,8 +212,18 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 			`["error",{"allowInterfaces":"with-single-extends"}]`,
 			`["error",{"allowInterfaces":"with-single-extends"}]`,
 		}, `"error"`},
+		// no-control-regex keeps the form its row names, ESC and BEL, where every chain gives exactly it.
+		{"no-control-regex", `"error"`, []string{
+			`["error",{"allowedEscapes":["\u001b","\u0007"]}]`,
+			`["error",{"allowedEscapes":["\u001b","\u0007"]}]`,
+		}, `["error",{"allowedEscapes":["\u001b","\u0007"]}]`},
+		// Chains that agree on any other form, or disagree, are intersected with cohere:typescript's bare form.
 		{"no-control-regex", `"error"`,
 			[]string{`["error",{"allowedEscapes":["a"]}]`, `["error",{"allowedEscapes":["a"]}]`}, `"error"`},
+		{"no-control-regex", `"error"`, []string{
+			`["error",{"allowedEscapes":["\u001b","\u0007"]}]`,
+			`["error",{"allowedEscapes":["\u001b"]}]`,
+		}, `"error"`},
 		{"no-restricted-globals", `["error","a","b"]`,
 			[]string{`["error",{"name":"c"},"a","b"]`, `["error","a"]`}, `["error",{"name":"c"},"a","b"]`},
 	} {
@@ -246,6 +260,78 @@ func TestCohereTypeScriptsFormJoinsTheRanking(test *testing.T) {
 		if unionError == nil || !strings.Contains(unionError.Error(), check.rule) ||
 			!strings.Contains(unionError.Error(), check.want) {
 			test.Errorf("%s over %v fails with %v, want it named with %q", check.rule, check.chains, unionError,
+				check.want)
+		}
+	}
+}
+
+// An allowance key is intersected only where its row says the rule grants nothing without it, since the
+// intersection drops a key one chain leaves out. A key whose absence is permissive, or whose absence the row does
+// not say, fails by the rule's name and the key's.
+func TestAnAllowanceKeyWhoseAbsenceIsNotStrictFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "nexus/correctness-require-clock"
+	inputs := []settings.RuleSetting{
+		settingWritten(test, `["error",{"allowedThings":["a"]}]`),
+		settingWritten(test, `"error"`),
+	}
+	for _, absence := range []KeyAbsence{KeyAbsencePermissive, ""} {
+		ranking := Ranking{Kind: RankingAllowance, Keys: map[string]KeyAbsence{"allowedThings": absence}}
+		_, intersectError := intersectAllowances(rule, ranking, inputs)
+		if intersectError == nil || !strings.Contains(intersectError.Error(), rule) ||
+			!strings.Contains(intersectError.Error(), `"allowedThings"`) {
+			test.Errorf("a key whose absence reads %q intersects with %v, want a failure naming %s and the key",
+				absence, intersectError, rule)
+		}
+	}
+	strict := Ranking{Kind: RankingAllowance, Keys: map[string]KeyAbsence{"allowedThings": KeyAbsenceStrict}}
+	if options, intersectError := intersectAllowances(rule, strict, inputs); intersectError != nil || options != nil {
+		test.Errorf("a strict key one chain leaves out gives %s and %v, want no options", joinOptions(options),
+			intersectError)
+	}
+}
+
+// The test files the declared exceptions name are the ones source_name.IsTestFile calls tests, and every file under
+// a folder named `tests`, and nothing else: a `.mjs` test, a `.spec` file and a folder whose name only holds the
+// word are not among them.
+func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
+	test.Parallel()
+	names := []string{
+		"source/Dog.test.ts", "source/Dog.test.tsx", "source/Dog.test.js", "source/Dog.test.jsx",
+		"source/Dog.test.mts", "source/Dog.test.cts", "source/Dog.test.a", "Dog.test.ts",
+		"tests/Helper.ts", "source/tests/recorded-streams/Stream.json", "source/module/tests/Fixture.ts",
+		"source/Dog.ts", "source/Dog.test.mjs", "source/Dog.spec.ts", "source/contests/Entry.ts",
+		"source/tests.ts", "source/Dog.test.ts.snap",
+	}
+	for _, exception := range Exceptions {
+		for _, name := range names {
+			want := source_name.IsTestFile(name) || slices.Contains(strings.Split(path.Dir(name), "/"), "tests")
+			if got := settings_file.MatchAny(exception.Files, name); got != want {
+				test.Errorf("the exception for %s matches %s: %v, and a test file or one under tests is %v",
+					exception.Rule, name, got, want)
+			}
+		}
+	}
+}
+
+// An exception is narrower than the union: one whose files reach every file, or that names a rule the set does
+// not turn on, fails the generator by the rule's name.
+func TestAnExceptionReachingEveryFileOrNoRuleFailsByName(test *testing.T) {
+	test.Parallel()
+	const rule = "@typescript-eslint/ban-ts-comment"
+	union := map[string]ruling{rule: {}}
+	for _, check := range []struct {
+		exception Exception
+		want      string
+	}{
+		{Exception{Rule: rule, Files: []string{"**/*.test.ts", "**"}, Options: `{}`}, `reaches every file with "**"`},
+		{Exception{Rule: rule, Files: []string{"**/*.ts"}, Options: `{}`}, `reaches every file with "**/*.ts"`},
+		{Exception{Rule: "no-debugger", Files: []string{"**/*.test.ts"}, Options: `{}`}, "does not turn on"},
+	} {
+		exceptionsError := declaredExceptions(&setFile{}, Libraries[0], union, []Exception{check.exception})
+		if exceptionsError == nil || !strings.Contains(exceptionsError.Error(), check.exception.Rule) ||
+			!strings.Contains(exceptionsError.Error(), check.want) {
+			test.Errorf("the exception %+v fails with %v, want it named with %q", check.exception, exceptionsError,
 				check.want)
 		}
 	}
