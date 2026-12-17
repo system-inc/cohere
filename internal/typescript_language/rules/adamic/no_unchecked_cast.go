@@ -98,6 +98,13 @@ const CheckedDowncastNote = "checked downcast"
  *   module declares too, since a brand is structural (phantomKeyIndex), which makes the verdict read every file
  *   and keys it on the program fingerprint. A mint checks nothing on Adamic or on tsc alike, so
  *   runtimeChecksEmitted leaves it as it is.
+ * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
+ *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
+ *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
+ *   (patternProof, templatePatternRefusal). Only the true side is proven, so `value is StampType`
+ *   over the same test stays refused by adamic/no-type-predicate. It is counted as a note, PatternProvenCastNote,
+ *   under either setting, since the test runs on tsc as on Adamic. A cast in the true arm of a test that doesn't
+ *   prove it reports patternDoesNotProve, naming why.
  *
  * # runtimeChecksEmitted
  *
@@ -125,8 +132,9 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 	// A mint's verdict reads which files declare its phantom keys, every file the program holds
 	// (phantomKeysOf), and the fingerprint keys its findings on exactly that, named from the current directory.
 	// Reading every file's bodies is what no shape covers, so the rule is keyed on its closure's contents beside
-	// the fingerprint, as every rule with a program fingerprint and the checker is.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	// the fingerprint, as every rule with a program fingerprint and the checker is. A pattern proof asks whether a
+	// test calls the default library's RegExp method (patternTestRefusal).
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
 	ProgramFingerprint: noUncheckedCastFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUncheckedCastOptions]) rule.Listeners {
@@ -189,6 +197,29 @@ var NoUncheckedCast = rule.Rule[NoUncheckedCastOptions]{
 						return
 					}
 					report(node, noUncheckedDowncastText, source, target)
+					return
+				}
+				// A pattern test proves its true side on Adamic and on tsc alike, since the test itself runs, so
+				// runtimeChecksEmitted leaves it as it is.
+				cast := patternCast{
+					typeChecker: typeChecker,
+					sourceFile:  ruleContext.SourceFile,
+					source:      source,
+					target:      target,
+				}
+				if tested, reason := patternProof(cast, ruleContext.Program, node); tested {
+					if reason == "" {
+						ruleContext.Note(PatternProvenCastNote)
+						return
+					}
+					ruleContext.ReportNode(node, rule.Message{
+						Id: patternDoesNotProveText.Id,
+						Description: patternDoesNotProveText.Render(map[string]string{
+							"source": typeChecker.TypeToString(source),
+							"target": typeChecker.TypeToString(target),
+							"reason": reason,
+						}),
+					})
 					return
 				}
 			} else if target.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 ||
