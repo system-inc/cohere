@@ -795,6 +795,7 @@ func runProjects(
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
 	facts.ProgramBuilds = builtPrograms(invocation)
 	facts.LeftOut = found.LeftOutLanguages
+	facts.WholeProjects = wholeProjectsBeyondTheStart(found.Root, runs, startedIn)
 	facts.UncheckedNamedPaths, facts.NoNamedPathChecked = found.UncheckedNamedPaths, found.NoNamedPathChecked
 	switch {
 	case oneLine:

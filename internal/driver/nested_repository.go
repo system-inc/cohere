@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 	"github.com/system-inc/cohere/internal/edit"
@@ -74,6 +76,92 @@ func runWriteRepositoryRoot(invocation *cohereInvocation, location projectLocati
 		start = startedIn
 	}
 	return writeRepositoryRoot(start, location.Root)
+}
+
+// narrowToStartingRepository is the files a run started inside a nested repository judges: that repository's, and
+// the repositories below it, which are the files it may write (#r1wsj43). A repository whose root holds no project of
+// its own, as Base and Structure hold no tsconfig, is located as the project above it, whose program is built whole so
+// types and module resolution read every file. Its run covers its own files, as a named directory narrows a run,
+// each judged by its own repository's settings, so the findings and counts are the root run's for those same files.
+//
+// Not widened to the files that import them, as a named path's dependent closure is: a parent's file that imports the
+// library belongs to the parent, whose own run judges it. The whole tree, unchanged, when the run started in the
+// project's own repository, repositoryRoot then being the project's root (writeRepositoryRoot).
+//
+// A file is matched to the repository by its path as the program spells it, which is the spelling the run was started
+// under: the compiler names each file from the tsconfig the walk up found, and the repository is found by the same walk
+// from the same start, so a root reached through a link (/tmp for /private/tmp) or a submodule linked in from elsewhere
+// is spelled one way on both sides (TestARunStartedInsideANestedRepositoryThroughALinkJudgesTheSameFiles).
+//
+// The program's files left out are counted as outside the repository (outsideScopeReason), so a repository the
+// program holds no file of ends as a run that checked nothing, and says why, never green over no file: the type check
+// and lint check none (settleNothingChecked), while the run still formats the repository's own files.
+//
+// Mutates: invocation the reason a file outside the repository was left out is the run's to say
+func narrowToStartingRepository(
+	invocation *cohereInvocation,
+	projectRoot string,
+	repositoryRoot string,
+	projectFiles []*ast.SourceFile,
+) (formatScope, []*ast.SourceFile) {
+	if filepath.Clean(repositoryRoot) == filepath.Clean(projectRoot) {
+		return formatScope{Everything: true}, projectFiles
+	}
+	kept := make([]*ast.SourceFile, 0, len(projectFiles))
+	index := map[string]struct{}{}
+	fileNames := []string{}
+	for _, sourceFile := range projectFiles {
+		path := filepath.Clean(sourceFile.FileName().AsString())
+		if !pathWithin(path, repositoryRoot) {
+			continue
+		}
+		kept = append(kept, sourceFile)
+		index[path] = struct{}{}
+		fileNames = append(fileNames, path)
+	}
+	sort.Strings(fileNames)
+	relative, relativeError := filepath.Rel(projectRoot, repositoryRoot)
+	if relativeError != nil {
+		relative = repositoryRoot
+	}
+	request := "the files of nested repository " + filepath.ToSlash(relative)
+	invocation.outsideScopeReason = "outside nested repository " + filepath.ToSlash(relative)
+	return formatScope{
+		FileNames:          fileNames,
+		index:              index,
+		Description:        request,
+		RequestDescription: request,
+	}, kept
+}
+
+// wholeProjectsBeyondTheStart is the words for each Go or Swift project's run that judged its whole project, beyond the
+// nested repository the run started inside (writeRepositoryRoot of startedIn), as `api (Go) judged its whole project,
+// not only libraries/base`. A TypeScript run there narrows to that repository's files (narrowToStartingRepository); Go
+// and Swift do not yet, so the footer names each one that judged more, rather than read as covering that repository
+// alone. A project inside the starting repository judged only its files and is not named. None for a run started in
+// the root's own repository.
+func wholeProjectsBeyondTheStart(root string, runs []projectRun, startedIn string) []string {
+	repository := writeRepositoryRoot(startedIn, root)
+	if startedIn == "" || filepath.Clean(repository) == filepath.Clean(root) {
+		return nil
+	}
+	relative, relativeError := filepath.Rel(root, repository)
+	if relativeError != nil {
+		relative = repository
+	}
+	var segments []string
+	for _, checked := range runs {
+		kind := checked.project.Kind
+		if kind != projectKindGoModule && kind != projectKindSwiftPackage {
+			continue
+		}
+		if pathWithin(filepath.Join(root, filepath.FromSlash(checked.project.Directory)), repository) {
+			continue
+		}
+		segments = append(segments, checked.label+" ("+kind.label()+") judged its whole project, not only "+
+			filepath.ToSlash(relative))
+	}
+	return segments
 }
 
 // unwritableRepository says why a run writing repositoryRoot may not write fileName, as the phrase a

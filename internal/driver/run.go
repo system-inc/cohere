@@ -925,6 +925,8 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		if graph != nil {
 			lintScope, projectFiles = narrowToClosure(invocation, graph, scope, projectFiles)
 		}
+	} else if graph != nil {
+		lintScope, projectFiles = narrowToStartingRepository(invocation, location.Root, repositoryRoot, projectFiles)
 	}
 
 	switch {
@@ -1650,7 +1652,7 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 			}
 			// A config that matched no file leaves lint nothing to ask, as the fix phase does for no file in scope,
 			// and the walk refuses an empty set; the run reads as the project with no file of its language it is.
-			if !graph.EmptyProject() {
+			if !graph.EmptyProject() && len(projectFiles) > 0 {
 				walked, walkError := graph.Walk(backgroundContext, projectFiles, rules)
 				if walkError != nil {
 					return runEnd{}, fmt.Errorf("running rules: %w", walkError)

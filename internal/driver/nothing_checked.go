@@ -72,7 +72,11 @@ func addTypeScriptExcluded(
 	root string,
 ) {
 	if outside := len(graph.ProjectFiles()) - len(projectFiles); outside > 0 {
-		invocation.summary.Gaps.addExcluded(outsideNamedPaths, "", outside)
+		reason := outsideNamedPaths
+		if invocation.outsideScopeReason != "" {
+			reason = invocation.outsideScopeReason
+		}
+		invocation.summary.Gaps.addExcluded(reason, "", outside)
 	}
 	if projectSettings == nil {
 		return

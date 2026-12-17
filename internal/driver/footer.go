@@ -469,6 +469,11 @@ type overallFacts struct {
 	// LeftOut are the languages here that the two flags did not name, named on the line so a run that checked some
 	// languages never reads as a green over all of them (#s7gt4bj).
 	LeftOut []string
+	// WholeProjects is each Go or Swift project's run that judged its whole project while the run started inside a
+	// nested repository, whose TypeScript files alone the run narrows to (narrowToStartingRepository), as
+	// `api (Go) judged its whole project, not only libraries/base`. Named so a run started inside never reads as
+	// covering only that repository when it did not (#r1wsj43). Empty for a run started in the root's repository.
+	WholeProjects []string
 	// UncheckedNamedPaths is how many of the paths a run named are in no program here, which no type check or lint
 	// read, named on the line as a gap, and NoNamedPathChecked is whether that is every one, which fails it: the run
 	// then checked their format alone (#sx0kc64).
@@ -531,6 +536,9 @@ func overallFooter(facts overallFacts, style textStyle) string {
 	}
 	if segment := leftOutSegment(facts.LeftOut); segment != "" {
 		line += " • " + segment
+	}
+	for _, segment := range facts.WholeProjects {
+		line += " • ⚠ " + segment
 	}
 	if segment := uncheckedNamedPathsSegment(facts); segment != "" {
 		line += " • " + segment

@@ -23,6 +23,10 @@ type cohereInvocation struct {
 	output outputSettings
 	// summary is the run's summary, filled as the phases finish and rendered at the end.
 	summary runSummary
+	// outsideScopeReason is why the program's files outside the run's scope were left out, as a run that checked
+	// nothing says it: a run started inside a nested repository sets it (narrowToStartingRepository), and empty means
+	// the named paths' narrowing (outsideNamedPaths).
+	outsideScopeReason string
 	// open is the --open report, nil when the run was not asked to open files.
 	open *openReport
 	// cacheOff is `--no-cache`: no cache is read or written for the project. The run cache, the format record and
