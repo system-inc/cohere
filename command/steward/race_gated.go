@@ -538,6 +538,13 @@ var raceGated = []raceEntry{
 			"side, where go/types races on a type it expands lazily unless the load expands it first (#v42qbm3)",
 	},
 	{
+		directory: "internal/testing/library_entry",
+		run:       "AtOnce",
+		reason: "TestTwoRunsAtOnceReadTheSetsTheyInstall starts two cohere.Runs in one process, each installing the " +
+			"sets as it starts, which raced write against write before the install wrote once (#fhsb5ay). It runs " +
+			"only the at-once tests: the package's others run the built binaries as children, built without -race",
+	},
+	{
 		directory: "internal/typescript_language/program",
 		reason: "programs check, parse libraries and record their run cache at " +
 			"once, and every rule walks a file while a checker and a reader read its tree " +

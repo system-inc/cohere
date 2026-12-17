@@ -27,8 +27,9 @@ var ErrorNoSetsInstalled = errors.New("no sets were installed; a program that re
 	"with carried_sets.Install at its start")
 
 // UseSets has every later read of a set read from files, each named as the embedded tree names it
-// (`typescript.json`). carried_sets.Install calls it with the sets cohere carries, once, at a program's start or a
-// test package's TestMain, before anything reads settings, so no read races the write.
+// (`typescript.json`). It is for a program's start and a TestMain alone, before anything reads settings, so no read
+// races its write: a program calls it through carried_sets.Install, which writes once per process however many runs
+// call it, and a test that needs sets of its own swaps them in with ReplaceSetFilesForTest.
 func UseSets(files fs.ReadFileFS) {
 	setFiles = files
 }
