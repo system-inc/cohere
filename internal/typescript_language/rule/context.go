@@ -63,10 +63,13 @@ type Context struct {
 // settings, overrides included, and never from which files a run walked, so a run scoped to one file answers as a
 // whole run does.
 //
-// The findings cache holds the answers in its key, so a verdict that asks never replays under settings that would
-// answer otherwise: every settings file's bytes are in the key, which fixes every file's resolution, and the rules
-// off for some linted file are in it too, each with the first file it is off for, since adding a file can change
-// either without any settings file changing (findingsCacheKey in internal/driver/run_cache.go).
+// The findings cache holds the answers, so a verdict that asks never replays under settings that would answer
+// otherwise. RuleOnFor reads the file's own resolution, which the fingerprint of its own repository's settings fixes,
+// and every cached entry holds that fingerprint (program.LintCacheEntry.Settings). RuleOnEverywhere and
+// RuleOffSomewhere read every linted file's resolution, in every repository of the program, so the findings key holds
+// their whole answer: each rule off for some linted file, the first file it is off for, and the override or nested
+// settings file that turns it off there, since adding a file or turning a guard off in any repository can change it
+// while the asking file's own settings stay the same (findingsCacheKey in internal/driver/run_cache.go, #r1wsj43).
 type RuleSettings interface {
 	// RuleOnFor reports whether the configuration turns ruleName on for this file.
 	RuleOnFor(ruleName string) bool

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -156,7 +157,7 @@ func (graph *Graph) rootRelative(path string) string {
 
 // RulesOffSomewhere is every registered rule that some file the program lints has off, sorted, each with everything
 // RuleOffSomewhere's answer says of where: exactly the rules it answers off for, as `name file overrideIn patterns
-// settingsIn`, tab-separated, the patterns joined by commas. It is what the findings cache's key holds of
+// settingsIn`, each part quoted (ruleOffSomewhereLine). It is what the findings cache's key holds of
 // RuleOffSomewhere, since a file added or removed can change which rules are off somewhere, or the first file one is
 // off for, which a finding may name, while no settings file and no asked file's bytes change. The words of where it
 // is off are here too, the override's file and patterns and the nested repository's settings file
@@ -170,12 +171,28 @@ func (graph *Graph) RulesOffSomewhere() []string {
 	off := []string{}
 	for _, name := range graph.RegisteredRuleNames {
 		if where, isOff := graph.ruleOffSomewhere(name); isOff {
-			off = append(off, strings.Join([]string{name, where.File, where.OverrideIn,
-				strings.Join(where.OverrideFiles, ","), where.SettingsIn}, "\t"))
+			off = append(off, ruleOffSomewhereLine(name, where))
 		}
 	}
 	sort.Strings(off)
 	return off
+}
+
+// ruleOffSomewhereLine is one rule's line of RulesOffSomewhere: the rule's name, the file, the override's file, its
+// patterns and the nested settings file, each quoted, so no pattern holding a comma or a tab reads as two, and no two
+// answers share a line.
+func ruleOffSomewhereLine(name string, where rule.RuleOff) string {
+	patterns := make([]string, 0, len(where.OverrideFiles))
+	for _, pattern := range where.OverrideFiles {
+		patterns = append(patterns, strconv.Quote(pattern))
+	}
+	return strings.Join([]string{
+		strconv.Quote(name),
+		strconv.Quote(where.File),
+		strconv.Quote(where.OverrideIn),
+		"[" + strings.Join(patterns, ",") + "]",
+		strconv.Quote(where.SettingsIn),
+	}, "\t")
 }
 
 // WithdrawnTrust is a rule whose verdict trusts another rule, its guard, to be on for every file the program lints

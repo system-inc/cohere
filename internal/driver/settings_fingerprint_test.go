@@ -1,10 +1,14 @@
 package driver
 
 import (
+	"crypto/sha256"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
+	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
 
 // settingsFingerprintTsconfig is the run cache fixture's tsconfig with every settings file left out of the program,
@@ -119,4 +123,41 @@ func TestMovingWhereANestedRepositoryTurnsAGuardOffMovesTheFindingsKey(test *tes
 		`{"rules":{"no-debugger":"error"},"overrides":[{"files":["Long.ts","Other.ts"],"rules":{"no-debugger":"off"}}]}`,
 	))
 	requireJudged(fixture, "the library's off moved into an override", "4", "0")
+}
+
+// Each line of a settings fingerprint is a fact the fingerprint moves on alone (#r1wsj43): two configurations alike in
+// all but which per-file house sets their files get, and two settings files alike in all but where they sit, give
+// different fingerprints. Each pair would share one without its line, `house-sets=` and `settings-file`, and a cached
+// finding would replay under settings that judge its file otherwise.
+func TestEachLineOfASettingsFingerprintMovesItAlone(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	anchor := program.NewPathAnchor(root)
+	fingerprint := func(settingsFile string, detection settings.HouseDetection) [sha256.Size]byte {
+		test.Helper()
+		location := projectLocation{Root: root, LintConfigFileName: filepath.Join(root, settingsFile)}
+		configuration, loadError := settings.LoadHouse(location.LintConfigFileName, root, nil, detection)
+		if loadError != nil {
+			test.Fatal(loadError)
+		}
+		digest, settingsFingerprintOfError := settingsFingerprintOf(location, configuration, anchor)
+		if settingsFingerprintOfError != nil {
+			test.Fatal(settingsFingerprintOfError)
+		}
+		return digest
+	}
+	none := settings.HouseDetection{}
+	react := settings.HouseDetection{ReactFiles: map[string]bool{filepath.Join(root, "Component.tsx"): true}}
+	if fingerprint("Cohere.ts", none) == fingerprint("Cohere.ts", react) {
+		test.Error("two configurations differing only in which files get cohere:react share a fingerprint")
+	}
+	if fingerprint(
+		filepath.Join("first", "Cohere.ts"),
+		none,
+	) == fingerprint(
+		filepath.Join("second", "Cohere.ts"),
+		none,
+	) {
+		test.Error("two settings files differing only in where they sit share a fingerprint")
+	}
 }

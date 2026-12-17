@@ -113,10 +113,11 @@ var (
  * that does it, so a count that grew after one override for one file reads as what it is. Every other finding
  * reads as it does with the trust held, and `--verbose` lists each withdrawn trust once (rule.Traits.Guards).
  *
- * The answer is read from the settings, never from the files a run walks, and the findings cache's key holds
- * every settings file's bytes and the rules some linted file has off, each with the first file it is off for
- * (findingsCacheKey in internal/driver/run_cache.go). So a change to either rule's setting anywhere, or a file
- * added where one is off, runs this rule again on every file, and the file a finding names is current.
+ * The answer is read from the settings, never from the files a run walks. The findings cache's key holds the rules
+ * some linted file has off, in every repository of the program, each with the first file it is off for and the
+ * override or nested settings file that turns it off there (findingsCacheKey in internal/driver/run_cache.go,
+ * #r1wsj43). So turning either rule off anywhere, moving where it is off, or adding a file where one is off runs this
+ * rule again on every file, and the file and override a finding names are current.
  *
  * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
  * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
