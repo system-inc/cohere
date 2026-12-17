@@ -792,9 +792,10 @@ func predicateTrustedLibraryFunction(typeChecker *checker.Checker, program rule.
 	if symbol == nil {
 		return false
 	}
-	// An array's `every`, which the recursive proof trusts (no_type_predicate_flow_proof_recursive.go), is an
-	// instance method, so it is known by its declaration rather than as a global's property.
-	if predicateArrayEvery(program, symbol) {
+	// An array's `every`, which the recursive proof trusts (no_type_predicate_flow_proof_recursive.go), and a
+	// RegExp's `test`, which adamic/no-unchecked-cast's pattern proof trusts (patternRegExpTest), are instance
+	// methods, so each is known by its declaration rather than as a global's property.
+	if predicateArrayEvery(program, symbol) || patternRegExpTest(program, symbol) {
 		return true
 	}
 	for _, predicate := range predicateTrustedLibraryFunctions {

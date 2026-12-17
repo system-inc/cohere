@@ -47,7 +47,8 @@ type patternCast struct {
  *     (type_checking.SymbolWrittenUnder), so nothing between the test and the cast can change it, with no `arguments`
  *     or `eval` in the scope that declares it, either of which can rewrite it unseen;
  *   - the value is typed `string` at the test and at the cast, so `test` read the string the cast names;
- *   - `test` is the default library's RegExp method, called directly with that one argument;
+ *   - `test` is the default library's RegExp method (patternRegExpTest), called directly with that one argument,
+ *     trusted only beside adamic/no-instanceof-redefinition, which reports each write to it;
  *   - the pattern is a regular expression literal, written in the test or held in a module `const` its file uses for
  *     nothing but calling `test` and never exports, since `compile` recompiles a RegExp in place;
  *   - the target is one template literal type of `${number}` placeholders, and templatePatternRefusal decides that
@@ -124,8 +125,7 @@ func patternTestRefusal(cast patternCast, program rule.Program, call *ast.Node, 
 	switch {
 	case call.Flags&ast.NodeFlagsOptionalChain != 0:
 		return "the test is an optional call"
-	case member == nil || member.Parent() == nil || member.Parent().Name() != "RegExp" ||
-		!rule.IsSymbolFromDefaultLibrary(program, member) ||
+	case !patternRegExpTest(program, member) ||
 		signature == nil || signature.Declaration() == nil ||
 		!rule.IsSourceFileDefaultLibrary(program, ast.GetSourceFileOfNode(signature.Declaration())):
 		return "`test` isn't the default library's RegExp method"
@@ -136,6 +136,27 @@ func patternTestRefusal(cast patternCast, program rule.Program, call *ast.Node, 
 	}
 	pattern, flags := regex_syntax.PatternAndFlags(literal.Text())
 	return templatePatternRefusal(pattern, flags, cast.target.AsTemplateLiteralType().Texts())
+}
+
+// patternRegExpTest reports whether symbol is the default library's RegExp `test`, the method a pattern proof trusts
+// to say whether a string matches: a method signature named `test` of lib's RegExp interface. Its answer is the
+// proof, so adamic/no-instanceof-redefinition reports each write to it (predicateTrustedLibraryFunction), onto
+// `RegExp.prototype` or onto a pattern.
+func patternRegExpTest(program rule.Program, symbol *ast.Symbol) bool {
+	if symbol == nil || symbol.Name() != "test" {
+		return false
+	}
+	for _, declaration := range symbol.Declarations() {
+		holder := declaration.Parent
+		if declaration.Kind != ast.KindMethodSignature || holder == nil ||
+			holder.Kind != ast.KindInterfaceDeclaration || holder.Name() == nil || holder.Name().Text() != "RegExp" {
+			continue
+		}
+		if file := ast.GetSourceFileOfNode(declaration); file != nil && rule.IsSourceFileDefaultLibrary(program, file) {
+			return true
+		}
+	}
+	return false
 }
 
 // patternBindingRefusal is "" when the tested binding holds at the cast what it held at the test: a parameter or a

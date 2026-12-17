@@ -101,7 +101,9 @@ const CheckedDowncastNote = "checked downcast"
  * - A pattern-guarded cast, or decoder, by Adamic's ruling on #97kzdhp (`Adamic.md#narrowing.pattern-proves-template`):
  *   `stampPattern.test(value) ? (value as StampType) : undefined`, where StampType is a template literal type of
  *   `${number}` placeholders and every string the anchored literal pattern matches is one tsc reads as it
- *   (patternProof, templatePatternRefusal). Only the true side is proven, so `value is StampType`
+ *   (patternProof, templatePatternRefusal). It trusts lib's RegExp `test` to answer, and holds only beside
+ *   adamic/no-instanceof-redefinition, which reports each write to `RegExp.prototype.test` or to a pattern's `test`
+ *   (patternRegExpTest). Only the true side is proven, so `value is StampType`
  *   over the same test stays refused by adamic/no-type-predicate. It is counted as a note, PatternProvenCastNote,
  *   under either setting, since the test runs on tsc as on Adamic. A cast in the true arm of a test that doesn't
  *   prove it reports patternDoesNotProve, naming why.
