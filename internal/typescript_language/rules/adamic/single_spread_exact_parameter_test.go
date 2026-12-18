@@ -53,6 +53,13 @@ const OnlyA = { a: 1 };
 const BAndC = { b: 'x', c: 1 };
 `
 
+// taggedSlot is an interface whose property-style merge tags its parameter, a slot that keeps the contract.
+const taggedSlot = `interface Merger {
+	/** @exact shape */
+	merge: (shape: { a: number }) => object;
+}
+`
+
 // exactRow is a fixture's source after exactPrelude, and the findings it makes: their ids and the text each covers.
 type exactRow struct {
 	source string
@@ -216,24 +223,47 @@ declare const schema: Tagged;
 			[]string{"takenAsValue"}, []string{"Holder"}},
 		"a method read by a literal key": {tagged + `const run = schema['merge'];`, []string{"takenAsValue"},
 			[]string{"schema['merge']"}},
+		// Road 1: a type the class or interface is seen as, whose member lacks the tag, reported at the clause.
 		"an implemented interface without the tag": {`interface Merger { merge(shape: { a: number }): object; }
 class Tagged implements Merger {
 	/** @exact shape */
 	merge(shape: { a: number }): object { return { ...base, ...shape }; }
-}`, []string{"untaggedBase"}, []string{"merge"}},
+}`, []string{"untaggedHeritage"}, []string{"Merger"}},
 		"a property-style interface without the tag": {`interface Merger { merge: (shape: { a: number }) => object; }
 class Tagged implements Merger {
 	/** @exact shape */
 	merge(shape: { a: number }): object { return { ...base, ...shape }; }
-}`, []string{"untaggedBase"}, []string{"merge"}},
+}`, []string{"untaggedHeritage"}, []string{"Merger"}},
+		"an implemented type without the tag": {`type Merger = { merge(shape: { a: number }): object };
+class Tagged implements Merger {
+	/** @exact shape */
+	merge(shape: { a: number }): object { return { ...base, ...shape }; }
+}`, []string{"untaggedHeritage"}, []string{"Merger"}},
+		"an extended interface without the tag": {`interface Loose { merge(shape: { a: number }): object; }
+interface Merger extends Loose {
+	/** @exact shape */
+	merge(shape: { a: number }): object;
+}`, []string{"untaggedHeritage"}, []string{"Loose"}},
+		// Road 4: an override adding the tag where the base class's member lacks it.
 		"a base method without the tag": {`class Base { merge(shape: { a: number }): object { return shape; } }
 class Tagged extends Base {
 	/** @exact shape */
 	override merge(shape: { a: number }): object { return { ...base, ...shape }; }
 }`, []string{"untaggedBase"}, []string{"merge"}},
-		"an override without the tag": {tagged + `class Loose extends Tagged {
-	override merge(shape: { a: number }): object { return shape; }
-}`, []string{"untaggedHere"}, []string{"merge"}},
+		// Road 2: a name in a slot that keeps no tag, and a function so held seen as a type that sheds it.
+		"a method passed as an untagged callback": {tagged +
+			`declare function run(callback: (shape: { a: number }) => object): void;
+run(schema.merge);`, []string{"takenAsValue"}, []string{"schema.merge"}},
+		"a method returned as an untagged function": {tagged +
+			`function give(): (shape: { a: number }) => object { return schema.merge; }`,
+			[]string{"takenAsValue"}, []string{"schema.merge"}},
+		"a function held in a tagged slot, seen as an untagged one": {tagged + taggedSlot +
+			`const kept: Merger['merge'] = schema.merge;
+const loose: (shape: { a: number }) => object = kept;`, []string{"functionSeenAsUntagged"}, []string{"kept"}},
+		// Road 3: lib's applying functions and Reflect.apply pass arguments no contract checks.
+		"applied": {`merged.apply(undefined, [wide]);`, []string{"takenAsValue"}, []string{"merged"}},
+		"Reflect.apply": {tagged + `Reflect.apply(schema.merge, schema, [wide]);`, []string{"takenAsValue"},
+			[]string{"schema.merge"}},
 		"an overload without the tag": {`function over(shape: { a: number }): object;
 /** @exact shape */
 function over(shape: { a: number }): object { return { ...base, ...shape }; }`,
@@ -304,6 +334,23 @@ merger.merge({ a: 1 });`},
 		"a tagged override": {source: tagged + `class Again extends Tagged {
 	/** @exact shape */
 	override merge(shape: { a: number }): object { return super.merge(shape); }
+}`},
+		// Road 4: an untagged override of a tagged member keeps its spread out of the trust, so it is fine.
+		"an override without the tag": {source: tagged + `class Loose extends Tagged {
+	override merge(shape: { a: number }): object { return shape; }
+}`},
+		"an implementation without the tag": {source: taggedSlot + `class Loose implements Merger {
+	merge = (shape: { a: number }): object => shape;
+}`},
+		// Road 2: a slot whose own declaration tags the parameter keeps the contract, and so does a view of it.
+		"a method put in a tagged slot": {source: tagged + taggedSlot +
+			`const holder: Merger = { merge: schema.merge };
+const kept: Merger['merge'] = schema.merge;
+const again: Merger['merge'] = kept;
+kept({ a: 1 });`},
+		"an extended interface with the tag": {source: taggedSlot + `interface Again extends Merger {
+	/** @exact shape */
+	merge: (shape: { a: number }) => object;
 }`},
 		"a class constructed, extended and asked instanceof": {source: `class Holder {
 	/** @exact shape */
@@ -409,7 +456,8 @@ export function merged<Shape extends object>(shape: Shape): object {
 }
 
 // TestExactParameterReadsACallInAnotherFile: a call in Case.ts of a function Exact.ts tags is held to the contract,
-// and an override in Case.ts of a method Exact.ts tags reports the chain.
+// a class in Case.ts implementing Exact.ts's untagged interface with a tagged method reports the clause, and an
+// untagged override of Exact.ts's tagged method is fine.
 func TestExactParameterReadsACallInAnotherFile(test *testing.T) {
 	test.Parallel()
 	const exact = `/** @exact shape */
@@ -418,15 +466,20 @@ export class Tagged {
 	/** @exact shape */
 	merge(shape: { a: number }): object { return { z: 1, ...shape }; }
 }
+export interface Merger { merge(shape: { a: number }): object; }
 `
-	source := "import { merged, Tagged } from './Exact.ts';\n" + `declare const wide: { a: number };
+	source := "import { merged, Tagged, type Merger } from './Exact.ts';\n" + `declare const wide: { a: number };
 merged(wide);
 merged({ a: 1 });
 class Loose extends Tagged {
 	override merge(shape: { a: number }): object { return shape; }
 }
+class Mine implements Merger {
+	/** @exact shape */
+	merge(shape: { a: number }): object { return { z: 1, ...shape }; }
+}
 `
 	result := runGuarded(test, map[string]string{"Exact.ts": exact, "Case.ts": source}, heldGuardsOn)
-	rule_testing.ExpectFindings(test, result, "inexactArgument", "untaggedHere")
-	expectSpans(test, source, result, "wide", "merge")
+	rule_testing.ExpectFindings(test, result, "inexactArgument", "untaggedHeritage")
+	expectSpans(test, source, result, "wide", "Merger")
 }

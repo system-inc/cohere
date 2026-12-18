@@ -25,16 +25,22 @@
             "text": "This spread passes values to a parameter `{{callee}}` declares `@exact`, and which value lands there can't be read from a spread. Pass that argument by itself."
         },
         "takenAsValue": {
-            "text": "`{{name}}` declares an `@exact` parameter, and this uses it without calling it, so whatever calls it later (a variable, a callback, `call`, `apply` or `bind`, a JSX element, a template tag or a decorator) passes arguments the contract never checks. Call it here, or wrap the call in a function whose own parameters say what it accepts."
+            "text": "`{{name}}` declares an `@exact` parameter, and this uses it without calling it, so whatever calls it later (a variable, a callback, `call`, `apply` or `bind`, a JSX element, a template tag or a decorator) passes arguments the contract never checks. Call it here, put it in a slot whose declaration tags the same parameter (Adamic.md#shapes.exact-contract-views), or wrap the call in a function whose own parameters say what it accepts."
         },
         "seenAsUntagged": {
             "text": "This value has a method `{{name}}` that declares an `@exact` parameter, and it is put where `{{target}}` is wanted, whose `{{name}}` declares none, so a call through `{{target}}` reaches the tagged body with an argument nothing checked. Tag `{{name}}` in `{{target}}` too, or pass a value without the tagged method."
         },
+        "functionSeenAsUntagged": {
+            "text": "This function declares an `@exact` parameter, and it is put where `{{target}}` is wanted, whose signature declares none, so a call through `{{target}}` passes an argument nothing checked (Adamic.md#shapes.exact-contract-views). Give the slot a type whose declaration tags the parameter, as a property signature carrying `@exact` does."
+        },
         "untaggedBase": {
-            "text": "This declares `{{parameter}}` `@exact`, but `{{other}}`, which it overrides or implements, does not, so a call through `{{other}}` reaches this body with an argument nothing checked. Tag the parameter in `{{other}}` too."
+            "text": "This declares `{{parameter}}` `@exact`, but `{{other}}`, the base member it overrides, does not, so a call through the base type reaches this body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Tag the parameter in `{{other}}` too, or leave this override untagged, which keeps it out of the trust."
+        },
+        "untaggedHeritage": {
+            "text": "This class or interface is seen as this type, whose `{{other}}` does not tag the parameter its own member declares `@exact` as `{{parameter}}`, so a call through this type reaches the tagged body with an argument nothing checked (Adamic.md#shapes.exact-contract-views). Tag the parameter in `{{other}}` too."
         },
         "untaggedHere": {
-            "text": "`{{other}}`, which this overrides, implements or overloads, declares its parameter at the position of `{{parameter}}` `@exact`, and this declaration does not. The tag belongs on every declaration in the chain, so a call is checked whichever one it resolves to: tag `{{parameter}}` here too."
+            "text": "`{{other}}`, another overload of this declaration, declares its parameter at the position of `{{parameter}}` `@exact`, and this one does not. A call resolves to one overload and runs the one body, so every overload says the tag: tag `{{parameter}}` here too."
         },
         "inexactFieldOverride": {
             "text": "`{{other}}` holds its value exact, and `{{name}}` overrides it with one the contract can't see is exact, so a value typed as the base may hold this one. Make `{{name}}` readonly and assign it only exact values, or leave the base's field as it is."

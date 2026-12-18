@@ -52,15 +52,28 @@ const exactTag = "exact"
  * # Every way to reach the body
  *
  * The trust inside the body holds only if every way to reach it goes through a checked call, so what can't be
- * checked is reported (exact_parameter_reach.go):
+ * checked is reported (exact_parameter_reach.go). The tag is part of the method's contract and TypeScript's types
+ * don't carry it, so a view that drops the tag drops the contract while the tagged body still runs: a view may keep
+ * the restriction, never shed it (Adamic's ruling on #tyf8b6f, `Adamic.md#shapes.exact-contract-views`, the same
+ * shape as `readonly` seen again as writable). Each road is refused where the tag would be lost:
  *
  *  - an argument that isn't exact, a spread argument reaching a tagged position, and a default value that isn't;
- *  - the function, method or class named without being called: assigned, passed, returned, destructured, used as a
- *    JSX tag, a template tag or a decorator, or followed by lib's `call`, `apply` or `bind`. A class may also be
- *    extended, constructed and asked `instanceof`, and its statics read;
- *  - a declaration in the chain without the tag: an overload of the same function, or a method the tagged one
- *    overrides or implements, through which a call reaches the tagged body unchecked, and an override or
- *    implementation that leaves off a tag its base declares. The tag is on every declaration in the chain;
+ *  - road 1, a type the class or interface extends or implements whose same-named member lacks the tag, reported at
+ *    the heritage clause, unless that member carries `@exact` there too;
+ *  - road 2, the function, method or class named without being called: assigned, passed, returned, destructured,
+ *    used as a JSX tag, a template tag or a decorator. Reported at the name, unless the slot it is put in has a
+ *    type whose signature's own declaration tags the same parameters, a property signature carrying `@exact`, so a
+ *    call through the slot is checked. A class may also be extended, constructed and asked `instanceof`, and its
+ *    statics read. A function so held, seen in turn as a function type whose signature lacks the tag, is reported
+ *    where it is put;
+ *  - road 3, lib's `call`, `apply` or `bind` on it, and `Reflect.apply` and every other call taking it as an
+ *    argument, reported at the name, since the arguments they pass get no contract check. Judging `call`'s
+ *    arguments instead would need the signature the name resolves to instantiated for them, which no resolved call
+ *    gives, so they stay reported;
+ *  - road 4, an override in a subclass that adds `@exact` where the base class's member lacks it, reported at the
+ *    override, since calls through the base type are unchecked. An untagged override of a tagged member is fine:
+ *    its body's spread isn't trusted, and its callers still pass exact arguments. Every overload of one function
+ *    says the same tags, since a call resolves to an overload and runs the one body;
  *  - an instance seen as a type whose same-named method isn't tagged (seenAsUntagged): a class instance, or a value
  *    of an interface with a tagged method, put where a structural type with an untagged `merge` is wanted, at every
  *    slot the flow walker finds and every type argument a call infers against its constraint;

@@ -13,15 +13,15 @@ import (
 )
 
 // adamic/single-spread holds every call of a function whose parameter is tagged `@exact` to the contract, and every
-// override of a tagged method to the tag. Each finding lands in the file of the call or the override, whose import
-// closure holds the tagged declaration, so no verdict reads a file outside its closure, and the content-keyed reach is
-// what has to carry an edit to the tag. The one read beyond the closure, whether the program holds any tag, is in the
-// rule's fingerprint, so other.ts holds an unrelated tag in every run here and the fingerprint never moves: what these
-// rows see is the reach alone. They prove it each way: an edit to the declaring file re-runs the rule on the caller's
-// file and the override's, and an edit to a file neither imports replays them.
+// type a tagged method is seen as to the tag. Each finding lands in the file of the call or the heritage clause, whose
+// import closure holds the declaration it reads, so no verdict reads a file outside its closure, and the content-keyed
+// reach is what has to carry an edit to the tag. The one read beyond the closure, whether the program holds any tag,
+// is in the rule's fingerprint, so other.ts holds an unrelated tag in every run here and the fingerprint never moves:
+// what these rows see is the reach alone. They prove it each way: an edit to the declaring file re-runs the rule on
+// the caller's file and the implementer's, and an edit to a file neither imports replays them.
 
-// exactProject is caller.ts calling lib.ts's merged with a value it can't see is exact, sub.ts overriding lib.ts's
-// Tagged.merge, and other.ts, which neither imports and which tags a function of its own.
+// exactProject is caller.ts calling lib.ts's merged with a value it can't see is exact, sub.ts implementing lib.ts's
+// Merger with a tagged merge, and other.ts, which neither imports and which tags a function of its own.
 func exactProject(test *testing.T, libSource string) string {
 	test.Helper()
 	return writeProject(test, map[string]string{
@@ -30,9 +30,10 @@ func exactProject(test *testing.T, libSource string) string {
 		"caller.ts": "import { merged } from \"./lib\";\n" +
 			"declare const wide: { a: number };\n" +
 			"export const result = merged(wide);\n",
-		"sub.ts": "import { Tagged } from \"./lib\";\n" +
-			"export class Loose extends Tagged {\n" +
-			"    override merge(shape: { a: number }): object { return shape; }\n" +
+		"sub.ts": "import { type Merger } from \"./lib\";\n" +
+			"export class Mine implements Merger {\n" +
+			"    /** @exact shape */\n" +
+			"    merge(shape: { a: number }): object { return { z: 1, ...shape }; }\n" +
 			"}\n",
 		"other.ts": otherTagged(1),
 	})
@@ -44,15 +45,15 @@ func otherTagged(version int) string {
 		version)
 }
 
-// exactLibrary is lib.ts with merged's and Tagged.merge's parameters tagged when tagged is set.
+// exactLibrary is lib.ts with merged's and Merger.merge's parameters tagged when tagged is set.
 func exactLibrary(tagged bool) string {
 	tag := ""
 	if tagged {
 		tag = "/** @exact shape */\n"
 	}
 	return tag + "export function merged(shape: { a: number }): object { return { z: 1, ...shape }; }\n" +
-		"export class Tagged {\n" + tag +
-		"    merge(shape: { a: number }): object { return { z: 1, ...shape }; }\n" +
+		"export interface Merger {\n" + tag +
+		"    merge(shape: { a: number }): object;\n" +
 		"}\n"
 }
 
@@ -81,10 +82,11 @@ func exactFindings(result program.Result, file string) []string {
 	return ids
 }
 
-// TestATagEditReachesTheCallersAndTheOverridesVerdicts: lib.ts tags nothing in the recorded run, so caller.ts and
-// sub.ts are clean. Tagging both parameters in lib.ts must report the call's argument and the untagged override, in a
-// warm run keyed on the recorded one exactly as in a cold run, with the rule run again on both files.
-func TestATagEditReachesTheCallersAndTheOverridesVerdicts(test *testing.T) {
+// TestATagEditReachesTheCallersAndTheImplementersVerdicts: lib.ts tags nothing in the recorded run, so caller.ts's
+// call is clean and sub.ts's tagged merge is seen through lib.ts's untagged Merger, reported at the clause. Tagging
+// both in lib.ts must report the call's argument and clear the clause, in a warm run keyed on the recorded one exactly
+// as in a cold run, with the rule run again on both files.
+func TestATagEditReachesTheCallersAndTheImplementersVerdicts(test *testing.T) {
 	test.Parallel()
 	root := exactProject(test, exactLibrary(false))
 	counter := &countingRule{ran: map[string]int{}}
@@ -92,8 +94,11 @@ func TestATagEditReachesTheCallersAndTheOverridesVerdicts(test *testing.T) {
 	key := program.HashRuleSet([]string{"fixture"})
 
 	before, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
-	if ids := append(exactFindings(before, "caller.ts"), exactFindings(before, "sub.ts")...); len(ids) != 0 {
-		test.Fatalf("findings before any tag, so the ones after prove nothing: %v", ids)
+	if got := exactFindings(before, "caller.ts"); len(got) != 0 {
+		test.Fatalf("caller.ts reports %v before any tag, so its finding after proves nothing", got)
+	}
+	if got := exactFindings(before, "sub.ts"); !reflect.DeepEqual(got, []string{"untaggedHeritage"}) {
+		test.Fatalf("sub.ts reports %v before lib.ts tags Merger, want the clause", got)
 	}
 
 	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte(exactLibrary(true)), 0o644); writeError != nil {
@@ -107,8 +112,8 @@ func TestATagEditReachesTheCallersAndTheOverridesVerdicts(test *testing.T) {
 	if got := exactFindings(truth, "caller.ts"); !reflect.DeepEqual(got, []string{"inexactArgument"}) {
 		test.Fatalf("a cold run after the tag reports %v in caller.ts, want the argument", got)
 	}
-	if got := exactFindings(truth, "sub.ts"); !reflect.DeepEqual(got, []string{"untaggedHere"}) {
-		test.Fatalf("a cold run after the tag reports %v in sub.ts, want the override", got)
+	if got := exactFindings(truth, "sub.ts"); len(got) != 0 {
+		test.Fatalf("a cold run after the tag reports %v in sub.ts, whose clause now keeps the tag", got)
 	}
 	if !reflect.DeepEqual(diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics)) {
 		test.Errorf("a warm run after the tag differs from a cold run:\n warm %v\n cold %v",
@@ -144,8 +149,8 @@ func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
 		test.Errorf("a warm run after an unrelated edit differs from a cold run:\n warm %v\n cold %v",
 			diagnosticKeys(after.Diagnostics), diagnosticKeys(truth.Diagnostics))
 	}
-	if len(exactFindings(truth, "caller.ts")) == 0 || len(exactFindings(truth, "sub.ts")) == 0 {
-		test.Fatalf("the cold run reports nothing in caller.ts or sub.ts, so a replay proves nothing: %v",
+	if len(exactFindings(truth, "caller.ts")) == 0 {
+		test.Fatalf("the cold run reports nothing in caller.ts, so its replay proves nothing: %v",
 			diagnosticKeys(truth.Diagnostics))
 	}
 	for _, file := range []string{"caller.ts", "sub.ts"} {

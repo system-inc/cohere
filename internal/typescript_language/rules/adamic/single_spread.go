@@ -133,17 +133,18 @@ var (
  * and a conditional of them carry exactly the keys their type names too (exactHeld), so their spread is exempt the
  * same way: mergedShapeOf's `{ ...shape, ...additional }`, both parameters tagged, passes. That holds only if every
  * way into the body passes an exact value, so this rule checks the contract too, at every call and at every way to
- * reach a tagged body without one (exact_parameter.go says what each is). The contract lives here because this
- * rule's trust is all it serves, and Adamic's list of rule names is closed. The trust needs exactHeldGuards on for
+ * reach a tagged body without one, each refused where the tag would be lost (exact_parameter.go says what each is,
+ * and Adamic.md#shapes.exact-contract-views why). The contract lives here because this rule's trust is all it
+ * serves, and Adamic's list of rule names is closed. The trust needs exactHeldGuards on for
  * every linted file: the exact-const trust's two, nominal-class, and this rule itself, since a file it is off for
  * can call a tagged function with anything. The guards are asked only when a spread is of such a value, and a
  * withdrawn trust names its guard as the exact-const trust does.
  *
- * Each of the contract's findings lands where the call, the use or the override is written, in a file whose import
- * closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read beyond it is
- * whether the program holds a tag at all, which spares a program with none every check of the contract but a field's
- * override (programHoldsExactTag); it is ReadsOtherFiles, keyed by exactTagFingerprint. A field's writes are read in
- * its class's constructor, another reason for TypeReachContents.
+ * Each of the contract's findings lands where the call, the use, the heritage clause or the override is written, in a
+ * file whose import closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read
+ * beyond it is whether the program holds a tag at all, which spares a program with none every check of the contract
+ * but a field's override (programHoldsExactTag); it is ReadsOtherFiles, keyed by exactTagFingerprint. A field's writes
+ * are read in its class's constructor, another reason for TypeReachContents.
  *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
