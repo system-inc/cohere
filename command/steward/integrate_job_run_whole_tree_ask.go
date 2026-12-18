@@ -91,7 +91,8 @@ func (job *integrateJobRun) wholeTreeAsked(readers []whole_tree_readers.Reader, 
 // askWholeTree asks root, through the job's runner (goTestRunner) on the verb's end it was handed (goTestEnd), to run
 // steward whole-tree for the merge, and returns what root answered on standard output, what it said on standard
 // error, its last checkOutputMost bytes, and its exit, or why the ask couldn't be read: a runner that didn't start,
-// one that didn't end as a process does, or an answer past wholeTreeAnswerMost. The runner is handed the end at
+// one that didn't end as a process does, one that left a process holding its output past wholeTreeAskWait, or an
+// answer past wholeTreeAnswerMost. The runner is handed the end at
 // wholeTreeAskEndAt, named in goTestFileVariable, and no other descriptor. The job keeps its own end, which the tests
 // are handed after, since a child is handed a copy of it. The runner runs in a process group of its own, and what it
 // leaves running there is stopped once it ends, as the tests' script's is (stopLeftInGroup).
@@ -100,8 +101,12 @@ func (job *integrateJobRun) askWholeTree() (string, string, int, error) {
 	command := exec.Command(job.goTestRunner, wholeTreeAskWord)
 	command.Dir, command.Env, command.ExtraFiles = job.scratch, environment, handed
 	command.SysProcAttr = ownGroup()
-	output, errorOutput := &wholeTreeAnswerOutput{}, &checkOutput{}
+	output, errorOutput := &wholeTreeAnswerOutput{}, &checkOutput{wait: job.wholeTreeAskWait}
 	command.Stdout, command.Stderr = output, errorOutput
+	// Both streams are pipes exec copies from, and Wait returns only once every process holding them closes them, so a
+	// process the runner left running would hold the job open forever; past this, exec closes them and Wait answers
+	// exec.ErrWaitDelay, which is the ask's failure (#550's idiom, checkOutputDelay).
+	command.WaitDelay = checkOutputDelay(errorOutput)
 	if startError := command.Start(); startError != nil {
 		return "", "", 0, fmt.Errorf("the runner's whole-tree ask didn't start: %w", startError)
 	}
@@ -116,6 +121,9 @@ func (job *integrateJobRun) askWholeTree() (string, string, int, error) {
 	case errors.As(waitError, &exited):
 		// -1 when a signal ended it, which reads as red as any other exit but 0.
 		exit = exited.ExitCode()
+	case errors.Is(waitError, exec.ErrWaitDelay):
+		return "", errorsSaid, 0, fmt.Errorf("a process the runner's whole-tree ask started still held its output "+
+			"after %s, so its answer isn't read", command.WaitDelay)
 	case waitError != nil:
 		return "", errorsSaid, 0, fmt.Errorf("the runner's whole-tree ask didn't end as a process does: %w",
 			waitError)

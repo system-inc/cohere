@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
@@ -156,6 +157,24 @@ func TestTheAskLeavesTheVerbsEndToTheScript(test *testing.T) {
 	reached, readError := io.ReadAll(reader)
 	if readError != nil || string(reached) != "whole-tree;go-test;" {
 		test.Errorf("the end read %q (%v), want the ask's call and then the tests' own", reached, readError)
+	}
+}
+
+// A runner that answers green and exits, but leaves a process holding its output, is the ask's failure once the wait
+// runs out, never a job left waiting for the pipe to close (#s1f8sm3, the review's S1).
+func TestAnAskWhoseRunnerLeavesItsOutputHeldIsNoAnswer(test *testing.T) {
+	test.Parallel()
+	runner := filepath.Join(test.TempDir(), "loom-job-runner")
+	runnerStandIn := "#!/bin/sh\necho 'binaries /work/whole-tree-binaries'\nsleep 600 &\nexit 0\n"
+	if writeError := executable_testing.WriteFile(runner, []byte(runnerStandIn), 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	job := &integrateJobRun{goTestRunner: runner, scratch: test.TempDir(), errorStream: discarded(),
+		wholeTreeAskWait: 200 * time.Millisecond}
+	// Without the wait the ask waits on the held pipe until the sleep ends, and go test's own timeout fails the test.
+	output, _, _, askError := job.askWholeTree()
+	if askError == nil || output != "" || !strings.Contains(askError.Error(), "still held its output") {
+		test.Errorf("a runner leaving its output held answered %q (%v), want the ask's failure", output, askError)
 	}
 }
 
