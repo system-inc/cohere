@@ -1445,20 +1445,14 @@
                                 "additionalProperties": false,
                                 "required": ["rule", "path", "line", "column", "reason"],
                                 "properties": {
-                                    "rule": {
-                                        "type": "string",
-                                        "description": "The rule that left the site unjudged."
-                                    },
-                                    "path": { "type": "string", "description": "The file the site is in." },
-                                    "line": { "type": "integer", "description": "The site's line, from 1." },
-                                    "column": { "type": "integer", "description": "The site's column, from 1." },
-                                    "reason": {
-                                        "type": "string",
-                                        "description": "Why the port could not decide whether React Compiler compiles the function holding the site."
-                                    }
+                                    "rule": { "type": "string" },
+                                    "path": { "type": "string" },
+                                    "line": { "type": "integer", "description": "From 1." },
+                                    "column": { "type": "integer", "description": "From 1." },
+                                    "reason": { "type": "string" }
                                 }
                             },
-                            "description": "Each site a rule judging React Compiler's output left unjudged, because the port could not decide whether the compiler compiles the function holding it, with the reason, sorted by file, position and rule. Not a failure: the rule stayed silent there rather than guess. Absent when there are none."
+                            "description": "Each site a rule left unjudged because cohere could not decide whether React Compiler compiles the function holding it, with why, sorted by file, position and rule. Not a failure. Absent when there are none."
                         },
                         "withheldInDependencyCgo": {
                             "type": "array",
