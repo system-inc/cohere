@@ -121,6 +121,11 @@ func routeHandlerRoots(
 			others = append(others, root)
 		}
 	}
+	// With no route handler root nothing can go behind the boundary, so the app and pages directories aren't listed: a
+	// browser runtime's run would otherwise read them and miss its replay on every page added.
+	if len(routes) == 0 {
+		return routes, others, false
+	}
 	rooted := map[string]bool{}
 	for _, root := range roots {
 		rooted[filepath.ToSlash(root)] = true
@@ -128,23 +133,35 @@ func routeHandlerRoots(
 	pagesDirectory := next_js.PagesDirectoryOf(projectDirectory, func(directory string) bool {
 		return fileSystem.DirectoryExists(tspath.RootedDirectoryPath(directory))
 	})
-	unrootedPage = hasUnrootedFile(fileSystem, appDirectory, rooted, func(filePath string) bool {
-		return next_js.IsRenderedFile(appDirectory, filePath, pageExtensions)
-	}) || hasUnrootedFile(fileSystem, pagesDirectory, rooted, func(filePath string) bool {
+	isAppPage := func(filePath string) bool { return next_js.IsRenderedFile(appDirectory, filePath, pageExtensions) }
+	isPagesFile := func(filePath string) bool {
 		return next_js.IsPagesRouterPage(pagesDirectory, filePath, pageExtensions)
-	})
+	}
+	unrootedPage = hasUnrootedFile(fileSystem, appDirectory, rooted, true, map[string]bool{}, isAppPage) ||
+		hasUnrootedFile(fileSystem, pagesDirectory, rooted, false, map[string]bool{}, isPagesFile)
 	return routes, others, unrootedPage
 }
 
 // hasUnrootedFile reports whether a file below directory is one isRendered says Next's server renders and not in
-// rooted, listing the directories through fileSystem so a run's cache sees a page added or removed. A folder opening
-// with `_` or named node_modules is not entered: neither holds a routed page.
+// rooted, listing the directories through fileSystem so a run's cache sees a page added or removed. node_modules is not
+// entered, and a folder opening with `_` only when skipPrivate is false: the App Router routes no private folder, and
+// the Pages Router has none. visited holds each directory's real path, so a symbolic link that leads back up the tree
+// is listed once and the walk ends.
+//
+// Mutates: visited each directory listed is noted, so the walk never lists it twice
 func hasUnrootedFile(
 	fileSystem vfs.FS,
 	directory string,
 	rooted map[string]bool,
+	skipPrivate bool,
+	visited map[string]bool,
 	isRendered func(filePath string) bool,
 ) bool {
+	realDirectory := string(fileSystem.Realpath(tspath.RootedPath(directory)))
+	if visited[realDirectory] {
+		return false
+	}
+	visited[realDirectory] = true
 	entries := fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(directory))
 	for _, name := range entries.Files {
 		if filePath := directory + "/" + name; isRendered(filePath) && !rooted[filePath] {
@@ -152,8 +169,8 @@ func hasUnrootedFile(
 		}
 	}
 	for _, name := range entries.Directories {
-		if !strings.HasPrefix(name, "_") && name != "node_modules" &&
-			hasUnrootedFile(fileSystem, directory+"/"+name, rooted, isRendered) {
+		if (!skipPrivate || !strings.HasPrefix(name, "_")) && name != "node_modules" &&
+			hasUnrootedFile(fileSystem, directory+"/"+name, rooted, skipPrivate, visited, isRendered) {
 			return true
 		}
 	}

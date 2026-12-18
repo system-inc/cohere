@@ -146,28 +146,40 @@ func TestAnUnreadableNextConfigKeepsTheClientFileWithTheRuntime(test *testing.T)
 	}
 }
 
-// The Pages Router's pages are rendered by the same server, so one no root names, `pages/index.tsx` here, may import
-// the client file as an app page may. A file under pages/api is an API route, and one in a private folder is no page.
+// The Pages Router's files run on the same server, so one no root names may import the client file and run it: a page
+// renders through SSR, an API route under pages/api builds as an ordinary server module, and the Pages Router has no
+// private folders. Each keeps Widget.tsx with the runtime.
 func TestAClientFileAnUnrootedPagesRouterPageMayReachIsStillTheRuntimesToCheck(test *testing.T) {
 	test.Parallel()
-	pagesTree := func(name string) map[string]string {
-		return map[string]string{
-			name: "import { widget } from '../components/Widget';\n\nexport default widget;\n",
+	for _, name := range []string{"pages/index.tsx", "pages/api/hello.tsx", "pages/_parts/index.tsx"} {
+		importer := "import { widget } from '" + strings.Repeat("../", strings.Count(name, "/")) +
+			"components/Widget';\n\nexport default widget;\n"
+		root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{name: importer})
+		if found := widgetTypeErrors(test, root); len(found) == 0 {
+			test.Errorf("an unrooted %s left Widget.tsx behind the boundary", name)
 		}
 	}
-	root := boundaryProject(test, `["app/**/route.ts"]`, pagesTree("pages/index.tsx"))
-	if found := widgetTypeErrors(test, root); len(found) == 0 {
-		test.Errorf("an unrooted pages/index.tsx left Widget.tsx behind the boundary")
+}
+
+// Symbolic links that lead back up the pages directory are each listed once, so the walk that looks for an unrooted
+// page ends. The directory holds no page, only the loops, so the walk finds none and Widget.tsx goes behind the
+// boundary.
+func TestALinkBackUpThePagesDirectoryEndsTheWalk(test *testing.T) {
+	test.Parallel()
+	root := boundaryProject(test, `["app/**/route.ts"]`, nil)
+	folder := filepath.Join(root, "pages", "section")
+	if createError := os.MkdirAll(folder, 0o755); createError != nil {
+		test.Fatal(createError)
 	}
-	for _, name := range []string{"pages/api/hello.tsx", "pages/_parts/index.tsx"} {
-		files := pagesTree(name)
-		if name == "pages/_parts/index.tsx" {
-			files = map[string]string{name: strings.Replace(files[name], "'../", "'../../", 1)}
+	// Two links, so a walk that follows them without remembering where it has been doubles at every level until the
+	// system refuses the path, which a single link would reach in a few dozen steps.
+	for _, name := range []string{"loop", "again"} {
+		if linkError := os.Symlink(filepath.Join(root, "pages"), filepath.Join(folder, name)); linkError != nil {
+			test.Fatal(linkError)
 		}
-		root := boundaryProject(test, `["app/**/route.ts"]`, files)
-		if found := widgetTypeErrors(test, root); len(found) != 0 {
-			test.Errorf("%s: the type errors at Widget.tsx are %+v, want none", name, found)
-		}
+	}
+	if found := widgetTypeErrors(test, root); len(found) != 0 {
+		test.Errorf("with only a link back up pages/, the type errors at Widget.tsx are %+v, want none", found)
 	}
 }
 

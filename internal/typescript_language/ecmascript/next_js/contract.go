@@ -208,26 +208,17 @@ func PagesDirectoryOf(projectDirectory string, directoryExists func(directory st
 	return strings.TrimSuffix(projectDirectory, "/") + "/src/pages"
 }
 
-// IsPagesRouterPage reports whether filePath is a file of the Pages Router's directory pagesDirectory
-// (PagesDirectoryOf) that Next's server renders: one with one of pageExtensions beneath it, outside `api`, which holds
-// API routes, and outside a private folder (one opening with `_`). A file such as `_app`, `_document` or `_error` is
-// no folder, so it renders and counts.
+// IsPagesRouterPage reports whether filePath is a file the Pages Router serves below pagesDirectory: any file with one
+// of the page extensions. Each one runs on Next's server, a page through SSR and a file under pages/api as an API
+// route, and both build outside the server layer that turns a `'use client'` import into a reference, so such an import
+// runs there. A folder opening with `_` is counted too: private folders are the App Router's, and a run that can't say
+// a file is served keeps it.
 func IsPagesRouterPage(pagesDirectory string, filePath string, pageExtensions []string) bool {
 	rest, beneath := strings.CutPrefix(filePath, pagesDirectory+"/")
 	if !beneath {
 		return false
 	}
-	segments := strings.Split(rest, "/")
-	folders := segments[:len(segments)-1]
-	if len(folders) > 0 && folders[0] == "api" {
-		return false
-	}
-	for _, folder := range folders {
-		if strings.HasPrefix(folder, "_") {
-			return false
-		}
-	}
-	baseName := segments[len(segments)-1]
+	baseName := rest[strings.LastIndex(rest, "/")+1:]
 	for _, extension := range pageExtensions {
 		stem, found := strings.CutSuffix(baseName, "."+extension)
 		if found && stem != "" {
