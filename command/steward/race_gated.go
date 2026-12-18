@@ -50,6 +50,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
 				},
 				{
+					test:   "TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst",
+					reason: "it starts goroutines itself, and its slots run side by side (lanes_test.go)",
+				},
+				{
 					test:   "TestALandAndAFillNeverWaitOnAFullPool",
 					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
 				},
@@ -125,6 +129,7 @@ var raceGated = []raceEntry{
 					claims: []raceClaim{
 						{test: "TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch", width: 2},
 						{test: "TestARunInLanesEndsWithItsWorstBatchsCode", width: 2},
+						{test: "TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst", width: 2},
 					}},
 				{site: "integrate_job_run_leftovers.go:integrateJobRun.setAsideLeftovers#1", digest: "0a185c82",
 					claims: []raceClaim{
