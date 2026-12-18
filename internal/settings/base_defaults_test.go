@@ -64,7 +64,7 @@ func TestTheBaseSetNamesNoFolderOfAVendoredBase(test *testing.T) {
 	for _, file := range []string{
 		"libraries/base/source/foundation/module/BaseModule.ts",
 		"libraries/base/command-line/commands/CleanCommand.ts",
-		"libraries/base/command-line/commands/CleanCommand.test.ts",
+		"libraries/base/command-line/commands/CleanCommand.Test.ts",
 		"source/modules/commerce/CommerceModule.ts",
 	} {
 		resolved := loaded.Resolve(filepath.Join(directory, file))

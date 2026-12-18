@@ -230,8 +230,8 @@ func TestConsistencyNoHandRolledDelayStaysSilent(test *testing.T) {
 			"    });",
 			"}",
 		}},
-		// PromiseBarrier.test.ts:315 and PromiseGroup.test.ts:184: a timed value, not a wait.
-		{"PromiseBarrier.test.ts:315, resolving with a value", []string{
+		// PromiseBarrier.Test.ts:315 and PromiseGroup.Test.ts:184: a timed value, not a wait.
+		{"PromiseBarrier.Test.ts:315, resolving with a value", []string{
 			"const slow = new Promise(function(resolve) {",
 			"    setTimeout(function() {",
 			"        resolve('slow');",

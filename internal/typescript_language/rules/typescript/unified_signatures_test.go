@@ -9,7 +9,7 @@ import (
 )
 
 // The corpus is typescript-eslint's own, imported verbatim from
-// packages/eslint-plugin/tests/rules/unified-signatures.test.ts: 50 valid rows and 62 invalid rows.
+// packages/eslint-plugin/tests/rules/unified-signatures.Test.ts: 50 valid rows and 62 invalid rows.
 // Every source body was byte-checked against that file, and the check was itself controlled by
 // corrupting one body and confirming it went red.
 //

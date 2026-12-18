@@ -121,7 +121,7 @@ func standardStreamsFixedCases() []standardStreamsFixedCase {
 		{"error given a caught value", subject, "caught: unknown", "console.error(caught);", "Log.error(caught);"},
 		{"globalThis.console.log", subject, "", "globalThis.console.log('ready');", "Log.information('ready');"},
 		{"globalThis.console.error", subject, "", "globalThis.console.error('refused');", "Log.error('refused');"},
-		{"a test", "source/orders/Orders.test.ts", "", "console.log('ready');", "Log.information('ready');"},
+		{"a test", "source/orders/Orders.Test.ts", "", "console.log('ready');", "Log.information('ready');"},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", "", "console.error('refused');",
 			"Log.error('refused');"},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersConsoleAdapter.ts", "",

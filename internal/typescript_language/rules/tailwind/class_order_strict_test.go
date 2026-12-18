@@ -73,7 +73,7 @@ func expectStrictVariantsMatchUpstream(test *testing.T, designSystem DesignSyste
 }
 
 // TestStrictOrderMatchesUpstream is upstream's own four cases for `order: "strict"`
-// (enforce-consistent-class-order.test.ts at 4.7.0), written and wanted exactly as their jsx case is.
+// (enforce-consistent-class-order.Test.ts at 4.7.0), written and wanted exactly as their jsx case is.
 func TestStrictOrderMatchesUpstream(test *testing.T) {
 	test.Parallel()
 	testCases := []struct {

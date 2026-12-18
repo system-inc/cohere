@@ -23,7 +23,7 @@ func TestARuleKeyThatReachesNoRuleIsRefused(test *testing.T) {
 			"@typescript-eslint/no-unused-vars": "error", "nexus/no-console": "off"}}`,
 		"unused-disable, the linter's setting, loads at top level and in an override": `{
 			"rules": {"unused-disable": "warn"},
-			"overrides": [{"files": ["**/*.test.ts"], "rules": {"unused-disable": "off"}}]}`,
+			"overrides": [{"files": ["**/*.Test.ts"], "rules": {"unused-disable": "off"}}]}`,
 		"consistency-no-abbreviated-folder-name, discovery's folder check, loads on and off with a reason": `{
 			"rules": {"consistency-no-abbreviated-folder-name": "off"},
 			"reasons": {"consistency-no-abbreviated-folder-name": "Off until its census turns it on (#zyq63kk)."}}`,
@@ -56,7 +56,7 @@ func TestARuleKeyThatReachesNoRuleIsRefused(test *testing.T) {
 		"an unknown key inside an override": {
 			files: map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(`{"rules": {"no-console": "error"},
 				"overrides": [{"files": ["**/*.ts"], "rules": {"no-console": "error"}},
-					{"files": ["**/*.test.ts"], "rules": {"no-such-rule": "warn"}}]}`)},
+					{"files": ["**/*.Test.ts"], "rules": {"no-such-rule": "warn"}}]}`)},
 			refusedIn: "Cohere.ts",
 			want:      `override 1 names "no-such-rule" under "rules"`,
 		},

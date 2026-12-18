@@ -113,7 +113,7 @@ func (analysis *independentAwaitLoopAnalysis) holdsItsOwnAwait() bool {
 // awaitsTheItemItself answers whether an await's operand is the collection's own element: the
 // for-of binding, or `xs[i]` in the indexed form. Such a promise was started before the loop
 // began, so awaiting it in turn serializes no work, and `Promise.all` would change nothing but
-// the spelling. Measured on ahra: four loops in PromiseGroup.test.ts collect already-running
+// the spelling. Measured on ahra: four loops in PromiseGroup.Test.ts collect already-running
 // promises this way and were the largest false-positive class before this test existed.
 func (analysis *independentAwaitLoopAnalysis) awaitsTheItemItself(operand *ast.Node) bool {
 	unwrapped := independentAwaitLoopSkipWrappers(operand)

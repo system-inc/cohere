@@ -132,7 +132,7 @@ func noUnusedVariablesMessage(name string, assigned bool, underscoreSilences boo
 //
 // History worth keeping, because it explains the `^$` lines a reader will still find in configs: on
 // 2026-09-05 the one finding ESLint made on ahra and this rule did not was `_nextContent` at
-// `modules/pensieve/PensieveBootstrap.test.ts`, missing only because of the oxc default, and the
+// `modules/pensieve/PensieveBootstrap.Test.ts`, missing only because of the oxc default, and the
 // `^$` patterns were added to close it.
 //
 // The message offers the underscore escape only when the resolved config honours it, which is to

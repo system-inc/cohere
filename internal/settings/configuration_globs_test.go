@@ -16,7 +16,7 @@ import (
 // of shapes from the trees cohere checks.
 func globProbePaths(patterns []string) []string {
 	paths := []string{
-		"index.ts", "source/Thing.ts", "source/Thing.tsx", "source/Thing.test.ts", "source/deep/nested/Thing.ts",
+		"index.ts", "source/Thing.ts", "source/Thing.tsx", "source/Thing.Test.ts", "source/deep/nested/Thing.ts",
 		"app/page.tsx", "app/(group)/route/page.tsx", "modules/os/Os.ts", "libraries/structure/source/api/Fetch.ts",
 		"source/api/graphql/generated/Types.generated.ts", "workers/email/Template.tsx", "types.d.ts",
 		"scripts/build.cjs", "next.config.mjs", "node_modules/package/index.js", ".cache/x.json",

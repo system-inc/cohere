@@ -178,7 +178,7 @@ Each block takes:
 ```json
 {
     "overrides": [
-        { "files": ["**/*.test.ts"], "rules": { "no-console": "off" }, "reason": "Tests print their fixtures." }
+        { "files": ["**/*.Test.ts"], "rules": { "no-console": "off" }, "reason": "Tests print their fixtures." }
     ]
 }
 ```
@@ -222,7 +222,7 @@ The runtimes this project's TypeScript runs in, each named in PascalCase (WebBro
 ```json
 {
     "runtimes": {
-        "Node": { "configuration": "./tsconfig.json", "roots": ["**/*.test.ts", { "directive": "use server" }] }
+        "Node": { "configuration": "./tsconfig.json", "roots": ["**/*.Test.ts", { "directive": "use server" }] }
     }
 }
 ```

@@ -104,7 +104,7 @@ var keyFixtures = map[string]map[string]string{
 		"Cohere.ts": `{"rules": {"no-continue": "off"}, "reasons": {"no-continue": "Style, with no bug class behind it."}}`,
 	},
 	"overrides": {
-		"Cohere.ts": `{"overrides": [{"files": ["**/*.test.ts"], "rules": {"no-debugger": "off"}, "reason": "fixtures"}]}`,
+		"Cohere.ts": `{"overrides": [{"files": ["**/*.Test.ts"], "rules": {"no-debugger": "off"}, "reason": "fixtures"}]}`,
 	},
 	"ignorePatterns": {"Cohere.ts": `{"ignorePatterns": ["dist/**"]}`},
 	"cohere":         {"Cohere.ts": `{"cohere": "^1.0.0"}`},

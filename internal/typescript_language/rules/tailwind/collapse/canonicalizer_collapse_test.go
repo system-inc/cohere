@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestCompareClassNamesIsUpstreamsCompare holds compareClassNames to upstream's own compare.test.ts at
+// TestCompareClassNamesIsUpstreamsCompare holds compareClassNames to upstream's own compare.Test.ts at
 // v4.3.3, case for case: the pairs by sign, and the three lists it sorts. The order decides which listed
 // class a collapse is spelled as, `size-14` before `size-rail`, so a compare that read `10` before `2`
 // would spell `p-2 p-10`'s neighbours wrongly.

@@ -1,6 +1,6 @@
 package typescript
 
-// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.test.ts and edge rows. Do not edit by hand.
+// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.Test.ts and edge rows. Do not edit by hand.
 //
 // The 239 upstream rows are every row in the two test files, 139 valid and 100 invalid, extracted by
 // loading the files with RuleTester stubbed. 84 edge rows were added for what they leave open. Before recording,
@@ -45,10 +45,10 @@ type noShadowCorpusCase struct {
 // upstream's rows are here and how many carry a pin, so a filter cannot empty either direction.
 const noShadowCorpusUpstreamValid, noShadowCorpusUpstreamInvalid, noShadowCorpusUpstreamPinned = 139, 100, 22
 
-// noShadowCorpus is the whole table in its recorded order: no-shadow.test.ts's valid then invalid rows,
-// then no-shadow-eslint.test.ts's, then the edge rows. One table would pass the long-file limit by itself, and
+// noShadowCorpus is the whole table in its recorded order: no-shadow.Test.ts's valid then invalid rows,
+// then no-shadow-eslint.Test.ts's, then the edge rows. One table would pass the long-file limit by itself, and
 // upstream's valid and invalid rows are not contiguous across the two files, so each file's valid rows and
-// its invalid rows are a piece of their own, split at index 146, where no-shadow-eslint.test.ts begins. Each
+// its invalid rows are a piece of their own, split at index 146, where no-shadow-eslint.Test.ts begins. Each
 // piece lives in a file named for it, under the header above.
 var noShadowCorpus = slices.Concat(
 	noShadowUpstreamTypeScriptValidCorpus,

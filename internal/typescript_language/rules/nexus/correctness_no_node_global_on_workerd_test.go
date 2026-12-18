@@ -16,7 +16,7 @@ const (
 	workerdApiEntry   = "workers/api/ApiWorkerMain.ts"
 	workerdImageEntry = "workers/image/ImageWorkerMain.ts"
 	workerdModule     = "source/Region.ts"
-	workerdTest       = "source/Region.test.ts"
+	workerdTest       = "source/Region.Test.ts"
 )
 
 // workerdTsconfig is a project with no Node types, so a Node global resolves to nothing the program declares, and an

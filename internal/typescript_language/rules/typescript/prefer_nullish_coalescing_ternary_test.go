@@ -362,7 +362,7 @@ export const Badge = memo(function(properties: { label: string | null }) {
 // TestPreferNullishCoalescingIfIsSilentInsideReactCompiledFunctions covers the `reactCompiler` option,
 // which is ours rather than upstream's, on the if-statement check it gates.
 //
-// The rows are shared verbatim with Nexus's NexusTypeScriptEsLintPlugin.test.ts, whose wrapper draws the
+// The rows are shared verbatim with Nexus's NexusTypeScriptEsLintPlugin.Test.ts, whose wrapper draws the
 // same line in ESLint, so one table proves the ruling in both languages (#cn8sthd). Three are the sites
 // the waves rewrote to `??=`, each of which lost its compilation to the rewrite, in their long form:
 // SecretRow, WebSocketViaSharedWorkerProviderInternal and ChatReasoningAndTools' component body. The

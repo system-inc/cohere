@@ -37,7 +37,7 @@ func runClassOrderFixtureWithOptions(
 }
 
 // TestClassOrderOptions is upstream's own cases for `order`, `unknownClassOrder` and
-// `unknownClassPosition` (enforce-consistent-class-order.test.ts at 4.7.0), each written and wanted
+// `unknownClassPosition` (enforce-consistent-class-order.Test.ts at 4.7.0), each written and wanted
 // exactly as upstream's jsx case is, plus the default each one changes, so every option is shown
 // changing the verdict.
 func TestClassOrderOptions(test *testing.T) {

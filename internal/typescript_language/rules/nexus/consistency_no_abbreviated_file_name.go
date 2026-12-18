@@ -37,7 +37,7 @@ var registeredRuleNames = sync.OnceValue(func() file_name_words.RuleNames {
 
 // ConsistencyNoAbbreviatedFileName refuses a file name whose words abbreviate a word the house spells out, by the
 // vocabulary nexus/consistency-no-abbreviated-identifier reads, policy/Abbreviations.json: `cfgLoader.ts`,
-// `msg-printer.ts` and `errorMsg.test.ts` are each reported once, at the file's start (#2xt6v5r, the text rules
+// `msg-printer.ts` and `errorMsg.Test.ts` are each reported once, at the file's start (#2xt6v5r, the text rules
 // family `abbreviated-file-name`). A file's name is read on every path and every import, so it is held to the words
 // an identifier is.
 //

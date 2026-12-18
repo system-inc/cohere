@@ -856,8 +856,8 @@ export function attempt(work: () => void): unknown {
 		},
 		{
 			name:    "a swallowing catch in a test",
-			files:   narrowCatchFiles(swallowing, map[string]string{"source/orders/Orders.test.ts": swallowing}),
-			subject: "source/orders/Orders.test.ts",
+			files:   narrowCatchFiles(swallowing, map[string]string{"source/orders/Orders.Test.ts": swallowing}),
+			subject: "source/orders/Orders.Test.ts",
 		},
 		{
 			name: "a swallowing catch in a test's helper, under a tests folder",

@@ -137,7 +137,7 @@ func clockFixedCases() []clockFixedCase {
 			"export function begin(): number {\n    return globalThis.performance.now();\n}\n", "performanceNow",
 			clockImport + "export function begin(): number {\n" +
 				"    return Clock.elapsedInMilliseconds();\n}\n"},
-		{"a test", "source/orders/Orders.test.ts", stamp, "dateNow", stampFixed},
+		{"a test", "source/orders/Orders.Test.ts", stamp, "dateNow", stampFixed},
 		{"a file in a tests folder", "tests/orders/OrderFixtures.ts", stamp, "dateNow", stampFixed},
 		{"nexus's own source", "libraries/nexus/source/time/StopWatch.ts", stamp, "dateNow", stampFixed},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", stamp,
@@ -762,11 +762,11 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 			"import type { SomethingAdapterInterface } from '../../../../../source/elsewhere/Elsewhere';\n" +
 				"export const SomethingNativeAdapter: SomethingAdapterInterface = {\n" +
 				"    nowInMilliseconds: () => Date.now(),\n};\n", nil, true},
-		{"an adapter's own test", "libraries/nexus/source/time/clock/ClockNativeAdapter.test.ts",
+		{"an adapter's own test", "libraries/nexus/source/time/clock/ClockNativeAdapter.Test.ts",
 			"import { ClockNativeAdapter } from './ClockNativeAdapter';\n" +
 				"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n",
 			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, false},
-		{"a test using an adapter as a stand-in", "libraries/nexus/source/time/Stopwatch.test.ts",
+		{"a test using an adapter as a stand-in", "libraries/nexus/source/time/Stopwatch.Test.ts",
 			"import { ClockManualAdapter } from './clock/ClockManualAdapter';\n" +
 				"export function lap(clock: ClockManualAdapter): number {\n" +
 				"    return clock.nowInMilliseconds() - Date.now();\n}\n",
@@ -784,10 +784,10 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 				"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n",
 			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, true},
 		{"a test named for an adapter that doesn't import it",
-			"libraries/nexus/source/time/clock/ClockNativeAdapter.test.ts",
+			"libraries/nexus/source/time/clock/ClockNativeAdapter.Test.ts",
 			"export function stamp(): number {\n    return Date.now();\n}\n",
 			map[string]string{clockNativeAdapterFile: clockNativeAdapter}, true},
-		{"the test of a FooAdapter that fills no interface", "libraries/nexus/source/time/FooAdapter.test.ts",
+		{"the test of a FooAdapter that fills no interface", "libraries/nexus/source/time/FooAdapter.Test.ts",
 			"import { FooAdapter } from './FooAdapter';\n" +
 				"export function drift(): number {\n    return FooAdapter.now() - Date.now();\n}\n",
 			map[string]string{

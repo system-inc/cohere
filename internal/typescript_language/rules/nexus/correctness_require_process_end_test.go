@@ -94,7 +94,7 @@ func processEndReportedCases() []processEndReportedCase {
 		{"an exit inside a callback", processEndSubject,
 			"export function onFailure(work: Promise<void>): void {\n" +
 				"    work.catch(function() {\n        process.exit(1);\n    });\n}\n"},
-		{"a test", "source/orders/Orders.test.ts", processEndFail},
+		{"a test", "source/orders/Orders.Test.ts", processEndFail},
 		{"nexus's own source", "libraries/nexus/source/command-line/CommandLineInterface.ts", processEndFail},
 		{"a file beside Process's module", "libraries/nexus/source/system/process/ProcessEnding.ts", processEndFail},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts",

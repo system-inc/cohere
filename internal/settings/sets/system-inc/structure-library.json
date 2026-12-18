@@ -435,7 +435,7 @@
     },
     "overrides": [
         {
-            "files": ["**/graphql/GraphQl*.generated.ts", "**/graphql/GraphQl*.Generated.ts"],
+            "files": ["**/graphql/GraphQl*.Generated.ts"],
             "rules": {
                 "nexus/consistency-no-abbreviated-identifier": "off"
             },
@@ -450,13 +450,6 @@
         },
         {
             "files": [
-                "**/*.test.ts",
-                "**/*.test.tsx",
-                "**/*.test.js",
-                "**/*.test.jsx",
-                "**/*.test.mts",
-                "**/*.test.cts",
-                "**/*.test.a",
                 "**/*.Test.ts",
                 "**/*.Test.tsx",
                 "**/*.Test.js",

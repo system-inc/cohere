@@ -193,8 +193,12 @@ func judgeUppercaseInitialismFileName(ruleContext rule.Context, options rule.Giv
 	if !configured {
 		return
 	}
-	fileName, judged := pascalCaseFileNameJudged(settings.ProjectRoot, ruleContext.SourceFile.FileName().AsString())
-	if !judged {
+	fileName, generated, judged := pascalCaseFileNameJudged(
+		settings.ProjectRoot,
+		ruleContext.SourceFile.FileName().AsString(),
+	)
+	if !judged || generated {
+		// A generated file's stem is its generator's.
 		return
 	}
 	stem, rest, _ := strings.Cut(fileName, ".")

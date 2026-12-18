@@ -270,7 +270,7 @@ func TestImportNoNodeBuiltinSkipsNexusOwnSource(test *testing.T) {
 	for name, subject := range map[string]string{
 		"File itself":                 nodeBuiltinNexusFile,
 		"a module elsewhere in nexus": "libraries/nexus/source/system/Machine.ts",
-		"a test of nexus's":           "libraries/nexus/source/system/tests/Machine.test.ts",
+		"a test of nexus's":           "libraries/nexus/source/system/tests/Machine.Test.ts",
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()

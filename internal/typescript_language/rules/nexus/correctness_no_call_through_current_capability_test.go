@@ -208,7 +208,7 @@ func currentCapabilityFixedCases() []currentCapabilityFixedCase {
 			"callThrough",
 			"// Dependencies - Nexus\nimport { currentRandom, Random } from '@nexus/source/security/Random';\n\n" +
 				"export function fill(bytes: Uint8Array): void {\n    Random.fillBytes(bytes);\n}\n"},
-		{"a test", "source/orders/Orders.test.ts", scheduled, "callThrough", scheduledFixed},
+		{"a test", "source/orders/Orders.Test.ts", scheduled, "callThrough", scheduledFixed},
 		{"nexus's own source", "libraries/nexus/source/coordination/Delay.ts", scheduled, "callThrough",
 			scheduledFixed},
 		{"a module beside the function's own", "libraries/nexus/source/time/StopWatch.ts", scheduled, "callThrough",

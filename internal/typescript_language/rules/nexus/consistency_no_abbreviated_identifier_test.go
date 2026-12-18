@@ -629,7 +629,7 @@ func TestConsistencyNoAbbreviatedIdentifierSkipsNamesTheCodeOnlyReads(test *test
 			"a reference to a default import",
 			"import loadConfig from 'config-loader';\nexport const configuration = loadConfig();\n",
 		},
-		// MappedJoins.test.ts: drizzle's params key, renamed on destructure.
+		// MappedJoins.Test.ts: drizzle's params key, renamed on destructure.
 		{
 			"a destructuring key renamed away",
 			"declare const query: { toSQL(): Record<string, unknown> };\nconst { sql: statement, params: parameters } = query.toSQL();\nexport { statement, parameters };\n",

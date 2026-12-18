@@ -1,0 +1,11 @@
+{
+    "why": "lf02b: a `*.Generated.*` file is exempt by name in TypeScript, a role segment spelled as its kind (#jgqqgmw), so 21 lines under a limit of 10 are clean",
+    "expect": [],
+    "options": {
+        "max": 10
+    },
+    "path": "lf02.Generated",
+    "languages": [
+        "typescript"
+    ]
+}

@@ -48,8 +48,8 @@ func TestConsistencyNoUtilsFileNameFires(test *testing.T) {
 		},
 		// A role marker is set aside, and the name before it still holds the word.
 		{
-			"/project/source/utils.test.ts",
-			`File name "utils.test.ts" holds "utils", which names nothing in particular, so the file collects ` +
+			"/project/source/utils.Test.ts",
+			`File name "utils.Test.ts" holds "utils", which names nothing in particular, so the file collects ` +
 				`whatever has no other home. Name the file for what it holds, or at the least spell the word ` +
 				`"utilities", as the house spells it in a folder's name.`,
 		},
@@ -94,7 +94,7 @@ func TestConsistencyNoUtilsFileNameStaysSilent(test *testing.T) {
 		"/project/source/utility.ts",
 		// A folder is the folder rule's.
 		"/project/source/utils/Thing.ts",
-		"/project/source/StringUtils.generated.ts",
+		"/project/source/StringUtils.Generated.ts",
 		"/project/node_modules/library/utils.ts",
 		"/project/vendor/utils.ts",
 		"/project/third_party/library/utils.ts",

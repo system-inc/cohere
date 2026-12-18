@@ -970,7 +970,7 @@ func TestConsistencyRequireConstantCasingTellsAnUnimportedExportToDropTheExport(
 func TestConsistencyRequireConstantCasingTrustsAFileLoadedWithoutAnImport(test *testing.T) {
 	test.Parallel()
 
-	const subject = "source/Medium.test.ts"
+	const subject = "source/Medium.Test.ts"
 	result := rule_testing.RunTypedFiles(test, ConsistencyRequireConstantCasing,
 		map[string]string{subject: "export const fixtureDirectory = '/archive';\n"}, subject)
 	rule_testing.ExpectFindings(test, result, "requirePascalCaseExported")

@@ -22,7 +22,7 @@ type preferRegexpExecCase struct {
 
 // The corpus is typescript-eslint's own, extracted mechanically rather than retyped.
 //
-// `tests/rules/prefer-regexp-exec.test.ts` (clone, 8.69.0) was loaded with its RuleTester stubbed,
+// `tests/rules/prefer-regexp-exec.Test.ts` (clone, 8.69.0) was loaded with its RuleTester stubbed,
 // then every case was replayed against the installed 8.67.0 rule through the ESLint Linter API,
 // under upstream's own fixture tsconfig so the type graph is the one upstream's cases were written
 // against. The expectations are what the installed rule answered, and they agree with upstream's own

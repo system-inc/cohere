@@ -124,7 +124,7 @@ func workingDirectoryFixedCases() []workingDirectoryFixedCase {
 			"changeWorkingDirectory",
 			workingDirectoryImport + "export function move(base: string): void {\n" +
 				"    Process.changeWorkingDirectory(/* the build's */ base + '/build');\n}\n"},
-		{"a test", "source/orders/Orders.test.ts", root, "workingDirectory", rootFixed},
+		{"a test", "source/orders/Orders.Test.ts", root, "workingDirectory", rootFixed},
 		{"nexus's own source", "libraries/nexus/source/files/Paths.ts", root, "workingDirectory", rootFixed},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", move,
 			"changeWorkingDirectory", moveFixed},

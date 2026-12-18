@@ -46,20 +46,42 @@ const (
 	LanguageSwift Language = "Swift"
 )
 
-// generatedMarker is the dotted part the house puts between a generated file's name and its extension, in TypeScript
-// and Swift alike: `PolicyWords.generated.swift`, `GraphQlSchema.generated.ts`. A generator chose the name, and
-// renaming it is a change to the generator, so the file is not judged. Go marks a generated file in its text instead,
-// which the Go rules read with go/ast.IsGenerated.
+// generatedMarker is the dotted part the house puts between a generated Swift file's name and its extension,
+// `PolicyWords.generated.swift`, and a TypeScript one's spells it as its kind (typeScriptGeneratedMarker). A generator
+// chose the name, and renaming it is a change to the generator, so the file is not judged. Go marks a generated file in
+// its text instead, which the Go rules read with go/ast.IsGenerated.
 const generatedMarker = "generated"
+
+// typeScriptGeneratedMarker is a TypeScript generated file's marker, a role segment spelled as its kind (#jgqqgmw).
+// The lowercase `generated` Swift's names carry is no marker in a TypeScript name, where
+// nexus/consistency-require-pascal-case-file-name asks it for `Generated`.
+const typeScriptGeneratedMarker = "Generated"
+
+// IsGeneratedTypeScript reports whether a TypeScript file's name marks it generated: a dotted part before its extension
+// that is the generated marker, `ApiWorkerSchema.Generated.ts`. Its words are its generator's, so the file-name word
+// rules leave them alone, while nexus/consistency-require-pascal-case-file-name still judges how its role segments are
+// spelled.
+func IsGeneratedTypeScript(fileName string) bool {
+	dotted := strings.Split(fileName, ".")
+	// The last part is the extension, unless the name has no dot at all.
+	if len(dotted) > 1 {
+		dotted = dotted[:len(dotted)-1]
+	}
+	for _, part := range dotted {
+		if part == typeScriptGeneratedMarker {
+			return true
+		}
+	}
+	return false
+}
 
 // typeScriptRoleMarkers are the dotted parts of a TypeScript file's name that say what role the file plays for a tool,
 // never what it holds: a test runner finds `.test` and `.spec`, Storybook `.stories` and `.story`, the compiler `.d`,
 // and a tool configured by a file it finds by name, `next.config.ts` or `vitest.config.ts`, `.config`. Any other dotted
 // part is the author's, and is judged, so a dot never hides a word.
 var typeScriptRoleMarkers = map[string]bool{
-	// A role segment spelled as its kind, `Order.Test.ts` (#jgqqgmw), beside the lowercase every house wrote before it.
+	// A role segment spelled as its kind, `Order.Test.ts` (#jgqqgmw): a lowercase `test` is an author's word.
 	"Test":    true,
-	"test":    true,
 	"spec":    true,
 	"stories": true,
 	"story":   true,
@@ -177,15 +199,15 @@ func Words(fileName string, language Language) ([]string, bool) {
 		stem = strings.TrimSuffix(stem, goTestSuffix)
 		parts = []string{strings.TrimSuffix(stem, ToolchainSuffix(stem))}
 	case LanguageTypeScript:
+		if IsGeneratedTypeScript(fileName) {
+			return nil, false
+		}
 		dotted := strings.Split(fileName, ".")
 		// The last part is the extension, unless the name has no dot at all.
 		if len(dotted) > 1 {
 			dotted = dotted[:len(dotted)-1]
 		}
 		for index, part := range dotted {
-			if part == generatedMarker {
-				return nil, false
-			}
 			// A role marker follows the name, so the first part is always the name: config.ts is named config.
 			if index == 0 || !typeScriptRoleMarkers[part] {
 				parts = append(parts, part)

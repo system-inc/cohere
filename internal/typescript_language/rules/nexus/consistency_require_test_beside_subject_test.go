@@ -27,7 +27,7 @@ func expectTestApart(test *testing.T, result rule_testing.Result, specifier stri
 	if got := result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]; got != specifier {
 		test.Errorf("finding sits on %q, want %q", got, specifier)
 	}
-	want := message + " A test sits beside the file it tests, `Run.ts` then `Run.test.ts`, so a reader of one " +
+	want := message + " A test sits beside the file it tests, `Run.ts` then `Run.Test.ts`, so a reader of one " +
 		"finds the other without a search, and a move of one carries the other."
 	if got := diagnostic.Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
@@ -40,26 +40,26 @@ func TestConsistencyRequireTestBesideSubjectReportsAMirroredTest(test *testing.T
 
 	files := map[string]string{
 		"source/server/FeedRoute.ts": `export function route(): string { return 'feed'; }`,
-		"test/FeedRoute.test.ts":     `import { route } from '../source/server/FeedRoute'; export const routed = route();`,
+		"test/FeedRoute.Test.ts":     `import { route } from '../source/server/FeedRoute'; export const routed = route();`,
 	}
-	expectTestApart(test, runTestBesideSubject(test, files, "test/FeedRoute.test.ts"), "'../source/server/FeedRoute'",
-		"`FeedRoute.test.ts` tests `source/server/FeedRoute.ts` from another folder, so it moves beside "+
+	expectTestApart(test, runTestBesideSubject(test, files, "test/FeedRoute.Test.ts"), "'../source/server/FeedRoute'",
+		"`FeedRoute.Test.ts` tests `source/server/FeedRoute.ts` from another folder, so it moves beside "+
 			"`source/server/FeedRoute.ts`.")
 
 	// A runner's word between the stem and the marker names the same subject.
-	files["test/FeedRoute.node.test.ts"] = files["test/FeedRoute.test.ts"]
-	result := runTestBesideSubject(test, files, "test/FeedRoute.node.test.ts")
+	files["test/FeedRoute.Node.Test.ts"] = files["test/FeedRoute.Test.ts"]
+	result := runTestBesideSubject(test, files, "test/FeedRoute.Node.Test.ts")
 	rule_testing.ExpectFindings(test, result, "testApartFromSubject")
 
 	// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
 	// helper name no subject and are silent.
 	for _, name := range []string{"test/FeedRoute.spec.ts", "test/FeedRoute.test.helpers.ts"} {
-		files[name] = files["test/FeedRoute.test.ts"]
+		files[name] = files["test/FeedRoute.Test.ts"]
 		rule_testing.ExpectClean(test, runTestBesideSubject(test, files, name))
 	}
 }
 
-// The subject is the import's target, never a name matched across the tree: `page.test.tsx` importing `../page`
+// The subject is the import's target, never a name matched across the tree: `page.Test.tsx` importing `../page`
 // names one page, however many the app holds.
 func TestConsistencyRequireTestBesideSubjectJudgesByTheImportsTarget(test *testing.T) {
 	test.Parallel()
@@ -67,10 +67,10 @@ func TestConsistencyRequireTestBesideSubjectJudgesByTheImportsTarget(test *testi
 	files := map[string]string{
 		"app/page.tsx":                         `export default function Home(): null { return null; }`,
 		"app/settings/page.tsx":                `export default function Settings(): null { return null; }`,
-		"app/settings/__tests__/page.test.tsx": `import Settings from '../page'; export const rendered = Settings();`,
+		"app/settings/__tests__/page.Test.tsx": `import Settings from '../page'; export const rendered = Settings();`,
 	}
-	expectTestApart(test, runTestBesideSubject(test, files, "app/settings/__tests__/page.test.tsx"), "'../page'",
-		"`page.test.tsx` tests `app/settings/page.tsx` from another folder, so it moves beside `app/settings/page.tsx`.")
+	expectTestApart(test, runTestBesideSubject(test, files, "app/settings/__tests__/page.Test.tsx"), "'../page'",
+		"`page.Test.tsx` tests `app/settings/page.tsx` from another folder, so it moves beside `app/settings/page.tsx`.")
 }
 
 // A test beside its subject is where it belongs, and so is one that imports its subject beside it and a file of
@@ -80,18 +80,18 @@ func TestConsistencyRequireTestBesideSubjectLeavesATestBesideItsSubject(test *te
 
 	files := map[string]string{
 		"source/Run.ts":       `export function run(): number { return 1; }`,
-		"source/Run.test.ts":  `import { run } from './Run'; export const ran = run();`,
+		"source/Run.Test.ts":  `import { run } from './Run'; export const ran = run();`,
 		"legacy/Run.ts":       `export function run(): number { return 0; }`,
-		"source/Both.test.ts": `export const both = 1;`,
+		"source/Both.Test.ts": `export const both = 1;`,
 	}
-	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.Test.ts"))
 
-	files["source/Run.test.ts"] = `import { run } from './Run'; import { run as old } from '../legacy/Run';
+	files["source/Run.Test.ts"] = `import { run } from './Run'; import { run as old } from '../legacy/Run';
 export const ran = run() + old();`
-	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/Run.Test.ts"))
 }
 
-// A test whose stem matches a file it does not import tests something else, so it is silent: `Run.test.ts` that
+// A test whose stem matches a file it does not import tests something else, so it is silent: `Run.Test.ts` that
 // imports only `Runner` is not a test of `source/Run.ts`.
 func TestConsistencyRequireTestBesideSubjectLeavesATestOfSomethingElse(test *testing.T) {
 	test.Parallel()
@@ -99,14 +99,14 @@ func TestConsistencyRequireTestBesideSubjectLeavesATestOfSomethingElse(test *tes
 	files := map[string]string{
 		"source/Run.ts":     `export function run(): number { return 1; }`,
 		"source/Runner.ts":  `export function runner(): number { return 2; }`,
-		"test/Run.test.ts":  `import { runner } from '../source/Runner'; export const ran = runner();`,
+		"test/Run.Test.ts":  `import { runner } from '../source/Runner'; export const ran = runner();`,
 		"test/Run.ts":       `export const local = 1;`,
 		"test/Other.ts":     `import { run } from '../source/Run'; export const other = run();`,
 		"source/Plain.ts":   `import { run } from './Run'; export const plain = run();`,
 		"test/Helper.ts":    `export const helper = 1;`,
 		"test/Helper.ts.ts": `export const strange = 1;`,
 	}
-	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "test/Run.test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "test/Run.Test.ts"))
 	// A file that is not a test is never judged, whatever it imports.
 	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "test/Other.ts"))
 }
@@ -118,9 +118,9 @@ func TestConsistencyRequireTestBesideSubjectLeavesAPackageAlone(test *testing.T)
 	files := map[string]string{
 		"node_modules/run/package.json": `{ "name": "run", "types": "Run.ts" }`,
 		"node_modules/run/Run.ts":       `export function run(): number { return 1; }`,
-		"test/Run.test.ts":              `import { run } from 'run'; export const ran = run();`,
+		"test/Run.Test.ts":              `import { run } from 'run'; export const ran = run();`,
 	}
-	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "test/Run.test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "test/Run.Test.ts"))
 }
 
 // With no project root, nothing is judged, since the subject's path has nothing to be named from.
@@ -129,13 +129,13 @@ func TestConsistencyRequireTestBesideSubjectJudgesNothingWithoutARoot(test *test
 
 	files := map[string]string{
 		"source/Run.ts":    `export function run(): number { return 1; }`,
-		"test/Run.test.ts": `import { run } from '../source/Run'; export const ran = run();`,
+		"test/Run.Test.ts": `import { run } from '../source/Run'; export const ran = run();`,
 	}
 	result := rule_testing.RunTypedFilesGivenFor(
 		test,
 		ConsistencyRequireTestBesideSubject,
 		files,
-		"test/Run.test.ts",
+		"test/Run.Test.ts",
 		func(string) rule.Given[ProjectRootOptions] { return rule.Given[ProjectRootOptions]{} },
 	)
 	rule_testing.ExpectClean(test, result)

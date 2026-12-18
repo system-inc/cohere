@@ -1,0 +1,9 @@
+{
+    "why": "af10b: a generated file's name is its generator's, and is not judged: TypeScript's `.Generated` marker, a role segment spelled as its kind (#jgqqgmw)",
+    "expect": [],
+    "options": {},
+    "path": "MsgPrinter.Generated",
+    "languages": [
+        "typescript"
+    ]
+}

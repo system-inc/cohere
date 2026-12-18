@@ -62,8 +62,8 @@ func TestBanTsCommentAllowsADescribedExpectErrorOnlyInTests(test *testing.T) {
 				want   []string
 			}{
 				{"source/capabilities/Thing.ts", describedExpectError, []string{"tsDirectiveComment"}},
-				{"source/capabilities/Thing.test.ts", describedExpectError, nil},
-				{"source/capabilities/Thing.test.ts", "// @ts-ignore\nconst name: string = 1;\n",
+				{"source/capabilities/Thing.Test.ts", describedExpectError, nil},
+				{"source/capabilities/Thing.Test.ts", "// @ts-ignore\nconst name: string = 1;\n",
 					[]string{"tsIgnoreInsteadOfExpectError"}},
 				{"source/capabilities/tests/Fixture.ts", describedExpectError, nil},
 			} {

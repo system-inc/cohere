@@ -154,7 +154,7 @@ func jsonDecodeReportedCases() []jsonDecodeReportedCase {
 			"let decode: (text: string) => unknown = String;\n({ parse: decode } = JSON);\n" +
 				"export const reader = decode;\n",
 			[]string{"parse: decode"}},
-		{"a test", "source/orders/Orders.test.ts", call, []string{"JSON.parse"}},
+		{"a test", "source/orders/Orders.Test.ts", call, []string{"JSON.parse"}},
 		{"nexus's own source beside the module", "libraries/nexus/source/serialization/StrictJson.ts", call,
 			[]string{"JSON.parse"}},
 		{"an adapter in nexus", "libraries/nexus/source/file-system/FileSystemNativeAdapter.ts", call,

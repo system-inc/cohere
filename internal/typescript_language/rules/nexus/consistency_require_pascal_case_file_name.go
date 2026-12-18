@@ -17,18 +17,25 @@ import (
 	"github.com/system-inc/cohere/policy"
 )
 
-// consistencyRequirePascalCaseFileNameText are the rule's three messages, whose wording lives in
+// consistencyRequirePascalCaseFileNameText are the rule's five messages, whose wording lives in
 // `policy/messages/consistency-require-pascal-case-file-name.json`: one naming the PascalCase spelling, one for a
-// name with no letter to capitalize first, where no spelling can be offered, and one for a stem whose last word is
-// `Implementation`.
+// name with no letter to capitalize first, where no spelling can be offered, one for a stem whose last word is
+// `Implementation`, and two for a PascalCase stem whose role segments are not, with and without a spelling.
 var consistencyRequirePascalCaseFileNameText = struct {
-	spelled        policy.MessageHandle
-	unspelled      policy.MessageHandle
-	implementation policy.MessageHandle
+	spelled          policy.MessageHandle
+	unspelled        policy.MessageHandle
+	implementation   policy.MessageHandle
+	segment          policy.MessageHandle
+	segmentUnspelled policy.MessageHandle
 }{
 	spelled:        policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCase"),
 	unspelled:      policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "fileNotPascalCaseUnspelled"),
 	implementation: policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "implementationFileName"),
+	segment:        policy.MessageOf("nexus/consistency-require-pascal-case-file-name", "roleSegmentNotPascalCase"),
+	segmentUnspelled: policy.MessageOf(
+		"nexus/consistency-require-pascal-case-file-name",
+		"roleSegmentNotPascalCaseUnspelled",
+	),
 }
 
 // pascalCaseFileExtensions are the TypeScript extensions whose files the rule judges, Adamic's `.a` among them, since
@@ -48,16 +55,23 @@ const reactHookPrefix = "use"
 var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-`)
 
 // ConsistencyRequirePascalCaseFileName reports a TypeScript file whose stem, its name up to the first dot, is not
-// PascalCase: a capital first, then letters and digits only (#c3rekvk). `astArena.ts` asks for `AstArena.ts`,
-// `my-file.ts` for `MyFile.ts`, and `Board.node.test.ts` passes, its stem `Board`. A file is named for what it holds,
-// so its name reads as the thing it holds, and one casing means nobody guesses between `astArena.ts`, `ast-arena.ts`
-// and `AstArena.ts`.
+// PascalCase: a capital first, then letters and digits only (#c3rekvk). `astArena.ts` asks for `AstArena.ts`, and
+// `my-file.ts` for `MyFile.ts`. A file is named for what it holds, so its name reads as the thing it holds, and one
+// casing means nobody guesses between `astArena.ts`, `ast-arena.ts` and `AstArena.ts`.
+//
+// Every dotted part between the stem and the extension, a role segment, is PascalCase too, spelled as its kind
+// (#jgqqgmw, Kirk's ask): `Board.node.test.ts` asks for `Board.Node.Test.ts`, `Dialog.web-browser.test.tsx` for
+// `Dialog.WebBrowser.Test.tsx`, and `ApiWorkerSchema.generated.ts` for `ApiWorkerSchema.Generated.ts`, so the name and
+// the code say one idea one way. The extension is the compiler's grammar and is not a segment, and neither is a
+// declaration file's `d`, which tsc reads only in lowercase (`Environment.d.ts`). A stem that is not PascalCase is
+// told the whole name's spelling, its segments spelled too, so one finding names the file once. A generated file's
+// stem and words are its generator's and are not judged, but its role segments are, `Generated` among them.
 //
 // The files judged are the ones nexus/consistency-no-utils-file-name and nexus/consistency-no-abbreviated-file-name
-// judge (typeScriptFileNameWords): under the project root and under no folder whose files are someone else's, and not
-// a generated file's. Beside those, a name a framework or a tool chooses is left alone, each told by structure, never
-// by a list of paths, and each one the folder and file casing census of 2026-12-06 found in the house's trees
-// (#c3rekvk):
+// judge (typeScriptFileNameWords): under the project root and under no folder whose files are someone else's, with a
+// generated file judged for its role segments alone, as above. Beside those, a name a framework or a tool chooses is
+// left alone, each told by structure, never by a list of paths, and each one the folder and file casing census of
+// 2026-12-06 found in the house's trees (#c3rekvk):
 //
 //   - A Next.js special file, which Next reads by its name: a route or convention file, `page.tsx`, `route.ts`,
 //     `layout.tsx`, `not-found.tsx`, `error.tsx` or `global-error.tsx` (next_js.IsConventionFile), and a project
@@ -111,13 +125,26 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		filePath := ruleContext.SourceFile.FileName().AsString()
-		fileName, judged := pascalCaseFileNameJudged(settings.ProjectRoot, filePath)
+		fileName, generated, judged := pascalCaseFileNameJudged(settings.ProjectRoot, filePath)
 		if !judged {
 			// Declining costs one walk of the path. Listening would cost a walk of the whole file to learn the
 			// same thing.
 			return nil
 		}
-		stem, rest, _ := strings.Cut(fileName, ".")
+		stem, _, _ := strings.Cut(fileName, ".")
+		rest, segmentsSpelled, unspelledSegment := spelledRoleSegments(fileName)
+		segment := roleSegmentMessage(fileName, stem, rest, segmentsSpelled, unspelledSegment)
+		if generated {
+			// A generated file's stem and words are its generator's, so only its role segments are judged.
+			if segment == nil {
+				return nil
+			}
+			return rule.Listeners{
+				ast.KindSourceFile: func(node *ast.Node) {
+					ruleContext.ReportRange(node.Loc.WithEnd(node.Loc.Pos()), *segment)
+				},
+			}
+		}
 		var implementation *rule.Message
 		if plainStem, endsInImplementation := stemWithoutImplementation(stem); endsInImplementation {
 			implementation = &rule.Message{
@@ -129,7 +156,7 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 			}
 		}
 		casing := !isPascalCase(stem) && !isTimestampedMigration(stem) && !opensOnListedBrand(stem)
-		if !casing && implementation == nil {
+		if !casing && implementation == nil && segment == nil {
 			return nil
 		}
 		message := consistencyRequirePascalCaseFileNameText.unspelled
@@ -147,13 +174,17 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 				if implementation != nil {
 					ruleContext.ReportRange(start, *implementation)
 				}
-				if !casing || (hook && exportsFunctionNamed(ruleContext.SourceFile, stem)) {
+				if casing && !(hook && exportsFunctionNamed(ruleContext.SourceFile, stem)) {
+					// The stem's finding names the whole name's spelling, its segments spelled too.
+					ruleContext.ReportRange(start, rule.Message{
+						Id:          message.Id,
+						Description: message.Render(values),
+					})
 					return
 				}
-				ruleContext.ReportRange(start, rule.Message{
-					Id:          message.Id,
-					Description: message.Render(values),
-				})
+				if segment != nil {
+					ruleContext.ReportRange(start, *segment)
+				}
 			},
 		}
 	},
@@ -176,30 +207,92 @@ func stemWithoutImplementation(stem string) (string, bool) {
 	return strings.TrimRight(stem[:len(stem)-len(implementationSuffix)], "-_"), true
 }
 
-// pascalCaseFileNameJudged is a file's own name, and false for a file the rule leaves alone: one the file-name rules
-// leave alone (typeScriptFileNameWords, which leaves Next's convention files and next-env.d.ts alone too), one that is
-// no TypeScript, one whose name has no stem before its first dot, and one whose name a framework or a tool chooses
-// (the rule's doc comment names each).
-func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool) {
-	fileName, _, judged := typeScriptFileNameWords(projectRoot, filePath)
-	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) {
-		return "", false
+// pascalCaseFileNameJudged is a file's own name, whether it is a generated file's, and false for a file the rule leaves
+// alone: one under no folder of the project's own (typeScriptFileNameWords's folders), one of Next's convention files
+// or next-env.d.ts, one that is no TypeScript, one whose name has no stem before its first dot, and one whose name a
+// framework or a tool chooses (the rule's doc comment names each). A generated file is judged, for its role segments
+// alone.
+func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool, bool) {
+	folders, under := foldersInProject(projectRoot, filePath)
+	if !under || file_name_words.InForeignFolder(folders) {
+		return "", false, false
 	}
+	fileName := path.Base(filePath)
 	dotted := strings.Split(fileName, ".")
 	stem := dotted[0]
-	if stem == "" {
-		return "", false
+	if stem == "" || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) {
+		return "", false, false
+	}
+	if next_js.IsConventionFile(stem) || next_js.IsWrittenByNext(fileName) {
+		return "", false, false
 	}
 	// The last part is the extension, so a configuration file has at least three: a name, the marker and the
 	// extension.
 	if len(dotted) >= 3 && dotted[len(dotted)-2] == toolConfigurationMarker {
-		return "", false
+		return "", false, false
 	}
-	folders, _ := foldersInProject(projectRoot, filePath)
 	if next_js.IsProjectEntryFile(stem, folders) || isLocaleTable(path.Dir(filePath), stem) {
-		return "", false
+		return "", false, false
 	}
-	return fileName, true
+	return fileName, file_name_words.IsGeneratedTypeScript(fileName), true
+}
+
+// declarationMarker is the dotted part tsc reads before a declaration file's extension, `.d.ts`, `.d.mts` and
+// `.d.cts`, in lowercase only, so it is the compiler's grammar and no role segment.
+const declarationMarker = "d"
+
+// spelledRoleSegments is everything in a file's name after its stem, from its first role segment to its extension,
+// with each role segment spelled in PascalCase (`node.Test.ts` gives `Node.Test.ts`), whether any segment needed it,
+// and the first segment that opens on no letter to capitalize, which has no spelling to offer. A segment opening on a
+// brand policy/Brands.json lists, spelled as listed, is spelled already, as a stem is.
+func spelledRoleSegments(fileName string) (string, bool, string) {
+	dotted := strings.Split(fileName, ".")
+	spelled := slices.Clone(dotted[1:])
+	changed := false
+	unspelled := ""
+	// The last part is the extension, the compiler's grammar and no segment.
+	for index := 0; index < len(spelled)-1; index++ {
+		segment := spelled[index]
+		if (segment == declarationMarker && index == len(spelled)-2) || isPascalCase(segment) ||
+			opensOnListedBrand(segment) {
+			continue
+		}
+		changed = true
+		// The suggestion folds underscores into word boundaries, so a hyphen is folded into one first.
+		suggestion := upperCamelCaseSuggestion(strings.ReplaceAll(segment, "-", "_"))
+		if !isPascalCase(suggestion) && !opensOnListedBrand(suggestion) {
+			if unspelled == "" {
+				unspelled = segment
+			}
+			continue
+		}
+		spelled[index] = suggestion
+	}
+	return strings.Join(spelled, "."), changed, unspelled
+}
+
+// roleSegmentMessage is the finding for a name whose role segments are not PascalCase, naming the whole name spelled
+// when every segment has a spelling and the segment that has none otherwise, and nil when every segment is spelled.
+func roleSegmentMessage(fileName string, stem string, rest string, changed bool, unspelled string) *rule.Message {
+	if !changed {
+		return nil
+	}
+	if unspelled != "" {
+		return &rule.Message{
+			Id: consistencyRequirePascalCaseFileNameText.segmentUnspelled.Id,
+			Description: consistencyRequirePascalCaseFileNameText.segmentUnspelled.Render(map[string]string{
+				"fileName": fileName,
+				"segment":  unspelled,
+			}),
+		}
+	}
+	return &rule.Message{
+		Id: consistencyRequirePascalCaseFileNameText.segment.Id,
+		Description: consistencyRequirePascalCaseFileNameText.segment.Render(map[string]string{
+			"fileName":    fileName,
+			"replacement": stem + "." + rest,
+		}),
+	}
 }
 
 // isLocaleTable reports whether a file is one locale's translation table: in a translation set's directory

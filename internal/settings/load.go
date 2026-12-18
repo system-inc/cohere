@@ -225,7 +225,7 @@ func RulesFromPlugins(plugins []string, named map[string]RuleSetting) map[string
 //     already know.
 //   - `plugins` are a union, and plugin defaults are computed once, over the merged rules.
 //   - `ignorePatterns` and `overrides` concatenate, the base's first, so a later block still wins.
-//     Every pattern resolves against Root: a house pattern is a shape like `**/*.test.ts`, not a path.
+//     Every pattern resolves against Root: a house pattern is a shape like `**/*.Test.ts`, not a path.
 //   - A base may carry `format`: its reader (internal/format/format_options) follows the chain, applying
 //     each file's block over the one it extends.
 //   - A base may carry `settings`, so a set can hold the plugin settings every project on it shares
@@ -478,7 +478,7 @@ func loadLayers(layers []settings_file.Layer, root string, registeredNames []str
 				// place, so it departs from an inherited ruling exactly as a top-level entry would. api's
 				// `["**/*.ts", "**/*.tsx"]` block turned off thirteen rulings the Nexus tier holds at error,
 				// and with only top-level entries checked it loaded with no reason and printed nothing
-				// (#25benkk). A scoped override, `**/generated/**` or `**/*.test.ts`, stays a project's own
+				// (#25benkk). A scoped override, `**/generated/**` or `**/*.Test.ts`, stays a project's own
 				// business and needs no reason.
 				if !coversEverything {
 					continue
@@ -795,7 +795,7 @@ func newRuleReach(registeredNames []string) *ruleReach {
 
 // wholeTreePattern is a glob that names no directory and no file name, only an extension or nothing
 // at all: `**/*`, `**/*.ts`, `**/*.{ts,tsx}`. It matches every file of its kind wherever the file sits,
-// which is decided by its shape rather than guessed from a file listing. `**/*.test.ts` names part of a
+// which is decided by its shape rather than guessed from a file listing. `**/*.Test.ts` names part of a
 // file name and `source/**/*.ts` names a directory, so neither is one.
 var wholeTreePattern = regexp.MustCompile(`^\*\*/\*(\.[A-Za-z0-9]+|\.\{[A-Za-z0-9]+(,[A-Za-z0-9]+)*\})?$`)
 

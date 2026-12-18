@@ -1,6 +1,6 @@
 package typescript
 
-// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.test.ts and edge rows. Do not edit by hand.
+// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.Test.ts and edge rows. Do not edit by hand.
 
 // noShadowEdgeCorpus is the 84 edge rows, indexes 239 to 322, added for what upstream's rows leave open.
 // noShadowCorpus joins it with the other pieces, and no_shadow_corpus_data_test.go says how every row was recorded.

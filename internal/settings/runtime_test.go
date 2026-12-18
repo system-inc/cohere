@@ -18,7 +18,7 @@ func TestAProjectsOwnFileDeclaresItsRuntimes(test *testing.T) {
 	settingsPath := writeSettingsFiles(test, map[string]string{
 		"TypeScriptNode.jsonc": `{}`,
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"runtimes": {
-			"Node": {"configuration": "TypeScriptNode.jsonc", "roots": ["**/*.test.ts", "Cohere.ts"]},
+			"Node": {"configuration": "TypeScriptNode.jsonc", "roots": ["**/*.Test.ts", "Cohere.ts"]},
 			"WebBrowser": {"configuration": "./TypeScriptNode.jsonc", "roots": [{"directive": "use client"}]}
 		}}`),
 	})
@@ -32,7 +32,7 @@ func TestAProjectsOwnFileDeclaresItsRuntimes(test *testing.T) {
 		{
 			Name:          "Node",
 			Configuration: configuration,
-			Roots:         []RuntimeRoot{{Glob: "**/*.test.ts"}, {Glob: "Cohere.ts"}},
+			Roots:         []RuntimeRoot{{Glob: "**/*.Test.ts"}, {Glob: "Cohere.ts"}},
 			DeclaredIn:    settingsPath,
 		},
 		{
