@@ -209,7 +209,8 @@ func TestACopyMovedOutOfATestsFolderReportsWhatAColdRunDoes(test *testing.T) {
 		test.Fatalf("the copy's run with no cache reports no bare throw, so this compares nothing:\n%s", cold)
 	}
 	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
-		test.Fatalf("a copy moved out of a tests folder disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
+		test.Fatalf("a copy moved out of a tests folder disagrees with a run with no cache:\n--- warm\n%s\n"+
+			"--- cold\n%s",
 			warm, cold)
 	}
 }
