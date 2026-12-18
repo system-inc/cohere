@@ -501,6 +501,42 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 			"requireCamelCaseKeyUnspelled",
 			`The key "2xl" of the type "Screens" is not in our casing, and no camel spelling reaches it`,
 		},
+		// A key the platform reads by name is still reported, and told the spelling that keeps it in the type,
+		// since a camel one would pass and stop reaching the element (#w3a80vf).
+		{
+			"an aria key",
+			"export interface InputProperties { 'aria-invalid'?: boolean }\n",
+			"requireAriaKeyFromReact",
+			`The key "aria-invalid" of the type "InputProperties" is an ARIA attribute, so take it from React's own ` +
+				"type, `extends Pick<React.AriaAttributes, 'aria-invalid'>`",
+		},
+		{
+			"a data key",
+			"export interface SectionProperties { 'data-state'?: string }\n",
+			"requireDataKeyIndexSignature",
+			`The key "data-state" of the type "SectionProperties" is spelled as a data attribute. ` +
+				"Where it reaches an element, declare the type's data attributes by a template-literal index " +
+				"signature, `` [key: `data-${string}`]: string | undefined ``",
+		},
+		// `data-` opens ordinary words too, so the same advice gives an event's name its camel spelling.
+		{
+			"a data key naming an event",
+			"export interface LoaderEvents { 'data-loaded': string }\n",
+			"requireDataKeyIndexSignature",
+			`The key "data-loaded" of the type "LoaderEvents" is spelled as a data attribute. Where it reaches an ` +
+				"element, declare the type's data attributes by a template-literal index signature, " +
+				"`` [key: `data-${string}`]: string | undefined ``, which has no name to judge. The platform reads " +
+				"this key only under its own spelling, so a camel spelling would pass this rule and silently stop " +
+				"reaching the element. Where it names something of ours, as an event does, spell it in " +
+				`lowerCamelCase: "dataLoaded".`,
+		},
+		{
+			"a custom property key in a style type",
+			"export type DrawerStyle = { '--drawer-width'?: string };\n",
+			"requireCustomPropertyKeyIndexSignature",
+			`The key "--drawer-width" of the type "DrawerStyle" is a CSS custom property, so declare the style ` +
+				"type's custom properties by a template-literal index signature, `` [key: `--${string}`]: string | undefined ``",
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -673,6 +709,21 @@ func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T)
 			"subject.ts",
 			"export interface SectionProperties { className?: string; [key: `data-${string}`]: string | undefined }\n",
 			nil,
+		},
+		{
+			"custom properties declared by a template-literal index signature",
+			"subject.ts",
+			"export type DrawerStyle = { width?: string; [key: `--${string}`]: string | undefined };\n",
+			nil,
+		},
+		// The platform's grammar chooses the advice, never an exemption, so each spelling written as our own
+		// key is reported where the remedies above are quiet.
+		{
+			"aria, data and custom property keys written as our own",
+			"subject.ts",
+			"export interface InputFileProperties { label: string; 'aria-invalid'?: true; 'data-state'?: string }\n" +
+				"export type DrawerStyle = { '--drawer-width'?: string };\n",
+			[]string{"'aria-invalid'", "'data-state'", "'--drawer-width'"},
 		},
 		{
 			"a script's interface merged into the library's",

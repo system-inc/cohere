@@ -4,7 +4,8 @@
     },
     "phrases": {
         "reasoning": "Values are spelled in lowerCamelCase and types in UpperCamelCase, so a reader tells which is which at a glance, and an underscore inside a name marks a word boundary the camel case already marks.",
-        "keyReasoning": "A type holding another system's keys says so by ending its name in `ExternalInterface` or `ExternalType`, and its keys are then left as that system spells them."
+        "keyReasoning": "A type holding another system's keys says so by ending its name in `ExternalInterface` or `ExternalType`, and its keys are then left as that system spells them.",
+        "platformKeyReasoning": "The platform reads this key only under its own spelling, so a camel spelling would pass this rule and silently stop reaching the element."
     },
     "messages": {
         "requireLowerCamelCaseValue": {
@@ -24,6 +25,15 @@
         },
         "requireCamelCaseKeyUnspelled": {
             "text": "The key \"{{name}}\" of {{owner}} is not in our casing, and no camel spelling reaches it, so name it in lowerCamelCase or UpperCamelCase. <<keyReasoning>>"
+        },
+        "requireAriaKeyFromReact": {
+            "text": "The key \"{{name}}\" of {{owner}} is an ARIA attribute, so take it from React's own type, `extends Pick<React.AriaAttributes, '{{name}}'>`, which leaves a dependency's spelling as it is and refuses a misspelled key. <<platformKeyReasoning>>"
+        },
+        "requireDataKeyIndexSignature": {
+            "text": "The key \"{{name}}\" of {{owner}} is spelled as a data attribute. Where it reaches an element, declare the type's data attributes by a template-literal index signature, `` [key: `data-${string}`]: string | undefined ``, which has no name to judge. <<platformKeyReasoning>> Where it names something of ours, as an event does, spell it in lowerCamelCase: \"{{suggestion}}\"."
+        },
+        "requireCustomPropertyKeyIndexSignature": {
+            "text": "The key \"{{name}}\" of {{owner}} is a CSS custom property, so declare the style type's custom properties by a template-literal index signature, `` [key: `--${string}`]: string | undefined ``, which has no name to judge. <<platformKeyReasoning>>"
         }
     }
 }
