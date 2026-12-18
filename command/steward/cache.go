@@ -95,10 +95,13 @@ func startCacheTrim(poolDirectory string) {
 	_ = trim.Process.Release()
 }
 
+// cacheLookStamp is the file in the pool's directory whose time is the last look at the Go cache.
+const cacheLookStamp = "gocache.checked"
+
 // claimCacheLook reports whether the cache is due a look, and claims it, so runs ending together start one
 // trim between them.
 func claimCacheLook(poolDirectory string, now time.Time) bool {
-	stamp := filepath.Join(poolDirectory, "gocache.checked")
+	stamp := filepath.Join(poolDirectory, cacheLookStamp)
 	if information, statError := os.Stat(
 		stamp,
 	); statError == nil && now.Sub(information.ModTime()) < cacheTrimInterval {

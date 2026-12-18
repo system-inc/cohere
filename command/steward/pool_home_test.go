@@ -49,6 +49,14 @@ func TestARunUnderAScratchHomeUsesTheMachinesPool(test *testing.T) {
 	}
 }
 
+// stampTime is the stamp's time, or the zero time when it couldn't be read.
+func stampTime(stamp os.FileInfo) time.Time {
+	if stamp == nil {
+		return time.Time{}
+	}
+	return stamp.ModTime()
+}
+
 // A test that reaches the pool in its own process reaches the process's own, never the person's live pool under the
 // account's user cache directory, and the process's home is its own, under the temporary directory (#nxycmsy).
 // TestTheFastTierRefusesCountOnce is such a test: run makes the pool's directory before it refuses `-count=1`. It runs
@@ -68,6 +76,17 @@ func TestATestReachesAPoolOfItsProcesssOwn(test *testing.T) {
 	}
 	if claimCacheLook(directory, time.Now()) {
 		test.Errorf("this process's pool %s was due a trim, which would start the test binary as one", directory)
+	}
+	// Nor is it due later in a long run: the look is stamped ahead of any, not only within the trim's interval, which
+	// this package's run outlasted at a load of 60 (#816n907).
+	stamp, stampError := os.Stat(filepath.Join(directory, cacheLookStamp))
+	if stampError != nil || time.Until(stamp.ModTime()) < time.Hour {
+		test.Errorf(
+			"this process's pool's look at the Go cache is stamped at %v (%v), want an hour or more ahead, so no "+
+				"run of this package, however long, finds it due",
+			stampTime(stamp),
+			stampError,
+		)
 	}
 	account, currentError := user.Current()
 	if currentError != nil {
