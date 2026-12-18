@@ -134,3 +134,46 @@ func TestNoEmptyObjectTypeCountsTheAugmentationTargetMarker(test *testing.T) {
 	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, subject),
 		"noEmptyInterfaceWithSuper")
 }
+
+// TestNoEmptyObjectTypeRefusesAMarkerMergedWithMembers: an interface marker is the marker only while every declaration
+// of it is the empty one, so the marker merged with a declaration that adds a member, by declaration merging in its own
+// file or by a module augmentation in another, is no longer one, and an empty interface extending it reports. Each is
+// written in both orders, the empty declaration first and the one with a member first, so the answer can't hang on
+// which declaration the checker lists first (#6bjfem3).
+func TestNoEmptyObjectTypeRefusesAMarkerMergedWithMembers(test *testing.T) {
+	test.Parallel()
+
+	const empty = "export interface AugmentationTargetInterface {}\n"
+	const member = "export interface AugmentationTargetInterface {\n    extra: string;\n}\n"
+	const augmentation = "import './Markers';\ndeclare module './Markers' {\n" +
+		"    interface AugmentationTargetInterface {\n        extra: string;\n    }\n}\nexport {};\n"
+	cases := []struct {
+		name  string
+		files map[string]string
+		from  string
+	}{
+		{"merged in its file, the empty declaration first",
+			map[string]string{"/repository/source/Merged.ts": empty + member}, "./Merged"},
+		{"merged in its file, the declaration with a member first",
+			map[string]string{"/repository/source/Merged.ts": member + empty}, "./Merged"},
+		{"augmented from a file read before it",
+			map[string]string{"/repository/source/AAugmentation.ts": augmentation}, "./Markers"},
+		{"augmented from a file read after it",
+			map[string]string{"/repository/source/ZAugmentation.ts": augmentation}, "./Markers"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{emptyObjectFile: "import type { AugmentationTargetInterface } from '" +
+				testCase.from + "';\nexport interface RegistryInterface extends AugmentationTargetInterface {}\n"}
+			for name, source := range emptyObjectMarkerFiles {
+				files[name] = source
+			}
+			for name, source := range testCase.files {
+				files[name] = source
+			}
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, NoEmptyObjectType, files,
+				emptyObjectFile), "noEmptyInterfaceWithSuper")
+		})
+	}
+}
