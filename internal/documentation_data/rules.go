@@ -141,14 +141,11 @@ func buildRules(inputs Inputs, sets []RuleSet) (Rules, error) {
 		if set.Generated != nil {
 			continue
 		}
-		for _, setRule := range set.Rules {
-			if setRule.Severity == settings.SeverityOff.String() {
+		for name, severity := range listedRules(set.Rules) {
+			if severity == settings.SeverityOff {
 				continue
 			}
-			enabledBy[setRule.Name] = append(
-				enabledBy[setRule.Name],
-				RuleSetSeverity{Set: set.Name, Severity: setRule.Severity},
-			)
+			enabledBy[name] = append(enabledBy[name], RuleSetSeverity{Set: set.Name, Severity: severity.String()})
 		}
 	}
 

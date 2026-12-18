@@ -64,6 +64,11 @@ func TestWords(test *testing.T) {
 		{"string-utils.ts", LanguageTypeScript, []string{"string", "utils"}, true},
 		{"_utils.ts", LanguageTypeScript, []string{"utils"}, true},
 		{"errorMsg.test.ts", LanguageTypeScript, []string{"error", "Msg"}, true},
+		{"errorMsg.Test.ts", LanguageTypeScript, []string{"error", "Msg"}, true},
+		{"Dialog.WebBrowser.Test.tsx", LanguageTypeScript, []string{"Dialog", "Web", "Browser"}, true},
+		// Only the role's own spellings are markers: a segment that holds Test in a word of its own is the author's.
+		{"Order.TestHelpers.ts", LanguageTypeScript, []string{"Order", "Test", "Helpers"}, true},
+		{"Order.TEST.ts", LanguageTypeScript, []string{"Order", "TEST"}, true},
 		{"Button.stories.tsx", LanguageTypeScript, []string{"Button"}, true},
 		{"globals.d.ts", LanguageTypeScript, []string{"globals"}, true},
 		{"next.config.ts", LanguageTypeScript, []string{"next"}, true},

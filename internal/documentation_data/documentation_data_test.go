@@ -784,7 +784,11 @@ func TestTheDocumentationShowsAGeneratedSetByItsInputs(test *testing.T) {
 				continue
 			}
 			shown++
-			if set.Generated == nil || len(set.Rules) > 0 || len(set.Generated.Consumers) == 0 {
+			named := 0
+			for range listedRules(set.Rules) {
+				named++
+			}
+			if set.Generated == nil || named > 0 || len(set.Options) > 0 || len(set.Generated.Consumers) == 0 {
 				test.Errorf("%s sets.json shows %s by its rules rather than its inputs", source, set.Name)
 			}
 		}
@@ -792,4 +796,128 @@ func TestTheDocumentationShowsAGeneratedSetByItsInputs(test *testing.T) {
 			test.Errorf("%s sets.json shows %d of the %d generated sets", source, shown, len(generated))
 		}
 	}
+}
+
+// sets.json writes a set's rules as name lists grouped by severity, with the options beside them by rule name, and
+// that shape holds every fact the loader resolves: for each set and each of its overrides, every resolved rule is
+// named once, in the list of the severity it resolves to, each list in name order, with its options and only its
+// own. Read from the committed file and from a fresh build alike, so neither a stale file nor the builder can drop a
+// rule, move one to another severity, or lose an option.
+func TestTheSetsHoldEveryResolvedRule(test *testing.T) {
+	test.Parallel()
+	inputs := sourceInputs(test)
+	committed, readError := os.ReadFile(filepath.Join(moduleRoot, paths.SetsPath))
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	setsFiles := map[string][]byte{"committed": committed, "built": built(test, inputs)[paths.SetsPath]}
+	for source, setsFile := range setsFiles {
+		var sets []RuleSet
+		if decodeError := json.Unmarshal(setsFile, &sets); decodeError != nil {
+			test.Fatal(decodeError)
+		}
+		if len(sets) != len(inputs.SetNames) {
+			test.Errorf("%s sets.json holds %d sets, and cohere carries %d", source, len(sets), len(inputs.SetNames))
+		}
+		compared := 0
+		for _, set := range sets {
+			// A generated set carries no rules, which TestTheDocumentationShowsAGeneratedSetByItsInputs holds.
+			if set.Generated != nil {
+				continue
+			}
+			resolved, loadSetError := inputs.LoadSet(set.Name)
+			if loadSetError != nil {
+				test.Fatal(loadSetError)
+			}
+			holdsTheResolvedRules(test, source+" "+set.Name, set.Rules, set.Options, resolved.Rules)
+			if len(set.Overrides) != len(resolved.Overrides) {
+				test.Errorf(
+					"%s %s has %d overrides, and it resolves %d",
+					source,
+					set.Name,
+					len(set.Overrides),
+					len(resolved.Overrides),
+				)
+				continue
+			}
+			for index, override := range resolved.Overrides {
+				holdsTheResolvedRules(
+					test,
+					source+" "+set.Name+"'s override from "+override.File,
+					set.Overrides[index].Rules,
+					set.Overrides[index].Options,
+					override.Rules,
+				)
+			}
+			compared++
+		}
+		if compared == 0 {
+			test.Fatalf("%s sets.json holds no set with rules, so nothing was compared", source)
+		}
+	}
+}
+
+// holdsTheResolvedRules fails test unless rules and options, as sets.json writes them for where, say exactly what
+// resolved holds: every rule once, at its severity, in name order within its list, with its own options.
+func holdsTheResolvedRules(
+	test *testing.T,
+	where string,
+	rules SetRules,
+	options map[string][]json.RawMessage,
+	resolved map[string]settings.RuleSetting,
+) {
+	test.Helper()
+	for _, list := range [][]string{rules.Error, rules.Warn, rules.Off} {
+		if !slices.IsSorted(list) {
+			test.Errorf("%s lists %v out of name order", where, list)
+		}
+	}
+	listed := map[string]bool{}
+	for name, severity := range listedRules(rules) {
+		if listed[name] {
+			test.Errorf("%s names %s twice", where, name)
+		}
+		listed[name] = true
+		if setting, present := resolved[name]; !present {
+			test.Errorf("%s names %s, which it does not resolve", where, name)
+		} else if severity != setting.Severity {
+			test.Errorf("%s lists %s at %s, and it resolves to %s", where, name, severity, setting.Severity)
+		}
+	}
+	for name, setting := range resolved {
+		if !listed[name] {
+			test.Errorf("%s leaves out %s, which it resolves to %s", where, name, setting.Severity)
+		}
+		if !sameOptions(test, setting.Options, options[name]) {
+			test.Errorf("%s gives %s the options %s, and it resolves %s", where, name, options[name], setting.Options)
+		}
+	}
+	for name := range options {
+		if _, present := resolved[name]; !present {
+			test.Errorf("%s gives options to %s, which it does not resolve", where, name)
+		}
+	}
+}
+
+// sameOptions is whether two option lists hold the same elements in the same order, whitespace aside, since the
+// house format lays an element out differently from the set file it was read from.
+func sameOptions(test *testing.T, left []json.RawMessage, right []json.RawMessage) bool {
+	test.Helper()
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		var compactLeft bytes.Buffer
+		var compactRight bytes.Buffer
+		if compactError := json.Compact(&compactLeft, left[index]); compactError != nil {
+			test.Fatal(compactError)
+		}
+		if compactError := json.Compact(&compactRight, right[index]); compactError != nil {
+			test.Fatal(compactError)
+		}
+		if !bytes.Equal(compactLeft.Bytes(), compactRight.Bytes()) {
+			return false
+		}
+	}
+	return true
 }
