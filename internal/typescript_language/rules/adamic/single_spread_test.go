@@ -513,8 +513,9 @@ func TestSingleSpreadReportsASpreadOfAnInexactConst(test *testing.T) {
 		},
 		"a let": {`let First = { a: 1 }; export const Both = { ...base, ...First };`, []string{"...First"}},
 		"a var": {`var First = { a: 1 }; export const Both = { ...base, ...First };`, []string{"...First"}},
-		"a computed key": {
-			`const First = { ['a']: 1 }; export const Both = { ...base, ...First };`, []string{"...First"},
+		"a computed key typed string": {
+			`declare const key: string; const First = { [key]: 1 }; export const Both = { ...base, ...First };`,
+			[]string{"...First"},
 		},
 		"a call": {
 			`declare function make(): { a: number }; const First = make(); export const Both = { ...base, ...First };`,

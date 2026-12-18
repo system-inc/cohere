@@ -119,9 +119,9 @@ func reportsTheSpread(result program.Result) bool {
 	return false
 }
 
-// TestAnImportedConstsEditReachesASpreadsVerdict: lib.ts's Second is exact until its key is computed, with both
-// guards on everywhere throughout. The warm run, keyed on the run before, must report exactly what a cold run
-// reports: the spread's finding appears, and the rule runs on consumer.ts again.
+// TestAnImportedConstsEditReachesASpreadsVerdict: lib.ts's Second is exact until its key is computed from a name
+// typed `string`, with both guards on everywhere throughout. The warm run, keyed on the run before, must report
+// exactly what a cold run reports: the spread's finding appears, and the rule runs on consumer.ts again.
 func TestAnImportedConstsEditReachesASpreadsVerdict(test *testing.T) {
 	test.Parallel()
 	root := spreadProject(test)
@@ -135,8 +135,8 @@ func TestAnImportedConstsEditReachesASpreadsVerdict(test *testing.T) {
 			diagnosticKeys(before.Diagnostics))
 	}
 
-	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte("export const Second = { ['b']: 2 };\n"),
-		0o644); writeError != nil {
+	edited := "declare const key: string;\nexport const Second = { [key]: 2 };\n"
+	if writeError := os.WriteFile(filepath.Join(root, "lib.ts"), []byte(edited), 0o644); writeError != nil {
 		test.Fatal(writeError)
 	}
 	counter.ran = map[string]int{}

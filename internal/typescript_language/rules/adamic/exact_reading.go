@@ -117,16 +117,17 @@ func (reading *exactReading) literal(literal *ast.Node) bool {
 		switch member.Kind {
 		case ast.KindShorthandPropertyAssignment:
 		case ast.KindPropertyAssignment:
-			if !isLiteralKey(member.Name()) {
+			if !namesOneKey(reading.typeChecker, member.Name()) {
 				return false
 			}
 			// `__proto__: value` sets the prototype and writes no key, so the type names a key the value
-			// never holds.
-			if member.Name().Kind != ast.KindNumericLiteral && member.Name().Text() == "__proto__" {
+			// never holds. A computed `['__proto__']` writes an own key of that name.
+			if (member.Name().Kind == ast.KindIdentifier || member.Name().Kind == ast.KindStringLiteral) &&
+				member.Name().Text() == "__proto__" {
 				return false
 			}
 		case ast.KindGetAccessor, ast.KindMethodDeclaration:
-			if !isLiteralKey(member.Name()) {
+			if !namesOneKey(reading.typeChecker, member.Name()) {
 				return false
 			}
 		case ast.KindSpreadAssignment:

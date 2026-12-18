@@ -82,16 +82,14 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 		"a call": {
 			`declare function make(): { a: number }; const First = make(); probe(First);`, "inexact",
 		},
-		"an as to a type":   {`const First = { a: 1 } as { a: number }; probe(First);`, "inexact"},
-		"a computed key":    {`const First = { ['a']: 1 }; probe(First);`, "inexact"},
-		"a computed method": {`const First = { ['run'](): void {} }; probe(First);`, "inexact"},
-		"a setter":          {`const First = { set a(value: number) {} }; probe(First);`, "inexact"},
-		"a proto field":     {`const First = { __proto__: null, a: 1 }; probe(First);`, "inexact"},
+		"an as to a type": {`const First = { a: 1 } as { a: number }; probe(First);`, "inexact"},
+		"a setter":        {`const First = { set a(value: number) {} }; probe(First);`, "inexact"},
+		"a proto field":   {`const First = { __proto__: null, a: 1 }; probe(First);`, "inexact"},
 		"a spread of a value": {
 			`declare const base: { z: number }; const First = { ...base, a: 1 }; probe(First);`, "inexact",
 		},
-		"a fresh literal spread holding a computed key": {
-			`const First = { ...{ ['a']: 1 } }; probe(First);`, "inexact",
+		"a fresh literal spread holding a computed key typed string": {
+			`declare const key: string; const First = { ...{ [key]: 1 } }; probe(First);`, "inexact",
 		},
 		"a writable member": {`const X = { types: { a: 1 } }; probe(X.types);`, "inexact"},
 		"a readonly member of an inexact const": {
@@ -101,7 +99,7 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 			`declare function make(): { a: number }; const X = { types: make() } as const; probe(X.types);`, "inexact",
 		},
 		"a member holding an inexact literal": {
-			`const X = { types: { ['a']: 1 } } as const; probe(X.types);`, "inexact",
+			`declare const key: string; const X = { types: { [key]: 1 } } as const; probe(X.types);`, "inexact",
 		},
 		"an element access":        {`const X = { types: { a: 1 } } as const; probe(X['types']);`, "inexact"},
 		"a const spreading itself": {`const Left = { ...Left, a: 1 }; probe(Left);`, "inexact"},
@@ -117,7 +115,60 @@ const Both = { ...Left, ...Right }; probe(Both);`,
 	}
 }
 
-// TestExactConstFollowsImports: an import, a re-export and a namespace import are followed to the declaration
+// TestExactConstReadsAComputedKeyNamingOneKey: Adamic's ruling on #08f9hp2. A computed key the checker types as
+// exactly one string or number literal is the key it names, the same fact as writing it out, and every wider or
+// symbol key stays inexact.
+func TestExactConstReadsAComputedKeyNamingOneKey(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		answer string
+	}{
+		"an as const member": {
+			`const SettingKey = { maximum: 'max' } as const; const First = { [SettingKey.maximum]: 1 }; probe(First);`,
+			"exact",
+		},
+		"a literal-typed const": {`const key = 'max'; const First = { [key]: 1 }; probe(First);`, "exact"},
+		"a string literal":      {`const First = { ['a']: 1 }; probe(First);`, "exact"},
+		"an enum member": {
+			`enum Key { Maximum = 'max' } const First = { [Key.Maximum]: 1 }; probe(First);`, "exact",
+		},
+		"a negative zero":      {`const First = { [-0]: 1 }; probe(First);`, "exact"},
+		"an exponent":          {`const First = { [1e21]: 1 }; probe(First);`, "exact"},
+		"a hexadecimal number": {`const First = { [0x10]: 1 }; probe(First);`, "exact"},
+		"a computed method":    {`const First = { ['run'](): void {} }; probe(First);`, "exact"},
+		"a computed getter":    {`const First = { get ['a'](): number { return 1; } }; probe(First);`, "exact"},
+		"a computed proto key": {`const First = { ['__proto__']: 1 }; probe(First);`, "exact"},
+		"a member path through one": {
+			`const key = 'types'; const X = { [key]: { [key]: 1 } } as const; probe(X.types);`, "exact",
+		},
+
+		// A quoted `'__proto__'` sets the prototype as the bare name does; only the computed one writes an own key.
+		"a quoted proto key": {`const First = { '__proto__': null, a: 1 }; probe(First);`, "inexact"},
+		"a key typed string": {`declare const key: string; const First = { [key]: 1 }; probe(First);`, "inexact"},
+		"a union of literals": {
+			`declare const key: 'a' | 'b'; const First = { [key]: 1 }; probe(First);`, "inexact",
+		},
+		"a template literal type": {
+			"declare const key: `k${string}`; const First = { [key]: 1 }; probe(First);", "inexact",
+		},
+		"a widened let": {`let key = 'a'; const First = { [key]: 1 }; probe(First);`, "inexact"},
+		"a unique symbol": {
+			`const key: unique symbol = Symbol(); const First = { [key]: 1 }; probe(First);`, "inexact",
+		},
+		"a method keyed by a union": {
+			`declare const key: 'a' | 'b'; const First = { [key](): void {} }; probe(First);`, "inexact",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runAdamic(test, exactConstProbe, exactConstProbeDeclaration+fixture.source)
+			rule_testing.ExpectFindings(test, result, fixture.answer)
+		})
+	}
+}
+
+// TestExactConstFollowsImports:an import, a re-export and a namespace import are followed to the declaration
 // in its own file and judged there, and a const exact in its own file stays so at every name for it.
 func TestExactConstFollowsImports(test *testing.T) {
 	test.Parallel()
@@ -153,8 +204,8 @@ func TestExactConstFollowsImports(test *testing.T) {
 			"First.ts": `export let First = { a: 1 };`,
 			"Case.ts":  exactConstProbeDeclaration + "import { First } from './First.ts';\nprobe(First);",
 		}, "inexact"},
-		"an imported const with a computed key": {map[string]string{
-			"First.ts": `export const First = { ['a']: 1 };`,
+		"an imported const with a computed key typed string": {map[string]string{
+			"First.ts": `declare const key: string;\nexport const First = { [key]: 1 };`,
 			"Case.ts": exactConstProbeDeclaration +
 				"import * as Namespace from './First.ts';\nprobe(Namespace.First);",
 		}, "inexact"},

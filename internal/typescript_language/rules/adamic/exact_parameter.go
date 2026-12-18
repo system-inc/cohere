@@ -31,7 +31,8 @@ const exactTag = "exact"
  * Every argument an `@exact` parameter receives is one of these (exactHeld):
  *
  *  - a fresh object literal whose members are exact as an exact const's are (a field, a getter or a method with a
- *    literal key, or a spread of an exact value), past parentheses, `as const` and `satisfies`;
+ *    literal key or a computed one the checker types as exactly one key, or a spread of an exact value), past
+ *    parentheses, `as const` and `satisfies`;
  *  - an exact const or a readonly member path into one (exactConst);
  *  - a value already held exact: another `@exact` parameter the function never writes, or a readonly field
  *    assigned only exact values (its initializer, a parameter property's `@exact` parameter, and every
