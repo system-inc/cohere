@@ -3,7 +3,8 @@
         "TypeScript": "nexus/consistency-require-identifier-casing"
     },
     "phrases": {
-        "reasoning": "Values are spelled in lowerCamelCase and types in UpperCamelCase, so a reader tells which is which at a glance, and an underscore inside a name marks a word boundary the camel case already marks."
+        "reasoning": "Values are spelled in lowerCamelCase and types in UpperCamelCase, so a reader tells which is which at a glance, and an underscore inside a name marks a word boundary the camel case already marks.",
+        "keyReasoning": "A type holding another system's keys says so by ending its name in `ExternalInterface` or `ExternalType`, and its keys are then left as that system spells them."
     },
     "messages": {
         "requireLowerCamelCaseValue": {
@@ -17,6 +18,12 @@
         },
         "noLeadingUnderscore": {
             "text": "The {{declaration}} \"{{name}}\" opens with an underscore; spell it \"{{suggestion}}\". A leading underscore is a convention for private or for unused, and TypeScript says private with `#` or the `private` modifier, which the compiler checks. A name nothing reads is deleted, or written as the bare `_` where its position has to be held."
+        },
+        "requireCamelCaseKey": {
+            "text": "The key \"{{name}}\" of {{owner}} is not in our casing, so spell it in lowerCamelCase or UpperCamelCase: \"{{suggestion}}\". <<keyReasoning>>"
+        },
+        "requireCamelCaseKeyUnspelled": {
+            "text": "The key \"{{name}}\" of {{owner}} is not in our casing, and no camel spelling reaches it, so name it in lowerCamelCase or UpperCamelCase. <<keyReasoning>>"
         }
     }
 }
