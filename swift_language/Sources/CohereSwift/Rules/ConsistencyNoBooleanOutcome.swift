@@ -24,11 +24,12 @@ import SwiftSyntax
    in declaration order is the one reported, on its binding (`ok: Bool`) or tuple element, as the original reports
    the property.
  - The original's exemptions are kept as they are, so the two languages decide the same field set the same way: a
-   flag with no companion is ordinary state; a field set carrying any of TanStack Query's own fields (`isLoading`,
-   `isPending`, `isFetching`, `isRefetching`, `status`) or every field of Cloudflare API v4's envelope (`success`,
-   `errors`, `messages`, `result`) mirrors a third party's result; `isSuccess` beside `isError` is one settled state
-   seen from two sides; a name ending `Properties` is display state. TanStack has no Swift counterpart, and the
-   exemption is kept anyway, since a `status` beside `ok` mirrors an HTTP reply here as it does there.
+   flag with no companion is ordinary state; a field set carrying any of TanStack Query's field names (`isLoading`,
+   `isPending`, `isFetching`, `isRefetching`, `status`) is the shape Structure's older read and write hooks keep for
+   their callers, whose naming is not decided here until those hooks leave; every field of Cloudflare API v4's
+   envelope (`success`, `errors`, `messages`, `result`) mirrors a third party's result; `isSuccess` beside `isError`
+   is one settled state seen from two sides; a name ending `Properties` is display state. TanStack has no Swift
+   counterpart, and the skip is kept anyway, since a `status` beside `ok` mirrors an HTTP reply here as it does there.
  - The original exempts React properties, by their name, because a component's inputs are what to render, handed
    down by the parent. SwiftUI's components are the structs that conform to `View`, `ViewModifier` or one of the
    representable protocols, so a struct that declares one of those, on itself or in an extension in this file, is
@@ -70,7 +71,7 @@ public struct ConsistencyNoBooleanOutcome: FileRule {
     /* Fields that turn a flag into a result envelope rather than ordinary state. */
     static let resultCompanionNames: Set<String> = ["error", "errors", "message", "value", "result", "reason", "data"]
 
-    /* TanStack Query's own fields: a field set carrying one mirrors a third party's request result. */
+    /* TanStack Query's field names, which Structure's older read and write hooks keep for their callers: a field set carrying one is that request shape, whose naming is not decided here. The skip retires when those hooks leave. */
     static let thirdPartyRequestFieldNames: Set<String> = [
         "isLoading", "isPending", "isFetching", "isRefetching", "status",
     ]
