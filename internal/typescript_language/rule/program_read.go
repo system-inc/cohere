@@ -25,6 +25,13 @@ import "strings"
 //	                       stylesheets it imports, and the paths it probed and did not find. Read
 //	                       through DesignSystemFileSystem, which records every one, so the set is observed
 //	                       rather than listed and can key a cache of its own (#pyhm2t2)
+//	ReadsFileLocation      where the file sits on disk: a verdict that matches its absolute name, as
+//	                       React Compiler's sources option does against paths a config builds from
+//	                       its own directory. No method of the view holds it, since the name is the
+//	                       file's own; it is a declaration to the findings cache, which keys the
+//	                       rule on the project root's resolved path, so a copy of the tree at another
+//	                       path walks it again (#cqzwpnc). A rule that tests a path's text without
+//	                       its verdict depending on the location tests the path from the root
 //
 // A rule reads ctx.Program through a view that refuses every method outside its declaration, with a
 // panic naming the rule and the read. The walk contains that panic to the rule and names it, so a rule
@@ -41,6 +48,7 @@ func (reads ProgramRead) String() string {
 		ReadsModuleResolution,
 		ReadsOtherFiles,
 		ReadsDesignSystem,
+		ReadsFileLocation,
 	} {
 		if reads&read != 0 {
 			names = append(names, programReadNames[read])

@@ -587,7 +587,9 @@ func TestAnEditToAGlobalDeclarationReachesEveryTypeAwareFinding(test *testing.T)
 // covers both. Reading the design system makes a rule a design-system rule (#35nqkwc), unless it also
 // reads the types, which no key here covers together. Reading other files with a declared program
 // fingerprint makes a rule derived, types or not (#kdee854); without one, or beside the design system, it
-// stays uncacheable.
+// stays uncacheable. Reading where a file sits makes a rule derived with or without a fingerprint of its own,
+// since its key takes the root (#cqzwpnc), and uncacheable beside the design system or other files read with no
+// fingerprint.
 func TestCacheClassesSplitsFiveWays(test *testing.T) {
 	test.Parallel()
 	fingerprint := func(rule.Program, rule.Given[rule.NoOptions]) [sha256.Size]byte { return [sha256.Size]byte{1} }
@@ -619,6 +621,10 @@ func TestCacheClassesSplitsFiveWays(test *testing.T) {
 			ProgramFingerprint: fingerprint,
 		},
 		{Name: "fingerprint-alone", ProgramFingerprint: fingerprint},
+		{Name: "location", ProgramReads: rule.ReadsFileLocation},
+		{Name: "typed-location", ProgramReads: rule.ReadsFileLocation, NeedsTypeChecker: true},
+		{Name: "design-location", ProgramReads: rule.ReadsFileLocation | rule.ReadsDesignSystem},
+		{Name: "program-location", ProgramReads: rule.ReadsFileLocation | rule.ReadsOtherFiles},
 	}...)
 	pure, typeAware, design, derived, never := program.CacheClasses(classified)
 	names := func(rules []rule.Entry) string {
@@ -629,8 +635,10 @@ func TestCacheClassesSplitsFiveWays(test *testing.T) {
 		return joined
 	}
 	if names(pure) != "pure options fingerprint-alone " || names(typeAware) != "typed typed-library resolution " ||
-		names(design) != "design-system " || names(derived) != "program-fingerprinted typed-program-fingerprinted " ||
-		names(never) != "program both design-and-types design-and-program design-program-fingerprinted " {
+		names(design) != "design-system " ||
+		names(derived) != "program-fingerprinted typed-program-fingerprinted location typed-location " ||
+		names(never) != "program both design-and-types design-and-program design-program-fingerprinted "+
+			"design-location program-location " {
 		test.Errorf(
 			"pure [%s] typed [%s] design [%s] derived [%s] never [%s]",
 			names(pure),

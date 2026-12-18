@@ -562,3 +562,81 @@ func TestAWalkComputesEachProgramFingerprintOnce(test *testing.T) {
 		)
 	}
 }
+
+// locationProbeRule reports each variable declaration and counts the files it runs on, by base name. reads is
+// what it declares.
+func locationProbeRule(name string, reads rule.ProgramRead, runs *sync.Map) rule.Rule[rule.NoOptions] {
+	return rule.Rule[rule.NoOptions]{
+		Name:         name,
+		ProgramReads: reads,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			*runCount(runs, filepath.Base(ruleContext.SourceFile.FileName().AsString()))++
+			return rule.Listeners{ast.KindVariableDeclaration: func(node *ast.Node) {
+				ruleContext.ReportNode(node, rule.Message{Id: "counted", Description: "a declaration"})
+			}}
+		},
+	}
+}
+
+// A rule that reads where its files sit (rule.ReadsFileLocation) replays where its findings were recorded and is
+// walked again in a copy of the tree at another path, carried with its table, while a rule that reads no location
+// replays in both (#cqzwpnc). The findings key holds no root, so the root its fingerprint folds in is what tells
+// the copy apart.
+func TestALocationRuleWalksAgainInACopyWhereOtherRulesReplay(test *testing.T) {
+	test.Parallel()
+	files := map[string]string{
+		"tsconfig.json": minimalConfiguration,
+		"a.ts":          "export const a = 1;\n",
+		"b.ts":          "export const b = 2;\n",
+	}
+	original := writeProject(test, files)
+	copied := writeProject(test, files)
+	key := program.HashRuleSet([]string{"location"})
+	walk := func(root string, previous *program.LintCache) (*program.LintCache, int, int) {
+		test.Helper()
+		graph, buildError := program.Build(program.Options{
+			ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+			CurrentDirectory:      root,
+		})
+		if buildError != nil {
+			test.Fatal(buildError)
+		}
+		located, anywhere := &sync.Map{}, &sync.Map{}
+		reuse := program.NewFindingsReuse(key, previous, program.NewPathAnchor(root))
+		graph.FindingsReuse = reuse
+		if _, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test,
+			locationProbeRule("test-location", rule.ReadsFileLocation, located),
+			locationProbeRule("test-anywhere", 0, anywhere),
+		)); walkError != nil {
+			test.Fatal(walkError)
+		}
+		return reuse.Recorded(), runsOf(located), runsOf(anywhere)
+	}
+	// carry writes cache's table as recorded at from, and reads it back as a run at to does.
+	carry := func(cache *program.LintCache, from string, to string) *program.LintCache {
+		test.Helper()
+		table := program.NewCacheTable()
+		table.Findings = cache
+		directory := test.TempDir()
+		sections := program.CacheTableSections{Findings: true}
+		if writeError := program.WriteCacheTable(directory, table, testIdentity, sections,
+			program.NewPathAnchor(from)); writeError != nil {
+			test.Fatal(writeError)
+		}
+		read, readError := program.ReadCacheTable(directory, testIdentity, sections, program.NewPathAnchor(to))
+		if readError != nil || read.Findings == nil {
+			test.Fatalf("reading the table back: %v", readError)
+		}
+		return read.Findings
+	}
+
+	recorded, _, _ := walk(original, nil)
+	if _, located, anywhere := walk(original, carry(recorded, original, original)); located != 0 || anywhere != 0 {
+		test.Errorf("where it was recorded, the location rule ran on %d files and the other on %d, want 0 and 0",
+			located, anywhere)
+	}
+	if _, located, anywhere := walk(copied, carry(recorded, original, copied)); located != 2 || anywhere != 0 {
+		test.Errorf("in a copy, the location rule ran on %d files and the other on %d, want 2 and 0", located,
+			anywhere)
+	}
+}
