@@ -142,7 +142,7 @@ var ConsistencyNoNodeBuffer = rule.Rule[rule.NoOptions]{
 
 	// Whether the program has the byte encodings is where its `paths` map the name, a compiler option, and
 	// whether a file sits there, a read of the program's other files.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: consistencyNoNodeBufferFingerprint,
 
 	// Nexus's encoding folder is declined, so is a file that never writes `Buffer`, and every file of a
@@ -247,7 +247,8 @@ func consistencyNoNodeBufferIsNodeBuffer(ruleContext rule.Context, identifier *a
 	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
 		symbol = checker.SkipAlias(symbol, ruleContext.TypeChecker)
 	}
-	return symbol != nil && symbol.Name() == nodeBufferName && rule.IsDeclaredInPackage(symbol, nodeBufferPackage)
+	return symbol != nil && symbol.Name() == nodeBufferName &&
+		rule.IsDeclaredInPackage(ruleContext.Program, symbol, nodeBufferPackage)
 }
 
 // consistencyNoNodeBufferFindingFor is what replaces a reference to `Buffer`, read from where it sits.

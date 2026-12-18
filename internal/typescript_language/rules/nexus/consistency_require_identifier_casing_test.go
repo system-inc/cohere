@@ -698,29 +698,35 @@ func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T)
 	}
 }
 
-// A package may ship plain TypeScript, which declares nothing ambient, and its keys are still the package's.
-// The same source as our own file is reported, so the quiet half is the dependency check's alone: a type
-// alias, since an interface there is also one a dependency declares, which the merge check reads.
+// A package may ship plain TypeScript, which declares nothing ambient, and its keys are still the package's: a local
+// mirroring one keeps its spelling. The same source over our own module is reported, so the quiet half is the
+// dependency check's alone. A package's file is one the compiler found by searching node_modules from an import, by
+// the program's answer, so each verdict reads the same under a root planted in a folder named node_modules
+// (#cqzwpnc).
 func TestConsistencyRequireIdentifierCasingLeavesADependencysKeysAlone(test *testing.T) {
 	test.Parallel()
-	source := "export type Address = { country_code: string };\n"
+	declaration := "export type Address = { country_code: string };\n"
 	for _, testCase := range []struct {
-		fileName string
-		want     int
+		name      string
+		specifier string
+		listed    string
+		want      bool
 	}{
-		{"node_modules/vendor/index.ts", 0},
-		{"vendor/index.ts", 1},
+		{"a package the import reaches", "vendor", "", false},
+		{"our own module", "./vendor/index", `, "vendor/index.ts"`, true},
 	} {
-		test.Run(testCase.fileName, func(test *testing.T) {
+		test.Run(testCase.name, func(test *testing.T) {
 			test.Parallel()
-			files := identifierCasingFiles(testCase.fileName, source)
+			files := identifierCasingFiles("subject.ts", "import type { Address } from '"+testCase.specifier+
+				"';\nexport function read(address: Address): string {\n"+
+				"    const country_code = address.country_code;\n    return country_code;\n}\n")
+			files["node_modules/vendor/package.json"] = `{ "name": "vendor", "types": "index.ts" }`
+			files["node_modules/vendor/index.ts"] = declaration
+			files["vendor/index.ts"] = declaration
 			files["tsconfig.json"] = `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
-				`"types": [] }, "files": ["` + testCase.fileName + `"] }`
-			result := rule_testing.RunTypedFiles(test, ConsistencyRequireIdentifierCasing, files, testCase.fileName)
-			if len(result.Diagnostics) != testCase.want {
-				test.Fatalf("reported %d findings in %s, want %d",
-					len(result.Diagnostics), testCase.fileName, testCase.want)
-			}
+				`"types": [] }, "files": ["subject.ts"` + testCase.listed + `] }`
+			rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyRequireIdentifierCasing,
+				[]string{"work/node_modules/project"}, files, "subject.ts", rule.Given[rule.NoOptions]{}, testCase.want)
 		})
 	}
 }

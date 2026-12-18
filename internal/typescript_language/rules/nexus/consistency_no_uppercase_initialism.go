@@ -95,6 +95,8 @@ const jsonSerializationMethod = "toJSON"
 var ConsistencyNoUppercaseInitialism = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-no-uppercase-initialism",
 	NeedsTypeChecker: true,
+	// Whether a contract's declaration is a package's is the program's answer (rule.IsDeclaredByAContract).
+	ProgramReads: rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -309,7 +311,7 @@ func judgeUppercaseInitialismMember(ruleContext rule.Context, node *ast.Node) {
 		return
 	}
 	if owner.Kind == ast.KindInterfaceDeclaration && ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByAContract(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+		rule.IsDeclaredByAContract(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return
 	}
 	judgeUppercaseInitialismName(ruleContext, name, false)
@@ -324,7 +326,7 @@ func judgeUppercaseInitialismType(ruleContext rule.Context, node *ast.Node) {
 		return
 	}
 	if ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByAContract(ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
+		rule.IsDeclaredByAContract(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
 		return
 	}
 	judgeUppercaseInitialismName(ruleContext, name, false)

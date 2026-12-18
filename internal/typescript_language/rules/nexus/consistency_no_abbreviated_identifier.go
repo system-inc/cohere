@@ -467,7 +467,7 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 	}
 	// A member of an External type is the outside contract's spelling, at any depth of its shape, and so
 	// is a key of an External schema's object literals.
-	if rule.IsDependencyDeclaration(member) || rule.IsExternalContractMember(member) {
+	if rule.IsDependencyDeclaration(ruleContext.Program, member) || rule.IsExternalContractMember(member) {
 		return false
 	}
 	if owner.Kind == ast.KindObjectLiteralExpression {
@@ -493,7 +493,8 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		return false
 	}
 	// Declaration merging can add a member to a foreign interface without a module wrapper.
-	if owner.Name() != nil && rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+	if owner.Name() != nil &&
+		rule.IsDeclaredByADependency(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return false
 	}
 	return !abbreviatedInheritedContract(
@@ -541,7 +542,7 @@ func abbreviatedInheritedContract(
 				continue
 			}
 			symbol := ruleContext.TypeChecker.GetPropertyOfType(baseType, name)
-			if rule.IsDeclaredByAContract(symbol) {
+			if rule.IsDeclaredByAContract(ruleContext.Program, symbol) {
 				return true
 			}
 			if symbol == nil {
@@ -684,5 +685,5 @@ func abbreviatedTypeHasContractProperty(ruleContext rule.Context, valueType *che
 		}
 		return false
 	}
-	return rule.IsDeclaredByAContract(ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
+	return rule.IsDeclaredByAContract(ruleContext.Program, ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
 }

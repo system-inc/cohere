@@ -51,8 +51,8 @@ func SignatureDeclarationOf(program Program, signature *checker.Signature) Signa
 // PackageDeclaration is a declaration named as an installed package names it, scalars the type-reach guard
 // trusts as it trusts SignatureDeclaration.
 type PackageDeclaration struct {
-	// Package is the installed package whose file holds the declaration, read from the file's path as
-	// IsDeclaredInPackage reads it: `drizzle-orm` for a file of a pnpm store's drizzle-orm.
+	// Package is the installed package whose file holds the declaration, read as IsDeclaredInPackage reads it
+	// (installedPackageOf): `drizzle-orm` for a file of a pnpm store's drizzle-orm.
 	Package string
 
 	// Name is the declaration's name after the names of the classes, interfaces and namespaces holding it, joined
@@ -101,17 +101,11 @@ func packageDeclarationOfNode(program Program, declaration *ast.Node) (PackageDe
 	if program == nil || declaration == nil {
 		return PackageDeclaration{}, false
 	}
-	file := ast.GetSourceFileOfNode(declaration)
-	if file == nil || !program.IsSourceFileFromExternalLibrary(file) {
-		return PackageDeclaration{}, false
-	}
-	fileName := file.FileName().AsString()
-	packageName := packageOfFileName(fileName)
+	packageName, directory, installed := installedPackageOf(program, ast.GetSourceFileOfNode(declaration))
 	name, named := declarationOwnName(declaration)
-	if packageName == "" || !named {
+	if !installed || !named {
 		return PackageDeclaration{}, false
 	}
-	directory := packageDirectoryOfFileName(fileName)
 	for holder := declaration.Parent; holder != nil && holder.Kind != ast.KindSourceFile; holder = holder.Parent {
 		switch holder.Kind {
 		case ast.KindModuleBlock:
@@ -179,10 +173,9 @@ func InstalledPackageVersionsFingerprint(program Program, packageNames []string)
 	if program != nil && len(packageNames) != 0 {
 		directories := map[string]bool{}
 		for _, file := range program.SourceFiles() {
-			fileName := file.FileName().AsString()
-			if slices.Contains(packageNames, packageOfFileName(fileName)) &&
-				program.IsSourceFileFromExternalLibrary(file) {
-				directories[packageDirectoryOfFileName(fileName)] = true
+			if name, directory, installed := installedPackageOf(program, file); installed &&
+				slices.Contains(packageNames, name) {
+				directories[directory] = true
 			}
 		}
 		installed := make([]string, 0, len(directories))

@@ -120,7 +120,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 
 	// Whether a properties type is a schema's value type reads what nexus's SchemaInterface module exports: the
 	// `paths` that map it, a compiler option, and the file they map it to, so its text is the program fingerprint.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: schemaOutputFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {

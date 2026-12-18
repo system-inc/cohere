@@ -28,7 +28,7 @@ var ambientFieldText = policy.MessageOf("adamic/no-ambient-declarations", "ambie
 var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-ambient-declarations",
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		file := ruleContext.SourceFile
 		if file == nil || file.IsDeclarationFile {
@@ -92,10 +92,10 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 							sourceName,
 						) == filepath.Clean(filepath.Join(filepath.Dir(file.FileName().AsString()), reference.FileName))
 					case "types":
-						return strings.Contains(
-							sourceName,
-							"/node_modules/@types/"+strings.ReplaceAll(reference.FileName, "/", "__")+"/",
-						)
+						// A file of the `@types` package the directive names, a scoped name's slash written as
+						// `__`, by the program's answer that the file is installed (#cqzwpnc).
+						return rule.IsFileOfPackage(ruleContext.Program, source,
+							"@types/"+strings.ReplaceAll(strings.TrimPrefix(reference.FileName, "@"), "/", "__"))
 					case "lib":
 						// One of the default libraries by the program's own answer, and the one the directive
 						// names by its base name, so a project's own file named like a library is no library

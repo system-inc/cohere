@@ -141,7 +141,7 @@ func messageIdentifierCasing(
 var ConsistencyRequireIdentifierCasing = rule.Rule[rule.NoOptions]{
 	Name: "nexus/consistency-require-identifier-casing",
 	// A route file's app folder is read from the project root, which reads where the tsconfig sits (#cqzwpnc).
-	ProgramReads:     rule.ReadsCompilerOptions,
+	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsModuleResolution,
 	NeedsTypeChecker: true,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		judgeMethod := func(node *ast.Node) { judgeIdentifierCasingMethod(ruleContext, node) }
@@ -318,7 +318,8 @@ func judgeIdentifierCasingMethod(ruleContext rule.Context, node *ast.Node) {
 	}
 	// An interface merged into one a dependency declares keeps the dependency's spellings.
 	if owner.Kind == ast.KindInterfaceDeclaration && ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+		rule.IsDeclaredByADependency(ruleContext.Program,
+			ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return
 	}
 	judgeIdentifierCasingValue(ruleContext, name, "method", nil, false)
@@ -351,8 +352,8 @@ func judgeIdentifierCasingKey(ruleContext rule.Context, node *ast.Node) {
 	}
 	// Another system's keys: a type that says so by its name, at any depth of its shape, and a type a
 	// dependency or an ambient block declares, which describes something under the spelling its owner chose.
-	if isAmbientDeclaration(node) || rule.IsDependencyDeclaration(node) || rule.IsInExternalContractType(node) ||
-		!isFirstDeclaration(ruleContext, name, node) {
+	if isAmbientDeclaration(node) || rule.IsDependencyDeclaration(ruleContext.Program, node) ||
+		rule.IsInExternalContractType(node) || !isFirstDeclaration(ruleContext, name, node) {
 		return
 	}
 	// A key a base or an implemented type declares is judged at the base.
@@ -361,7 +362,8 @@ func judgeIdentifierCasingKey(ruleContext rule.Context, node *ast.Node) {
 	}
 	// An interface merged into one a dependency declares keeps the dependency's spellings.
 	if owner.Kind == ast.KindInterfaceDeclaration && ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+		rule.IsDeclaredByADependency(ruleContext.Program,
+			ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return
 	}
 	ruleContext.ReportNode(name, messageIdentifierCasingKey(text, keyOwnerOf(node)))
@@ -427,7 +429,7 @@ func judgeIdentifierCasingType(ruleContext rule.Context, node *ast.Node) {
 	}
 	// An interface merged into one a dependency declares keeps the dependency's spelling.
 	if ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
+		rule.IsDeclaredByADependency(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(name)) {
 		return
 	}
 	declaration := "type"
@@ -814,7 +816,7 @@ func mirrorsExternalSpelling(ruleContext rule.Context, name string, initializer 
 		return true
 	}
 	return ruleContext.TypeChecker != nil &&
-		rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(property))
+		rule.IsDeclaredByADependency(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(property))
 }
 
 // startsWithUppercase reports a name whose first character past any leading underscore is a capital, so

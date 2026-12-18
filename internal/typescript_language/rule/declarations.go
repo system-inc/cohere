@@ -77,13 +77,13 @@ func IsFirstDeclaredInDeclarationFile(symbol *ast.Symbol) bool {
 // IsDependencyDeclaration): a type or value a framework or package names, which a rule about our own
 // naming must leave alone, and a fix must never rename, since the name is not ours to change. One such
 // declaration is enough, so a global our source merges into is still the dependency's. It answers about
-// files and hands back no node, which the type-reach guard trusts.
-func IsDeclaredByADependency(symbol *ast.Symbol) bool {
+// files and hands back no node, which the type-reach guard trusts. The rule declares ReadsModuleResolution.
+func IsDeclaredByADependency(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		if IsDependencyDeclaration(declaration) {
+		if IsDependencyDeclaration(program, declaration) {
 			return true
 		}
 	}
@@ -91,13 +91,16 @@ func IsDeclaredByADependency(symbol *ast.Symbol) bool {
 }
 
 // IsDependencyDeclaration reports whether declaration sits outside our source: in a declaration file,
-// like Next's generated route types or a lib, or in any file under a node_modules directory, which an
-// installed package may ship as plain TypeScript. Ownership is decided by where the type is declared,
-// not by how it is spelled (#kk5kk04).
-func IsDependencyDeclaration(declaration *ast.Node) bool {
+// like Next's generated route types or a lib, or in a file the compiler found by searching node_modules
+// (Program.IsSourceFileFromExternalLibrary), which an installed package may ship as plain TypeScript.
+// Ownership is decided by where the type is declared, not by how it is spelled (#kk5kk04), and installed is
+// the program's answer, never a folder in the file's name, so a project checked out under a folder named
+// node_modules owns its own files (#cqzwpnc). With no program, a syntax-only harness's, only a declaration
+// file is a dependency's. The rule declares ReadsModuleResolution.
+func IsDependencyDeclaration(program Program, declaration *ast.Node) bool {
 	file := ast.GetSourceFileOfNode(declaration)
 	return file != nil && (file.IsDeclarationFile ||
-		strings.Contains(strings.ReplaceAll(file.FileName().AsString(), "\\", "/"), "/node_modules/"))
+		(program != nil && program.IsSourceFileFromExternalLibrary(file)))
 }
 
 // IsExternalContractName reports a type name that declares an outside contract: one ending in
@@ -213,13 +216,13 @@ func isExternalSchemaMember(member *ast.Node) bool {
 // names asks this of a property it reached through the checker, an inherited member or a constituent's,
 // so the decision rests on where the member is declared, never on the name of the type it was read
 // through: a type that extends, intersects or picks from an External type carries the members it took
-// from it.
-func IsDeclaredByAContract(symbol *ast.Symbol) bool {
+// from it. The rule declares ReadsModuleResolution.
+func IsDeclaredByAContract(program Program, symbol *ast.Symbol) bool {
 	if symbol == nil {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		if IsDependencyDeclaration(declaration) || IsExternalContractMember(declaration) {
+		if IsDependencyDeclaration(program, declaration) || IsExternalContractMember(declaration) {
 			return true
 		}
 	}
@@ -227,59 +230,65 @@ func IsDeclaredByAContract(symbol *ast.Symbol) bool {
 }
 
 // IsDeclaredInPackage reports whether any declaration of symbol sits in a file of the installed package
-// named packageName, such as `@types/react`. A file's package is read from its path the way the
-// compiler's own modulespecifiers.GetPackageNameFromDirectory reads it, which the shim does not export:
-// the name after the last `/node_modules/`, two segments when scoped. The last one, so a pnpm store's
-// `node_modules/.pnpm/@types+react@19.3.0/node_modules/@types/react/index.d.ts` is `@types/react`, and
-// the whole name, so `@types/react-dom` is not `@types/react`. The compiler keeps no other map from a file
-// to its package (see checking.typeDeclaredInDeclarationFile). It answers about files and hands back no
-// node, which the type-reach guard trusts.
-func IsDeclaredInPackage(symbol *ast.Symbol, packageName string) bool {
+// named packageName, such as `@types/react` (installedPackageOf), so the whole name, and `@types/react-dom`
+// is not `@types/react`. It answers about files and hands back no node, which the type-reach guard trusts.
+// The rule declares ReadsModuleResolution.
+func IsDeclaredInPackage(program Program, symbol *ast.Symbol, packageName string) bool {
 	if symbol == nil {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		file := ast.GetSourceFileOfNode(declaration)
-		if file != nil && packageOfFileName(file.FileName().AsString()) == packageName {
+		if IsFileOfPackage(program, ast.GetSourceFileOfNode(declaration), packageName) {
 			return true
 		}
 	}
 	return false
 }
 
-// packageOfFileName is the installed package a file belongs to, or "" for a file under no node_modules.
-func packageOfFileName(fileName string) string {
-	normalized := strings.ReplaceAll(fileName, "\\", "/")
-	index := strings.LastIndex(normalized, "/node_modules/")
-	if index < 0 {
-		return ""
-	}
-	rest := normalized[index+len("/node_modules/"):]
-	if rest == "" || rest[0] == '.' {
-		return ""
-	}
-	name, path, _ := strings.Cut(rest, "/")
-	if name[0] != '@' {
-		return name
-	}
-	scope, _, _ := strings.Cut(path, "/")
-	if scope == "" {
-		return ""
-	}
-	return name + "/" + scope
+// IsFileOfPackage reports whether file is one of the installed package named packageName (installedPackageOf), such
+// as `@types/node`. The rule declares ReadsModuleResolution.
+func IsFileOfPackage(program Program, file *ast.SourceFile, packageName string) bool {
+	name, _, installed := installedPackageOf(program, file)
+	return installed && name == packageName
 }
 
-// packageDirectoryOfFileName is the directory of the installed package a file belongs to, the one packageOfFileName
-// names: the path up to and including the package's name, `.../node_modules/@scope/name` for a scoped one. "" for a
-// file under no package.
-func packageDirectoryOfFileName(fileName string) string {
-	packageName := packageOfFileName(fileName)
-	if packageName == "" {
-		return ""
+// installedPackageOf is the installed package a file belongs to, its name and its directory, the one its
+// package.json sits in, and false for a file the compiler did not find by searching node_modules
+// (Program.IsSourceFileFromExternalLibrary), whatever its path: a program's own file is no package's, even in a
+// checkout under a folder named node_modules (#cqzwpnc).
+//
+// Which package is read from the path below the last `/node_modules/`, as the compiler's own
+// modulespecifiers.GetPackageNameFromDirectory reads it, which the shim does not export, two segments when scoped.
+// For a file the search found, that folder is the one the search found it in, wherever the checkout sits: the
+// folders above it are where the search began, and a pnpm store's
+// `node_modules/.pnpm/@types+react@19.3.0/node_modules/@types/react/index.d.ts` is `@types/react`. The compiler
+// keeps no other map from a file to its package (see checking.typeDeclaredInDeclarationFile).
+func installedPackageOf(program Program, file *ast.SourceFile) (string, string, bool) {
+	if program == nil || file == nil || !program.IsSourceFileFromExternalLibrary(file) {
+		return "", "", false
 	}
-	normalized := strings.ReplaceAll(fileName, "\\", "/")
-	return normalized[:strings.LastIndex(normalized, "/node_modules/")+len("/node_modules/")] + packageName
+	normalized := strings.ReplaceAll(file.FileName().AsString(), "\\", "/")
+	index := strings.LastIndex(normalized, nodeModulesFolder)
+	if index < 0 {
+		return "", "", false
+	}
+	rest := normalized[index+len(nodeModulesFolder):]
+	if rest == "" || rest[0] == '.' {
+		return "", "", false
+	}
+	name, below, _ := strings.Cut(rest, "/")
+	if name[0] == '@' {
+		scope, _, _ := strings.Cut(below, "/")
+		if scope == "" {
+			return "", "", false
+		}
+		name += "/" + scope
+	}
+	return name, normalized[:index+len(nodeModulesFolder)] + name, true
 }
+
+// nodeModulesFolder is the folder an installed package sits in, as the compiler searches for it.
+const nodeModulesFolder = "/node_modules/"
 
 // HasDeclarations reports whether the checker supplied any declarations, without exposing syntax.
 func HasDeclarations(symbol *ast.Symbol) bool {
