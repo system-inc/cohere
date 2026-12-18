@@ -177,8 +177,9 @@ func typeReferenceOf(typeNode *ast.Node) *ast.Node {
 /*
  * Names is whether a name as written resolves, through any import alias, to marker's declaration: an identifier, a
  * qualified name in a type (`Markers.MutatedType`), or a property access in a heritage clause
- * (`Markers.AugmentationTargetInterface`). Every declaration of the symbol of marker's kind has to be marker's own
- * (IsContractMarkerDeclaration), so an interface marker another declaration merges members into is no longer one.
+ * (`Markers.AugmentationTargetInterface`). Every declaration of the symbol has to be marker's own
+ * (IsContractMarkerDeclaration), whatever its kind, so an interface marker another declaration merges members into,
+ * an interface with members or a class, is no longer one, and neither is an alias marker a value shares a name with.
  */
 func (markers *ContractMarkers) Names(name *ast.Node, marker ContractMarker) bool {
 	symbol := markers.symbolOf(name)
@@ -189,20 +190,13 @@ func (markers *ContractMarkers) Names(name *ast.Node, marker ContractMarker) boo
 	if answer, asked := markers.answers[question]; asked {
 		return answer
 	}
-	kind := ast.KindTypeAliasDeclaration
-	if marker.Interface {
-		kind = ast.KindInterfaceDeclaration
-	}
-	answer := false
-	for _, declaration := range symbol.Declarations() {
-		if declaration.Kind != kind {
-			continue
-		}
+	declarations := symbol.Declarations()
+	answer := len(declarations) > 0
+	for _, declaration := range declarations {
 		if !IsContractMarkerDeclaration(declaration, marker) {
 			answer = false
 			break
 		}
-		answer = true
 	}
 	markers.answers[question] = answer
 	return answer

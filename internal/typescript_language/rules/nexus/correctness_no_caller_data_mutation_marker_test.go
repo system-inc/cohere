@@ -108,6 +108,12 @@ func TestCorrectnessNoCallerDataMutationReadsTheMutatedMarker(test *testing.T) {
 			{"a same-named alias that is no identity", "import type { MutatedType } from './NotIdentity';",
 				[]string{"export function fill(into: MutatedType<number[]>): void { into.push(1); }"},
 				[]string{"into.push"}},
+			{"a same-named identity with a constraint", "import type { MutatedType } from './Constrained';",
+				[]string{"export function fill(into: MutatedType<number[]>): void { into.push(1); }"},
+				[]string{"into.push"}},
+			{"a same-named identity with a default", "import type { MutatedType } from './Defaulted';",
+				[]string{"export function fill(into: MutatedType<number[]>): void { into.push(1); }"},
+				[]string{"into.push"}},
 			{"a generic alias wrapping the marker", "import type { LocalMutatedType } from './Wrapper';",
 				[]string{"export function fill(into: LocalMutatedType<number[]>): void { into.push(1); }"},
 				[]string{"into.push"}},
@@ -143,6 +149,15 @@ func TestCorrectnessNoCallerDataMutationReadsTheProcessStateMarker(test *testing
 			[]string{
 				"export function watch(hub: ProcessStateType<HubInterface>): void {",
 				"    hub.seen.add('a'); hub.debounceTimer = 1;",
+				"}",
+			},
+			nil},
+		// The marker is on the parameter's type whether the parameter is optional or not, where the tag read the
+		// checker's type, which adds `undefined` and loses the alias.
+		{"an optional parameter", "import type { ProcessStateType } from './Markers';",
+			[]string{
+				"export function watch(hub?: ProcessStateType<HubInterface>): void {",
+				"    if (hub) { hub.debounceTimer = 1; }",
 				"}",
 			},
 			nil},

@@ -20,6 +20,11 @@ export type ProcessStateType<Value> = Value & { readonly marked?: true };
 export type InstallsAccessorType<Value> = any;
 export type RunsInOrderType<Value> = any;
 `,
+	// The identity in all but a constraint or a default, which no marker carries.
+	"/repository/source/Constrained.ts": `export type MutatedType<Value extends object> = Value;
+`,
+	"/repository/source/Defaulted.ts": `export type MutatedType<Value = number[]> = Value;
+`,
 	"/repository/source/Wrapper.ts": `import type { MutatedType, ProcessStateType, InstallsAccessorType, RunsInOrderType } from './Markers';
 export type LocalMutatedType<Value> = MutatedType<Value>;
 export type LocalProcessStateType<Value> = ProcessStateType<Value>;

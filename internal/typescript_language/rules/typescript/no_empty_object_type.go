@@ -170,9 +170,11 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // An empty interface whose one supertype resolves, through any import alias, to AugmentationTargetInterface is then
 // not reported. The marker is recognized by its declaration's name and shape, an exported interface of that name with
 // no type parameters, no supertype and no members (type_checking.IsContractMarkerDeclaration), never by the file
-// declaring it, so a same-named interface holding anything is no marker and its extender reports as before. The
-// marker's own declaration is the one empty interface it needs, and is not reported either. Reading the supertype
-// takes the checker, so without one the marker exempts nothing and the interface reports as upstream's rule does.
+// declaring it, and every declaration of its symbol has to be that empty interface, so a same-named interface holding
+// anything, or the marker merged with a declaration that adds a member, is no marker and its extender reports as
+// before. The marker's own declaration is the one empty interface it needs, and is not reported either, decided by the
+// same identity. Reading either takes the checker, so without one the marker exempts nothing and the interface reports
+// as upstream's rule does.
 //
 // The doc tag says the same, and is still read beside the marker until each house has moved to it (#6bjfem3): an
 // empty interface whose doc comment carries `@augmentationTarget <why>` is not reported, whether it extends nothing or
@@ -249,7 +251,9 @@ func checkEmptyInterface(
 		ruleContext.Note("@" + augmentationTargetTag + " " + name.Text())
 		return
 	}
-	if type_checking.IsContractMarkerDeclaration(node, type_checking.AugmentationTargetMarker) {
+	// The marker's own declaration, by identity: every declaration of its symbol is the empty marker, so one another
+	// declaration merges members into reports, and without a checker nothing is the marker.
+	if markers.Names(name, type_checking.AugmentationTargetMarker) {
 		return
 	}
 	if len(extended) == 1 && len(extended[0].TypeArguments()) == 0 &&
