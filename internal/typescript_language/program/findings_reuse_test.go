@@ -587,8 +587,9 @@ func TestAnEditToAGlobalDeclarationReachesEveryTypeAwareFinding(test *testing.T)
 // covers both. Reading the design system makes a rule a design-system rule (#35nqkwc), unless it also
 // reads the types, which no key here covers together. Reading other files with a declared program
 // fingerprint makes a rule derived, types or not (#kdee854); without one, or beside the design system, it
-// stays uncacheable. Reading where a file sits makes a rule derived with or without a fingerprint of its own,
-// since its key takes the root (#cqzwpnc), and uncacheable beside the design system or other files read with no
+// stays uncacheable. Declaring a fingerprint with no other read makes a rule derived too, keyed on what it
+// declared. Reading where a file sits makes a rule derived with or without a fingerprint of its own, since its
+// key takes the root (#cqzwpnc), and uncacheable beside the design system or other files read with no
 // fingerprint.
 func TestCacheClassesSplitsFiveWays(test *testing.T) {
 	test.Parallel()
@@ -634,9 +635,10 @@ func TestCacheClassesSplitsFiveWays(test *testing.T) {
 		}
 		return joined
 	}
-	if names(pure) != "pure options fingerprint-alone " || names(typeAware) != "typed typed-library resolution " ||
+	if names(pure) != "pure options " || names(typeAware) != "typed typed-library resolution " ||
 		names(design) != "design-system " ||
-		names(derived) != "program-fingerprinted typed-program-fingerprinted location typed-location " ||
+		names(derived) != "program-fingerprinted typed-program-fingerprinted fingerprint-alone location "+
+			"typed-location " ||
 		names(never) != "program both design-and-types design-and-program design-program-fingerprinted "+
 			"design-location program-location " {
 		test.Errorf(
