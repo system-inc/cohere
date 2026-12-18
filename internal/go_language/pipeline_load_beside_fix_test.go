@@ -3,6 +3,7 @@ package go_language
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -12,13 +13,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/system-inc/cohere/internal/go_language/check"
 	"github.com/system-inc/cohere/internal/go_language/contract"
 	"github.com/system-inc/cohere/internal/go_language/load"
 	"github.com/system-inc/cohere/internal/go_language/rules"
 )
 
 // preludeWatch keeps the prelude's steps in the order they were told, closes each step's channel (first) at its first
-// telling, and hands each of runFix's steps to onStep, which may hold runFix's goroutine there.
+// telling, and hands each of runFix's steps, and the load's return, to onStep, which may hold the goroutine that told
+// it there: runFix's, or the pipeline's before it abandons the pass beside the load.
 type preludeWatch struct {
 	lock   sync.Mutex
 	steps  []preludeStep
@@ -52,7 +55,7 @@ func (watch *preludeWatch) told(step preludeStep) {
 	watch.steps = append(watch.steps, step)
 	watch.lock.Unlock()
 	// Outside the lock, since onStep may wait for a step another goroutine tells under it.
-	if (step == preludeFixBegan || step == preludeFixReturned) && watch.onStep != nil {
+	if (step == preludeFixBegan || step == preludeFixReturned || step == preludeLoadReturned) && watch.onStep != nil {
 		watch.onStep(step)
 	}
 }
@@ -249,9 +252,12 @@ func TestOnlyACheckLoadsBesideGofmt(test *testing.T) {
 
 // A load that meets a diagnostic stops the lint pass beside it from starting anything more then, not when the load
 // returns (#krm9dza). The refused test function is met as the first package is checked, long before the late
-// package's 20,000 statements are, so the pass has returned, stopped on the diagnosis, before the load does. A pass
-// told to stop only when the load returns waits for the late package to be final and returns after the load, and one
-// that started its rules on it ran them to their end: about 22 minutes under `-race` at 200,000 statements.
+// package's 20,000 statements are. Told the load has returned, the watch holds the pipeline's goroutine, before it
+// abandons the pass, until the pass has returned, so only the load's diagnosis can have stopped it: the pass returns
+// stopped (check.ErrorAbandoned), not finished. A pass told to stop only when the load returns waits for the late
+// package to be final, runs its rules to their end and returns finished, and one that started its rules on the late
+// package ran them to their end: about 22 minutes under `-race` at 200,000 statements. Which of the load and the pass
+// returns first is the scheduler's, so the hold waits on the pass's return, never on the order.
 func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 	test.Parallel()
 	root := copyFixture(test, filepath.Join("testdata", "overlap-test-function"))
@@ -259,13 +265,24 @@ func TestTheLintBesideTheLoadStopsAtTheLoadsFirstDiagnostic(test *testing.T) {
 		test.Fatal(prepareError)
 	}
 	watch := &preludeWatch{}
-	watchedPipelineAt(test, root, []string{"--no-fix"}, watch, io.Discard).run()
-	steps := watch.toldSteps()
-	returned, loaded := slices.Index(steps, preludeLintReturned), slices.Index(steps, preludeLoadReturned)
-	if returned < 0 || loaded < 0 || returned > loaded {
-		test.Errorf("the lint pass returned at %d and the load at %d of %v, want the pass before the load", returned,
-			loaded, steps)
+	var pipeline *pipeline
+	var passError error
+	watch.onStep = func(step preludeStep) {
+		if step != preludeLoadReturned {
+			return
+		}
+		// The pass is never abandoned before this returns, and everything else it may wait for is final once the load
+		// has returned, so it returns on its own.
+		<-watch.first(preludeLintReturned)
+		passError = pipeline.speculation.pass.checkError
 	}
+	pipeline = watchedPipelineAt(test, root, []string{"--no-fix"}, watch, io.Discard)
+	pipeline.run()
+	if !errors.Is(passError, check.ErrorAbandoned) {
+		test.Errorf("the lint pass beside the load returned %v before the run abandoned it, want it stopped on the "+
+			"load's diagnosis (%v)", passError, check.ErrorAbandoned)
+	}
+	steps := watch.toldSteps()
 	if stopped := slices.Index(steps, preludeLintStoppedOnDiagnosis); stopped < 0 || stopped+1 >= len(steps) ||
 		steps[stopped+1] != preludeLintAbandoned {
 		test.Errorf("the run told %v, want the pass stopped on the load's diagnosis just before it was abandoned",
