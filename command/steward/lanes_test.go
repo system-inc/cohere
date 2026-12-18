@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -22,15 +23,18 @@ type laneFixture struct {
 	releases map[string]chan struct{}
 	mutex    sync.Mutex
 	ran      []string
+	// environments holds the environment each batch ran in, the share of the token whose slot ran it.
+	environments map[string][]string
 }
 
 func newLaneFixture(test *testing.T, packages int) (*laneFixture, *lanes) {
 	test.Helper()
 	fixture := &laneFixture{
-		directory: test.TempDir(),
-		shape:     poolShape{tokens: 4, packages: 2, threads: 2},
-		started:   make(chan string, packages),
-		releases:  map[string]chan struct{}{},
+		directory:    test.TempDir(),
+		shape:        poolShape{tokens: 4, packages: 2, threads: 2},
+		started:      make(chan string, packages),
+		releases:     map[string]chan struct{}{},
+		environments: map[string][]string{},
 	}
 	own, takeError := takeSlot(fixture.directory, fixture.shape.tokens, "the run in lanes")
 	if takeError != nil || own == nil {
@@ -49,6 +53,7 @@ func newLaneFixture(test *testing.T, packages int) (*laneFixture, *lanes) {
 		run:    fixture.run,
 		base:   []string{"PATH=/usr/bin:/bin"},
 		test:   fixture.test,
+		look:   10 * time.Millisecond,
 		queue:  batches(names, 1),
 		output: io.Discard,
 		errors: &bytes.Buffer{},
@@ -56,7 +61,10 @@ func newLaneFixture(test *testing.T, packages int) (*laneFixture, *lanes) {
 }
 
 // test is the stand-in go test: it says its batch started, and runs until the test closes the batch's release.
-func (fixture *laneFixture) test(_ []string, batch []string, _ io.Writer, _ io.Writer) int {
+func (fixture *laneFixture) test(environment []string, batch []string, _ io.Writer, _ io.Writer) int {
+	fixture.mutex.Lock()
+	fixture.environments[batch[0]] = environment
+	fixture.mutex.Unlock()
 	fixture.started <- batch[0]
 	<-fixture.releases[batch[0]]
 	fixture.mutex.Lock()
@@ -74,6 +82,43 @@ func (fixture *laneFixture) next(test *testing.T) string {
 	case <-time.After(time.Minute):
 		test.Fatal("no batch started within a minute")
 		return ""
+	}
+}
+
+// hasRan reports whether batch name has ended.
+func (fixture *laneFixture) hasRan(name string) bool {
+	fixture.mutex.Lock()
+	defer fixture.mutex.Unlock()
+	return slices.Contains(fixture.ran, name)
+}
+
+// tokenOf is the token whose slot runs batch name, found by the environment it ran in, since a token's slots share the
+// one environment built as they start.
+func (fixture *laneFixture) tokenOf(test *testing.T, inLanes *lanes, name string) *laneToken {
+	test.Helper()
+	fixture.mutex.Lock()
+	environment := fixture.environments[name]
+	fixture.mutex.Unlock()
+	inLanes.mutex.Lock()
+	defer inLanes.mutex.Unlock()
+	for _, token := range inLanes.tokens {
+		if len(environment) > 0 && len(token.environment) > 0 && &environment[0] == &token.environment[0] {
+			return token
+		}
+	}
+	test.Fatalf("batch %s ran in no token's environment", name)
+	return nil
+}
+
+// givesBackOnce fails the test unless the run in lanes, once ended, holds no borrowed token and has none going back:
+// each borrowed token went back once, as its last slot ended.
+func givesBackOnce(test *testing.T, inLanes *lanes) {
+	test.Helper()
+	inLanes.mutex.Lock()
+	defer inLanes.mutex.Unlock()
+	if inLanes.borrowed != 0 || inLanes.pending != 0 {
+		test.Errorf("the run in lanes ended holding %d borrowed tokens with %d going back, want 0 and 0",
+			inLanes.borrowed, inLanes.pending)
 	}
 }
 
@@ -189,6 +234,105 @@ func TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch(test *testing.T) {
 	if len(fixture.ran) != 16 {
 		test.Errorf("the lanes ran %d batches, %v, want each of the 16 once", len(fixture.ran), fixture.ran)
 	}
+	givesBackOnce(test, inLanes)
+}
+
+// A run in lanes holding its own token and two it borrowed, every token held, gives a waiting commit gate the borrowed
+// token whose slots end their batches first, not the one whose other slot is in a long batch, even when that one's
+// slot looks at the line first (#q4a1a3z). Submit's packages include command/steward, which takes 17 to 29 minutes
+// under load, and a gate given that token would wait it out. A slot that sees the line takes no new batch, the token
+// whose slots have all stopped goes back, and the long batch's token then goes on.
+func TestAWaitingGateGetsTheBorrowedTokenThatFreesFirst(test *testing.T) {
+	test.Parallel()
+	fixture, inLanes := newLaneFixture(test, 16)
+	code := make(chan int, 1)
+	go func() { code <- inLanes.drive() }()
+
+	// The own token's two slots and two borrowed tokens' four, each batch found to its token.
+	byToken := map[*laneToken][]string{}
+	for range 6 {
+		name := fixture.next(test)
+		token := fixture.tokenOf(test, inLanes, name)
+		byToken[token] = append(byToken[token], name)
+	}
+	borrowedTokens := []*laneToken{}
+	for token := range byToken {
+		if !token.own {
+			borrowedTokens = append(borrowedTokens, token)
+		}
+	}
+	if len(byToken) != 3 || len(borrowedTokens) != 2 {
+		test.Fatalf("the six batches ran on %d tokens, %d borrowed, want 3, 2 borrowed", len(byToken),
+			len(borrowedTokens))
+	}
+	long, short := borrowedTokens[0], borrowedTokens[1]
+	other, takeError := takeSlot(fixture.directory, fixture.shape.tokens, "another commit gate")
+	if takeError != nil || other == nil {
+		test.Fatalf("taking the last free token: %v", takeError)
+	}
+	defer other.release()
+	took := make(chan *heldSlot, 1)
+	go waitInTheLine(test, fixture.directory, fixture.shape.tokens, took)
+	for deadline := time.Now().Add(
+		time.Minute,
+	); len(waiters(fixture.directory)) == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			test.Fatal("the gate never joined the line")
+		}
+	}
+
+	// One of the long token's slots ends its batch and looks at the line before the short token's slots do, while its
+	// other slot stays in the long batch, byToken[long][0].
+	stopped := byToken[long][1]
+	close(fixture.releases[stopped])
+	for deadline := time.Now().Add(time.Minute); !fixture.hasRan(stopped); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			test.Fatalf("batch %s never ended", stopped)
+		}
+	}
+	// Its slot looks at the line within moments of its batch ending; the pause lets it look first, the order in which a
+	// slot that sent back its own token on sight would send back the one still in the long batch.
+	time.Sleep(100 * time.Millisecond)
+	for _, name := range byToken[short] {
+		close(fixture.releases[name])
+	}
+	select {
+	case gate := <-took:
+		if gate == nil {
+			test.Fatal("the gate failed in line")
+		}
+		defer gate.release()
+		if gate.number != short.held.number {
+			test.Errorf("the gate took token %d, want %d, the borrowed token whose slots ended their batches",
+				gate.number, short.held.number)
+		}
+	case <-time.After(30 * time.Second):
+		test.Fatalf("the gate waited 30 s after token %d's slots ended their batches: token %d, a slot still in a "+
+			"long batch, was the one going back", short.held.number, long.held.number)
+	}
+
+	// The long batch and the own token's end, and the rest run, each batch once.
+	close(fixture.releases[byToken[long][0]])
+	for token, names := range byToken {
+		if token.own {
+			for _, name := range names {
+				close(fixture.releases[name])
+			}
+		}
+	}
+	for started := 6; started < 16; started++ {
+		close(fixture.releases[fixture.next(test)])
+	}
+	if got := <-code; got != 0 {
+		test.Errorf("the run in lanes ended %d, want 0", got)
+	}
+	fixture.mutex.Lock()
+	ran := len(fixture.ran)
+	fixture.mutex.Unlock()
+	if ran != 16 {
+		test.Errorf("the lanes ran %d batches, want each of the 16 once", ran)
+	}
+	givesBackOnce(test, inLanes)
 }
 
 // A run in lanes keeps the highest exit code any batch's go test ended with, and runs every batch however one ends, as
@@ -216,6 +360,7 @@ func TestARunInLanesEndsWithItsWorstBatchsCode(test *testing.T) {
 			_, _ = fmt.Fprintf(batchOutput, "ran %s\n", batch[0])
 			return codes[batch[0]]
 		},
+		look:   10 * time.Millisecond,
 		queue:  batches([]string{"first", "second", "third", "fourth", "fifth", "sixth"}, 1),
 		output: &output,
 		errors: io.Discard,
@@ -234,6 +379,35 @@ func TestARunInLanesEndsWithItsWorstBatchsCode(test *testing.T) {
 	if !bytes.Contains(output.Bytes(), []byte("ran third\n")) {
 		test.Errorf("the batches' output was not written whole:\n%s", output.String())
 	}
+	givesBackOnce(test, inLanes)
+}
+
+// A batch whose go test a signal killed exits -1, its packages never run, and the run in lanes ends 1, red, so submit's
+// tests and verify --fast never read packages that didn't run as passing (#q4a1a3z).
+func TestABatchASignalKilledEndsTheRunInLanesRed(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	shape := poolShape{tokens: 4, packages: 2, threads: 2}
+	own, takeError := takeSlot(directory, shape.tokens, "the run in lanes")
+	if takeError != nil || own == nil {
+		test.Fatalf("taking the run's own token: %v", takeError)
+	}
+	defer own.release()
+	codes := map[string]int{"first": 0, "second": -1, "third": 0}
+	inLanes := &lanes{
+		run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
+			policy: borrowPolicyToday, mostTokens: 1},
+		base:   []string{"PATH=/usr/bin:/bin"},
+		test:   func(_ []string, batch []string, _ io.Writer, _ io.Writer) int { return codes[batch[0]] },
+		look:   10 * time.Millisecond,
+		queue:  batches([]string{"first", "second", "third"}, 1),
+		output: io.Discard,
+		errors: io.Discard,
+	}
+	if code := inLanes.drive(); code != 1 {
+		test.Errorf("the run in lanes ended %d, want 1, red, with a batch a signal killed", code)
+	}
+	givesBackOnce(test, inLanes)
 }
 
 // Packages cut into batches keep their order, the last batch holding what is left.

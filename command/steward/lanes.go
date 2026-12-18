@@ -20,9 +20,10 @@ import (
 // Go's -p and `GOMAXPROCS` are fixed when a process starts, so a run's share can only change between its go commands
 // (tokenRun.step), and a run that is one go test over five hundred packages has no such moment: at an api landing on
 // 2026-12-17 a commit verify waited 392 s for a token while submit's tests for lint_rules held their own and two
-// borrowed, and its own tests then took 313 s. In lanes, a borrowed token's slots take their next batch only while no
-// one waits, so a waiter's longest wait for it is one batch of each of the token's slots, and the waiter first in line,
-// a commit gate ahead of everyone, takes the token as its last slot gives it back.
+// borrowed, and its own tests then took 313 s. In lanes, a borrowed token's slots take no new batch while someone waits
+// in line, and the first borrowed token whose slots have all stopped goes back, so a waiter waits for the run's
+// soonest ending batches, never a long one on a token whose other slots stand idle, and the waiter first in line, a
+// commit gate ahead of everyone, takes the token as its last slot gives it back.
 //
 // A slot runs its batch's packages one after another (-p=1) on the token's threads, so it never sits idle inside a
 // batch waiting on a long package beside it: a token's slots together are its -p, and each runs at its own pace. Lanes
@@ -35,8 +36,9 @@ import (
 // The threads in use are the tokens' threads, as the pool holds them.
 //
 // Each batch's output is held until the batch ends and then written whole, so two slots' lines never interleave, and
-// the run's exit code is the highest any batch's go test exited with: go test exits 1 for a failed test or a package
-// that doesn't build, as it would have over every package at once.
+// the run's exit code is the highest any batch's go test exited with, and at least 1 when any batch's was not 0: go
+// test exits 1 for a failed test or a package that doesn't build, as it would have over every package at once, and -1
+// when a signal killed it.
 
 // laneBatchPackages is how many packages one slot's go test runs. A go test whose packages all replay cost about 1.6 s
 // for 8 packages and 4 s for 32 at a load of 55 (Dec 17), most of it the command's own start, so a batch of 8 costs
@@ -58,7 +60,7 @@ type runHandback struct {
 
 // testInLanes runs test over packages, in lanes when token is a run's own (tokenRun) and in one go test at token's
 // share when it is a parent's or the whole box's, which no one else waits on. It returns the highest exit code any go
-// test returned. Lines are written to the process's own output and errors.
+// test returned, at least 1 in lanes when any was not 0. Lines are written to the process's own output and errors.
 func testInLanes(token *steppedToken, packages []string, test laneTest) int {
 	// What the run said first is delivered first, since its go tests write to the terminal themselves.
 	streams.Show(streams.Output)
@@ -66,10 +68,17 @@ func testInLanes(token *steppedToken, packages []string, test laneTest) int {
 	if token.run == nil {
 		return test(token.share(""), packages, os.Stdout, os.Stderr)
 	}
+	look, waitSettingError := waitSetting(lineLookVariable, os.Getenv(lineLookVariable), lineLookDefault)
+	if waitSettingError != nil {
+		// The run's token was taken in line (waitInLine), which read this setting and refuses one that doesn't read,
+		// so a setting that fails here changed since; the lanes look at the default pace.
+		look = lineLookDefault
+	}
 	return (&lanes{
 		run:    token.run,
 		base:   os.Environ(),
 		test:   test,
+		look:   look,
 		queue:  batches(packages, laneBatchPackages),
 		output: os.Stdout,
 		errors: os.Stderr,
@@ -89,8 +98,11 @@ func batches(packages []string, size int) [][]string {
 type laneToken struct {
 	held *heldSlot
 	own  bool
-	// slots is how many of its slots still run.
-	slots int
+	// environment is the share its slots' go tests run in, built once as its slots start.
+	environment []string
+	// slots is how many of its slots still run, and stopped how many of them wait between batches because someone
+	// waits in line.
+	slots, stopped int
 	// handingBack is whether the token goes back to someone waiting once its slots end their batches.
 	handingBack bool
 	// waiting is how many waited when it was set to go back.
@@ -102,6 +114,8 @@ type lanes struct {
 	run  *tokenRun
 	base []string
 	test laneTest
+	// look is how long a slot waiting between batches waits before it looks at the line again, lineLook's setting.
+	look time.Duration
 	// output and errors are where every batch's output is written whole, and the lanes' own lines.
 	output, errors io.Writer
 
@@ -115,6 +129,9 @@ type lanes struct {
 	borrowed, pending int
 	// tokens are the tokens the run holds in lanes, its own and borrowed, by number.
 	tokens map[int]*laneToken
+	// wake is closed, and made anew, when a borrowed token is set to go back or a borrowed slot ends, so slots waiting
+	// between batches look again at once.
+	wake chan struct{}
 	// borrowing makes one borrow at a time, since every slot of the own token borrows.
 	borrowing sync.Mutex
 	slots     sync.WaitGroup
@@ -131,21 +148,21 @@ func (lanes *lanes) drive() int {
 // start runs the slots of a token held, the pool's packages of them, own when it is the run's own token.
 func (lanes *lanes) start(held *heldSlot, own bool) {
 	slots := max(lanes.run.shape.packages, 1)
-	lanes.mutex.Lock()
-	if lanes.tokens == nil {
-		lanes.tokens = map[int]*laneToken{}
-	}
-	lanes.tokens[held.number] = &laneToken{held: held, own: own, slots: slots}
-	lanes.mutex.Unlock()
 	environment := budgetEnvironment(lanes.base, poolShape{tokens: lanes.run.shape.tokens, packages: 1,
 		threads: lanes.run.shape.threads})
+	lanes.mutex.Lock()
+	if lanes.tokens == nil {
+		lanes.tokens, lanes.wake = map[int]*laneToken{}, make(chan struct{})
+	}
+	lanes.tokens[held.number] = &laneToken{held: held, own: own, environment: environment, slots: slots}
+	lanes.mutex.Unlock()
 	for range slots {
 		lanes.slots.Go(func() { lanes.slot(held.number, own, environment) })
 	}
 }
 
-// slot runs batches for token number until the queue is empty or, for a borrowed token, someone waits in line. The own
-// token's slots borrow before each batch; a borrowed token's look at the line before each.
+// slot runs batches for token number until the queue is empty or, for a borrowed token, the token goes back. The own
+// token's slots borrow before each batch; a borrowed token's look at the line before each (goingBack).
 func (lanes *lanes) slot(number int, own bool, environment []string) {
 	for {
 		if own {
@@ -192,24 +209,52 @@ func (lanes *lanes) borrow() {
 	}
 }
 
-// goingBack reports whether a slot of borrowed token number ends here because the token goes back: it already does, or
-// more runs wait in line than there are free tokens and tokens going back, or a quiet window opened. The look and the
-// mark are one step under the lanes' lock, so two tokens seeing one waiter send one back between them.
+// goingBack reports whether a slot of borrowed token number ends here because the token goes back, or takes its next
+// batch. While more runs wait in line than there are free tokens and tokens going back, or a quiet window holds, the
+// slot takes no new batch, and the first of the run's borrowed tokens whose slots have all stopped goes back: the one
+// that frees soonest, so a token whose other slot is in a long batch goes on once another went back. The look and the
+// mark are one step under the lanes' lock, so two tokens seeing one waiter send one back between them. A stopped slot
+// looks again when it is woken (lanes.wake), and every look otherwise, since the line and the pool change outside the
+// run.
 func (lanes *lanes) goingBack(number int) bool {
 	lanes.mutex.Lock()
 	defer lanes.mutex.Unlock()
 	token := lanes.tokens[number]
-	if token.handingBack {
-		return true
+	stopped := false
+	for !token.handingBack {
+		waiting := len(waiters(lanes.run.directory))
+		quiet, _ := quietHolds(lanes.run.directory, time.Now())
+		if waiting <= freeTokens(lanes.run.directory, lanes.run.shape.tokens)+lanes.pending && !quiet {
+			if stopped {
+				token.stopped--
+			}
+			return false
+		}
+		if !stopped {
+			stopped = true
+			token.stopped++
+		}
+		if token.stopped == token.slots {
+			token.handingBack, token.waiting = true, waiting
+			lanes.pending++
+			lanes.wakeStopped()
+			return true
+		}
+		wake := lanes.wake
+		lanes.mutex.Unlock()
+		select {
+		case <-wake:
+		case <-time.After(lanes.look):
+		}
+		lanes.mutex.Lock()
 	}
-	waiting := len(waiters(lanes.run.directory))
-	quiet, _ := quietHolds(lanes.run.directory, time.Now())
-	if waiting <= freeTokens(lanes.run.directory, lanes.run.shape.tokens)+lanes.pending && !quiet {
-		return false
-	}
-	token.handingBack, token.waiting = true, waiting
-	lanes.pending++
 	return true
+}
+
+// wakeStopped wakes every slot waiting between batches to look again, called under the lanes' lock.
+func (lanes *lanes) wakeStopped() {
+	close(lanes.wake)
+	lanes.wake = make(chan struct{})
 }
 
 // slotEnded ends one of token number's slots, and with its last a borrowed token goes back: to whoever waits, in the
@@ -219,7 +264,12 @@ func (lanes *lanes) slotEnded(number int) {
 	defer lanes.mutex.Unlock()
 	token := lanes.tokens[number]
 	token.slots--
-	if token.slots > 0 || token.own {
+	if token.own {
+		return
+	}
+	// A slot gone may leave its token's others all stopped, which sends it back.
+	lanes.wakeStopped()
+	if token.slots > 0 {
 		return
 	}
 	token.held.release()
@@ -265,7 +315,7 @@ func (lanes *lanes) take() ([]string, bool) {
 }
 
 // runBatch runs one batch's go test in environment, its output held until it ends, then writes it whole and keeps the
-// highest exit code.
+// highest exit code, at least 1 for any that is not 0.
 func (lanes *lanes) runBatch(environment []string, batch []string) {
 	var output bytes.Buffer
 	var errorsOutput bytes.Buffer
@@ -276,7 +326,10 @@ func (lanes *lanes) runBatch(environment []string, batch []string) {
 	_, _ = lanes.output.Write(output.Bytes())
 	// Ignored: as the write above.
 	_, _ = lanes.errors.Write(errorsOutput.Bytes())
-	lanes.code = max(lanes.code, code)
+	if code != 0 {
+		// At least 1, since a go test a signal killed exits -1 (exec.ExitError) with its packages never run.
+		lanes.code = max(lanes.code, code, 1)
+	}
 }
 
 // runCaptured runs name with arguments in directory, the working directory when it is empty, in environment, writing
