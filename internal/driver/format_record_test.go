@@ -516,15 +516,58 @@ func TestTheRecordHoldsInACopyAndFollowsTheRelease(test *testing.T) {
 		})
 	}
 
-	root := test.TempDir()
-	writeTree(test, root, tree)
-	run(released("0.2.1298", strings.Repeat("1", 40), root), root, "--fix", "--format")
-	if output := run(
-		released("0.2.1299", strings.Repeat("2", 40), root),
-		root,
-		"--no-fix",
-		"--format",
-	); !strings.Contains(output, "all 5 files, because the formatter changed since the last check") {
-		test.Fatalf("another release over the same bytes and options trusted the record:\n%s", output)
+	// Each pair is a build that records and another over the same bytes and options, which must format every file:
+	// either its formatter can differ from the first's, or it cannot say. Each part of a release's key is varied
+	// alone, and a build whose release fields cannot vouch for its formatter keys on its binary, which here differs
+	// only in its modification time. The compiler and toolchain are held twice: the cache table refuses a file
+	// another compiler or toolchain wrote before the key is read, so those two rows pass without the key's fields.
+	const base = "0.2.1298"
+	commit := strings.Repeat("1", 40)
+	stamped := func(root string, change func(*provenance.Provenance)) inProcessRun {
+		build := released(base, commit, root)
+		change(&build.provenance)
+		return build
+	}
+	// unchanged leaves a release as stamped: the first build of a pair that varies one field in the second.
+	unchanged := func(*provenance.Provenance) {
+		// Nothing to change: the release as released is the build being compared against.
+	}
+	dirty := func(stamp *provenance.Provenance) { stamp.SourceTreeModified = true }
+	embedded := func(stamp *provenance.Provenance) { stamp.Module = "example.com/host v1.0.0 h1:sum" }
+	for _, pair := range []struct {
+		name          string
+		first, second func(*provenance.Provenance)
+		touchBinary   bool
+	}{
+		{"another version", unchanged, func(stamp *provenance.Provenance) { stamp.Version = "0.2.1299" }, false},
+		{"another commit", unchanged, func(stamp *provenance.Provenance) {
+			stamp.SelfCommit = strings.Repeat("2", 40)
+		}, false},
+		{"another compiler", unchanged, func(stamp *provenance.Provenance) {
+			stamp.CompilerCommit = strings.Repeat("3", 40)
+		}, false},
+		{"another toolchain", unchanged, func(stamp *provenance.Provenance) { stamp.GoToolchain = "go0.0.0" }, false},
+		{"two builds from modified trees at one version and commit", dirty, dirty, true},
+		{"two builds of a host that embeds cohere at one version and commit", embedded, embedded, true},
+	} {
+		test.Run(pair.name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			writeTree(test, root, tree)
+			run(stamped(root, pair.first), root, "--fix", "--format")
+			if pair.touchBinary {
+				later := time.Now().Add(time.Hour)
+				binary := filepath.Join(root, "node_modules/@system-inc/cohere/bin")
+				if touchError := os.Chtimes(binary, later, later); touchError != nil {
+					test.Fatal(touchError)
+				}
+			}
+			if output := run(stamped(root, pair.second), root, "--no-fix", "--format"); !strings.Contains(
+				output,
+				"all 5 files, because",
+			) {
+				test.Fatalf("a build whose formatter can differ trusted the record:\n%s", output)
+			}
+		})
 	}
 }

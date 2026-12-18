@@ -125,7 +125,9 @@ func formatRecordOff(invocation *cohereInvocation, reason string) *formatRecord 
 //
 //   - a build the launcher stamped with its formatter's identity (see dispatch.FormatterIdentity) keys on that, so a
 //     cohere commit that leaves the formatter alone leaves the record valid;
-//   - a release keys on its version and the commits and toolchain it was built from, which fix its formatter;
+//   - a release keys on its version and the commits and toolchain it was built from, which fix its formatter, when
+//     it was built from a clean tree as cohere itself: a modified tree or a host that embeds cohere and stamps its own
+//     version can hold another formatter under the same fields;
 //   - any other build, such as a `go build` or a test binary, cannot say what its formatter is, so its key is the
 //     binary file itself, which no other build shares.
 //
@@ -138,7 +140,7 @@ func formatRecordKey(invocation *cohereInvocation, root string) (string, bool, e
 		return "formatter " + identity, false, nil
 	}
 	if released := invocation.provenance; !released.IsDevelopment() && released.SelfCommit != "" &&
-		!released.SourceTreeModified {
+		!released.SourceTreeModified && released.Module == "" {
 		return strings.Join([]string{"release", released.Version, released.SelfCommit, released.CompilerCommit,
 			released.GoToolchain, released.Platform}, "\x00"), false, nil
 	}
