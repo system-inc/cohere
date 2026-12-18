@@ -193,7 +193,10 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	anchor := NewPathAnchor(root)
 	reuse := NewFindingsReuse([sha256.Size]byte{1}, nil, anchor)
 	entryNaming := func(path string, words string) LintCacheEntry {
-		return LintCacheEntry{Path: path, Findings: []LintCacheFinding{{RuleName: "subject/rule", MessageDescription: words}}}
+		return LintCacheEntry{
+			Path:     path,
+			Findings: []LintCacheFinding{{RuleName: "subject/rule", MessageDescription: words}},
+		}
 	}
 	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"))
 	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"))
