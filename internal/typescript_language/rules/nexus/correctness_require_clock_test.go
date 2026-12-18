@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -818,15 +819,7 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 	for _, adapterCase := range cases {
 		test.Run(adapterCase.name, func(test *testing.T) {
 			test.Parallel()
-			others := map[string]string{
-				"source/elsewhere/Elsewhere.ts":                     clockElsewhere,
-				"libraries/nexus/source/capabilities/Capability.ts": clockCapability,
-			}
-			for name, contents := range adapterCase.others {
-				others[name] = contents
-			}
-			files := clockFiles(adapterCase.subject, adapterCase.source, others)
-			files[clockCapabilityFile] = clockCapabilityFixture + clockAdapterInterface
+			files := clockAdapterFiles(adapterCase.subject, adapterCase.source, adapterCase.others)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireClock, files, adapterCase.subject)
 			if adapterCase.reported {
 				rule_testing.ExpectFindings(test, result, "dateNow")
@@ -835,6 +828,42 @@ func TestCorrectnessRequireClockTellsAnAdapterByWhatItExports(test *testing.T) {
 			rule_testing.ExpectClean(test, result)
 		})
 	}
+}
+
+// clockAdapterFiles is the program an adapter case runs in: the fixture's, with nexus's Capability, the Clock module's
+// adapter interfaces, an interface named like one outside nexus, and others.
+func clockAdapterFiles(subject string, source string, others map[string]string) map[string]string {
+	withAdapters := map[string]string{
+		"source/elsewhere/Elsewhere.ts":                     clockElsewhere,
+		"libraries/nexus/source/capabilities/Capability.ts": clockCapability,
+	}
+	for name, contents := range others {
+		withAdapters[name] = contents
+	}
+	files := clockFiles(subject, source, withAdapters)
+	files[clockCapabilityFile] = clockCapabilityFixture + clockAdapterInterface
+	return files
+}
+
+// An adapter and an adapter's test are nexus's by their path from the project root (#cqzwpnc): under a root planted
+// in a folder named libraries/nexus, the product's own adapter-shaped file and its test of nexus's adapter report as
+// under a plain root, and nexus's adapter inside the root is still left alone.
+func TestCorrectnessRequireClockTellsAnAdapterWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+	planted := []string{"work/libraries/nexus/project"}
+	productAdapter := "source/time/ClockNativeAdapter.ts"
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessRequireClock, planted,
+		clockAdapterFiles(productAdapter, clockNativeAdapter, nil), productAdapter, rule.Given[rule.NoOptions]{}, true)
+	productTest := "source/time/ClockNativeAdapter.Test.ts"
+	productTestSource := "import { ClockNativeAdapter } from '@nexus/source/time/clock/ClockNativeAdapter';\n" +
+		"export function drift(): number {\n    return ClockNativeAdapter.nowInMilliseconds() - Date.now();\n}\n"
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessRequireClock, planted,
+		clockAdapterFiles(productTest, productTestSource,
+			map[string]string{clockNativeAdapterFile: clockNativeAdapter}),
+		productTest, rule.Given[rule.NoOptions]{}, true)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessRequireClock, planted,
+		clockAdapterFiles(clockNativeAdapterFile, clockNativeAdapter, nil), clockNativeAdapterFile,
+		rule.Given[rule.NoOptions]{}, false)
 }
 
 // clockCapabilityWithoutNowAsDate is the fixture's Clock missing `nowAsDate`, one member a fix calls.

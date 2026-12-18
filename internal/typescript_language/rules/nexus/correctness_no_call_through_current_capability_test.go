@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -232,6 +233,26 @@ func TestCorrectnessNoCallThroughCurrentCapabilityFixesEachCall(test *testing.T)
 			expectFixedProgramTypeChecks(test, files, fixedCase.subject, fixedCase.fixed)
 		})
 	}
+}
+
+// A current<Capability> function is nexus's by the program's `paths` (mapped_module.NameOf), never by a folder named
+// libraries/nexus (#cqzwpnc): nexus vendored under another folder and mapped there is read, and a call through it
+// reports, under a root planted in a folder named libraries/nexus as under a plain one.
+func TestCorrectnessNoCallThroughCurrentCapabilityJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	files := currentCapabilityFiles(currentCapabilitySubject,
+		importCurrentClock+"export const placedAt = currentClock().nowInMilliseconds();\n",
+		map[string]string{
+			"tsconfig.json": strings.Replace(currentCapabilityTsconfig, `"./libraries/nexus/*"`,
+				`"./vendor/kernel/*"`, 1),
+			currentClockFile:                     "",
+			currentRandomFile:                    "",
+			currentFileSystemFile:                "",
+			"vendor/kernel/source/time/Clock.ts": currentClockFixture,
+		})
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessNoCallThroughCurrentCapability,
+		[]string{"work/libraries/nexus/project"}, files, currentCapabilitySubject, rule.Given[rule.NoOptions]{}, true)
 }
 
 // TestCorrectnessNoCallThroughCurrentCapabilityNeedsNoImportWhereTheNameIsInScope: a file that imports the capability

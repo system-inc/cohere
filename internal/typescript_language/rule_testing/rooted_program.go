@@ -116,7 +116,24 @@ func RunTypedFilesUnderFolder[Options any](
 	options rule.Given[Options],
 ) Result {
 	test.Helper()
-	bindAt := func(directory string) (rule.Bound, *capturedRun) { return rule.Bind(subject, options), nil }
+	return RunTypedFilesUnderFolderGivenFor(test, subject, projectFolder, files, subjectFileName, fixedOptions(options))
+}
+
+// RunTypedFilesUnderFolderGivenFor is RunTypedFilesUnderFolder for a rule whose options name the project's own
+// directory, which no caller knows until the files are written: optionsFor is handed the project folder's absolute
+// directory, as RunTypedFilesGivenFor's is handed the fixture's.
+func RunTypedFilesUnderFolderGivenFor[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	projectFolder string,
+	files map[string]string,
+	subjectFileName string,
+	optionsFor func(directory string) rule.Given[Options],
+) Result {
+	test.Helper()
+	bindAt := func(directory string) (rule.Bound, *capturedRun) {
+		return rule.Bind(subject, optionsFor(directory)), nil
+	}
 	// The setup hook has nothing to add: it only routes the build through the setup way, where the project folder
 	// is written.
 	writeNothing := func(string) { /* The files are written before the hook runs, and nothing else belongs. */ }

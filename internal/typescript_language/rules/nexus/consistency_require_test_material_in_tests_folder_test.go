@@ -156,6 +156,26 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFixturesFolder(test 
 		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
 }
 
+// A reach's glob wildcard is looked for below the project root (#cqzwpnc): under a root planted in a folder whose
+// name holds `[`, a test's reach into its fixtures is still the folder it names, and the folder reports as under a
+// plain root.
+func TestConsistencyRequireTestMaterialInTestsFolderJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	optionsFor := func(directory string) rule.Given[TestMaterialOptions] {
+		return rule.Configured(testMaterialOptionsAtFixture(directory))
+	}
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/[app]/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFilesUnderFolderGivenFor(test, ConsistencyRequireTestMaterialInTestsFolder,
+				folder, codecModule("fixtures"), "codec/Codec.Test.ts", optionsFor)
+			expectTestMaterialFindings(test, result,
+				[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
+		})
+	}
+}
+
 // A folder named for anything but tests is judged by what reads it, so a `vectors/` is caught as a `fixtures/` is.
 func TestConsistencyRequireTestMaterialInTestsFolderJudgesByReaderNotByName(test *testing.T) {
 	test.Parallel()

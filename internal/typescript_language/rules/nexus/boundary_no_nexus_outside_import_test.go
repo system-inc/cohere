@@ -3,6 +3,7 @@ package nexus
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -153,4 +154,18 @@ func TestBoundaryNoNexusOutsideImportReportsTheSpecifier(test *testing.T) {
 			}
 		})
 	}
+}
+
+// Nexus's own files are told by their path from the project root (#cqzwpnc): a project checked out under a folder
+// named libraries/nexus judges its own file as a plain root does, which is not at all, and nexus's folder inside the
+// root still reports.
+func TestBoundaryNoNexusOutsideImportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	planted := []string{"/work/libraries/nexus/project"}
+	sourceText := "import { Thing } from '@project/Project';\n"
+	rule_testing.ExpectTheSameWhereverTheProjectSits(test, BoundaryNoNexusOutsideImport, planted, "/source/Thing.ts",
+		sourceText, rule.Given[rule.NoOptions]{}, false)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(test, BoundaryNoNexusOutsideImport, planted,
+		"/libraries/nexus/source/Thing.ts", sourceText, rule.Given[rule.NoOptions]{}, true)
 }

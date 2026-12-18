@@ -211,6 +211,33 @@ func TestCorrectnessNoNodeGlobalOnWorkerdLeavesNexusOwnSource(test *testing.T) {
 	rule_testing.ExpectClean(test, workerdRun(test, files, nexusProbe, apiOnly))
 }
 
+// Nexus's own source is told by its path from the project root (#cqzwpnc): a project checked out under a folder named
+// libraries/nexus judges the product's module as a plain root does, and nexus's folder inside the root is still left.
+func TestCorrectnessNoNodeGlobalOnWorkerdJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+	apiOnly := map[string]bool{workerdApiEntry: false}
+	probe := "export const region = process.versions ? 'node' : 'workerd';\n"
+	nexusProbe := "libraries/nexus/source/system/Runtime.ts"
+	files := workerdFiles(probe, map[string]string{
+		workerdApiEntry: "import { region } from '../../source/Region';\n" +
+			"import { region as runtime } from '../../libraries/nexus/source/system/Runtime';\n" +
+			"export default { region, runtime };\n",
+		nexusProbe: probe,
+	})
+	optionsFor := func(directory string) rule.Given[WorkersOptions] {
+		return rule.Configured(workerdOptions(apiOnly)(directory))
+	}
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/libraries/nexus/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				CorrectnessNoNodeGlobalOnWorkerd, folder, files, workerdModule, optionsFor), "process")
+			rule_testing.ExpectClean(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				CorrectnessNoNodeGlobalOnWorkerd, folder, files, nexusProbe, optionsFor))
+		})
+	}
+}
+
 // A program the run found no workers in is judged nowhere.
 func TestCorrectnessNoNodeGlobalOnWorkerdLeavesAProgramWithNoWorkers(test *testing.T) {
 	test.Parallel()

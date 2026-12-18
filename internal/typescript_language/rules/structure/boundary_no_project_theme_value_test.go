@@ -363,3 +363,18 @@ func TestBoundaryNoProjectThemeValueJudgesTheSameWhereverTheProjectSits(test *te
 		map[string]string{themeFilePath: buttonThemeSource, projectFilePath: source}, projectFilePath,
 		rule.Given[rule.NoOptions]{}, false)
 }
+
+// The themes are found from the project root too (#cqzwpnc). Under a root planted in the library's source folder, a
+// project's own `CardTheme.ts` is no theme of the library's, so the library file's Card is judged against no theme and
+// only its Button reports, as under a plain root.
+func TestBoundaryNoProjectThemeValueFindsThemesFromTheRoot(test *testing.T) {
+	test.Parallel()
+
+	projectThemePath := "/repository/app/things/CardTheme.ts"
+	cardThemeSource := "export interface CardVariantsInterface {\n    Plain: string;\n}\n"
+	source := "export const a = <Button variant=\"Emphasized\" />;\nexport const b = <Card variant=\"Fancy\" />;\n"
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue,
+		[]string{"work/libraries/structure/source/project"},
+		map[string]string{themeFilePath: buttonThemeSource, projectThemePath: cardThemeSource, libraryFilePath: source},
+		libraryFilePath, rule.Given[rule.NoOptions]{}, true)
+}
