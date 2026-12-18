@@ -1,0 +1,103 @@
+// Package fixture is the absolute file name scan's control (TestTheAbsoluteFileNameScanNamesTheFixturesTests): every
+// line marked `want` tests a source file's absolute name for text, and the scan must name the function the mark
+// names; every other test here reads a path from the project root, a base name, or two absolute paths against each
+// other, and the scan must say nothing of it.
+package fixture
+
+import (
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+)
+
+var testFolder = regexp.MustCompile(`/tests?/`)
+
+// absoluteTests is each shape of the reviewer's bug: the file's absolute name tested for text, directly, through a
+// local, through a field, through a helper's parameter and through its segments.
+func absoluteTests(ruleContext rule.Context, other *ast.SourceFile, resolved rule.ResolvedModule) bool {
+	fileName := ruleContext.SourceFile.FileName().AsString()
+	directory := tspath.GetDirectoryPath(fileName)
+	held := holder{name: string(other.FileName())}
+	return strings.Contains(ruleContext.SourceFile.FileName().AsString(), "/tests/") || // want: strings.Contains
+		strings.Contains(fileName, "/testing/") || // want: strings.Contains
+		strings.HasPrefix(directory, "/source/router/") || // want: strings.HasPrefix
+		strings.HasSuffix(fileName, "/pages/index.ts") || // want: strings.HasSuffix
+		strings.Index(string(other.PathKey()), "/node_modules/") >= 0 || // want: strings.Index
+		testFolder.MatchString(fileName) || // want: regexp.Regexp.MatchString
+		testFolder.FindString(other.FileName().AsString()) != "" || // want: regexp.Regexp.FindString
+		matched(path.Match("/app/*", fileName)) || // want: path.Match
+		matched(filepath.Match("/app/*", held.name)) || // want: filepath.Match
+		strings.Contains(resolved.ResolvedFileName, "/node_modules/") || // want: strings.Contains
+		hasFolder(fileName, "/tests/") ||
+		slices.Contains(strings.Split(fileName, "/"), "tests") || // want: slices.Contains
+		segmentNamed(fileName)
+}
+
+// holder keeps a file name in a field, as a rule's walker does.
+type holder struct {
+	name string
+}
+
+// hasFolder is a helper handed the file's name by its caller.
+func hasFolder(name string, folder string) bool {
+	return strings.Contains(name, folder) // want: strings.Contains
+}
+
+// segmentNamed compares the name's segments one at a time.
+func segmentNamed(name string) bool {
+	for _, segment := range strings.Split(name, "/") {
+		if segment == "tests" { // want: ==
+			return true
+		}
+	}
+	return false
+}
+
+func matched(match bool, _ error) bool { return match }
+
+// rootedTests are the same tests on the path from the project root, and the tests every location reads alike: a
+// base name, an extension, and a file name measured against the root.
+func rootedTests(ruleContext rule.Context, other *ast.SourceFile) bool {
+	fromRoot := ruleContext.FilePathFromRoot()
+	root := rule.ProjectRoot(ruleContext.Program)
+	otherFromRoot := rule.PathFromRoot(root, other.FileName().AsString())
+	fileName := ruleContext.SourceFile.FileName().AsString()
+	below, under := strings.CutPrefix(fileName, root+"/")
+	return strings.Contains(ruleContext.FilePathFromRoot(), "/tests/") ||
+		strings.Contains(fromRoot, "/testing/") ||
+		strings.HasPrefix(fromRoot, "/source/router/") ||
+		strings.HasSuffix(fromRoot, "/index.ts") ||
+		strings.Index(otherFromRoot, "/node_modules/") >= 0 ||
+		testFolder.MatchString(fromRoot) ||
+		matched(path.Match("/app/*", fromRoot)) ||
+		hasFolder(fromRoot, "/tests/") ||
+		slices.Contains(strings.Split(otherFromRoot, "/"), "tests") ||
+		strings.HasSuffix(fileName, ".test.ts") ||
+		strings.HasSuffix(fileName, "/index.ts") ||
+		hasExtension(fileName) ||
+		tspath.GetBaseFileName(fileName) == "index.ts" ||
+		path.Ext(fileName) == ".tsx" ||
+		strings.HasPrefix(fileName, root) ||
+		fileName[strings.LastIndex(fileName, "/")+1:] == "page.tsx" ||
+		fileName == other.FileName().AsString() ||
+		fileName != "" ||
+		(under && strings.HasPrefix(below, "source/"))
+}
+
+var extensions = []string{".tsx", ".mts"}
+
+// hasExtension tests a suffix drawn from a list of constants, each within the base name.
+func hasExtension(fileName string) bool {
+	for _, extension := range extensions {
+		if strings.HasSuffix(fileName, extension) {
+			return true
+		}
+	}
+	return false
+}
