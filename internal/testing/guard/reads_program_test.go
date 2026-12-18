@@ -108,7 +108,7 @@ func TestReadProgramFactsSeesCodeNotComments(test *testing.T) {
 	test.Parallel()
 
 	helpers := map[string]programRead{"type_checking.IsPromiseLike": readsCompilerOptions | readsDefaultLibrary,
-		"probe.fingerprint": readsCompilerOptions}
+		"probe.fingerprint": readsCompilerOptions, "rule.ProjectRoot": readsCompilerOptions}
 	testCases := []struct {
 		name   string
 		source string
@@ -201,6 +201,32 @@ var Probe = rule.Rule[rule.NoOptions]{ProgramFingerprint: elsewhere, Run: func(c
 			want: programFacts{readsProgram: true, definesRule: true, unseenCallees: []string{"probe.elsewhere"}},
 		},
 		{
+			// FilePathFromRoot measures the file from rule.ProjectRoot, a read of the compiler options the rule
+			// declares though it never names ctx.Program (#cqzwpnc).
+			name: "a path from the root through the context",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = state{ruleContext}.ruleContext.FilePathFromRoot(); return nil }}`,
+			want: programFacts{readsProgram: true, definesRule: true, reads: readsCompilerOptions},
+		},
+		{
+			name: "a path from the root a helper measures",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = rule.PathFromRoot(rule.ProjectRoot(ctx.Program), "/a.ts"); return nil }}`,
+			want: programFacts{
+				readsProgram: true,
+				definesRule:  true,
+				reads:        readsCompilerOptions,
+				declared:     readsCompilerOptions,
+			},
+		},
+		{
+			// Another type's method of the same name reads nothing of the program.
+			name: "a method of the same name on something else",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = walker.FilePathFromRoot(); return nil }}`,
+			want: programFacts{definesRule: true},
+		},
+		{
 			name: "a Program handed to a function this cannot see",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { somewhere.Else(ctx.Program); return nil }}`,
@@ -285,7 +311,13 @@ var programReadsByMethod = map[string]programRead{
 	programMethodName(rule.Program.Identity):                        0,
 }
 
-// programMethodName is the name of the rule.Program method a method expression names, as the
+// contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
+// one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program.
+var contextProgramReads = map[string]programRead{
+	programMethodName(rule.Context.FilePathFromRoot): readsCompilerOptions,
+}
+
+// programMethodName is the name of the rule.Program or rule.Context method a method expression names, as the
 // compiler spells the function: the method's name after the last dot.
 func programMethodName[Method any](method Method) string {
 	function := runtime.FuncForPC(reflect.ValueOf(method).Pointer()).Name()
@@ -495,20 +527,20 @@ func readProgramFacts(
 		return true
 	})
 
-	// isContextProgram is `<context>.Program`, where the context is a name or the last link of a
-	// chain (`state.ctx.Program`).
-	isContextProgram := func(expression ast.Expr) bool {
-		selector, isSelector := expression.(*ast.SelectorExpr)
-		if !isSelector || selector.Sel.Name != "Program" {
-			return false
-		}
-		switch receiver := selector.X.(type) {
+	// isContext is a context, by a name or as the last link of a chain (`state.ctx`).
+	isContext := func(expression ast.Expr) bool {
+		switch receiver := expression.(type) {
 		case *ast.Ident:
 			return contextNames[receiver.Name]
 		case *ast.SelectorExpr:
 			return contextNames[receiver.Sel.Name]
 		}
 		return false
+	}
+	// isContextProgram is `<context>.Program`.
+	isContextProgram := func(expression ast.Expr) bool {
+		selector, isSelector := expression.(*ast.SelectorExpr)
+		return isSelector && selector.Sel.Name == "Program" && isContext(selector.X)
 	}
 
 	facts := programFacts{}
@@ -544,6 +576,16 @@ func readProgramFacts(
 		case *ast.CompositeLit:
 			if selector, isRule := ruleLiteralSelector(typed.Type); isRule && isRuleSelector(selector, "Rule") {
 				facts.definesRule = true
+			}
+		case *ast.CallExpr:
+			// A context method that reads the program for the rule: FilePathFromRoot measures the file from
+			// rule.ProjectRoot, which reads the tsconfig's path and the run's directory.
+			selector, isSelector := typed.Fun.(*ast.SelectorExpr)
+			if isSelector && isContext(selector.X) {
+				if read, reads := contextProgramReads[selector.Sel.Name]; reads {
+					facts.readsProgram = true
+					facts.reads |= read
+				}
 			}
 		}
 		return true
