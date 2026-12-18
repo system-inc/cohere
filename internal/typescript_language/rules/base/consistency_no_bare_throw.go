@@ -149,6 +149,8 @@ var consistencyNoBareThrowTestPaths = []string{"/test/", "/tests/", "/testing/"}
 // looking for the constructor name would not find it underlined.
 var ConsistencyNoBareThrow = rule.Rule[rule.NoOptions]{
 	Name: "base/consistency-no-bare-throw",
+	// The folder gates read the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -160,7 +162,7 @@ var ConsistencyNoBareThrow = rule.Rule[rule.NoOptions]{
 		// report inside the capture path.
 		fileName := imports.NormalizedFileName(ruleContext.SourceFile)
 
-		if consistencyNoBareThrowFileIsExempt(fileName) {
+		if consistencyNoBareThrowFileIsExempt(fileName, ruleContext.FilePathFromRoot()) {
 			// Returning no listeners rather than guarding at each report, matching the original's
 			// early `return {}`. It also means an exempt file costs nothing beyond four substring
 			// scans, which is the cheapest a rule can decline.
@@ -180,19 +182,25 @@ var ConsistencyNoBareThrow = rule.Rule[rule.NoOptions]{
 // The order does not decide any verdict, since each gate independently exempts, and it is preserved
 // because the original's comments are keyed to it: a reader comparing the two files should find the
 // same four paragraphs in the same sequence.
-func consistencyNoBareThrowFileIsExempt(fileName string) bool {
+//
+// The folder gates read fromRoot, the file's path from the project root, never its absolute name: a gate
+// on `/tests/` read against the absolute name exempted every file of a project checked out under a
+// folder named tests, and the findings cache replayed that silence at the project's other locations
+// (#cqzwpnc). The capture-path and test-file gates read the base name alone, which reads the same at any
+// location, so they keep the whole name and still judge a file outside the root, whose fromRoot is empty.
+func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string) bool {
 	for _, capturePathFile := range consistencyNoBareThrowCapturePathFiles {
 		if strings.HasSuffix(fileName, capturePathFile) {
 			return true
 		}
 	}
 	for _, declarationTimePath := range consistencyNoBareThrowDeclarationTimePaths {
-		if strings.Contains(fileName, declarationTimePath) {
+		if strings.Contains(fromRoot, declarationTimePath) {
 			return true
 		}
 	}
 	for _, belowVocabularyPath := range consistencyNoBareThrowBelowVocabularyPaths {
-		if strings.Contains(fileName, belowVocabularyPath) {
+		if strings.Contains(fromRoot, belowVocabularyPath) {
 			return true
 		}
 	}
@@ -203,7 +211,7 @@ func consistencyNoBareThrowFileIsExempt(fileName string) bool {
 		return true
 	}
 	for _, testPath := range consistencyNoBareThrowTestPaths {
-		if strings.Contains(fileName, testPath) {
+		if strings.Contains(fromRoot, testPath) {
 			return true
 		}
 	}

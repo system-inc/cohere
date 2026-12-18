@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	"github.com/system-inc/cohere/policy"
 )
@@ -507,15 +508,44 @@ func TestNoBareThrowNormalizesThePathSeparator(test *testing.T) {
 	// A file that must be exempt, spelled both ways. The forward-slash spelling is the one a real
 	// run produces and is covered by the silent corpus above; this asserts the gate itself rather
 	// than the harness.
-	if !consistencyNoBareThrowFileIsExempt("/repository/libraries/base/source/foundation/errors/BaseError.ts") {
+	capturePath := "/repository/libraries/base/source/foundation/errors/BaseError.ts"
+	if !consistencyNoBareThrowFileIsExempt(capturePath, capturePath) {
 		test.Error("the capture path is not exempt with forward slashes")
 	}
-	if consistencyNoBareThrowFileIsExempt("/repository/source/modules/thing/Service.ts") {
+	ordinaryPath := "/repository/source/modules/thing/Service.ts"
+	if consistencyNoBareThrowFileIsExempt(ordinaryPath, ordinaryPath) {
 		test.Error("an ordinary path is exempt when it should not be")
 	}
 	// The control that gives the row above meaning: a backslash spelling of the same capture-path
 	// file is not exempt, which is exactly why the rule normalizes before asking.
-	if consistencyNoBareThrowFileIsExempt(`\repository\libraries\base\source\foundation\errors\BaseError.ts`) {
+	backslashPath := `\repository\libraries\base\source\foundation\errors\BaseError.ts`
+	if consistencyNoBareThrowFileIsExempt(backslashPath, backslashPath) {
 		test.Error("a backslash path matched a gate, so normalization would be unnecessary")
+	}
+}
+
+// TestNoBareThrowJudgesTheSameWhereverTheProjectSits holds the folder gates to the file's path from the project root
+// (#cqzwpnc). Each gate's folder is planted above the root, where it names only where the checkout sits, and a throw
+// in an ordinary file there reports as it does under a plain root; the same gate's folder inside the root still
+// exempts. The reviewer's case is the first: a project recorded under /work/tests read 0 findings, and the findings
+// cache replayed that at every other location.
+func TestNoBareThrowJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	sourceText := "export function f(): void { throw new Error('x'); }"
+	for _, projectRoot := range []string{
+		"/work/project",
+		"/work/tests/project",
+		"/work/testing/project",
+		"/work/nexus/source/project",
+		"/work/foundation/orm/schema/project",
+	} {
+		test.Run(strings.ReplaceAll(strings.Trim(projectRoot, "/"), "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, ConsistencyNoBareThrow, projectRoot,
+				projectRoot+"/source/thrower.ts", sourceText, rule.Given[rule.NoOptions]{}), "bareThrow")
+			rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, ConsistencyNoBareThrow, projectRoot,
+				projectRoot+"/source/tests/thrower.ts", sourceText, rule.Given[rule.NoOptions]{}))
+		})
 	}
 }
