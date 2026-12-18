@@ -67,7 +67,7 @@ func RunGiven[Options any](
 	test.Helper()
 	// Bound as the framework binds a rule, so the fixture runs the rule as the walk would.
 	captured := newCapturedRun(subject.Name, fileName, 0, options)
-	return runParsed(test, rule.Bind(subject, options), fileName, sourceText, captured, nil)
+	return runParsed(test, rule.Bind(subject, options), fileName, sourceText, captured, nil, nil)
 }
 
 // RunBound is Run for a rule already bound to its options, as a registration's Bind returns it, for a test
@@ -75,11 +75,12 @@ func RunGiven[Options any](
 // known here to be shown.
 func RunBound(test *testing.T, subject rule.Bound, fileName string, sourceText string) Result {
 	test.Helper()
-	return runParsed(test, subject, fileName, sourceText, nil, nil)
+	return runParsed(test, subject, fileName, sourceText, nil, nil, nil)
 }
 
 // runParsed is the body Run's forms share: parse the file and walk it with the bound rule. ruleSettings is what the
-// rule is told about other rules, nil for every rule off, as a Context built by hand reads (see Guards).
+// rule is told about other rules, nil for every rule off, as a Context built by hand reads (see Guards). program is
+// the rule's ctx.Program, nil for none, as a syntax-only run has, or a rootedProgram (RunUnderRoot).
 func runParsed(
 	test *testing.T,
 	subject rule.Bound,
@@ -87,6 +88,7 @@ func runParsed(
 	sourceText string,
 	captured *capturedRun,
 	ruleSettings rule.RuleSettings,
+	program rule.Program,
 ) Result {
 	test.Helper()
 
@@ -131,6 +133,7 @@ func runParsed(
 	notes := map[string]int{}
 	context := rule.Context{
 		SourceFile: sourceFile,
+		Program:    program,
 		FileCache:  rule.NewFileCache(),
 		Report: func(diagnostic rule.Diagnostic) {
 			diagnostic.RuleName = subject.Name

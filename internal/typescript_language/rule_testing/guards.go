@@ -72,7 +72,7 @@ func RunGuarded[Options any](
 ) Result {
 	test.Helper()
 	bound := rule.Bind(subject, options)
-	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName))
+	return runParsed(test, bound, fileName, sourceText, nil, guards.forFixture(bound.Traits, fileName), nil)
 }
 
 // RunTypedFilesGuarded is RunTypedFilesGiven for a rule that asks about other rules, told what guards says of each.
