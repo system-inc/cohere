@@ -1731,7 +1731,7 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 	if _, statError := os.Stat(filepath.Join(pool, "queue")); statError != nil {
 		test.Errorf("the integrate job's run took no token from the pool under its home at %s: %v", pool, statError)
 	}
-	stamp, stampError := os.Stat(filepath.Join(pool, "gocache.checked"))
+	stamp, stampError := os.Stat(filepath.Join(pool, cacheLookStamp))
 	if stampError != nil || !stamp.ModTime().Before(started) {
 		test.Errorf("the integrate job claimed a look at the Go cache (%v), which starts a trim that outlives it",
 			stampError)

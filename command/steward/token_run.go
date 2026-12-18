@@ -30,6 +30,8 @@ type tokenRun struct {
 	waited     time.Duration
 	policy     borrowPolicy
 	mostTokens int
+	// handedBack is every borrowed token the run's lanes gave back because someone waited (lanes.go).
+	handedBack []runHandback
 }
 
 // step gives back what the run borrowed, borrows again from the pool as it is now (borrowTokens: all but one
@@ -96,6 +98,7 @@ func (run *tokenRun) record(code int) runRecord {
 		BorrowPolicy:       run.policy,
 		WallMilliseconds:   time.Since(run.started).Milliseconds(),
 		ExitCode:           code,
+		HandedBack:         run.handedBack,
 	}
 }
 

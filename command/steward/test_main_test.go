@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -93,8 +94,13 @@ func TestMain(suite *testing.M) {
 //
 // The pool it makes has just looked at the Go cache: a fresh pool is due a trim, and the first in-process run to reach
 // the end of its token would start os.Executable(), this test binary, as the trim, which reads no flag and so runs
-// every test in the background with its output nowhere. claimCacheLook stamps the look, so none is due for the
-// interval, longer than any run of this package.
+// every test in the background with its output nowhere. claimCacheLook stamps the look, and the stamp is moved a day
+// ahead, so none is due while this package runs, however long: the interval alone, ten minutes, was shorter than the
+// package's 1,758 s at a load of 60 on Dec 17, and TestATestReachesAPoolOfItsProcesssOwn found the pool due (#816n907).
+// sealedPoolLookAhead is how far ahead the sealed pool's look at the Go cache is stamped, longer than any run of this
+// package.
+const sealedPoolLookAhead = 24 * time.Hour
+
 func sealedPoolHome() (string, error) {
 	home, temporaryError := os.MkdirTemp("", "steward-test-pool-")
 	if temporaryError != nil {
@@ -107,8 +113,13 @@ func sealedPoolHome() (string, error) {
 	if poolDirectoryError != nil {
 		return home, poolDirectoryError
 	}
-	if !claimCacheLook(directory, time.Now()) {
+	now := time.Now()
+	if !claimCacheLook(directory, now) {
 		return home, fmt.Errorf("the sealed pool %s couldn't stamp its look at the Go cache", directory)
+	}
+	ahead := now.Add(sealedPoolLookAhead)
+	if chtimesError := os.Chtimes(filepath.Join(directory, cacheLookStamp), ahead, ahead); chtimesError != nil {
+		return home, fmt.Errorf("moving the sealed pool's look at the Go cache ahead: %w", chtimesError)
 	}
 	return home, nil
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -76,8 +77,10 @@ var integrateJobOnly = []integrateJobOnlyEntry{
 }
 
 // fastTest runs the fast tier of the module at root, the working directory's when it is empty, in the environment
-// given, under the bound when there is one, and returns go test's exit code.
-func fastTest(root string, base []string, arguments []string, limit *bound) int {
+// given, and returns go test's exit code. Under the bound, when there is one, it is one go test at the token's share;
+// without one, its packages run in lanes (lanes.go), so a token the run borrowed goes back between two batches to
+// anyone who waits in line (#q4a1a3z). token is the run's.
+func fastTest(root string, base []string, arguments []string, limit *bound, token *steppedToken) int {
 	fmt.Fprintf(streams.Errors, "steward: fast tier, at load %s\n", machineLoad())
 	// Listing the module's packages takes a moment, and a person watches for the run to begin.
 	streams.Show(streams.Errors)
@@ -109,13 +112,18 @@ func fastTest(root string, base []string, arguments []string, limit *bound) int 
 	}
 	sort.Strings(selected)
 
-	code := runAttached(
-		limit,
-		root,
-		append(slices.Clone(base), fastTierVariable+"=1"),
-		"go",
-		goShareArguments(base, fastTierArguments(arguments, selected)),
-	)
+	code := 0
+	if limit != nil {
+		code = runAttached(limit, root, append(slices.Clone(base), fastTierVariable+"=1"), "go",
+			goShareArguments(base, fastTierArguments(arguments, selected)))
+	} else {
+		code = testInLanes(token, selected, func(environment []string, batch []string, output io.Writer,
+			errorsOutput io.Writer) int {
+			share := withoutVcsStamping(environment)
+			return runCaptured(root, append(slices.Clone(share), fastTierVariable+"=1"), "go",
+				goShareArguments(share, fastTierArguments(arguments, batch)), output, errorsOutput)
+		})
+	}
 
 	fmt.Fprintln(streams.Errors, "steward: the fast tier left these to the integrate job:")
 	for _, entry := range integrateJobOnly {

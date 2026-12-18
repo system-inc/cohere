@@ -16,10 +16,10 @@ import (
 // Every run that takes a pool token, exec, test, build, vet, verify's and submit's, appends one line of JSON to
 // runRecordFile in the pool's directory when it gives the token back: when it arrived, what it ran, whether it was a
 // commit gate, how long it waited, how many tokens it held at its widest, the borrow policy of the hour, how long it
-// took and how it ended. The record is what the hourly policy is judged by: which rule served the commit gates
-// better, read from the runs themselves rather than from anyone's memory of a slow afternoon. A run inside a parent's
-// share takes no token and writes nothing, since its parent's line covers it, and neither does work given the whole
-// box, which never joins the pool.
+// took and how it ended, and each borrowed token it gave back to someone waiting. The record is what the hourly policy
+// is judged by: which rule served the commit gates better, read from the runs themselves rather than from anyone's
+// memory of a slow afternoon. A run inside a parent's share takes no token and writes nothing, since its parent's line
+// covers it, and neither does work given the whole box, which never joins the pool.
 //
 // Each line is one write to a file opened append-only, so lines from runs ending at once never interleave. Past
 // runRecordBound the file is renamed to runRecordRotatedFile, replacing the one before, so the record holds the last
@@ -27,8 +27,8 @@ import (
 // rename it, the second moving the first's fresh file over the full one it just kept: the cost is one generation of a
 // measurement's record, on a rotation every few weeks, which a lock on every run's way out would not be worth.
 //
-// A run that can't write its line says so on one line and ends as it would have: the record watches the runs, and
-// never decides one.
+// A run that can't write its line says so on one line and ends as it would have: the record watches the runs, and never
+// decides one.
 
 // runRecordFile is the record's name in the pool directory, beside the tickets' queue.
 const runRecordFile = "runs.jsonl"
@@ -61,6 +61,10 @@ type runRecord struct {
 	WallMilliseconds int64 `json:"wallMilliseconds"`
 	// ExitCode is the run's exit code.
 	ExitCode int `json:"exitCode"`
+	// HandedBack is every borrowed token the run gave back between two of its batches because someone waited in line
+	// (lanes.go), each with when and how many waited, so a commit gate's wait reads beside the handback that ended
+	// it. A run that gave none back writes none.
+	HandedBack []runHandback `json:"handedBack,omitempty"`
 }
 
 // recordRun appends record to the run record in directory, and on a failure says so on errorStream, one line, and

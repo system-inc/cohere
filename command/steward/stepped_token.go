@@ -32,6 +32,18 @@ func (token *steppedToken) share(name string) []string {
 	return token.run.step(name)
 }
 
+// ownShare is the environment of a command the work runs before it borrows anything, a listing of its packages: the
+// share of its own token, the whole box's for work given it, or the process's own inside a parent's share.
+func (token *steppedToken) ownShare() []string {
+	switch {
+	case token.whole != nil:
+		return budgetEnvironment(os.Environ(), *token.whole)
+	case token.run == nil:
+		return os.Environ()
+	}
+	return budgetEnvironment(os.Environ(), token.run.shape)
+}
+
 // release gives back what the run borrowed and its token, records the run as ending with code (run_record.go), then
 // looks at the cache, the token being free (cache.go). Inside a parent's share, and for work given the whole box,
 // which took no token, it gives back nothing, records nothing and looks at no cache, and a second release does

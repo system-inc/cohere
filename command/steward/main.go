@@ -344,9 +344,19 @@ func run(verb string, arguments []string) int {
 			refuseCountOnce()
 			return 2
 		}
-		return withToken(verb, "verify --fast "+strings.Join(testArguments, " "), func(environment []string) int {
-			return bounded(func() int { return fastTest("", withoutVcsStamping(environment), testArguments, limit) })
-		})
+		token, takeCode := takeSteppedToken(verb, "verify --fast "+strings.Join(testArguments, " "), false)
+		if token == nil {
+			return takeCode
+		}
+		// A bounded run is one go test, so it borrows as it starts, as every one-command run does (tokenRun.step); a
+		// run in lanes borrows lane by lane.
+		base := token.ownShare()
+		if limit != nil {
+			base = token.share("")
+		}
+		code := bounded(func() int { return fastTest("", withoutVcsStamping(base), testArguments, limit, token) })
+		token.release(code)
+		return code
 	}
 	if wholeModule(testArguments) && countsOnce(testArguments) {
 		refuseCountOnce()
