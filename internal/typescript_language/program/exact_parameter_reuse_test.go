@@ -1,6 +1,7 @@
 package program_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,13 +14,14 @@ import (
 
 // adamic/single-spread holds every call of a function whose parameter is tagged `@exact` to the contract, and every
 // override of a tagged method to the tag. Each finding lands in the file of the call or the override, whose import
-// closure holds the tagged declaration, so no verdict reads a file outside its closure: the rule declares no
-// ReadsOtherFiles and no ProgramFingerprint, and its content-keyed reach is what has to carry an edit to the tag. These
-// rows prove it each way: an edit to the declaring file re-runs the rule on the caller's file and the override's,
-// and an edit to a file neither imports replays them.
+// closure holds the tagged declaration, so no verdict reads a file outside its closure, and the content-keyed reach is
+// what has to carry an edit to the tag. The one read beyond the closure, whether the program holds any tag, is in the
+// rule's fingerprint, so other.ts holds an unrelated tag in every run here and the fingerprint never moves: what these
+// rows see is the reach alone. They prove it each way: an edit to the declaring file re-runs the rule on the caller's
+// file and the override's, and an edit to a file neither imports replays them.
 
 // exactProject is caller.ts calling lib.ts's merged with a value it can't see is exact, sub.ts overriding lib.ts's
-// Tagged.merge, and other.ts, which neither imports.
+// Tagged.merge, and other.ts, which neither imports and which tags a function of its own.
 func exactProject(test *testing.T, libSource string) string {
 	test.Helper()
 	return writeProject(test, map[string]string{
@@ -32,8 +34,14 @@ func exactProject(test *testing.T, libSource string) string {
 			"export class Loose extends Tagged {\n" +
 			"    override merge(shape: { a: number }): object { return shape; }\n" +
 			"}\n",
-		"other.ts": "export const other = 1;\n",
+		"other.ts": otherTagged(1),
 	})
+}
+
+// otherTagged is other.ts at a version, a tagged function nothing calls.
+func otherTagged(version int) string {
+	return fmt.Sprintf("/** @exact shape */\nexport function other(shape: { v: number }): number { return %d; }\n",
+		version)
 }
 
 // exactLibrary is lib.ts with merged's and Tagged.merge's parameters tagged when tagged is set.
@@ -123,7 +131,7 @@ func TestAnEditOutsideTheClosureReplaysTheCallersVerdict(test *testing.T) {
 	key := program.HashRuleSet([]string{"fixture"})
 
 	_, recorded, shapes := spreadWalk(test, root, rules, exactConfiguration(root), key, nil, nil)
-	if writeError := os.WriteFile(filepath.Join(root, "other.ts"), []byte("export const other = 2;\n"),
+	if writeError := os.WriteFile(filepath.Join(root, "other.ts"), []byte(otherTagged(2)),
 		0o644); writeError != nil {
 		test.Fatal(writeError)
 	}

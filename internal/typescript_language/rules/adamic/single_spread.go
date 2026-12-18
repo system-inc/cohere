@@ -140,8 +140,10 @@ var (
  * withdrawn trust names its guard as the exact-const trust does.
  *
  * Each of the contract's findings lands where the call, the use or the override is written, in a file whose import
- * closure holds the tagged declaration, so no verdict reads a file outside its closure and the rule declares no
- * ReadsOtherFiles. A field's writes are read in its class's constructor, another reason for TypeReachContents.
+ * closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read beyond it is
+ * whether the program holds a tag at all, which spares a program with none every check of the contract but a field's
+ * override (programHoldsExactTag); it is ReadsOtherFiles, keyed by exactTagFingerprint. A field's writes are read in
+ * its class's constructor, another reason for TypeReachContents.
  *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
@@ -152,8 +154,11 @@ var (
 var SingleSpread = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/single-spread",
 	NeedsTypeChecker: true,
-	// The default library answers whether a member of a tagged function is lib's `call`, `apply` or `bind`.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// The default library answers whether a member of a tagged function is lib's `call`, `apply` or `bind`, and every
+	// file's text whether the program holds an `@exact` tag at all (programHoldsExactTag), which the fingerprint
+	// carries.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
+	ProgramFingerprint: exactTagFingerprint,
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
 	// that declares it, and exactHeld a field's writes in its class's constructor: an edit there alone can turn a
 	// verdict here.
@@ -197,7 +202,8 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		}
 		listeners := rule.Listeners{}
 		if typeChecker != nil {
-			listeners = exactParameterListeners(ruleContext, ruleContext.Program)
+			listeners = exactParameterListeners(ruleContext, ruleContext.Program,
+				ruleContext.Program != nil && programHoldsExactTag(ruleContext.Program))
 		}
 		listeners[ast.KindObjectLiteralExpression] = func(node *ast.Node) {
 			// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.

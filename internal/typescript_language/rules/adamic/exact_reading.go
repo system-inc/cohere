@@ -28,8 +28,12 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 			return reading.literal(literal)
 		}
 		if node.Kind == ast.KindConditionalExpression {
+			// tsc reduces a conditional's type by subtype, so `flag ? Fits : Wider` is typed as Fits alone and hides
+			// Wider's other keys. Each branch fits the conditional's own type, as a value fits a slot.
 			conditional := node.AsConditionalExpression()
-			return reading.value(conditional.WhenTrue) && reading.value(conditional.WhenFalse)
+			conditionalType := reading.typeChecker.GetTypeAtLocation(node)
+			return reading.fits(conditional.WhenTrue, conditionalType) &&
+				reading.fits(conditional.WhenFalse, conditionalType)
 		}
 	}
 	switch node.Kind {

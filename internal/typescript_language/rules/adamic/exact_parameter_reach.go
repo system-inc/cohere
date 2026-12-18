@@ -38,8 +38,10 @@ type exactMember struct {
 
 // exactParameterListeners are what adamic/single-spread listens to for the `@exact` contract (exact_parameter.go):
 // each call's arguments, each name of a tagged declaration that isn't a call, each declaration in a chain, and every
-// slot the flow walker finds, for an instance seen as a type whose method isn't tagged.
-func exactParameterListeners(ruleContext rule.Context, program rule.Program) rule.Listeners {
+// slot the flow walker finds, for an instance seen as a type whose method isn't tagged. In a program holding no
+// `@exact` tag (tagged false, programHoldsExactTag) none of these can find anything, and only a field overriding one
+// held exact is judged.
+func exactParameterListeners(ruleContext rule.Context, program rule.Program, tagged bool) rule.Listeners {
 	typeChecker := ruleContext.TypeChecker
 	report := func(node *ast.Node, handle policy.MessageHandle, values map[string]string) {
 		ruleContext.ReportNode(node, rule.Message{Id: handle.Id, Description: handle.Render(values)})
@@ -342,6 +344,9 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program) rul
 		})
 	}
 
+	if !tagged {
+		return rule.Listeners{ast.KindPropertyDeclaration: judgeField, ast.KindParameter: judgeField}
+	}
 	walker := flow.WalkerFor(ruleContext)
 	listening := flow.ListenOptions{AwaitedReturns: true, GeneratorReturns: true}
 	listeners := walker.ListenersWith(listening, func(site flow.Site) {

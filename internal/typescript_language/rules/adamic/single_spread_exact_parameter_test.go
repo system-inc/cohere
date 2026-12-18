@@ -46,6 +46,13 @@ const holder = `class Holder {
 }
 `
 
+// unionSlot is a tagged function whose parameter is a union, and two consts no subtype reduction merges.
+const unionSlot = `/** @exact value */
+function either(value: { a: number } | { b: string }): object { return { ...base, ...value }; }
+const OnlyA = { a: 1 };
+const BAndC = { b: 'x', c: 1 };
+`
+
 // exactRow is a fixture's source after exactPrelude, and the findings it makes: their ids and the text each covers.
 type exactRow struct {
 	source string
@@ -103,6 +110,10 @@ merged(holder.shape);`},
 function relay(outer: { a: number }): object { const alias = outer; return merged(alias); }`},
 		"a conditional of exact values": {source: `const First = { a: 1 }; merged(flag ? First : { b: 2 });`},
 		"exactly the parameter's keys":  {source: `const Only = { a: 1 }; strict(Only);`},
+		"a union each member of which fits the slot": {source: unionSlot +
+			`const OnlyB = { b: 'x' }; either(flag ? OnlyA : OnlyB);`},
+		"a type parameter passed to a slot of itself": {source: `/** @exact value */
+function forward<Value extends { a: number }>(value: Value): object { return merged(value); }`},
 		"a default that is exact": {source: `/** @exact shape */
 function defaulted(shape: { a: number } = { a: 1 }): object { return { ...base, ...shape }; }`},
 	})
@@ -153,6 +164,31 @@ new Child(wide);`, []string{"inexactArgument"}, []string{"wide"}},
 		"a callee of a union type": {`declare function loose(shape: { a: number }): object;
 declare const either: typeof strict | typeof loose;
 either(wide);`, []string{"inexactArgument"}, []string{"wide"}},
+		// Every member of the argument's union fits, never only one: the value may be either.
+		"a union whose second member names a key the parameter doesn't": {
+			`const shaped = flag ? { a: 1 } : { a: 1, b: 'x' }; strict(shaped);`,
+			[]string{"hiddenKeyArgument"}, []string{"shaped"}},
+		"a union whose first member names a key the parameter doesn't": {
+			`const shaped = flag ? { a: 1, b: 'x' } : { a: 1 }; strict(shaped);`,
+			[]string{"hiddenKeyArgument"}, []string{"shaped"}},
+		// tsc normalizes a union of literals, so `{ a: 1 }` above reads `{ a: number; b?: undefined }` and fits no
+		// better than its sibling. Between consts it reduces by subtype instead: `flag ? Fits : Wider` is typed as
+		// Fits alone, which hides Wider's `b`, so such a conditional is no exact value at all.
+		"a conditional whose type hides a branch's key": {
+			`const Fits = { a: 1 }; const Wider = { a: 1, b: 'x' }; const shaped = flag ? Fits : Wider; strict(shaped);`,
+			[]string{"inexactArgument"}, []string{"shaped"}},
+		"a conditional whose type hides its first branch's key": {
+			`const Fits = { a: 1 }; const Wider = { a: 1, b: 'x' }; const shaped = flag ? Wider : Fits; strict(shaped);`,
+			[]string{"inexactArgument"}, []string{"shaped"}},
+		// Members no subtype reduces away, into a union slot: one fits, the other names `c`, which neither of the
+		// slot's members declares.
+		"a union whose second member fits no member of the slot": {unionSlot +
+			`const shaped = flag ? OnlyA : BAndC; either(shaped);`, []string{"hiddenKeyArgument"}, []string{"shaped"}},
+		"a union whose first member fits no member of the slot": {unionSlot +
+			`const shaped = flag ? BAndC : OnlyA; either(shaped);`, []string{"hiddenKeyArgument"}, []string{"shaped"}},
+		"a type parameter passed to its constraint": {`/** @exact value */
+function forward<Value extends { a: number }>(value: Value): object { return strict(value); }`,
+			[]string{"hiddenKeyArgument"}, []string{"value"}},
 	})
 }
 
