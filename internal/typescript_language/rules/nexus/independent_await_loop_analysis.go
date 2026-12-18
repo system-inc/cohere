@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 // independentAwaitLoopAnalysis holds one loop and what the walks over its body found.
@@ -217,7 +218,10 @@ func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(opera
 		case ast.KindMethodSignature:
 			contracts = []*ast.Node{declaration}
 		case ast.KindMethodDeclaration:
-			contracts = append([]*ast.Node{declaration}, overriddenMethods(analysis.ruleContext, declaration)...)
+			contracts = append(
+				[]*ast.Node{declaration},
+				type_checking.OverriddenMethods(analysis.ruleContext.TypeChecker, declaration)...,
+			)
 		}
 		for _, contract := range contracts {
 			file := ast.GetSourceFileOfNode(contract)

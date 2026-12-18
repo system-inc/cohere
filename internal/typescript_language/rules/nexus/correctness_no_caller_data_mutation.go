@@ -10,6 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -1168,7 +1169,7 @@ func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, par
 	case ast.KindMethodDeclaration:
 		contracts = append(
 			[]*ast.Node{function},
-			overriddenMethods(ruleContext, function)...,
+			type_checking.OverriddenMethods(ruleContext.TypeChecker, function)...,
 		)
 	case ast.KindFunctionDeclaration:
 		contracts = []*ast.Node{function}
