@@ -31,7 +31,7 @@ func TestPrintConfigResolvesEveryRegisteredRuleForAFile(test *testing.T) {
 			"no-var":                             {Severity: settings.SeverityWarn},
 		},
 		Overrides: []settings.Override{{
-			Files: []string{"**/*.test.ts"},
+			Files: []string{"**/*.Test.ts"},
 			Rules: map[string]settings.RuleSetting{"no-var": {Severity: settings.SeverityOff}},
 		}},
 	}
@@ -57,7 +57,7 @@ func TestPrintConfigResolvesEveryRegisteredRuleForAFile(test *testing.T) {
 		test.Error("a rule nobody configured was printed")
 	}
 
-	testFile := printed("/repository/source/Thing.test.ts")
+	testFile := printed("/repository/source/Thing.Test.ts")
 	if got := testFile["no-var"]; len(got) != 1 || string(got[0]) != "0" {
 		test.Errorf("no-var on a test file printed as %s, want [0] from the override", got)
 	}

@@ -75,8 +75,8 @@ import (
 // Console calls are exempt in tests, in every language (Kirk, 2026-11-06, #4b337jk): a test's output
 // is read by the person running it and never ingested, so none of the trace budget above is spent. A
 // test file is the house's notion, `source_name.IsTestFile`, a `.test` name before any TypeScript or
-// JavaScript script extension (`Thing.test.ts`, `Thing.test.tsx`, `Thing.test.js`) or Adamic's
-// `Thing.test.a`, the same one `base/consistency-no-bare-throw` exempts by. Go's twin exempts a
+// JavaScript script extension (`Thing.Test.ts`, `Thing.Test.tsx`, `Thing.Test.js`) or Adamic's
+// `Thing.Test.a`, the same one `base/consistency-no-bare-throw` exempts by. Go's twin exempts a
 // `_test.go` file and Swift's a SwiftPM test target, each its own language's notion. A test helper
 // that is not itself a test file still reports, as it does in Go.
 //

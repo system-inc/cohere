@@ -14,13 +14,13 @@ func TestPathsMatchingTheSameOverridesShareOneResolution(test *testing.T) {
 		Rules: map[string]RuleSetting{"no-var": {Severity: SeverityError}, "eqeqeq": {Severity: SeverityError}},
 		Overrides: []Override{
 			{Files: []string{"modules/**"}, Rules: map[string]RuleSetting{"no-var": {Severity: SeverityOff}}},
-			{Files: []string{"**/*.test.ts"}, Rules: map[string]RuleSetting{"eqeqeq": {Severity: SeverityWarn}}},
+			{Files: []string{"**/*.Test.ts"}, Rules: map[string]RuleSetting{"eqeqeq": {Severity: SeverityWarn}}},
 		},
 	}
 
 	first := configuration.Resolve("modules/a.ts")
 	second := configuration.Resolve("modules/b.ts")
-	tested := configuration.Resolve("modules/c.test.ts")
+	tested := configuration.Resolve("modules/c.Test.ts")
 	unmatched := configuration.Resolve("source/d.ts")
 
 	if first.Identity() == nil || first.Identity() != second.Identity() {

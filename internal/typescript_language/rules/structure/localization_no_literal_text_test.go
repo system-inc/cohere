@@ -311,9 +311,9 @@ func TestLocalizationNoLiteralTextStaysQuiet(test *testing.T) {
 const literalTextFixture = "export function CapturingButton() {\n" +
 	"    return <button type=\"button\">Captured</button>;\n}\n"
 
-// TestLocalizationNoLiteralTextLeavesTestsAlone: a test file, by source_name.IsTestFile, is left alone, under either
-// spelling of its marker and with a tier before it, while a product file and a file named like a test without being
-// one hold the same fixture reported.
+// TestLocalizationNoLiteralTextLeavesTestsAlone: a test file, by source_name.IsTestFile, is left alone, with a tier
+// before its marker or none, while a product file and a file named like a test without being one, a lowercase `.test`
+// name among them (#jgqqgmw), hold the same fixture reported.
 func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -322,7 +322,7 @@ func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
 		want    []string
 	}{
 		{"a test", "source/components/primitives/Slot.Test.tsx", nil},
-		{"a test under the lowercase marker", "source/components/primitives/Slot.test.tsx", nil},
+		{"a lowercase marker, no test", "source/components/primitives/Slot.test.tsx", []string{literalTextChildId}},
 		{"a tier's test", "source/components/dialogs/Dialog.WebBrowser.Test.tsx", nil},
 		{"a product file", "source/components/primitives/Slot.tsx", []string{literalTextChildId}},
 		{"a name holding the marker in its middle", "source/components/orders/Order.Test.Helpers.tsx",

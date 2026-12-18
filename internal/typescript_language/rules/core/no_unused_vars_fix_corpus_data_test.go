@@ -1,4 +1,4 @@
-// Code generated from typescript-eslint v8.71.0's tests/rules/no-unused-vars/*.test.ts and edge rows. DO NOT EDIT.
+// Code generated from typescript-eslint v8.71.0's tests/rules/no-unused-vars/*.Test.ts and edge rows. DO NOT EDIT.
 
 package core
 

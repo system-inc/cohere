@@ -42,9 +42,9 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 		},
 		// The test marker is set aside, so the word the name ends on is the name's own.
 		{
-			"/project/source/errorMsg.test.ts",
+			"/project/source/errorMsg.Test.ts",
 			"abbreviatedFileName",
-			`File name "errorMsg.test.ts" abbreviates "msg". Spell it out as "message".`,
+			`File name "errorMsg.Test.ts" abbreviates "msg". Spell it out as "message".`,
 		},
 		{
 			"/project/source/posLabel.ts",
@@ -65,9 +65,9 @@ func TestConsistencyNoAbbreviatedFileNameFires(test *testing.T) {
 				`"OrmDatabase" implements "OrmDatabaseInterface".`,
 		},
 		{
-			"/project/source/OrmDatabaseImplLookup.test.ts",
+			"/project/source/OrmDatabaseImplLookup.Test.ts",
 			"abbreviatedFileNameAdvice",
-			`File name "OrmDatabaseImplLookup.test.ts" abbreviates "impl". Name it for what it is, without "Impl". ` +
+			`File name "OrmDatabaseImplLookup.Test.ts" abbreviates "impl". Name it for what it is, without "Impl". ` +
 				`Where its interface carries the "Interface" suffix, the class that implements it takes the plain ` +
 				`name: "OrmDatabase" implements "OrmDatabaseInterface".`,
 		},
@@ -159,7 +159,7 @@ func TestConsistencyNoAbbreviatedFileNameStaysSilent(test *testing.T) {
 		"/project/next-env.d.ts",
 		"/project/app/page.tsx",
 		"/project/app/opengraph-image2.tsx",
-		"/project/source/MsgPrinter.generated.ts",
+		"/project/source/MsgPrinter.Generated.ts",
 		"/project/node_modules/library/cfg.ts",
 		"/project/source/testdata/cfg.ts",
 	}

@@ -398,7 +398,7 @@ func TestTheNamespaceFixReRootsEveryUse(test *testing.T) {
 		wantFixed string
 	}{
 		{"two names from node:test",
-			"app/Probe.test.ts",
+			"app/Probe.Test.ts",
 			"import { describe, test } from 'node:test';\n\n" +
 				"describe('suite', () => {\n\ttest('case', () => {});\n});\n",
 			"import * as NodeTest from 'node:test';\n\n" +

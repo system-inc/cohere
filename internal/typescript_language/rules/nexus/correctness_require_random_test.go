@@ -124,7 +124,7 @@ func randomFixedCases() []randomFixedCase {
 		{"globalThis.crypto.randomUUID()", randomSubject,
 			"export function name(): string {\n    return globalThis.crypto.randomUUID();\n}\n", "randomUuid",
 			randomImport + "export function name(): string {\n    return Random.uuid();\n}\n"},
-		{"a test", "source/orders/Orders.test.ts", jitter, "mathRandom", jitterFixed},
+		{"a test", "source/orders/Orders.Test.ts", jitter, "mathRandom", jitterFixed},
 		{"nexus's own source", "libraries/nexus/source/numbers/Jitter.ts", jitter, "mathRandom", jitterFixed},
 		{"a file outside nexus named as nexus's adapters are", "source/orders/OrdersNativeAdapter.ts", jitter,
 			"mathRandom", jitterFixed},

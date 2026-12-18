@@ -177,19 +177,19 @@ func TestNoPhysicalDirectionJudgesOnlyClassesUnderTailwind(test *testing.T) {
 		},
 		{
 			"a library test's npm package name",
-			"source/commands/Install.test.ts",
+			"source/commands/Install.Test.ts",
 			"declare function install(name: string): void;\ninstall('left-pad');\n",
 			false, physicalDirectionWithTailwind, 0,
 		},
 		{
 			"a library test's package name under Structure's settings",
-			"source/commands/Install.test.ts",
+			"source/commands/Install.Test.ts",
 			"declare function install(name: string): void;\ninstall('left-pad');\n",
 			true, physicalDirectionWithTailwind, 0,
 		},
 		{
 			"a library test's title about reading direction",
-			"source/report/Shape.test.ts",
+			"source/report/Shape.Test.ts",
 			"declare function it(title: string, body: () => void): void;\n" +
 				"it('a right-to-left override is a format character', () => {});\n",
 			true, physicalDirectionWithTailwind, 0,

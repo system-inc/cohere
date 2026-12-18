@@ -344,10 +344,10 @@ func TestOverridesAndIgnorePatternsConcatenateBaseFirst(test *testing.T) {
 		"libraries/nexus/Cohere.ts": settings_fixture.CohereTypeScript(`{
 			"rules": {"no-console": "error"},
 			"ignorePatterns": ["**/generated/**"],
-			"overrides": [{"files": ["**/*.test.ts"], "rules": {"no-console": "off"}}]}`),
+			"overrides": [{"files": ["**/*.Test.ts"], "rules": {"no-console": "off"}}]}`),
 		"Cohere.ts": settings_fixture.CohereTypeScript(`{"extends": "./libraries/nexus/Cohere.ts",
 			"ignorePatterns": ["data/**"],
-			"overrides": [{"files": ["scripts/**/*.test.ts"], "rules": {"no-console": "error"}}]}`),
+			"overrides": [{"files": ["scripts/**/*.Test.ts"], "rules": {"no-console": "error"}}]}`),
 	})
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 
@@ -363,10 +363,10 @@ func TestOverridesAndIgnorePatternsConcatenateBaseFirst(test *testing.T) {
 	if loaded.Root != directory {
 		test.Errorf("root is %s, want the project directory %s", loaded.Root, directory)
 	}
-	if loaded.Resolve(filepath.Join(directory, "source/Thing.test.ts")).Enabled("no-console") {
+	if loaded.Resolve(filepath.Join(directory, "source/Thing.Test.ts")).Enabled("no-console") {
 		test.Error("the base's override did not apply to a test file under the project root")
 	}
-	if !loaded.Resolve(filepath.Join(directory, "scripts/Run.test.ts")).Enabled("no-console") {
+	if !loaded.Resolve(filepath.Join(directory, "scripts/Run.Test.ts")).Enabled("no-console") {
 		test.Error("the project's later override did not win over the base's")
 	}
 	if !loaded.Resolve(filepath.Join(directory, "source/Thing.ts")).Enabled("no-console") {
@@ -524,7 +524,7 @@ func TestAWholeTreeOverrideDepartsLikeATopLevelRule(test *testing.T) {
 	// business and need no reason, or every generated-code or test-file block would have to explain itself.
 	for _, files := range []string{
 		`["**/generated/**/*.{ts,tsx}"]`,
-		`["**/*.test.ts"]`,
+		`["**/*.Test.ts"]`,
 		`["source/**/*.ts"]`,
 		`["modules/**"]`,
 	} {
@@ -557,7 +557,7 @@ func TestWholeTreePatternsAreDecidedByShape(test *testing.T) {
 		{[]string{"**/*.{ts,tsx}"}, true},
 		{[]string{"**/*"}, true},
 		{[]string{"**/*.ts", "source/**/*.ts"}, false},
-		{[]string{"**/*.test.ts"}, false},
+		{[]string{"**/*.Test.ts"}, false},
 		{[]string{"**/generated/**/*.ts"}, false},
 		{[]string{"*.ts"}, false},
 		{[]string{"modules/**"}, false},

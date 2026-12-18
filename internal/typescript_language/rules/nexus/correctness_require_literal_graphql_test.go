@@ -397,7 +397,7 @@ func literalGraphQlPairs() []literalGraphQlPair {
 			silent: "import * as World from '../world/World';\n" + field +
 				"export const query = World.gql(`query Post { post { ${field} } }`);\n"},
 		{name: "a test",
-			subject:  "source/posts/PostQueries.test.ts",
+			subject:  "source/posts/PostQueries.Test.ts",
 			firing:   built,
 			reported: []string{"`query Post { post { ${field} } }`"},
 			silent:   literal},

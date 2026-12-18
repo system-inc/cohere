@@ -46,8 +46,8 @@ func TestConsistencyNoConstantsFileNameFires(test *testing.T) {
 		},
 		// A role marker is set aside, and the name before it still ends in the word.
 		{
-			"/project/source/Constants.test.ts",
-			`File name "Constants.test.ts" ends in "Constants", so it holds values with no home, apart from the ` +
+			"/project/source/Constants.Test.ts",
+			`File name "Constants.Test.ts" ends in "Constants", so it holds values with no home, apart from the ` +
 				`code that gives them their meaning. Move each value into the file that uses it most and export it ` +
 				`from there, so a reader finds it beside what it means.`,
 		},
@@ -87,7 +87,7 @@ func TestConsistencyNoConstantsFileNameStaysSilent(test *testing.T) {
 		"/project/source/Constant.ts",
 		// A folder of that name is no file's name.
 		"/project/source/constants/Thing.ts",
-		"/project/source/HealthConstants.generated.ts",
+		"/project/source/HealthConstants.Generated.ts",
 		"/project/node_modules/library/Constants.ts",
 		"/project/vendor/Constants.ts",
 		"/project/third_party/library/Constants.ts",

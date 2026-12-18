@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/Fixtures.test.ts",
+        "file": "/repository/source/Fixtures.Test.ts",
         "source": "const meta = import.meta;\n"
     },
     "assertedMessageIds": ["loadTimeImportMetaPath", "loadTimeImportMetaValue"]

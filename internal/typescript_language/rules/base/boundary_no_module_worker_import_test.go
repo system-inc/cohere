@@ -151,10 +151,10 @@ func TestBoundaryNoModuleWorkerImportLeavesAnImportTheBundleErases(test *testing
 func TestBoundaryNoModuleWorkerImportLeavesATest(test *testing.T) {
 	test.Parallel()
 	source := "import { ApiWorker } from '@project/workers/api/ApiWorker';\nexport const worker = new ApiWorker();\n"
-	files := moduleWorkerFiles(source, map[string]string{"source/modules/ApiDispatchOrder.test.ts": source})
+	files := moduleWorkerFiles(source, map[string]string{"source/modules/ApiDispatchOrder.Test.ts": source})
 	rule_testing.ExpectFindings(test, moduleWorkerRun(test, files, moduleWorkerSubject, "workers"),
 		"moduleImportsWorker")
-	rule_testing.ExpectClean(test, moduleWorkerRun(test, files, "source/modules/ApiDispatchOrder.test.ts", "workers"))
+	rule_testing.ExpectClean(test, moduleWorkerRun(test, files, "source/modules/ApiDispatchOrder.Test.ts", "workers"))
 }
 
 // A file sitting directly in the modules folder is under it, so its import of a worker is reported.

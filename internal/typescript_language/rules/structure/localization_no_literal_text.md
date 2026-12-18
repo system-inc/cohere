@@ -54,9 +54,10 @@ file, so a project with no translations to read a word from isn't judged. The fi
 rule's program fingerprint. Pinned by the gate rows.
 
 **A test isn't judged.** A test file, by the one notion every rule asks (`source_name.IsTestFile`: `Slot.Test.tsx`,
-`Slot.test.tsx`, a tier's `Dialog.WebBrowser.Test.tsx`), holds fixtures the test runner renders and the test
+a tier's `Dialog.WebBrowser.Test.tsx`), holds fixtures the test runner renders and the test
 asserts on, and no person reads them, so putting their words behind keys would tie each test to a locale file and
-protect no reader. A name holding the marker in its middle, `Order.Test.Helpers.tsx`, is no test and is judged. A
+protect no reader. A name holding the marker in its middle, `Order.Test.Helpers.tsx`, or in lowercase, `Slot.test.tsx`, is no test and is
+judged. A
 web browser test's scenes file, `Dialog.WebBrowser.Test.Scenes.tsx`, is test support rather than a test, and is
 judged until that notion is lifted where this rule can ask it (#bkzsp8p). Pinned by
 `TestLocalizationNoLiteralTextLeavesTestsAlone`.

@@ -39,7 +39,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 //	valid:   Assert.exists(first, 'Splitting a string always yields at least one part.');
 //	valid:   Assert.exists(first, reason);
 //	valid:   Assert.fail('the queue closed twice'); Assert.impossible(variant);
-//	valid:   Assert.exists(first); // in Run.test.ts, Run.test.tsx, or a file under a tests folder
+//	valid:   Assert.exists(first); // in Run.Test.ts, Run.Test.tsx, or a file under a tests folder
 //
 // # Name
 //

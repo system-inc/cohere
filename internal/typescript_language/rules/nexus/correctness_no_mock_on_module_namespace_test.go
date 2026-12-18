@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
-const correctnessNoMockOnModuleNamespaceFile = "/repository/source/CorrectnessNoMockOnModuleNamespace.test.ts"
+const correctnessNoMockOnModuleNamespaceFile = "/repository/source/CorrectnessNoMockOnModuleNamespace.Test.ts"
 
 const correctnessNoMockOnModuleNamespaceNodeFile = "/repository/source/node.d.ts"
 
@@ -295,10 +295,10 @@ func TestCorrectnessNoMockOnModuleNamespaceReadsTheFileExtension(test *testing.T
 		"import { mock } from 'node:test';",
 		"mock.method(NodeOs, 'hostname');",
 	)
-	module := correctnessNoMockOnModuleNamespaceRunUnder(test, "commonjs", "/repository/source/Module.test.mts", source)
+	module := correctnessNoMockOnModuleNamespaceRunUnder(test, "commonjs", "/repository/source/Module.Test.mts", source)
 	correctnessNoMockOnModuleNamespaceExpect(test, module, []string{"mock.method(NodeOs, 'hostname')"})
 
-	commonJs := correctnessNoMockOnModuleNamespaceRunUnder(test, "esnext", "/repository/source/Script.test.cts", source)
+	commonJs := correctnessNoMockOnModuleNamespaceRunUnder(test, "esnext", "/repository/source/Script.Test.cts", source)
 	correctnessNoMockOnModuleNamespaceExpect(test, commonJs, nil)
 }
 

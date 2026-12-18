@@ -229,8 +229,8 @@ func TestConsistencyRequireAssertReasonLeavesATestFile(test *testing.T) {
 	source := `import { Assert } from '@nexus/source/errors/Assert';
 export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`
 	for _, path := range []string{
-		"source/Split.test.ts",
-		"source/Split.node.test.ts",
+		"source/Split.Test.ts",
+		"source/Split.Node.Test.ts",
 		"source/tests/Split.ts",
 		"source/tests/recorded-streams/Split.ts",
 	} {

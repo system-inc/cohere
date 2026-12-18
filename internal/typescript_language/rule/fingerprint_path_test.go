@@ -48,7 +48,7 @@ var writtenTree = []string{
 	"source/Stra\u00dfe.ts",
 	"\u0130stanbul/\u0131.ts",
 	"\u65e5\u672c\u8a9e/\u30c6\u30b9\u30c8.tsx",
-	strings.Repeat("Nested Directory Level/", 14) + "AnUnusuallyLongFileNameThatRunsOnAndOn.test.ts",
+	strings.Repeat("Nested Directory Level/", 14) + "AnUnusuallyLongFileNameThatRunsOnAndOn.Test.ts",
 }
 
 // FingerprintPath slices a descendant's name rather than having tspath split and join it (#9prvp67), and a

@@ -1,0 +1,9 @@
+{
+    "why": "co05c: call 6, console calls are exempt in tests: the call in a `*.Test.ts` file, a test by the house's TypeScript notion (#jgqqgmw), is clean",
+    "expect": [],
+    "options": {},
+    "path": "Tests/AnnounceTests/announce.Test",
+    "languages": [
+        "typescript"
+    ]
+}

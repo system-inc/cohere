@@ -338,18 +338,11 @@ type Exception struct {
 	Reason  string
 }
 
-// testFilePatterns are every test file by source_name.IsTestFile's notion, a `.test` or `.Test` name before each script
+// testFilePatterns are every test file by source_name.IsTestFile's notion, a `.Test` name before each script
 // extension it names and Adamic's `.a`, as cohere:system-inc/base's test override names them, and every file under a
 // `tests` folder, where nexus/consistency-require-test-material-in-tests-folder keeps what tests read: a folder of
 // that exact name at any depth.
 var testFilePatterns = []string{
-	"**/*.test.ts",
-	"**/*.test.tsx",
-	"**/*.test.js",
-	"**/*.test.jsx",
-	"**/*.test.mts",
-	"**/*.test.cts",
-	"**/*.test.a",
 	"**/*.Test.ts",
 	"**/*.Test.tsx",
 	"**/*.Test.js",

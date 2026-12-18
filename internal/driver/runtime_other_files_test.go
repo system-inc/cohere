@@ -24,13 +24,13 @@ const networkRuleSettings = `"` + networkRuleName + `":["error",` +
 	`{"networkServiceModule":"@structure/source/services/network/NetworkService"}]`
 
 // A helper imported by a test and by a product file outside every runtime's roots is the product's, whatever the
-// runtime that holds only the test says: the Node runtime rooted at the tests loads Fixture.ts through Check.test.ts
+// runtime that holds only the test says: the Node runtime rooted at the tests loads Fixture.ts through Check.Test.ts
 // and sees one importer, a test, so it would call the helper test support. The project's own program sees both.
 func TestAHelperAProductFileAlsoImportsIsNotTestMaterialUnderARuntime(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
 		"source/lib/Fixture.ts":      "export const fixture = 1;\n",
-		"source/tests/Check.test.ts": "import { fixture } from '../lib/Fixture';\nexport const check = fixture;\n",
+		"source/tests/Check.Test.ts": "import { fixture } from '../lib/Fixture';\nexport const check = fixture;\n",
 		"source/app/Page.ts":         "import { fixture } from '../lib/Fixture';\nexport const page = fixture;\n",
 	}
 	const rules = `"rules":{"` + testMaterialRuleName + `":"error"}`

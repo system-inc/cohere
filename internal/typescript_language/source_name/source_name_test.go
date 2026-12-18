@@ -32,22 +32,22 @@ func TestAnAdamicNameIsTreatedAsTypeScript(test *testing.T) {
 	}
 }
 
-// A test file is a `.test` name before each TypeScript or JavaScript script extension, or Adamic's
-// `.test.a`, each with the house's PascalCase `.Test` beside it (#jgqqgmw), and nothing that only
-// resembles one: a `.spec` name, a name that holds `.test.` in its middle, a `test` directory, a
-// declaration file, a `.test` name before a non-script extension, and a spelling of the marker other
-// than those two are not. Each extension in the table has a row each way.
+// A test file is a `.Test` name before each TypeScript or JavaScript script extension, or Adamic's
+// `.Test.a` (#jgqqgmw), and nothing that only resembles one: a lowercase `.test` name, a `.spec` name,
+// a name that holds the marker in its middle, a `test` directory, a declaration file, a `.Test` name
+// before a non-script extension, and any other spelling of the marker are not. Each extension in the
+// table has a row each way.
 func TestATestFileIsADotTestScriptName(test *testing.T) {
 	test.Parallel()
 	for name, want := range map[string]bool{
-		"/repo/Dog.test.ts":                true,
-		"/repo/Dog.test.tsx":               true,
-		"/repo/Dog.test.js":                true,
-		"/repo/Dog.test.jsx":               true,
-		"/repo/Dog.test.mts":               true,
-		"/repo/Dog.test.cts":               true,
-		"/repo/Dog.test.a":                 true,
-		"Tests/announce.test.ts":           true,
+		"/repo/Dog.test.ts":                false,
+		"/repo/Dog.test.tsx":               false,
+		"/repo/Dog.test.js":                false,
+		"/repo/Dog.test.jsx":               false,
+		"/repo/Dog.test.mts":               false,
+		"/repo/Dog.test.cts":               false,
+		"/repo/Dog.test.a":                 false,
+		"Tests/announce.test.ts":           false,
 		"/repo/Dog.Test.ts":                true,
 		"/repo/Dog.Test.tsx":               true,
 		"/repo/Dog.Test.js":                true,
@@ -117,11 +117,14 @@ func TestTestFileStemsReadTheNameBeforeTheMarker(test *testing.T) {
 	test.Parallel()
 
 	cases := map[string][]string{
-		"/p/Run.test.ts":                {"Run"},
-		"/p/Run.node.test.ts":           {"Run.node", "Run"},
-		"/p/page.test.tsx":              {"page"},
-		"/p/a.b.integration.test.js":    {"a.b.integration", "a.b", "a"},
-		"/p/Dog.test.a":                 {"Dog"},
+		"/p/Run.test.ts":                nil,
+		"/p/Run.Test.ts":                {"Run"},
+		"/p/Run.node.test.ts":           nil,
+		"/p/Run.Node.Test.ts":           {"Run.Node", "Run"},
+		"/p/page.test.tsx":              nil,
+		"/p/page.Test.tsx":              {"page"},
+		"/p/a.b.Integration.Test.js":    {"a.b.Integration", "a.b", "a"},
+		"/p/Dog.test.a":                 nil,
 		"/p/Order.Test.ts":              {"Order"},
 		"/p/Dialog.WebBrowser.Test.tsx": {"Dialog.WebBrowser", "Dialog"},
 		"/p/Dog.Test.a":                 {"Dog"},

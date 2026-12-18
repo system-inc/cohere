@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// These are the cases of upstream's `src/selector-parser.test.ts` at v4.3.3, every one of them, in
+// These are the cases of upstream's `src/selector-parser.Test.ts` at v4.3.3, every one of them, in
 // upstream's order and under upstream's names. An `it` holding several expectations becomes several
 // rows, numbered after the name. The expected trees and printed strings are upstream's, transcribed
 // node for node.

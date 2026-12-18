@@ -383,11 +383,11 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 
 	const sourceText = "console.log('x');"
 	silent := []string{
-		"/repository/source/Thing.test.ts",
-		"/repository/Tests/AnnounceTests/announce.test.ts",
-		"/repository/source/Dog.test.a",
-		"/repository/source/Thing.test.tsx",
-		"/repository/source/Thing.test.js",
+		"/repository/source/Thing.Test.ts",
+		"/repository/Tests/AnnounceTests/announce.Test.ts",
+		"/repository/source/Dog.Test.a",
+		"/repository/source/Thing.Test.tsx",
+		"/repository/source/Thing.Test.js",
 	}
 	for index, fileName := range silent {
 		test.Run("silent"+strconv.Itoa(index), func(test *testing.T) {

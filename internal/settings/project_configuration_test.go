@@ -51,12 +51,12 @@ func TestAgainstAProjectOnTheSets(test *testing.T) {
 	// Generated code gets every rule (#c076xbg). The one override left is the GraphQL output's
 	// abbreviation rule, waiting on a wire decision; everything else runs there, and on any other
 	// generated file nothing is off.
-	graphQlOutput := loaded.Resolve("libraries/structure/source/api/graphql/GraphQlOperations.generated.ts")
+	graphQlOutput := loaded.Resolve("libraries/structure/source/api/graphql/GraphQlOperations.Generated.ts")
 	if graphQlOutput.Enabled("nexus/consistency-no-abbreviated-identifier") {
 		test.Error("the GraphQL output's interim abbreviation override did not apply")
 	}
 	workerBundle := loaded.Resolve(
-		"libraries/structure/source/api/web-sockets/shared-worker/WebSocketSharedWorkerCode.generated.ts",
+		"libraries/structure/source/api/web-sockets/shared-worker/WebSocketSharedWorkerCode.Generated.ts",
 	)
 	// The folder spelling the ruling retired: a `generated/` override coming back would turn rules off here.
 	inGeneratedFolder := loaded.Resolve("libraries/structure/source/api/graphql/generated/GraphQlOperations.ts")

@@ -152,7 +152,7 @@ func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 			"const timer = setTimeout(function() {\n    abortController.abort();\n}, timeoutInMilliseconds);\n",
 		},
 		{
-			"CompositeConversationSource.test.ts: a parameter default", arrowFile,
+			"CompositeConversationSource.Test.ts: a parameter default", arrowFile,
 			"const source = {\n    id,\n    readConversation: (reference, options = {}) => {\n        calls.push({ reference, options });\n        return [];\n    },\n};\n",
 			"const source = {\n    id,\n    readConversation: function(reference, options = {}) {\n        calls.push({ reference, options });\n        return [];\n    },\n};\n",
 		},
@@ -219,7 +219,7 @@ func TestConsistencyNoMultilineArrowFunctionFixes(test *testing.T) {
 			"const f = async function<T>(value: T) {\n    await value;\n};\n",
 		},
 		{
-			// trpc's invalidateQueries.test.tsx and issue-4049, reduced (#kq9vtva). An arrow that
+			// trpc's invalidateQueries.Test.tsx and issue-4049, reduced (#kq9vtva). An arrow that
 			// leads an expression statement became `function() { ... };`, which parses as a
 			// declaration with no name (TS1003). Parenthesized, it stays an expression.
 			"an arrow leading an expression statement", arrowPlainFile,

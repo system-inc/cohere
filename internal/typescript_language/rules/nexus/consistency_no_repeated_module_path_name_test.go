@@ -129,9 +129,9 @@ func TestConsistencyNoRepeatedModulePathNameStaysSilent(test *testing.T) {
 		"/project/source/system/machine/NativeMachine.ts",
 		"/project/source/serialization/json/JsonParser.ts",
 		// A test, by its name or its folder.
-		"/project/source/serialization/json/Json.test.ts",
-		"/project/source/serialization/json/Json.test.tsx",
-		"/project/source/serialization/json/Json.node.test.ts",
+		"/project/source/serialization/json/Json.Test.ts",
+		"/project/source/serialization/json/Json.Test.tsx",
+		"/project/source/serialization/json/Json.Node.Test.ts",
 		"/project/source/serialization/tests/json/Json.ts",
 		// A declaration file.
 		"/project/source/serialization/json/Json.d.ts",
@@ -141,7 +141,7 @@ func TestConsistencyNoRepeatedModulePathNameStaysSilent(test *testing.T) {
 		"/project/library/serialization/json/Json.ts",
 		"/project/serialization/json/Json.ts",
 		// A generated file's name is its generator's.
-		"/project/source/serialization/json/Json.generated.ts",
+		"/project/source/serialization/json/Json.Generated.ts",
 		// Under a folder whose files are someone else's, or outside the project.
 		"/project/node_modules/library/source/serialization/json/Json.ts",
 		"/project/source/vendor/serialization/json/Json.ts",

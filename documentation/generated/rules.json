@@ -9885,7 +9885,13 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["fileNotPascalCase", "fileNotPascalCaseUnspelled", "implementationFileName"],
+            "messageIds": [
+                "fileNotPascalCase",
+                "fileNotPascalCaseUnspelled",
+                "implementationFileName",
+                "roleSegmentNotPascalCase",
+                "roleSegmentNotPascalCaseUnspelled"
+            ],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",

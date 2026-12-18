@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The first three tests are upstream's `attribute-selector-parser.test.ts` at v4.3.3, case for case.
+// The first three tests are upstream's `attribute-selector-parser.Test.ts` at v4.3.3, case for case.
 // Upstream's `toBeNull()` is a false second result here, and its `toEqual` with a null value is a
 // nil Value.
 //

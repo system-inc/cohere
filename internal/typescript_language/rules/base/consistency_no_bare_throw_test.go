@@ -377,12 +377,12 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 			reason:     "below the vocabulary: nexus's lint tooling",
 		},
 		{
-			fileName:   "/repository/source/modules/thing/Service.test.ts",
+			fileName:   "/repository/source/modules/thing/Service.Test.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			reason:     "a test file by suffix",
 		},
 		{
-			fileName:   "/repository/source/modules/thing/Service.test.tsx",
+			fileName:   "/repository/source/modules/thing/Service.Test.tsx",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			reason: "a test file before any script extension, source_name.IsTestFile's notion, which the original's " +
 				"`.test.ts` widened to (Kirk, 2026-11-06, #4b337jk)",

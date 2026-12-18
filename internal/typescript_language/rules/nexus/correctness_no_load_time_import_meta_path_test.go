@@ -167,10 +167,10 @@ func TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile(test *testing.T) {
 	}
 
 	silent := []string{
-		"/repository/source/RunSuites.test.ts",
-		"/repository/source/Page.test.tsx",
-		"/repository/source/Dog.test.a",
-		"/repository/command-line/Command.test.mts",
+		"/repository/source/RunSuites.Test.ts",
+		"/repository/source/Page.Test.tsx",
+		"/repository/source/Dog.Test.a",
+		"/repository/command-line/Command.Test.mts",
 	}
 	for _, fileName := range silent {
 		test.Run("silent in "+fileName, func(test *testing.T) {
@@ -235,5 +235,5 @@ func TestCorrectnessNoLoadTimeImportMetaPathReportsImportMetaReadWhole(test *tes
 
 	// The test-file exemption holds for it as for dirname: a test file is run by Node, never bundled.
 	rule_testing.ExpectClean(test, rule_testing.Run(test, CorrectnessNoLoadTimeImportMetaPath,
-		"/repository/source/Fixtures.test.ts", "const meta = import.meta;\n"))
+		"/repository/source/Fixtures.Test.ts", "const meta = import.meta;\n"))
 }

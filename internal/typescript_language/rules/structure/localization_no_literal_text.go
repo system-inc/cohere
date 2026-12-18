@@ -130,7 +130,7 @@ var (
 // `@structure/source/localization/hooks/useTranslations` to a file in the program. A project without it has no
 // translations to read a word from, and isn't judged. Only `.tsx` and `.jsx` files hold the positions.
 //
-// A test file, by source_name.IsTestFile, the one notion every rule asks (`Slot.Test.tsx`, `Slot.test.tsx`, a tier's
+// A test file, by source_name.IsTestFile, the one notion every rule asks (`Slot.Test.tsx`, a tier's
 // `Dialog.WebBrowser.Test.tsx`), isn't judged: its JSX is a fixture the test runner renders and the test asserts on,
 // and no person reads it. A web browser test's scenes file is still judged until the test-support notion is lifted
 // where this rule can ask it (#bkzsp8p).

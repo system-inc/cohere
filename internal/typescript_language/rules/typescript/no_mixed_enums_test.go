@@ -11,7 +11,7 @@ import (
 const mixedEnumsFile = "/repository/source/Enums.ts"
 
 // The tables below are typescript-eslint's own corpus for this rule, extracted from
-// tests/rules/no-mixed-enums.test.ts by parsing it with the TypeScript compiler API and
+// tests/rules/no-mixed-enums.Test.ts by parsing it with the TypeScript compiler API and
 // emitting each case through JSON serialization. Nothing was retyped, and every string was
 // byte-verified against the literals in that file before this table was written.
 //
