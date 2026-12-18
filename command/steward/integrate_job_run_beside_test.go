@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The tests of the checks that run beside the job's steps (#51pncv9): the documentation starts as the tests step
@@ -321,8 +322,10 @@ func TestAFillAndAProofStartNothingBeside(test *testing.T) {
 	environment := fixture.withSwiftTests(true, swiftTestsPassing)
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-	proved := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-		append(environment, integrateJobCommitVariable+"="+candidate)...)
+	proved := fixture.runJob([]string{"--task", fixtureTask}, append(
+		fixture.judging(report.RunReasonPreview, merge),
+		append(environment, integrateJobCommitVariable+"="+candidate)...,
+	)...)
 	fixture.git(fixture.repository, "update-ref", "refs/heads/main", merge)
 	fixture.historyHolds(merge)
 	filled := fixture.fill(environment...)

@@ -118,19 +118,24 @@ window, run `steward quiet wait`. Broadcasts could not hold the machine: a Circl
 three times on 2026-11-11 a hand ran heavy work inside a hold, so its pairs were rerun.
 
 Work reaches main through a pull request in GitHub's merge queue, judged by `steward verify` on Shackler
-(#etpnnw1). For each merge the queue makes, Loom runs an integrate job, `go run ./command/steward verify
---merge <sha> --task <id>`, in a tree of main's tip, so the code that judges a merge is main's own, and one job runs at
-a time. It reads the steward contract's runner variables beside its older names (#qfykcda): `STEWARD_EVENT=Land` with
-`STEWARD_CANDIDATE` is `--merge`, a `Fill` is `--fill`, `STEWARD_TASK` is `--task`, `STEWARD_HISTORY` is
-`LOOM_JOB_HISTORY`'s `cohere.git` and `STEWARD_BASELINE` is `COHERE_PERFORMANCE_BASELINE`. One alone, or both equal,
-is that value, and both given and different is refused. A `Push` and a `STEWARD_REPLAY` of `None` are refused in
-words, since verify has no road for either yet. The tests run on the runner's shared Go cache, `GOCACHE` with
-`LOOM_CACHE_GO_SHARED` naming the same folder, and what a job keeps for the next is kept in
-`LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE` names that shared cache, so verify refuses one that isn't the folder the
-runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its own, when set at all.
-Before any gate, in seconds, the job refuses a merge whose first parent isn't the commit it runs at, a candidate
-main already holds, commits whose subjects break the house's (below), and a merge that records a submodule as
-anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
+(#etpnnw1). For each merge the queue makes, Loom runs an integrate job through its door, `go tool steward verify`,
+which go builds from go.mod's tool line in the tree it judges, so a change is judged by its own steward (#yz8zhmj,
+#2eac2mg), and one job runs at a time. What it judges the runner says in the steward contract's variables:
+`STEWARD_RUN_REASON` is `Integrate` for a merge the queue made, `Preview` for a pull request proved ahead of its
+integration, `Warm` for main's tip filling the cache, and `Local` when none is set; `STEWARD_CHANGE_COMMIT` is the
+merge or pull request it judges, `STEWARD_BASE_COMMIT` the base it is judged against, `STEWARD_GIT_REPOSITORY` the
+history holding both, `STEWARD_TASK` the task it finishes, and `STEWARD_PREVIOUS_BASELINE` the last landing's record.
+`LOOM_JOB_HISTORY`'s `cohere.git` and `COHERE_PERFORMANCE_BASELINE` are read beside the two they mirror: one alone,
+or both equal, is that value, and both given and different is refused. The names the contract retired,
+`STEWARD_EVENT` and the rest, are refused by the steward library before any step. The tests run on the runner's
+shared Go cache, `GOCACHE` with `LOOM_CACHE_GO_SHARED` naming the same folder, and what a job keeps for the next is
+kept in `LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE_DIRECTORY` names that shared cache, so verify refuses one that
+isn't the folder the runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its
+own, when set at all. The library's own FirstParent step refuses an `Integrate` or `Preview` change whose first
+parent isn't the base. An `Integrate` hands the library what the merge integrates with, its tree and message, as the
+report's Integration.
+Before any gate, in seconds, the job refuses a candidate main already holds, commits whose subjects break the
+house's (below), and a merge that records a submodule as anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
 `go vet`, the rule CPU budget, the unit isolation of the rules the merge touches, the documentation check, and last
 cohere itself on the tree (#06g3f7x): it builds cohere at that tree and refuses the merge unless a bare
@@ -229,6 +234,25 @@ skips every package whose inputs did not change, and after a one-file change `-c
 CPU for the same verdict (1,180 against 2,136 core-seconds). A flaky test is fixed rather than re-run
 around; name its package to re-run it alone. A shared box is the one exception, above: there the cache is
 one any job can write, so the reason the rule holds doesn't.
+
+A generated file is written by its generator, never by hand. cohere's steward declares no generator yet, since
+steward-go's Generated step would run each on every verify without replaying it (#x9j5htd), so each generated file is
+held current by its own test or check in verify, and written by its own program:
+
+- the website's data in `documentation/generated`, held current by verify's documentation check:
+  `go run ./command/steward exec -- go run ./internal/documentation_data/tools/generate -capture`
+- `NOTICE` and `THIRD_PARTY_NOTICES.md`, held current by `TestTheCommittedNoticesAreCurrent`:
+  `go run ./command/steward exec -- env GOPROXY=off GOSUMDB=off go run ./internal/release/tools/notices`
+- the settings reference and configuration type in `schema/`, held current by `TestTheCommittedFilesAreCurrent`:
+  `go run ./command/steward exec -- go run ./internal/settings/schema/tools/generate`
+- cohere-swift's policy sources in `swift_language`, held current by `TestSwiftFilesAreCurrent`:
+  `go run ./command/steward exec -- go run ./policy/tools/generate`
+- std_version's symbol table, held current by `TestTheCommittedTableIsTheToolchainsTable`:
+  `go run ./command/steward exec -- go run ./internal/go_language/rules/vet/std_version/tools/generate_symbols`
+- the Unicode property tables in `modules/unicode_properties`, held current by `TestUnicodePropertiesFresh`:
+  `go run ./command/steward exec -- sh -c 'cd modules/unicode_properties && go run ./internal/generate'`
+- the TypeScript shims in `libraries/typescript_shim`, which no check holds current yet:
+  `go run ./command/steward exec -- go run ./internal/typescript_language/tools/generate_shims`
 
 ## Taking a Go tree to zero
 

@@ -459,13 +459,13 @@ func TestThePreflightAlonesOptionsAreItsOwn(test *testing.T) {
 	}
 	whole := "--preflight-only --pull-request-head abc --task t --title x"
 	for _, refused := range []struct{ arguments, want string }{
-		{whole + " --merge " + strings.Repeat("a", 40), "takes no --merge"},
+		{whole + " --merge " + strings.Repeat("a", 40), `"--merge" is none of them: what it judges`},
 		{whole + " --message m", "takes no --message"},
-		{whole + " --fill", "two runs"},
+		{whole + " --fill", `"--fill" is none of them: what it judges`},
 		{"--preflight-only --pull-request-head abc --task t", "needs --pull-request-head"},
 		{whole + " --pull-request seven", "is none"},
-		{"--fill --task t --title x", "--title only with --preflight-only"},
-		{"--merge " + strings.Repeat("a", 40) + " --task t --onto main", "--onto only with --preflight-only"},
+		{"--task t --title x", "--title only with --preflight-only"},
+		{"--task t --onto main", "--onto only with --preflight-only"},
 	} {
 		if _, parseError := parseIntegrateJobOptions(strings.Fields(refused.arguments),
 			stewardInputs{}); parseError == nil ||

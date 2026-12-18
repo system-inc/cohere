@@ -15,11 +15,13 @@ import (
 	"github.com/system-inc/steward-go/source/steward"
 )
 
-// The tests of verify reading the runner's STEWARD_ variables beside its own older names (integrate_job_run_inputs.go,
-// #qfykcda): each read alone, both read as one value when equal, both refused when they differ, and none read as none.
+// The tests of verify reading the runner's STEWARD_ variables (integrate_job_run_inputs.go, #yz8zhmj), and beside two
+// of them the older names Loom's door still hands (#2eac2mg): each read alone, both read as one value when equal, both
+// refused when they differ, and none read as none.
 
 // Each of the runner's variables verify reads is read by the contract's grammar, a relative directory from the
-// working directory, and one that isn't set is nil, never empty. One set but unreadable is refused, naming it.
+// working directory, and one that isn't set is nil, never empty, but the run reason, Local when none is set. One set
+// but unreadable is refused, naming it.
 func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
@@ -27,53 +29,58 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 		test.Fatal(makeError)
 	}
 	writeFixtureFile(test, filepath.Join(directory, "a file"), "not a directory\n")
-	commit := strings.Repeat("a", 40)
+	change, base := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	inputs, readError := readStewardInputs(map[string]string{
-		steward.VariableEvent: "Land", steward.VariableCandidate: commit,
-		steward.VariableHistory: "history/cohere.git", steward.VariableTask: "#" + fixtureTask,
-		steward.VariableBaseline: "e30=", steward.VariableCache: directory, steward.VariableReplay: "Kept",
+		steward.VariableRunReason: "Integrate", steward.VariableChangeCommit: change,
+		steward.VariableBaseCommit: base, steward.VariableGitRepository: "history/cohere.git",
+		steward.VariableTask: "#" + fixtureTask, steward.VariablePreviousBaseline: "e30=",
+		steward.VariableCacheDirectory: directory, steward.VariableReplay: "Kept",
 	}, directory)
 	if readError != nil {
 		test.Fatal(readError)
 	}
 	for name, read := range map[string][2]string{
-		steward.VariableEvent:     {string(*inputs.event), "Land"},
-		steward.VariableCandidate: {*inputs.candidate, commit},
-		steward.VariableHistory:   {*inputs.history, filepath.Join(directory, "history", "cohere.git")},
-		steward.VariableTask:      {*inputs.task, "#" + fixtureTask},
-		steward.VariableBaseline:  {*inputs.baseline, "e30="},
-		steward.VariableCache:     {*inputs.cache, directory},
-		steward.VariableReplay:    {string(*inputs.replay), "Kept"},
+		steward.VariableRunReason:        {string(inputs.runReason), "Integrate"},
+		steward.VariableChangeCommit:     {*inputs.change, change},
+		steward.VariableBaseCommit:       {*inputs.base, base},
+		steward.VariableGitRepository:    {*inputs.gitRepository, filepath.Join(directory, "history", "cohere.git")},
+		steward.VariableTask:             {*inputs.task, "#" + fixtureTask},
+		steward.VariablePreviousBaseline: {*inputs.baseline, "e30="},
+		steward.VariableCacheDirectory:   {*inputs.cache, directory},
+		steward.VariableReplay:           {string(*inputs.replay), "Kept"},
 	} {
 		if read[0] != read[1] {
 			test.Errorf("%s read %q, want %q", name, read[0], read[1])
 		}
 	}
 	none, noneError := readStewardInputs(map[string]string{}, directory)
-	if noneError != nil || none != (stewardInputs{}) {
-		test.Errorf("no variable set read %+v, %v, want every one nil", none, noneError)
+	if noneError != nil || none != (stewardInputs{runReason: report.RunReasonLocal}) {
+		test.Errorf("no variable set read %+v, %v, want a Local run with every other one nil", none, noneError)
 	}
-	empty, emptyError := readStewardInputs(map[string]string{steward.VariableBaseline: ""}, directory)
+	empty, emptyError := readStewardInputs(map[string]string{steward.VariablePreviousBaseline: ""}, directory)
 	if emptyError != nil || empty.baseline == nil || *empty.baseline != "" {
-		test.Errorf("an empty %s read %v, %v, want set and empty, which says there is none", steward.VariableBaseline,
-			empty.baseline, emptyError)
+		test.Errorf("an empty %s read %v, %v, want set and empty, which says there is none",
+			steward.VariablePreviousBaseline, empty.baseline, emptyError)
 	}
 	for _, row := range []struct {
 		name, value, refusal string
 	}{
-		{steward.VariableEvent, "Someday",
-			`STEWARD_EVENT is "Someday", and an event is Land, Proof, Fill, Push or Ask`},
-		{steward.VariableCandidate, "abc", `STEWARD_CANDIDATE is "abc", and a commit is 40 lowercase hex digits`},
-		{steward.VariableCandidate, strings.Repeat("A", 40), "and a commit is 40 lowercase hex digits"},
-		{steward.VariableHistory, "nowhere", "STEWARD_HISTORY names no directory that can be read"},
-		{steward.VariableHistory, "a file", "STEWARD_HISTORY names a file, and it must name a directory"},
-		{steward.VariableCache, "", "STEWARD_CACHE is set but empty, and names no directory"},
+		{steward.VariableRunReason, "Someday", `STEWARD_RUN_REASON is "Someday", and a run reason is Integrate, ` +
+			"Preview, Warm, ReleaseCandidate, Integrated, Local"},
+		{steward.VariableChangeCommit, "abc",
+			`STEWARD_CHANGE_COMMIT is "abc", and a commit is 40 lowercase hex digits`},
+		{steward.VariableChangeCommit, strings.Repeat("A", 40), "and a commit is 40 lowercase hex digits"},
+		{steward.VariableBaseCommit, "main", `STEWARD_BASE_COMMIT is "main", and a commit is 40 lowercase hex digits`},
+		{steward.VariableGitRepository, "nowhere", "STEWARD_GIT_REPOSITORY names no directory that can be read"},
+		{steward.VariableGitRepository, "a file", "STEWARD_GIT_REPOSITORY names a file, and it must name a directory"},
+		{steward.VariableCacheDirectory, "", "STEWARD_CACHE_DIRECTORY is set but empty, and names no directory"},
 		{integrateJobCacheVariable, "", "COHERE_INTEGRATE_CACHE is set, and verify keeps no Go cache of its own"},
 		{integrateJobCacheVariable, directory,
 			"COHERE_INTEGRATE_CACHE is set, and verify keeps no Go cache of its own"},
 		{steward.VariableTask, "", "STEWARD_TASK is set but empty, and names no task"},
-		{steward.VariableBaseline, "not base64", "STEWARD_BASELINE isn't base64"},
-		{steward.VariableBaseline, "eyJh", "STEWARD_BASELINE is base64, but what it holds isn't one JSON value"},
+		{steward.VariablePreviousBaseline, "not base64", "STEWARD_PREVIOUS_BASELINE isn't base64"},
+		{steward.VariablePreviousBaseline, "eyJh",
+			"STEWARD_PREVIOUS_BASELINE is base64, but what it holds isn't one JSON value"},
 		{steward.VariableReplay, "Sometimes", `STEWARD_REPLAY is "Sometimes", and a replay is Kept or None`},
 	} {
 		if _, rowError := readStewardInputs(map[string]string{row.name: row.value}, directory); rowError == nil ||
@@ -83,16 +90,16 @@ func TestTheRunnersVariablesAreReadByTheirGrammar(test *testing.T) {
 	}
 }
 
-// verify's options read the runner's variables as their older names: `STEWARD_EVENT=Land` with STEWARD_CANDIDATE is
-// --merge, a Fill is --fill, and STEWARD_TASK is --task, each alone or both when equal, and both refused when they
-// differ, naming both. The run's event is read once with them: a Land, a Fill, or a proof's Land or Ask, an Ask when
-// STEWARD_EVENT names none. A Proof is --proof, its candidate the test merge. A Push, a STEWARD_REPLAY of None and a
-// candidate where none is judged are refused in words, and none set reads the command line alone, as it did.
+// verify's options are read from the run reason: an Integrate's change is the merge it judges, a Preview's the test
+// merge, and a Warm and a Local run judge the commit they run at, a Warm's base kept to be held to it. STEWARD_TASK is
+// --task, each alone or both when equal, and both refused when they differ, naming both. An Integrated and a
+// ReleaseCandidate run, a STEWARD_REPLAY of None, a change on a run that judges none, and an Integrate or a Preview
+// with none are refused in words. An Integrate needs its task, and --message is an Integrate's alone.
 func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 	test.Parallel()
-	merge, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	land, fill, push, ask := report.RunEventLand, report.RunEventFill, report.RunEventPush, report.RunEventAsk
-	proof := report.RunEventProof
+	change, base := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	integrate, preview, warm := report.RunReasonIntegrate, report.RunReasonPreview, report.RunReasonWarm
+	local := report.RunReasonLocal
 	none, kept := steward.ReplayNone, steward.ReplayKept
 	task, otherTask, hashTask := fixtureTask, "other", "#"+fixtureTask
 	for _, row := range []struct {
@@ -102,64 +109,45 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 		options   integrateJobOptions
 		refusal   string
 	}{
-		{name: "none set", arguments: "--merge " + merge + " --task " + task,
-			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
-		{name: "a Land alone", inputs: stewardInputs{event: &land, candidate: &merge, task: &hashTask},
-			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
-		{name: "a Fill alone", inputs: stewardInputs{event: &fill, task: &task},
-			options: integrateJobOptions{Event: fill, Fill: true, Task: task}},
-		{name: "a Land beside its flags", arguments: "--merge " + merge + " --task " + task,
-			inputs:  stewardInputs{event: &land, candidate: &merge, task: &task, replay: &kept},
-			options: integrateJobOptions{Event: land, Merge: merge, Task: task}},
-		{name: "a Fill beside --fill", arguments: "--fill --task " + task, inputs: stewardInputs{event: &fill},
-			options: integrateJobOptions{Event: fill, Fill: true, Task: task}},
-		{name: "a proof on no event", arguments: "--proof " + merge + " --task " + task,
-			options: integrateJobOptions{Event: ask, Proof: merge, Task: task}},
-		{name: "a proof on a Land", arguments: "--proof " + merge + " --task " + task,
-			inputs:  stewardInputs{event: &land, candidate: &merge},
-			options: integrateJobOptions{Event: land, Proof: merge, Task: task}},
-		{name: "a proof on an Ask", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &ask}, options: integrateJobOptions{Event: ask, Proof: merge, Task: task}},
-		{name: "a candidate other than --merge", arguments: "--merge " + merge + " --task " + task,
-			inputs: stewardInputs{event: &land, candidate: &other},
-			refusal: `STEWARD_CANDIDATE is "` + other + `" and --merge is "` + merge + `": they name one fact and ` +
-				"say different things, so verify refuses rather than pick one"},
-		{name: "a candidate other than --proof", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{candidate: &other}, refusal: `STEWARD_CANDIDATE is "` + other + `" and --proof is "`},
-		{name: "a task other than --task", arguments: "--merge " + merge + " --task " + task,
-			inputs: stewardInputs{task: &otherTask}, refusal: `STEWARD_TASK is "other" and --task is "` + task + `"`},
-		{name: "a Fill beside --merge", arguments: "--merge " + merge + " --task " + task,
-			inputs:  stewardInputs{event: &fill},
-			refusal: "STEWARD_EVENT is Fill and --merge is a Land: they name one fact and say different things"},
-		{name: "a Land beside --fill", arguments: "--fill --task " + task, inputs: stewardInputs{event: &land},
-			refusal: "STEWARD_EVENT is Land and --fill is a Fill"},
-		{name: "an Ask beside --merge", arguments: "--merge " + merge + " --task " + task,
-			inputs: stewardInputs{event: &ask}, refusal: "STEWARD_EVENT is Ask and --merge is a Land"},
-		{name: "a Push", inputs: stewardInputs{event: &push, candidate: &merge, task: &task},
-			refusal: "STEWARD_EVENT is Push, a run after a change landed"},
-		{name: "a Proof", inputs: stewardInputs{event: &proof, candidate: &merge, task: &task},
-			options: integrateJobOptions{Event: proof, Proof: merge, Task: task}},
-		{name: "a Proof beside --proof", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &proof}, options: integrateJobOptions{Event: proof, Proof: merge, Task: task}},
-		{name: "a Proof whose candidate isn't --proof's", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &proof, candidate: &other}, refusal: `STEWARD_CANDIDATE is "` + other +
-				`" and --proof is "`},
-		{name: "a Proof beside --merge", arguments: "--merge " + merge + " --task " + task,
-			inputs: stewardInputs{event: &proof}, refusal: "STEWARD_EVENT is Proof and --merge is a Land"},
-		{name: "a Proof with no candidate", inputs: stewardInputs{event: &proof, task: &task},
-			refusal: "verify --proof, or STEWARD_EVENT=Proof, needs the test merge's whole sha"},
-		{name: "a proof on a Fill", arguments: "--proof " + merge + " --task " + task,
-			inputs:  stewardInputs{event: &fill},
-			refusal: "STEWARD_EVENT is Fill, and --proof judges GitHub's test merge"},
-		{name: "a replay of None", arguments: "--merge " + merge + " --task " + task,
-			inputs: stewardInputs{replay: &none}, refusal: "STEWARD_REPLAY is None, a run that reads nothing kept"},
-		{name: "a candidate on a fill", inputs: stewardInputs{event: &fill, candidate: &merge, task: &task},
-			options: integrateJobOptions{Event: fill, Fill: true, FillCandidate: merge, Task: task}},
-		{name: "a candidate on no Land", inputs: stewardInputs{candidate: &merge, task: &task},
-			refusal: "STEWARD_CANDIDATE names the merge to judge on a Land alone, and STEWARD_EVENT is Ask"},
-		{name: "a Land with no candidate", inputs: stewardInputs{event: &land, task: &task},
-			refusal: "verify needs --merge <the merge's whole sha> and --task <id>, or STEWARD_EVENT=Land with " +
-				"STEWARD_CANDIDATE and STEWARD_TASK"},
+		{name: "an Integrate", inputs: stewardInputs{runReason: integrate, change: &change, task: &hashTask},
+			options: integrateJobOptions{RunReason: integrate, Merge: change, Task: task}},
+		{name: "an Integrate beside --task and a message", arguments: "--task " + task + " --message landed",
+			inputs:  stewardInputs{runReason: integrate, change: &change, task: &task, replay: &kept},
+			options: integrateJobOptions{RunReason: integrate, Merge: change, Task: task, Message: "landed"}},
+		{name: "an Integrate onto its base", inputs: stewardInputs{runReason: integrate, change: &change, base: &base,
+			task: &task}, options: integrateJobOptions{RunReason: integrate, Merge: change, Base: base, Task: task}},
+		{name: "a Preview", inputs: stewardInputs{runReason: preview, change: &change, task: &task},
+			options: integrateJobOptions{RunReason: preview, Proof: change, Task: task}},
+		{name: "a Warm", inputs: stewardInputs{runReason: warm, base: &base, task: &task},
+			options: integrateJobOptions{RunReason: warm, Fill: true, Base: base, Task: task}},
+		{name: "a Local run", inputs: stewardInputs{runReason: local},
+			options: integrateJobOptions{RunReason: local, Fill: true}},
+		{name: "a task other than --task", arguments: "--task " + task,
+			inputs:  stewardInputs{runReason: integrate, change: &change, task: &otherTask},
+			refusal: `STEWARD_TASK is "other" and --task is "` + task + `"`},
+		{name: "an Integrated run", inputs: stewardInputs{runReason: report.RunReasonIntegrated},
+			refusal: "STEWARD_RUN_REASON is Integrated, and verify judges Loom's merge"},
+		{name: "a ReleaseCandidate", inputs: stewardInputs{runReason: report.RunReasonReleaseCandidate},
+			refusal: "STEWARD_RUN_REASON is ReleaseCandidate, and verify judges Loom's merge"},
+		{name: "an Integrate with no change", inputs: stewardInputs{runReason: integrate, task: &task},
+			refusal: "STEWARD_RUN_REASON is Integrate, and STEWARD_CHANGE_COMMIT names no change to judge"},
+		{name: "a Preview with no change", inputs: stewardInputs{runReason: preview, task: &task},
+			refusal: "STEWARD_RUN_REASON is Preview, and STEWARD_CHANGE_COMMIT names no change to judge"},
+		{name: "a change on a Warm", inputs: stewardInputs{runReason: warm, change: &change},
+			refusal: "STEWARD_RUN_REASON is Warm, a run that judges the commit it runs at, and " +
+				"STEWARD_CHANGE_COMMIT names a change beside it"},
+		{name: "a change on a Local run", inputs: stewardInputs{runReason: local, change: &change},
+			refusal: "STEWARD_RUN_REASON is Local, a run that judges the commit it runs at"},
+		{name: "a replay of None", inputs: stewardInputs{runReason: integrate, change: &change, replay: &none},
+			refusal: "STEWARD_REPLAY is None, a run that reads nothing kept"},
+		{name: "an Integrate with no task", inputs: stewardInputs{runReason: integrate, change: &change},
+			refusal: "STEWARD_RUN_REASON is Integrate, and verify needs the task it finishes"},
+		{name: "a message on a Preview", arguments: "--message proved",
+			inputs: stewardInputs{runReason: preview, change: &change, task: &task},
+			refusal: "verify takes --message for an Integrate alone, what it integrates, and STEWARD_RUN_REASON is " +
+				"Preview"},
+		{name: "a retired flag", arguments: "--merge " + change, inputs: stewardInputs{runReason: integrate},
+			refusal: `"--merge" is none of them: what it judges, the runner says in STEWARD_RUN_REASON`},
 	} {
 		options, parseError := parseIntegrateJobOptions(strings.Fields(row.arguments), row.inputs)
 		switch {
@@ -172,26 +160,26 @@ func TestVerifysOptionsReadTheRunnersVariables(test *testing.T) {
 }
 
 // withoutHistoryVariable is the fixture's environment with no integrateJobHistoryVariable, so the runner's
-// STEWARD_HISTORY alone names the job's history.
+// STEWARD_GIT_REPOSITORY alone names the job's history.
 func (fixture *integrateJobFixture) withoutHistoryVariable() {
 	fixture.environment = slices.DeleteFunc(slices.Clone(fixture.environment), func(variable string) bool {
 		return strings.HasPrefix(variable, integrateJobHistoryVariable+"=")
 	})
 }
 
-// stewardBaselineOf is the record baselineSetting hands in performanceBaselineVariable, as STEWARD_BASELINE's value.
+// stewardBaselineOf is the record baselineSetting hands in performanceBaselineVariable, as STEWARD_PREVIOUS_BASELINE's
+// value.
 func stewardBaselineOf(test *testing.T, record performanceFile) string {
 	test.Helper()
 	return strings.TrimPrefix(baselineSetting(test, record), performanceBaselineVariable+"=")
 }
 
-// An integrate job reads the runner's variables as it reads its older names, each alone, with none of the older ones
-// beside it, and each beside its older name when the two are equal: the merge and the task from `STEWARD_EVENT=Land`,
-// STEWARD_CANDIDATE and STEWARD_TASK, the history from STEWARD_HISTORY and its baseline from STEWARD_BASELINE. It
-// integrates the merge, its record read against the baseline, and its landing naming the task. Alone, the runner's
-// STEWARD_BASE beside them has the library run its own FirstParent before verify's preflight, which holds the merge's
-// first parent to main as the preflight does, and both pass.
-func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) {
+// An integrate job reads the runner's variables alone, with none of Loom's older names beside them, and each beside its
+// older name when the two are equal: the history from STEWARD_GIT_REPOSITORY beside LOOM_JOB_HISTORY, and its baseline
+// from STEWARD_PREVIOUS_BASELINE beside COHERE_PERFORMANCE_BASELINE. It integrates the merge, its record read against
+// the baseline, and its landing naming the task, which it reads from STEWARD_TASK. The library runs its own FirstParent
+// before verify's preflight, holding the merge's first parent to STEWARD_BASE_COMMIT, and every step passes.
+func TestAnIntegrateJobReadsTheRunnersVariablesBesideLoomsOlderNames(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name  string
@@ -205,24 +193,19 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			merge := fixture.merged()
-			main := fixture.git(fixture.repository, "rev-parse", "main")
 			baseline := previousPerformance(test, performancePreviousCommit, performanceBox,
 				performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000))
-			arguments := []string{"--message", "a module measured and gated"}
-			environment := []string{steward.VariableEvent + "=" + string(report.RunEventLand),
-				steward.VariableCandidate + "=" + merge, steward.VariableTask + "=#" + fixtureTask,
-				steward.VariableBaseline + "=" + stewardBaselineOf(test, baseline)}
+			environment := append(fixture.judging(report.RunReasonIntegrate, merge),
+				steward.VariableTask+"=#"+fixtureTask,
+				steward.VariablePreviousBaseline+"="+stewardBaselineOf(test, baseline))
 			if row.alone {
 				fixture.withoutHistoryVariable()
-				environment = append(environment, steward.VariableHistory+"="+fixture.historyRepository(),
-					steward.VariableBase+"="+main)
 			} else {
-				arguments = append(arguments, "--merge", merge, "--task", fixtureTask)
 				// Written another way, with a trailing slash, the history is still the one the older name names.
-				environment = append(environment, steward.VariableHistory+"="+fixture.historyRepository()+"/",
-					baselineSetting(test, baseline))
+				environment = append(environment,
+					steward.VariableGitRepository+"="+fixture.historyRepository()+"/", baselineSetting(test, baseline))
 			}
-			ran := fixture.runJob(arguments, environment...)
+			ran := fixture.runJob([]string{"--message", "a module measured and gated"}, environment...)
 			if ran.exit != 0 || ran.integrated == "" {
 				test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 			}
@@ -236,10 +219,7 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 				test.Errorf("the landing's message doesn't name the task #%s:\n%s", fixtureTask, said.message)
 			}
 			outcome, ends := fixture.stepEnds(ran)
-			steps := verifySteps
-			if row.alone {
-				steps = append([]string{steward.FirstParentStepName}, verifySteps...)
-			}
+			steps := integrationSteps
 			if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), steps) {
 				test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends),
 					steps)
@@ -253,9 +233,9 @@ func TestAnIntegrateJobReadsTheRunnersVariablesAsItsOlderNames(test *testing.T) 
 	}
 }
 
-// An integrate job handed one fact under both its names, the runner's and its own older one, saying different things,
-// refuses (exit 2) before anything is copied, naming both, rather than judge what one of them never said: the merge,
-// the event, the task, the history and the baseline.
+// An integrate job handed one fact under both its names, the runner's and an older one, saying different things,
+// refuses (exit 2) before anything is copied, naming both, rather than judge what one of them never said: the task,
+// beside --task, the history, beside LOOM_JOB_HISTORY, and the baseline, beside COHERE_PERFORMANCE_BASELINE.
 func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
@@ -264,23 +244,17 @@ func TestAnIntegrateJobRefusesTwoNamesThatDiffer(test *testing.T) {
 		environment func(fixture *integrateJobFixture) []string
 		refusal     string
 	}{
-		{name: "merge", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableEvent + "=Land", steward.VariableCandidate + "=" + strings.Repeat("b", 40)}
-		}, refusal: `STEWARD_CANDIDATE is "` + strings.Repeat("b", 40) + `" and --merge is "`},
-		{name: "event", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableEvent + "=" + string(report.RunEventFill)}
-		}, refusal: "STEWARD_EVENT is Fill and --merge is a Land"},
 		{name: "task", environment: func(fixture *integrateJobFixture) []string {
 			return []string{steward.VariableTask + "=another"}
 		}, refusal: `STEWARD_TASK is "another" and --task is "` + fixtureTask + `"`},
 		{name: "history", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableHistory + "=" + fixture.test.TempDir()}
+			return []string{steward.VariableGitRepository + "=" + fixture.test.TempDir()}
 		}, refusal: "and " + integrateJobHistoryVariable + "'s cohere.git is "},
 		{name: "baseline", environment: func(fixture *integrateJobFixture) []string {
-			return []string{steward.VariableBaseline + "=", baselineSetting(fixture.test,
+			return []string{steward.VariablePreviousBaseline + "=", baselineSetting(fixture.test,
 				previousPerformance(fixture.test, performancePreviousCommit, performanceBox,
 					performanceSpreadOf(9850, 9600, 10000), performanceSpreadOf(39000, 38000, 40000)))}
-		}, refusal: `STEWARD_BASELINE is "" and ` + performanceBaselineVariable + ` is "`},
+		}, refusal: `STEWARD_PREVIOUS_BASELINE is "" and ` + performanceBaselineVariable + ` is "`},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
@@ -356,16 +330,16 @@ func TestAnIntegrateJobRefusesACacheOfItsOwn(test *testing.T) {
 	}
 }
 
-// STEWARD_CACHE names the runner's shared Go cache (system_cohere's ruling (1) on #zw1p37e): one that is the folder
-// the runner's verdict-cache program serves, `--owned` in `GOCACHEPROG`, which the tests read, is taken, and the tests
-// run on that folder. One naming another folder is refused (exit 2) naming both, and so is one handed where no such
-// program serves a folder, naming what `GOCACHEPROG` holds, each before anything is copied.
+// STEWARD_CACHE_DIRECTORY names the runner's shared Go cache (system_cohere's ruling (1) on #zw1p37e): one that is the
+// folder the runner's verdict-cache program serves, `--owned` in `GOCACHEPROG`, which the tests read, is taken, and the
+// tests run on that folder. One naming another folder is refused (exit 2) naming both, and so is one handed where no
+// such program serves a folder, naming what `GOCACHEPROG` holds, each before anything is copied.
 func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 	test.Parallel()
 	for _, row := range []struct {
 		name string
-		// named is STEWARD_CACHE given the shared folder and another, and program whether the verdict-cache program
-		// serves the shared folder.
+		// named is STEWARD_CACHE_DIRECTORY given the shared folder and another, and program whether the verdict-cache
+		// program serves the shared folder.
 		named   func(shared string, other string) string
 		program bool
 		refusal func(shared string, other string) string
@@ -376,13 +350,18 @@ func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 			program: true},
 		{name: "another folder", named: func(_ string, other string) string { return other }, program: true,
 			refusal: func(shared string, other string) string {
-				return "STEWARD_CACHE is " + other + ", and the runner's verdict-cache program serves " + shared +
-					": the tests read the folder the program serves, so verify refuses a STEWARD_CACHE that names " +
-					"another"
+				return "STEWARD_CACHE_DIRECTORY is " +
+					other +
+					", and the runner's verdict-cache program serves " +
+					shared +
+					": the tests read the folder the program serves, so verify refuses a " +
+					"STEWARD_CACHE_DIRECTORY that names another"
 			}},
 		{name: "no program", named: func(shared string, _ string) string { return shared },
 			refusal: func(shared string, _ string) string {
-				return "STEWARD_CACHE is " + shared + `, and no verdict-cache program of the runner's serves a Go ` +
+				return "STEWARD_CACHE_DIRECTORY is " +
+					shared +
+					`, and no verdict-cache program of the runner's serves a Go ` +
 					`cache here (GOCACHEPROG is ""), so verify can't hold it to the folder its tests read, and ` +
 					"refuses it"
 			}},
@@ -393,7 +372,7 @@ func TestStewardCacheIsHeldToTheFolderTheVerdictProgramServes(test *testing.T) {
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			shared, other := test.TempDir(), test.TempDir()
 			environment := append(own_go_cache.Environment(nil, shared), runnerSharedCacheVariable+"="+shared,
-				steward.VariableCache+"="+row.named(shared, other))
+				steward.VariableCacheDirectory+"="+row.named(shared, other))
 			if row.program {
 				environment = append(environment, "GOCACHEPROG=/usr/local/sbin/loom-job-runner verdict-cache - "+
 					"--owned "+shared+" /notes")

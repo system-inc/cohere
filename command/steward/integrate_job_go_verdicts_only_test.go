@@ -21,8 +21,8 @@ func TestAFillAndAProofLeaveTheIntegrationsOwnChecksOut(test *testing.T) {
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 	proved := fixture.runJob(
-		[]string{"--proof", merge, "--task", fixtureTask},
-		integrateJobCommitVariable+"="+candidate,
+		[]string{"--task", fixtureTask},
+		append(fixture.judging(report.RunReasonPreview, merge), integrateJobCommitVariable+"="+candidate)...,
 	)
 	integrated := fixture.integrateJob(merge)
 	if proved.exit != 0 || integrated.exit != 0 {

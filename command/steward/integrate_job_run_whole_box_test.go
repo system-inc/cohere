@@ -11,42 +11,35 @@ import (
 	"time"
 
 	"github.com/system-inc/steward-go/source/report"
-	"github.com/system-inc/steward-go/source/steward"
 )
 
 // The tests of an integrate job taking the whole box its runner gave it (boxIsTheRuns, takeWholeBox, #p12dz8s): a
-// Land and a Fill take no pool token and never wait on a full pool, and a proof still takes one, waiting its turn.
+// Integrate and a Warm take no pool token and never wait on a full pool, and a Preview still takes one, waiting its
+// turn.
 
-// A job takes the whole box by the event verify read once (takeStewardInputs), from STEWARD_EVENT or the run its
-// command line names: a Land and a Fill take it whole, whichever name said them, and a proof never does, on a Land or
-// an Ask.
-func TestTheRunsEventDecidesWhetherItTakesTheWholeBox(test *testing.T) {
+// A job takes the whole box by the run reason verify read once (takeStewardInputs), STEWARD_RUN_REASON: an Integrate
+// and a Warm take it whole, and a Preview and a person's Local run never do.
+func TestTheRunsReasonDecidesWhetherItTakesTheWholeBox(test *testing.T) {
 	test.Parallel()
-	merge := strings.Repeat("a", 40)
-	land, fill, ask := report.RunEventLand, report.RunEventFill, report.RunEventAsk
+	change := strings.Repeat("a", 40)
 	task := fixtureTask
 	for _, row := range []struct {
-		name      string
-		arguments string
-		inputs    stewardInputs
-		whole     bool
+		name   string
+		inputs stewardInputs
+		whole  bool
 	}{
-		{name: "--merge", arguments: "--merge " + merge + " --task " + task, whole: true},
-		{name: "a Land", inputs: stewardInputs{event: &land, candidate: &merge, task: &task}, whole: true},
-		{name: "--fill", arguments: "--fill --task " + task, whole: true},
-		{name: "a Fill", inputs: stewardInputs{event: &fill, task: &task}, whole: true},
-		{name: "--proof", arguments: "--proof " + merge + " --task " + task},
-		{name: "a proof on a Land", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &land}},
-		{name: "a proof on an Ask", arguments: "--proof " + merge + " --task " + task,
-			inputs: stewardInputs{event: &ask}},
+		{name: "an Integrate", inputs: stewardInputs{runReason: report.RunReasonIntegrate, change: &change,
+			task: &task}, whole: true},
+		{name: "a Warm", inputs: stewardInputs{runReason: report.RunReasonWarm, task: &task}, whole: true},
+		{name: "a Preview", inputs: stewardInputs{runReason: report.RunReasonPreview, change: &change, task: &task}},
+		{name: "a Local run", inputs: stewardInputs{runReason: report.RunReasonLocal}},
 	} {
-		options, parseError := parseIntegrateJobOptions(strings.Fields(row.arguments), row.inputs)
+		options, parseError := parseIntegrateJobOptions(nil, row.inputs)
 		if parseError != nil {
 			test.Fatalf("%s: %v", row.name, parseError)
 		}
 		if whole := (&integrateJobRun{options: options}).boxIsTheRuns(); whole != row.whole {
-			test.Errorf("%s, the event %q, takes the whole box: %t, want %t", row.name, options.Event, whole,
+			test.Errorf("%s, the run reason %q, takes the whole box: %t, want %t", row.name, options.RunReason, whole,
 				row.whole)
 		}
 	}
@@ -162,20 +155,19 @@ func TestALandAndAFillNeverWaitOnAFullPool(test *testing.T) {
 		whole bool
 		run   func(fixture *integrateJobFixture) integrateJobRan
 	}{
-		{name: "a Land", whole: true, run: func(fixture *integrateJobFixture) integrateJobRan {
+		{name: "an Integrate", whole: true, run: func(fixture *integrateJobFixture) integrateJobRan {
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 			return fixture.integrateJob(fixture.merged())
 		}},
-		{name: "a Fill", whole: true, run: func(fixture *integrateJobFixture) integrateJobRan {
+		{name: "a Warm", whole: true, run: func(fixture *integrateJobFixture) integrateJobRan {
 			fixture.landedMain()
 			return fixture.fill()
 		}},
-		// On a Land, as Loom's runner may name a proof's event, which still leaves it sharing the pool.
 		{name: "a proof", run: func(fixture *integrateJobFixture) integrateJobRan {
 			merge := fixture.merged()
 			candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-			return fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-				integrateJobCommitVariable+"="+candidate, steward.VariableEvent+"="+string(report.RunEventLand))
+			return fixture.runJob([]string{"--task", fixtureTask}, append(fixture.judging(report.RunReasonPreview,
+				merge), integrateJobCommitVariable+"="+candidate)...)
 		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
