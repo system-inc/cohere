@@ -168,6 +168,14 @@ new Child(wide);`, []string{"inexactArgument"}, []string{"wide"}},
 		"a subclass's super call": {holder + `class Child extends Holder {
 	constructor() { super(wide); }
 }`, []string{"inexactArgument"}, []string{"wide"}},
+		// An untagged override is fine only because its call into the tagged base is checked like any other.
+		"an untagged override's super call": {`class Tagged {
+	/** @exact shape */
+	merge(shape: { a: number }): object { return { ...base, ...shape }; }
+}
+class Loose extends Tagged {
+	override merge(shape: { a: number }): object { return super.merge(shape); }
+}`, []string{"inexactArgument"}, []string{"shape"}},
 		"a callee of a union type": {`declare function loose(shape: { a: number }): object;
 declare const either: typeof strict | typeof loose;
 either(wide);`, []string{"inexactArgument"}, []string{"wide"}},
