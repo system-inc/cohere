@@ -543,6 +543,28 @@ func TestReactCompilerLocationIsTheRootOnlyWhereTheAnswersReadIt(test *testing.T
 	}
 }
 
+// With the plugin's default sources ReactCompilerFor refuses every file whose absolute name holds `node_modules`, so a
+// root under a folder named `node_modules-old` reads where it sits: a copy anywhere else reads its files On.
+func TestReactCompilerLocationIsTheRootUnderAFolderNamedForNodeModules(test *testing.T) {
+	test.Parallel()
+	var location string
+	var root string
+	probe := rule.Rule[rule.NoOptions]{
+		Name:         "probe/react-compiler-location",
+		ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+			location = ReactCompilerLocation(ruleContext.Program)
+			root = rule.ProjectRoot(ruleContext.Program)
+			return nil
+		},
+	}
+	rule_testing.RunTypedFilesUnderFolder(test, probe, "node_modules-old/project",
+		compilerFiles("export default { reactCompiler: true };\n", nil), compilerPage, rule.Given[rule.NoOptions]{})
+	if root == "" || location != root {
+		test.Errorf("location %q with root %q, want the root", location, root)
+	}
+}
+
 // A directory holds a file as the file system compares paths: on one that ignores case, a root spelled in other
 // letters than the file's name still holds it, so the location stays at the root rather than climbing to `/`.
 func TestDirectoryHoldingComparesAsTheFileSystemDoes(test *testing.T) {

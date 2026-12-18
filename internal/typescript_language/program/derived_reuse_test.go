@@ -814,3 +814,36 @@ func TestTheBailoutRuleWalksAgainInACopyWhoseProjectFolderIsRenamed(test *testin
 			"copy is outside the source", runs, findings)
 	}
 }
+
+// With the plugin's default sources, a project under a folder named `node_modules-old` reads every file Off, since
+// the plugin refuses any file whose absolute name holds `node_modules`, and a copy elsewhere reads them On. So the
+// copy walks again and reports the bailout the original never could (#5esed6j).
+func TestTheBailoutRuleWalksAgainInACopyOutOfAFolderNamedForNodeModules(test *testing.T) {
+	test.Parallel()
+	files := bailoutReuseFiles("true")
+	write := func(project string) string {
+		test.Helper()
+		root := filepath.Join(test.TempDir(), project)
+		for name, contents := range files {
+			path := filepath.Join(root, name)
+			if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		return root
+	}
+	original := write(filepath.Join("node_modules-old", "project"))
+	copied := write("project")
+	recorded, runs, findings := bailoutReuseWalk(test, original, nil)
+	if runs == 0 || findings != 0 {
+		test.Fatalf("the first walk ran the rule on %d files and gave %d findings, want some and 0", runs, findings)
+	}
+	if _, runs, findings := bailoutReuseWalk(test, copied,
+		bailoutReuseCarry(test, recorded, original, copied)); runs == 0 || findings != 1 {
+		test.Errorf("in a copy out of node_modules-old the rule ran on %d files and gave %d findings, want some and "+
+			"1", runs, findings)
+	}
+}
