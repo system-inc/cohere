@@ -1019,20 +1019,26 @@ func (builder *builder) lowerFunctionDeclaration(node *ast.Node) {
 // It distinguishes shadowed bindings of one name, verified rather than assumed: in
 // `let y = 2; { let y = 99; }` it returns two distinct symbols, four occurrences against two.
 func (builder *builder) symbolOf(node *ast.Node) *ast.Symbol {
+	return symbolAt(builder.typeChecker, node)
+}
+
+// symbolAt is symbolOf for a caller that holds a checker but no builder, so the bailout walk resolves
+// a name to the same binding the lowering does.
+func symbolAt(typeChecker *checker.Checker, node *ast.Node) *ast.Symbol {
 	if node == nil {
 		return nil
 	}
-	if builder.typeChecker != nil {
+	if typeChecker != nil {
 		// At the identifier in `{value}`, the generic accessor returns the symbol for the
 		// object's `value` property. The lowering is reading the expression side, whose symbol is
 		// the local binding. TypeScript exposes that binding through a dedicated accessor.
 		if parent := node.Parent; parent != nil &&
 			parent.Kind == ast.KindShorthandPropertyAssignment && parent.Name() == node {
-			if symbol := builder.typeChecker.GetShorthandAssignmentValueSymbol(parent); symbol != nil {
+			if symbol := typeChecker.GetShorthandAssignmentValueSymbol(parent); symbol != nil {
 				return symbol
 			}
 		}
-		if symbol := builder.typeChecker.GetSymbolAtLocation(node); symbol != nil {
+		if symbol := typeChecker.GetSymbolAtLocation(node); symbol != nil {
 			return symbol
 		}
 	}
