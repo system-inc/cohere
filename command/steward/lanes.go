@@ -30,10 +30,14 @@ import (
 // of a token's whole share, one go test of 16 packages at -p=2, held one slot idle until the batch's slowest package
 // ended, and with command/steward among them that was most of twenty minutes of half the share (Dec 17).
 //
-// The token the run took in line is its own, whose slots run until the queue is empty. Before each of their batches
-// they borrow what the pool lets the run (borrowTokens: all but one free token, none while anyone waits or a quiet
-// window holds), each borrowed token its slots, so a run that started on a busy pool widens once the pool goes idle.
-// The threads in use are the tokens' threads, as the pool holds them.
+// Only borrowed tokens pay for batches (system_cohere's ruling on #q4a1a3z). A run's own token never goes back, so
+// batching its work buys nothing, and a run that borrows nothing as it starts is one go test at its own token's share,
+// as it was before lanes: in lanes, a run holding its own token alone was 53% slower with every package replaying
+// (55 s against 84 s at a load of 80, Dec 18), each batch's go test paying its own start. A run that borrows as it
+// starts runs in lanes: its own token's slots take laneOwnBatches batches at a time, since they never give back, and
+// before each they borrow what the pool lets the run (borrowTokens: all but one free token, none while anyone waits
+// or a quiet window holds), each borrowed token its slots, so the run widens once the pool goes idle. The threads in
+// use are the tokens' threads, as the pool holds them.
 //
 // Each batch's output is held until the batch ends and then written whole, so two slots' lines never interleave, and
 // the run's exit code is the highest any batch's go test exited with, and at least 1 when any batch's was not 0: go
@@ -45,6 +49,11 @@ import (
 // under a second a package when nothing reruns and bounds a waiter's wait to one batch of each of a token's slots when
 // something does.
 const laneBatchPackages = 8
+
+// laneOwnBatches is how many batches a slot of the run's own token takes at once, 32 packages: its token never goes
+// back, so its slots pay a go test's start once for four of the batches a borrowed slot runs one at a time, and a
+// waiter's wait is still one small batch of each borrowed slot.
+const laneOwnBatches = 4
 
 // laneTest runs one batch's go test in environment, a slot's share, one package at a time on the token's threads,
 // writing what go test prints to output and errors, and returns its exit code.
@@ -58,9 +67,10 @@ type runHandback struct {
 	Waiting int       `json:"waiting"`
 }
 
-// testInLanes runs test over packages, in lanes when token is a run's own (tokenRun) and in one go test at token's
-// share when it is a parent's or the whole box's, which no one else waits on. It returns the highest exit code any go
-// test returned, at least 1 in lanes when any was not 0. Lines are written to the process's own output and errors.
+// testInLanes runs test over packages, in lanes when token is a run's own (tokenRun) and it borrows a token as it
+// starts, and in one go test otherwise: at its own token's share when it borrowed nothing, and at token's share when it
+// is a parent's or the whole box's, which no one else waits on. It returns the highest exit code any go test returned,
+// at least 1 in lanes when any was not 0. Lines are written to the process's own output and errors.
 func testInLanes(token *steppedToken, packages []string, test laneTest) int {
 	// What the run said first is delivered first, since its go tests write to the terminal themselves.
 	streams.Show(streams.Output)
@@ -74,15 +84,20 @@ func testInLanes(token *steppedToken, packages []string, test laneTest) int {
 		// so a setting that fails here changed since; the lanes look at the default pace.
 		look = lineLookDefault
 	}
-	return (&lanes{
-		run:    token.run,
-		base:   os.Environ(),
-		test:   test,
-		look:   look,
-		queue:  batches(packages, laneBatchPackages),
-		output: os.Stdout,
-		errors: os.Stderr,
-	}).drive()
+	inLanes := &lanes{
+		run:        token.run,
+		base:       os.Environ(),
+		test:       test,
+		look:       look,
+		queue:      batches(packages, laneBatchPackages),
+		ownBatches: laneOwnBatches,
+		output:     os.Stdout,
+		errors:     os.Stderr,
+	}
+	if !inLanes.borrow() {
+		return test(token.ownShare(), packages, os.Stdout, os.Stderr)
+	}
+	return inLanes.drive()
 }
 
 // batches is packages cut, in their order, into runs of at most size.
@@ -116,6 +131,8 @@ type lanes struct {
 	test laneTest
 	// look is how long a slot waiting between batches waits before it looks at the line again, lineLook's setting.
 	look time.Duration
+	// ownBatches is how many of the queue's batches a slot of the run's own token takes at once, one when it is 0.
+	ownBatches int
 	// output and errors are where every batch's output is written whole, and the lanes' own lines.
 	output, errors io.Writer
 
@@ -164,6 +181,10 @@ func (lanes *lanes) start(held *heldSlot, own bool) {
 // slot runs batches for token number until the queue is empty or, for a borrowed token, the token goes back. The own
 // token's slots borrow before each batch; a borrowed token's look at the line before each (goingBack).
 func (lanes *lanes) slot(number int, own bool, environment []string) {
+	taken := 1
+	if own {
+		taken = max(lanes.ownBatches, 1)
+	}
 	for {
 		if own {
 			lanes.borrow()
@@ -171,7 +192,7 @@ func (lanes *lanes) slot(number int, own bool, environment []string) {
 			lanes.slotEnded(number)
 			return
 		}
-		batch, found := lanes.take()
+		batch, found := lanes.take(taken)
 		if !found {
 			lanes.slotEnded(number)
 			return
@@ -180,8 +201,9 @@ func (lanes *lanes) slot(number int, own bool, environment []string) {
 	}
 }
 
-// borrow takes what the pool lets the run borrow and starts each token's slots, and says so.
-func (lanes *lanes) borrow() {
+// borrow takes what the pool lets the run borrow and starts each token's slots, says so, and reports whether it
+// borrowed any.
+func (lanes *lanes) borrow() bool {
 	lanes.borrowing.Lock()
 	defer lanes.borrowing.Unlock()
 	lanes.mutex.Lock()
@@ -189,12 +211,12 @@ func (lanes *lanes) borrow() {
 	lanes.mutex.Unlock()
 	if remaining < 2 {
 		// One batch left is a slot's of the own token: a borrowed token would have nothing to take.
-		return
+		return false
 	}
 	borrowed := borrowTokens(lanes.run.directory, lanes.run.shape, lanes.run.held.number, lanes.run.what,
 		tokensLeftFree(lanes.run.commitGate, lanes.run.policy))
 	if len(borrowed) == 0 {
-		return
+		return false
 	}
 	lanes.mutex.Lock()
 	lanes.borrowed += len(borrowed)
@@ -207,6 +229,7 @@ func (lanes *lanes) borrow() {
 	for _, held := range borrowed {
 		lanes.start(held, false)
 	}
+	return true
 }
 
 // goingBack reports whether a slot of borrowed token number ends here because the token goes back, or takes its next
@@ -302,15 +325,21 @@ func freeTokens(directory string, tokens int) int {
 	return free
 }
 
-// take is the queue's next batch, or false when it is empty.
-func (lanes *lanes) take() ([]string, bool) {
+// take is the queue's next count batches joined, fewer when fewer are left, or false when it is empty.
+func (lanes *lanes) take(count int) ([]string, bool) {
 	lanes.mutex.Lock()
 	defer lanes.mutex.Unlock()
 	if lanes.next >= len(lanes.queue) {
 		return nil, false
 	}
-	batch := lanes.queue[lanes.next]
-	lanes.next++
+	batch := []string{}
+	for range count {
+		if lanes.next >= len(lanes.queue) {
+			break
+		}
+		batch = append(batch, lanes.queue[lanes.next]...)
+		lanes.next++
+	}
 	return batch, true
 }
 

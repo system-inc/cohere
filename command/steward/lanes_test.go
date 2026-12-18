@@ -419,3 +419,96 @@ func TestBatchesKeepThePackagesOrder(test *testing.T) {
 		test.Errorf("batches are %v, want %v", got, want)
 	}
 }
+
+// A run that borrows nothing as it starts, the pool's other tokens all held, runs its packages as one go test at its
+// own token's share, as it did before lanes: only borrowed tokens pay a batch's start (system_cohere's ruling on
+// #q4a1a3z, after lanes made a one-token run 53% slower with every package replaying).
+func TestARunThatBorrowsNothingRunsOneGoTest(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	shape := poolShape{tokens: 4, packages: 2, threads: 2}
+	own, takeError := takeSlot(directory, shape.tokens, "the run in lanes")
+	if takeError != nil || own == nil {
+		test.Fatalf("taking the run's own token: %v", takeError)
+	}
+	defer own.release()
+	for range shape.tokens - 1 {
+		other, otherError := takeSlot(directory, shape.tokens, "another run")
+		if otherError != nil || other == nil {
+			test.Fatalf("taking another run's token: %v", otherError)
+		}
+		defer other.release()
+	}
+	token := &steppedToken{run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
+		policy: borrowPolicyToday, mostTokens: 1}}
+	// More packages than the own token's two slots take at once, so lanes would run more than one go test.
+	packages := []string{}
+	for index := range 3 * laneBatchPackages * laneOwnBatches {
+		packages = append(packages, fmt.Sprintf("package%03d", index+1))
+	}
+	var mutex sync.Mutex
+	calls := [][]string{}
+	environments := [][]string{}
+	code := testInLanes(token, packages, func(environment []string, called []string, _ io.Writer, _ io.Writer) int {
+		mutex.Lock()
+		defer mutex.Unlock()
+		calls, environments = append(calls, called), append(environments, environment)
+		return 0
+	})
+	if code != 0 || len(calls) != 1 || !slices.Equal(calls[0], packages) {
+		test.Fatalf("a run that borrowed nothing ended %d with %d go tests, want 0 and one over every package", code,
+			len(calls))
+	}
+	if !slices.Equal(environments[0], token.ownShare()) {
+		test.Errorf("a run that borrowed nothing ran in %q, want its own token's share %q", environments[0],
+			token.ownShare())
+	}
+}
+
+// A slot of the run's own token takes laneOwnBatches batches at a time, since its token never goes back, while a
+// borrowed token's slot takes one, so a waiter's wait stays one small batch (#q4a1a3z).
+func TestTheOwnTokensSlotsTakeTheirBatchesFourAtATime(test *testing.T) {
+	test.Parallel()
+	directory := test.TempDir()
+	shape := poolShape{tokens: 4, packages: 2, threads: 2}
+	own, takeError := takeSlot(directory, shape.tokens, "the run in lanes")
+	if takeError != nil || own == nil {
+		test.Fatalf("taking the run's own token: %v", takeError)
+	}
+	defer own.release()
+	for range shape.tokens - 1 {
+		other, otherError := takeSlot(directory, shape.tokens, "another run")
+		if otherError != nil || other == nil {
+			test.Fatalf("taking another run's token: %v", otherError)
+		}
+		defer other.release()
+	}
+	names := []string{}
+	for index := range 2 * laneOwnBatches {
+		names = append(names, fmt.Sprintf("package%02d", index+1))
+	}
+	var mutex sync.Mutex
+	sizes := []int{}
+	inLanes := &lanes{
+		run: &tokenRun{directory: directory, shape: shape, held: own, what: "the run in lanes",
+			policy: borrowPolicyToday, mostTokens: 1},
+		base: []string{"PATH=/usr/bin:/bin"},
+		test: func(_ []string, batch []string, _ io.Writer, _ io.Writer) int {
+			mutex.Lock()
+			defer mutex.Unlock()
+			sizes = append(sizes, len(batch))
+			return 0
+		},
+		look:       10 * time.Millisecond,
+		queue:      batches(names, 1),
+		ownBatches: laneOwnBatches,
+		output:     io.Discard,
+		errors:     io.Discard,
+	}
+	if code := inLanes.drive(); code != 0 {
+		test.Fatalf("the run in lanes ended %d", code)
+	}
+	if !slices.Equal(sizes, []int{laneOwnBatches, laneOwnBatches}) {
+		test.Errorf("the own token's slots ran batches of %v, want two of %d", sizes, laneOwnBatches)
+	}
+}
