@@ -272,7 +272,7 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	// A file's unknown rule names and line-comment ranges don't depend on which rules ran, so the walk that holds
 	// the file's verdicts about them reports them once, and a runtime's share leaves them to it.
 	verdictsElsewhere := dispatcher.graph.DirectiveVerdictsElsewhere != nil &&
-		dispatcher.graph.DirectiveVerdictsElsewhere(sourceFile.FileName().AsString())
+		dispatcher.graph.DirectiveVerdictsElsewhere(sourceFile)
 	if !verdictsElsewhere {
 		reportUnknownRuleReferences(sourceFile, directives, dispatcher.catalog, report, dispatcher.unrunRuleReferences)
 		if resolution.UnusedDisableSeverity() != settings.SeverityOff {
