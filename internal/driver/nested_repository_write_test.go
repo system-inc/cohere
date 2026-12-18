@@ -18,11 +18,16 @@ import (
 // submodule's own ignore rules leave out, and a clone nobody declared, are left alone.
 func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *testing.T) {
 	test.Parallel()
-	formatter := prettierLike()
-	formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
-		return format_files.Enumerate(walkRoot, formatter.Handles)
+	// Each subtest builds its own, since the parallel subtests would otherwise share the fake's record of the root it
+	// enumerated.
+	walkingFormatter := func() *fakeFormatter {
+		formatter := prettierLike()
+		formatter.enumerate = func(walkRoot string) (format_files.Enumeration, error) {
+			return format_files.Enumerate(walkRoot, formatter.Handles)
+		}
+		return formatter
 	}
-	write := func(root string) nestedDriftCheck {
+	write := func(test *testing.T, formatter *fakeFormatter, root string) nestedDriftCheck {
 		test.Helper()
 		writeRoot, writeRootError := write_root.New(root)
 		if writeRootError != nil {
@@ -45,8 +50,9 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 
 	test.Run("every nested repository is formatted", func(test *testing.T) {
 		test.Parallel()
+		formatter := walkingFormatter()
 		root := nestedTree(test)
-		check := write(root)
+		check := write(test, formatter, root)
 		if !check.Wrote || nestedWritten(check) != 2 {
 			test.Fatalf("wrote %t, %d files, want 2: Thing.ts and Deep.ts", check.Wrote, nestedWritten(check))
 		}
@@ -65,7 +71,7 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 		}
 
 		// Formatted, the next pass writes nothing and reports nothing.
-		if again := write(root); nestedWritten(again) != 0 || len(again.Drift) != 0 {
+		if again := write(test, formatter, root); nestedWritten(again) != 0 || len(again.Drift) != 0 {
 			test.Errorf("a second pass wrote %d files and found %d drifted, want none", nestedWritten(again),
 				len(again.Drift))
 		}
@@ -73,6 +79,7 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 
 	test.Run("a nested repository the root ignores is left alone, with what it declares", func(test *testing.T) {
 		test.Parallel()
+		formatter := walkingFormatter()
 		root := nestedTree(test)
 		writeTree(test, root, map[string]string{
 			"Cohere.ts": settings_fixture.CohereTypeScript(
@@ -80,7 +87,7 @@ func TestARunThatWritesFormatsEveryNestedRepositoryTheRootDoesNotIgnore(test *te
 			),
 		})
 		before := treeSnapshot(test, filepath.Join(root, "library", "inner"))
-		check := write(root)
+		check := write(test, formatter, root)
 		if got := readForTest(test, filepath.Join(root, "library/source/Thing.ts")); got != thingFormatted {
 			test.Errorf("the library the root keeps was not formatted: %q", got)
 		}
