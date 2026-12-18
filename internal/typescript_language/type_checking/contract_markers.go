@@ -1,0 +1,235 @@
+package type_checking
+
+import (
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
+)
+
+/*
+ * ContractMarker is a type a rule reads as a contract the code it marks makes, written in the type where the
+ * contract applies rather than in a doc tag that names its subject as text (#6bjfem3). A parameter typed
+ * `MutatedType<Value>` says it is an out-parameter, and renaming the parameter moves the marker with it, where a
+ * renamed `@mutates <parameter>` would silently name nothing.
+ *
+ * Most markers are identity aliases, `type MutatedType<Value> = Value`, which TypeScript sees straight through: the
+ * checker erases the alias from every type it produces and keeps no alias symbol for the instantiation. So a marker
+ * is read from a type node as written (ContractMarkers.Annotates), never from a type. One is an empty interface a
+ * declaration extends, `extends AugmentationTargetInterface`, read from the heritage clause (ContractMarkers.Names).
+ *
+ * A marker is recognized by its declaration's name and shape, never by the path of the file declaring it, which stops
+ * matching when a folder moves (#krzykxb). The shape (IsContractMarkerDeclaration) is what keeps a same-named
+ * declaration that does something else from counting: an alias whose body isn't its own type parameter changes the
+ * type it marks, and an interface with members or a supertype holds something. A house that declares its own copy in
+ * the right shape declares the same contract, which is no wider than a doc tag any file could write.
+ */
+type ContractMarker struct {
+	// Name is the marker's declared name.
+	Name string
+
+	// Interface is whether the marker is an empty interface a declaration extends, rather than an identity alias a
+	// type node names.
+	Interface bool
+
+	// Placed is one further condition the marker's declaration must meet beyond its name and shape, nil for none.
+	Placed func(declaration *ast.Node) bool
+}
+
+var (
+	// MutatedMarker marks an out-parameter by contract: a write through it is the function's job
+	// (nexus/correctness-no-caller-data-mutation, beside `@mutates`).
+	MutatedMarker = ContractMarker{Name: "MutatedType"}
+
+	// ProcessStateMarker marks a parameter as state the whole process shares
+	// (nexus/correctness-no-caller-data-mutation, beside `@processState`).
+	ProcessStateMarker = ContractMarker{Name: "ProcessStateType"}
+
+	// InstallsAccessorMarker marks a decorator's return type: the decorator installs an accessor on the property it
+	// decorates (nexus/correctness-no-caller-data-mutation, beside `@installsAccessor`).
+	InstallsAccessorMarker = ContractMarker{Name: "InstallsAccessorType"}
+
+	// RunsInOrderMarker marks a method's return type: its calls run in turn by contract
+	// (nexus/performance-no-independent-await-in-loop, beside `@runsInOrder`).
+	RunsInOrderMarker = ContractMarker{Name: "RunsInOrderType"}
+
+	// AugmentationTargetMarker is the empty interface an interface extends to stay empty for declaration merging
+	// (@typescript-eslint/no-empty-object-type, beside `@augmentationTarget`).
+	AugmentationTargetMarker = ContractMarker{Name: "AugmentationTargetInterface", Interface: true}
+)
+
+/*
+ * IsContractMarkerDeclaration is whether a declaration is marker's own: named as marker is, and in its shape. An
+ * alias marker is a type alias with one type parameter, no constraint and no default, whose body is exactly a
+ * reference to that parameter. An interface marker is an exported interface with no type parameters, no heritage
+ * clause and no members. Read from syntax alone, so it needs no checker.
+ */
+func IsContractMarkerDeclaration(declaration *ast.Node, marker ContractMarker) bool {
+	if declaration == nil {
+		return false
+	}
+	name := declaration.Name()
+	if name == nil || name.Kind != ast.KindIdentifier || name.Text() != marker.Name {
+		return false
+	}
+	shaped := false
+	if marker.Interface {
+		shaped = declaration.Kind == ast.KindInterfaceDeclaration && isEmptyExportedInterface(declaration)
+	} else {
+		shaped = declaration.Kind == ast.KindTypeAliasDeclaration && isIdentityAlias(declaration)
+	}
+	return shaped && (marker.Placed == nil || marker.Placed(declaration))
+}
+
+// isIdentityAlias is a type alias declaration whose one type parameter, with no constraint and no default, is its
+// whole body, written with no parentheses and no type arguments.
+func isIdentityAlias(declaration *ast.Node) bool {
+	parameters := declaration.TypeParameters()
+	if len(parameters) != 1 {
+		return false
+	}
+	parameter := parameters[0].AsTypeParameterDeclaration()
+	if parameter.Constraint != nil || parameter.DefaultType != nil {
+		return false
+	}
+	body := declaration.Type()
+	if body == nil || body.Kind != ast.KindTypeReference || len(body.TypeArguments()) > 0 {
+		return false
+	}
+	bodyName := body.AsTypeReferenceNode().TypeName
+	return bodyName.Kind == ast.KindIdentifier && bodyName.Text() == parameters[0].Name().Text()
+}
+
+// isEmptyExportedInterface is an exported interface declaration with no type parameters, no heritage clause and no
+// members.
+func isEmptyExportedInterface(declaration *ast.Node) bool {
+	interfaceDeclaration := declaration.AsInterfaceDeclaration()
+	return ast.HasSyntacticModifier(declaration, ast.ModifierFlagsExport) &&
+		len(declaration.TypeParameters()) == 0 &&
+		(interfaceDeclaration.HeritageClauses == nil || len(interfaceDeclaration.HeritageClauses.Nodes) == 0) &&
+		len(declaration.Members()) == 0
+}
+
+// ContractMarkers reads contract markers through one checker, for one rule's walk of one file, and answers each
+// symbol once: a file names the same marker at many declarations.
+type ContractMarkers struct {
+	typeChecker *checker.Checker
+	answers     map[contractMarkerQuestion]bool
+}
+
+// contractMarkerQuestion is whether one symbol, past any import alias, is one marker's declaration.
+type contractMarkerQuestion struct {
+	symbol *ast.Symbol
+	marker string
+}
+
+// NewContractMarkers is a reader through typeChecker. With no checker it reads no marker, so a contract that needs
+// one fails closed.
+func NewContractMarkers(typeChecker *checker.Checker) *ContractMarkers {
+	return &ContractMarkers{typeChecker: typeChecker, answers: map[contractMarkerQuestion]bool{}}
+}
+
+/*
+ * Annotates is whether a type node, an annotation as written, names an alias marker: directly, past parentheses,
+ * through any import alias, re-export or namespace import, or through one non-generic type alias whose body names it,
+ * `type HubType = ProcessStateType<HubInterface>` with the annotation `HubType`, so a type can be declared as marked
+ * once. through is that one alias's declaration, nil when the annotation names the marker itself.
+ *
+ * Nothing deeper is followed: a generic alias wrapping the marker, `type LocalType<Value> = MutatedType<Value>`, and a
+ * union, array or any other node holding it name no marker, so a marker has one spelling and every other one fails
+ * closed.
+ */
+func (markers *ContractMarkers) Annotates(typeNode *ast.Node, marker ContractMarker) (marked bool, through *ast.Node) {
+	reference := typeReferenceOf(typeNode)
+	if reference == nil {
+		return false, nil
+	}
+	name := reference.AsTypeReferenceNode().TypeName
+	if markers.Names(name, marker) {
+		return true, nil
+	}
+	var named *ast.Node
+	for _, declaration := range markers.declarationsOf(name) {
+		if declaration.Kind == ast.KindTypeAliasDeclaration && len(declaration.TypeParameters()) == 0 {
+			named = declaration
+		}
+	}
+	if named == nil {
+		return false, nil
+	}
+	body := typeReferenceOf(named.Type())
+	if body == nil || !markers.Names(body.AsTypeReferenceNode().TypeName, marker) {
+		return false, nil
+	}
+	return true, named
+}
+
+// typeReferenceOf is a type node past parentheses when it is a type reference, or nil.
+func typeReferenceOf(typeNode *ast.Node) *ast.Node {
+	inner := typeNode
+	for inner != nil && inner.Kind == ast.KindParenthesizedType {
+		inner = inner.Type()
+	}
+	if inner == nil || inner.Kind != ast.KindTypeReference {
+		return nil
+	}
+	return inner
+}
+
+/*
+ * Names is whether a name as written resolves, through any import alias, to marker's declaration: an identifier, a
+ * qualified name in a type (`Markers.MutatedType`), or a property access in a heritage clause
+ * (`Markers.AugmentationTargetInterface`). Every declaration of the symbol has to be marker's own
+ * (IsContractMarkerDeclaration), whatever its kind, so an interface marker another declaration merges members into,
+ * an interface with members or a class, is no longer one, and neither is an alias marker a value shares a name with.
+ */
+func (markers *ContractMarkers) Names(name *ast.Node, marker ContractMarker) bool {
+	symbol := markers.symbolOf(name)
+	if symbol == nil {
+		return false
+	}
+	question := contractMarkerQuestion{symbol: symbol, marker: marker.Name}
+	if answer, asked := markers.answers[question]; asked {
+		return answer
+	}
+	declarations := symbol.Declarations()
+	answer := len(declarations) > 0
+	for _, declaration := range declarations {
+		if !IsContractMarkerDeclaration(declaration, marker) {
+			answer = false
+			break
+		}
+	}
+	markers.answers[question] = answer
+	return answer
+}
+
+// declarationsOf are the declarations a name resolves to, past any import alias.
+func (markers *ContractMarkers) declarationsOf(name *ast.Node) []*ast.Node {
+	symbol := markers.symbolOf(name)
+	if symbol == nil {
+		return nil
+	}
+	return symbol.Declarations()
+}
+
+// symbolOf is the symbol a name resolves to, past any import alias: an identifier, a qualified name's right side, or
+// a property access's name. nil with no checker or for any other node.
+func (markers *ContractMarkers) symbolOf(name *ast.Node) *ast.Symbol {
+	if markers.typeChecker == nil || name == nil {
+		return nil
+	}
+	identifier := name
+	switch name.Kind {
+	case ast.KindQualifiedName:
+		identifier = name.AsQualifiedName().Right
+	case ast.KindPropertyAccessExpression:
+		identifier = name.AsPropertyAccessExpression().Name()
+	}
+	if identifier.Kind != ast.KindIdentifier {
+		return nil
+	}
+	symbol := markers.typeChecker.GetSymbolAtLocation(identifier)
+	if symbol != nil && symbol.Flags()&ast.SymbolFlagsAlias != 0 {
+		symbol = checker.SkipAlias(symbol, markers.typeChecker)
+	}
+	return symbol
+}

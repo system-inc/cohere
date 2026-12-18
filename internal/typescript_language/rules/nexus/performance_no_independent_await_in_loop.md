@@ -27,9 +27,14 @@ fires only when every condition holds; the rule's doc comment carries the precis
    called as a function (`await callback()` over a list of callbacks), which runs code the loop was
    handed and is usually run in turn on purpose. A method called on the item (`await user.save()`)
    still counts. Nor does an await on a call to a method whose declaration, or a method it overrides or
-   implements, carries `@runsInOrder <why>`, resolved through the checker as `@mutates` is for
-   `nexus/correctness-no-caller-data-mutation`, so a hook's ordering is said once where it is declared.
-   A bare `@runsInOrder` is reported (`runsInOrderWithoutReason`) and declines nothing.
+   implements, returns `RunsInOrderType<...>`, resolved through the checker as `MutatedType` is for
+   `nexus/correctness-no-caller-data-mutation`, so a hook's ordering is said once where it is declared,
+   and a class implementing a marked interface method needn't repeat it:
+   `onInitialize(configuration: ConfigurationInterface): RunsInOrderType<Promise<void>>`. The marker is
+   an identity alias declared once in Nexus, read from the return type as written and recognized by its
+   declaration's name and shape, through any import, re-export, or one non-generic alias. The doc tag
+   `@runsInOrder <why>` says the same and is still read beside it (#6bjfem3); a bare `@runsInOrder` is
+   reported (`runsInOrderWithoutReason`) and declines nothing.
 3. **No loop-carried state.** Bindings are resolved through the checker; a binding is outer when no
    declaration of it lies inside the loop. Any write to an outer binding is silence, as is a `var` in
    the body, a write to the indexed form's counter, `+=`/`++` on an outer property, a plain `=` into

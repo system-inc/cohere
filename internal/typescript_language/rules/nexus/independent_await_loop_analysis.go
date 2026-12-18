@@ -31,6 +31,9 @@ type independentAwaitLoopAnalysis struct {
 
 	// bugFunctions knows nexus's bug functions, whose call writes only for a bug.
 	bugFunctions bugFunctions
+
+	// markers reads RunsInOrderType from a method's return type, for the whole file's walk.
+	markers *type_checking.ContractMarkers
 }
 
 // isIndependent runs the four judgments, cheapest first.
@@ -195,10 +198,12 @@ func (analysis *independentAwaitLoopAnalysis) awaitsTheItemCalled(operand *ast.N
 const independentAwaitLoopRunsInOrderTag = "runsInOrder"
 
 // awaitsAMethodThatRunsInOrder answers whether an await's operand calls a method whose declaration, or a method it
-// overrides or implements at any depth, carries `@runsInOrder <why>`. A module's `onInitialize`, a processor chain's
-// `process`: hooks whose contract is that each finishes before the next starts, which the loop calling them cannot
-// show and the method's own declaration can say once. The method is the one the call resolves to through the
-// checker, so a method that only shares the tagged one's name is not it. A bare tag declines nothing.
+// overrides or implements at any depth, says its calls run in turn: its return type is marked RunsInOrderType, read
+// from the annotation as written (type_checking.ContractMarkers.Annotates), or its doc carries `@runsInOrder <why>`.
+// A module's `onInitialize`, a processor chain's `process`: hooks whose contract is that each finishes before the next
+// starts, which the loop calling them cannot show and the method's own declaration can say once. The method is the
+// one the call resolves to through the checker, so a method that only shares the marked one's name is not it. A bare
+// tag declines nothing.
 func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(operand *ast.Node) bool {
 	unwrapped := independentAwaitLoopSkipWrappers(operand)
 	if unwrapped.Kind != ast.KindCallExpression {
@@ -224,6 +229,9 @@ func (analysis *independentAwaitLoopAnalysis) awaitsAMethodThatRunsInOrder(opera
 			)
 		}
 		for _, contract := range contracts {
+			if marked, _ := analysis.markers.Annotates(contract.Type(), type_checking.RunsInOrderMarker); marked {
+				return true
+			}
 			file := ast.GetSourceFileOfNode(contract)
 			for _, tag := range doc_tags.Named(file, contract, independentAwaitLoopRunsInOrderTag) {
 				if doc_tags.Reason(file, tag) != "" {

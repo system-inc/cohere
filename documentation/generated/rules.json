@@ -1429,7 +1429,7 @@
             "namespace": "@typescript-eslint",
             "origin": "typescript-eslint",
             "upstreamName": "@typescript-eslint/no-empty-object-type",
-            "typeAware": false,
+            "typeAware": true,
             "options": {
                 "elements": "one"
             },
