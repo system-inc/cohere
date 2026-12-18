@@ -93,7 +93,13 @@ func findContextIdentifiers(node *ast.Node, checker *checker.Checker) contextIde
 			}
 		}
 		if depth > 0 && ast.IsIdentifier(current) {
-			if entry := record(checker.GetSymbolAtLocation(current)); entry != nil {
+			// A shorthand property, `{ firstId }`, names the property at its location, so the binding it
+			// reads is the shorthand's value symbol, which is the reference upstream's walk records.
+			referenced := checker.GetSymbolAtLocation(current)
+			if parent := current.Parent; parent != nil && parent.Kind == ast.KindShorthandPropertyAssignment {
+				referenced = checker.GetShorthandAssignmentValueSymbol(parent)
+			}
+			if entry := record(referenced); entry != nil {
 				entry.referencedByInnerFunction = true
 			}
 		}
