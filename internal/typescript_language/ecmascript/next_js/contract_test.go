@@ -75,23 +75,35 @@ func TestIsRouteContractExport(test *testing.T) {
 func TestIsRouteHandlerFile(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
-		appDirectory string
-		filePath     string
-		want         bool
+		appDirectory   string
+		filePath       string
+		pageExtensions []string
+		want           bool
 	}{
-		{"/p/app", "/p/app/route.ts", true},
-		{"/p/app", "/p/app/api/x/route.tsx", true},
-		{"/p/src/app", "/p/src/app/api/route.js", true},
-		{"/p/app", "/p/src/app/api/route.ts", false},
-		{"/p/app", "/p/app/page.tsx", false},
-		{"/p/app", "/p/app/sitemap.ts", false},
-		{"/p/app", "/p/app/route.json", false},
-		{"/p/app", "/p/lib/route.ts", false},
-		{"/p/app", "/p/app/api/myroute.ts", false},
+		{"/p/app", "/p/app/route.ts", DefaultPageExtensions, true},
+		{"/p/app", "/p/app/api/x/route.tsx", DefaultPageExtensions, true},
+		{"/p/src/app", "/p/src/app/api/route.js", DefaultPageExtensions, true},
+		{"/p/app", "/p/src/app/api/route.ts", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/page.tsx", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/sitemap.ts", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/route.json", DefaultPageExtensions, false},
+		{"/p/app", "/p/lib/route.ts", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/api/myroute.ts", DefaultPageExtensions, false},
+		// A private folder, any directory segment below the app directory opening with `_`, is not routed.
+		{"/p/app", "/p/app/_internal/route.ts", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/api/_parts/x/route.ts", DefaultPageExtensions, false},
+		{"/p/app", "/p/app/api/x_/route.ts", DefaultPageExtensions, true},
+		{"/p/app", "/p/app/api/_route.ts", DefaultPageExtensions, false},
+		// The project's pageExtensions, not the defaults, say which extensions make a route handler.
+		{"/p/app", "/p/app/api/route.mdx", []string{"mdx", "ts"}, true},
+		{"/p/app", "/p/app/api/route.tsx", []string{"mdx", "ts"}, false},
+		{"/p/app", "/p/app/api/route.page.ts", []string{"ts", "page.ts"}, true},
+		{"/p/app", "/p/app/api/route.page.ts", []string{"page.ts"}, true},
 	}
 	for _, each := range cases {
-		if got := IsRouteHandlerFile(each.appDirectory, each.filePath); got != each.want {
-			test.Errorf("IsRouteHandlerFile(%q, %q) = %v, want %v", each.appDirectory, each.filePath, got, each.want)
+		if got := IsRouteHandlerFile(each.appDirectory, each.filePath, each.pageExtensions); got != each.want {
+			test.Errorf("IsRouteHandlerFile(%q, %q, %q) = %v, want %v", each.appDirectory, each.filePath,
+				each.pageExtensions, got, each.want)
 		}
 	}
 	if got := AppDirectoryOf("/p", func(directory string) bool { return directory == "/p/app/" }); got != "/p/app" {
@@ -99,5 +111,68 @@ func TestIsRouteHandlerFile(test *testing.T) {
 	}
 	if got := AppDirectoryOf("/p", func(string) bool { return false }); got != "/p/src/app" {
 		test.Errorf("the app directory with none is %q", got)
+	}
+}
+
+func TestIsRenderedFile(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		filePath       string
+		pageExtensions []string
+		want           bool
+	}{
+		{"/p/app/page.tsx", DefaultPageExtensions, true},
+		{"/p/app/shop/[id]/layout.js", DefaultPageExtensions, true},
+		{"/p/app/template.ts", DefaultPageExtensions, true},
+		{"/p/app/error.tsx", DefaultPageExtensions, true},
+		{"/p/app/not-found.tsx", DefaultPageExtensions, true},
+		{"/p/app/global-error.tsx", DefaultPageExtensions, true},
+		{"/p/app/route.ts", DefaultPageExtensions, false},
+		{"/p/app/sitemap.ts", DefaultPageExtensions, false},
+		{"/p/app/_parts/page.tsx", DefaultPageExtensions, false},
+		{"/p/app/page.json", DefaultPageExtensions, false},
+		{"/p/lib/page.tsx", DefaultPageExtensions, false},
+		{"/p/app/page.mdx", DefaultPageExtensions, false},
+		{"/p/app/page.mdx", []string{"mdx"}, true},
+		{"/p/app/page.tsx", []string{"mdx"}, false},
+	}
+	for _, each := range cases {
+		if got := IsRenderedFile("/p/app", each.filePath, each.pageExtensions); got != each.want {
+			test.Errorf("IsRenderedFile(%q, %q) = %v, want %v", each.filePath, each.pageExtensions, got, each.want)
+		}
+	}
+}
+
+func TestIsPagesRouterPage(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		filePath       string
+		pageExtensions []string
+		want           bool
+	}{
+		{"/p/pages/index.tsx", DefaultPageExtensions, true},
+		{"/p/pages/blog/[slug].js", DefaultPageExtensions, true},
+		{"/p/pages/_app.tsx", DefaultPageExtensions, true},
+		{"/p/pages/_document.tsx", DefaultPageExtensions, true},
+		{"/p/pages/_error.tsx", DefaultPageExtensions, true},
+		{"/p/pages/api/hello.ts", DefaultPageExtensions, false},
+		{"/p/pages/blog/api/x.ts", DefaultPageExtensions, true},
+		{"/p/pages/_parts/index.tsx", DefaultPageExtensions, false},
+		{"/p/pages/index.json", DefaultPageExtensions, false},
+		{"/p/pages/index.mdx", []string{"mdx"}, true},
+		{"/p/src/pages/index.tsx", DefaultPageExtensions, false},
+		{"/p/lib/index.tsx", DefaultPageExtensions, false},
+	}
+	for _, each := range cases {
+		if got := IsPagesRouterPage("/p/pages", each.filePath, each.pageExtensions); got != each.want {
+			test.Errorf("IsPagesRouterPage(%q, %q) = %v, want %v", each.filePath, each.pageExtensions, got, each.want)
+		}
+	}
+	rootPages := func(directory string) bool { return directory == "/p/pages" }
+	if got := PagesDirectoryOf("/p", rootPages); got != "/p/pages" {
+		test.Errorf("the pages directory with a root pages is %q", got)
+	}
+	if got := PagesDirectoryOf("/p", func(string) bool { return false }); got != "/p/src/pages" {
+		test.Errorf("the pages directory with none is %q", got)
 	}
 }

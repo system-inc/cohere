@@ -40,7 +40,6 @@ var tsDecisionsAllowed = map[string]string{
 
 	// A framework's own file convention: Next reads route.ts and its pageExtensions, which can't load .a.
 	"internal/typescript_language/rules/structure/file_context.go: /route.ts": "Next's route handler file convention",
-	"internal/typescript_language/ecmascript/next_js/contract.go: .ts":        "Next's default pageExtensions",
 }
 
 // tsDecision is one place cohere decides something on a name's `.ts` ending without asking

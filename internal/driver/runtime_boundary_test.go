@@ -18,10 +18,14 @@ const clientComponent = "'use client';\n\nexport type Props = { readonly label: 
 // boundaryOptions are the compiler options both of the fixture's tsconfigs set.
 const boundaryOptions = `"strict":true,"jsx":"preserve",`
 
+// pageOfWidget is a page that imports the 'use client' Widget.
+const pageOfWidget = "import { widget } from '../components/Widget';\n\nexport default widget;\n"
+
 const workerRuntime = `"runtimes":{"Worker":{"configuration":"tsconfig.node.json","roots":%s}}`
 
 // boundaryProject is a Next project whose runtime, Worker, has no DOM lib, rooted at routeRoots, where a route handler
-// imports a data module that imports the 'use client' Widget, which reads `window`. files override or add to it.
+// imports a data module that imports the 'use client' Widget, which reads `window`. The project has no page, so the
+// route handlers are all that Next's server runs. files override or add to it.
 func boundaryProject(test *testing.T, roots string, files map[string]string) string {
 	test.Helper()
 	include := `["app","data","components","next.config.ts","middleware.ts"]`
@@ -30,7 +34,6 @@ func boundaryProject(test *testing.T, roots string, files map[string]string) str
 		"tsconfig.node.json":    runtimesTsconfigOver(boundaryOptions+`"lib":["ES2022"],"types":[]`, include),
 		"next.config.ts":        "export default {};\n",
 		"app/api/x/route.ts":    "import { feed } from '../../../data/Feed';\n\nexport const GET = feed;\n",
-		"app/page.tsx":          "import { widget } from '../components/Widget';\n\nexport default widget;\n",
 		"data/Feed.ts":          "import { widget } from '../components/Widget';\n\nexport const feed = widget;\n",
 		"components/Widget.tsx": clientComponent,
 		"middleware.ts":         "export const middleware = 1;\n",
@@ -77,12 +80,106 @@ func TestARouteHandlersClientFileIsTheProjectsProgramsToJudge(test *testing.T) {
 // A page root of the same runtime renders Widget through SSR, which runs it, so its type errors are the runtime's.
 func TestAClientFileAPageRootReachesIsStillTheRuntimesToCheck(test *testing.T) {
 	test.Parallel()
-	root := boundaryProject(test, `["app/**/route.ts","app/page.tsx"]`, nil)
+	root := boundaryProject(test, `["app/**/route.ts","app/page.tsx"]`, map[string]string{"app/page.tsx": pageOfWidget})
 	found := widgetTypeErrors(test, root)
 	if len(found) == 0 || slices.ContainsFunc(found, func(finding printedTypeError) bool {
 		return !slices.Equal(finding.Runtimes, []string{"Worker"})
 	}) {
 		test.Errorf("the type errors at Widget.tsx are %+v, want some naming Worker", found)
+	}
+}
+
+// A runtime that runs Next's server renders every page, rooted or not, so a page no root names may import the client
+// file, and the stop at it is not proven: the type errors at Widget.tsx are the runtime's (#zbed9xx).
+func TestAClientFileAnUnrootedPageMayReachIsStillTheRuntimesToCheck(test *testing.T) {
+	test.Parallel()
+	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{"app/page.tsx": pageOfWidget})
+	found := widgetTypeErrors(test, root)
+	if len(found) == 0 || slices.ContainsFunc(found, func(finding printedTypeError) bool {
+		return !slices.Equal(finding.Runtimes, []string{"Worker"})
+	}) {
+		test.Errorf("the type errors at Widget.tsx are %+v, want some naming Worker", found)
+	}
+}
+
+// A `page` file in a private folder, one opening with `_`, is no route, and a file with an extension next.config's
+// pageExtensions leaves out is no page, so neither keeps the client file with the runtime.
+func TestAFileNextDoesNotRenderAsAPageDoesNotKeepTheClientFileWithTheRuntime(test *testing.T) {
+	test.Parallel()
+	for name, files := range map[string]map[string]string{
+		"a page in a private folder": {"app/_parts/page.tsx": strings.Replace(pageOfWidget, "'../", "'../../", 1)},
+		"a page with an extension next.config leaves out": {
+			"next.config.ts": "export default { pageExtensions: ['ts'] };\n",
+			"app/page.tsx":   pageOfWidget,
+		},
+	} {
+		root := boundaryProject(test, `["app/**/route.ts"]`, files)
+		if found := widgetTypeErrors(test, root); len(found) != 0 {
+			test.Errorf("%s: the type errors at Widget.tsx are %+v, want none", name, found)
+		}
+	}
+}
+
+// A page with an extension next.config's pageExtensions adds is a page, which the defaults alone would not name.
+func TestAPageWithAnExtensionNextConfigAddsKeepsTheClientFileWithTheRuntime(test *testing.T) {
+	test.Parallel()
+	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{
+		"next.config.ts": "const configuration = { pageExtensions: ['ts', 'tsx', 'mdx'] };\n\nexport default configuration;\n",
+		"app/page.mdx":   "# A page\n",
+	})
+	if found := widgetTypeErrors(test, root); len(found) == 0 {
+		test.Errorf("a page.mdx no root names, with mdx in pageExtensions, left Widget.tsx behind the boundary")
+	}
+}
+
+// A next.config whose page extensions can't be read, its object wrapped in a call as `withMdx({...})` does, may name
+// extensions the defaults don't, so no page is proven absent and the client file stays the runtime's.
+func TestAnUnreadableNextConfigKeepsTheClientFileWithTheRuntime(test *testing.T) {
+	test.Parallel()
+	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{
+		"next.config.ts": "const withMdx = (configuration: object): object => configuration;\n\n" +
+			"export default withMdx({ pageExtensions: ['ts', 'tsx', 'mdx'] });\n",
+		"app/page.mdx": "# A page\n",
+	})
+	if found := widgetTypeErrors(test, root); len(found) == 0 {
+		test.Errorf("a next.config that wraps its object left Widget.tsx behind the boundary")
+	}
+}
+
+// The Pages Router's pages are rendered by the same server, so one no root names, `pages/index.tsx` here, may import
+// the client file as an app page may. A file under pages/api is an API route, and one in a private folder is no page.
+func TestAClientFileAnUnrootedPagesRouterPageMayReachIsStillTheRuntimesToCheck(test *testing.T) {
+	test.Parallel()
+	pagesTree := func(name string) map[string]string {
+		return map[string]string{
+			name: "import { widget } from '../components/Widget';\n\nexport default widget;\n",
+		}
+	}
+	root := boundaryProject(test, `["app/**/route.ts"]`, pagesTree("pages/index.tsx"))
+	if found := widgetTypeErrors(test, root); len(found) == 0 {
+		test.Errorf("an unrooted pages/index.tsx left Widget.tsx behind the boundary")
+	}
+	for _, name := range []string{"pages/api/hello.tsx", "pages/_parts/index.tsx"} {
+		files := pagesTree(name)
+		if name == "pages/_parts/index.tsx" {
+			files = map[string]string{name: strings.Replace(files[name], "'../", "'../../", 1)}
+		}
+		root := boundaryProject(test, `["app/**/route.ts"]`, files)
+		if found := widgetTypeErrors(test, root); len(found) != 0 {
+			test.Errorf("%s: the type errors at Widget.tsx are %+v, want none", name, found)
+		}
+	}
+}
+
+// A declaration file the project's tsconfig holds reaches the client file by a type alone, so it makes nothing run: the
+// file stays the project's own program's to judge.
+func TestAClientFileOnlyADeclarationRootReachesIsTheProjectsProgramsToJudge(test *testing.T) {
+	test.Parallel()
+	root := boundaryProject(test, `["app/**/route.ts"]`, map[string]string{
+		"data/widget.d.ts": "declare const widget: typeof import('../components/Widget').widget;\n",
+	})
+	if found := widgetTypeErrors(test, root); len(found) != 0 {
+		test.Errorf("the type errors at Widget.tsx are %+v, want none", found)
 	}
 }
 
@@ -148,6 +245,8 @@ func TestTheClientBoundaryFollowsWhatChangesBetweenWarmRuns(test *testing.T) {
 		{"with its directive again", map[string]string{"components/Widget.tsx": clientComponent}, "", false},
 		{"without a next.config", nil, "next.config.ts", true},
 		{"with a next.config again", map[string]string{"next.config.ts": "export default {};\n"}, "", false},
+		{"with a page no root names", map[string]string{"app/page.tsx": pageOfWidget}, "", true},
+		{"without the page", nil, "app/page.tsx", false},
 	} {
 		if step.remove != "" {
 			removeFile(test, root, step.remove)
