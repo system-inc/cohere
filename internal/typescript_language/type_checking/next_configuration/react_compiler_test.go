@@ -514,6 +514,12 @@ func TestReactCompilerLocationIsTheRootOnlyWhereTheAnswersReadIt(test *testing.T
 			"the folder above, with a file there",
 			"export default { reactCompiler: { sources: ['work/shared'] } };\n", "../shared/helper.ts", true,
 		},
+		{
+			// The root folder's own name, with a file above the root, sits between the folder above and the root,
+			// which no findings key holds.
+			"the root folder's name, with a file above",
+			"export default { reactCompiler: { sources: ['project/app'] } };\n", "../shared/helper.ts", true,
+		},
 	} {
 		files := compilerFiles(row.configuration, nil)
 		if row.above != "" {
