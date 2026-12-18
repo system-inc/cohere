@@ -39,6 +39,18 @@ var (
 		"nexus/consistency-require-identifier-casing",
 		"requireCamelCaseKeyUnspelled",
 	)
+	identifierCasingAriaKeyText = policy.MessageOf(
+		"nexus/consistency-require-identifier-casing",
+		"requireAriaKeyFromReact",
+	)
+	identifierCasingDataKeyText = policy.MessageOf(
+		"nexus/consistency-require-identifier-casing",
+		"requireDataKeyIndexSignature",
+	)
+	identifierCasingCustomPropertyKeyText = policy.MessageOf(
+		"nexus/consistency-require-identifier-casing",
+		"requireCustomPropertyKeyIndexSignature",
+	)
 )
 
 // messageIdentifierCasing renders a finding's message. A name opening on an underscore is told about the
@@ -99,7 +111,10 @@ func messageIdentifierCasing(
 // marker is the only way to say a spelling is someone else's. A numeric key, a computed key whose name
 // is not known, and an index signature are not judged. A single word in capitals, `ID`, reads as
 // UpperCamelCase here and is consistency-no-uppercase-initialism's to judge. A key is reported without
-// a fix: its reads cross files, and the type may be a wire shape still waiting for its marker.
+// a fix: its reads cross files, and the type may be a wire shape still waiting for its marker. A key the
+// web platform reads by name is reported too, with the spelling that keeps it written in the type: an
+// `aria-` key taken from React's AriaAttributes by `Pick`, and `data-` and `--` keys declared by a
+// template-literal index signature, since a camel spelling would pass and stop reaching the element.
 //
 // A class's properties and an object literal's keys are not judged. An object literal takes its keys
 // from the type it is written against, and that type is where they are judged, while a class's
@@ -372,7 +387,9 @@ func judgeIdentifierCasingKey(ruleContext rule.Context, node *ast.Node) {
 // messageIdentifierCasingKey renders a key's finding. The suggestion is the converter's, once every run of
 // characters an identifier cannot hold is read as the word boundary an underscore marks, so `x-api-key`
 // is told `xApiKey`. A key opening on a capital keeps it, as a variant key does, unless it shouts, and a
-// key no camel spelling reaches, `2xl`, is told so without one.
+// key no camel spelling reaches, `2xl`, is told so without one. A key the platform reads under its own
+// spelling is told the spelling in the type that keeps it, since a camel one would pass and stop reaching
+// the element.
 func messageIdentifierCasingKey(text string, owner string) rule.Message {
 	words := strings.Map(func(character rune) rune {
 		if unicode.IsLetter(character) || unicode.IsDigit(character) {
@@ -383,6 +400,15 @@ func messageIdentifierCasingKey(text string, owner string) rule.Message {
 	suggestion := constantNameToCamelCase(words)
 	if startsWithUppercase(words) && !isScreamingSnakeCase(words) {
 		suggestion = upperCamelCaseSuggestion(words)
+	}
+	if platformText, isPlatformKey := platformKeyAdviceOf(text); isPlatformKey {
+		values := map[string]string{"name": text, "owner": owner}
+		// `data-` opens ordinary words too, as an event named `data-loaded` does, so its advice also gives
+		// the camel spelling for a key that names something of ours.
+		if platformText == identifierCasingDataKeyText {
+			values["suggestion"] = suggestion
+		}
+		return rule.Message{Id: platformText.Id, Description: platformText.Render(values)}
 	}
 	if !isCamelCase(suggestion) && !isUpperCamelCaseName(suggestion) {
 		return rule.Message{
@@ -396,6 +422,27 @@ func messageIdentifierCasingKey(text string, owner string) rule.Message {
 			map[string]string{"name": text, "owner": owner, "suggestion": suggestion},
 		),
 	}
+}
+
+// platformKeyAdviceOf picks the advice for a key spelled in a grammar the web platform reads by name: an
+// ARIA attribute, `aria-invalid`, taken from React's own type; a data attribute, `data-state`, or a CSS
+// custom property, `--drawer-width`, declared by a template-literal index signature. It chooses advice
+// only, and the key is reported all the same, since the type itself is where it says whose spelling it
+// is.
+func platformKeyAdviceOf(key string) (policy.MessageHandle, bool) {
+	for _, grammar := range []struct {
+		prefix string
+		text   policy.MessageHandle
+	}{
+		{"aria-", identifierCasingAriaKeyText},
+		{"data-", identifierCasingDataKeyText},
+		{"--", identifierCasingCustomPropertyKeyText},
+	} {
+		if len(key) > len(grammar.prefix) && strings.HasPrefix(key, grammar.prefix) {
+			return grammar.text, true
+		}
+	}
+	return policy.MessageHandle{}, false
 }
 
 // keyOwnerOf names the type a key belongs to for its message: the interface or type alias whose shape

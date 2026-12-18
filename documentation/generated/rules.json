@@ -9809,8 +9809,11 @@
             "typeAware": true,
             "messageIds": [
                 "noLeadingUnderscore",
+                "requireAriaKeyFromReact",
                 "requireCamelCaseKey",
                 "requireCamelCaseKeyUnspelled",
+                "requireCustomPropertyKeyIndexSignature",
+                "requireDataKeyIndexSignature",
                 "requireLowerCamelCaseValue",
                 "requireUpperCamelCaseCapital",
                 "requireUpperCamelCaseType"
