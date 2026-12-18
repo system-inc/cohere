@@ -37,7 +37,18 @@ func absoluteTests(ruleContext rule.Context, other *ast.SourceFile, resolved rul
 		hasFolder(fileName, "/tests/") ||
 		slices.Contains(strings.Split(fileName, "/"), "tests") || // want: slices.Contains
 		segmentNamed(fileName) ||
-		splitByHand(fileName)
+		splitByHand(fileName) ||
+		hasSegment(fileName, "tests")
+}
+
+// hasSegment compares each folder with the folder its caller asks after, as module_roots' hasPathSegment does.
+func hasSegment(name string, wanted string) bool {
+	for _, part := range strings.Split(name, "/") {
+		if part == wanted { // want: ==
+			return true
+		}
+	}
+	return false
 }
 
 // splitByHand cuts the name's folders out between separators, as next_js's splitSegments does, and compares each.
@@ -102,7 +113,8 @@ func rootedTests(ruleContext rule.Context, other *ast.SourceFile) bool {
 		fileName[strings.LastIndex(fileName, "/")+1:] == "page.tsx" ||
 		fileName == other.FileName().AsString() ||
 		fileName != "" ||
-		(under && strings.HasPrefix(below, "source/"))
+		(under && strings.HasPrefix(below, "source/")) ||
+		hasSegment(rule.PathFromRoot(root, fileName), "tests")
 }
 
 var extensions = []string{".tsx", ".mts"}

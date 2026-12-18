@@ -527,9 +527,18 @@ func (reader absoluteFileNameReader) initializedValues(name *ast.Ident, depth in
 }
 
 // comparesToText is whether subject holds a piece of a source file's absolute name, a folder's name, and other is
-// constant text. A whole absolute name equals no constant a rule would write.
+// text that is no absolute path: a constant other than the empty string, or a name the code handed in, as
+// `part == segment` compares each folder with the folder its caller asks after. A whole absolute name equals no
+// constant a rule would write, and two absolute paths compared read the same at any location.
 func (reader absoluteFileNameReader) comparesToText(subject ast.Expr, other ast.Expr) bool {
-	return reader.taint(subject)&(holdsFileName|holdsSegment) == holdsFileName|holdsSegment && reader.isText(other)
+	if reader.taint(subject)&(holdsFileName|holdsSegment) != holdsFileName|holdsSegment || reader.taint(other) != 0 {
+		return false
+	}
+	if text, isConstant := reader.constantText(other); isConstant {
+		return text != ""
+	}
+	otherType := reader.scanned.typeInformation.TypeOf(other)
+	return otherType != nil && holdsText(otherType)
 }
 
 // isText is whether an expression is constant text other than the empty string, which every location reads alike.
