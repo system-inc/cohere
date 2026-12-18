@@ -899,6 +899,60 @@ func TestEachBrandMintIsNamedInTheAccount(test *testing.T) {
 	}
 }
 
+// Each site a rule left unjudged for an undecided compilation is named in the account and in the --json gaps, one by
+// file, line and column in a reader's order, with its reason, which may hold any text (#7c2y6ad). A rule's other
+// notes stay notes.
+// Not parallel: it renders through writeLintReport, which sets testInvocation's summary
+func TestEachUndecidedCompilationIsNamed(test *testing.T) {
+	restorePackageStateAfter(test)
+	ruleName := "structure/react-component-no-compiler-bailout"
+	undecided := func(position string, reason string) string {
+		return rule.CompilationUndecidedNotePrefix + position + " " + reason
+	}
+	result := program.Result{
+		Coverage: program.Coverage{
+			RulesOffered:   map[string]int{ruleName: 2},
+			RulesListening: map[string]int{ruleName: 2},
+		},
+		Notes: map[string]program.RuleNotes{
+			"/project/Receipt.tsx": {ruleName: {
+				undecided("14:3", "upstream raises an Invariant: Unexpected terminal in optional"): 1,
+				undecided("9:17", "a callback handed to `memo` or `forwardRef` at 9:17"):           1,
+				"compiled": 3,
+			}},
+			"/project/Ledger.tsx": {ruleName: {undecided("2:1", "compilationMode `all`"): 1}},
+		},
+	}
+	rules := rule_testing.EntriesOf(test, rule.Rule[rule.NoOptions]{Name: ruleName})
+
+	output := renderLintReport(lintReport{Result: result, Rules: rules, WalkCost: "in 1s"})
+	requireLines(test, output,
+		"  compilation undecided: /project/Ledger.tsx:2:1 left unjudged by "+ruleName+": compilationMode `all`\n"+
+			"  compilation undecided: /project/Receipt.tsx:9:17 left unjudged by "+ruleName+
+			": a callback handed to `memo` or `forwardRef` at 9:17\n"+
+			"  compilation undecided: /project/Receipt.tsx:14:3 left unjudged by "+ruleName+
+			": upstream raises an Invariant: Unexpected terminal in optional\n",
+	)
+	if count := strings.Count(output, "  compilation undecided: "); count != 3 {
+		test.Errorf("the account named %d sites, want 3, so a note that is no site was named as one:\n%s",
+			count, output)
+	}
+	want := []compilationUndecidedSite{
+		{Rule: ruleName, Path: "/project/Ledger.tsx", Line: 2, Column: 1, Reason: "compilationMode `all`"},
+		{
+			Rule: ruleName, Path: "/project/Receipt.tsx", Line: 9, Column: 17,
+			Reason: "a callback handed to `memo` or `forwardRef` at 9:17",
+		},
+		{
+			Rule: ruleName, Path: "/project/Receipt.tsx", Line: 14, Column: 3,
+			Reason: "upstream raises an Invariant: Unexpected terminal in optional",
+		},
+	}
+	if !slices.Equal(testInvocation.summary.Gaps.CompilationUndecided, want) {
+		test.Errorf("the gaps hold %+v, want %+v", testInvocation.summary.Gaps.CompilationUndecided, want)
+	}
+}
+
 // A rule that skipped some of the files it was offered and registered nothing on the rest gave no reason
 // for the rest, so it still prints as having checked nothing there
 // Not parallel: it renders through writeLintReport, which sets testInvocation's summary

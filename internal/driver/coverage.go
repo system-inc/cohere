@@ -758,6 +758,64 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 	invocation.summary.Gaps.PatternTimeouts = patternTimeoutsIn(report.Result.Notes)
 	writePatternTimeouts(account, invocation.summary.Gaps.PatternTimeouts)
 	declineRunCacheOnPatternTimeouts(invocation, invocation.summary.Gaps.PatternTimeouts)
+	invocation.summary.Gaps.CompilationUndecided = compilationUndecidedIn(report.Result.Notes)
+	writeCompilationUndecided(account, invocation.summary.Gaps.CompilationUndecided)
+}
+
+// compilationUndecidedIn gathers, from every file's notes, each site a rule left unjudged because the port could
+// not decide whether React Compiler compiles it (rule.Context.CompilationUndecided), sorted by file, position and
+// rule so the account reads the same way every run.
+func compilationUndecidedIn(notes map[string]program.RuleNotes) []compilationUndecidedSite {
+	var sites []compilationUndecidedSite
+	for fileName, fileNotes := range notes {
+		for ruleName, counts := range fileNotes {
+			for key := range counts {
+				undecided, isUndecided := strings.CutPrefix(key, rule.CompilationUndecidedNotePrefix)
+				if !isUndecided {
+					continue
+				}
+				position, reason, _ := strings.Cut(undecided, " ")
+				lineText, columnText, _ := strings.Cut(position, ":")
+				// Ignored: the key is rule.Context.CompilationUndecided's own, `<line>:<column> <reason>`, so a
+				// line that fails to parse reads as 0 rather than dropping the site from the account.
+				line, _ := strconv.Atoi(lineText)
+				// Ignored: as the line's, a column that fails to parse reads as 0 and the site is still named.
+				column, _ := strconv.Atoi(columnText)
+				sites = append(sites, compilationUndecidedSite{
+					Rule:   ruleName,
+					Path:   fileName,
+					Line:   line,
+					Column: column,
+					Reason: reason,
+				})
+			}
+		}
+	}
+	sort.Slice(sites, func(left, right int) bool {
+		if sites[left].Path != sites[right].Path {
+			return sites[left].Path < sites[right].Path
+		}
+		if sites[left].Line != sites[right].Line {
+			return sites[left].Line < sites[right].Line
+		}
+		if sites[left].Column != sites[right].Column {
+			return sites[left].Column < sites[right].Column
+		}
+		if sites[left].Rule != sites[right].Rule {
+			return sites[left].Rule < sites[right].Rule
+		}
+		return sites[left].Reason < sites[right].Reason
+	})
+	return sites
+}
+
+// writeCompilationUndecided names each site a rule left unjudged for an undecided compilation, one line each with
+// its file, line and column, the rule and the reason, so no such site passes as checked.
+func writeCompilationUndecided(out *bufio.Writer, sites []compilationUndecidedSite) {
+	for _, site := range sites {
+		fmt.Fprintf(out, "  compilation undecided: %s:%d:%d left unjudged by %s: %s\n",
+			site.Path, site.Line, site.Column, site.Rule, site.Reason)
+	}
 }
 
 // declineRunCacheOnPatternTimeouts keeps a run any pattern ran out of time in out of the run cache, as the findings

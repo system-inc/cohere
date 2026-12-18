@@ -1438,6 +1438,28 @@
                             },
                             "description": "Each regular expression a rule was handed, by its options or by the source under lint, that ran past its time bound in a file, sorted by file, rule and pattern. The rule acted on a stand-in for the pattern's answer there: an allow pattern's overrun allowed, a restricting pattern's reported nothing, so a finding may be missing. The run is incomplete. Absent when there are none."
                         },
+                        "compilationUndecided": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rule", "path", "line", "column", "reason"],
+                                "properties": {
+                                    "rule": {
+                                        "type": "string",
+                                        "description": "The rule that left the site unjudged."
+                                    },
+                                    "path": { "type": "string", "description": "The file the site is in." },
+                                    "line": { "type": "integer", "description": "The site's line, from 1." },
+                                    "column": { "type": "integer", "description": "The site's column, from 1." },
+                                    "reason": {
+                                        "type": "string",
+                                        "description": "Why the port could not decide whether React Compiler compiles the function holding the site."
+                                    }
+                                }
+                            },
+                            "description": "Each site a rule judging React Compiler's output left unjudged, because the port could not decide whether the compiler compiles the function holding it, with the reason, sorted by file, position and rule. Not a failure: the rule stayed silent there rather than guess. Absent when there are none."
+                        },
                         "withheldInDependencyCgo": {
                             "type": "array",
                             "items": {

@@ -79,6 +79,7 @@ func (walk *bailoutWalk) findUpstreamContextIdentifiers() *CompilerBailout {
 		default:
 			thrown = &CompilerBailout{
 				Category: CompilerBailoutCategoryTodo,
+				Stage:    CompilerStageLowering,
 				Reason: "[FindContextIdentifiers] Cannot handle Object destructuring assignment target " +
 					babelType(unwrapped),
 				Range: tokenRange(walk.sourceFile, unwrapped),

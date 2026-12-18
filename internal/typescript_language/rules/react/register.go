@@ -27,7 +27,11 @@ import (
 // be silently short. `registry` imports every rule package for exactly that reason, and the parity
 // guard reads the result against the inventory, so a package dropped from those imports shows up as
 // rules that vanished rather than as a quieter run.
+//
+// The default-on validators share their findings with hir.Compilation first, so the catalog registers the
+// shared run (compilation_validators.go).
 func init() {
+	shareCompilationValidators()
 	rule.Register(
 		rule.Registration[CompilerRuleOptions]{Rule: Configuration, Decode: DecodeCompilerRuleOptions},
 		rule.Registration[CompilerRuleOptions]{Rule: ErrorBoundaries, Decode: DecodeCompilerRuleOptions},

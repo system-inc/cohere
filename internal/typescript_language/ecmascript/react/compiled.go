@@ -78,6 +78,78 @@ func IsInsideComponentOrHook(node *ast.Node) bool {
 	return false
 }
 
+// IsCompilationRoot reports whether React Compiler compiles a function as a root in infer mode: the shared gate
+// (`IsComponentOrHookLike` and `IsReachableRootPosition`), narrowed to the outermost function it accepts. The
+// compiler skips a function's subtree once it queues it, so a component declared inside a compiled component is
+// lowered as part of it, never compiled on its own. A reachable position passes only through component-or-hook-named
+// functions, and the first of those with evidence of its own is the root that swallows this one.
+func IsCompilationRoot(function *ast.Node) bool {
+	if !IsComponentOrHookLike(function) || !IsReachableRootPosition(function) {
+		return false
+	}
+	for current := function.Parent; current != nil; current = current.Parent {
+		if ast.IsFunctionLike(current) && IsComponentOrHookLike(current) {
+			return false
+		}
+	}
+	return true
+}
+
+// CompilationRootOf is the function React Compiler compiles, in infer mode, that holds node: node itself when it is
+// a root, else the root it is nested in. Nil when no root holds it, so the compiler never sees it.
+func CompilationRootOf(node *ast.Node) *ast.Node {
+	for current := node; current != nil; current = current.Parent {
+		if ast.IsFunctionLike(current) && IsCompilationRoot(current) {
+			return current
+		}
+	}
+	return nil
+}
+
+// MemoOrForwardRefCallbackOf is the function holding node that is handed straight to `memo` or `forwardRef`
+// (`React.memo`, `React.forwardRef`) at a position the root traversal reaches, and writes JSX or calls a hook, or
+// nil. Upstream's `getComponentOrHookLike` compiles such a callback as a component (`isMemoCallback`,
+// `isForwardRefCallback`, matched by name as here), measured on 1.0.0 for a named function expression, an arrow,
+// and a forwardRef arrow. The shared gate doesn't reach it, so a verdict there is the caller's gap to name.
+func MemoOrForwardRefCallbackOf(node *ast.Node) *ast.Node {
+	for current := node; current != nil; current = current.Parent {
+		if current.Kind != ast.KindFunctionExpression && current.Kind != ast.KindArrowFunction {
+			continue
+		}
+		call := SkipParenthesesUpward(current)
+		if call == nil || call.Kind != ast.KindCallExpression {
+			continue
+		}
+		arguments := call.AsCallExpression().Arguments
+		if arguments == nil || len(arguments.Nodes) == 0 || ast.SkipParentheses(arguments.Nodes[0]) != current {
+			continue
+		}
+		if isMemoOrForwardRefCallee(call.AsCallExpression().Expression) && IsReachableRootPosition(call) &&
+			callsHooksOrCreatesJsx(current) {
+			return current
+		}
+	}
+	return nil
+}
+
+// isMemoOrForwardRefCallee is upstream's `isReactAPI(callee, 'memo')` and its `forwardRef` twin: the bare
+// name, or the name read off `React`.
+func isMemoOrForwardRefCallee(callee *ast.Node) bool {
+	written := ast.SkipParentheses(callee)
+	name := ""
+	switch written.Kind {
+	case ast.KindIdentifier:
+		name = written.Text()
+	case ast.KindPropertyAccessExpression:
+		access := written.AsPropertyAccessExpression()
+		if access.Expression.Kind != ast.KindIdentifier || access.Expression.Text() != "React" {
+			return false
+		}
+		name = access.Name().Text()
+	}
+	return name == "memo" || name == "forwardRef"
+}
+
 // IsReachableRootPosition reports whether the traversal picking compilation roots can reach a
 // function-like node at all.
 //

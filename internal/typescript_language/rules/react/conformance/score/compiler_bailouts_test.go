@@ -313,8 +313,8 @@ func joinCompilerVerdicts(test *testing.T) []functionJoin {
 	return joins
 }
 
-// joinFixture builds one fixture as `Analyze` does and answers for each function upstream considered.
-func joinFixture(test *testing.T, fixture react_conformance.Fixture, verdict upstreamFixtureVerdict) []functionJoin {
+// buildFixture builds one fixture as `Analyze` does: its program and its file, or nil after reporting why not.
+func buildFixture(test *testing.T, fixture react_conformance.Fixture) (*program.Graph, *ast.SourceFile) {
 	test.Helper()
 	directory := test.TempDir()
 	path := filepath.Join(directory, filepath.Base(fixture.Name))
@@ -332,16 +332,22 @@ func joinFixture(test *testing.T, fixture react_conformance.Fixture, verdict ups
 	})
 	if buildError != nil {
 		test.Errorf("%s does not build: %v", fixture.Name, buildError)
-		return nil
+		return nil, nil
 	}
-	var sourceFile *ast.SourceFile
 	for _, candidate := range graph.ProjectFiles() {
 		if filepath.ToSlash(candidate.FileName().AsString()) == filepath.ToSlash(path) {
-			sourceFile = candidate
+			return graph, candidate
 		}
 	}
+	test.Errorf("%s is not in its program", fixture.Name)
+	return nil, nil
+}
+
+// joinFixture builds one fixture and answers for each function upstream considered.
+func joinFixture(test *testing.T, fixture react_conformance.Fixture, verdict upstreamFixtureVerdict) []functionJoin {
+	test.Helper()
+	graph, sourceFile := buildFixture(test, fixture)
 	if sourceFile == nil {
-		test.Errorf("%s is not in its program", fixture.Name)
 		return nil
 	}
 	fileChecker, release := graph.CheckerForFile(context.Background(), sourceFile)

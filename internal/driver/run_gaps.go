@@ -119,6 +119,11 @@ type runGaps struct {
 	// be missing. A gap that makes the run incomplete, not a failure. Each is named, never only counted, sorted by
 	// file, rule and pattern.
 	PatternTimeouts []patternTimeout `json:"patternTimeouts,omitempty"`
+	// CompilationUndecided is each site a rule judging React Compiler's output left unjudged because the port
+	// could not decide whether the compiler compiles the function holding it (rule.Context.CompilationUndecided),
+	// with the reason, sorted by file, position and rule (#7c2y6ad). Not a failure: the rule stayed silent there
+	// rather than guess. Each is named, never only counted.
+	CompilationUndecided []compilationUndecidedSite `json:"compilationUndecided,omitempty"`
 	// WithheldInDependencyCgo is each file of a dependency with cgo files whose type errors a Go run withheld,
 	// since no cgo tool ran and the faked package "C" is what they are about, sorted by file as the child sends
 	// them. A gap, not a failure: they are a dependency's, not the project's to fix. Each is named, never only
@@ -166,6 +171,16 @@ type patternTimeout struct {
 	Pattern string `json:"pattern"`
 	Path    string `json:"path"`
 	Count   int    `json:"count"`
+}
+
+// compilationUndecidedSite is one site a rule left unjudged because the port could not decide whether React
+// Compiler compiles the function holding it: the rule, the file, the one-based line and column, and why.
+type compilationUndecidedSite struct {
+	Rule   string `json:"rule"`
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	Reason string `json:"reason"`
 }
 
 // runtimeUnreadImport is one dynamic import a runtime could not read: the runtime, by its label (`Node`, `Library:

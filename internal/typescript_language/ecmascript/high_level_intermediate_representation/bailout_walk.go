@@ -34,6 +34,14 @@ const (
 	todoForInInit    = "Support non-trivial for..in inits"
 )
 
+// Upstream's texts for the `Invariant`s the walk records, each measured on 1.0.0. A loop's is the text of
+// the shapes measured; others raise the value-block `Todo` instead (see `valueBlockInTry`).
+const (
+	invariantOptionalInTry = "Unexpected terminal in optional"
+	invariantLoopInTry     = "Expected non-existing phi operand's predecessor to have been mapped to a new terminal"
+	invariantForOfDefault  = "Expected branch block to end in an instruction that sets the test value"
+)
+
 // reachability is whether upstream's control-flow graph keeps the block a construct lowers into.
 //
 // Upstream's `HIRBuilder.build` keeps a block reached through successor edges from the entry, and
@@ -129,14 +137,19 @@ type bailoutWalk struct {
 	// when lowering raised nothing.
 	reactive  *CompilerBailout
 	generated *CompilerBailout
+	// invariants are the shapes where upstream raises an `Invariant`, an internal error rather than a
+	// `Todo`, in the order met: see `invariant`.
+	invariants []CompilerBailout
 }
 
-// findCompilationTodos returns the `Todo`s upstream raises compiling one function.
+// findCompilationTodos returns the `Todo`s upstream raises compiling one function, and beside them the
+// shapes where it raises an `Invariant`.
 //
 // One thrown `Todo` replaces everything: a throw unwinds past the errors lowering had collected, so
 // upstream logs only it. Otherwise lowering's own list stands, and only an empty list lets the
-// function reach the later passes.
-func findCompilationTodos(node *ast.Node, typeChecker *checker.Checker) []CompilerBailout {
+// function reach the later passes. The `Invariant` shapes are kept whatever the `Todo`s are, since
+// what they mean depends on what else the function holds, which hir.Compilation weighs.
+func findCompilationTodos(node *ast.Node, typeChecker *checker.Checker) ([]CompilerBailout, []CompilerBailout) {
 	walk := &bailoutWalk{
 		typeChecker: typeChecker,
 		sourceFile:  ast.GetSourceFileOfNode(node),
@@ -144,22 +157,22 @@ func findCompilationTodos(node *ast.Node, typeChecker *checker.Checker) []Compil
 		context:     map[*ast.Symbol]bool{},
 	}
 	if thrown := walk.findUpstreamContextIdentifiers(); thrown != nil {
-		return []CompilerBailout{*thrown}
+		return []CompilerBailout{*thrown}, nil
 	}
 	walk.visitFunction(node)
 	switch {
 	case walk.abandoned:
-		return nil
+		return nil, walk.invariants
 	case walk.thrown != nil:
-		return []CompilerBailout{*walk.thrown}
+		return []CompilerBailout{*walk.thrown}, walk.invariants
 	case len(walk.lowered) > 0:
-		return walk.lowered
+		return walk.lowered, walk.invariants
 	case walk.reactive != nil:
-		return []CompilerBailout{*walk.reactive}
+		return []CompilerBailout{*walk.reactive}, walk.invariants
 	case walk.generated != nil:
-		return []CompilerBailout{*walk.generated}
+		return []CompilerBailout{*walk.generated}, walk.invariants
 	}
-	return nil
+	return nil, walk.invariants
 }
 
 // stopped is whether a thrown error has ended the compilation.
@@ -172,7 +185,7 @@ func (walk *bailoutWalk) lower(reason string, node *ast.Node) {
 	if walk.stopped() {
 		return
 	}
-	walk.lowered = append(walk.lowered, walk.bailout(reason, node))
+	walk.lowered = append(walk.lowered, walk.bailout(reason, CompilerStageLowering, node))
 }
 
 // throw records a `Todo` upstream throws.
@@ -180,7 +193,7 @@ func (walk *bailoutWalk) throw(reason string, node *ast.Node) {
 	if walk.stopped() {
 		return
 	}
-	thrown := walk.bailout(reason, node)
+	thrown := walk.bailout(reason, CompilerStageLowering, node)
 	walk.thrown = &thrown
 }
 
@@ -188,7 +201,7 @@ func (walk *bailoutWalk) throw(reason string, node *ast.Node) {
 // functions that are emitted.
 func (walk *bailoutWalk) reactiveTodo(reason string, node *ast.Node) {
 	if walk.reactive == nil && walk.frame.emitted && walk.frame.reach == reachUsed {
-		reactive := walk.bailout(reason, node)
+		reactive := walk.bailout(reason, CompilerStageReactiveFunction, node)
 		walk.reactive = &reactive
 	}
 }
@@ -196,14 +209,30 @@ func (walk *bailoutWalk) reactiveTodo(reason string, node *ast.Node) {
 // generatedTodo records the first `Todo` of `CodegenReactiveFunction`.
 func (walk *bailoutWalk) generatedTodo(reason string, node *ast.Node) {
 	if walk.generated == nil && walk.frame.emitted && walk.frame.reach == reachUsed {
-		generated := walk.bailout(reason, node)
+		generated := walk.bailout(reason, CompilerStageCodegen, node)
 		walk.generated = &generated
 	}
 }
 
-func (walk *bailoutWalk) bailout(reason string, node *ast.Node) CompilerBailout {
+// invariant records a shape where upstream raises an `Invariant`, in a used block of a function that is
+// emitted, since the passes that raise them read only those. Upstream bails on each, but an `Invariant` is
+// the compiler's own internal error, so its text is no reason a rule could promise, and for a loop the
+// pass raises a `Todo` instead for some shapes: hir.Compilation reads each as undecided.
+func (walk *bailoutWalk) invariant(reason string, node *ast.Node) {
+	if walk.stopped() || !walk.frame.emitted || walk.frame.reach != reachUsed {
+		return
+	}
+	walk.invariants = append(walk.invariants, CompilerBailout{
+		Category: CompilerBailoutCategoryInvariant,
+		Reason:   reason,
+		Range:    tokenRange(walk.sourceFile, node),
+	})
+}
+
+func (walk *bailoutWalk) bailout(reason string, stage CompilerStage, node *ast.Node) CompilerBailout {
 	return CompilerBailout{
 		Category: CompilerBailoutCategoryTodo,
+		Stage:    stage,
 		Reason:   reason,
 		Range:    tokenRange(walk.sourceFile, node),
 	}
@@ -499,11 +528,18 @@ func (walk *bailoutWalk) visitForInOrOf(node *ast.Node, label string) {
 // `Support non-trivial for..of inits` otherwise: when the binding is a context variable, which stores
 // as `StoreContext`; when a pattern nests a pattern, which lowers to a second destructure; and when
 // the target is a property, which lowers to a load and a store.
+//
+// A default anywhere in a `for...of` head's pattern is a value block in the head, and outside a `try`
+// body, where the value-block `Todo` comes first, upstream raises an `Invariant` on it, in the compiled
+// function and in a nested one alike.
 func (walk *bailoutWalk) checkLoopHead(node *ast.Node, isForOf bool) {
 	head := node.AsForInOrOfStatement().Initializer
 	reason := todoForInInit
 	if isForOf {
 		reason = todoForOfInit
+		if len(walk.frame.handlers) == 0 && holdsDefault(head) {
+			walk.invariant(invariantForOfDefault, node)
+		}
 	}
 	if head.Kind == ast.KindVariableDeclarationList {
 		declarations := head.AsVariableDeclarationList().Declarations.Nodes
@@ -525,6 +561,41 @@ func (walk *bailoutWalk) checkLoopHead(node *ast.Node, isForOf bool) {
 	case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
 		walk.generatedTodo(reason, node)
 	}
+}
+
+// holdsDefault reports whether a loop head's pattern, declared or assigned, holds a default at any depth.
+// A function inside the pattern is not looked into, since its defaults are its own.
+func holdsDefault(head *ast.Node) bool {
+	found := false
+	var visit func(node *ast.Node)
+	visit = func(node *ast.Node) {
+		if node == nil || found || ast.IsFunctionLike(node) {
+			return
+		}
+		switch node.Kind {
+		case ast.KindBindingElement:
+			if node.Initializer() != nil {
+				found = true
+				return
+			}
+		case ast.KindShorthandPropertyAssignment:
+			if node.AsShorthandPropertyAssignment().ObjectAssignmentInitializer != nil {
+				found = true
+				return
+			}
+		case ast.KindBinaryExpression:
+			if node.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken {
+				found = true
+				return
+			}
+		}
+		node.ForEachChild(func(child *ast.Node) bool {
+			visit(child)
+			return found
+		})
+	}
+	visit(head)
+	return found
 }
 
 // nestsPattern reports whether a binding pattern holds another pattern as an element.
