@@ -93,3 +93,41 @@ func TestFilePathFromRootReadsFromTheConfigsDirectory(test *testing.T) {
 		}
 	}
 }
+
+// A relative path from the root keeps a climb out of it, and names no folder above the root but the ones the path
+// climbs back down through, so it too reads the same at any location (#cqzwpnc).
+func TestRelativePathFromRootKeepsTheClimbOut(test *testing.T) {
+	test.Parallel()
+
+	rows := []struct {
+		name string
+		root string
+		path string
+		want string
+	}{
+		{"a file below the root", "/work/tests/project", "/work/tests/project/source/Thing.ts", "source/Thing.ts"},
+		{"the root itself", "/work/project", "/work/project", "."},
+		{"a root spelled with a trailing slash", "/work/project/", "/work/project/Thing.ts", "Thing.ts"},
+		{"a sibling of the root", "/work/project", "/work/x/internal/Y", "../x/internal/Y"},
+		{"a sibling whose name the root's begins", "/work/project", "/work/project-other/Thing.ts",
+			"../project-other/Thing.ts"},
+		{"a climb past the root's parent", "/work/tests/project", "/work/Thing.ts", "../../Thing.ts"},
+		{"a path still holding its dots", "/work/project", "/work/project/source/../x/./Y.ts", "x/Y.ts"},
+		{"the file system's root", "/", "/source/Thing.ts", "source/Thing.ts"},
+		{"backslashes", `C:\work\project`, `C:\work\x\Y.ts`, "../x/Y.ts"},
+		{"another drive", "C:/work", "D:/x/Y.ts", "../../D:/x/Y.ts"},
+	}
+	for _, row := range rows {
+		if got := RelativePathFromRoot(row.root, row.path); got != row.want {
+			test.Errorf("%s: RelativePathFromRoot(%q, %q) = %q, want %q", row.name, row.root, row.path, got, row.want)
+		}
+	}
+
+	// One project at two locations, one under a folder named tests, its import climbing to the same sibling.
+	for _, root := range []string{"/tmp/tests/project", "/tmp/elsewhere/project"} {
+		parent := root[:strings.LastIndex(root, "/")]
+		if got := RelativePathFromRoot(root, parent+"/x/internal/Y"); got != "../x/internal/Y" {
+			test.Errorf("RelativePathFromRoot(%q, ...) = %q, want the climb alone, ../x/internal/Y", root, got)
+		}
+	}
+}

@@ -21,10 +21,18 @@ import (
 // syntax-only fixture harness's, reads its file name as already rooted at the project, which is how those harnesses
 // name a fixture's file (rule_testing.Run).
 func (ruleContext Context) FilePathFromRoot() string {
+	return PathFromRoot(ruleContext.ProjectRoot(), ruleContext.SourceFile.FileName().AsString())
+}
+
+// ProjectRoot is the project root a rule measures paths from: rule.ProjectRoot's, so a rule calling this declares
+// ReadsCompilerOptions, and "/" for a context with no Program, a syntax-only fixture harness's, which names a
+// fixture's file as already rooted at the project (rule_testing.Run). A rule that measures another path from the root,
+// an import's target say, reads it here and hands it to PathFromRoot or RelativePathFromRoot, never tests its text.
+func (ruleContext Context) ProjectRoot() string {
 	if ruleContext.Program == nil {
-		return PathFromRoot("/", ruleContext.SourceFile.FileName().AsString())
+		return "/"
 	}
-	return PathFromRoot(ProjectRoot(ruleContext.Program), ruleContext.SourceFile.FileName().AsString())
+	return ProjectRoot(ruleContext.Program)
 }
 
 // PathFromRoot is path's path from root, as FilePathFromRoot answers for a rule's own file, for code that holds a
@@ -45,4 +53,36 @@ func PathFromRoot(root string, path string) string {
 		return "/" + below
 	}
 	return ""
+}
+
+// RelativePathFromRoot is path from root as the folders between them, with forward slashes and no leading slash:
+// `source/Thing.ts` below the root, `.` for the root itself, and `../x/internal/Y` for a path the root's parent holds.
+// Where PathFromRoot reads a path outside the root as empty, this keeps the climb out, for a rule that judges where an
+// import lands even when it lands outside the project. It names no folder above the root but the ones a climb back
+// down passes through, which the path itself chose, so it reads the same wherever the checkout sits (#cqzwpnc).
+//
+// Both are normalized first, backslashes read as forward slashes and `.` and `..` resolved. A path on another drive
+// than root shares no folder with it, and reads as every climb out of root followed by the path's own folders.
+func RelativePathFromRoot(root string, path string) string {
+	rootFolders := pathFolders(root)
+	folders := pathFolders(path)
+	shared := 0
+	for shared < len(rootFolders) && shared < len(folders) && rootFolders[shared] == folders[shared] {
+		shared++
+	}
+	relative := make([]string, 0, len(rootFolders)-shared+len(folders)-shared)
+	for range rootFolders[shared:] {
+		relative = append(relative, "..")
+	}
+	relative = append(relative, folders[shared:]...)
+	if len(relative) == 0 {
+		return "."
+	}
+	return strings.Join(relative, "/")
+}
+
+// pathFolders is a path's folders, its name last, normalized and split at its slashes, with the empty name before a
+// leading slash kept so two rooted paths share it.
+func pathFolders(path string) []string {
+	return strings.Split(strings.TrimSuffix(tspath.NormalizePath(tspath.NormalizeSlashes(path)), "/"), "/")
 }

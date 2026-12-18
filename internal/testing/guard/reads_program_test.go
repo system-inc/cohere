@@ -212,6 +212,17 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ruleContext rule.Context, option
 			want: programFacts{readsThroughContext: true, definesRule: true, reads: readsCompilerOptions},
 		},
 		{
+			name: "the project root through the context",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = rule.RelativePathFromRoot(ruleContext.ProjectRoot(), "/a.ts"); return nil }}`,
+			want: programFacts{
+				readsThroughContext: true,
+				definesRule:         true,
+				reads:               readsCompilerOptions,
+				declared:            readsCompilerOptions,
+			},
+		},
+		{
 			name: "a path from the root a helper measures",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = rule.PathFromRoot(rule.ProjectRoot(ctx.Program), "/a.ts"); return nil }}`,
@@ -317,9 +328,11 @@ var programReadsByMethod = map[string]programRead{
 }
 
 // contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
-// one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program.
+// one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program. FilePathFromRoot and
+// ProjectRoot read rule.ProjectRoot, the tsconfig's path and the run's directory.
 var contextProgramReads = map[string]programRead{
 	programMethodName(rule.Context.FilePathFromRoot): readsCompilerOptions,
+	programMethodName(rule.Context.ProjectRoot):      readsCompilerOptions,
 }
 
 // programMethodName is the name of the rule.Program or rule.Context method a method expression names, as the
