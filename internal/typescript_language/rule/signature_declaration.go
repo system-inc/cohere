@@ -193,14 +193,18 @@ func InstalledPackageVersionsFingerprint(program Program, packageNames []string)
 	return fingerprint
 }
 
-// installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint: as
-// FingerprintPath names it, or, when that places it outside the program's directory, against the real path of the
-// program's directory, when the directory sits under that.
+// installedPackagePath names an installed package's directory for InstalledPackageVersionsFingerprint: from the
+// program's directory when it is under it, else from the real path of the program's directory when it is under that,
+// as a package reached through a link is, else as FingerprintPath names a path outside the tree.
 func installedPackagePath(program Program, directory string) string {
-	named := FingerprintPath(program, directory)
-	if !strings.HasPrefix(named, "..") {
-		return named
+	if inside, relative := fingerprintPathFrom(
+		program.GetCurrentDirectory(),
+		directory,
+		program.UseCaseSensitiveFileNames(),
+	); inside {
+		return relative
 	}
+	named := FingerprintPath(program, directory)
 	current, rooted := tspath.TryRootedPathFromAbsolute(program.GetCurrentDirectory())
 	if !rooted {
 		return named

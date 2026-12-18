@@ -303,10 +303,29 @@ type classHits struct {
 	pure, typed, shaped, design, derived bool
 }
 
+// keep records entry for the next run, unless one of its findings' words names a path under the project root. An
+// entry is keyed on nothing that says where the tree sits (#cqzwpnc), and its words replay as written, so such a
+// finding would replay in a copy of the tree naming the original's files. No rule writes one today: the file is
+// walked each run instead of being recorded wrong if one ever does.
 func (reuse *FindingsReuse) keep(entry LintCacheEntry) {
+	for _, finding := range entry.Findings {
+		if namesRoot(finding.MessageDescription, reuse.anchor) {
+			return
+		}
+	}
 	reuse.mutex.Lock()
 	reuse.next[entry.Path] = entry
 	reuse.mutex.Unlock()
+}
+
+// namesRoot reports whether text holds the project root, by its spelling or its target. The zero anchor names none.
+func namesRoot(text string, anchor PathAnchor) bool {
+	for _, root := range []string{anchor.Root(), anchor.Resolved()} {
+		if root != "" && root != "." && strings.Contains(text, root) {
+			return true
+		}
+	}
+	return false
 }
 
 // ruleNames lists rules by name, in order.

@@ -20,9 +20,18 @@ type directoryProgram struct {
 func (program directoryProgram) GetCurrentDirectory() string     { return program.directory }
 func (program directoryProgram) UseCaseSensitiveFileNames() bool { return program.caseSensitive }
 
-// tspathName is FingerprintPath's answer before it learned to slice: tspath's general relative path.
+// tspathName is FingerprintPath's answer before it learned to slice: tspath's general relative path, for a path at or
+// under the directory. A path outside it is named by its whole path, and a directory above it by its whole path and
+// the directory's (TestFingerprintPathNamesAPathOutsideTheDirectoryWherever).
 func tspathName(program directoryProgram, path string) string {
-	return tspath.GetRelativePathFromDirectory(program.directory, path, caseSensitivity(program.caseSensitive))
+	relative := tspath.GetRelativePathFromDirectory(program.directory, path, caseSensitivity(program.caseSensitive))
+	switch {
+	case relative != ".." && !strings.HasPrefix(relative, "../"):
+		return relative
+	case strings.Trim(strings.ReplaceAll(relative, "..", ""), "/") == "":
+		return path + " above " + program.directory
+	}
+	return path
 }
 
 // writtenTree is the tree TestFingerprintPathSlicesWhatTspathWouldJoin writes and walks, by slash path below its
@@ -68,6 +77,7 @@ func TestFingerprintPathSlicesWhatTspathWouldJoin(test *testing.T) {
 		{"a sibling whose name extends the directory's", "/repository", "/repository-two/source/Paths.ts"},
 		{"the directory itself", "/repository", "/repository"},
 		{"a parent of the directory", "/repository/app", "/repository/Shared.ts"},
+		{"a directory above the directory", "/repository/app", "/repository"},
 		{"a cousin", "/repository/app", "/repository/libraries/structure/Index.ts"},
 		{"the filesystem root as the directory", "/", "/repository/Paths.ts"},
 		{"a directory spelled with a trailing separator", "/repository/", "/repository/source/Paths.ts"},
@@ -164,5 +174,38 @@ func TestFingerprintPathSlicesWhatTspathWouldJoin(test *testing.T) {
 	// root's own is a descendant of the root.
 	if sliced != compared-2 {
 		test.Fatalf("the slice answered %d of %d paths, so the fast path is not the one being held", sliced, compared)
+	}
+}
+
+// A path outside the program's directory is named the same wherever the directory sits, so a copy of a tree at another
+// depth fingerprints alike and replays its findings (#cqzwpnc): a dynamic import's root directory at the top of the
+// file system was named by a count of parent steps, which a commit gate's extract, deeper than its lane, never matched.
+// A directory above the program's is the one exception: the tree's files sit below it at a place that depends on
+// where the tree is, so its name holds the directory's too, and it moves with the tree.
+func TestFingerprintPathNamesAPathOutsideTheDirectoryWherever(test *testing.T) {
+	test.Parallel()
+	lane := directoryProgram{directory: "/work/lanes/ahra", caseSensitive: true}
+	extract := directoryProgram{directory: "/private/tmp/commit-verify-x/tree", caseSensitive: true}
+	for _, outside := range []string{"/components/", "/work/shared/Paths.ts", "bundled:///libs/lib.dom.d.ts"} {
+		if laneName, extractName := FingerprintPath(lane, outside), FingerprintPath(extract, outside); laneName !=
+			extractName {
+			test.Errorf("%s is named %q from the lane and %q from the extract", outside, laneName, extractName)
+		}
+	}
+	if inside, want := FingerprintPath(extract, "/private/tmp/commit-verify-x/tree/source/Paths.ts"),
+		"source/Paths.ts"; inside != want {
+		test.Errorf("a file inside is named %q, want %q", inside, want)
+	}
+	for _, program := range []directoryProgram{lane, extract} {
+		above := FingerprintPath(program, "/")
+		if want := "/ above " + program.directory; above != want {
+			test.Errorf("the file system's root from %s is named %q, want %q", program.directory, above, want)
+		}
+	}
+	if FingerprintPath(lane, "/work/lanes") == FingerprintPath(
+		directoryProgram{directory: "/work/lanes/other", caseSensitive: true},
+		"/work/lanes",
+	) {
+		test.Error("a directory above two trees is named alike from both, though their files sit apart below it")
 	}
 }
