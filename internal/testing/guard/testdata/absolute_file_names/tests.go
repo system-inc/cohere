@@ -5,6 +5,7 @@
 package fixture
 
 import (
+	"crypto/sha256"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/next_configuration"
 )
 
 var testFolder = regexp.MustCompile(`/tests?/`)
@@ -149,6 +151,25 @@ var undeclaringRule = rule.Rule[rule.NoOptions]{
 		_ = strings.HasPrefix(fileName, "/srv/") || undeclaredLocationTest(fileName) // want: strings.HasPrefix
 		return nil
 	},
+}
+
+// keyingRule keys where the project sits in its program fingerprint, through next_configuration.ReactCompilerLocation,
+// in place of ReadsFileLocation. The key models only next_configuration.ReactCompilerFor's matches, so a test of the
+// file's absolute name anywhere else the rule reaches is named (#5esed6j).
+var keyingRule = rule.Rule[rule.NoOptions]{
+	Name:               "fixture/keying",
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	ProgramFingerprint: keyingFingerprint,
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		_ = next_configuration.ReactCompilerFor(ruleContext.Program, ruleContext.SourceFile)
+		_ = strings.Contains(ruleContext.SourceFile.FileName().AsString(), "/srv/") // want: strings.Contains
+		return nil
+	},
+}
+
+// keyingFingerprint is keyingRule's program fingerprint: the root, when ReactCompilerFor's answers turn on it.
+func keyingFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	return sha256.Sum256([]byte(next_configuration.ReactCompilerLocation(program)))
 }
 
 // locationTest is reached only from a rule declaring ReadsFileLocation.

@@ -173,9 +173,96 @@ func ReactCompilerFingerprint(program rule.Program) [sha256.Size]byte {
 		hash.Write([]byte(fact))
 		hash.Write([]byte{0})
 	}
+	// The reading itself, its state, mode, threshold and sources, beside the bytes it came from, so the fingerprint
+	// holds what a rule reads of next.config however the reader comes to it.
+	hash.Write([]byte(reading.answer.String()))
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
+}
+
+// ReactCompilerLocation is the project root's absolute path when ReactCompilerFor's answers can turn on where the
+// project sits, or empty when they read nothing of it. A file's answer matches its absolute name: against each of the
+// plugin's `sources` as a substring, as the plugin does, and against `node_modules`. The findings key holds each file's
+// path from the root, so a name that falls wholly within that path reads the same wherever the tree is copied. One
+// that can take part of the path the key leaves out reads where the project sits: the root's own path, for a file
+// under it, and for a file above it, as a tsconfig including `../shared` puts there, the path of the deepest directory
+// holding the root and every file the compiler could be handed. Either is fixed by the root's absolute path and the
+// key's paths, so a rule reading ReactCompilerFor keys on the root when this returns it, and only then. It reads every
+// source file's name, which is ReadsOtherFiles, and compares paths as the program's file system does.
+func ReactCompilerLocation(program rule.Program) string {
+	reactCompilerCache.Lock()
+	reading := reactCompilerReadingFor(program)
+	reactCompilerCache.Unlock()
+	if reading.answer.State != ReactCompilerOn {
+		return ""
+	}
+	root := rule.ProjectRoot(program)
+	caseSensitive := program.UseCaseSensitiveFileNames()
+	location := root
+	for _, file := range program.SourceFiles() {
+		fileName := file.FileName().AsString()
+		if file.IsDeclarationFile || nodeModulesDirectory.MatchString(fileName) {
+			continue
+		}
+		location = directoryHolding(location, fileName, caseSensitive)
+	}
+	directories := []string{root}
+	if location != root {
+		directories = append(directories, location)
+	}
+	if namesOverlap(directories, append([]string{"node_modules"}, reading.answer.Sources...), caseSensitive) {
+		return root
+	}
+	return ""
+}
+
+// namesOverlap reports whether any of names can take part of any of directories' paths, matched as a substring of a
+// path under one (nameOverlaps). On a file system that ignores case, a file's name may spell a directory in other
+// letters than the path read here, so a name overlapping it in either spelling counts.
+func namesOverlap(directories []string, names []string, caseSensitive bool) bool {
+	for _, directory := range directories {
+		prefix := strings.TrimSuffix(directory, "/") + "/"
+		for _, name := range names {
+			if nameOverlaps(prefix, name) ||
+				(!caseSensitive && nameOverlaps(strings.ToLower(prefix), strings.ToLower(name))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// directoryHolding is directory, or the nearest directory above it, that holds fileName, comparing paths as a file
+// system that is case sensitive or not does.
+func directoryHolding(directory string, fileName string, caseSensitive bool) string {
+	sensitivity := tspath.CaseInsensitive
+	if caseSensitive {
+		sensitivity = tspath.CaseSensitive
+	}
+	holding := directory
+	for !tspath.ContainsPath(holding, fileName, sensitivity) {
+		parent := tspath.GetDirectoryPath(holding)
+		if parent == holding {
+			break
+		}
+		holding = parent
+	}
+	return holding
+}
+
+// nameOverlaps reports whether name, matched as a substring of a path that starts with prefix, can take any of
+// prefix's characters: it occurs in prefix, or begins with one of prefix's suffixes.
+func nameOverlaps(prefix string, name string) bool {
+	if strings.Contains(prefix, name) {
+		return true
+	}
+	for length := 1; length < len(name); length++ {
+		if strings.HasSuffix(prefix, name[:length]) {
+			return true
+		}
+	}
+	return false
 }
 
 // reactCompilerReadingFor returns the program's reading, reading it on the first ask. The caller holds the cache's

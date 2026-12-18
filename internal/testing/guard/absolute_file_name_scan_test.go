@@ -378,11 +378,15 @@ type locationRoot struct {
 	body     ast.Node
 	reader   absoluteFileNameReader
 	declares bool
+	// modeled are the functions, `package.Function`, whose location reads the rule's program fingerprint keys
+	// (locationKeys): reached from this root, they read where the file sits on purpose too, and nothing else does.
+	modeled map[string]bool
 }
 
 // markLocationReaders finds every rule literal, rule.Rule[...]{...}, and the functions its Run and the functions it
 // names reach through static calls, and keeps as reading the file's location those reached only from rules declaring
-// ReadsFileLocation.
+// ReadsFileLocation, and, for a rule keying where the project sits in its program fingerprint, the functions that key
+// models (fingerprintLocationModels).
 func (scan *absoluteFileNameScan) markLocationReaders() {
 	scan.ruleRuns = map[*ast.FuncLit]bool{}
 	scan.readsLocation = map[types.Object]bool{}
@@ -390,21 +394,27 @@ func (scan *absoluteFileNameScan) markLocationReaders() {
 	var roots []locationRoot
 	for _, scanned := range scan.packages {
 		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
-		information := scanned.typeInformation
 		for _, file := range scanned.files {
 			for _, declaration := range file.Decls {
 				if function, isFunction := declaration.(*ast.FuncDecl); isFunction && function.Body != nil {
-					if object := information.Defs[function.Name]; object != nil {
+					if object := scanned.typeInformation.Defs[function.Name]; object != nil {
 						bodies[object] = locationRoot{body: function.Body, reader: reader}
 					}
 				}
 			}
+		}
+	}
+	for _, scanned := range scan.packages {
+		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
+		information := scanned.typeInformation
+		for _, file := range scanned.files {
 			ast.Inspect(file, func(node ast.Node) bool {
 				literal, isLiteral := node.(*ast.CompositeLit)
 				if !isLiteral || !isRuleLiteral(information.TypeOf(literal)) {
 					return true
 				}
 				declares := declaresFileLocation(literal)
+				modeled := fingerprintLocationModels(literal, information, bodies)
 				for _, element := range literal.Elts {
 					pair, isPair := element.(*ast.KeyValueExpr)
 					if !isPair {
@@ -413,10 +423,14 @@ func (scan *absoluteFileNameScan) markLocationReaders() {
 					switch value := pair.Value.(type) {
 					case *ast.FuncLit:
 						scan.ruleRuns[value] = declares
-						roots = append(roots, locationRoot{body: value.Body, reader: reader, declares: declares})
+						roots = append(roots, locationRoot{
+							body: value.Body, reader: reader, declares: declares, modeled: modeled,
+						})
 					case *ast.Ident:
 						if object := information.Uses[value]; object != nil {
-							roots = append(roots, locationRoot{body: value, reader: reader, declares: declares})
+							roots = append(roots, locationRoot{
+								body: value, reader: reader, declares: declares, modeled: modeled,
+							})
 						}
 					}
 				}
@@ -427,10 +441,6 @@ func (scan *absoluteFileNameScan) markLocationReaders() {
 	reachedDeclaring := map[types.Object]bool{}
 	reachedOther := map[types.Object]bool{}
 	for _, root := range roots {
-		reached := reachedOther
-		if root.declares {
-			reached = reachedDeclaring
-		}
 		visited := map[types.Object]bool{}
 		queue := []locationRoot{root}
 		for len(queue) > 0 {
@@ -450,7 +460,11 @@ func (scan *absoluteFileNameScan) markLocationReaders() {
 				}
 				if body, known := bodies[callee]; known && !visited[callee] {
 					visited[callee] = true
-					reached[callee] = true
+					if root.declares || (callee.Pkg() != nil && root.modeled[callee.Pkg().Name()+"."+callee.Name()]) {
+						reachedDeclaring[callee] = true
+					} else {
+						reachedOther[callee] = true
+					}
 					queue = append(queue, body)
 				}
 				return true
@@ -474,6 +488,46 @@ func isRuleLiteral(literalType types.Type) bool {
 		return false
 	}
 	return strings.HasSuffix(named.Origin().Obj().Pkg().Path(), "/typescript_language/rule")
+}
+
+// fingerprintLocationModels is the functions whose location reads a rule literal's ProgramFingerprint keys: those
+// locationKeys names for each helper the fingerprint's own body calls (#5esed6j). Nil for a rule keying none.
+func fingerprintLocationModels(literal *ast.CompositeLit, information *types.Info,
+	bodies map[types.Object]locationRoot) map[string]bool {
+	var modeled map[string]bool
+	for _, element := range literal.Elts {
+		pair, isPair := element.(*ast.KeyValueExpr)
+		if !isPair {
+			continue
+		}
+		key, isName := pair.Key.(*ast.Ident)
+		value, isValue := pair.Value.(*ast.Ident)
+		if !isName || key.Name != "ProgramFingerprint" || !isValue {
+			continue
+		}
+		fingerprint, known := bodies[information.Uses[value]]
+		if !known {
+			continue
+		}
+		ast.Inspect(fingerprint.body, func(node ast.Node) bool {
+			call, isCall := node.(*ast.CallExpr)
+			if !isCall {
+				return true
+			}
+			callee := fingerprint.reader.calleeFunction(call)
+			if callee == nil || callee.Pkg() == nil {
+				return true
+			}
+			for _, function := range locationKeys[callee.Pkg().Name()+"."+callee.Name()] {
+				if modeled == nil {
+					modeled = map[string]bool{}
+				}
+				modeled[function] = true
+			}
+			return true
+		})
+	}
+	return modeled
 }
 
 // declaresFileLocation is whether a rule literal's ProgramReads names ReadsFileLocation.
