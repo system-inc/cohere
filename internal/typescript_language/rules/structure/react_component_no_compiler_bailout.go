@@ -82,7 +82,10 @@ var ReactComponentNoCompilerBailout = rule.Rule[rule.NoOptions]{
 	// The verdict reads every function through the file's checker.
 	NeedsTypeChecker: true,
 	// next.config and what it spreads, and the import graph, all reached through the project's tsconfig.
-	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+	// ReadsFileLocation: the reactCompiler plugin's `sources` are matched against the file's absolute name, as Next
+	// matches them, so the verdict reads where the project sits (next_configuration.ReactCompilerFor, #cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
+		rule.ReadsFileLocation,
 	ProgramFingerprint: reactComponentNoCompilerBailoutFingerprint,
 
 	// A file the compiler never sees is declined.

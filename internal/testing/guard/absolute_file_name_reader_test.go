@@ -376,7 +376,12 @@ func (reader absoluteFileNameReader) callTaint(call *ast.CallExpr) pathTaint {
 // absolute file name with function`.
 func (reader absoluteFileNameReader) tests(file *ast.File) []string {
 	var sites []string
+	accepted := false
 	report := func(at ast.Node, function string) {
+		if accepted {
+			// The rule reading here declares ReadsFileLocation (absoluteFileNameScan.readsLocation).
+			return
+		}
 		position := reader.scanned.fileSet.Position(at.Pos())
 		name := position.Filename
 		if relative, relativeError := filepath.Rel(reader.scan.root, name); relativeError == nil {
@@ -385,8 +390,17 @@ func (reader absoluteFileNameReader) tests(file *ast.File) []string {
 		sites = append(sites, name+":"+strconv.Itoa(position.Line)+": "+reader.scanned.label+
 			" tests the absolute file name with "+function)
 	}
-	ast.Inspect(file, func(node ast.Node) bool {
+	var inspect func(node ast.Node) bool
+	inspect = func(node ast.Node) bool {
 		switch typed := node.(type) {
+		case *ast.FuncLit:
+			if declares, isRun := reader.scan.ruleRuns[typed]; isRun {
+				outer := accepted
+				accepted = declares
+				ast.Inspect(typed.Body, inspect)
+				accepted = outer
+				return false
+			}
 		case *ast.CallExpr:
 			if reader.isFileNameRead(typed) {
 				reader.scan.sources++
@@ -416,7 +430,14 @@ func (reader absoluteFileNameReader) tests(file *ast.File) []string {
 			}
 		}
 		return true
-	})
+	}
+	for _, declaration := range file.Decls {
+		accepted = false
+		if function, isFunction := declaration.(*ast.FuncDecl); isFunction {
+			accepted = reader.scan.readsLocation[reader.scanned.typeInformation.Defs[function.Name]]
+		}
+		ast.Inspect(declaration, inspect)
+	}
 	return sites
 }
 

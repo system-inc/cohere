@@ -128,3 +128,35 @@ func hasExtension(fileName string) bool {
 	}
 	return false
 }
+
+// declaringRule matches its file's absolute name on purpose and declares ReadsFileLocation, so the findings cache keys
+// it on where the project sits, and neither its own test nor its helper's is named.
+var declaringRule = rule.Rule[rule.NoOptions]{
+	Name:         "fixture/declaring",
+	ProgramReads: rule.ReadsFileLocation,
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		fileName := ruleContext.SourceFile.FileName().AsString()
+		_ = strings.HasPrefix(fileName, "/srv/") || locationTest(fileName)
+		return nil
+	},
+}
+
+// undeclaringRule is the same code without the flag, so both tests are named.
+var undeclaringRule = rule.Rule[rule.NoOptions]{
+	Name: "fixture/undeclaring",
+	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		fileName := ruleContext.SourceFile.FileName().AsString()
+		_ = strings.HasPrefix(fileName, "/srv/") || undeclaredLocationTest(fileName) // want: strings.HasPrefix
+		return nil
+	},
+}
+
+// locationTest is reached only from a rule declaring ReadsFileLocation.
+func locationTest(name string) bool {
+	return strings.Contains(name, "/sources/")
+}
+
+// undeclaredLocationTest is reached from a rule that does not declare it.
+func undeclaredLocationTest(name string) bool {
+	return strings.Contains(name, "/sources/") // want: strings.Contains
+}

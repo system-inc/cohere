@@ -327,6 +327,14 @@ var programReadsByMethod = map[string]programRead{
 	programMethodName(rule.Program.Identity):                        0,
 }
 
+// fileLocationReaders are the helpers whose verdict matches a file's absolute name, which no method of the Program
+// says, so every rule reaching one through the helpers it hands its Program to declares ReadsFileLocation (#cqzwpnc).
+// next_configuration.ReactCompilerFor matches the reactCompiler plugin's `sources`, which a config builds from its own
+// directory, against the file's absolute name, as Next does.
+var fileLocationReaders = map[string]programRead{
+	"next_configuration.ReactCompilerFor": readsFileLocation,
+}
+
 // contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
 // one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program. FilePathFromRoot and
 // ProjectRoot read rule.ProjectRoot, the tsconfig's path and the run's directory.
@@ -455,7 +463,7 @@ func programHelperReads(test *testing.T, paths []string) map[string]programRead 
 	for changed := true; changed; {
 		changed = false
 		for name, use := range uses {
-			total := reads[name]
+			total := reads[name] | fileLocationReaders[name]
 			for _, method := range use.methods {
 				total |= programReadsByMethod[method]
 			}
@@ -697,6 +705,11 @@ func TestTheCompilationVerdictCarriesTheConfigurationReads(test *testing.T) {
 	configuration := helpers["next_configuration.ReactCompilerFor"]
 	if configuration == 0 {
 		test.Fatal("next_configuration.ReactCompilerFor reads nothing the guard can count, so this proves nothing")
+	}
+	// The plugin's `sources` match the file's absolute name, so every rule reaching the verdict declares the read the
+	// findings cache keys on the project's location (#cqzwpnc).
+	if configuration&readsFileLocation == 0 {
+		test.Errorf("next_configuration.ReactCompilerFor reads %s, without ReadsFileLocation", configuration)
 	}
 	for _, entry := range []string{
 		"high_level_intermediate_representation.Compilation",

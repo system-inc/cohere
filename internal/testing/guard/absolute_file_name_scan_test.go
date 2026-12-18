@@ -164,6 +164,12 @@ type absoluteFileNameScan struct {
 	// read as a tree with nothing to report.
 	sources int
 
+	// ruleRuns is each rule's Run literal, and whether the rule declares ReadsFileLocation; readsLocation is each
+	// function the rules reach only from rules declaring it. A test there reads where the file sits on purpose, and
+	// the findings cache keys those rules on the project's location, so it is not reported (#cqzwpnc).
+	ruleRuns      map[*ast.FuncLit]bool
+	readsLocation map[types.Object]bool
+
 	// findings is every site found, `path:line: package tests the absolute file name with function`, sorted.
 	findings []string
 }
@@ -268,6 +274,7 @@ func (scan *absoluteFileNameScan) run() {
 			}
 		}
 	}
+	scan.markLocationReaders()
 	found := map[string]bool{}
 	for _, scanned := range scan.packages {
 		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
@@ -363,4 +370,130 @@ func findsTheBaseName(pattern string) bool {
 		return true
 	}
 	return strings.HasPrefix(pattern, ".") && !strings.ContainsAny(pattern, `/\`)
+}
+
+// locationRoot is where a rule's walk begins: its Run literal, or a function its literal names, and whether the rule
+// declares ReadsFileLocation.
+type locationRoot struct {
+	body     ast.Node
+	reader   absoluteFileNameReader
+	declares bool
+}
+
+// markLocationReaders finds every rule literal, rule.Rule[...]{...}, and the functions its Run and the functions it
+// names reach through static calls, and keeps as reading the file's location those reached only from rules declaring
+// ReadsFileLocation.
+func (scan *absoluteFileNameScan) markLocationReaders() {
+	scan.ruleRuns = map[*ast.FuncLit]bool{}
+	scan.readsLocation = map[types.Object]bool{}
+	bodies := map[types.Object]locationRoot{}
+	var roots []locationRoot
+	for _, scanned := range scan.packages {
+		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
+		information := scanned.typeInformation
+		for _, file := range scanned.files {
+			for _, declaration := range file.Decls {
+				if function, isFunction := declaration.(*ast.FuncDecl); isFunction && function.Body != nil {
+					if object := information.Defs[function.Name]; object != nil {
+						bodies[object] = locationRoot{body: function.Body, reader: reader}
+					}
+				}
+			}
+			ast.Inspect(file, func(node ast.Node) bool {
+				literal, isLiteral := node.(*ast.CompositeLit)
+				if !isLiteral || !isRuleLiteral(information.TypeOf(literal)) {
+					return true
+				}
+				declares := declaresFileLocation(literal)
+				for _, element := range literal.Elts {
+					pair, isPair := element.(*ast.KeyValueExpr)
+					if !isPair {
+						continue
+					}
+					switch value := pair.Value.(type) {
+					case *ast.FuncLit:
+						scan.ruleRuns[value] = declares
+						roots = append(roots, locationRoot{body: value.Body, reader: reader, declares: declares})
+					case *ast.Ident:
+						if object := information.Uses[value]; object != nil {
+							roots = append(roots, locationRoot{body: value, reader: reader, declares: declares})
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	reachedDeclaring := map[types.Object]bool{}
+	reachedOther := map[types.Object]bool{}
+	for _, root := range roots {
+		reached := reachedOther
+		if root.declares {
+			reached = reachedDeclaring
+		}
+		visited := map[types.Object]bool{}
+		queue := []locationRoot{root}
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			ast.Inspect(current.body, func(node ast.Node) bool {
+				var callee types.Object
+				switch typed := node.(type) {
+				case *ast.CallExpr:
+					callee = current.reader.calleeFunction(typed)
+				case *ast.Ident:
+					// A function named as a value, a ProgramFingerprint or a callback, runs for the rule too.
+					used := current.reader.scanned.typeInformation.Uses[typed]
+					if function, isFunction := used.(*types.Func); isFunction {
+						callee = function.Origin()
+					}
+				}
+				if body, known := bodies[callee]; known && !visited[callee] {
+					visited[callee] = true
+					reached[callee] = true
+					queue = append(queue, body)
+				}
+				return true
+			})
+		}
+	}
+	for function := range reachedDeclaring {
+		if !reachedOther[function] {
+			scan.readsLocation[function] = true
+		}
+	}
+}
+
+// isRuleLiteral is whether a composite literal's type is the rule package's Rule, generic over its options.
+func isRuleLiteral(literalType types.Type) bool {
+	if literalType == nil {
+		return false
+	}
+	named, isNamed := types.Unalias(literalType).(*types.Named)
+	if !isNamed || named.Origin().Obj().Name() != "Rule" || named.Origin().Obj().Pkg() == nil {
+		return false
+	}
+	return strings.HasSuffix(named.Origin().Obj().Pkg().Path(), "/typescript_language/rule")
+}
+
+// declaresFileLocation is whether a rule literal's ProgramReads names ReadsFileLocation.
+func declaresFileLocation(literal *ast.CompositeLit) bool {
+	declares := false
+	for _, element := range literal.Elts {
+		pair, isPair := element.(*ast.KeyValueExpr)
+		if !isPair {
+			continue
+		}
+		if key, isName := pair.Key.(*ast.Ident); !isName || key.Name != "ProgramReads" {
+			continue
+		}
+		ast.Inspect(pair.Value, func(node ast.Node) bool {
+			if selector, isSelector := node.(*ast.SelectorExpr); isSelector &&
+				selector.Sel.Name == "ReadsFileLocation" {
+				declares = true
+			}
+			return true
+		})
+	}
+	return declares
 }
