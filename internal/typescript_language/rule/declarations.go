@@ -115,6 +115,18 @@ func isExternalSchemaName(name string) bool {
 	return strings.HasSuffix(name, "ExternalSchema")
 }
 
+// ExternalKindSuffix ends the name of a kind whose values another system spells, after the kind's own role suffix:
+// `HttpMethodKindExternal = { GET: 'GET' } as const`, read as `HttpMethodKindExternalType`.
+const ExternalKindSuffix = "External"
+
+// IsExternalKindName reports a kind's name that ends in ExternalKindSuffix, the name that says its keys and values
+// are another system's spellings. nexus/consistency-no-uppercase-initialism leaves such a kind's members, and
+// nexus/consistency-require-type-suffix reads its role suffix, `Kind`, before the ending, so the two agree on one
+// spelling.
+func IsExternalKindName(name string) bool {
+	return strings.HasSuffix(name, ExternalKindSuffix)
+}
+
 // IsExternalContractMember reports whether member is a contract's: a property, method, call or index
 // signature in the declared shape of a type alias or interface whose name IsExternalContractName
 // accepts, or a member of an object literal in the initializer of a const whose name
