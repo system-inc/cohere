@@ -47,8 +47,8 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 		// as the defect it guards against.
 		test.Fatal("found no rule source files, so this test proved nothing")
 	}
-	helpers := programHelperReads(test, append(append(append([]string{}, ruleFiles...), checkingSourceFiles(test)...),
-		ruleInterfaceSourceFiles(test)...))
+	helpers := programHelperReads(test, append(append(append(append([]string{}, ruleFiles...),
+		checkingSourceFiles(test)...), ruleInterfaceSourceFiles(test)...), compilationSourceFiles(test)...))
 	contextFields := contextFieldsByDirectory(test, ruleFiles)
 
 	sawProgramReader := false
@@ -610,6 +610,42 @@ func ruleSourceFiles(test *testing.T) []string {
 func ruleInterfaceSourceFiles(test *testing.T) []string {
 	test.Helper()
 	return goSourceFilesUnder(test, "../../typescript_language/rule")
+}
+
+// compilationSourceFiles lists the non-test Go files of the lowering package, whose hir.Compilation takes a
+// rule.Program from the rules that call it and reads the project's next.config through it.
+func compilationSourceFiles(test *testing.T) []string {
+	test.Helper()
+	return goSourceFilesUnder(test, "../../typescript_language/ecmascript/high_level_intermediate_representation")
+}
+
+// A rule asking hir.Compilation for a verdict reads what the configuration reader reads, through the Program it
+// hands in: the guard follows the verdict into next_configuration.ReactCompilerFor, so a caller that doesn't
+// declare those reads fails TestRulesDeclareExactlyWhatTheyReadOfTheProgram by name. The verdict is read in a
+// file cache shared by every rule on a file, and the reader in a cache keyed by the program, so at run time only
+// the first asker would touch its view; this holds every caller to the declaration whichever asks first.
+func TestTheCompilationVerdictCarriesTheConfigurationReads(test *testing.T) {
+	test.Parallel()
+
+	helpers := programHelperReads(test, append(append(checkingSourceFiles(test), ruleInterfaceSourceFiles(test)...),
+		compilationSourceFiles(test)...))
+	configuration := helpers["next_configuration.ReactCompilerFor"]
+	if configuration == 0 {
+		test.Fatal("next_configuration.ReactCompilerFor reads nothing the guard can count, so this proves nothing")
+	}
+	for _, entry := range []string{
+		"high_level_intermediate_representation.Compilation",
+		"high_level_intermediate_representation.CompilationOfRoot",
+	} {
+		reads, known := helpers[entry]
+		if !known {
+			test.Errorf("%s takes no rule.Program the guard can follow", entry)
+			continue
+		}
+		if entry == "high_level_intermediate_representation.Compilation" && reads != configuration {
+			test.Errorf("%s reads %s, want the configuration reader's %s", entry, reads, configuration)
+		}
+	}
 }
 
 // checkingSourceFiles lists the non-test Go files of the shared type-checking helpers, which take a

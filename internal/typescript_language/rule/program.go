@@ -75,6 +75,25 @@ func ViewProgram(program *compiler.Program, sourceFile *ast.SourceFile, subject 
 	return &programView{program: program, sourceFile: sourceFile, ruleName: subject.Name, reads: subject.ProgramReads}
 }
 
+// ViewProgramUnder is program, a rule's view, viewed instead under subject's name and declared reads, for the
+// file the view was given: a shared derivation that runs one rule's own analysis on another rule's behalf reads
+// the program as that rule declared, so the asking rule neither needs that rule's reads nor lends it its own. It
+// is sound for the findings cache only where what subject reads is already in every key (compiler options, the
+// default library), which its caller states. A program that is no view, a harness's or nil, is returned as it is.
+func ViewProgramUnder(program Program, subject Traits) Program {
+	view, isView := program.(*programView)
+	if !isView {
+		return program
+	}
+	view.live("ViewProgramUnder")
+	return &programView{
+		program:    view.program,
+		sourceFile: view.sourceFile,
+		ruleName:   subject.Name,
+		reads:      subject.ProgramReads,
+	}
+}
+
 // FingerprintPath is how a ProgramFingerprint names a file or directory: relative to the program's
 // current directory, so the hash holds when the same tree is checked out somewhere else, and the same
 // across fixtures built in different directories. Reading the current directory is ReadsCompilerOptions,

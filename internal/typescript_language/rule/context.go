@@ -178,6 +178,17 @@ func (ruleContext Context) BrandMinted(node *ast.Node, brand string) {
 		strconv.Itoa(line+1) + ":" + strconv.Itoa(column+1))
 }
 
+// CompilationUndecided records that the rule left the site at node unjudged because hir.Compilation could not
+// decide whether React Compiler compiles the function holding it, with the verdict's reason, so the run names each
+// such site, its file, line, column and reason, in the account and in --json, and none passes silently. A rule
+// judging compiled code calls it where it would have judged and the verdict was Undecided (#7c2y6ad).
+func (ruleContext Context) CompilationUndecided(node *ast.Node, reason string) {
+	line, column := scanner.GetLineAndCharacterOfPosition(ruleContext.SourceFile,
+		TokenRange(ruleContext.SourceFile, node).Pos())
+	ruleContext.Note(CompilationUndecidedNotePrefix + strconv.Itoa(line+1) + ":" + strconv.Itoa(column+1) + " " +
+		reason)
+}
+
 func (ruleContext Context) ReportNode(node *ast.Node, message Message) {
 	ruleContext.Report(Diagnostic{
 		Range:      TokenRange(ruleContext.SourceFile, node),

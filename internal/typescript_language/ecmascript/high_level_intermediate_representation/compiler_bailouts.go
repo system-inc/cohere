@@ -46,7 +46,7 @@
 // Shapes that reach no `Todo` at all are not reported either, even when upstream bails on them:
 // a `while` or `do...while` loop or an optional chain inside a `try` body raises an `Invariant`, and
 // a destructuring default in a `for...of` head does too. Those are a different category with no reason a rule could
-// promise, so they belong to the undecided case of the verdict, not here.
+// promise, so the walk keeps them apart from the bailouts, and hir.Compilation reads them as undecided.
 //
 // The `Todo`s that only class bodies, Flow or invalid syntax can reach are left out because typed
 // code cannot write them: a private name read or written outside a class, a pipe operator, a
@@ -72,6 +72,9 @@ import (
 // CompilerBailout is one reason React Compiler does not compile a function.
 type CompilerBailout struct {
 	Category CompilerBailoutCategory
+	// Stage is where in upstream's pipeline the reason is raised, which decides which reason upstream
+	// names when several apply (see CompilerStage).
+	Stage CompilerStage
 	// Reason is upstream's own reason text, so a finding can say what the compiler says.
 	Reason string
 	// Range is the construct, directive or comment upstream points at, from its first token.
@@ -88,12 +91,25 @@ const compilerBailoutsCacheKeyPrefix = "hir.CompilerBailouts:"
 // directives at its top, and the file's checker resolving names to bindings. So it needs no
 // `ProgramReads` declaration, for the same reason `ForFunction` needs none.
 func CompilerBailoutsFor(ruleContext rule.Context, node *ast.Node) []CompilerBailout {
+	return compilerFindingsFor(ruleContext, node).bailouts
+}
+
+// compilerFindings is everything one walk of a function finds: the bailouts, and the shapes where
+// upstream raises an `Invariant` instead, which hir.Compilation reads as undecided.
+type compilerFindings struct {
+	bailouts   []CompilerBailout
+	invariants []CompilerBailout
+}
+
+// compilerFindingsFor is findCompilerFindings once per function per file, for the reason
+// CompilerBailoutsFor gives.
+func compilerFindingsFor(ruleContext rule.Context, node *ast.Node) compilerFindings {
 	if node == nil || ruleContext.TypeChecker == nil {
-		return nil
+		return compilerFindings{}
 	}
 	key := compilerBailoutsCacheKeyPrefix + cacheKeyFor(node)
-	return rule.Cached(ruleContext.FileCache, key, func() []CompilerBailout {
-		return FindCompilerBailouts(node, ruleContext.TypeChecker, comments.ForFile(ruleContext))
+	return rule.Cached(ruleContext.FileCache, key, func() compilerFindings {
+		return findCompilerFindings(node, ruleContext.TypeChecker, comments.ForFile(ruleContext))
 	})
 }
 
@@ -112,19 +128,32 @@ func FindCompilerBailouts(
 	typeChecker *checker.Checker,
 	fileComments []comments.Comment,
 ) []CompilerBailout {
+	return findCompilerFindings(node, typeChecker, fileComments).bailouts
+}
+
+// findCompilerFindings is FindCompilerBailouts with the `Invariant` shapes the walk met beside them.
+func findCompilerFindings(
+	node *ast.Node,
+	typeChecker *checker.Checker,
+	fileComments []comments.Comment,
+) compilerFindings {
 	sourceFile := ast.GetSourceFileOfNode(node)
 	if sourceFile == nil || functionBody(node) == nil {
-		return nil
+		return compilerFindings{}
 	}
 
-	var bailouts []CompilerBailout
+	findings := compilerFindings{}
 	if optOut, found := optOutDirective(sourceFile, node); found {
-		bailouts = append(bailouts, optOut)
+		findings.bailouts = append(findings.bailouts, optOut)
 	}
 	if suppressions := suppressionsAffecting(sourceFile, node, fileComments); len(suppressions) > 0 {
-		return append(bailouts, suppressions...)
+		findings.bailouts = append(findings.bailouts, suppressions...)
+		return findings
 	}
-	return append(bailouts, findCompilationTodos(node, typeChecker)...)
+	todos, invariants := findCompilationTodos(node, typeChecker)
+	findings.bailouts = append(findings.bailouts, todos...)
+	findings.invariants = invariants
+	return findings
 }
 
 // optOutDirectives are upstream's `OPT_OUT_DIRECTIVES`.
@@ -174,6 +203,7 @@ func findOptOut(statements *ast.NodeList) *ast.Node {
 func optOutBailout(sourceFile *ast.SourceFile, directive *ast.Node) CompilerBailout {
 	return CompilerBailout{
 		Category: CompilerBailoutCategoryOptOut,
+		Stage:    CompilerStageProgram,
 		Reason:   "Skipped due to '" + directive.AsExpressionStatement().Expression.Text() + "' directive.",
 		Range:    tokenRange(sourceFile, directive),
 	}
@@ -274,6 +304,7 @@ func suppressionsAffecting(
 		if (disableStart > functionStart && holdsTheEnable) || (disableStart < functionStart && spansTheFunction) {
 			bailouts = append(bailouts, CompilerBailout{
 				Category: CompilerBailoutCategorySuppression,
+				Stage:    CompilerStageProgram,
 				Reason:   suppression.reason,
 				Range:    suppression.disable.Range,
 			})

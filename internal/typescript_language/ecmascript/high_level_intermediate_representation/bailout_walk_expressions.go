@@ -584,8 +584,8 @@ func (walk *bailoutWalk) valueBlock(node *ast.Node, rootReason string, body func
 // destructuring default's into todoDefaultInTry. `dropManualMemoization` meets an optional chain's first
 // and raises an `Invariant`. A `while` or `do...while` loop raises an `Invariant` in `pruneMaybeThrows`
 // for some shapes and the `Todo` for others, decided by how the pass remaps the predecessors of the
-// loop's phis, which this walk does not model. An empty rootReason is one of those, left to the
-// undecided case.
+// loop's phis, which this walk does not model. An empty rootReason is one of those, recorded as an
+// `Invariant` shape for the undecided case.
 func (walk *bailoutWalk) valueBlockInTry(node *ast.Node, rootReason string) {
 	frame := walk.frame
 	if len(frame.handlers) == 0 {
@@ -597,7 +597,13 @@ func (walk *bailoutWalk) valueBlockInTry(node *ast.Node, rootReason string) {
 	}
 	if reason != "" {
 		walk.reactiveTodo(reason, node)
+		return
 	}
+	if node.Kind == ast.KindWhileStatement || node.Kind == ast.KindDoStatement {
+		walk.invariant(invariantLoopInTry, node)
+		return
+	}
+	walk.invariant(invariantOptionalInTry, node)
 }
 
 // checkTestBlock is the check `BuildReactiveFunction` makes of a ternary's, a logical's or an optional

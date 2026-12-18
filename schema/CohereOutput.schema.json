@@ -1438,6 +1438,22 @@
                             },
                             "description": "Each regular expression a rule was handed, by its options or by the source under lint, that ran past its time bound in a file, sorted by file, rule and pattern. The rule acted on a stand-in for the pattern's answer there: an allow pattern's overrun allowed, a restricting pattern's reported nothing, so a finding may be missing. The run is incomplete. Absent when there are none."
                         },
+                        "compilationUndecided": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": ["rule", "path", "line", "column", "reason"],
+                                "properties": {
+                                    "rule": { "type": "string" },
+                                    "path": { "type": "string" },
+                                    "line": { "type": "integer", "description": "From 1." },
+                                    "column": { "type": "integer", "description": "From 1." },
+                                    "reason": { "type": "string" }
+                                }
+                            },
+                            "description": "Each site a rule left unjudged because cohere could not decide whether React Compiler compiles the function holding it, with why, sorted by file, position and rule. Not a failure. Absent when there are none."
+                        },
                         "withheldInDependencyCgo": {
                             "type": "array",
                             "items": {

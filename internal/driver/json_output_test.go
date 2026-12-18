@@ -155,6 +155,10 @@ func TestOutputSchemaMatchesTheTypes(test *testing.T) {
 			*summary.Properties["gaps"].Properties["patternTimeouts"].Items,
 			patternTimeout{},
 		},
+		"summary.gaps.compilationUndecided": {
+			*summary.Properties["gaps"].Properties["compilationUndecided"].Items,
+			compilationUndecidedSite{},
+		},
 		"summary.gaps.withheldInDependencyCgo": {
 			*summary.Properties["gaps"].Properties["withheldInDependencyCgo"].Items,
 			withheldCgoFile{},

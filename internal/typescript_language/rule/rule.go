@@ -352,6 +352,10 @@ const BrandMintedNotePrefix = "brand minted: "
 // since a brand's own text may hold it.
 const BrandMintedPositionSeparator = " at "
 
+// CompilationUndecidedNotePrefix opens the key of every note CompilationUndecided records, the line and column and
+// then the reason after it as `12:3 <reason>`, the position first since a reason's own text may hold anything.
+const CompilationUndecidedNotePrefix = "compilation undecided: "
+
 // TokenRange is a node's own text, without the trivia that precedes it.
 //
 // This distinction is the single sharpest edge in the fix API, and getting it wrong produces damage
