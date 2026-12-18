@@ -9783,6 +9783,8 @@
             "typeAware": true,
             "messageIds": [
                 "noLeadingUnderscore",
+                "requireCamelCaseKey",
+                "requireCamelCaseKeyUnspelled",
                 "requireLowerCamelCaseValue",
                 "requireUpperCamelCaseCapital",
                 "requireUpperCamelCaseType"

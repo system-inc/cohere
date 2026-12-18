@@ -9,8 +9,8 @@ import (
 )
 
 // identifierCasingFiles is a typed program around one subject file: a JSX namespace whose element carries a
-// React element's members, a dependency with a wire interface and a base class, and Node's environment and
-// file-system constants as a dependency declares them.
+// React element's members, a dependency with a wire interface and a base class, Node's environment and
+// file-system constants as a dependency declares them, and a stand-in for React's aria attributes.
 func identifierCasingFiles(subjectFileName string, source string) map[string]string {
 	return map[string]string{
 		subjectFileName: source,
@@ -22,6 +22,7 @@ func identifierCasingFiles(subjectFileName string, source string) map[string]str
 			"export declare class WireBase { handle_event(): void }\n" +
 			"export declare const constants: { O_RDONLY: number; open_mode: number };\n",
 		"node_modules/@types/node/index.d.ts": "declare var process: { env: Record<string, string | undefined> };\n",
+		"node_modules/react/index.d.ts":       "export interface AriaAttributes { 'aria-invalid'?: boolean | 'true' | 'false' }\n",
 	}
 }
 
@@ -233,10 +234,10 @@ func TestConsistencyRequireIdentifierCasingStaysSilent(test *testing.T) {
 			"a screaming environment mirror",
 			"export function address() { let DATABASE_URL = process.env.DATABASE_URL ?? ''; return DATABASE_URL; }\n",
 		},
-		// Property names are wire keys in TypeScript, so none is judged.
+		// A class's properties and an object literal's keys are not judged; an object type's keys are.
 		{
-			"property names",
-			"export interface Row { created_at: string; REDDIT_PIXEL_ID: string; Large: string }\nexport class Store { unit_count = 0; get total_value() { return 1; } }\nexport const payload = { unit_amount: 1, do_work() {} };\n",
+			"a class's properties and an object literal's keys",
+			"export class Store { unit_count = 0; get total_value() { return 1; } }\nexport const payload = { unit_amount: 1, do_work() {} };\n",
 		},
 		{
 			"a parameter property",
@@ -244,7 +245,8 @@ func TestConsistencyRequireIdentifierCasingStaysSilent(test *testing.T) {
 		},
 		{
 			"a shorthand element",
-			"export function read(row: { unit_price: number }) { let { unit_price } = row; return unit_price; }\n",
+			"interface RowExternalInterface { unit_price: number }\n" +
+				"export function read(row: RowExternalInterface) { let { unit_price } = row; return unit_price; }\n",
 		},
 		// The bare discard is no name, and neither is a name of underscores only, which has no word to advise.
 		{"the bare discard", "export function run(_: number, __: number, value: number) { return value; }\n"},
@@ -472,6 +474,33 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 			"noLeadingUnderscore",
 			`The variable "_Icon" opens with an underscore; spell it "Icon".`,
 		},
+		// A key is told the camel spelling and how a type says its keys are another system's.
+		{
+			"a snake key",
+			"export interface AddressInterface { country_code: string }\n",
+			"requireCamelCaseKey",
+			`The key "country_code" of the type "AddressInterface" is not in our casing, so spell it in ` +
+				`lowerCamelCase or UpperCamelCase: "countryCode". A type holding another system's keys says so by ` +
+				"ending its name in `ExternalInterface`",
+		},
+		{
+			"a quoted header keeps its capital",
+			"export type Headers = { 'Content-Type': string };\n",
+			"requireCamelCaseKey",
+			`The key "Content-Type" of the type "Headers" is not in our casing, so spell it in lowerCamelCase or UpperCamelCase: "ContentType".`,
+		},
+		{
+			"a screaming key, lowered whole",
+			"export function read(limits: { MAX_COUNT: number }) { return limits; }\n",
+			"requireCamelCaseKey",
+			`The key "MAX_COUNT" of a type literal is not in our casing, so spell it in lowerCamelCase or UpperCamelCase: "maxCount".`,
+		},
+		{
+			"a key no camel spelling reaches",
+			"export interface Screens { '2xl': string }\n",
+			"requireCamelCaseKeyUnspelled",
+			`The key "2xl" of the type "Screens" is not in our casing, and no camel spelling reaches it`,
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -488,6 +517,191 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 				testCase.want,
 			) {
 				test.Errorf("the message is %q, want it to open %q", description, testCase.want)
+			}
+		})
+	}
+}
+
+// An object type's keys follow our casing unless the type says it is another system's, by a name ending in
+// `ExternalInterface` or `ExternalType` (#dfmvbkt). A key is judged at any depth of a type, bare or quoted,
+// and each quiet row has a reporting twin in the house's own type or a look-alike name.
+func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T) {
+	test.Parallel()
+	for _, testCase := range []struct {
+		name, fileName, source string
+		want                   []string
+	}{
+		{
+			"a snake key in our interface",
+			"subject.ts",
+			"export interface AddressInterface { country_code: string }\n",
+			[]string{"country_code"},
+		},
+		{
+			"a quoted kebab key and a quoted header",
+			"subject.ts",
+			"export interface RequestHeaders { 'content-type': string; 'X-Api-Key': string }\n",
+			[]string{"'content-type'", "'X-Api-Key'"},
+		},
+		{"a screaming key", "subject.ts", "export interface Limits { MAX_COUNT: number }\n", []string{"MAX_COUNT"}},
+		{
+			"a key in a type literal nested in our type",
+			"subject.ts",
+			"export interface Order { shipping: { postal_code: string }[] }\n",
+			[]string{"postal_code"},
+		},
+		{
+			"a key of a type alias",
+			"subject.ts",
+			"export type Address = { country_code: string };\n",
+			[]string{"country_code"},
+		},
+		{
+			"a key of a type literal annotating a parameter",
+			"subject.ts",
+			"export function read(row: { unit_price: number }) { return row.unit_price; }\n",
+			[]string{"unit_price"},
+		},
+		{
+			"a known computed key",
+			"subject.ts",
+			"export interface Headers { ['content-type']: string }\n",
+			[]string{"['content-type']"},
+		},
+		{
+			"a key no camel spelling reaches",
+			"subject.ts",
+			"export interface Screens { '2xl': string }\n",
+			[]string{"'2xl'"},
+		},
+		{
+			"a look-alike External with no Interface or Type ending",
+			"subject.ts",
+			"export interface AddressExternal { country_code: string }\n",
+			[]string{"country_code"},
+		},
+		{
+			"an External interface",
+			"subject.ts",
+			"export interface AddressExternalInterface { country_code: string; 'content-type': string; MAX_COUNT: number }\n",
+			nil,
+		},
+		{
+			"an External type alias",
+			"subject.ts",
+			"export type AddressExternalType = { country_code: string; 'content-type': string };\n",
+			nil,
+		},
+		{
+			"a type literal nested in an External type",
+			"subject.ts",
+			"export interface OrderExternalInterface { shipping_lines: { postal_code: string }[] }\n",
+			nil,
+		},
+		{
+			"lowerCamel and UpperCamel keys",
+			"subject.ts",
+			"export interface ButtonVariants { primaryColor: string; Large: string; 'Small': string; ID: string }\n",
+			nil,
+		},
+		{
+			"an index signature and numeric keys",
+			"subject.ts",
+			"export interface Table { [rowKey: string]: number; 0: number; '404': number }\n",
+			nil,
+		},
+		{
+			"a computed key whose name is not known",
+			"subject.ts",
+			"declare const key: string;\nexport interface Bag { [key]: number }\n",
+			nil,
+		},
+		{
+			"a declare global interface",
+			"subject.ts",
+			"declare global { interface Window { app_state: number } }\nexport {};\n",
+			nil,
+		},
+		{
+			"a declaration file",
+			"vendor.d.ts",
+			"export interface Address { country_code: string }\n",
+			nil,
+		},
+		{
+			"a key a base interface declares, reported at the base only",
+			"subject.ts",
+			"export interface BaseAddress { country_code: string }\nexport interface Address extends BaseAddress { country_code: string; postal_code: string }\n",
+			[]string{"country_code", "postal_code"},
+		},
+		{
+			"a key an External base declares",
+			"subject.ts",
+			"interface AddressExternalInterface { country_code: string }\nexport interface Address extends AddressExternalInterface { country_code: string }\n",
+			nil,
+		},
+		// Structure's remedies for HTML's spellings are structural: an aria key taken from React's own type,
+		// which the base and dependency checks leave, and data attributes declared by a template-literal
+		// index signature, which has no name to judge.
+		{
+			"an aria key taken from React's type",
+			"subject.ts",
+			"import type * as React from 'react';\n" +
+				"export interface InputFileProperties extends Pick<React.AriaAttributes, 'aria-invalid'> {\n" +
+				"    label: string;\n    'aria-invalid'?: true;\n}\n",
+			nil,
+		},
+		{
+			"data attributes declared by a template-literal index signature",
+			"subject.ts",
+			"export interface SectionProperties { className?: string; [key: `data-${string}`]: string | undefined }\n",
+			nil,
+		},
+		{
+			"a script's interface merged into the library's",
+			"subject.ts",
+			"interface Array<T> { extra_key: T }\n",
+			nil,
+		},
+		{
+			"an interface merged into a dependency's",
+			"subject.ts",
+			"import 'wire';\ndeclare module 'wire' { interface Wire { added_key: number } }\n",
+			nil,
+		},
+	} {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			covered := identifierCasingFindings(test, testCase.fileName, testCase.source)
+			if !slices.Equal(covered, testCase.want) {
+				test.Fatalf("expected findings at %v, got %v", testCase.want, covered)
+			}
+		})
+	}
+}
+
+// A package may ship plain TypeScript, which declares nothing ambient, and its keys are still the package's.
+// The same source as our own file is reported, so the quiet half is the dependency check's alone: a type
+// alias, since an interface there is also one a dependency declares, which the merge check reads.
+func TestConsistencyRequireIdentifierCasingLeavesADependencysKeysAlone(test *testing.T) {
+	test.Parallel()
+	source := "export type Address = { country_code: string };\n"
+	for _, testCase := range []struct {
+		fileName string
+		want     int
+	}{
+		{"node_modules/vendor/index.ts", 0},
+		{"vendor/index.ts", 1},
+	} {
+		test.Run(testCase.fileName, func(test *testing.T) {
+			test.Parallel()
+			files := identifierCasingFiles(testCase.fileName, source)
+			files["tsconfig.json"] = `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+				`"types": [] }, "files": ["` + testCase.fileName + `"] }`
+			result := rule_testing.RunTypedFiles(test, ConsistencyRequireIdentifierCasing, files, testCase.fileName)
+			if len(result.Diagnostics) != testCase.want {
+				test.Fatalf("reported %d findings in %s, want %d",
+					len(result.Diagnostics), testCase.fileName, testCase.want)
 			}
 		})
 	}

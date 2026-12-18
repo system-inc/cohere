@@ -32,6 +32,14 @@ var (
 		"nexus/consistency-require-identifier-casing",
 		"noLeadingUnderscore",
 	)
+	identifierCasingKeyText = policy.MessageOf(
+		"nexus/consistency-require-identifier-casing",
+		"requireCamelCaseKey",
+	)
+	identifierCasingKeyUnspelledText = policy.MessageOf(
+		"nexus/consistency-require-identifier-casing",
+		"requireCamelCaseKeyUnspelled",
+	)
 )
 
 // messageIdentifierCasing renders a finding's message. A name opening on an underscore is told about the
@@ -64,6 +72,8 @@ func messageIdentifierCasing(
 //	invalid: function sum(first_value: number) {}
 //	invalid: let running_total = 0
 //	invalid: interface Order_Line {}
+//	invalid: interface AddressInterface { country_code: string }
+//	valid:   interface AddressExternalInterface { country_code: string }
 //
 // Values are parameters, `let` and `var` bindings, a `const` inside a function or a block, functions,
 // and methods. Types are classes, interfaces, type aliases and enums. A name is judged once, where it is
@@ -80,11 +90,22 @@ func messageIdentifierCasing(
 // judges exactly that: a `const` bound to a plain name. A shouting `let`, parameter, function or type has no
 // other owner, so it is judged here like any other name that is not camel case.
 //
-// A property name is not judged, of an object type, an interface, a class or an object literal. In
-// TypeScript a property's name is its wire key: Go keeps a field's wire spelling in a tag and Swift in
-// CodingKeys, so a hand-written `created_at` or `REDDIT_PIXEL_ID` mirror can be told from a defect
-// there, and here it cannot, by types or otherwise (the text rules' second principle). Structure's
-// UpperCamelCase variant keys are the house's convention besides.
+// A key of an object type, a property of an interface or a type literal at any depth of a type, is ours
+// unless its type says otherwise, so it is spelled in lowerCamelCase or UpperCamelCase, the latter being
+// Structure's convention for variant keys. Go keeps a field's wire spelling in a tag and Swift in
+// CodingKeys; in TypeScript a property's name is its wire key, and the External marker is how a type
+// says so: a type whose name ends in `ExternalInterface` or `ExternalType` holds another system's keys,
+// and they are left as that system spells them. So `country_code`, `MAX_COUNT` and a quoted
+// `'Content-Type'` are refused in our own type, a key no identifier could spell included, since the
+// marker is the only way to say a spelling is someone else's. A numeric key, a computed key whose name
+// is not known, and an index signature are not judged. A single word in capitals, `ID`, reads as
+// UpperCamelCase here and is consistency-no-uppercase-initialism's to judge. A key is reported without
+// a fix: its reads cross files, and the type may be a wire shape still waiting for its marker.
+//
+// A class's properties and an object literal's keys are not judged. An object literal takes its keys
+// from the type it is written against, and that type is where they are judged, while a class's
+// properties are often read by name by a framework, as an ORM's columns or a decorator's fields, which
+// no marker says yet.
 //
 // A value keeps its capital where something reads the capital, decided by structure and types:
 //
@@ -104,9 +125,11 @@ func messageIdentifierCasing(
 //
 // Left alone, besides: the bare `_` discard, and any name that is nothing but underscores, which is no
 // name; a name that only escapes a reserved word, `class_` or `_default`; a member a base or an
-// implemented type declares, which is judged at the base, an `override` included; a method signature of
-// an External type, one whose name ends in `ExternalType` or `ExternalInterface`, at any depth of its
-// shape, since the type writes down a spelling someone outside the house decides; a decorated method,
+// implemented type declares, which is judged at the base, an `override` included; a method signature or
+// a key of an External type, one whose name ends in `ExternalType` or `ExternalInterface`, at any depth
+// of its shape, since the type writes down a spelling someone outside the house decides; a key of a
+// type a dependency declares, in a declaration file or under node_modules, and of an interface merged
+// into one a dependency declares; a decorated method,
 // whose decorator is handed its name; an ambient declaration, which describes something under the
 // spelling its owner chose; an export Next.js reads by name; a value read from an external grammar into
 // a name that spells it exactly; and a name the converter cannot turn into a passing one, since the
@@ -133,6 +156,7 @@ var ConsistencyRequireIdentifierCasing = rule.Rule[rule.NoOptions]{
 			ast.KindFunctionDeclaration:  func(node *ast.Node) { judgeIdentifierCasingFunction(ruleContext, node) },
 			ast.KindMethodDeclaration:    judgeMethod,
 			ast.KindMethodSignature:      judgeMethod,
+			ast.KindPropertySignature:    func(node *ast.Node) { judgeIdentifierCasingKey(ruleContext, node) },
 			ast.KindClassDeclaration:     judgeType,
 			ast.KindClassExpression:      judgeType,
 			ast.KindInterfaceDeclaration: judgeType,
@@ -297,6 +321,99 @@ func judgeIdentifierCasingMethod(ruleContext rule.Context, node *ast.Node) {
 		return
 	}
 	judgeIdentifierCasingValue(ruleContext, name, "method", nil, false)
+}
+
+// judgeIdentifierCasingKey judges a key of an object type: a property signature of an interface or a type
+// literal, at any depth of a type. A key passes in lowerCamelCase or UpperCamelCase, read by the same
+// predicates as a name, and its text is judged whether it is written bare or quoted, so `'content-type'`
+// is refused like `content_type`. A numeric key and a computed key whose name is not known have no
+// spelling of ours to judge.
+func judgeIdentifierCasingKey(ruleContext rule.Context, node *ast.Node) {
+	name := node.Name()
+	owner := node.Parent
+	if name == nil || owner == nil ||
+		(owner.Kind != ast.KindInterfaceDeclaration && owner.Kind != ast.KindTypeLiteral) {
+		return
+	}
+	switch name.Kind {
+	case ast.KindNumericLiteral, ast.KindBigIntLiteral:
+		return
+	case ast.KindComputedPropertyName:
+		if !ast.IsStringLiteralLike(name.Expression()) {
+			return
+		}
+	}
+	text, named := ast.TryGetTextOfPropertyName(name)
+	if !named || !isJudgedCasing(text) || isCamelCase(text) || isUpperCamelCaseName(text) ||
+		strings.Trim(text, "0123456789") == "" {
+		return
+	}
+	// Another system's keys: a type that says so by its name, at any depth of its shape, and a type a
+	// dependency or an ambient block declares, which describes something under the spelling its owner chose.
+	if isAmbientDeclaration(node) || rule.IsDependencyDeclaration(node) || rule.IsInExternalContractType(node) ||
+		!isFirstDeclaration(ruleContext, name, node) {
+		return
+	}
+	// A key a base or an implemented type declares is judged at the base.
+	if heritageDeclaresMember(ruleContext, owner, text, false) {
+		return
+	}
+	// An interface merged into one a dependency declares keeps the dependency's spellings.
+	if owner.Kind == ast.KindInterfaceDeclaration && ruleContext.TypeChecker != nil &&
+		rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+		return
+	}
+	ruleContext.ReportNode(name, messageIdentifierCasingKey(text, keyOwnerOf(node)))
+}
+
+// messageIdentifierCasingKey renders a key's finding. The suggestion is the converter's, once every run of
+// characters an identifier cannot hold is read as the word boundary an underscore marks, so `x-api-key`
+// is told `xApiKey`. A key opening on a capital keeps it, as a variant key does, unless it shouts, and a
+// key no camel spelling reaches, `2xl`, is told so without one.
+func messageIdentifierCasingKey(text string, owner string) rule.Message {
+	words := strings.Map(func(character rune) rune {
+		if unicode.IsLetter(character) || unicode.IsDigit(character) {
+			return character
+		}
+		return '_'
+	}, text)
+	suggestion := constantNameToCamelCase(words)
+	if startsWithUppercase(words) && !isScreamingSnakeCase(words) {
+		suggestion = upperCamelCaseSuggestion(words)
+	}
+	if !isCamelCase(suggestion) && !isUpperCamelCaseName(suggestion) {
+		return rule.Message{
+			Id:          identifierCasingKeyUnspelledText.Id,
+			Description: identifierCasingKeyUnspelledText.Render(map[string]string{"name": text, "owner": owner}),
+		}
+	}
+	return rule.Message{
+		Id: identifierCasingKeyText.Id,
+		Description: identifierCasingKeyText.Render(
+			map[string]string{"name": text, "owner": owner, "suggestion": suggestion},
+		),
+	}
+}
+
+// keyOwnerOf names the type a key belongs to for its message: the interface or type alias whose shape
+// holds it, climbing through type syntax as rule.IsInExternalContractType does, or a type literal when the
+// shape annotates something else.
+func keyOwnerOf(node *ast.Node) string {
+	for current := node.Parent; current != nil; current = current.Parent {
+		switch {
+		case current.Kind == ast.KindInterfaceDeclaration || current.Kind == ast.KindTypeAliasDeclaration:
+			if name := current.Name(); name != nil {
+				return "the type \"" + name.Text() + "\""
+			}
+			return "a type literal"
+		case ast.IsTypeNode(current) || ast.IsTypeElement(current):
+		case current.Kind == ast.KindParameter && current.Parent != nil &&
+			(ast.IsTypeElement(current.Parent) || ast.IsTypeNode(current.Parent)):
+		default:
+			return "a type literal"
+		}
+	}
+	return "a type literal"
 }
 
 // judgeIdentifierCasingType judges a class, interface, type alias or enum name, once across declarations

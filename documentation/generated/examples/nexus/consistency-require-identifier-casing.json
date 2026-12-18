@@ -22,6 +22,8 @@
     },
     "assertedMessageIds": [
         "noLeadingUnderscore",
+        "requireCamelCaseKey",
+        "requireCamelCaseKeyUnspelled",
         "requireLowerCamelCaseValue",
         "requireUpperCamelCaseCapital",
         "requireUpperCamelCaseType"
