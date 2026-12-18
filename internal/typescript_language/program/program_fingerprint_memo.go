@@ -39,8 +39,26 @@ func (memo *programFingerprintMemo) fingerprint(
 				entry.usable = false
 			}
 		}()
-		entry.fingerprint = subject.ProgramFingerprint(rule.ViewProgram(graph.Program, nil, subject.Traits))
+		entry.fingerprint = ruleFingerprint(graph, subject)
 		entry.usable = true
 	})
 	return entry.fingerprint, entry.usable
+}
+
+// ruleFingerprint is subject's program fingerprint, zero when it declares none, with the project root's resolved path
+// folded in when it reads where its files sit (rule.ReadsFileLocation): the findings key holds no root, so such a
+// rule's findings replay only at the path they were recorded.
+func ruleFingerprint(graph *Graph, subject rule.Bound) [sha256.Size]byte {
+	var fingerprint [sha256.Size]byte
+	if subject.ProgramFingerprint != nil {
+		fingerprint = subject.ProgramFingerprint(rule.ViewProgram(graph.Program, nil, subject.Traits))
+	}
+	if subject.ProgramReads&rule.ReadsFileLocation == 0 {
+		return fingerprint
+	}
+	hash := sha256.New()
+	hash.Write(fingerprint[:])
+	hash.Write([]byte("location\x00" + graph.Anchor.Resolved()))
+	copy(fingerprint[:], hash.Sum(nil))
+	return fingerprint
 }

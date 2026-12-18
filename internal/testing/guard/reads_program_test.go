@@ -97,6 +97,7 @@ const (
 	readsModuleResolution
 	readsOtherFiles
 	readsDesignSystem
+	readsFileLocation
 )
 
 // The check sees code and not text, and counts reads by kind, in every direction it could be wrong.
@@ -241,6 +242,7 @@ func (reads programRead) String() string {
 		readsModuleResolution: "ReadsModuleResolution",
 		readsOtherFiles:       "ReadsOtherFiles",
 		readsDesignSystem:     "ReadsDesignSystem",
+		readsFileLocation:     "ReadsFileLocation",
 	} {
 		if reads&read != 0 {
 			names = append(names, name)
@@ -260,6 +262,7 @@ var programReadsByConstant = map[string]programRead{
 	"ReadsModuleResolution": readsModuleResolution,
 	"ReadsOtherFiles":       readsOtherFiles,
 	"ReadsDesignSystem":     readsDesignSystem,
+	"ReadsFileLocation":     readsFileLocation,
 }
 
 // programReadsByMethod is what each rule.Program method reads, keyed by the name the method itself

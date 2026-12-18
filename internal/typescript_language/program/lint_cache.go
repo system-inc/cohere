@@ -411,6 +411,10 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 // observed rather than listed (#pyhm2t2, #35nqkwc). A rule reading the design system and also the types is
 // excluded rather than given a fifth class: none does, and a key over both would need both to hold.
 //
+// ReadsFileLocation is derived too, keyed on the project root's resolved path folded into its fingerprint
+// (programFingerprintMemo), whether or not the rule declares a fingerprint of its own: its verdict reads where the
+// file sits, which no other part of the key holds (#cqzwpnc). With the design system it is excluded, as types are.
+//
 // The asymmetry still holds. Including a rule wrongly serves stale findings silently and forever;
 // excluding one wrongly costs a cache miss. A rule that reads other files and the checker both is
 // excluded, since other files are the larger reach.
@@ -420,10 +424,13 @@ func CacheClasses(rules []rule.Entry) (pure []rule.Entry, typeAware []rule.Entry
 		readsTypes := subject.NeedsTypeChecker || subject.ProgramReads&rule.ReadsModuleResolution != 0
 		readsDesignSystem := subject.ProgramReads&rule.ReadsDesignSystem != 0
 		readsOtherFiles := subject.ProgramReads&rule.ReadsOtherFiles != 0
+		readsLocation := subject.ProgramReads&rule.ReadsFileLocation != 0
 		switch {
 		case readsOtherFiles && subject.HasProgramFingerprint && !readsDesignSystem:
 			derived = append(derived, subject)
-		case readsOtherFiles, readsDesignSystem && readsTypes:
+		case readsLocation && !readsOtherFiles && !readsDesignSystem:
+			derived = append(derived, subject)
+		case readsOtherFiles, readsDesignSystem && (readsTypes || readsLocation):
 			uncacheable = append(uncacheable, subject)
 		case readsDesignSystem:
 			design = append(design, subject)

@@ -16,6 +16,7 @@ const (
 	ReadsModuleResolution
 	ReadsOtherFiles
 	ReadsDesignSystem
+	ReadsFileLocation
 )
 
 // programReadNames names each read in a refusal.
@@ -25,6 +26,7 @@ var programReadNames = map[ProgramRead]string{
 	ReadsModuleResolution: "ReadsModuleResolution",
 	ReadsOtherFiles:       "ReadsOtherFiles",
 	ReadsDesignSystem:     "ReadsDesignSystem",
+	ReadsFileLocation:     "ReadsFileLocation",
 }
 
 // ProgramIdentity tells one program from another without handing out the program, so a rule may cache
