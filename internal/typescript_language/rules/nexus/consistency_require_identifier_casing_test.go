@@ -9,8 +9,8 @@ import (
 )
 
 // identifierCasingFiles is a typed program around one subject file: a JSX namespace whose element carries a
-// React element's members, a dependency with a wire interface and a base class, and Node's environment and
-// file-system constants as a dependency declares them.
+// React element's members, a dependency with a wire interface and a base class, Node's environment and
+// file-system constants as a dependency declares them, and a stand-in for React's aria attributes.
 func identifierCasingFiles(subjectFileName string, source string) map[string]string {
 	return map[string]string{
 		subjectFileName: source,
@@ -22,6 +22,7 @@ func identifierCasingFiles(subjectFileName string, source string) map[string]str
 			"export declare class WireBase { handle_event(): void }\n" +
 			"export declare const constants: { O_RDONLY: number; open_mode: number };\n",
 		"node_modules/@types/node/index.d.ts": "declare var process: { env: Record<string, string | undefined> };\n",
+		"node_modules/react/index.d.ts":       "export interface AriaAttributes { 'aria-invalid'?: boolean | 'true' | 'false' }\n",
 	}
 }
 
@@ -630,6 +631,23 @@ func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T)
 			"a key an External base declares",
 			"subject.ts",
 			"interface AddressExternalInterface { country_code: string }\nexport interface Address extends AddressExternalInterface { country_code: string }\n",
+			nil,
+		},
+		// Structure's remedies for HTML's spellings are structural: an aria key taken from React's own type,
+		// which the base and dependency checks leave, and data attributes declared by a template-literal
+		// index signature, which has no name to judge.
+		{
+			"an aria key taken from React's type",
+			"subject.ts",
+			"import type * as React from 'react';\n" +
+				"export interface InputFileProperties extends Pick<React.AriaAttributes, 'aria-invalid'> {\n" +
+				"    label: string;\n    'aria-invalid'?: true;\n}\n",
+			nil,
+		},
+		{
+			"data attributes declared by a template-literal index signature",
+			"subject.ts",
+			"export interface SectionProperties { className?: string; [key: `data-${string}`]: string | undefined }\n",
 			nil,
 		},
 		{
