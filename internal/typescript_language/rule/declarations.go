@@ -104,18 +104,23 @@ func IsDependencyDeclaration(program Program, declaration *ast.Node) bool {
 }
 
 // IsExternalContractName reports a type name that declares an outside contract: one ending in
-// `ExternalType` or `ExternalInterface`. Such a type writes down a shape whose spelling someone outside
-// the house decides, a JSON API, a device's protocol, a file format, so the rules about names leave its
-// members' spellings alone. The type's own name is still the house's, and is judged as any other.
+// `ExternalType` or `ExternalInterface`, or the alias an External kind is paired with, an IsExternalKindName name
+// and then `Type`, as `BaseRpcCallExternalKindType = 'request'` reads the wire's kind of call. `ExternalKindType`
+// alone is the alias of a kind of the house's. Such a type writes down a shape whose spelling someone outside the
+// house decides, a JSON API, a device's protocol, a file format, so the rules about names leave its members'
+// spellings alone. The type's own name is still the house's, and is judged as any other.
 func IsExternalContractName(name string) bool {
-	return strings.HasSuffix(name, "ExternalType") || strings.HasSuffix(name, "ExternalInterface")
+	kindName, isAlias := strings.CutSuffix(name, "Type")
+	return strings.HasSuffix(name, "ExternalType") || strings.HasSuffix(name, "ExternalInterface") ||
+		(isAlias && IsExternalKindName(kindName))
 }
 
-// isExternalSchemaName reports a variable name that declares an outside contract as a schema: one ending
-// in `ExternalSchema`, as `const SearchResponseExternalSchema = Schema.object({...})` reads a JSON API's
-// response. It is the value-side twin of IsExternalContractName.
-func isExternalSchemaName(name string) bool {
-	return strings.HasSuffix(name, "ExternalSchema")
+// isExternalValueName reports a variable name that declares an outside contract as a value: a schema, one
+// ending in `ExternalSchema`, as `const SearchResponseExternalSchema = Schema.object({...})` reads a JSON API's
+// response, or an External kind (IsExternalKindName), as `const HttpMethodExternalKind = { GET: 'GET' } as const`
+// holds a protocol's spellings. It is the value-side twin of IsExternalContractName.
+func isExternalValueName(name string) bool {
+	return strings.HasSuffix(name, "ExternalSchema") || IsExternalKindName(name)
 }
 
 // ExternalKindSuffix ends the name of a kind whose keys and values another system spells. External goes right before
@@ -134,17 +139,19 @@ func IsExternalKindName(name string) bool {
 // IsExternalContractMember reports whether member is a contract's: a property, method, call or index
 // signature in the declared shape of a type alias or interface whose name IsExternalContractName
 // accepts, or a member of an object literal in the initializer of a const whose name
-// isExternalSchemaName accepts, each at any depth.
+// isExternalValueName accepts, each at any depth.
 //
 // In a type, the climb is IsInExternalContractType's.
 //
 // In a schema, the keys of `Schema.object({...})` take a record as their contextual type, so no External
 // type can reach them, and the const's name says it instead. The walk climbs only through the
-// expressions a schema is built from: object literals and their property values, call arguments and
-// callees, property accesses such as `.optional()`, and array literals. So a key nested in
-// `Schema.array(Schema.object({...})).nullable()` is the contract's, while a function or arrow the
-// initializer holds ends the walk, and a key the initializer reaches by calling a function declared
-// elsewhere is that function's, judged as any other. The const's own name is the house's and is judged.
+// expressions a schema or a kind is built from: object literals and their property values, call arguments
+// and callees, property accesses such as `.optional()`, array literals, parentheses, `satisfies` and an
+// `as const` assertion. So a key nested in `Schema.array(Schema.object({...})).nullable()` is the contract's,
+// and so is a key of `HttpMethodExternalKind = { GET: 'GET' } as const`, while a function or arrow the
+// initializer holds ends the walk, an assertion to a type ends it, and a key the initializer reaches by calling a
+// function declared elsewhere is that function's, judged as any other. The const's own name is the house's and is
+// judged.
 //
 // It reads syntax alone, so a rule without the checker can ask it of a member it holds.
 func IsExternalContractMember(member *ast.Node) bool {
@@ -152,7 +159,7 @@ func IsExternalContractMember(member *ast.Node) bool {
 		return false
 	}
 	if member.Parent != nil && member.Parent.Kind == ast.KindObjectLiteralExpression {
-		return isExternalSchemaMember(member)
+		return isExternalValueMember(member)
 	}
 	return IsInExternalContractType(member)
 }
@@ -187,21 +194,29 @@ func IsInExternalContractType(node *ast.Node) bool {
 	return false
 }
 
-// isExternalSchemaMember climbs from member, a member of an object literal, through the expressions a
-// schema is built from to the const whose initializer holds them, and reports whether its name is an
-// External schema's. See IsExternalContractMember.
-func isExternalSchemaMember(member *ast.Node) bool {
+// isExternalValueMember climbs from member, a member of an object literal, through the expressions a
+// schema or a kind is built from to the const whose initializer holds them, and reports whether its name is
+// an External schema's or an External kind's. See IsExternalContractMember.
+func isExternalValueMember(member *ast.Node) bool {
 	for current := member.Parent; current.Parent != nil; current = current.Parent {
 		switch current.Parent.Kind {
 		case ast.KindObjectLiteralExpression, ast.KindPropertyAssignment, ast.KindArrayLiteralExpression,
-			ast.KindCallExpression, ast.KindPropertyAccessExpression:
+			ast.KindCallExpression, ast.KindPropertyAccessExpression, ast.KindParenthesizedExpression,
+			ast.KindSatisfiesExpression:
 			// The walk enters each from an expression it holds. A name is never an object literal, so
-			// it arrives at a property's value, never its key, and at a declaration's initializer.
+			// it arrives at a property's value, never its key, and at a declaration's initializer. It
+			// enters a `satisfies` from its expression too, since the type it names is no expression.
+		case ast.KindAsExpression:
+			// `as const` keeps the spellings the literal holds, where an assertion to a type says the
+			// value is something else.
+			if !ast.IsConstAssertion(current.Parent) {
+				return false
+			}
 		case ast.KindVariableDeclaration:
 			list := current.Parent.Parent
 			name := current.Parent.Name()
 			return list != nil && list.Flags&ast.NodeFlagsConst != 0 &&
-				name.Kind == ast.KindIdentifier && isExternalSchemaName(name.Text())
+				name.Kind == ast.KindIdentifier && isExternalValueName(name.Text())
 		default:
 			return false
 		}
@@ -211,9 +226,9 @@ func isExternalSchemaMember(member *ast.Node) bool {
 
 // IsDeclaredByAContract reports whether any declaration of symbol is a contract's. A contract is a shape
 // whose spelling someone outside the house decides: a dependency's declaration (IsDependencyDeclaration),
-// or a member of a type the house names `...ExternalType` or `...ExternalInterface` or of a schema it
-// names `...ExternalSchema` (IsExternalContractMember). "External" names those suffixes alone, and
-// "contract" both kinds. A rule about
+// or a member of a type the house names `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, or of
+// a schema or a kind it names `...ExternalSchema` or `...ExternalKind` (IsExternalContractMember). "External"
+// names those suffixes alone, and "contract" both kinds. A rule about
 // names asks this of a property it reached through the checker, an inherited member or a constituent's,
 // so the decision rests on where the member is declared, never on the name of the type it was read
 // through: a type that extends, intersects or picks from an External type carries the members it took

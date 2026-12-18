@@ -70,7 +70,7 @@ const jsonSerializationMethod = "toJSON"
 //
 // Left alone, as the other naming rules leave them:
 //   - an ambient declaration, which describes something under the spelling its owner chose;
-//   - a member of a type named `...ExternalType` or `...ExternalInterface`, at any depth
+//   - a member of a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`, at any depth
 //     (rule.IsInExternalContractType), whose spelling someone outside the house decides; the type's own name and a
 //     parameter of its methods are the house's, as nexus/consistency-require-identifier-casing reads them;
 //   - a member a base or an implemented type declares, an `override` included, which is judged at the base, or at a

@@ -83,9 +83,9 @@ func messageNoSingleLetter(name string) rule.Message {
 // The exemptions carry the judgment. Coordinates keep x, y, and z, where the single letter is the
 // conventional spelling. Property names, object keys, import specifiers, and type property
 // signatures are skipped entirely: those are not bindings the reader has to track, they are names
-// somebody else chose. So is a member of an External type, one whose name ends in `ExternalType` or
-// `ExternalInterface`, a class member implementing one, and a method of an object literal in a const
-// named `...ExternalSchema`; see isAmbiguousExternalContractMember.
+// somebody else chose. So is a member of an External type, one whose name ends in `ExternalType`,
+// `ExternalInterface` or `ExternalKindType`, a class member implementing one, and a method of an object literal in
+// a const named `...ExternalSchema` or `...ExternalKind`; see isAmbiguousExternalContractMember.
 //
 // A comparator gets no exemption, and neither does a numeric kernel. Kirk ruled it on 2026-11-06
 // (#4b337jk, call 3) for every language at once: `a` and `b` in a `.sort` callback are reported like

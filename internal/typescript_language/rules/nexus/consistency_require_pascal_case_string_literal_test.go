@@ -35,6 +35,8 @@ func TestConsistencyRequirePascalCaseStringLiteralReportsEachValuePosition(test 
 		findings   int
 	}{
 		{"a union alias", pascalLiteralFile, "export type ModeType = 'Read' | 'write';\n", 1},
+		{"a kind's alias of the house's", pascalLiteralFile, "export type BaseRpcCallKindType = 'request';\n", 1},
+		{"ExternalKind's alias alone", pascalLiteralFile, "export type ExternalKindType = 'request';\n", 1},
 		{"a discriminant tag", pascalLiteralFile, "export type ResultType = { outcome: 'success'; code: 'Ok' };\n", 1},
 		{
 			"an inline union on a property",
@@ -278,6 +280,8 @@ func TestConsistencyRequirePascalCaseStringLiteralStaysSilent(test *testing.T) {
 				"    send(role: 'system' | 'user'): 'ok';\n}\n",
 		},
 		{"an External alias's union", "export type ImageModelExternalType = 'gpt-image-2' | 'dall-e-3';\n"},
+		// External goes right before the role word, so an External kind's alias is an External contract too.
+		{"an External kind's alias", "export type BaseRpcCallExternalKindType = 'request';\n"},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {

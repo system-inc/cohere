@@ -16,9 +16,10 @@ import (
 // A literal is one when it is a string, without whitespace, since a literal holding a space is text a person reads
 // rather than the name of a value; in a TypeScript file, since a JSDoc type in a `.js` file is a vendored loader's or
 // generated code's; at a position that declares values (pascalCaseLiteralDeclaresValues), never a type argument, an
-// indexed access, a mapped or conditional type; outside a type named `...ExternalType` or `...ExternalInterface`
-// (rule.IsInExternalContractType); and not the type of a property a dependency or an External type declares too
-// (pascalCaseLiteralFixedByAContract). The checker is asked last, only of a literal every other question let through.
+// indexed access, a mapped or conditional type; outside a type named `...ExternalType`, `...ExternalInterface` or
+// `...ExternalKindType` (rule.IsInExternalContractType); and not the type of a property a dependency or an External
+// type declares too (pascalCaseLiteralFixedByAContract). The checker is asked last, only of a literal every other
+// question let through.
 func isDeclaredValueLiteral(ruleContext rule.Context, node *ast.Node) bool {
 	literal := node.AsLiteralTypeNode().Literal
 	if literal == nil ||
