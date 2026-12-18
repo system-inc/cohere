@@ -24,8 +24,9 @@ var resultCompanionNames = map[string]bool{
 	"result": true, "reason": true, "data": true,
 }
 
-// thirdPartyRequestFieldNames are TanStack Query's own fields. A declaration carrying one beside its
-// flag is mirroring a third-party result rather than declaring one, so the naming is not ours.
+// thirdPartyRequestFieldNames are TanStack Query's field names, which Structure's older read and
+// write hooks keep for their callers. A declaration carrying one beside its flag is that request
+// shape, whose naming is not decided here. The skip retires when those hooks leave.
 var thirdPartyRequestFieldNames = map[string]bool{
 	"isLoading": true, "isPending": true, "isFetching": true, "isRefetching": true, "status": true,
 }
@@ -67,9 +68,11 @@ func messageBooleanOutcome(flagName string, declaration string, suggested string
 // The exemptions are what make it usable, and each is structural rather than a name guess. A flag
 // with no companion field is ordinary state, so a bare isVisible or a lone succeeded column is left
 // alone. React properties describe what to render, so an isError there is display state the parent
-// hands down. A declaration carrying TanStack's field set is mirroring someone else's result.
-// isSuccess and isError together describe one settled state from two sides, which is that same
-// third-party shape rather than an envelope. Generated output belongs to its generator.
+// hands down. A declaration carrying TanStack Query's field names is the shape Structure's older
+// read and write hooks keep for their callers, so its naming is not decided here; that skip retires
+// when those hooks leave. isSuccess and isError together describe one settled state from two sides,
+// which is that same TanStack shape rather than an envelope. Generated output belongs to its
+// generator.
 //
 // A shape someone outside the house decides is declared under a name that says so, and that name is
 // the escape: a type named `...ExternalType` or `...ExternalInterface` (rule.IsInExternalContractType)
@@ -220,7 +223,8 @@ func findBooleanOutcomeFlag(members []*ast.Node) *ast.Node {
 		return nil
 	}
 
-	// Mirroring a third-party request result rather than declaring our own.
+	// TanStack Query's field names, the shape Structure's older hooks keep, so the naming is not ours
+	// to decide here.
 	for _, name := range order {
 		if thirdPartyRequestFieldNames[name] {
 			return nil
