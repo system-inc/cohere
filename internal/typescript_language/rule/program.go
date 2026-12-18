@@ -96,10 +96,18 @@ func ViewProgramUnder(program Program, subject Traits) Program {
 	}
 }
 
-// FingerprintPath is how a ProgramFingerprint names a file or directory: relative to the program's
-// current directory, so the hash holds when the same tree is checked out somewhere else, and the same
-// across fixtures built in different directories. Reading the current directory is ReadsCompilerOptions,
-// so a rule calling this declares it, which costs nothing: the findings key already hashes the root.
+// FingerprintPath is how a ProgramFingerprint names a file or directory so the hash holds wherever the tree
+// sits: the findings key leaves out where the project is, so a copy taken with its cache replays what the
+// original recorded (#cqzwpnc), and the hash is the same across fixtures built in different directories.
+// Reading the current directory is ReadsCompilerOptions, so a rule calling this declares it.
+//
+// A path under the program's current directory is named from it. A path outside it is named by its whole
+// path: a copy at another depth would otherwise name one directory with a different count of parent steps,
+// and never match. Whole names keep what a rule's verdict can depend on: a path outside the tree contains none
+// of its files, wherever the tree is, and a move that puts the path inside the tree or above it changes its
+// name. A directory above the current one does contain the tree's files, at a place that depends on where the
+// tree sits, so it is named by its whole path and the current directory's, and a fingerprint holding one moves
+// with the tree: such a fingerprint replays only where it was recorded, which is where it is true.
 //
 // A path under the current directory is named by slicing off the directory and its separator, which
 // allocates nothing. tspath's general answer splits both paths into components and joins them again, and
@@ -109,13 +117,27 @@ func ViewProgramUnder(program Program, subject Traits) Program {
 // names take, both ways a host can treat case. On a case-insensitive host a program's paths are canonical,
 // lowercased, while the directory keeps its case, so the directory is compared as tspath lowers it; only an
 // ASCII directory takes the slice, since ToFileNameLowerCase treats a few other characters specially.
-// Anything else, a path outside the directory or a directory spelled otherwise, takes tspath's answer.
+// A directory spelled otherwise takes tspath's answer, and a path that answer places outside is named whole.
 func FingerprintPath(program Program, path string) string {
 	directory := program.GetCurrentDirectory()
-	if inside, under := fingerprintPathUnder(directory, path, program.UseCaseSensitiveFileNames()); under {
-		return inside
+	inside, relative := fingerprintPathFrom(directory, path, program.UseCaseSensitiveFileNames())
+	switch {
+	case inside:
+		return relative
+	case strings.Trim(strings.ReplaceAll(relative, "..", ""), "/") == "":
+		return path + " above " + directory
 	}
-	return tspath.GetRelativePathFromDirectory(directory, path, caseSensitivity(program.UseCaseSensitiveFileNames()))
+	return path
+}
+
+// fingerprintPathFrom is path relative to directory, and whether that stays at or under it: the slice where it
+// applies, as FingerprintPath's comment says, and tspath's answer otherwise.
+func fingerprintPathFrom(directory string, path string, caseSensitive bool) (bool, string) {
+	if inside, under := fingerprintPathUnder(directory, path, caseSensitive); under {
+		return true, inside
+	}
+	relative := tspath.GetRelativePathFromDirectory(directory, path, caseSensitivity(caseSensitive))
+	return relative != ".." && !strings.HasPrefix(relative, "../"), relative
 }
 
 // ProjectRoot is the directory the program's tsconfig sits in, where a project's root files live: its

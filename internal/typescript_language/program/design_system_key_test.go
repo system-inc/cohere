@@ -72,3 +72,63 @@ func TestDesignSystemKeyDeclinesAMovedFileAndHoldsUntilAChange(test *testing.T) 
 		test.Error("a missing or zero key holds, which would replay findings produced under no design system")
 	}
 }
+
+// A key recorded in a project holds in a copy of it at another path, as a commit gate's extract is (#cqzwpnc), when
+// the design system read through a link into the project's own node_modules: pnpm links each package there, by a
+// relative link, and where it leads was hashed as a whole path, which in a copy leads into the copy. It still names a
+// link retargeted in the copy as a change.
+func TestDesignSystemKeyHoldsInACopyReadThroughItsOwnLink(test *testing.T) {
+	test.Parallel()
+	makeTree := func(root string) {
+		test.Helper()
+		store := filepath.Join(root, "node_modules", ".pnpm", "theme@1.0.0", "node_modules", "theme")
+		if makeError := os.MkdirAll(store, 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		theme := filepath.Join(store, "theme.css")
+		if writeError := os.WriteFile(theme, []byte("@theme {}\n"), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		if linkError := os.Symlink(".pnpm/theme@1.0.0/node_modules/theme",
+			filepath.Join(root, "node_modules", "theme")); linkError != nil {
+			test.Skipf("this file system cannot make symbolic links: %v", linkError)
+		}
+	}
+	original := filepath.Join(test.TempDir(), "lane")
+	copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
+	makeTree(original)
+	makeTree(copied)
+
+	link := filepath.Join(original, "node_modules", "theme")
+	information, statError := os.Stat(link)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	read := rule.FileRead{Path: link, Present: true, Size: information.Size(),
+		ModifiedNanoseconds: information.ModTime().UnixNano()}
+	key, made := designSystemKeyFromReads([]rule.FileRead{read}, NewPathAnchor(original))
+	if !made {
+		test.Fatal("a key over an unmoved link was not made")
+	}
+	if !key.stillHolds(NewPathAnchor(copied)) {
+		test.Fatal("a key recorded through the project's own link does not hold in a copy of the project")
+	}
+
+	other := filepath.Join(copied, "node_modules", ".pnpm", "theme@2.0.0", "node_modules", "theme")
+	if makeError := os.MkdirAll(other, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(other, "theme.css"), []byte("@theme {}\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	if removeError := os.Remove(filepath.Join(copied, "node_modules", "theme")); removeError != nil {
+		test.Fatal(removeError)
+	}
+	if linkError := os.Symlink(".pnpm/theme@2.0.0/node_modules/theme",
+		filepath.Join(copied, "node_modules", "theme")); linkError != nil {
+		test.Fatal(linkError)
+	}
+	if key.stillHolds(NewPathAnchor(copied)) {
+		test.Error("a key holds in a copy whose link now leads to another package, with the same listing")
+	}
+}
