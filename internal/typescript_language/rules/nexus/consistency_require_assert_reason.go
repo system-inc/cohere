@@ -6,6 +6,7 @@ import (
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -38,7 +39,7 @@ const consistencyRequireAssertReasonParameter = "reason"
 //	valid:   Assert.exists(first, 'Splitting a string always yields at least one part.');
 //	valid:   Assert.exists(first, reason);
 //	valid:   Assert.fail('the queue closed twice'); Assert.impossible(variant);
-//	valid:   Assert.exists(first); // in Run.test.ts, Run.spec.ts, or a file under a tests folder
+//	valid:   Assert.exists(first); // in Run.test.ts, Run.test.tsx, or a file under a tests folder
 //
 // # Name
 //
@@ -74,7 +75,8 @@ const consistencyRequireAssertReasonParameter = "reason"
 //
 // # A test file
 //
-// A `*.test.*` or `*.spec.*` file (isTestFileName), or one under a folder named `tests` below the project root
+// A `.test` name before a script extension (source_name.IsTestFile), or one under a folder named `tests` below the
+// project root
 // (isInTestsFolder), the same readings the test-folder rules use. A folder whose name only holds the word,
 // `contests`, is not one.
 //
@@ -98,7 +100,8 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		if isTestFileName(fileName) || isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
+		if source_name.IsTestFile(fileName) ||
+			isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
 			return nil
 		}
 		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")

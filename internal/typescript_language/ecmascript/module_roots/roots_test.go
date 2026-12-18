@@ -31,7 +31,8 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"declaration file", "/repo/next-env.d.ts", ReasonDeclaration},
 		{"global declarations", "/repo/libraries/structure/GlobalDeclarations.d.ts", ReasonDeclaration},
 		{"test file", "/repo/modules/Thing.test.ts", ReasonTest},
-		{"spec file", "/repo/modules/Thing.spec.tsx", ReasonTest},
+		{"tsx test file", "/repo/modules/Thing.test.tsx", ReasonTest},
+		{"adamic test file", "/repo/modules/Thing.test.a", ReasonTest},
 		{
 			"dynamically imported locale",
 			"/repo/libraries/structure/source/localization/translations/de.ts",
@@ -77,6 +78,11 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		// Structure's own theme module keeps the old name, and the root Tailwind.ts imports it, so it
 		// is judged by its importers like any other module.
 		"/repo/libraries/structure/source/theme/TailwindConfiguration.ts",
+		// A test is source_name.IsTestFile's: a `.spec` name and a test's helper, `.test.` in the
+		// middle of its name, are modules a runner never loads by glob.
+		"/repo/modules/Thing.spec.tsx",
+		"/repo/modules/Thing.spec.ts",
+		"/repo/modules/Thing.test.helpers.ts",
 	} {
 		test.Run(path, func(test *testing.T) {
 			test.Parallel()

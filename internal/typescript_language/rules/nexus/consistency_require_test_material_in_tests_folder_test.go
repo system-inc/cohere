@@ -455,6 +455,25 @@ func TestConsistencyRequireTestMaterialInTestsFolderNeedsATestToReachTheFolder(t
 	}
 }
 
+// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name or a test's helper
+// reading the fixtures is the product's, and the folder it reads is the product's too.
+func TestConsistencyRequireTestMaterialInTestsFolderReadsATestAsIsTestFileDoes(test *testing.T) {
+	test.Parallel()
+
+	for _, name := range []string{"codec/Codec.spec.ts", "codec/Codec.test.helpers.ts"} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := codecModule("fixtures")
+			files[name] = files["codec/Codec.test.ts"]
+			delete(files, "codec/Codec.test.ts")
+			rule_testing.ExpectClean(test, runTestMaterial(test, files, name))
+			if reported := testMaterialReportedOf(test, files, name); len(reported) != 0 {
+				test.Errorf("reported %v, want none", reported)
+			}
+		})
+	}
+}
+
 // Go keeps `testdata/` beside a Go package's files, since its toolchain skips that name. The same folder with no Go
 // beside it is TypeScript's, and judged.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesGoTestdataAlone(test *testing.T) {

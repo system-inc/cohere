@@ -108,17 +108,6 @@ var buildConfigFiles = map[string]bool{
 	"next-env":                true,
 }
 
-// isTestFile reports whether a stem names a test, by the suffixes actually in use.
-//
-// Measured on the ahra tree: 60 files match `.test.` or `.spec.`. Go's own `_test.go` convention is
-// not checked because this analysis reads TypeScript.
-func isTestFile(stem string) bool {
-	return strings.HasSuffix(stem, ".test") ||
-		strings.HasSuffix(stem, ".spec") ||
-		strings.Contains(stem, ".test.") ||
-		strings.Contains(stem, ".spec.")
-}
-
 // withinRouteDirectory reports whether a path sits under a Next.js `app` directory.
 //
 // It matches any `app` segment rather than only a project-root one, because this tree nests whole

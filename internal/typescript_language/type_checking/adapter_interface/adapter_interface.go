@@ -245,9 +245,10 @@ const nexusAdapterTestFileKey = "adapter_interface.IsNexusAdapterTestFile"
 // against the very primitive it wraps, `Assert.near(ClockNativeAdapter.nowInMilliseconds(), Date.now(), 1000)`, so
 // a rule that sends that primitive to a capability has nothing to ask of it.
 //
-// It is a nexus test file by the house's notion (source_name.IsTestFile), its `.test` marker right before its
-// extension, so `ClockNativeAdapter.test.helpers.ts`, support for a test rather than a test, is never one. It is named
-// for its subject (source_name.TestFileStems), and one of its imports resolves, through the checker, to that subject:
+// It is a nexus test file named for its subject (source_name.TestFileStems, which reads a test as the house's one
+// notion, source_name.IsTestFile, its `.test` marker right before its extension), so
+// `ClockNativeAdapter.test.helpers.ts`, support for a test rather than a test, is never one. One of its imports
+// resolves, through the checker, to that subject:
 // a nexus module whose file has one of the test's stems (source_name.SubjectFileStem), so `ClockNativeAdapter.test.ts`
 // importing `ClockNativeAdapter`. And that module is an adapter, judged as IsNexusAdapterFile judges a file, by what it
 // exports. A test importing another adapter as a stand-in while it tests something else, `ClockManualAdapter` in
@@ -266,7 +267,7 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 	}
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	stems, isTest := source_name.TestFileStems(fileName)
-	if !isTest || !source_name.IsTestFile(fileName) || !source_name.IsNexusFile(fileName) {
+	if !isTest || !source_name.IsNexusFile(fileName) {
 		return false
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterTestFileKey, func() bool {

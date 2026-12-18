@@ -1963,6 +1963,19 @@ func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testin
 	rule_testing.ExpectFindings(test, result, "catchTakesAll")
 }
 
+// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
+// helper, `.test.` in the middle of its name, are judged as any module is.
+func TestCorrectnessRequireNarrowCatchJudgesASpecAndATestHelper(test *testing.T) {
+	test.Parallel()
+	for _, subject := range []string{"source/orders/Orders.spec.ts", "source/orders/Orders.test.helpers.ts"} {
+		test.Run(subject, func(test *testing.T) {
+			test.Parallel()
+			files := narrowCatchFiles(narrowCatchSwallowing, map[string]string{subject: narrowCatchSwallowing})
+			rule_testing.ExpectFindings(test, runNarrowCatch(test, files, subject), "catchTakesAll")
+		})
+	}
+}
+
 // nexus may keep the report of a bug in a module of its own, `errors/BugReport`: a catch opening with it is a boundary
 // wherever nexus declares it, and the same function declared outside nexus still is not.
 func TestCorrectnessRequireNarrowCatchReadsTheReportFromItsOwnModule(test *testing.T) {

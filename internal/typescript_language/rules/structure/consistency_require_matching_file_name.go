@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -51,18 +52,21 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 	}
 }
 
-// companionFileSuffixes mark a file that is about a component rather than the component's home.
+// storiesFileSuffixes mark a stories file, which with a test is a companion file: one about a
+// component rather than the component's home.
 //
 // `Button.test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
 // declared inside them are fixtures and harnesses for that one. Requiring a harness to be named
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
-// for its scaffolding. Measured: the ahra tree holds no file with any of these suffixes today, so
-// this is a decision for the day one appears rather than an exemption anything is relying on.
+// for its scaffolding. A test is the house's one notion, source_name.IsTestFile, so a `.spec` name
+// is compared whole like any other. Measured: the ahra tree holds no file with a stories suffix
+// today, so that half is a decision for the day one appears rather than an exemption anything is
+// relying on.
 //
-// Only these four. Any other dotted name, `Button.client.tsx` say, is compared whole and reports,
-// because an exact match is the rule and a role suffix this list does not name is a name that does
-// not match.
-var companionFileSuffixes = []string{".test", ".spec", ".stories", ".story"}
+// Only a test and these two. Any other dotted name, `Button.client.tsx` say, is compared whole and
+// reports, because an exact match is the rule and a role suffix this rule does not name is a name
+// that does not match.
+var storiesFileSuffixes = []string{".stories", ".story"}
 
 // ConsistencyRequireMatchingFileName flags a file whose one component is named differently.
 //
@@ -124,7 +128,7 @@ var companionFileSuffixes = []string{".test", ".spec", ".stories", ".story"}
 //	                              rule waits until the split makes the question answerable
 //	an anonymous component        react/display-name reports it; once named, this rule compares
 //	a Next.js convention file     the framework owns the name; see next_js.IsConventionFile
-//	a test or stories file        see companionFileSuffixes
+//	a test or stories file        see storiesFileSuffixes
 //	a .ts or .js file             a component file is a .tsx or .jsx file
 //
 // `index.tsx` is not exempt. The house bans barrel files, so an `index.tsx` that declares a component
@@ -152,7 +156,7 @@ var ConsistencyRequireMatchingFileName = rule.Rule[rule.NoOptions]{
 		// and a mutation deleting the fold survived a fixture written to catch it.
 		fileName := path.Base(ruleContext.SourceFile.FileName().AsString())
 		fileBaseName, isComponentFile := componentFileBaseName(fileName)
-		if !isComponentFile || next_js.IsConventionFile(fileBaseName) || isCompanionFile(fileBaseName) {
+		if !isComponentFile || next_js.IsConventionFile(fileBaseName) || isCompanionFile(fileName, fileBaseName) {
 			return nil
 		}
 
@@ -185,9 +189,13 @@ func componentFileBaseName(fileName string) (string, bool) {
 	return "", false
 }
 
-// isCompanionFile reports a test or stories file.
-func isCompanionFile(fileBaseName string) bool {
-	for _, suffix := range companionFileSuffixes {
+// isCompanionFile reports a test (source_name.IsTestFile, read on the whole name) or a stories file
+// (storiesFileSuffixes, read on the name without its extension).
+func isCompanionFile(fileName string, fileBaseName string) bool {
+	if source_name.IsTestFile(fileName) {
+		return true
+	}
+	for _, suffix := range storiesFileSuffixes {
 		if strings.HasSuffix(fileBaseName, suffix) {
 			return true
 		}

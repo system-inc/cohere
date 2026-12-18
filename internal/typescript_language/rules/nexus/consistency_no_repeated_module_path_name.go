@@ -9,6 +9,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -102,8 +103,8 @@ func decodeConsistencyNoRepeatedModulePathNameOptions(
 // a domain root passes for the same reason, the root being the first word of every path in it.
 //
 // Only a production module is judged: the files the other file-name rules judge (typeScriptFileNameWords), written in
-// TypeScript, under a domain root, and none of a test file (isTestFileName), a file inside a `tests` folder, or a
-// declaration file, since no caller imports those by a path a person chose.
+// TypeScript, under a domain root, and none of a test file (source_name.IsTestFile), a file inside a `tests` folder,
+// or a declaration file, since no caller imports those by a path a person chose.
 //
 // The rule decides on the path before any node is visited, and reports once, at the file's start. No fix: moving a
 // module moves every import of it, which is a change for its author.
@@ -148,7 +149,7 @@ func repeatedModulePathName(
 	filePath string,
 ) (map[string]string, bool) {
 	fileName, _, judged := typeScriptFileNameWords(settings.ProjectRoot, filePath)
-	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) || isTestFileName(fileName) ||
+	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) || source_name.IsTestFile(fileName) ||
 		isInTestsFolder(settings.ProjectRoot, path.Dir(filePath)) {
 		return nil, false
 	}

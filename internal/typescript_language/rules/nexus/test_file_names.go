@@ -8,12 +8,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
-// isTestFileName reports whether a file is a test by its name.
-func isTestFileName(fileName string) bool {
-	_, isTest := source_name.TestFileStems(fileName)
-	return isTest
-}
-
 // isInTestsFolder reports whether a directory is a folder named `tests` or sits inside one, read below the project
 // root, where a module keeps what its tests read. A root inside a `tests` folder makes nothing below it one, and a
 // folder whose name only holds the word, `contests`, is not one.
