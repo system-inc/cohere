@@ -54,7 +54,7 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 	sawProgramReader := false
 	for _, path := range ruleFiles {
 		facts := readProgramFacts(test, path, helpers, contextFields[filepath.Dir(path)])
-		if !facts.readsProgram {
+		if !facts.readsProgram && !facts.readsThroughContext {
 			continue
 		}
 		sawProgramReader = true
@@ -73,7 +73,10 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 			test.Errorf("%s reads %s through ctx.Program and does not declare it (declares %s), so a findings "+
 				"cache would replay its findings after what it read had changed", path, missing, facts.declared)
 		}
-		if extra := facts.declared &^ facts.reads; extra != 0 {
+		// Only where the file names ctx.Program. A file that reads the program only through a context method may read
+		// more through the rule package's helpers that take a context (rule.MergesWithLibrary), which this does not
+		// follow, so what it declares beyond what this counts is not shown to be unread.
+		if extra := facts.declared &^ facts.reads; facts.readsProgram && extra != 0 {
 			test.Errorf("%s declares %s and reads none of it, which keeps it out of a cache it could join; "+
 				"declare %s", path, extra, facts.reads)
 		}
@@ -206,7 +209,7 @@ var Probe = rule.Rule[rule.NoOptions]{ProgramFingerprint: elsewhere, Run: func(c
 			name: "a path from the root through the context",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = state{ruleContext}.ruleContext.FilePathFromRoot(); return nil }}`,
-			want: programFacts{readsProgram: true, definesRule: true, reads: readsCompilerOptions},
+			want: programFacts{readsThroughContext: true, definesRule: true, reads: readsCompilerOptions},
 		},
 		{
 			name: "a path from the root a helper measures",
@@ -251,7 +254,9 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 				paths = append(paths, siblingPath)
 			}
 			got := readProgramFacts(test, path, helpers, contextFieldsByDirectory(test, paths)[directory])
-			if got.readsProgram != testCase.want.readsProgram || got.definesRule != testCase.want.definesRule ||
+			if got.readsProgram != testCase.want.readsProgram ||
+				got.readsThroughContext != testCase.want.readsThroughContext ||
+				got.definesRule != testCase.want.definesRule ||
 				got.reads != testCase.want.reads || got.declared != testCase.want.declared ||
 				strings.Join(got.unseenCallees, ",") != strings.Join(testCase.want.unseenCallees, ",") {
 				test.Errorf("got %+v, want %+v", got, testCase.want)
@@ -344,6 +349,8 @@ func TestProgramReadsNameEveryProgramMethod(test *testing.T) {
 type programFacts struct {
 	// readsProgram is a `.Program` selector on a rule.Context, under any name and through any chain.
 	readsProgram bool
+	// readsThroughContext is a call of a rule.Context method that reads the program (contextProgramReads).
+	readsThroughContext bool
 	// definesRule is a rule.Rule composite literal.
 	definesRule bool
 	// reads is what the file reads through its context's Program, directly and through helpers.
@@ -583,7 +590,7 @@ func readProgramFacts(
 			selector, isSelector := typed.Fun.(*ast.SelectorExpr)
 			if isSelector && isContext(selector.X) {
 				if read, reads := contextProgramReads[selector.Sel.Name]; reads {
-					facts.readsProgram = true
+					facts.readsThroughContext = true
 					facts.reads |= read
 				}
 			}
