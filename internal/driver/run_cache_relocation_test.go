@@ -214,3 +214,43 @@ func TestACopyMovedOutOfATestsFolderReportsWhatAColdRunDoes(test *testing.T) {
 			warm, cold)
 	}
 }
+
+// A copy says what a run with no cache says when a rule measures paths from a root above the project: with
+// nexus/import-require-path-alias's repositoryRoot at `..`, its alias for tree/source/library matches only where the
+// project's folder is named tree. The original, named project, is clean and recorded; its copy, named tree, imports
+// that library two levels up and must be reported, though every byte the findings key holds is the original's. The
+// rule's fingerprint names a root above the project with the project's whole path, so the copy walks it again
+// (#cqzwpnc).
+func TestACopyUnderARootAboveTheProjectReportsWhatAColdRunDoes(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off",`+
+			`"no-debugger":"error","no-var":"error","nexus/import-require-path-alias":["error",{"repositoryRoot":"..",`+
+			`"aliases":[{"directory":"tree/source/library","alias":"@library"}]}]}}`))
+	fixture.write(fixtureBinary, "an installed build\n")
+	fixture.write("source/library/shelf.ts", "export const shelf = 1;\n")
+	fixture.write("source/reading/room/user.ts",
+		"import { shelf } from '../../library/shelf';\n\nexport const used = shelf;\n")
+	fixture.commit()
+
+	original := filepath.Join(test.TempDir(), "lane", "project")
+	copyTree(test, fixture.root, original)
+	fixture.runInstalled(original, "--no-fix")
+	fixture.runInstalled(original, "--no-fix")
+	if replayed, _ := fixture.runInstalled(original, "--no-fix"); !isRunCacheReplay(replayed) {
+		test.Fatalf("an unchanged tree did not replay, so its findings may not be on record:\n%s", replayed)
+	}
+
+	copied := filepath.Join(test.TempDir(), "extract", "tree")
+	copyTree(test, original, copied)
+	warm, warmExit := fixture.runInstalled(copied, "--no-fix")
+	cold, coldExit := fixture.runInstalled(copied, "--no-fix", "--no-cache")
+	if !strings.Contains(cold, "import-require-path-alias") {
+		test.Fatalf("the copy's run with no cache reports no alias, so this compares nothing:\n%s", cold)
+	}
+	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+		test.Fatalf("a copy under a root above the project disagrees with a run with no cache:\n--- warm\n%s\n"+
+			"--- cold\n%s", warm, cold)
+	}
+}
