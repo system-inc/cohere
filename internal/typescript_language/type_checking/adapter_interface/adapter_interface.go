@@ -228,7 +228,7 @@ const nexusAdapterFileKey = "adapter_interface.IsNexusAdapterFile"
 // declares NeedsTypeChecker; with no checker, a program that failed to build, no file is an adapter.
 func IsNexusAdapterFile(ruleContext rule.Context) bool {
 	if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil ||
-		!source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
+		!source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 		return false
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterFileKey, func() bool {
@@ -267,7 +267,7 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 	}
 	fileName := ruleContext.SourceFile.FileName().AsString()
 	stems, isTest := source_name.TestFileStems(fileName)
-	if !isTest || !source_name.IsNexusFile(fileName) {
+	if !isTest || !source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 		return false
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterTestFileKey, func() bool {

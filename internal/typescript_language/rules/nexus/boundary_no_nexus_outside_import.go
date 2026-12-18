@@ -36,10 +36,12 @@ func messageForbiddenOutsideImport() rule.Message {
 // nexus or to invert the dependency, and neither is a text edit.
 var BoundaryNoNexusOutsideImport = rule.Rule[rule.NoOptions]{
 	Name: "nexus/boundary-no-nexus-outside-import",
+	// Nexus's own files are told by their path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The whole rule is a question about where the file lives, so a file outside nexus declines
 		// before a single node is visited. This is the cheapest a rule gets.
-		if ruleContext.SourceFile == nil || !source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
+		if ruleContext.SourceFile == nil || !source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 

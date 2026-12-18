@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
@@ -170,7 +171,7 @@ var NoPhysicalDirection = rule.Rule[NoPhysicalDirectionOptions]{
 		}
 		// An Adamic `.a` file is checked as the `.ts` it is (#kwt1htp).
 		fileName := ruleContext.SourceFile.FileName()
-		if !strings.HasSuffix(source_name.TreatedAs(fileName.AsString()), ".ts") &&
+		if !strings.HasSuffix(source_name.TreatedAs(tspath.GetBaseFileName(fileName.AsString())), ".ts") &&
 			!strings.HasSuffix(fileName.AsString(), ".tsx") {
 			return nil
 		}

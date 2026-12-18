@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
@@ -303,7 +304,7 @@ type mixinAliasElement struct {
 // Kept as a named function rather than inlined so the extension list has one home and the reasoning
 // above has something to point at.
 func isTypeScriptSourceFile(fileName string) bool {
-	return strings.HasSuffix(source_name.TreatedAs(fileName), ".ts") ||
+	return strings.HasSuffix(source_name.TreatedAs(tspath.GetBaseFileName(fileName)), ".ts") ||
 		strings.HasSuffix(fileName, ".tsx") ||
 		strings.HasSuffix(fileName, ".mts") ||
 		strings.HasSuffix(fileName, ".cts")

@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
@@ -138,16 +139,18 @@ const structureLocalizationFolder = "/libraries/structure/source/localization/"
 // named nexus too, so the folder's name followed by `source/localization/` is what identifies it. The leading
 // slash keeps the name whole, so a library whose name only ends in nexus is not read as Nexus.
 //
-// A Nexus checkout under a folder of another name is missed. That fails closed: the marker is not
-// recognized, so the copied value it wraps is not passed and the finding stays.
+// The folder is read from the project root, so a project rooted at Nexus's own checkout, whose folder sits
+// above the root, misses it, as a Nexus checkout under a folder of another name always did. That fails
+// closed: the marker is not recognized, so the copied value it wraps is not passed and the finding stays.
 const nexusLocalizationFolder = "/nexus/source/localization/"
 
 // isSameAsEnglishFolder is whether a resolved file sits in a folder whose sameAsEnglish is the marker:
-// Structure's localization or Nexus's.
-func isSameAsEnglishFolder(resolvedFileName string) bool {
-	fileName := strings.ReplaceAll(resolvedFileName, "\\", "/")
-	return strings.Contains(fileName, structureLocalizationFolder) ||
-		strings.Contains(fileName, nexusLocalizationFolder)
+// Structure's localization or Nexus's, read from the project root, so a checkout under a folder named like
+// either marks no file of the project's own (#cqzwpnc).
+func isSameAsEnglishFolder(projectRoot string, resolvedFileName string) bool {
+	fromRoot := rule.PathFromRoot(projectRoot, resolvedFileName)
+	return strings.Contains(fromRoot, structureLocalizationFolder) ||
+		strings.Contains(fromRoot, nexusLocalizationFolder)
 }
 
 // LocalizationNoUntranslatedValue requires a locale file to hold real translations rather than empty
@@ -209,7 +212,8 @@ var LocalizationNoUntranslatedValue = rule.Rule[rule.NoOptions]{
 			return nil
 		}
 
-		localeCode, translationsDirectory, isTranslationFile := translationFileInformation(ruleContext.SourceFile)
+		localeCode, translationsDirectory, isTranslationFile := translationFileInformation(ruleContext.SourceFile,
+			ruleContext.FilePathFromRoot())
 		if !isTranslationFile {
 			// Deciding on the path alone, before any node is visited, is what keeps this rule free
 			// on the overwhelming majority of files that are not locale data.
@@ -356,7 +360,7 @@ func sameAsEnglishNames(ruleContext rule.Context) map[string]bool {
 			continue
 		}
 		resolved := ruleContext.Program.ResolveModule(ruleContext.SourceFile, specifier)
-		if !isSameAsEnglishFolder(resolved.ResolvedFileName) {
+		if !isSameAsEnglishFolder(ruleContext.ProjectRoot(), resolved.ResolvedFileName) {
 			continue
 		}
 		for _, localName := range localNames {
@@ -580,13 +584,12 @@ var localeCodeStem = regexp.MustCompile(`^[a-z]{2,3}(?:[-_][A-Za-z0-9]+)*$`)
 // The directory match is on a whole path segment. Matching a bare substring would pull in a
 // directory named "translations-archive" and, worse, would silently start linting whatever a future
 // directory named that way holds.
-func translationFileInformation(sourceFile *ast.SourceFile) (string, string, bool) {
-	// An Adamic `.a` translation file is read as the `.ts` it is (#kwt1htp).
+//
+// The translations folder is read from fromRoot, the file's path from the project root, so a checkout under a folder
+// named translations makes none of the project's files locale data (#cqzwpnc). The directory it answers is the
+// absolute one, where the English table beside the file is looked up.
+func translationFileInformation(sourceFile *ast.SourceFile, fromRoot string) (string, string, bool) {
 	fileName := imports.NormalizedFileName(sourceFile)
-	if !strings.HasSuffix(source_name.TreatedAs(fileName), ".ts") {
-		return "", "", false
-	}
-
 	lastSlash := strings.LastIndex(fileName, "/")
 	if lastSlash < 0 {
 		return "", "", false
@@ -594,12 +597,16 @@ func translationFileInformation(sourceFile *ast.SourceFile) (string, string, boo
 	directory := fileName[:lastSlash]
 	baseName := fileName[lastSlash+1:]
 
+	// An Adamic `.a` translation file is read as the `.ts` it is (#kwt1htp).
+	if !strings.HasSuffix(source_name.TreatedAs(baseName), ".ts") {
+		return "", "", false
+	}
 	localeCode := strings.TrimSuffix(source_name.TreatedAs(baseName), ".ts")
 	if localeCode == "en" || !localeCodeStem.MatchString(localeCode) {
 		return "", "", false
 	}
 
-	if !isTranslationsDirectory(directory) {
+	if !isTranslationsDirectory(tspath.GetDirectoryPath(fromRoot)) {
 		return "", "", false
 	}
 
@@ -652,6 +659,7 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 		text [sha256.Size]byte
 	}
 	var tables []englishTable
+	projectRoot := rule.ProjectRoot(program)
 	for _, sourceFile := range program.SourceFiles() {
 		fileName := imports.NormalizedFileName(sourceFile)
 		lastSlash := strings.LastIndex(fileName, "/")
@@ -661,7 +669,7 @@ func localizationNoUntranslatedValueFingerprint(program rule.Program, _ rule.Giv
 		if baseName := fileName[lastSlash+1:]; baseName != "en.ts" && baseName != "en"+source_name.AdamicExtension {
 			continue
 		}
-		if !isTranslationsDirectory(fileName[:lastSlash]) {
+		if !isTranslationsDirectory(tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, fileName))) {
 			continue
 		}
 		tables = append(

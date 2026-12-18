@@ -153,8 +153,8 @@ var ConsistencyNoNodeBuffer = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		fileName := strings.ReplaceAll(ruleContext.SourceFile.FileName().AsString(), `\`, "/")
-		if strings.Contains(fileName, byteEncodingOwner) {
+		// From the project root, so a checkout under a folder named like the owner's judges every file (#cqzwpnc).
+		if strings.Contains(ruleContext.FilePathFromRoot(), byteEncodingOwner) {
 			return nil
 		}
 		// Every reference is written `Buffer` somewhere in the file, a renamed import's included, so a file

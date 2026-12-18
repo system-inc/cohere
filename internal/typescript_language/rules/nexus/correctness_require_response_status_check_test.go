@@ -10,10 +10,24 @@ import (
 
 const correctnessRequireResponseStatusCheckFile = "/repository/source/CorrectnessRequireResponseStatusCheck.ts"
 
-// correctnessRequireResponseStatusCheckNetworkServiceFile ends in the suffix the rule matches a
-// NetworkService declaration by. The folders above it are a stand-in vendor library, which also
-// shows the match reads the suffix and not the whole path.
+// correctnessRequireResponseStatusCheckNetworkServiceFile is where the fixture's `paths` map
+// `@structure/source/services/network/NetworkService`. The folders above it are a stand-in vendor
+// library named otherwise, which shows the match reads the alias and not the folder's name.
 const correctnessRequireResponseStatusCheckNetworkServiceFile = "/repository/libraries/toolkit/source/services/network/NetworkService.ts"
+
+// correctnessRequireResponseStatusCheckTsconfig is a project that reaches the house library by its alias, as every
+// house project does, so the rule finds the library's module where the program's `paths` map it.
+const correctnessRequireResponseStatusCheckTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"types": [],
+		"paths": { "@structure/*": ["./repository/libraries/toolkit/*"] }
+	},
+	"include": ["**/*.ts"]
+}`
 
 // correctnessRequireResponseStatusCheckNetworkService is the smallest class the rule tracks: a
 // `NetworkService` with the two request methods it names, in the file it names, and an exported
@@ -57,6 +71,7 @@ func correctnessRequireResponseStatusCheckSource(lines ...string) string {
 func correctnessRequireResponseStatusCheckRun(test *testing.T, sourceText string) rule_testing.Result {
 	test.Helper()
 	return rule_testing.RunTypedFiles(test, CorrectnessRequireResponseStatusCheck, map[string]string{
+		"tsconfig.json": correctnessRequireResponseStatusCheckTsconfig,
 		correctnessRequireResponseStatusCheckFile:               sourceText,
 		correctnessRequireResponseStatusCheckNetworkServiceFile: correctnessRequireResponseStatusCheckNetworkService,
 	}, correctnessRequireResponseStatusCheckFile)
@@ -633,4 +648,33 @@ func TestCorrectnessRequireResponseStatusCheckRecognizesTheNodeDeclaration(test 
 	correctnessRequireResponseStatusCheckExpect(test, result, []correctnessRequireResponseStatusCheckFinding{
 		correctnessRequireResponseStatusCheckBody("response.json()"),
 	})
+}
+
+// Structure's NetworkService is the module the program's `paths` map
+// `@structure/source/services/network/NetworkService` to, never a file merely ending in its path (#cqzwpnc): with the
+// alias mapping another folder, the same class is a look-alike, and a body read through it is not this rule's.
+func TestCorrectnessRequireResponseStatusCheckReadsStructureByItsAlias(test *testing.T) {
+	test.Parallel()
+
+	subject := correctnessRequireResponseStatusCheckSource(
+		"export async function load() {",
+		"    const response = await networkService.baseApiRequest('/holds');",
+		"    return (await response.json()) as HoldInterface[];",
+		"}",
+	)
+	files := func(tsconfig string) map[string]string {
+		return map[string]string{
+			"tsconfig.json": tsconfig,
+			correctnessRequireResponseStatusCheckFile: subject,
+			correctnessRequireResponseStatusCheckNetworkServiceFile://
+			correctnessRequireResponseStatusCheckNetworkService,
+		}
+	}
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, CorrectnessRequireResponseStatusCheck,
+		files(correctnessRequireResponseStatusCheckTsconfig), correctnessRequireResponseStatusCheckFile),
+		"bodyReadWithoutStatusCheck")
+	elsewhere := strings.Replace(correctnessRequireResponseStatusCheckTsconfig, "./repository/libraries/toolkit/*",
+		"./repository/libraries/structure/*", 1)
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessRequireResponseStatusCheck,
+		files(elsewhere), correctnessRequireResponseStatusCheckFile))
 }

@@ -1,12 +1,11 @@
 package nexus
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/control_flow_graph"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -156,6 +155,8 @@ var CorrectnessRequireResponseStatusCheck = rule.Rule[rule.NoOptions]{
 	// Symbol identity is what tells the platform's fetch from a local function of that name, a
 	// Structure NetworkService method from any other `request`, and one binding from a shadowing one.
 	NeedsTypeChecker: true,
+	// Structure's network service is where the program's `paths` map its modules.
+	ProgramReads: rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -293,6 +294,7 @@ func correctnessRequireResponseStatusCheckIsProducer(ruleContext rule.Context, n
 	case "request", "baseApiRequest":
 		return callee.Kind == ast.KindPropertyAccessExpression &&
 			correctnessRequireResponseStatusCheckIsNetworkServiceMethod(
+				ruleContext.Program,
 				ruleContext.TypeChecker.GetSymbolAtLocation(name),
 			)
 	}
@@ -332,19 +334,21 @@ func correctnessRequireResponseStatusCheckIsGlobalFetch(symbol *ast.Symbol) bool
 }
 
 // correctnessRequireResponseStatusCheckNetworkServiceDeclarations are the request methods of
-// Structure's network service read for this rule, by the file that declares each class. Both
-// classes return the Response whatever its status.
+// Structure's network service read for this rule, by the module that declares each class, read where
+// the program's `paths` map it (mapped_module.IsDeclaredIn), so every copy of Structure the program
+// imports by its alias is Structure's, wherever the checkout sits (#cqzwpnc). Both classes return the
+// Response whatever its status.
 var correctnessRequireResponseStatusCheckNetworkServiceDeclarations = []struct {
-	fileSuffix string
-	className  string
+	module    string
+	className string
 }{
-	{"/source/services/network/NetworkService.ts", "NetworkService"},
-	{"/source/services/network/internal/NetworkServiceRequestExecutor.ts", "NetworkServiceRequestExecutor"},
+	{"@structure/source/services/network/NetworkService", "NetworkService"},
+	{"@structure/source/services/network/internal/NetworkServiceRequestExecutor", "NetworkServiceRequestExecutor"},
 }
 
 // correctnessRequireResponseStatusCheckIsNetworkServiceMethod says whether a symbol is
 // `request` or `baseApiRequest` declared on one of the two classes above, in its own file.
-func correctnessRequireResponseStatusCheckIsNetworkServiceMethod(symbol *ast.Symbol) bool {
+func correctnessRequireResponseStatusCheckIsNetworkServiceMethod(program rule.Program, symbol *ast.Symbol) bool {
 	if symbol == nil || len(symbol.Declarations()) == 0 {
 		return false
 	}
@@ -356,14 +360,10 @@ func correctnessRequireResponseStatusCheckIsNetworkServiceMethod(symbol *ast.Sym
 		if class == nil || class.Kind != ast.KindClassDeclaration || class.Name() == nil {
 			return false
 		}
-		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil {
-			return false
-		}
 		matched := false
 		for _, known := range correctnessRequireResponseStatusCheckNetworkServiceDeclarations {
 			if class.Name().Text() == known.className &&
-				strings.HasSuffix(file.FileName().AsString(), known.fileSuffix) {
+				mapped_module.IsDeclaredIn(program, known.module, declaration) {
 				matched = true
 			}
 		}

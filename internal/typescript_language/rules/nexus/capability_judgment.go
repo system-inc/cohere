@@ -7,7 +7,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/comments"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
@@ -32,8 +31,11 @@ const nexusEnvironmentFolder = "/libraries/nexus/source/environment/"
 // in its environment folder, an adapter, a nexus file exporting what fills one of nexus's adapter interfaces
 // (adapter_interface.IsNexusAdapterFile), or an adapter's own test, which holds the adapter against the primitive it
 // wraps (adapter_interface.IsNexusAdapterTestFile). Both are read through the checker, never by a name alone.
-func isAdapterOrEnvironmentFile(ruleContext rule.Context) bool {
-	return strings.Contains(imports.NormalizedFileName(ruleContext.SourceFile), nexusEnvironmentFolder) ||
+//
+// fromRoot is the file's path from the project root, which the environment folder is read from, so a checkout under a
+// folder named like it exempts no file of the project's (#cqzwpnc).
+func isAdapterOrEnvironmentFile(ruleContext rule.Context, fromRoot string) bool {
+	return strings.Contains(fromRoot, nexusEnvironmentFolder) ||
 		adapter_interface.IsNexusAdapterFile(ruleContext) || adapter_interface.IsNexusAdapterTestFile(ruleContext)
 }
 

@@ -133,7 +133,8 @@ func (judgment *currentCapabilityJudgment) readCurrentCapability(symbol *ast.Sym
 		return nil
 	}
 	declaringFile := ast.GetSourceFileOfNode(declaration)
-	module, inNexus := nexusModuleOf(declaringFile)
+	module, inNexus := mapped_module.NameOf(judgment.options, judgment.currentDirectory, judgment.caseSensitive,
+		nexusModulePrefix, declaringFile.FileName().AsString())
 	if !inNexus {
 		return nil
 	}
@@ -190,23 +191,6 @@ func (judgment *currentCapabilityJudgment) readCurrentCapability(symbol *ast.Sym
 		return nil
 	}
 	return capability
-}
-
-// nexusModuleOf is the module a file of nexus is imported as, `@nexus/` and its path under nexus's folder without its
-// extension, and false for a file outside nexus.
-func nexusModuleOf(sourceFile *ast.SourceFile) (string, bool) {
-	fileName := imports.NormalizedFileName(sourceFile)
-	index := strings.LastIndex(fileName, nexusFolder)
-	if sourceFile == nil || index < 0 {
-		return "", false
-	}
-	module := fileName[index+len(nexusFolder):]
-	for _, extension := range mapped_module.Extensions {
-		if trimmed, cut := strings.CutSuffix(module, extension); cut {
-			return nexusModulePrefix + trimmed, true
-		}
-	}
-	return "", false
 }
 
 // report reports a call through a `current<Capability>` function on the callee, with its fix where it has one. member

@@ -110,6 +110,9 @@ var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 
 	// Whether a nexus file is an adapter is what its exports fill, read through the checker.
 	NeedsTypeChecker: true,
+	// adapter_interface.IsNexusAdapterFile tells nexus's files by their path from the project root, which reads where
+	// the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 
 	// Reads other files only for the name and the file of the interface a declaration fills, which a shape holds.
 	TypeReach: rule.TypeReachShapes,

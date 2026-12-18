@@ -10,8 +10,23 @@ import (
 
 const correctnessNoCallbackInParseTryFile = "/repository/source/CorrectnessNoCallbackInParseTry.ts"
 
-// The rule knows nexus's parser by the suffix of the file that declares it, so the path ends in that suffix.
+// The rule knows nexus's parser by the module that declares it, where the fixture's `paths` map
+// `@nexus/source/structured-text/json/Json`.
 const correctnessNoCallbackInParseTryJsonFile = "/repository/nexus/source/structured-text/json/Json.ts"
+
+// correctnessNoCallbackInParseTryTsconfig is a project that reaches the house library by its alias, as every
+// house project does, so the rule finds the library's module where the program's `paths` map it.
+const correctnessNoCallbackInParseTryTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"types": [],
+		"paths": { "@nexus/*": ["./repository/nexus/*"] }
+	},
+	"include": ["**/*.ts"]
+}`
 
 const correctnessNoCallbackInParseTryLookalikeFile = "/repository/source/LocalJson.ts"
 
@@ -82,6 +97,7 @@ func correctnessNoCallbackInParseTrySource(lines ...string) string {
 func correctnessNoCallbackInParseTryRun(test *testing.T, sourceText string) rule_testing.Result {
 	test.Helper()
 	return rule_testing.RunTypedFiles(test, CorrectnessNoCallbackInParseTry, map[string]string{
+		"tsconfig.json":                               correctnessNoCallbackInParseTryTsconfig,
 		correctnessNoCallbackInParseTryFile:           sourceText,
 		correctnessNoCallbackInParseTryJsonFile:       correctnessNoCallbackInParseTryJson,
 		correctnessNoCallbackInParseTryLookalikeFile:  correctnessNoCallbackInParseTryLookalike,
@@ -621,4 +637,35 @@ func TestCorrectnessNoCallbackInParseTryStaysSilent(test *testing.T) {
 			)
 		})
 	}
+}
+
+// nexus's parser is the one the program's `paths` map `@nexus/source/structured-text/json/Json` to, never a file merely
+// ending in its path (#cqzwpnc): with the alias mapping another folder, the same file is a look-alike, and a callback
+// in its try is not this rule's.
+func TestCorrectnessNoCallbackInParseTryReadsNexusByItsAlias(test *testing.T) {
+	test.Parallel()
+
+	subject := correctnessNoCallbackInParseTrySource(
+		"export function emit(line: string, onMessage: (message: MessageInterface) => void): void {",
+		"    try {",
+		"        onMessage(parseJsonOrThrow(line, 'line', isMessage));",
+		"    }",
+		"    catch {}",
+		"}",
+	)
+	files := func(tsconfig string) map[string]string {
+		return map[string]string{
+			"tsconfig.json":                               tsconfig,
+			correctnessNoCallbackInParseTryFile:           subject,
+			correctnessNoCallbackInParseTryJsonFile:       correctnessNoCallbackInParseTryJson,
+			correctnessNoCallbackInParseTryLookalikeFile:  correctnessNoCallbackInParseTryLookalike,
+			correctnessNoCallbackInParseTryModuleJsonFile: correctnessNoCallbackInParseTryModuleJson,
+		}
+	}
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, CorrectnessNoCallbackInParseTry,
+		files(correctnessNoCallbackInParseTryTsconfig), correctnessNoCallbackInParseTryFile), "callbackInParseTry")
+	elsewhere := strings.Replace(correctnessNoCallbackInParseTryTsconfig, "./repository/nexus/*",
+		"./repository/libraries/nexus/*", 1)
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, CorrectnessNoCallbackInParseTry,
+		files(elsewhere), correctnessNoCallbackInParseTryFile))
 }

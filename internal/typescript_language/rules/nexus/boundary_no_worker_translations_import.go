@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -137,23 +138,24 @@ var BoundaryNoWorkerTranslationsImport = rule.Rule[WorkersOptions]{
 // workerTranslationsLoads are the imports of file that load a translations file on workerd (workerdLoads), none
 // when file is a translations file itself.
 func workerTranslationsLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
-	if isTranslationsFile(file) {
+	projectRoot := rule.ProjectRoot(program)
+	if isTranslationsFile(projectRoot, file) {
 		return nil
 	}
 	var loads []workerdLoad
 	for _, load := range workerdLoads(program, file) {
-		if isTranslationsFile(load.target) {
+		if isTranslationsFile(projectRoot, load.target) {
 			loads = append(loads, load)
 		}
 	}
 	return loads
 }
 
-// isTranslationsFile says whether a file sits in a translation set's folder (isTranslationsDirectory).
-func isTranslationsFile(file *ast.SourceFile) bool {
-	fileName := imports.NormalizedFileName(file)
-	lastSlash := strings.LastIndex(fileName, "/")
-	return lastSlash >= 0 && isTranslationsDirectory(fileName[:lastSlash])
+// isTranslationsFile says whether a file sits in a translation set's folder (isTranslationsDirectory), read from the
+// project root, so a checkout under a folder named translations makes none of the project's files one (#cqzwpnc).
+func isTranslationsFile(projectRoot string, file *ast.SourceFile) bool {
+	fromRoot := rule.PathFromRoot(projectRoot, imports.NormalizedFileName(file))
+	return fromRoot != "" && isTranslationsDirectory(tspath.GetDirectoryPath(fromRoot))
 }
 
 // reactEmailRenderDirectory is the folder a module of `@react-email/render` resolves into, the package that renders

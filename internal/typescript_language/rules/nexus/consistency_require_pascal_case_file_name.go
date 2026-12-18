@@ -231,7 +231,7 @@ func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool
 	if len(dotted) >= 3 && dotted[len(dotted)-2] == toolConfigurationMarker {
 		return "", false, false
 	}
-	if next_js.IsProjectEntryFile(stem, folders) || isLocaleTable(path.Dir(filePath), stem) {
+	if next_js.IsProjectEntryFile(stem, folders) || isLocaleTable(path.Dir(rule.PathFromRoot(projectRoot, filePath)), stem) {
 		return "", false, false
 	}
 	return fileName, file_name_words.IsGeneratedTypeScript(fileName), true

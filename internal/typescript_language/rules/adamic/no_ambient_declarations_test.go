@@ -419,3 +419,19 @@ func TestNoAmbientDeclarationTypeOnlyBindings(test *testing.T) {
 		})
 	}
 }
+
+// A `/// <reference lib>` claims a default library, which the program says it is, never a project file whose name ends
+// like one (#cqzwpnc). A project's own lib.dom.d.ts brought in by a path reference is judged by that reference, and
+// the lib directive beside it, whose library nothing here reads, is not reported in its place.
+func TestNoAmbientDeclarationsReadsTheDefaultLibraryFromTheProgram(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"Case.ts":      "/// <reference lib=\"dom\" />\n/// <reference path=\"./lib.dom.d.ts\" />\nmissing.toFixed();\n",
+		"lib.dom.d.ts": "declare const missing: number;\n",
+	}
+	result := rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
+		ambientSetup(test, files))
+	rule_testing.ExpectFindings(test, result, "ambientDeclaration")
+	expectSpans(test, files["Case.ts"], result, `./lib.dom.d.ts`)
+}
