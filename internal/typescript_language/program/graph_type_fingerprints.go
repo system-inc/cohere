@@ -154,6 +154,12 @@ func (graph *Graph) computeTypeGraph() (
 // resolutionSums hashes, for each project file, every module specifier and type reference it wrote and the
 // file each resolved to, or that it resolved to nothing. Sorted, so the order the compiler resolved in cannot
 // move it.
+//
+// Each holds whether the compiler called its target an installed package's (IsExternalLibraryImport), which rules
+// read through the file's own resolution. The compiler decides it from the target's absolute path, any folder
+// named node_modules in it counting, so under a root inside one every import reads as installed. The target is
+// named from the root and the findings key holds no root (#cqzwpnc), so the flag itself is what tells a copy
+// moved into or out of such a folder apart.
 func (graph *Graph) resolutionSums(isProject map[tspath.PathKey]bool) map[tspath.PathKey][sha256.Size]byte {
 	entries := make(map[tspath.PathKey][]string, len(isProject))
 	for fromPath, resolutions := range graph.Program.GetResolvedModules() {
@@ -161,13 +167,14 @@ func (graph *Graph) resolutionSums(isProject map[tspath.PathKey]bool) map[tspath
 			continue
 		}
 		for key, resolution := range resolutions {
-			target := ""
+			target, external := "", false
 			if resolution != nil {
 				target = graph.Anchor.Stable(resolution.ResolvedFileName.AsString())
+				external = resolution.IsExternalLibraryImport
 			}
 			entries[fromPath] = append(
 				entries[fromPath],
-				fmt.Sprintf("module\x00%s\x00%d\x00%s", key.Name, key.Mode, target),
+				fmt.Sprintf("module\x00%s\x00%d\x00%s\x00%t", key.Name, key.Mode, target, external),
 			)
 		}
 	}
@@ -176,13 +183,14 @@ func (graph *Graph) resolutionSums(isProject map[tspath.PathKey]bool) map[tspath
 			continue
 		}
 		for key, reference := range references {
-			target := ""
+			target, external := "", false
 			if reference != nil {
 				target = graph.Anchor.Stable(reference.ResolvedFileName.AsString())
+				external = reference.IsExternalLibraryImport
 			}
 			entries[fromPath] = append(
 				entries[fromPath],
-				fmt.Sprintf("type\x00%s\x00%d\x00%s", key.Name, key.Mode, target),
+				fmt.Sprintf("type\x00%s\x00%d\x00%s\x00%t", key.Name, key.Mode, target, external),
 			)
 		}
 	}

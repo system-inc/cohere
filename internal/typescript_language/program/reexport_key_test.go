@@ -178,3 +178,44 @@ func TestAReExportResolvingElsewhereMovesItsImportersKeys(test *testing.T) {
 		}
 	})
 }
+
+// A file's type fingerprint tells a root inside a folder named node_modules from one outside it, and nothing else of
+// where the root is (#cqzwpnc). The compiler calls every import under such a root an installed package's, and rules
+// read that through the file's own resolution, while the fingerprint names each target from the root: without the
+// flag in it, a copy moved into such a folder would replay verdicts that read the other answer.
+func TestATypeFingerprintTellsARootInsideNodeModules(test *testing.T) {
+	test.Parallel()
+	write := func(root string) {
+		test.Helper()
+		for name, contents := range map[string]string{
+			"tsconfig.json": minimalConfiguration,
+			"a.ts":          "import { b } from './b';\nexport const a = b;\n",
+			"b.ts":          "export const b = 1;\n",
+		} {
+			path := filepath.Join(root, name)
+			if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+	}
+	plain := filepath.Join(test.TempDir(), "plain", "project")
+	elsewhere := filepath.Join(test.TempDir(), "elsewhere", "deeper", "project")
+	inside := filepath.Join(test.TempDir(), "node_modules", "project")
+	for _, root := range []string{plain, elsewhere, inside} {
+		write(root)
+	}
+	plainKey, _ := keysOf(test, plain, "a.ts")
+	elsewhereKey, _ := keysOf(test, elsewhere, "a.ts")
+	insideKey, _ := keysOf(test, inside, "a.ts")
+	if plainKey != elsewhereKey {
+		test.Error("a.ts fingerprints differently at two roots outside any node_modules folder, so a copy never " +
+			"replays")
+	}
+	if plainKey == insideKey {
+		test.Error("a.ts fingerprints alike outside and inside a node_modules folder, where its import reads as " +
+			"installed")
+	}
+}
