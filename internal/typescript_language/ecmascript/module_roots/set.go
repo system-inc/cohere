@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
@@ -15,6 +16,10 @@ import (
 // the report and never open it again. So where the two are in tension this errs permissive, and says
 // so at every site where it does.
 type Set struct {
+	// projectRoot is the root every file is measured from: the conventions below name folders inside a project,
+	// `app` and `pages`, and a folder above the root so named names only where the checkout sits (#cqzwpnc).
+	projectRoot string
+
 	// dynamicImportDirectories are directory prefixes that a computed `import()` specifier can reach.
 	//
 	// Collected from the program rather than configured, so a new dynamically-loaded directory is
@@ -26,7 +31,12 @@ type Set struct {
 //
 // The second result is empty when the file is not a root, so a caller can print the reason beside
 // the decision rather than restating the rule.
+//
+// fileName is the file's absolute name. The base name decides the declaration, test and build-config
+// conventions, and the folder conventions read the path from the project root, so a file outside the
+// root is never spared for a folder it sits under.
 func (set *Set) IsRoot(fileName string) (bool, Reason) {
+	fromRoot := rule.PathFromRoot(set.projectRoot, fileName)
 	base := baseName(fileName)
 	stem := stripExtension(base)
 
@@ -51,20 +61,20 @@ func (set *Set) IsRoot(fileName string) (bool, Reason) {
 
 	// The App Router's reserved names only mean anything inside an app directory. Checking the
 	// directory as well as the name keeps a utility genuinely called `error.ts` reportable.
-	if nextAppRouterFiles[stem] && withinRouteDirectory(fileName) {
+	if nextAppRouterFiles[stem] && withinRouteDirectory(fromRoot) {
 		return true, ReasonNextAppRoute
 	}
 
-	if withinPagesDirectory(fileName) {
+	if withinPagesDirectory(fromRoot) {
 		return true, ReasonNextPagesRoute
 	}
 
 	// Contains rather than HasPrefix. The collected entry is a directory segment (`/translations/`)
 	// because a computed specifier's literal prefix is an alias path that this analysis deliberately
-	// does not resolve, so the match has to be against the middle of an absolute path rather than
-	// its start. HasPrefix here silently spared nothing and the locale fixture caught it.
+	// does not resolve, so the match has to be against the middle of the path rather than its start.
+	// HasPrefix here silently spared nothing and the locale fixture caught it.
 	for _, directory := range set.dynamicImportDirectories {
-		if strings.Contains(fileName, directory) {
+		if strings.Contains(fromRoot, directory) {
 			return true, ReasonDynamicImportTarget
 		}
 	}

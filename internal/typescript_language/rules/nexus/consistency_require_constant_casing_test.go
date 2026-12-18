@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -1249,4 +1250,20 @@ func TestConsistencyRequireConstantCasingJudgesOnlyModuleScopeConstants(test *te
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 		})
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsRouteContractExport looks for a folder
+// named app, which a checkout under one supplies, and a planted root there must judge as the plain root does.
+// Typed, since the rule reads the program's other files where it has one.
+func TestConsistencyRequireConstantCasingJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyRequireConstantCasing,
+		[]string{"work/app/project"},
+		map[string]string{"source/page.tsx": "export const revalidate = 60;\n"}, "source/page.tsx",
+		rule.Given[ConsistencyRequireConstantCasingOptions]{}, true)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyRequireConstantCasing,
+		[]string{"work/app/project"},
+		map[string]string{"app/blog/page.tsx": "export const revalidate = 60;\n"}, "app/blog/page.tsx",
+		rule.Given[ConsistencyRequireConstantCasingOptions]{}, false)
 }

@@ -91,7 +91,7 @@ func buildImporterIndex(program rule.Program) *importerIndex {
 			recordImportedNames(entry, specifier)
 		}
 	}
-	index.roots = module_roots.Build(projectFiles)
+	index.roots = module_roots.Build(rule.ProjectRoot(program), projectFiles)
 	return index
 }
 

@@ -92,3 +92,34 @@ func TestSetDoesNotSpareOrdinaryFiles(test *testing.T) {
 		})
 	}
 }
+
+// TestSetReadsFoldersFromTheProjectRoot holds the folder conventions to the path from the project root (#cqzwpnc). A
+// project checked out under a folder named app, pages or translations spares none of its ordinary files for it, as a
+// plain root spares none, and its own app folder's page is spared under either.
+func TestSetReadsFoldersFromTheProjectRoot(test *testing.T) {
+	test.Parallel()
+
+	for _, testCase := range []struct {
+		fromRoot string
+		want     bool
+	}{
+		{"/source/error.ts", false},
+		{"/source/Thing.ts", false},
+		{"/app/page.tsx", true},
+		{"/pages/about.tsx", true},
+		{"/source/translations/de.ts", true},
+	} {
+		for _, projectRoot := range []string{
+			"/work/project",
+			"/work/app/project",
+			"/work/pages/project",
+			"/work/translations/project",
+		} {
+			roots := &Set{projectRoot: projectRoot, dynamicImportDirectories: []string{"/translations/"}}
+			if isRoot, reason := roots.IsRoot(projectRoot + testCase.fromRoot); isRoot != testCase.want {
+				test.Errorf("%s under %s: spared %t (%q), want %t", testCase.fromRoot, projectRoot, isRoot, reason,
+					testCase.want)
+			}
+		}
+	}
+}

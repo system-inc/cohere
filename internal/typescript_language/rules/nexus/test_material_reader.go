@@ -9,8 +9,10 @@ import (
 
 // testMaterialReader is the file a path is resolved for.
 type testMaterialReader struct {
-	fileName  string
-	directory string
+	// projectRoot is the root a glob's wildcard is looked for from (testMaterialGlobFree).
+	projectRoot string
+	fileName    string
+	directory   string
 }
 
 // relativeLiteral is a literal starting `./` or `../` resolved against the reader's directory, and false for any
@@ -22,7 +24,8 @@ func (reader testMaterialReader) relativeLiteral(text string) (string, bool) {
 	if len(text) > 400 || strings.ContainsAny(text, " \t\r\n") || strings.Contains(text, "://") {
 		return "", false
 	}
-	return testMaterialGlobFree(tspath.ResolvePathWithoutTrailingDirectorySeparator(reader.directory, text)), true
+	return testMaterialGlobFree(reader.projectRoot,
+		tspath.ResolvePathWithoutTrailingDirectorySeparator(reader.directory, text)), true
 }
 
 // path evaluates an expression that builds a path, by the forms testMaterialReachesOf lists, and false for any other.
