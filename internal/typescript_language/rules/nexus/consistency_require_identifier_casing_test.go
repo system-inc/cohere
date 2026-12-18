@@ -479,7 +479,9 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 			"a snake key",
 			"export interface AddressInterface { country_code: string }\n",
 			"requireCamelCaseKey",
-			`The key "country_code" of the type "AddressInterface" is not in our casing, so spell it in lowerCamelCase or UpperCamelCase: "countryCode". A type holding another system's keys says so by ending its name in ` + "`ExternalInterface`",
+			`The key "country_code" of the type "AddressInterface" is not in our casing, so spell it in ` +
+				`lowerCamelCase or UpperCamelCase: "countryCode". A type holding another system's keys says so by ` +
+				"ending its name in `ExternalInterface`",
 		},
 		{
 			"a quoted header keeps its capital",
@@ -608,7 +610,12 @@ func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T)
 			"export interface Table { [rowKey: string]: number; 0: number; '404': number }\n",
 			nil,
 		},
-		{"a computed key whose name is not known", "subject.ts", "declare const key: string;\nexport interface Bag { [key]: number }\n", nil},
+		{
+			"a computed key whose name is not known",
+			"subject.ts",
+			"declare const key: string;\nexport interface Bag { [key]: number }\n",
+			nil,
+		},
 		{
 			"a declare global interface",
 			"subject.ts",
@@ -693,7 +700,8 @@ func TestConsistencyRequireIdentifierCasingLeavesADependencysKeysAlone(test *tes
 				`"types": [] }, "files": ["` + testCase.fileName + `"] }`
 			result := rule_testing.RunTypedFiles(test, ConsistencyRequireIdentifierCasing, files, testCase.fileName)
 			if len(result.Diagnostics) != testCase.want {
-				test.Fatalf("reported %d findings in %s, want %d", len(result.Diagnostics), testCase.fileName, testCase.want)
+				test.Fatalf("reported %d findings in %s, want %d",
+					len(result.Diagnostics), testCase.fileName, testCase.want)
 			}
 		})
 	}
