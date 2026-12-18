@@ -241,6 +241,37 @@ func TestAMarkerThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
 	}
 }
 
+// A module a `paths` row resolves to that can't be looked at, its folder unreadable, refuses the load by its path, as a
+// tree row's marker does, rather than reading as absent: absent would miss the row and drop the project to the house
+// stack, which holds fewer of the library's rules, and the run could pass where the library's set fails.
+func TestAPathsRowsModuleThatCannotBeLookedAtRefusesTheLoad(test *testing.T) {
+	test.Parallel()
+	root := written_project.Files(test, houseLayout(map[string]string{
+		settings_file.FileName: typeScriptSettings("{}"),
+		structureModulePath:    structureModule,
+	}))
+	module := filepath.Join(root, filepath.FromSlash(structureModulePath))
+	folder := filepath.Dir(module)
+	if chmodError := os.Chmod(folder, 0o000); chmodError != nil {
+		test.Fatal(chmodError)
+	}
+	// Registered after the temporary directory's own removal, so it runs first and the removal can reach the folder.
+	test.Cleanup(func() {
+		if chmodError := os.Chmod(folder, 0o755); chmodError != nil {
+			test.Error(chmodError)
+		}
+	})
+	if _, statError := os.Stat(module); statError == nil {
+		test.Fatalf("a folder at mode 000 still lets %s be looked at, so this machine can't make the stat fail", module)
+	}
+	_, readLayersError := ReadLayers(settings_file.PathIn(root), "", "", nil)
+	if readLayersError == nil || !strings.Contains(readLayersError.Error(), folder) ||
+		!strings.Contains(readLayersError.Error(), "paths") {
+		test.Fatalf("a paths row's module that can't be looked at loads with %v, want a refusal naming %s",
+			readLayersError, folder)
+	}
+}
+
 // The tsconfig of the project a repository is nested in, and every file it extends, which the nexus-project row read,
 // are tree inputs of the nested repository, present or absent: a run under --tsconfig builds its program from another
 // file, so nothing else declares where the alias maps.
