@@ -165,7 +165,10 @@ func RunCacheKeyPartsOfRunning(
 // copy of a project taken with its cache, as a commit gate's extract is, reads what the original recorded
 // (#cqzwpnc). Its directory part is empty, and a binary under the project root, as one installed in the project's
 // node_modules is, is named by its path from the root (anchor.Stable): its size and modification time still say
-// which build it is, as they do for a binary anywhere, and a cloned file keeps both.
+// which build it is, as they do for a binary anywhere, and a cloned file keeps both. Two different builds at one
+// path from the root with the same size and modification time to the nanosecond would key alike, as two builds at
+// one whole path already do; an install writes each with its own time, and the cache table's own identity holds
+// the build's commits beside this.
 //
 // Only a key whose every other part is already free of where the project sits may be built this way: one over the
 // bytes of the files it covers, named by their paths from the root, and over files outside the root by their whole

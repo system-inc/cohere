@@ -10,7 +10,10 @@ import "strings"
 // hold. The kinds are split by what covers them:
 //
 //	ReadsCompilerOptions   the tsconfig's options and the run's directory: the findings key hashes
-//	                       the tsconfig chain and the root
+//	                       the tsconfig chain. The directory is not in the key, so a copy of the tree
+//	                       at another path replays what the original recorded (#cqzwpnc), and a rule
+//	                       reads it only to name a path from it (FingerprintPath) or to relate paths
+//	                       that move with the tree, never to test the text of where the tree sits
 //	ReadsDefaultLibrary    whether a declaration lives in a lib file: the libs are embedded in the
 //	                       binary, which is in the key
 //	ReadsModuleResolution  where this file's own imports resolve: the type fingerprint's edges come

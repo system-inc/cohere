@@ -183,3 +183,26 @@ func TestARecordedEntryKeepsOnlyTheCacheableRulesReadiness(test *testing.T) {
 		test.Fatalf("a walk that measured nothing recorded %+v", unmeasured.Adamic)
 	}
 }
+
+// A finding whose words name a path under the project root is never recorded: an entry holds nothing of where the
+// tree sits, so its words would replay in a copy naming the original's files (#cqzwpnc). The root is matched by its
+// spelling and by its target, and a finding that names neither is kept beside it.
+func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	anchor := NewPathAnchor(root)
+	reuse := NewFindingsReuse([sha256.Size]byte{1}, nil, anchor)
+	entryNaming := func(path string, words string) LintCacheEntry {
+		return LintCacheEntry{Path: path, Findings: []LintCacheFinding{{RuleName: "subject/rule", MessageDescription: words}}}
+	}
+	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"))
+	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"))
+	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"))
+	recorded := []string{}
+	for _, entry := range reuse.Recorded().Entries {
+		recorded = append(recorded, entry.Path)
+	}
+	if want := []string{root + "/plain.ts"}; !reflect.DeepEqual(recorded, want) {
+		test.Fatalf("recorded %v, want %v", recorded, want)
+	}
+}

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 )
 
 // A project copied to another path with its cache, as a commit gate's extract and a fresh lane are, replays its files'
@@ -173,5 +175,41 @@ func TestACopiedProjectWhoseOutsideTsconfigChangedMisses(test *testing.T) {
 			test.Fatalf("after the outside tsconfig changed, when %s, the warm run disagrees with a run with no "+
 				"cache:\n--- warm\n%s\n--- cold\n%s", change.name, warm, cold)
 		}
+	}
+}
+
+// A copy says what a run with no cache says even when the folders above its root decide a rule's verdict: a project
+// recorded under a folder named tests and copied out of it has its bare throw reported, where
+// base/consistency-no-bare-throw exempts a file whose path holds a test folder. A rule that read where the tree sits
+// would replay the original's pass, since the findings key holds no root; rules match patterns against a file's path
+// from the root, so the copy's verdict is the original's and both are true (#cqzwpnc).
+func TestACopyMovedOutOfATestsFolderReportsWhatAColdRunDoes(test *testing.T) {
+	test.Parallel()
+	fixture := newRunCacheFixture(test)
+	fixture.write("Cohere.ts", settings_fixture.CohereTypeScript(
+		`{"rules":{"nexus/consistency-no-ambiguous-identifier":"off","@typescript-eslint/no-inferrable-types":"off",`+
+			`"no-debugger":"error","no-var":"error","base/consistency-no-bare-throw":"error"}}`))
+	fixture.write(fixtureBinary, "an installed build\n")
+	fixture.write("source/thrower.ts", "export function stop(): void {\n    throw new Error('x');\n}\n")
+	fixture.commit()
+
+	original := filepath.Join(test.TempDir(), "tests", "project")
+	copyTree(test, fixture.root, original)
+	fixture.runInstalled(original, "--no-fix")
+	fixture.runInstalled(original, "--no-fix")
+	if replayed, _ := fixture.runInstalled(original, "--no-fix"); !isRunCacheReplay(replayed) {
+		test.Fatalf("an unchanged tree did not replay, so its findings may not be on record:\n%s", replayed)
+	}
+
+	copied := filepath.Join(test.TempDir(), "elsewhere", "project")
+	copyTree(test, original, copied)
+	warm, warmExit := fixture.runInstalled(copied, "--no-fix")
+	cold, coldExit := fixture.runInstalled(copied, "--no-fix", "--no-cache")
+	if !strings.Contains(cold, "consistency-no-bare-throw") {
+		test.Fatalf("the copy's run with no cache reports no bare throw, so this compares nothing:\n%s", cold)
+	}
+	if librarySetsFindings(warm) != librarySetsFindings(cold) || warmExit != coldExit {
+		test.Fatalf("a copy moved out of a tests folder disagrees with a run with no cache:\n--- warm\n%s\n--- cold\n%s",
+			warm, cold)
 	}
 }
