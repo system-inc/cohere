@@ -32,8 +32,10 @@ func messageNoHorizontalRuleElement() rule.Message {
 //	invalid: <a href="/about">About</a>
 var ReactElementNoAnchor = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-element-no-anchor",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if fileContext.IsLinkComponentFile {
 			return nil
 		}
@@ -48,8 +50,10 @@ var ReactElementNoAnchor = rule.Rule[rule.NoOptions]{
 //	invalid: <hr />
 var ReactElementNoHorizontalRule = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-element-no-horizontal-rule",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if fileContext.IsHorizontalRuleComponentFile {
 			return nil
 		}

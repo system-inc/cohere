@@ -124,7 +124,7 @@ var ReactComponentRequirePropertiesTypeSuffix = rule.Rule[rule.NoOptions]{
 	ProgramFingerprint: schemaOutputFingerprint,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

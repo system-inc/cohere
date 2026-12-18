@@ -52,8 +52,10 @@ const effectCommentPrefix = "Effect to"
 // `React.useEffect(...)` written as its own statement.
 var ReactHookRequireEffectComment = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-hook-require-effect-comment",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			// An effect outside a React file is not a component's effect. Declining here also skips
 			// the comment scan entirely on the majority of files.
 			return nil

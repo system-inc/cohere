@@ -170,7 +170,7 @@ var LocalizationNoLiteralText = rule.Rule[LocalizationNoLiteralTextOptions]{
 		if source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 		if !mapped_module.ProgramHas(ruleContext.Program, useTranslationsModule) {

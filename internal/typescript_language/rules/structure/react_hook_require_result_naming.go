@@ -80,10 +80,12 @@ var emptySuffixes = []string{"Result", "Data", "Value", "State", "Hook"}
 // Three message ids for three different complaints about the same name, so the message says which
 // one applies rather than making a reader work out why their name was rejected.
 var ReactHookRequireResultNaming = rule.Rule[rule.NoOptions]{
-	Name:       "structure/react-hook-require-result-naming",
-	NoListener: rule.NoListenerAnswersInRun,
+	Name: "structure/react-hook-require-result-naming",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
+	NoListener:   rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

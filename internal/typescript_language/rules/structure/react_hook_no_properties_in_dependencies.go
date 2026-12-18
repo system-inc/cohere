@@ -68,8 +68,11 @@ var hooksWithDependencies = map[string]bool{
 // call would collapse them into one finding at a line the author has to search.
 var ReactHookNoPropertiesInDependencies = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-hook-no-properties-in-dependencies",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil || !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if ruleContext.SourceFile == nil ||
+			!FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

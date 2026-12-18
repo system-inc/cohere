@@ -347,3 +347,19 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 		}
 	}
 }
+
+// A theme file and the library's own files are read from the project root (#cqzwpnc). A project checked out under a
+// folder named like the library judges a project file as a plain root does, which the library's rule never judges,
+// and the library's own file inside the root still reports a value its theme does not define.
+func TestBoundaryNoProjectThemeValueJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	source := "export const a = <Button variant=\"Emphasized\" />;\n"
+	planted := []string{"work/libraries/structure/project"}
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
+		map[string]string{themeFilePath: buttonThemeSource, libraryFilePath: source}, libraryFilePath,
+		rule.Given[rule.NoOptions]{}, true)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
+		map[string]string{themeFilePath: buttonThemeSource, projectFilePath: source}, projectFilePath,
+		rule.Given[rule.NoOptions]{}, false)
+}

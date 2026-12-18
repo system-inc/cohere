@@ -61,8 +61,13 @@ func messageWindowLocalStorage() rule.Message {
 // gate.
 var StorageNoDirectLocalStorage = rule.Rule[rule.NoOptions]{
 	Name: "structure/storage-no-direct-local-storage",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsLocalStorageServiceFile {
+		if FileContextFor(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+		).IsLocalStorageServiceFile {
 			// The service itself has to reach the real thing, or the rule forbids the thing it
 			// recommends.
 			return nil

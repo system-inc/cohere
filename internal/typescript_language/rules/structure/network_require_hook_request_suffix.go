@@ -3,6 +3,7 @@ package structure
 import (
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
@@ -96,10 +97,7 @@ var NetworkRequireHookRequestSuffix = rule.Rule[rule.NoOptions]{
 // would take the whole path as its base name and silently pass.
 func fileNeedsRequestSuffix(fileName string) bool {
 	normalizedPath := strings.ReplaceAll(fileName, `\`, "/")
-	base := normalizedPath
-	if index := strings.LastIndex(normalizedPath, "/"); index >= 0 {
-		base = normalizedPath[index+1:]
-	}
+	base := tspath.GetBaseFileName(normalizedPath)
 
 	// An Adamic `.a` hook file is named as the `.ts` it is (#kwt1htp).
 	if stem, isTypeScript := strings.CutSuffix(source_name.TreatedAs(base), ".ts"); isTypeScript {

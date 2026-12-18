@@ -74,10 +74,12 @@ func messagePageDefaultExportNameSuffix() rule.Message {
 // The rule applies to any page file, including one with a default export that is not a function at
 // all, which is why the missing-export check runs at the file rather than per export.
 var NextRequirePageDefaultExport = rule.Rule[rule.NoOptions]{
-	Name:       "structure/next-require-page-default-export",
-	NoListener: rule.NoListenerAnswersInRun,
+	Name: "structure/next-require-page-default-export",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
+	NoListener:   rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if !fileContext.IsReactFile || !fileContext.IsPageFile {
 			return nil
 		}
