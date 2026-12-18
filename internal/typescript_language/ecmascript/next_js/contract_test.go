@@ -71,3 +71,33 @@ func TestIsRouteContractExport(test *testing.T) {
 		})
 	}
 }
+
+func TestIsRouteHandlerFile(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		appDirectory string
+		filePath     string
+		want         bool
+	}{
+		{"/p/app", "/p/app/route.ts", true},
+		{"/p/app", "/p/app/api/x/route.tsx", true},
+		{"/p/src/app", "/p/src/app/api/route.js", true},
+		{"/p/app", "/p/src/app/api/route.ts", false},
+		{"/p/app", "/p/app/page.tsx", false},
+		{"/p/app", "/p/app/sitemap.ts", false},
+		{"/p/app", "/p/app/route.json", false},
+		{"/p/app", "/p/lib/route.ts", false},
+		{"/p/app", "/p/app/api/myroute.ts", false},
+	}
+	for _, each := range cases {
+		if got := IsRouteHandlerFile(each.appDirectory, each.filePath); got != each.want {
+			test.Errorf("IsRouteHandlerFile(%q, %q) = %v, want %v", each.appDirectory, each.filePath, got, each.want)
+		}
+	}
+	if got := AppDirectoryOf("/p", func(directory string) bool { return directory == "/p/app/" }); got != "/p/app" {
+		test.Errorf("the app directory with a root app is %q", got)
+	}
+	if got := AppDirectoryOf("/p", func(string) bool { return false }); got != "/p/src/app" {
+		test.Errorf("the app directory with none is %q", got)
+	}
+}

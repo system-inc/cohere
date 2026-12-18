@@ -140,3 +140,31 @@ func RouteContractExports(filePath string) map[string]bool {
 func IsRouteContractExport(filePath string, name string) bool {
 	return RouteContractExports(filePath)[name]
 }
+
+// AppDirectoryOf is the app directory of the project at projectDirectory: `app` there, or `src/app` when no file of the
+// project lies under it, as Next prefers the first. hasFileUnder says whether any project file lies under a directory.
+func AppDirectoryOf(projectDirectory string, hasFileUnder func(directory string) bool) string {
+	root := strings.TrimSuffix(projectDirectory, "/") + "/app"
+	if hasFileUnder(root + "/") {
+		return root
+	}
+	return strings.TrimSuffix(projectDirectory, "/") + "/src/app"
+}
+
+// IsRouteHandlerFile reports whether filePath is an App Router route handler of the app directory appDirectory
+// (AppDirectoryOf): a `route` with one of Next's default page extensions anywhere beneath it. Next compiles such a file
+// in its server layer, where a module marked `'use client'` is a reference and its body never runs. The metadata
+// routes (`sitemap`, `icon`) run there too and are left out, so the answer errs toward running more.
+func IsRouteHandlerFile(appDirectory string, filePath string) bool {
+	rest, beneath := strings.CutPrefix(filePath, appDirectory+"/")
+	if !beneath {
+		return false
+	}
+	baseName := rest[strings.LastIndex(rest, "/")+1:]
+	for _, extension := range routeModuleExtensions {
+		if baseName == "route"+extension {
+			return true
+		}
+	}
+	return false
+}

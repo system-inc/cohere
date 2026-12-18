@@ -29,3 +29,14 @@ func File(program rule.Program) *ast.SourceFile {
 	}
 	return nil
 }
+
+// Present reports whether the project at projectDirectory has a next.config at its root, asked of fileExists so the
+// answer reaches whatever records what a run read.
+func Present(fileExists func(path string) bool, projectDirectory string) bool {
+	for _, name := range FileNames {
+		if fileExists(tspath.CombinePaths(projectDirectory, name)) {
+			return true
+		}
+	}
+	return false
+}

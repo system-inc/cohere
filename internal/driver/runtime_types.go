@@ -225,9 +225,16 @@ func checkRuntimes(
 		buildDuration := time.Since(buildStart)
 		// A file the runtime's tsconfig leaves unchecked stays the project's own program's, which reports it under its
 		// own tsconfig: held, nobody would, and the summary would still count it checked.
+		// Nor does it answer for a file only a route handler reaches through a `'use client'` file: the base program
+		// does.
+		programRoots := runtimeProgramRoots(graph, roots[index])
+		behind, runtimeReach, reachError := runtimeReaches(runtimeGraph, runtime, roots[index], programRoots)
+		if reachError != nil {
+			return runtimePrograms{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
+		}
 		var checked []*ast.SourceFile
 		for _, sourceFile := range runtimeGraph.ProjectFiles() {
-			if runtimeTypeChecksFile(runtimeGraph, sourceFile) {
+			if runtimeTypeChecksFile(runtimeGraph, sourceFile) && !behind[sourceFile.FileName().AsString()] {
 				checked = append(checked, sourceFile)
 			}
 		}
@@ -278,7 +285,7 @@ func checkRuntimes(
 			continue
 		}
 		walked, walkError := lintRuntime(callerContext, invocation, location, graph, runtimeGraph, configuration,
-			runtime, roots[index], scope, lint, slot)
+			runtime, runtimeReach, scope, lint, slot)
 		if walkError != nil {
 			return runtimePrograms{}, walkError
 		}

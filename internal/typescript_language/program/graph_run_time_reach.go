@@ -45,6 +45,13 @@ type UnresolvedDynamicImport struct {
 // A root the program does not hold is refused, since a reach that silently started from fewer files would read as a
 // runtime that loads less.
 func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
+	return graph.RunTimeReachStopping(roots, nil)
+}
+
+// RunTimeReachStopping is RunTimeReach, except that a file stops accepts is not entered, and so neither is what only it
+// reaches: a bundler's server layer replaces such a module with a reference, so its body never runs there. A root is
+// never stopped. A nil stops stops nothing.
+func (graph *Graph) RunTimeReachStopping(roots []string, stops func(*ast.SourceFile) bool) (RunTimeReach, error) {
 	reach := RunTimeReach{Files: map[string]bool{}}
 	var queue []*ast.SourceFile
 	for _, root := range roots {
@@ -76,7 +83,8 @@ func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
 				}
 				continue
 			}
-			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil {
+			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil &&
+				(stops == nil || !stops(target)) {
 				queue = append(queue, target)
 			}
 		}
@@ -101,6 +109,11 @@ func (graph *Graph) RunTimeReach(roots []string) (RunTimeReach, error) {
 // walk, as RunTimeReach's does. A `/// <reference>` directive is not followed, since what it names depends on options
 // the two programs may not share; CarriesReferenceDirectives says when a reach holds one.
 func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
+	return graph.ImportReachStopping(roots, nil)
+}
+
+// ImportReachStopping is ImportReach, except that a file stops accepts is not entered, as RunTimeReachStopping.
+func (graph *Graph) ImportReachStopping(roots []string, stops func(*ast.SourceFile) bool) (map[string]bool, error) {
 	reached := map[string]bool{}
 	var queue []*ast.SourceFile
 	for _, root := range roots {
@@ -124,7 +137,8 @@ func (graph *Graph) ImportReach(roots []string) (map[string]bool, error) {
 			if resolution == nil || !resolution.IsResolved() {
 				continue
 			}
-			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil {
+			if target := graph.Program.GetSourceFile(resolution.ResolvedFileName); target != nil &&
+				(stops == nil || !stops(target)) {
 				queue = append(queue, target)
 			}
 		}
