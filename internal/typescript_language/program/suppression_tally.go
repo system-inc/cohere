@@ -24,6 +24,9 @@ type suppressionTally struct {
 
 	// dead is where each unused directive outside unusedForUnrunRule sits.
 	dead []DeadSuppression
+
+	// unrun is where each directive in unusedForUnrunRule sits.
+	unrun []DeadSuppression
 }
 
 func (tally *suppressionTally) add(other suppressionTally) {
@@ -32,4 +35,5 @@ func (tally *suppressionTally) add(other suppressionTally) {
 	tally.unusedDirectives += other.unusedDirectives
 	tally.unusedForUnrunRule += other.unusedForUnrunRule
 	tally.dead = append(tally.dead, other.dead...)
+	tally.unrun = append(tally.unrun, other.unrun...)
 }

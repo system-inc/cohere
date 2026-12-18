@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/suppression"
 )
 
 // A repair the project's own program proposes from a rule that reads the program, in a file a runtime type-checks, is
@@ -24,9 +25,12 @@ import (
 // same finding with the same edits; then the repairs it agrees to are applied to an overlay and the file type-checked
 // under it, and a repair is held when the check finds a diagnostic the file did not have before. The removal of a dead
 // directive in a file a runtime lints is asked of every runtime that lints the file the same way, each walking every
-// rule, and lands when each finds the directive dead alike. A held repair's finding says so (fixHeld), and the footer
-// counts them. Asked alike when writing and when checking, so `--no-fix` names a file as changing exactly when `--fix`
-// writes it.
+// rule a runtime runs, and lands when each finds the directive dead alike. A runtime never runs a rule that reads other
+// files (rule.Traits.ReadsOtherFiles), so a repair from such a rule, and the removal of a directive naming only such
+// rules, is the project's own program's alone to judge, and a blanket directive, or one naming both kinds of rule, is
+// held, since no runtime can say whether the rules it didn't run use it. A held repair's finding says so (fixHeld),
+// and the footer counts them. Asked alike when writing and when checking, so `--no-fix` names a file as changing
+// exactly when `--fix` writes it.
 
 // repairCandidate is one finding whose repair the runtimes are asked about: the base walk's diagnostic, and its file
 // by cleaned name, the form runtimeFixHold keys files by.
@@ -143,6 +147,56 @@ func refuse(refusals runtimeRefusals, index int, runtime string, reason string) 
 	refusals.reasons[index] = append(refusals.reasons[index], reason)
 }
 
+// directiveShares is which rules a dead-directive candidate's directive names: those a runtime runs (or none that any
+// rule answers to), those that read other files, or both, or neither because it names none, a blanket.
+type directiveShares string
+
+const (
+	directiveSharesRuntime directiveShares = "Runtime"
+	directiveSharesBase    directiveShares = "Base"
+	directiveSharesBoth    directiveShares = "Both"
+)
+
+// directiveSharesOf is which of the rules candidate's directive names read other files (readsOtherFiles, by rule
+// name), read from the directive at the finding's range with the file's own spellings. A blanket directive is
+// directiveSharesBoth, since any rule may be the one it silences; a finding that sits on no directive is a runtime's,
+// as any other finding about the file's text is.
+func directiveSharesOf(
+	hold runtimeFixHold,
+	candidate repairCandidate,
+	readsOtherFiles map[string]bool,
+) directiveShares {
+	sourceFile := candidate.diagnostic.SourceFile
+	index := suppression.Build(sourceFile.Text())
+	index.SetSpelling(program.RuleSpelling(hold.graph.RuleAliases, hold.configuration.Resolve(candidate.fileName)))
+	for _, directive := range index.Directives() {
+		if directive.Position != candidate.diagnostic.Range.Pos() {
+			continue
+		}
+		if len(directive.Rules) == 0 {
+			return directiveSharesBoth
+		}
+		base, runtime := false, false
+		for _, named := range directive.Rules {
+			namesBase := false
+			for ruleName := range readsOtherFiles {
+				if directive.Spells(named, ruleName) {
+					namesBase = true
+					break
+				}
+			}
+			base, runtime = base || namesBase, runtime || !namesBase
+		}
+		switch {
+		case base && runtime:
+			return directiveSharesBoth
+		case base:
+			return directiveSharesBase
+		}
+	}
+	return directiveSharesRuntime
+}
+
 // askRuntimes asks every runtime that type-checks a candidate's file about its repair, one runtime at a time, and is
 // beside each candidate what held its repair, the zero fixHeld for one every runtime let land. rules are the run's;
 // each runtime walks only the candidates' rules over only the candidates' files. See the top of this file.
@@ -162,10 +216,46 @@ func askRuntimes(
 	for _, candidate := range candidates {
 		ruleNames[candidate.diagnostic.RuleName] = true
 	}
+	readsOtherFiles := map[string]bool{}
+	for _, entry := range rules {
+		if entry.ReadsOtherFiles() {
+			readsOtherFiles[entry.Name] = true
+		}
+	}
+	// What each runtime's program can say of a candidate is decided once, before any is built. A dead-directive
+	// candidate is held where no runtime can judge all of it, and left to the project's own program where none can
+	// judge any.
+	judgeable := make([]bool, len(candidates))
+	for index, candidate := range candidates {
+		switch {
+		case readsOtherFiles[candidate.diagnostic.RuleName]:
+			// A runtime never runs this rule, so the project's own program's verdict is the only one.
+		case candidate.diagnostic.RuleName != settings.UnusedDisable:
+			judgeable[index] = true
+		default:
+			switch directiveSharesOf(hold, candidate, readsOtherFiles) {
+			case directiveSharesRuntime:
+				judgeable[index] = true
+			case directiveSharesBoth:
+				for _, runtimeIndex := range hold.lintedBy[candidate.fileName] {
+					refuse(refusals, index, hold.runtimes[runtimeIndex].runtime.label(),
+						"the project's own program alone judges the rules of this directive that read other "+
+							"files, and no runtime can say whether they use it")
+				}
+			}
+		}
+	}
 	var candidateRules []rule.Entry
 	for _, entry := range rules {
-		if ruleNames[entry.Name] {
+		if ruleNames[entry.Name] && !entry.ReadsOtherFiles() {
 			candidateRules = append(candidateRules, entry)
+		}
+	}
+	// A directive is dead only against the rules that ran, so a runtime asked of one runs every rule it runs.
+	var runtimeRules []rule.Entry
+	for _, entry := range rules {
+		if !entry.ReadsOtherFiles() {
+			runtimeRules = append(runtimeRules, entry)
 		}
 	}
 	asked := 0
@@ -173,13 +263,15 @@ func askRuntimes(
 		var indexes []int
 		walkRules := candidateRules
 		for index, candidate := range candidates {
+			if !judgeable[index] {
+				continue
+			}
 			// A directive is the business of the programs that lint its file; a repair that reads the program, of
 			// those that type-check it.
 			judges := hold.checkedBy[candidate.fileName]
 			if candidate.diagnostic.RuleName == settings.UnusedDisable {
 				judges = hold.lintedBy[candidate.fileName]
-				// A directive is dead only against the rules that ran, so the runtime runs every rule the run does.
-				walkRules = rules
+				walkRules = runtimeRules
 			}
 			if slices.Contains(judges, runtimeIndex) {
 				indexes = append(indexes, index)

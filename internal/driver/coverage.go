@@ -643,6 +643,10 @@ type lintReport struct {
 	// RuntimeLints is each runtime's lint walk, for its own `--verbose` line, none for a project that names no
 	// runtime.
 	RuntimeLints []runtimeLint
+
+	// BaseShareLint is the project's own program's walk of the rules that read other files over the files runtimes
+	// lint, for its own `--verbose` line, nil when it walked none.
+	BaseShareLint *runtimeLint
 	// Counts is the summary's file, rule and node counts across every program's walk (lintFileCountsOf), nil when
 	// the base walk is the only one, whose coverage then says them.
 	Counts *lintFileCounts
@@ -702,7 +706,7 @@ func writeLintReport(invocation *cohereInvocation, out *bufio.Writer, report lin
 		report.WalkCost,
 		replayedFromCache(report.Result),
 	)
-	printRuntimeLintLines(invocation, report.RuntimeLints)
+	printRuntimeLintLines(invocation, report.RuntimeLints, report.BaseShareLint)
 
 	summary := classifyTypeScriptCoverage(report.Rules, coverage, report.LintConfiguration)
 	summary.Notes = sumRuleNotes(report.Result.Notes)

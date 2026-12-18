@@ -2,6 +2,7 @@ package program
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
@@ -268,9 +269,15 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	directives := suppression.Build(sourceFile.Text())
 	spelling := RuleSpelling(dispatcher.graph.RuleAliases, resolution)
 	directives.SetSpelling(spelling)
-	reportUnknownRuleReferences(sourceFile, directives, dispatcher.catalog, report, dispatcher.unrunRuleReferences)
-	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
-		reportLineCommentRanges(sourceFile, directives, report)
+	// A file's unknown rule names and line-comment ranges don't depend on which rules ran, so the walk that holds
+	// the file's verdicts about them reports them once, and a runtime's share leaves them to it.
+	verdictsElsewhere := dispatcher.graph.DirectiveVerdictsElsewhere != nil &&
+		dispatcher.graph.DirectiveVerdictsElsewhere(sourceFile.FileName().AsString())
+	if !verdictsElsewhere {
+		reportUnknownRuleReferences(sourceFile, directives, dispatcher.catalog, report, dispatcher.unrunRuleReferences)
+		if resolution.UnusedDisableSeverity() != settings.SeverityOff {
+			reportLineCommentRanges(sourceFile, directives, report)
+		}
 	}
 	// The replayed rules' withheld findings, which this walk does not produce. FindingsReuse.lookup proved each
 	// names a directive that can silence its rule.
@@ -409,9 +416,15 @@ func (dispatcher *fileDispatcher) dispatchFile(
 	}
 
 	if resolution.UnusedDisableSeverity() != settings.SeverityOff {
-		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, spelling, report)
+		reportDeadDirectives(sourceFile, directives, ranRules, measureOnly, ruleCrashes, resolution, spelling,
+			verdictsElsewhere, report)
 	}
 	silenced = tally(sourceFile.FileName().AsString(), directives, ranRule, resolution)
+	if verdictsElsewhere && !directivesComplete(ranRules, measureOnly, ruleCrashes) {
+		// A blanket this walk could not prove unused is not listed dead, so a caller combining the walks keeps it.
+		silenced.dead = slices.DeleteFunc(silenced.dead,
+			func(dead DeadSuppression) bool { return len(dead.Rules) == 0 })
+	}
 	silenced.directives = len(directives.Directives()) > 0 || len(directives.RuleReferences()) > 0 ||
 		len(directives.LineCommentRanges()) > 0
 	silenced.withheld = dispatcher.withheld

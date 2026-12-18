@@ -338,6 +338,10 @@ func tally(
 			counted.unusedDirectives++
 			if namesOnlyUnrunRules(directive, ranRule) && !namesOnlyOffRules(directive, resolution) {
 				counted.unusedForUnrunRule++
+				counted.unrun = append(
+					counted.unrun,
+					DeadSuppression{File: fileName, Line: directive.Line, Rules: directive.Rules},
+				)
 				continue
 			}
 			counted.dead = append(
