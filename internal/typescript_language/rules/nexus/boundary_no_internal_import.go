@@ -54,22 +54,37 @@ func messageOutsideInternal() rule.Message {
 // That original compared two paths both made relative to cwd, so it agreed with this one whenever
 // the linter ran from the repository root and silently stopped enforcing anything when it did not.
 // Resolving against the importing file has no such dependence.
+//
+// The internal folder is looked for in the target's path relative to the project root, never in its absolute name
+// (#cqzwpnc). A folder named internal above the root names where the checkout sits, not a folder of the project's,
+// and the relative path keeps a specifier's climb out of the root as `..`, so `../../x/internal/Y` from the root's
+// own `x` folder is still another tree's internal folder, where a path from the root clamped at the root would not
+// be.
 var BoundaryNoInternalImport = rule.Rule[rule.NoOptions]{
 	Name: "nexus/boundary-no-internal-import",
+	// The target is measured from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 		importingFile := imports.NormalizedFileName(ruleContext.SourceFile)
+		projectRoot := ruleContext.ProjectRoot()
 
 		return imports.SourceVisitors(func(source string, node *ast.Node) {
-			checkInternalImport(ruleContext, node, importingFile, source)
+			checkInternalImport(ruleContext, node, projectRoot, importingFile, source)
 		})
 	},
 }
 
-// checkInternalImport decides one specifier against one importing file.
-func checkInternalImport(ruleContext rule.Context, node *ast.Node, importingFile string, source string) {
+// checkInternalImport decides one specifier against one importing file, both measured from projectRoot.
+func checkInternalImport(
+	ruleContext rule.Context,
+	node *ast.Node,
+	projectRoot string,
+	importingFile string,
+	source string,
+) {
 	if !strings.Contains(source, "internal") {
 		return
 	}
@@ -86,21 +101,24 @@ func checkInternalImport(ruleContext rule.Context, node *ast.Node, importingFile
 
 	resolved := tspath.NormalizePath(tspath.ResolvePath(tspath.GetDirectoryPath(importingFile), source))
 
-	segments := strings.Split(resolved, "/")
+	// The target's folders from the root, a climb out of it as `..`, which is never a folder named internal.
+	segments := strings.Split(rule.RelativePathFromRoot(projectRoot, resolved), "/")
 	internalIndex := -1
 	for index, segment := range segments {
 		if segment == "internal" {
 			internalIndex = index
 		}
 	}
-	// Index zero would mean a path rooted at "internal" with no owner above it, which no real file
-	// layout produces and which has no folder to compare against.
-	if internalIndex <= 0 {
+	if internalIndex < 0 {
 		return
 	}
 
-	owningFolder := strings.Join(segments[:internalIndex], "/")
-	if !strings.HasPrefix(importingFile, owningFolder+"/") {
+	// The owner is measured back to an absolute folder, so the importing file is compared with it whole: an internal
+	// folder in the root itself is owned by the root, and one a climb out reached by a folder above it.
+	owningFolder := tspath.EnsureTrailingDirectorySeparator(
+		tspath.NormalizePath(tspath.CombinePaths(projectRoot, strings.Join(segments[:internalIndex], "/"))),
+	)
+	if !strings.HasPrefix(importingFile, owningFolder) {
 		ruleContext.ReportNode(imports.SpecifierNode(node), messageOutsideInternal())
 	}
 }

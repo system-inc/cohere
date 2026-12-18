@@ -135,12 +135,11 @@ func TestBoundaryNoInternalImportReportsAtTheSpecifier(test *testing.T) {
 	}
 }
 
-// The rule reads the importing file's absolute name and judges the same wherever the project sits (#cqzwpnc): a
-// folder named internal above the root is an ancestor of the importing file, so the owner it names always holds the
-// file, as no internal folder at all would. Its last row is why the rule keeps the absolute name rather than the path
-// from the root: a specifier that climbs out of the root resolves against the real folders above it, where a path
-// from the root has none to climb into, and `../../x/internal/Y` from the root's own `x` folder is another tree's
-// internal folder, not this one's.
+// The rule looks for the internal folder in the target's path relative to the project root, and judges the same
+// wherever the project sits (#cqzwpnc): a folder named internal above the root is no folder of the project's. Its
+// last row is why the path keeps a climb out of the root rather than reading it from the root alone: a specifier
+// that climbs out resolves against the real folders above the root, where a path from the root has none to climb
+// into, and `../../x/internal/Y` from the root's own `x` folder is another tree's internal folder, not this one's.
 func TestBoundaryNoInternalImportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
 	test.Parallel()
 
@@ -155,6 +154,8 @@ func TestBoundaryNoInternalImportJudgesTheSameWhereverTheProjectSits(test *testi
 		{"the owner reaching in", "/source/widget/Thing.ts", "import { Detail } from './internal/Detail';\n", nil},
 		{"a name holding internal that is no folder", "/source/Thing.ts",
 			"import { Helper } from './internalized/Helper';\n", nil},
+		{"a reach out of the root into an internal folder beside it, which the root's parent owns", "/x/Thing.ts",
+			"import { Detail } from '../../internal/Detail';\n", nil},
 		{"a reach out of the root into another tree's internal folder", "/x/Thing.ts",
 			"import { Detail } from '../../x/internal/Detail';\n", []string{"outsideInternal"}},
 	}
