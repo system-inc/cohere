@@ -15,11 +15,7 @@ type scopeMerger struct {
 	// temporaries resolves a StoreLocal chain, so a value copied into a temporary is still
 	// recognised as the earlier scope's output. See `declaredByOrAliasedFrom`.
 	temporaries map[static_single_assignment.DeclarationId]static_single_assignment.DeclarationId
-	// bindingWrites counts the writes to each binding in the function, built on the first store a merge
-	// meets: see storesAsConst.
-	bindingWrites map[static_single_assignment.DeclarationId]int
-
-	merges int
+	merges      int
 	// declarationsPruned counts declarations dropped because the widened range left them dead.
 	declarationsPruned int
 	// declarationPruneCalls counts how many times the pruning ran, which is the control on the
@@ -257,29 +253,14 @@ func (merger *scopeMerger) mergeTerminalBlocks(statement *ReactiveTerminalStatem
 	}
 }
 
-// storesAsConst reports whether upstream reads store as a `const`, which its merge lets pass. Upstream rewrites
-// instruction kinds before scopes are built (`rewriteInstructionKindsBasedOnReassignment`): a `let` binding
-// nothing writes again becomes a `const`, and this port has no such pass, so a `let` stored once counts too. A
-// reassignment never does.
+// storesAsConst reports whether upstream's merge lets store pass: a `const`, or the `let` that declares a
+// binding. Upstream rewrites instruction kinds before it builds scopes (`rewriteInstructionKindsBasedOnReassignment`):
+// a `let` nothing writes again becomes a `const` and passes, and one written again stays a `let` and stops the
+// merge. This port has no such pass, and needs none here: a later write is a use of the binding, so a `let`
+// written again after the next scope fails AreLValuesLastUsedByScope whatever its kind, and one written inside
+// the next scope makes that scope reassign it, which upstream's `canMergeScopes` refuses before the kind is
+// read. The rows "a let reassigned after the next scope" and "a let written once" pin both sides, each measured
+// on 1.0.0. A reassignment's own store, `steps = built`, never passes.
 func (merger *scopeMerger) storesAsConst(store *StoreLocal) bool {
-	switch store.Kind {
-	case InstructionKindConst:
-		return true
-	case InstructionKindLet:
-		if merger.bindingWrites == nil {
-			merger.bindingWrites = map[static_single_assignment.DeclarationId]int{}
-			for _, block := range merger.function.Blocks {
-				for _, instructionId := range block.Instructions {
-					EachPlace(merger.function.Instructions[instructionId].Value, func(place Place, role PlaceRole) {
-						if role == PlaceRoleDefine {
-							merger.bindingWrites[declarationOf(merger.function, place.Identifier)]++
-						}
-					})
-				}
-			}
-		}
-		return merger.bindingWrites[declarationOf(merger.function, store.LValue.Identifier)] == 1
-	default:
-		return false
-	}
+	return store.Kind == InstructionKindConst || store.Kind == InstructionKindLet
 }

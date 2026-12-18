@@ -51,6 +51,35 @@ function useTally() {
 		guards:   [][]string{{}},
 	},
 	{
+		// A `let` initialized between two scopes and written again after them. Upstream keeps it a `let`, which
+		// stops the merge; here its later write is a use after the next scope, which stops it the same way.
+		// Upstream: four guards, one per array.
+		name: "a let reassigned after the next scope",
+		source: `function useSwap() {
+  const built = [1, 2];
+  let steps = built;
+  const out = [steps];
+  steps = [3];
+  return [out, steps];
+}
+`,
+		function: "useSwap",
+		guards:   [][]string{{}, {}, {}, {}},
+	},
+	{
+		// The same `let`, never written again: upstream rewrites it to a `const` and merges. Upstream: one guard.
+		name: "a let initialized between the scopes and never written again",
+		source: `function useKeep() {
+  const built = [1, 2];
+  let steps = built;
+  const out = [steps];
+  return out;
+}
+`,
+		function: "useKeep",
+		guards:   [][]string{{}},
+	},
+	{
 		// A reassignment between the two scopes stops the merge. Upstream: two guards.
 		name: "a reassignment between the scopes",
 		source: `function useLater() {
