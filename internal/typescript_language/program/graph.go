@@ -103,12 +103,12 @@ type Graph struct {
 	// allocates no accumulators. The instrument should cost nothing when nobody asked for it.
 	CollectTimings bool
 
-	// DirectiveVerdictsElsewhere, when set, says for a file name whether another walk, over another program that runs
+	// DirectiveVerdictsElsewhere, when set, says for a file whether another walk, over another program that runs
 	// the rules this graph's walk leaves out, holds the file's verdicts that depend on every rule: a blanket
 	// directive, a name the config turns off, a name no rule answers to, a range written as a line comment. This
 	// walk then reports only the names of rules it ran and found dead. Nil, or false, leaves every verdict to this
 	// walk, as a file the other walk never dispatches (no rule of its applies) needs.
-	DirectiveVerdictsElsewhere func(fileName string) bool
+	DirectiveVerdictsElsewhere func(sourceFile *ast.SourceFile) bool
 
 	// FindingsReuse, when set, lets Walk serve unchanged files' cacheable findings from the last run
 	// and records this run's for the next. Nil walks everything, exactly as before it existed.

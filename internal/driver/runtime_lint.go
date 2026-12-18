@@ -237,7 +237,19 @@ func lintRuntime(
 		// This walk leaves out the rules that read other files, so in a file the project's own program walks with them
 		// (lintBaseShare) it judges a directive's names for the rules it ran and no more, and that walk judges the
 		// rest. In a file that walk never dispatches, no rule of its applying, this walk judges every verdict.
-		runtimeGraph.DirectiveVerdictsElsewhere = graph.RulesApplyTo(request.baseShare)
+		// Asked of the base program's spelling of the file, the one lintBaseShare asks by, since a runtime may spell
+		// it as an import of it does and a glob in the settings matches one spelling.
+		applies := graph.RulesApplyTo(request.baseShare)
+		baseSpellings := map[tspath.PathKey]string{}
+		for _, sourceFile := range graph.ProjectFiles() {
+			baseSpellings[sourceFile.PathKey()] = sourceFile.FileName().AsString()
+		}
+		runtimeGraph.DirectiveVerdictsElsewhere = func(sourceFile *ast.SourceFile) bool {
+			if baseSpelling, held := baseSpellings[sourceFile.PathKey()]; held {
+				return applies(baseSpelling)
+			}
+			return applies(sourceFile.FileName().AsString())
+		}
 		runtimeGraph.CollectTimings = request.timings
 		// After the settings and RuleSettingsFrom, which the findings key reads.
 		attachRuntimeFindingsCache(invocation, runtimeGraph, location, runtime, slot)

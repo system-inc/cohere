@@ -165,8 +165,14 @@ func directiveSharesOf(
 	hold runtimeFixHold,
 	candidate repairCandidate,
 	readsOtherFiles map[string]bool,
+	baseShareDispatches func(fileName string) bool,
 ) directiveShares {
 	sourceFile := candidate.diagnostic.SourceFile
+	// A file the project's own program never walks for the rules that read other files is judged whole by the
+	// runtimes (Graph.DirectiveVerdictsElsewhere), whatever its directive names.
+	if !baseShareDispatches(sourceFile.FileName().AsString()) {
+		return directiveSharesRuntime
+	}
 	index := suppression.Build(sourceFile.Text())
 	index.SetSpelling(program.RuleSpelling(hold.graph.RuleAliases, hold.configuration.Resolve(candidate.fileName)))
 	for _, directive := range index.Directives() {
@@ -225,6 +231,13 @@ func askRuntimes(
 	// What each runtime's program can say of a candidate is decided once, before any is built. A dead-directive
 	// candidate is held where no runtime can judge all of it, and left to the project's own program where none can
 	// judge any.
+	var baseShare []rule.Entry
+	for _, entry := range rules {
+		if entry.ReadsOtherFiles() {
+			baseShare = append(baseShare, entry)
+		}
+	}
+	baseShareDispatches := hold.graph.RulesApplyTo(baseShare)
 	judgeable := make([]bool, len(candidates))
 	for index, candidate := range candidates {
 		switch {
@@ -233,7 +246,7 @@ func askRuntimes(
 		case candidate.diagnostic.RuleName != settings.UnusedDisable:
 			judgeable[index] = true
 		default:
-			switch directiveSharesOf(hold, candidate, readsOtherFiles) {
+			switch directiveSharesOf(hold, candidate, readsOtherFiles, baseShareDispatches) {
 			case directiveSharesRuntime:
 				judgeable[index] = true
 			case directiveSharesBoth:
