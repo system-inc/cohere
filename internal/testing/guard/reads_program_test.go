@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -47,8 +48,10 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 		// as the defect it guards against.
 		test.Fatal("found no rule source files, so this test proved nothing")
 	}
-	helpers := programHelperReads(test, append(append(append(append([]string{}, ruleFiles...),
-		checkingSourceFiles(test)...), ruleInterfaceSourceFiles(test)...), compilationSourceFiles(test)...))
+	readPaths := append(append(append(append([]string{}, ruleFiles...), checkingSourceFiles(test)...),
+		ruleInterfaceSourceFiles(test)...), compilationSourceFiles(test)...)
+	helpers := programHelperReads(test, readPaths)
+	unmodeledHelpers := unmodeledHelperReads(test, readPaths)
 	contextFields := contextFieldsByDirectory(test, ruleFiles)
 
 	sawProgramReader := false
@@ -69,7 +72,12 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 			test.Errorf("%s hands its Program to %s, which this cannot read, so its reads cannot be counted",
 				path, unseen)
 		}
-		if missing := undeclaredReads(facts); missing != 0 {
+		var unmodeled programRead
+		if facts.locationKey != "" {
+			unmodeled = readProgramFacts(test, path, unmodeledHelpers[facts.locationKey],
+				contextFields[filepath.Dir(path)]).reads
+		}
+		if missing := undeclaredReads(facts, unmodeled); missing != 0 {
 			test.Errorf("%s reads %s through ctx.Program and does not declare it (declares %s), so a findings "+
 				"cache would replay its findings after what it read had changed", path, missing, facts.declared)
 		}
@@ -210,7 +218,7 @@ var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, P
 				definesRule:  true,
 				reads:        readsCompilerOptions,
 				declared:     readsCompilerOptions,
-				keysLocation: true,
+				locationKey:  "next_configuration.ReactCompilerLocation",
 			},
 		},
 		{
@@ -300,11 +308,58 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 				got.definesRule != testCase.want.definesRule ||
 				got.reads != testCase.want.reads || got.declared != testCase.want.declared ||
 				got.handsContextOn != testCase.want.handsContextOn ||
-				got.keysLocation != testCase.want.keysLocation ||
+				got.locationKey != testCase.want.locationKey ||
 				strings.Join(got.unseenCallees, ",") != strings.Join(testCase.want.unseenCallees, ",") {
 				test.Errorf("got %+v, want %+v", got, testCase.want)
 			}
 		})
+	}
+}
+
+// A location key excuses a rule only for the readers it models: a rule keying next_configuration.ReactCompilerLocation
+// reads next_configuration.ReactCompilerFor without declaring ReadsFileLocation, and still has to declare it for any
+// other reader of a file's absolute name it reaches, which the key holds nothing of (#5esed6j).
+func TestALocationKeyExcusesOnlyTheReadersItModels(test *testing.T) {
+	test.Parallel()
+
+	helpers := map[string]programRead{
+		"next_configuration.ReactCompilerFor":      readsFileLocation,
+		"next_configuration.ReactCompilerLocation": readsOtherFiles,
+		"probe.locate": readsFileLocation,
+	}
+	unmodeled := map[string]programRead{
+		"next_configuration.ReactCompilerFor":      0,
+		"next_configuration.ReactCompilerLocation": readsOtherFiles,
+		"probe.locate": readsFileLocation,
+	}
+	prefix := `package probe
+func fingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [32]byte { return sha256.Sum256([]byte(next_configuration.ReactCompilerLocation(program))) }
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsOtherFiles, ProgramFingerprint: fingerprint, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { `
+	for _, testCase := range []struct {
+		name string
+		run  string
+		want programRead
+	}{
+		{"the modeled reader alone", "_ = next_configuration.ReactCompilerFor(ctx.Program, nil)", 0},
+		{
+			"another reader beside it",
+			"_ = next_configuration.ReactCompilerFor(ctx.Program, nil); _ = locate(ctx.Program)",
+			readsFileLocation,
+		},
+	} {
+		path := filepath.Join(test.TempDir(), "probe.go")
+		writeError := os.WriteFile(path, []byte(prefix+testCase.run+"; return nil }}"), 0o644)
+		if writeError != nil {
+			test.Fatal(writeError)
+		}
+		facts := readProgramFacts(test, path, helpers, nil)
+		if facts.locationKey != "next_configuration.ReactCompilerLocation" {
+			test.Fatalf("%s: the fingerprint's key read as %q", testCase.name, facts.locationKey)
+		}
+		missing := undeclaredReads(facts, readProgramFacts(test, path, unmodeled, nil).reads)
+		if missing != testCase.want {
+			test.Errorf("%s: undeclared %s, want %s", testCase.name, missing, testCase.want)
+		}
 	}
 }
 
@@ -368,12 +423,40 @@ var fileLocationReaders = map[string]programRead{
 }
 
 // locationKeys are the helpers whose answer a rule folds into its ProgramFingerprint to key its findings on where
-// the project sits exactly when its verdict reads it: the path a fileLocationReaders helper's answers turn on, or
-// nothing when they turn on none. A rule whose fingerprint calls one holds the location it reads in its fingerprint,
-// so it reads a fileLocationReaders helper without declaring ReadsFileLocation, which would key every file on the
-// root and walk a copied project again (#5esed6j). The call is read in the fingerprint's own body, in the rule's file.
-var locationKeys = map[string]bool{
-	"next_configuration.ReactCompilerLocation": true,
+// the project sits exactly when its verdict reads it, each with the functions whose absolute-name reads that answer
+// models: next_configuration.ReactCompilerLocation is the path ReactCompilerFor's matches of the plugin's `sources`
+// and `node_modules` turn on, and its own scan of the files. A rule whose fingerprint calls one needs no
+// ReadsFileLocation for those functions, which would key every file on the root and walk a copied project again
+// (#5esed6j), and still needs it for any other location read it reaches, here and in the absolute-name scan. The call
+// is read in the fingerprint's own body, in the rule's file.
+var locationKeys = map[string][]string{
+	"next_configuration.ReactCompilerLocation": {
+		"next_configuration.ReactCompilerFor",
+		"next_configuration.ReactCompilerLocation",
+	},
+}
+
+// unmodeledHelperReads is, for each location key, programHelperReads with the key's modeled readers taking no
+// location, so a rule keying one is held to every location read it makes beyond them.
+func unmodeledHelperReads(test *testing.T, paths []string) map[string]map[string]programRead {
+	test.Helper()
+	unmodeled := map[string]map[string]programRead{}
+	for key, modeled := range locationKeys {
+		unmodeled[key] = programHelperReadsWith(test, paths, locationReadersWithout(modeled))
+	}
+	return unmodeled
+}
+
+// locationReadersWithout is fileLocationReaders without the readers modeled, for a rule whose location key models
+// them.
+func locationReadersWithout(modeled []string) map[string]programRead {
+	readers := map[string]programRead{}
+	for name, read := range fileLocationReaders {
+		if !slices.Contains(modeled, name) {
+			readers[name] = read
+		}
+	}
+	return readers
 }
 
 // contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
@@ -424,9 +507,9 @@ type programFacts struct {
 	// handsContextOn is a call handed the rule.Context itself, which may read the program for the rule in ways this
 	// does not follow.
 	handsContextOn bool
-	// keysLocation is a ProgramFingerprint that calls a locationKeys helper, so it holds where the project sits
-	// whenever the rule's verdict reads it, and the rule need not declare ReadsFileLocation for it.
-	keysLocation bool
+	// locationKey is the locationKeys helper the file's ProgramFingerprint calls, if any: it holds where the project
+	// sits whenever the helper's modeled readers read it, so the rule needs no ReadsFileLocation for those.
+	locationKey string
 }
 
 // programUse is one place a Program value is used: a method called on it, or a function it is passed
@@ -473,6 +556,16 @@ func usesOf(node ast.Node, packageName string, isProgram func(ast.Expr) bool) pr
 // functions it hands the Program on to, to a fixed point. Keyed `package.Function`.
 func programHelperReads(test *testing.T, paths []string) map[string]programRead {
 	test.Helper()
+	return programHelperReadsWith(test, paths, fileLocationReaders)
+}
+
+// programHelperReadsWith is programHelperReads with locationReaders standing for fileLocationReaders.
+func programHelperReadsWith(
+	test *testing.T,
+	paths []string,
+	locationReaders map[string]programRead,
+) map[string]programRead {
+	test.Helper()
 	uses := map[string]programUse{}
 	for _, path := range paths {
 		file, parseFileError := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -510,7 +603,7 @@ func programHelperReads(test *testing.T, paths []string) map[string]programRead 
 	for changed := true; changed; {
 		changed = false
 		for name, use := range uses {
-			total := reads[name] | fileLocationReaders[name]
+			total := reads[name] | locationReaders[name]
 			for _, method := range use.methods {
 				total |= programReadsByMethod[method]
 			}
@@ -672,7 +765,7 @@ func readProgramFacts(
 	})
 
 	if fingerprint != "" {
-		facts.keysLocation = fingerprintCallsLocationKey(file, fingerprint)
+		facts.locationKey = fingerprintLocationKey(file, fingerprint)
 		read, known := helpers[file.Name.Name+"."+fingerprint]
 		if !known {
 			facts.unseenCallees = append(facts.unseenCallees, file.Name.Name+"."+fingerprint)
@@ -700,19 +793,19 @@ func readProgramFacts(
 	return facts
 }
 
-// undeclaredReads is what a file reads and does not declare. A location its program fingerprint keys needs no
-// ReadsFileLocation (locationKeys).
-func undeclaredReads(facts programFacts) programRead {
+// undeclaredReads is what a file reads and does not declare. unmodeled is what it reads with its location key's
+// modeled readers taking no location: a location the key models needs no ReadsFileLocation, and any other does.
+func undeclaredReads(facts programFacts, unmodeled programRead) programRead {
 	missing := facts.reads &^ facts.declared
-	if facts.keysLocation {
-		missing &^= readsFileLocation
+	if facts.locationKey != "" {
+		missing = missing&^readsFileLocation | unmodeled&readsFileLocation&^facts.declared
 	}
 	return missing
 }
 
-// fingerprintCallsLocationKey reports whether the function named fingerprint in file calls a locationKeys helper.
-func fingerprintCallsLocationKey(file *ast.File, fingerprint string) bool {
-	calls := false
+// fingerprintLocationKey is the locationKeys helper the function named fingerprint in file calls, or empty.
+func fingerprintLocationKey(file *ast.File, fingerprint string) string {
+	calls := ""
 	for _, declaration := range file.Decls {
 		function, isFunction := declaration.(*ast.FuncDecl)
 		if !isFunction || function.Name.Name != fingerprint || function.Recv != nil || function.Body == nil {
@@ -725,8 +818,8 @@ func fingerprintCallsLocationKey(file *ast.File, fingerprint string) bool {
 			}
 			if selector, isSelector := call.Fun.(*ast.SelectorExpr); isSelector {
 				if packageName, isIdentifier := selector.X.(*ast.Ident); isIdentifier &&
-					locationKeys[packageName.Name+"."+selector.Sel.Name] {
-					calls = true
+					locationKeys[packageName.Name+"."+selector.Sel.Name] != nil {
+					calls = packageName.Name + "." + selector.Sel.Name
 				}
 			}
 			return true
