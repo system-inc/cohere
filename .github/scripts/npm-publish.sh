@@ -104,6 +104,15 @@ publish_unless_held() {
             rm -f "$output"
             refused_by_trust "$name"
         fi
+        # npm refuses a publish over a version it holds staged, not yet in its documents, so --held read it as absent.
+        # That answer says npm has it, so the package is held and the caller keeps waiting for npm to serve it, never a
+        # failed attempt: three of them stopped 0.2.1302 while npm held darwin-arm64 and served it minutes later
+        # (#2md3ktc).
+        if grep -qiE "previously staged|cannot publish over" "$output"; then
+            rm -f "$output"
+            echo "npm holds $name $VERSION already, staged and not yet served, so it is waited for rather than published"
+            return 0
+        fi
         if [ "$attempt" -lt 3 ]; then
             echo "publishing $name $VERSION failed on attempt $attempt; it is asked again in $((attempt * 45)) s"
             pause $((attempt * 45))
@@ -170,6 +179,7 @@ publish() {
 #   $3  the packages npm holds at the version before the run, comma separated, or -
 #   $4  the dispatcher round whose wait first serves it, 0 for never
 #   $5  a platform package npm takes and drops, and how many of its publishes it drops, as name:count, or -
+#   $6  a platform package npm takes and keeps staged, unserved, for so many platform waits, as name:count, or -
 check_case() {
     local scratch
     scratch=$(mktemp -d)
@@ -178,6 +188,8 @@ check_case() {
         mkdir -p dist/cohere-darwin-arm64 dist/cohere-linux-x64 dist/cohere
         VERSION=0.2.9
         refusing=$1 failing=$2 holding=",$3," serving_round=$4 dropping=${5%%:*} drops=${5#*:}
+        staging=${6:--}
+        staged=${staging%%:*} staged_waits=${staging#*:}
         package_name() { local base; base=$(basename "${1%/}"); echo "@system-inc/$base"; }
         pause() { :; }
         publish_command() {
@@ -187,6 +199,11 @@ check_case() {
             if [ "$name" = "$refusing" ]; then
                 echo "npm error code ENEEDAUTH"
                 echo "npm error need auth This command requires you to be logged in to https://registry.npmjs.org/"
+                return 1
+            fi
+            if [ "$name" = "$staged" ] && [ "$(grep -cx "$name" "$scratch/published")" -gt 1 ]; then
+                echo "npm error code E409"
+                echo "npm error 409 Conflict - PUT https://registry.npmjs.org/$name - Cannot publish over previously staged version $VERSION"
                 return 1
             fi
             if [ "$(grep -cx "$name" "$scratch/published")" -le "$failing" ]; then
@@ -205,6 +222,7 @@ check_case() {
                 held="$held$(paste -sd, "$scratch/held"),"
             fi
             if [ "$3" = "--held" ]; then
+                [ "$4" = "$staged" ] && return 3
                 case $held in *",$4,"*) return 0 ;; esac
                 return 3
             fi
@@ -218,6 +236,11 @@ check_case() {
             for name in "${@:5}"; do
                 case $held in *",$name,"*) ;; *) return 1 ;; esac
             done
+            # A staged package is held, but unserved for its first waits.
+            if [ "$staged" != "-" ]; then
+                echo x >> "$scratch/platform-waits"
+                [ "$(wc -l < "$scratch/platform-waits")" -gt "$staged_waits" ] || return 1
+            fi
             return 0
         }
         status=0
@@ -227,7 +250,8 @@ check_case() {
         echo "---"
         cat "$scratch/said"
     )
-    rm -f "$scratch"/dist/*/.keep "$scratch/published" "$scratch/held" "$scratch/rounds" "$scratch/said"
+    rm -f "$scratch"/dist/*/.keep "$scratch/published" "$scratch/held" "$scratch/rounds" "$scratch/said" \
+        "$scratch/platform-waits"
     rmdir "$scratch/dist/cohere-darwin-arm64" "$scratch/dist/cohere-linux-x64" "$scratch/dist/cohere" "$scratch/dist" \
         "$scratch"
 }
@@ -317,6 +341,14 @@ $trusted_publisher. Check its Settings on npmjs.com, or \`npm trust list @system
     expect_count "$name" "$output" @system-inc/cohere-linux-x64 3
     expect_count "$name" "$output" @system-inc/cohere 0
     expect_case "$name" "$output" "npm does not serve every platform package at 0.2.9 after three rounds,"
+
+    name="a platform package npm holds staged for two rounds"
+    output=$(check_case - 0 - 1 - @system-inc/cohere-darwin-arm64:2)
+    expect_case "$name" "$output" "exit 0"
+    expect_count "$name" "$output" @system-inc/cohere-darwin-arm64 3
+    expect_case "$name" "$output" \
+        "npm holds @system-inc/cohere-darwin-arm64 0.2.9 already, staged and not yet served, so it is waited for rather than published"
+    expect_count "$name" "$output" @system-inc/cohere 1
 
     name="a dispatcher never served"
     output=$(check_case - 0 - 0 -)
