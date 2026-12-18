@@ -54,7 +54,22 @@ var (
 	// AugmentationTargetMarker is the empty interface an interface extends to stay empty for declaration merging
 	// (@typescript-eslint/no-empty-object-type, beside `@augmentationTarget`).
 	AugmentationTargetMarker = ContractMarker{Name: "AugmentationTargetInterface", Interface: true}
+
+	// ExactMarker marks a parameter or a property signature as holding exactly the keys its type names (adamic's
+	// single-spread and no-hidden-key-write, beside `@exact`). It counts only when written exactly
+	// `export type ExactType<T> = T` (isExactTypeHome).
+	ExactMarker = ContractMarker{Name: "ExactType", Placed: isExactTypeHome}
 )
+
+// isExactTypeHome is whether an identity alias named ExactType is written exactly `export type ExactType<T> = T`: an
+// exported alias whose one type parameter is named T. Adamic's ruling on #6bjfem3 holds the marker to that one
+// spelling, in any file: Nexus's, Adamic's standard library's under its `adamic:` specifier, or a house's own. A copy
+// in any other spelling is no marker, and a rule reports it where it is used as one, since it grants nothing.
+func isExactTypeHome(declaration *ast.Node) bool {
+	parameters := declaration.TypeParameters()
+	return ast.HasSyntacticModifier(declaration, ast.ModifierFlagsExport) && len(parameters) == 1 &&
+		parameters[0].Name().Text() == "T"
+}
 
 /*
  * IsContractMarkerDeclaration is whether a declaration is marker's own: named as marker is, and in its shape. An
@@ -160,6 +175,21 @@ func (markers *ContractMarkers) Annotates(typeNode *ast.Node, marker ContractMar
 		return false, nil
 	}
 	return true, named
+}
+
+// AliasDeclarationOf is the type alias declaration a type node, past parentheses, names through any import alias, or
+// nil: what a rule reads to say why a reference that looks like a marker is none.
+func (markers *ContractMarkers) AliasDeclarationOf(typeNode *ast.Node) *ast.Node {
+	reference := typeReferenceOf(typeNode)
+	if reference == nil {
+		return nil
+	}
+	for _, declaration := range markers.declarationsOf(reference.AsTypeReferenceNode().TypeName) {
+		if declaration.Kind == ast.KindTypeAliasDeclaration {
+			return declaration
+		}
+	}
+	return nil
 }
 
 // typeReferenceOf is a type node past parentheses when it is a type reference, or nil.

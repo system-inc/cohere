@@ -9,7 +9,11 @@ import (
 )
 
 /*
- * # An `@exact` property (#thx4gr8, Adamic's ruling widening Adamic.md#shapes.exact-contract-views)
+ * # An exact property (#thx4gr8, Adamic's ruling widening Adamic.md#shapes.exact-contract-views)
+ *
+ * A readonly property signature is declared exact by its annotation, `readonly shape: ExactType<Shape>`
+ * (exact_marker.go), or by a bare `@exact` in its doc, the same contract in a doc tag. Everything below holds for the
+ * marker as for the tag, read by the one reader, exactPropertyTag.
  *
  * The parameter contract (exact_parameter.go) is shallow: `facts.shape` read through an `@exact` parameter `facts` is
  * no exact value, since nothing checked what `facts` holds under `shape`. A readonly property signature whose own doc
@@ -70,9 +74,11 @@ import (
 // source, are followed.
 const exactPropertyDepth = 6
 
-// exactPropertyTag is the `@exact` tag on a property signature that is no carrier of parameter tags (exactTagCarrier),
-// outside a declaration file, or nil when it carries none.
-func exactPropertyTag(declaration *ast.Node) *ast.Node {
+// exactPropertyTag is what declares a property signature exact, when it is no carrier of parameter tags
+// (exactTagCarrier) and sits outside a declaration file: its `@exact` tag, or else its ExactType marker (exactMarkerOf)
+// on a known shape.
+// nil when it carries neither.
+func exactPropertyTag(typeChecker *checker.Checker, declaration *ast.Node) *ast.Node {
 	if declaration == nil || declaration.Kind != ast.KindPropertySignature || exactTagCarrier(declaration) != nil {
 		return nil
 	}
@@ -82,14 +88,20 @@ func exactPropertyTag(declaration *ast.Node) *ast.Node {
 	}
 	tags := doc_tags.Named(file, declaration, exactTag)
 	if len(tags) == 0 {
+		// A property's marker on a type parameter is one no call binds (c).
+		if reference, typeParameter := exactMarkerOf(typeChecker, declaration); typeParameter == nil {
+			return reference
+		}
 		return nil
 	}
 	return tags[0]
 }
 
-// exactPropertyDeclared is whether a declaration is a `readonly` property signature tagged `@exact`.
-func exactPropertyDeclared(declaration *ast.Node) bool {
-	return exactPropertyTag(declaration) != nil && ast.HasSyntacticModifier(declaration, ast.ModifierFlagsReadonly)
+// exactPropertyDeclared is whether a declaration is a `readonly` property signature declared exact, by its tag or its
+// marker (exactPropertyTag).
+func exactPropertyDeclared(typeChecker *checker.Checker, declaration *ast.Node) bool {
+	return exactPropertyTag(typeChecker, declaration) != nil &&
+		ast.HasSyntacticModifier(declaration, ast.ModifierFlagsReadonly)
 }
 
 // exactPropertyCarried is whether a value of subjectType holds an exact value under name: its readonly property of
@@ -128,7 +140,9 @@ func exactPropertyCarriedAt(typeChecker *checker.Checker, subjectType *checker.T
 		if property == nil || !checker.CheckerIsReadonlySymbol(typeChecker, property) {
 			return false
 		}
-		return slices.ContainsFunc(property.Declarations(), exactPropertyDeclared)
+		return slices.ContainsFunc(property.Declarations(), func(declaration *ast.Node) bool {
+			return exactPropertyDeclared(typeChecker, declaration)
+		})
 	}
 	return false
 }
@@ -170,7 +184,7 @@ func exactPropertyNames(typeChecker *checker.Checker, subjectType *checker.Type)
 	for _, property := range checker.CheckerGetPropertiesOfType(typeChecker,
 		checker.CheckerGetApparentType(typeChecker, subject)) {
 		if property.Flags()&ast.SymbolFlagsProperty == 0 || !slices.ContainsFunc(property.Declarations(),
-			exactPropertyDeclared) {
+			func(declaration *ast.Node) bool { return exactPropertyDeclared(typeChecker, declaration) }) {
 			continue
 		}
 		if exactPropertyCarried(typeChecker, subject, property.Name()) {

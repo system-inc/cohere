@@ -116,3 +116,44 @@ class Loose extends Holder { override readonly shape: { a: number } = wide; }
 	rule_testing.ExpectFindings(test, result, "inexactFieldOverride")
 	expectSpans(test, source, result, "shape")
 }
+
+// TestExactContractFingerprintMovesWithTheFirstMarker: a program whose only contract is an ExactType marker is one
+// whose contract is checked, so the marker's home moves the fingerprint as a tag does, and a misplaced marker in a
+// program with no tag is still reported (#6bjfem3).
+func TestExactContractFingerprintMovesWithTheFirstMarker(test *testing.T) {
+	test.Parallel()
+	const caseSource = "export const value = { a: 1 };\n"
+	unmarked := exactTagFingerprintOver(test, map[string]string{
+		"Case.ts": caseSource, "Other.ts": "export function other(shape: { a: number }): number { return 1; }\n",
+	})
+	marked := exactTagFingerprintOver(test, map[string]string{
+		"Case.ts": caseSource, "Markers.ts": exactMarkerHome,
+	})
+	if marked == unmarked {
+		test.Error("a program holding the ExactType marker left the fingerprint where it was, so its first marker " +
+			"would replay findings judged with the contract's checks off")
+	}
+	const misplaced = "import type { ExactType } from './Markers.ts';\n" +
+		"export const made: ExactType<{ a: number }> = { a: 1 };\n"
+	result := runGuarded(test, map[string]string{"Case.ts": misplaced, "Markers.ts": exactMarkerHome}, heldGuardsOn)
+	rule_testing.ExpectFindings(test, result, "misplacedExactMarker")
+}
+
+// TestTextMayHoldExactMarkerReadsEveryWholeName: the scan is a superset of every marker, a name in an import or a
+// type, and leaves out the name inside a longer identifier.
+func TestTextMayHoldExactMarkerReadsEveryWholeName(test *testing.T) {
+	test.Parallel()
+	for text, want := range map[string]bool{
+		"import type { ExactType } from './Markers.ts';": true,
+		"export type ExactType<T> = T;":                  true,
+		"function f(shape: Markers.ExactType<S>) {}":     true,
+		"ExactType":              true,
+		"type NotExactType = 1;": false,
+		"type ExactTypes = 1;":   false,
+		"const exactType = 1;":   false,
+	} {
+		if got := textMayHoldExactMarker(text); got != want {
+			test.Errorf("textMayHoldExactMarker(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

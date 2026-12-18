@@ -69,6 +69,15 @@
         "inexactImplementation": {
             "text": "This class implements `{{target}}`, whose `{{property}}` is `@exact`, but its own `{{property}}` isn't a readonly field assigned only exact values, so an instance seen as `{{target}}` reads a `{{property}}` the contract never checked. Make it readonly and assign it only exact values, as from a constructor parameter tagged `@exact`."
         },
+        "misplacedExactMarker": {
+            "text": "This `ExactType` is not the whole type of a parameter or a property the exact contract reads, so it declares nothing. The contract counts it only as the outermost type of a plain parameter of a function, method, constructor or signature it checks, or of a property signature: `shape: ExactType<Shape>`, `shape?: ExactType<Shape>`, `readonly shape: ExactType<Shape>` or `ExactType<Shape> | undefined`. Inside another type, on a return type, a variable, a class field, or a rest, destructured or arrow function's parameter, it says nothing anyone checks. Move it to where the contract reads it, or remove it."
+        },
+        "genericExactMarker": {
+            "text": "This `ExactType` marks the type parameter `{{argument}}`, which no call binds here, so it declares nothing. The contract admits a type parameter only on a parameter of the function that declares it, bound at each call, and only where it appears in that function's signature beyond the marker, as in `object<T>(shape: ExactType<T>): T`; each call's argument is then judged by where it comes from. A class's or an interface's type parameter, one on a property, or one the marker alone names claims nothing until something binds it. Mark a parameter or property whose type names its keys, or make the type parameter the function's own."
+        },
+        "untrustedExactMarker": {
+            "text": "This `ExactType` resolves to an alias in `{{file}}` that looks like the marker but isn't written as it, exactly `export type ExactType<T> = T` with nothing else declared under that name, so cohere can't trust it: it declares nothing, and the value it marks is not held exact. Import ExactType from Nexus, or from Adamic's standard library in `.a` code, or write the alias exactly so."
+        },
         "untaggedTypeArgument": {
             "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `@exact`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that tags `{{property}}`, or bind a type that tags it."
         }

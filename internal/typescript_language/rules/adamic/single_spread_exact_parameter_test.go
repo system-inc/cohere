@@ -71,11 +71,21 @@ type exactRow struct {
 // runExactRows runs each row as Case.ts after exactPrelude, with every guard of the held trust on.
 func runExactRows(test *testing.T, rows map[string]exactRow) {
 	test.Helper()
+	runExactRowsAfter(test, exactPrelude, nil, rows)
+}
+
+// runExactRowsAfter runs each row as Case.ts after prelude, beside files, with every guard of the held trust on.
+func runExactRowsAfter(test *testing.T, prelude string, files map[string]string, rows map[string]exactRow) {
+	test.Helper()
 	for name, row := range rows {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			source := exactPrelude + row.source
-			result := runGuarded(test, map[string]string{"Case.ts": source}, heldGuardsOn)
+			source := prelude + row.source
+			program := map[string]string{"Case.ts": source}
+			for file, contents := range files {
+				program[file] = contents
+			}
+			result := runGuarded(test, program, heldGuardsOn)
 			if len(row.ids) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -90,7 +100,12 @@ func runExactRows(test *testing.T, rows map[string]exactRow) {
 // parameter in the body passes with it.
 func TestExactParameterAcceptsEveryExactArgument(test *testing.T) {
 	test.Parallel()
-	runExactRows(test, map[string]exactRow{
+	runExactRows(test, exactArgumentAcceptedRows())
+}
+
+// exactArgumentAcceptedRows are the argument forms the contract admits, each of which passes.
+func exactArgumentAcceptedRows() map[string]exactRow {
+	return map[string]exactRow{
 		"a fresh literal":                    {source: `merged({ a: 1 });`},
 		"a literal spreading an exact const": {source: `const First = { a: 1 }; merged({ ...First, b: 2 });`},
 		"an exact const":                     {source: `const First = { a: 1 }; merged(First);`},
@@ -124,14 +139,19 @@ function relay(outer: { a: number }): object { const alias = outer; return merge
 function forward<Value extends { a: number }>(value: Value): object { return merged(value); }`},
 		"a default that is exact": {source: `/** @exact shape */
 function defaulted(shape: { a: number } = { a: 1 }): object { return { ...base, ...shape }; }`},
-	})
+	}
 }
 
 // TestExactParameterReportsAnArgumentItCantSeeIsExact: every other value, and an exact one whose type names a key
 // the parameter's doesn't.
 func TestExactParameterReportsAnArgumentItCantSeeIsExact(test *testing.T) {
 	test.Parallel()
-	runExactRows(test, map[string]exactRow{
+	runExactRows(test, exactArgumentReportedRows())
+}
+
+// exactArgumentReportedRows are the arguments the contract can't see are exact, each reported.
+func exactArgumentReportedRows() map[string]exactRow {
+	return map[string]exactRow{
 		"a declared value": {`merged(wide);`, []string{"inexactArgument"}, []string{"wide"}},
 		"an annotated const": {`const Annotated: { a: number } = { a: 1 }; merged(Annotated);`,
 			[]string{"inexactArgument"}, []string{"Annotated"}},
@@ -205,7 +225,7 @@ either(wide);`, []string{"inexactArgument"}, []string{"wide"}},
 		"a type parameter passed to its constraint": {`/** @exact value */
 function forward<Value extends { a: number }>(value: Value): object { return strict(value); }`,
 			[]string{"hiddenKeyArgument"}, []string{"value"}},
-	})
+	}
 }
 
 // TestExactParameterReportsEveryUncheckedWayToTheBody: the function taken as a value, a declaration in its chain
@@ -213,13 +233,18 @@ function forward<Value extends { a: number }>(value: Value): object { return str
 // naming nothing.
 func TestExactParameterReportsEveryUncheckedWayToTheBody(test *testing.T) {
 	test.Parallel()
+	runExactRows(test, exactUncheckedWayRows())
+}
+
+// exactUncheckedWayRows are the ways to the body no call checks, each reported.
+func exactUncheckedWayRows() map[string]exactRow {
 	const tagged = `class Tagged {
 	/** @exact shape */
 	merge(shape: { a: number }): object { return { ...base, ...shape }; }
 }
 declare const schema: Tagged;
 `
-	runExactRows(test, map[string]exactRow{
+	return map[string]exactRow{
 		"assigned":       {`const run = merged;`, []string{"takenAsValue"}, []string{"merged"}},
 		"in an array":    {`const all = [merged];`, []string{"takenAsValue"}, []string{"merged"}},
 		"called by call": {`merged.call(undefined, wide);`, []string{"takenAsValue"}, []string{"merged"}},
@@ -319,20 +344,25 @@ function named(shape: { a: number }): object { return shape; }`,
 		"a tag naming a rest parameter": {`/** @exact rest */
 function named(...rest: object[]): object { return rest; }`,
 			[]string{"unknownExactParameter"}, []string{"@exact rest "}},
-	})
+	}
 }
 
 // TestExactParameterAcceptsEveryCheckedWayToTheBody: the controls for the paths. Calls, constructions, a tag on every
 // declaration of the chain, statics and `instanceof`, and an instance seen as its own type or a tagged one.
 func TestExactParameterAcceptsEveryCheckedWayToTheBody(test *testing.T) {
 	test.Parallel()
+	runExactRows(test, exactCheckedWayRows())
+}
+
+// exactCheckedWayRows are the checked ways to the body, each of which passes.
+func exactCheckedWayRows() map[string]exactRow {
 	const tagged = `class Tagged {
 	/** @exact shape */
 	merge(shape: { a: number }): object { return { ...base, ...shape }; }
 }
 declare const schema: Tagged;
 `
-	runExactRows(test, map[string]exactRow{
+	return map[string]exactRow{
 		"a method called":          {source: tagged + `schema.merge({ a: 1 }); schema?.merge({ a: 2 });`},
 		"a name read for a member": {source: `const length = merged.length;`},
 		"typeof":                   {source: `const kind = typeof merged;`},
@@ -403,7 +433,7 @@ const another = Holder.make();`},
 	merge(shape: { a: number }): object;
 }
 const merger: Merger = schema;`},
-	})
+	}
 }
 
 // TestExactParameterHoldsMergesShape: Nexus's ObjectSchema.merge, written with its tags, passes as single-spread

@@ -6,11 +6,15 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// exactTagScans holds whether one program holds an `@exact` tag. Every file's walk asks, and the scan reads every
-// file the program holds, so it is made once per program.
-var exactTagScans struct {
+// exactMarkerName is the ExactType marker's declared name (type_checking.ExactMarker).
+var exactMarkerName = type_checking.ExactMarker.Name
+
+// exactContractScans holds whether one program holds an `@exact` tag or an ExactType marker. Every file's walk asks,
+// and the scan reads every file the program holds, so it is made once per program.
+var exactContractScans struct {
 	sync.Mutex
 	program rule.ProgramIdentity
 	held    bool
@@ -18,18 +22,19 @@ var exactTagScans struct {
 }
 
 /*
- * programHoldsExactTag is whether any file the program holds, outside declaration files, whose tags exactTagsOf never
- * reads, may hold an `@exact` tag (textMayHoldExactTag). adamic/single-spread checks the contract only in a program
- * that does: in one that doesn't, no call, name, chain or slot can reach a tagged declaration, and no tag can name an
- * unknown parameter, so every check would find nothing. The slot judgment walks every site the flow walker finds, most
- * of what the contract costs (#tyf8b6f).
+ * programHoldsExactContract is whether any file the program holds, outside declaration files, whose tags and markers
+ * exactTagsOf never reads, may hold an `@exact` tag (textMayHoldExactTag) or an ExactType marker
+ * (textMayHoldExactMarker). adamic/single-spread checks the contract only in a program that does: in one that doesn't,
+ * no call, name, chain or slot can reach a declaration held exact, and no tag or marker can be misplaced, so every
+ * check would find nothing. The slot judgment walks every site the flow walker finds, most of what the contract costs
+ * (#tyf8b6f).
  *
- * It decides no verdict: a finding needs a tagged declaration in its file's import closure, which the program then
- * holds. So the gate saves work and never changes what is reported, and exactTagFingerprint keys the cache on it
- * only because reading every file is a read beyond the closure.
+ * It decides no verdict: a finding needs a tagged or marked declaration in its file's import closure, which the
+ * program then holds. So the gate saves work and never changes what is reported, and exactContractFingerprint keys the
+ * cache on it only because reading every file is a read beyond the closure.
  */
-func programHoldsExactTag(program rule.Program) bool {
-	cache := &exactTagScans
+func programHoldsExactContract(program rule.Program) bool {
+	cache := &exactContractScans
 	cache.Lock()
 	defer cache.Unlock()
 	if cache.made && cache.program == program.Identity() {
@@ -37,7 +42,8 @@ func programHoldsExactTag(program rule.Program) bool {
 	}
 	held := false
 	for _, sourceFile := range program.SourceFiles() {
-		if !sourceFile.IsDeclarationFile && textMayHoldExactTag(sourceFile.Text()) {
+		if !sourceFile.IsDeclarationFile &&
+			(textMayHoldExactTag(sourceFile.Text()) || textMayHoldExactMarker(sourceFile.Text())) {
 			held = true
 			break
 		}
@@ -75,6 +81,24 @@ func textMayHoldExactTag(text string) bool {
 	}
 }
 
+// textMayHoldExactMarker is whether a file's text names ExactType as a whole identifier, wherever it sits: a superset
+// of every marker, renamed imports included, since the file that renames one names it first.
+func textMayHoldExactMarker(text string) bool {
+	for offset := 0; ; {
+		found := strings.Index(text[offset:], exactMarkerName)
+		if found < 0 {
+			return false
+		}
+		start := offset + found
+		end := start + len(exactMarkerName)
+		offset = end
+		if (start == 0 || !isIdentifierPartByte(text[start-1])) &&
+			(end == len(text) || !isIdentifierPartByte(text[end])) {
+			return true
+		}
+	}
+}
+
 // isIdentifierPartByte is an ASCII letter, digit, `_` or `$`, which would continue a tag's name. Any other byte, one
 // of a multibyte character included, ends it, which keeps textMayHoldExactTag a superset.
 func isIdentifierPartByte(character byte) bool {
@@ -82,11 +106,11 @@ func isIdentifierPartByte(character byte) bool {
 		('a' <= character && character <= 'z') || ('A' <= character && character <= 'Z')
 }
 
-// exactTagFingerprint is adamic/single-spread's ProgramFingerprint: whether the program holds an `@exact` tag
-// (programHoldsExactTag), the one thing it reads beyond a file's import closure.
-func exactTagFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	if programHoldsExactTag(program) {
-		return sha256.Sum256([]byte("an @exact tag"))
+// exactContractFingerprint is adamic/single-spread's ProgramFingerprint: whether the program holds an `@exact` tag or
+// an ExactType marker (programHoldsExactContract), the one thing it reads beyond a file's import closure.
+func exactContractFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	if programHoldsExactContract(program) {
+		return sha256.Sum256([]byte("an @exact tag or an ExactType marker"))
 	}
-	return sha256.Sum256([]byte("no @exact tag"))
+	return sha256.Sum256([]byte("no @exact tag and no ExactType marker"))
 }
