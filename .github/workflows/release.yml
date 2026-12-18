@@ -389,16 +389,18 @@ jobs:
               # process on the machine can read, and the file it arrives in is removed at once. notarytool
               # takes a keychain by path, never by name: `--keychain build.keychain` is refused as a file
               # that doesn't exist, which is how 0.1.1's first dry run (41780606429) failed here.
+              # notary-credentials.sh retries a network error, which a runner's DNS miss once made of a whole
+              # release, and fails at once on App Store Connect's own refusal (#b83wmzd).
               if: env.APPLE_API_KEY != ''
               run: |
+                  bash .github/scripts/notary-credentials.sh check
                   key=$(mktemp)
                   printf '%s\n' "$APPLE_API_KEY" > "$key"
-                  xcrun notarytool store-credentials cohere-notary \
-                      --key "$key" \
-                      --key-id "$APPLE_API_KEY_ID" \
-                      --issuer "$APPLE_API_ISSUER" \
-                      --keychain "$HOME/Library/Keychains/build.keychain-db"
+                  status=0
+                  bash .github/scripts/notary-credentials.sh store "$key" "$HOME/Library/Keychains/build.keychain-db" \
+                      || status=$?
                   rm "$key"
+                  exit "$status"
 
             # cohere-swift's SwiftPM scratch, kept per architecture (#mxz9vcb). Its dependency checkouts and their
             # build products are the bulk of a cold build, swift-syntax above all, and restore with the times they
