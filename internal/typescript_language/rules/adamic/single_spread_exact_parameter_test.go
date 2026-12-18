@@ -268,6 +268,23 @@ run(schema.merge);`, []string{"takenAsValue"}, []string{"schema.merge"}},
 		"a function held in a tagged slot, seen as an untagged one": {tagged + taggedSlot +
 			`const kept: Merger['merge'] = schema.merge;
 const loose: (shape: { a: number }) => object = kept;`, []string{"functionSeenAsUntagged"}, []string{"kept"}},
+		// Every signature of the view keeps the tag, never only one: a call may resolve to either.
+		"a function seen as overloads whose second sheds the tag": {tagged + taggedSlot + `type Mixed = {
+	/** @exact shape */
+	(shape: { a: number }): object;
+	(shape: { a: number }, label: string): object;
+};
+const kept: Merger['merge'] = schema.merge;
+const mixed: Mixed = kept;`, []string{"untaggedHere", "functionSeenAsUntagged"},
+			[]string{"(shape: { a: number }, label: string): object;", "kept"}},
+		"a function seen as overloads whose first sheds the tag": {tagged + taggedSlot + `type Mixed = {
+	(shape: { a: number }, label: string): object;
+	/** @exact shape */
+	(shape: { a: number }): object;
+};
+const kept: Merger['merge'] = schema.merge;
+const mixed: Mixed = kept;`, []string{"untaggedHere", "functionSeenAsUntagged"},
+			[]string{"(shape: { a: number }, label: string): object;", "kept"}},
 		// Road 3: lib's applying functions and Reflect.apply pass arguments no contract checks.
 		"applied": {`merged.apply(undefined, [wide]);`, []string{"takenAsValue"}, []string{"merged"}},
 		"Reflect.apply": {tagged + `Reflect.apply(schema.merge, schema, [wide]);`, []string{"takenAsValue"},
@@ -356,6 +373,15 @@ merger.merge({ a: 1 });`},
 const kept: Merger['merge'] = schema.merge;
 const again: Merger['merge'] = kept;
 kept({ a: 1 });`},
+		"a function seen as overloads that each keep the tag": {source: tagged + taggedSlot + `type Mixed = {
+	/** @exact shape */
+	(shape: { a: number }): object;
+	/** @exact shape */
+	(shape: { a: number }, label: string): object;
+};
+const kept: Merger['merge'] = schema.merge;
+const mixed: Mixed = kept;
+mixed({ a: 1 });`},
 		"an extended interface with the tag": {source: taggedSlot + `interface Again extends Merger {
 	/** @exact shape */
 	merge: (shape: { a: number }) => object;

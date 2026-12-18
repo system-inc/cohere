@@ -451,7 +451,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindElementAccessExpression, judgeElementAccess)
 	add(ast.KindBindingElement, judgeBinding)
 	for _, kind := range []ast.Kind{ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindMethodSignature,
-		ast.KindConstructor, ast.KindPropertySignature} {
+		ast.KindConstructor, ast.KindPropertySignature, ast.KindCallSignature} {
 		add(kind, judgeDeclaration)
 	}
 	add(ast.KindPropertyDeclaration, judgeField)
@@ -731,6 +731,20 @@ func exactName(declaration *ast.Node) string {
 			return name.Text()
 		}
 		return "default"
+	}
+	// A call signature is named by the type that holds it, `Mixed(...)`, through the alias a type literal is named by.
+	if declaration.Kind == ast.KindCallSignature {
+		holder := declaration.Parent
+		if holder != nil && holder.Kind == ast.KindTypeLiteral && holder.Parent != nil &&
+			holder.Parent.Kind == ast.KindTypeAliasDeclaration {
+			holder = holder.Parent
+		}
+		if holder != nil {
+			if name := holder.Name(); name != nil && name.Kind == ast.KindIdentifier {
+				return name.Text() + "(...)"
+			}
+		}
+		return "(...)"
 	}
 	member := "constructor"
 	if declaration.Kind != ast.KindConstructor {

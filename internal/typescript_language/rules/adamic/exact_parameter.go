@@ -42,7 +42,7 @@ const exactTag = "exact"
  * Second = { y: 1, x: 'a' }` is exact, and passed where `{ y: number }` is wanted the parameter would hold an `x`
  * its type hides. A field's every write is held to its declared type the same way.
  *
- * The tag is read from a function declaration, a class's method or constructor, an interface's method signature, or
+ * The tag is read from a function declaration, a class's method or constructor, a method or call signature, or
  * a property signature typed as a function, which is how a method is written under `method-signature-style:
  * property` (exactTagCarrier). The first word after the tag names a parameter; the rest is free. A tag naming no
  * parameter, `this`, a rest parameter or a destructured one is reported where it is written and declares nothing.
@@ -89,14 +89,14 @@ const exactTag = "exact"
  */
 
 // exactTagCarrier is the declaration whose doc declares a callable declaration's `@exact` parameters: a function
-// declaration, a class's method or constructor, or an interface's method signature itself, and for a function type
-// the property signature it types. nil for any other declaration, whose doc no body trusts.
+// declaration, a class's method or constructor, or a method or call signature itself, and for a function type the
+// property signature it types. nil for any other declaration, whose doc no body trusts.
 func exactTagCarrier(declaration *ast.Node) *ast.Node {
 	if declaration == nil {
 		return nil
 	}
 	switch declaration.Kind {
-	case ast.KindFunctionDeclaration, ast.KindConstructor, ast.KindMethodSignature:
+	case ast.KindFunctionDeclaration, ast.KindConstructor, ast.KindMethodSignature, ast.KindCallSignature:
 		return declaration
 	case ast.KindMethodDeclaration:
 		// An object literal's method is copied by a spread of its object, whose type keeps no tag.
