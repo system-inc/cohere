@@ -6,7 +6,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -140,7 +139,9 @@ func messageIdentifierCasing(
 // casing uses. A method, a type and anything exported are reported without one, since their references
 // cross files.
 var ConsistencyRequireIdentifierCasing = rule.Rule[rule.NoOptions]{
-	Name:             "nexus/consistency-require-identifier-casing",
+	Name: "nexus/consistency-require-identifier-casing",
+	// A route file's app folder is read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads:     rule.ReadsCompilerOptions,
 	NeedsTypeChecker: true,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		judgeMethod := func(node *ast.Node) { judgeIdentifierCasingMethod(ruleContext, node) }
@@ -263,7 +264,7 @@ func judgeIdentifierCasingFunction(ruleContext rule.Context, node *ast.Node) {
 	// framework's, as consistency-require-constant-casing holds for the same exports written as
 	// constants.
 	if exported && node.Parent != nil && node.Parent.Kind == ast.KindSourceFile &&
-		next_js.IsRouteContractExport(imports.NormalizedFileName(ruleContext.SourceFile), name.Text()) {
+		next_js.IsRouteContractExport(ruleContext.FilePathFromRoot(), name.Text()) {
 		return
 	}
 	if startsWithUppercase(name.Text()) {

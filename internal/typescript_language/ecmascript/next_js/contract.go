@@ -89,6 +89,9 @@ var routeModuleExtensions = []string{".tsx", ".ts", ".jsx", ".js"}
 // numbered metadata image (`icon1.tsx`, `opengraph-image2.tsx`) is the same convention as the bare
 // name, so trailing digits are stripped from those stems before the lookup.
 //
+// filePath is the file's path from the project root, as every predicate in this package reads it: a
+// folder named `app` above the root would make every file of the project an App Router file.
+//
 // The answer is a set the caller must not modify.
 func RouteContractExports(filePath string) map[string]bool {
 	segments := splitSegments(filePath)

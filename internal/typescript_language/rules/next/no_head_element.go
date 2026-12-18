@@ -41,11 +41,13 @@ var NoHeadElement = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-head-element` and matching strips the
 	// namespace on a `/` boundary, so a prefixed name matches nothing and runs on no files.
 	Name: "@next/next/no-head-element",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// Answering here rather than inside the listener means a file under an app directory
 		// registers no listener at all, which is also how upstream spells it: `should_run` is asked
 		// before the walk rather than at every element.
-		if next_js.IsInApplicationDirectory(ruleContext.SourceFile.FileName().AsString()) {
+		if next_js.IsInApplicationDirectory(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 

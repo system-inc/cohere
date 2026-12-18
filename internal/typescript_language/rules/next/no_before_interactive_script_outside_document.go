@@ -149,13 +149,17 @@ var NoBeforeInteractiveScriptOutsideDocument = rule.Rule[rule.NoOptions]{
 	// matching strips the namespace on a `/` boundary, so a prefixed name matches nothing and runs
 	// on no files while its own tests stay green.
 	Name: "@next/next/no-before-interactive-script-outside-document",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		fileName := ruleContext.SourceFile.FileName()
+		// From the project root: a folder above it named like the app or pages folder names only where the
+		// checkout sits (#cqzwpnc).
+		fromRoot := ruleContext.FilePathFromRoot()
 
 		// Hoisted, unlike upstream, which asks this at every opening element. Same answer, asked
 		// once. Returning no listeners is this tree's spelling of upstream's `should_run`.
-		if next_js.IsInApplicationDirectory(fileName.AsString()) {
+		if next_js.IsInApplicationDirectory(fromRoot) {
 			return nil
 		}
 
@@ -178,7 +182,7 @@ var NoBeforeInteractiveScriptOutsideDocument = rule.Rule[rule.NoOptions]{
 			if strategy == nil {
 				return
 			}
-			if next_js.IsDocumentPage(fileName.AsString()) {
+			if next_js.IsDocumentPage(fromRoot) {
 				return
 			}
 			ruleContext.ReportNode(strategy, messageNoBeforeInteractiveScriptOutsideDocument)

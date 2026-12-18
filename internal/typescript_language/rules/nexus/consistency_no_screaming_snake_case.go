@@ -6,7 +6,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -105,6 +104,8 @@ func messageScreamingWord(name string, exported bool) rule.Message {
 // Url, none is offered.
 var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseOptions]{
 	Name: "nexus/consistency-no-screaming-snake-case",
+	// A route file's app folder is read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoScreamingSnakeCaseOptions]) rule.Listeners {
 		allowed := map[string]bool{}
 		if settings, hasSettings := options.Read(); hasSettings {
@@ -142,7 +143,7 @@ var ConsistencyNoScreamingSnakeCase = rule.Rule[ConsistencyNoScreamingSnakeCaseO
 				// Next.js reads a route's `GET` and `POST` by name, so their capitals are its.
 				if exported && declarationList.Parent.Parent != nil &&
 					declarationList.Parent.Parent.Kind == ast.KindSourceFile &&
-					next_js.IsRouteContractExport(imports.NormalizedFileName(ruleContext.SourceFile), name.Text()) {
+					next_js.IsRouteContractExport(ruleContext.FilePathFromRoot(), name.Text()) {
 					return
 				}
 				if isScreamingWord {

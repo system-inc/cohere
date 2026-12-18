@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -848,4 +849,29 @@ func TestConsistencyRequireIdentifierCasingLeavesExternalContractMethodsAlone(te
 			}
 		})
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsRouteContractExport looks for a folder
+// named app, which a checkout under one supplies, and a planted root there must judge as the plain root does.
+func TestConsistencyRequireIdentifierCasingJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		ConsistencyRequireIdentifierCasing,
+		[]string{"/work/app/project"},
+		"/source/route.ts",
+		"export async function GET() { return 1; }\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		ConsistencyRequireIdentifierCasing,
+		[]string{"/work/app/project"},
+		"/app/api/report/route.ts",
+		"export async function GET() { return 1; }\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -436,4 +437,23 @@ func TestNoPageCustomFontDecodesEntities(test *testing.T) {
 			rule_testing.ExpectFindings(test, result, row.ids...)
 		})
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsDocumentFile reads the file's parent
+// folder, which for a file at the root is the root's own folder, and a planted root there must judge as the plain
+// root does.
+func TestNoPageCustomFontJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoPageCustomFont,
+		[]string{"/work/_document"},
+		"/index.tsx",
+		"export default function D() {\n"+
+			"  return <div><link href=\"https://fonts.googleapis.com/css2?family=Inter\" rel=\"stylesheet\" /></div>\n"+
+			"}\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }

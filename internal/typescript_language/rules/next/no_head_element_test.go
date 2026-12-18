@@ -3,6 +3,7 @@ package next
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -90,4 +91,30 @@ export const C = () => <Head><title>x</title></Head>;`,
 			rule_testing.ExpectClean(test, result)
 		})
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsInApplicationDirectory tests for
+// `app/`, which a checkout folder named like www-connected-app holds, and a planted root there must judge as the
+// plain root does.
+func TestNoHeadElementJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoHeadElement,
+		[]string{"/work/www-connected-app", "/work/app/project"},
+		"/pages/Index.tsx",
+		"export const C = () => <head><title>x</title></head>;\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoHeadElement,
+		[]string{"/work/www-connected-app", "/work/app/project"},
+		"/app/Layout.tsx",
+		"export const C = () => <head><title>x</title></head>;\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
 }

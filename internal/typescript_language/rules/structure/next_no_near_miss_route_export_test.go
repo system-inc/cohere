@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -337,4 +338,29 @@ func TestNextNoNearMissRouteExportAnchorsOnTheName(test *testing.T) {
 	); got != "generateStaticParameters" {
 		test.Errorf("the finding spans %q, want the exported name", got)
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): RouteContractExports looks for a folder
+// named app, which a checkout under one supplies, and a planted root there must judge as the plain root does.
+func TestNextNoNearMissRouteExportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NextNoNearMissRouteExport,
+		[]string{"/work/app/project"},
+		"/source/route.ts",
+		"export const configuration = {};\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NextNoNearMissRouteExport,
+		[]string{"/work/app/project"},
+		"/app/api/report/route.ts",
+		"export const configuration = {};\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }
