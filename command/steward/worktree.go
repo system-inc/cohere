@@ -96,6 +96,9 @@ func namedWorktree(arguments []string) int {
 	if code != 0 {
 		return code
 	}
+	if code := checkSharedSubmodules(mainCheckout); code != 0 {
+		return code
+	}
 	base, code := fetchOriginMain(mainCheckout)
 	if code != 0 {
 		return code
@@ -665,6 +668,9 @@ func removeNamedWorktree(arguments []string) int {
 	}
 	mainCheckout, path, code := namedWorktreePath(name)
 	if code != 0 {
+		return code
+	}
+	if code := checkSharedSubmodules(mainCheckout); code != 0 {
 		return code
 	}
 	if _, statError := os.Lstat(path); errors.Is(statError, fs.ErrNotExist) {
