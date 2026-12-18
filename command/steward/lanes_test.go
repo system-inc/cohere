@@ -423,8 +423,9 @@ func TestBatchesKeepThePackagesOrder(test *testing.T) {
 // A run that borrows nothing as it starts, the pool's other tokens all held, runs its packages as one go test at its
 // own token's share, as it did before lanes: only borrowed tokens pay a batch's start (system_cohere's ruling on
 // #q4a1a3z, after lanes made a one-token run 53% slower with every package replaying).
+//
+// Not parallel: testInLanes delivers the package-wide streams first, which another test may be writing.
 func TestARunThatBorrowsNothingRunsOneGoTest(test *testing.T) {
-	test.Parallel()
 	directory := test.TempDir()
 	shape := poolShape{tokens: 4, packages: 2, threads: 2}
 	own, takeError := takeSlot(directory, shape.tokens, "the run in lanes")
