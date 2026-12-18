@@ -118,16 +118,17 @@ func isExternalSchemaName(name string) bool {
 	return strings.HasSuffix(name, "ExternalSchema")
 }
 
-// ExternalKindSuffix ends the name of a kind whose values another system spells, after the kind's own role suffix:
-// `HttpMethodKindExternal = { GET: 'GET' } as const`, read as `HttpMethodKindExternalType`.
-const ExternalKindSuffix = "External"
+// ExternalKindSuffix ends the name of a kind whose keys and values another system spells. External goes right before
+// the role word it describes, as it does in `ShopifyAddressExternalType` and `SearchResponseExternalSchema`, so the
+// kind is `HttpMethodExternalKind = { GET: 'GET' } as const`, read as `HttpMethodExternalKindType`.
+const ExternalKindSuffix = "ExternalKind"
 
-// IsExternalKindName reports a kind's name that ends in ExternalKindSuffix, the name that says its keys and values
-// are another system's spellings. nexus/consistency-no-uppercase-initialism leaves such a kind's members, and
-// nexus/consistency-require-type-suffix reads its role suffix, `Kind`, before the ending, so the two agree on one
-// spelling.
+// IsExternalKindName reports a kind's name that ends in ExternalKindSuffix after a word of its own, the name that says
+// its keys and values are another system's spellings. nexus/consistency-no-uppercase-initialism leaves such a kind's
+// members, and the name ends in `Kind`, the role suffix nexus/consistency-require-type-suffix asks of a kind, so one
+// spelling satisfies both. `ExternalKind` alone names no outside system's thing, so it is a kind of the house's.
 func IsExternalKindName(name string) bool {
-	return strings.HasSuffix(name, ExternalKindSuffix)
+	return len(name) > len(ExternalKindSuffix) && strings.HasSuffix(name, ExternalKindSuffix)
 }
 
 // IsExternalContractMember reports whether member is a contract's: a property, method, call or index

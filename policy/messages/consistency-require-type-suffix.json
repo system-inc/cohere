@@ -10,7 +10,10 @@
             "text": "Interface \"{{name}}\" should end in \"Interface\", \"Properties\", or \"Options\". Rename to \"{{name}}Interface\", \"{{name}}Properties\" if it shapes React component props, or \"{{name}}Options\" if it is an options or config bag."
         },
         "noConstEnumSuffix": {
-            "text": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", or in \"KindExternal\" when its keys and values are another system's spellings. Rename to \"{{suggestedName}}\" with a paired \"{{suggestedName}}Type\" alias, so the runtime value and the type that indexes it are visibly one thing."
+            "text": "Const enum-shaped object \"{{name}}\" should end in \"Kind\", as \"ExternalKind\" when its keys and values are another system's spellings. Rename to \"{{suggestedName}}\" with a paired \"{{suggestedName}}Type\" alias, so the runtime value and the type that indexes it are visibly one thing."
+        },
+        "externalAfterRoleWord": {
+            "text": "\"{{name}}\" puts External after its role word \"{{roleWord}}\". External goes right before the role word it describes, as ShopifyAddressExternalType, SearchResponseExternalSchema and HttpMethodExternalKind read, so spell it \"{{suggestedName}}\"."
         },
         "noImplementationSuffix": {
             "text": "Class \"{{name}}\" should not end in \"Implementation\". Rename it to \"{{plainName}}\": its interface carries the \"Interface\" suffix, \"{{plainName}}Interface\", so that the class implementing it can take the plain name."

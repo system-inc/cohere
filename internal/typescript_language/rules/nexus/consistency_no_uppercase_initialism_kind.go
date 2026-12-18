@@ -1,6 +1,8 @@
 package nexus
 
 import (
+	"strings"
+
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -54,20 +56,8 @@ func uppercaseInitialismKindReadOf(ruleContext rule.Context, node *ast.Node) *as
 	if ruleContext.TypeChecker == nil {
 		return nil
 	}
-	access := node.AsIndexedAccessTypeNode()
-	object := ast.SkipTypeParentheses(access.ObjectType)
-	index := ast.SkipTypeParentheses(access.IndexType)
-	if object.Kind != ast.KindTypeQuery || index.Kind != ast.KindTypeOperator ||
-		index.AsTypeOperatorNode().Operator != ast.KindKeyOfKeyword {
-		return nil
-	}
-	keyed := ast.SkipTypeParentheses(index.AsTypeOperatorNode().Type)
-	if keyed.Kind != ast.KindTypeQuery {
-		return nil
-	}
-	objectName := object.AsTypeQueryNode().ExprName
-	keyedName := keyed.AsTypeQueryNode().ExprName
-	if objectName.Kind != ast.KindIdentifier || keyedName.Kind != ast.KindIdentifier {
+	objectName, keyedName := valueUnionReadNames(node)
+	if objectName == nil {
 		return nil
 	}
 	symbol := ruleContext.TypeChecker.GetSymbolAtLocation(objectName)
@@ -86,6 +76,29 @@ func uppercaseInitialismKindReadOf(ruleContext rule.Context, node *ast.Node) *as
 	return declaration
 }
 
+// valueUnionReadNames is the two names an indexed access type reads a value union through, in the shape
+// `(typeof Kind)[keyof typeof Kind]`: the name whose values it reads and the name whose keys index them, or two nils
+// for any other shape. Whether the two are one constant is the caller's question.
+func valueUnionReadNames(node *ast.Node) (*ast.Node, *ast.Node) {
+	access := node.AsIndexedAccessTypeNode()
+	object := ast.SkipTypeParentheses(access.ObjectType)
+	index := ast.SkipTypeParentheses(access.IndexType)
+	if object.Kind != ast.KindTypeQuery || index.Kind != ast.KindTypeOperator ||
+		index.AsTypeOperatorNode().Operator != ast.KindKeyOfKeyword {
+		return nil, nil
+	}
+	keyed := ast.SkipTypeParentheses(index.AsTypeOperatorNode().Type)
+	if keyed.Kind != ast.KindTypeQuery {
+		return nil, nil
+	}
+	objectName := object.AsTypeQueryNode().ExprName
+	keyedName := keyed.AsTypeQueryNode().ExprName
+	if objectName.Kind != ast.KindIdentifier || keyedName.Kind != ast.KindIdentifier {
+		return nil, nil
+	}
+	return objectName, keyedName
+}
+
 // judgeUppercaseInitialismKinds judges every kind the file read, in the order it first read them.
 func judgeUppercaseInitialismKinds(ruleContext rule.Context, reads *uppercaseInitialismKindReads) {
 	for _, declaration := range reads.declarations {
@@ -95,7 +108,7 @@ func judgeUppercaseInitialismKinds(ruleContext rule.Context, reads *uppercaseIni
 
 // judgeUppercaseInitialismKind judges a kind's keys and string values, when declaration is a kind: an exported
 // constant whose initializer is an object literal asserted `as const`, read as a value union. A kind named
-// `...External` (rule.IsExternalKindName), read as a value union in an External type, or typed by one in its
+// `...ExternalKind` (rule.IsExternalKindName), read as a value union in an External type, or typed by one in its
 // annotation or a `satisfies`, mirrors an outside system's values and is left.
 func judgeUppercaseInitialismKind(ruleContext rule.Context, declaration *ast.Node, isReadAsExternal bool) {
 	name := declaration.Name()
@@ -176,13 +189,25 @@ func judgeUppercaseInitialismKindMember(ruleContext rule.Context, kind string, n
 		return
 	}
 	text := uppercaseInitialismKindText
-	values := map[string]string{"kind": kind, "name": node.Text()}
+	values := map[string]string{"kind": kind, "name": node.Text(), "externalKind": externalKindNameOf(kind)}
 	if isCertain {
 		values["suggestedName"] = suggestion
 	} else {
 		text = uppercaseInitialismKindUnspelledText
 	}
 	ruleContext.ReportNode(node, rule.Message{Id: text.Id, Description: text.Render(values)})
+}
+
+// externalKindNameOf is the name a kind's finding offers for keeping another system's spellings, one
+// rule.IsExternalKindName accepts: External right before the kind's `Kind`, so `ImageKind` is `ImageExternalKind`,
+// and a name that puts External after it, `HttpMethodKindExternal`, or lacks the `Kind`, `HttpMethodExternal`, is
+// `HttpMethodExternalKind`. A name left with no word of its own keeps its whole spelling ahead of the suffix.
+func externalKindNameOf(kind string) string {
+	thing := strings.TrimSuffix(strings.TrimSuffix(kind, externalWord), kindSuffix)
+	if thing == "" {
+		thing = kind
+	}
+	return thing + rule.ExternalKindSuffix
 }
 
 // isKindMemberName reports whether text has a name's shape: an ASCII letter, then ASCII letters and digits.
