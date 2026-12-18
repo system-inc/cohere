@@ -738,8 +738,13 @@ func (reactiveContext *reactiveContext) visitTerminal(block *BasicBlock, into *R
 		}
 		body := reactiveContext.traverse(terminal.Block)
 		reactiveContext.unscheduleAll(scheduleIds)
+		// The scope's range as the graph spans it, upstream's `scope.range`, which
+		// MergeReactiveScopesThatInvalidateTogether reads to tell whether a value declared between two scopes is
+		// last used inside the second.
+		scopeRange, _ := scopeTerminalRange(reactiveContext.function, terminal)
 		*into = append(*into, &ReactiveScopeBlock{
 			Scope:        terminal.Scope,
+			Range:        scopeRange,
 			Instructions: body,
 			Pruned:       reactiveContext.flattenedScopes[terminal.Scope],
 		})

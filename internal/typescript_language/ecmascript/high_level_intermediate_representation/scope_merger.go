@@ -15,7 +15,11 @@ type scopeMerger struct {
 	// temporaries resolves a StoreLocal chain, so a value copied into a temporary is still
 	// recognised as the earlier scope's output. See `declaredByOrAliasedFrom`.
 	temporaries map[static_single_assignment.DeclarationId]static_single_assignment.DeclarationId
-	merges      int
+	// bindingWrites counts the writes to each binding in the function, built on the first store a merge
+	// meets: see storesAsConst.
+	bindingWrites map[static_single_assignment.DeclarationId]int
+
+	merges int
 	// declarationsPruned counts declarations dropped because the widened range left them dead.
 	declarationsPruned int
 	// declarationPruneCalls counts how many times the pruning ran, which is the control on the
@@ -86,12 +90,25 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				}
 				// Upstream allows a StoreLocal only while tracking it, recording the alias so a
 				// later dependency on the stored name still resolves to the earlier scope's output.
+				//
+				// Only a `const`: upstream resets on any other store, since a binding written again is a
+				// value the merged scope would have to recompute where it stands.
+				if !merger.storesAsConst(store) {
+					commit()
+					continue
+				}
 				target := declarationOf(merger.function, store.LValue.Identifier)
 				source := declarationOf(merger.function, store.Value.Identifier)
 				if aliased, found := merger.temporaries[source]; found {
 					source = aliased
 				}
 				merger.temporaries[target] = source
+				// Both of the store's lvalues, as upstream's `eachInstructionLValue` yields them: the
+				// instruction's own temporary and the binding it writes.
+				if shape.Instruction.LValue != nil {
+					candidate.lvalues = append(candidate.lvalues,
+						declarationOf(merger.function, shape.Instruction.LValue.Identifier))
+				}
 				candidate.lvalues = append(candidate.lvalues, target)
 				continue
 			}
@@ -100,8 +117,13 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				continue
 			}
 			if candidate != nil && shape.Instruction.LValue != nil {
-				candidate.lvalues = append(candidate.lvalues,
-					declarationOf(merger.function, shape.Instruction.LValue.Identifier))
+				lvalue := declarationOf(merger.function, shape.Instruction.LValue.Identifier)
+				candidate.lvalues = append(candidate.lvalues, lvalue)
+				// Upstream records a load's alias too, so a scope reading `const x = t` through
+				// `t = LoadLocal declared` still finds the earlier scope's output behind the store.
+				if load, isLoad := plain.Value.(*LoadLocal); isLoad {
+					merger.temporaries[lvalue] = declarationOf(merger.function, load.Place.Identifier)
+				}
 			}
 
 		case *ReactiveScopeBlock:
@@ -130,6 +152,10 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				// declaration set is conservative. That holds only where declarations are read to
 				// permit; `pruneAlwaysInvalidatingScopes` reads them to propagate, which prunes
 				// further scopes downstream, so the debt came due when that pass was written.
+				//
+				// Upstream first sets each of the absorbed scope's declarations on the survivor, so what
+				// the merged scope declares is both scopes' outputs that outlive it.
+				merger.dependencies.AbsorbDeclarations(candidate.scope.Scope, shape.Scope)
 				merger.declarationPruneCalls++
 				merger.declarationsPruned += merger.dependencies.PruneDeclarationsLastUsedBefore(
 					candidate.scope.Scope, candidate.scope.Range.End, merger.usage, merger.function)
@@ -228,5 +254,32 @@ func (merger *scopeMerger) mergeTerminalBlocks(statement *ReactiveTerminalStatem
 		shape.Handler = merger.mergeBlock(shape.Handler)
 	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
 		// Break, continue, return and throw hold no block to descend into.
+	}
+}
+
+// storesAsConst reports whether upstream reads store as a `const`, which its merge lets pass. Upstream rewrites
+// instruction kinds before scopes are built (`rewriteInstructionKindsBasedOnReassignment`): a `let` binding
+// nothing writes again becomes a `const`, and this port has no such pass, so a `let` stored once counts too. A
+// reassignment never does.
+func (merger *scopeMerger) storesAsConst(store *StoreLocal) bool {
+	switch store.Kind {
+	case InstructionKindConst:
+		return true
+	case InstructionKindLet:
+		if merger.bindingWrites == nil {
+			merger.bindingWrites = map[static_single_assignment.DeclarationId]int{}
+			for _, block := range merger.function.Blocks {
+				for _, instructionId := range block.Instructions {
+					EachPlace(merger.function.Instructions[instructionId].Value, func(place Place, role PlaceRole) {
+						if role == PlaceRoleDefine {
+							merger.bindingWrites[declarationOf(merger.function, place.Identifier)]++
+						}
+					})
+				}
+			}
+		}
+		return merger.bindingWrites[declarationOf(merger.function, store.LValue.Identifier)] == 1
+	default:
+		return false
 	}
 }

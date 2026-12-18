@@ -124,10 +124,50 @@ func ValidatePreservedManualMemoizationWithPruned(tree *ReactiveFunction, functi
 // done both by definition.
 func AnalyzePreservedManualMemoization(function *Function,
 	typeChecker *shimchecker.Checker) []PreserveManualMemoizationFinding {
-	if function == nil {
+	pipeline := runReactiveScopePipeline(function, typeChecker)
+	if pipeline.tree == nil {
 		return nil
 	}
-	OutlineFunctions(function)
+
+	// The third firing condition, on. This gate was closed and the reason it was closed is gone.
+	//
+	// It read: "the comparison itself is built and tested. Its input is not ready:
+	// `CollectScopeDependencies` truncates a path to its root wherever the hoistable set is empty,
+	// and the hoistable analysis is `DependencyGapNullPropagation`, declined." That analysis landed.
+	// `CollectHoistablePropertyLoads` populates the tree, the collector descends into nested
+	// functions and into callbacks it can assume are invoked, and 595 dependencies now carry a path
+	// against 2,092 that do not -- where the gate was written, 171 did against 1,435.
+	//
+	// Its own instruction was "turn this on when the hoistable analysis lands, and expect the
+	// ungated numbers to be the ones that move." Both happened. The numbers it recorded --
+	// golden 15 to 25 for clean 27 to 37 -- are stale by a dozen commits; measured now, the trade
+	// is golden 15 to 19 for one additional false positive.
+	//
+	// That one is `useCallback-alias-property-load-dep.ts`, traced to a scope boundary rather than
+	// to this comparison: `const x = propB.x.y` is declared inside our scope 1, so
+	// `checkValidDependency` rejects `x` on the rule this tree shares with upstream verbatim
+	// (`decl.order < scopeRange.Start`), while upstream's scope begins after that declaration and
+	// names `x`. It belongs to the scope work rather than here.
+	return ValidatePreservedManualMemoizationWithPruned(pipeline.tree, function, pipeline.scopes,
+		pipeline.dependencies, pipeline.prunedByChain)
+}
+
+// reactiveScopePipeline is what the reactive-scope pipeline leaves of one function: the tree with its surviving
+// and pruned scopes, the scopes' side table, their dependencies, and the scopes the prune chain replaced rather
+// than marked. A nil tree is a function the pipeline could not build a tree for.
+type reactiveScopePipeline struct {
+	tree          *ReactiveFunction
+	scopes        *ReactiveScopes
+	dependencies  *ScopeDependencies
+	prunedByChain map[ScopeId]bool
+}
+
+// runReactiveScopePipeline runs upstream's passes over function, in upstream's order, up to the point where the
+// surviving scopes are known: AnalyzePreservedManualMemoization's pipeline, which the scope oracle counts too.
+func runReactiveScopePipeline(function *Function, typeChecker *shimchecker.Checker) reactiveScopePipeline {
+	if function == nil {
+		return reactiveScopePipeline{}
+	}
 	InferReactive(function, typeChecker)
 	DropManualMemoization(function)
 
@@ -135,6 +175,11 @@ func AnalyzePreservedManualMemoization(function *Function,
 		MergeConsecutiveBlocks(function)
 	}
 	EliminateDeadCode(function)
+	// After the memo markers and the inlining, as upstream runs it (1.0.0's `runWithEnvironment` outlines long
+	// after `dropManualMemoization` and `inlineImmediatelyInvokedFunctionExpressions`). Outlined first, a memo
+	// callback that captures nothing became a global load before DropManualMemoization read it, so the memo got no
+	// markers and the inliner couldn't open a useMemo factory in place.
+	OutlineFunctions(function)
 
 	ranges := InferMutableRanges(function)
 	set := FindDisjointMutableValuesWithRanges(function, ranges)
@@ -160,7 +205,7 @@ func AnalyzePreservedManualMemoization(function *Function,
 
 	tree, _ := BuildReactiveFunctionWithFlattenedScopes(function, flattenedScopes)
 	if tree == nil {
-		return nil
+		return reactiveScopePipeline{}
 	}
 
 	nonEscaping := PruneNonEscapingScopesWithScopes(tree, function, dependencies, scopes, typeChecker)
@@ -168,28 +213,12 @@ func AnalyzePreservedManualMemoization(function *Function,
 	PruneUnusedScopes(tree, dependencies)
 	MergeReactiveScopesThatInvalidateTogether(tree, function, dependencies, typeChecker)
 	PruneAlwaysInvalidatingScopes(tree, function, dependencies)
-
-	// The third firing condition, on. This gate was closed and the reason it was closed is gone.
-	//
-	// It read: "the comparison itself is built and tested. Its input is not ready:
-	// `CollectScopeDependencies` truncates a path to its root wherever the hoistable set is empty,
-	// and the hoistable analysis is `DependencyGapNullPropagation`, declined." That analysis landed.
-	// `CollectHoistablePropertyLoads` populates the tree, the collector descends into nested
-	// functions and into callbacks it can assume are invoked, and 595 dependencies now carry a path
-	// against 2,092 that do not -- where the gate was written, 171 did against 1,435.
-	//
-	// Its own instruction was "turn this on when the hoistable analysis lands, and expect the
-	// ungated numbers to be the ones that move." Both happened. The numbers it recorded --
-	// golden 15 to 25 for clean 27 to 37 -- are stale by a dozen commits; measured now, the trade
-	// is golden 15 to 19 for one additional false positive.
-	//
-	// That one is `useCallback-alias-property-load-dep.ts`, traced to a scope boundary rather than
-	// to this comparison: `const x = propB.x.y` is declared inside our scope 1, so
-	// `checkValidDependency` rejects `x` on the rule this tree shares with upstream verbatim
-	// (`decl.order < scopeRange.Start`), while upstream's scope begins after that declaration and
-	// names `x`. It belongs to the scope work rather than here.
-	return ValidatePreservedManualMemoizationWithPruned(tree, function, scopes, dependencies,
-		nonEscaping.PrunedScopes)
+	return reactiveScopePipeline{
+		tree:          tree,
+		scopes:        scopes,
+		dependencies:  dependencies,
+		prunedByChain: nonEscaping.PrunedScopes,
+	}
 }
 
 // ForEachFunctionLike calls visit for every outermost function-like node under root.

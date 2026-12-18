@@ -1,43 +1,34 @@
 package high_level_intermediate_representation
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	shimchecker "github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
-	"github.com/system-inc/cohere/modules/static_single_assignment"
 )
 
-// TestPrunedScopesAreRecordedRatherThanCompared pins upstream's split into two visitor methods.
+// TestAnAliasedCallbackKeepsUpstreamsSingleGuard pins the one scope upstream memoizes a useCallback in when its
+// dependency array names a value aliased from a property path, `useCallback-alias-property-load-dep.ts`.
 //
-// `visitScope` runs `validateInferredDep` over the scope's dependencies; `visitPrunedScope` does not,
-// it only adds the id to `prunedScopes` (`ValidatePreservedManualMemoization.ts:413` and `:441`).
+// Upstream's form, from its compiled output:
 //
-// Running one arm for both is not a shape difference. A pruned scope still carries the dependency
-// table entry it was assigned, so comparing it re-reports whatever its surviving twin already agreed
-// about. Measured on the fixture below: two scopes each carry `propA.x` and `x`, the second is
-// pruned, and upstream emits a single guard naming exactly that pair.
+//	const x = propB.x.y;
+//	let t1;
+//	if ($[0] !== propA.x || $[1] !== x) {
+//	  t1 = () => sum(propA.x, x);
+//	  ...
 //
-// The fixture is a program run through the real pipeline rather than a tree built by hand, because a
-// hand-built tree asserts what someone believed the pipeline produces. It needs a type checker:
-// without one `DropManualMemoization` never recognises the call, no marker is inserted, and nothing
-// is pruned -- a first version of this test asserted against an untyped lowering and reported zero
-// pruned scopes, which would have passed whichever arm ran.
+// One guard, naming `propA.x` and `x`. The port used to build two scopes here, a live one and a pruned twin
+// carrying the same dependencies, because MergeReactiveScopesThatInvalidateTogether read every scope's range
+// as empty and never merged across the store between them. That twin is what this test once kept, to give
+// `visitPrunedScope`'s arm (`ValidatePreservedManualMemoization.ts:441`, which records a pruned scope and
+// compares none of its dependencies) a shape to run on. With the merge at upstream's parity the twin folds into
+// the survivor, as upstream's does, so the shape left is the single guard, and this pins it.
 //
-// # What this does not catch, stated because a guard that cannot fail is worse than none
-//
-// It pins the shape the defect needs, not the behaviour. Every call site passes nil for the
-// dependency table, so `compareInferredDependencies` returns immediately and moving it back above
-// the `Pruned` check changes no output -- measured, that mutation survives. The behavioural assertion
-// becomes possible when the third firing condition is ungated, and belongs in the score test at that
-// point.
-//
-// Kept anyway because the shape is the load-bearing half: a live and a pruned scope carrying the
-// same dependencies is what makes the arm split matter, and if a future change stops producing that
-// shape the reason this code exists has quietly evaporated.
-func TestPrunedScopesAreRecordedRatherThanCompared(test *testing.T) {
+// The fixture runs through the rule's own pipeline, runReactiveScopePipeline, with a type checker
+// (pipelineRowHarness): without one `DropManualMemoization` never recognises the call and there is no memo to
+// compare against.
+func TestAnAliasedCallbackKeepsUpstreamsSingleGuard(test *testing.T) {
 	test.Parallel()
 
 	const source = `
@@ -49,96 +40,56 @@ func TestPrunedScopesAreRecordedRatherThanCompared(test *testing.T) {
 		}
 	`
 
-	live, pruned := 0, 0
-	var sharedDependencies int
-	probe := rule.Rule[rule.NoOptions]{
-		Name:             "pruned-scope-split",
-		NeedsTypeChecker: true,
-		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-			return rule.Listeners{
-				ast.KindSourceFile: func(node *ast.Node) {
-					if ruleContext.TypeChecker == nil {
-						return
-					}
-					forEachFunctionLike(node, func(functionNode *ast.Node) {
-						function := Lower(functionNode, ruleContext.TypeChecker)
-						if function == nil {
-							return
-						}
-						Construct(function)
-						live, pruned, sharedDependencies = prunedScopeShape(function, ruleContext.TypeChecker)
-					})
-				},
-			}
-		},
-	}
-	rule_testing.RunTypedFiles(test, probe, map[string]string{
-		"/react.d.ts":  reactiveDeclarations,
-		"/fixture.tsx": source,
-	}, "/fixture.tsx")
+	var guards [][]string
+	pruned := 0
+	ran := false
+	pipelineRowHarness(test, source, "Component", func(function *Function, pipeline reactiveScopePipeline) {
+		ran = true
+		guards, pruned = scopeGuardsOf(function, pipeline)
+	})
 
-	if pruned == 0 {
-		test.Fatal("no scope was pruned on this fixture, so the split this test pins is never " +
-			"exercised and it would pass whichever arm ran")
+	if !ran {
+		test.Fatal("the pipeline never ran on Component, so this proved nothing")
 	}
-	if live == 0 {
-		test.Fatal("every scope was pruned, so there is no surviving twin for a pruned scope to " +
-			"duplicate and the finding this pins does not arise")
+	want := [][]string{{"propA.x", "x"}}
+	if !slices.EqualFunc(guards, want, slices.Equal[[]string]) || pruned != 0 {
+		test.Errorf("guards %v with %d pruned scopes, want upstream's single guard %v and no pruned twin",
+			guards, pruned, want)
 	}
-	if sharedDependencies == 0 {
-		test.Error("no dependency appears in both a live and a pruned scope, which is the duplication " +
-			"that made comparing pruned scopes report twice; the fixture stopped exercising it")
-	}
-	test.Logf("scopes: %d live, %d pruned; %d dependencies carried by both",
-		live, pruned, sharedDependencies)
 }
 
-// prunedScopeShape reports how many scopes survive, how many are pruned, and how many dependencies
-// are carried by both a live and a pruned scope.
-func prunedScopeShape(function *Function, checker *shimchecker.Checker) (int, int, int) {
-	InferReactive(function, checker)
-	DropManualMemoization(function)
-	ranges := InferMutableRanges(function)
-	set := FindDisjointMutableValuesWithRanges(function, ranges)
-	scopes := AssignReactiveScopesWithSets(function, ranges, set)
-	aligned, merged := AlignThenMergeReactiveScopes(function, scopes)
-	identity := MergedScopeIdentity{Aligned: aligned, Merged: merged}
-	BuildReactiveScopeTerminals(function, scopes, identity)
-	dependencies := CollectScopeDependenciesWithHoistable(function, scopes, identity, ranges)
-
-	tree, _ := BuildReactiveFunction(function)
-	if tree == nil {
-		return 0, 0, 0
-	}
-	MergeReactiveScopesThatInvalidateTogether(tree, function, dependencies, checker)
-	PruneNonEscapingScopesWithScopes(tree, function, dependencies, scopes, checker)
-	PruneUnusedScopes(tree, dependencies)
-	PruneAlwaysInvalidatingScopes(tree, function, dependencies)
-	PruneNonReactiveDependencies(tree, function, dependencies)
-
-	live, pruned := 0, 0
-	liveKeys := map[static_single_assignment.IdentifierId]bool{}
-	prunedKeys := map[static_single_assignment.IdentifierId]bool{}
-	VisitReactiveFunction(tree, ReactiveVisitor{
+// scopeGuardsOf is each surviving scope's dependencies, as named paths sorted within the scope, in tree order,
+// and how many scopes were pruned.
+func scopeGuardsOf(function *Function, pipeline reactiveScopePipeline) ([][]string, int) {
+	var guards [][]string
+	pruned := 0
+	VisitReactiveFunction(pipeline.tree, ReactiveVisitor{
 		Scope: func(block *ReactiveScopeBlock, traverse func()) {
-			target := liveKeys
 			if block.Pruned {
 				pruned++
-				target = prunedKeys
-			} else {
-				live++
+				traverse()
+				return
 			}
-			for _, dependency := range dependencies.DependenciesOf(block.Scope) {
-				target[dependency.Identifier] = true
+			var guard []string
+			for _, dependency := range pipeline.dependencies.DependenciesOf(block.Scope) {
+				path := function.Identifiers[dependency.Identifier].Name
+				for _, entry := range dependency.Path {
+					path += "." + entry.Property
+				}
+				guard = append(guard, path)
 			}
+			slices.Sort(guard)
+			guards = append(guards, guard)
 			traverse()
 		},
 	})
-	shared := 0
-	for id := range prunedKeys {
-		if liveKeys[id] {
-			shared++
-		}
+	return guards, pruned
+}
+
+// compilationFunctionNameOf is a function declaration's own name.
+func compilationFunctionNameOf(function *ast.Node) string {
+	if name := function.Name(); name != nil && name.Kind == ast.KindIdentifier {
+		return name.Text()
 	}
-	return live, pruned, shared
+	return ""
 }

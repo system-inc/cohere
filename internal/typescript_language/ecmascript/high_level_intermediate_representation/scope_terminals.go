@@ -369,17 +369,9 @@ func fixScopeRanges(function *Function, scopes *ReactiveScopes, identity ScopeId
 		if !isScope {
 			continue
 		}
-		fallthroughBlock, found := function.Block(terminal.Fallthrough)
-		if !found || fallthroughBlock == nil {
-			continue
+		if bounds, found := scopeTerminalRange(function, terminal); found {
+			updated[terminal.Scope] = bounds
 		}
-		end := TerminalOrder(fallthroughBlock.Terminal)
-		if len(fallthroughBlock.Instructions) > 0 {
-			if first := function.Instructions[fallthroughBlock.Instructions[0]]; first != nil {
-				end = first.Order
-			}
-		}
-		updated[terminal.Scope] = mutation_aliasing.MutableRange{Start: terminal.Order, End: end}
 	}
 	if len(updated) == 0 {
 		return
@@ -412,6 +404,22 @@ func fixScopeRanges(function *Function, scopes *ReactiveScopes, identity ScopeId
 // Blocks for the body and the fallthrough are minted at enter, so a nested scope's blocks are minted
 // after its parent's, which keeps ids ascending with nesting depth. The end rewrite reuses the
 // fallthrough its start recorded -- that pairing is the whole reason the stack exists.
+// scopeTerminalRange is the range a scope terminal spans in the graph's numbering: from the terminal to the first
+// thing its fallthrough block evaluates. False for a terminal whose fallthrough block is gone.
+func scopeTerminalRange(function *Function, terminal *Scope) (mutation_aliasing.MutableRange, bool) {
+	fallthroughBlock, found := function.Block(terminal.Fallthrough)
+	if !found || fallthroughBlock == nil {
+		return mutation_aliasing.MutableRange{}, false
+	}
+	end := TerminalOrder(fallthroughBlock.Terminal)
+	if len(fallthroughBlock.Instructions) > 0 {
+		if first := function.Instructions[fallthroughBlock.Instructions[0]]; first != nil {
+			end = first.Order
+		}
+	}
+	return mutation_aliasing.MutableRange{Start: terminal.Order, End: end}, true
+}
+
 func queueScopeRewrites(function *Function, items []scopeItem) []scopeRewrite {
 	var rewrites []scopeRewrite
 	fallthroughs := map[ScopeId]static_single_assignment.BlockId{}
