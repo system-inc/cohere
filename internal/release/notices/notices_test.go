@@ -37,6 +37,10 @@ func committed(test *testing.T, name string) string {
 // The generator's go children run with `GOPROXY=off`, so they read the module cache and never the network:
 // a module the cache lacks fails here naming the module and the refused lookup, where a release, which
 // keeps the network, would download it.
+//
+// cohere's steward declares no generator, so this test is the one place the notices are held current:
+// steward-go's Generated step doesn't replay a generator whose inputs are unchanged, so declaring it would run
+// it, and the go list over the whole build graph it reads, on every verify (#x9j5htd).
 func TestTheCommittedNoticesAreCurrent(test *testing.T) {
 	test.Parallel()
 

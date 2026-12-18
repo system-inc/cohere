@@ -80,10 +80,10 @@ func TestARedCheckNamesItsOwnStep(test *testing.T) {
 					ran.lastLine, ran.errors)
 			}
 			outcome, ends := fixture.stepEnds(ran)
-			failedAt := slices.Index(verifySteps, row.step)
-			if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) || failedAt < 0 {
+			failedAt := slices.Index(integrationSteps, row.step)
+			if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), integrationSteps) || failedAt < 0 {
 				test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends),
-					verifySteps)
+					integrationSteps)
 			}
 			for index, ended := range ends {
 				want := report.StepPassed

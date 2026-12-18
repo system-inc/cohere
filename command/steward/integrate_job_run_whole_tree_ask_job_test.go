@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The integrate job's half of the runner's whole-tree ask (#stewverb, #s1f8sm3), as a whole job runs it: on the
@@ -78,8 +79,10 @@ func wholeTreeAskFixture(test *testing.T, answer string, exit int) (*integrateJo
 // wholeTreeAskProof runs fixture's job as a proof of merge in environment, at the merge, as a pool Mac runs one.
 func wholeTreeAskProof(fixture *integrateJobFixture, merge string, environment []string) integrateJobRan {
 	fixture.test.Helper()
-	return fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-		append(environment, integrateJobCommitVariable+"="+merge)...)
+	return fixture.runJob([]string{"--task", fixtureTask}, append(
+		fixture.judging(report.RunReasonPreview, merge),
+		append(environment, integrateJobCommitVariable+"="+merge)...,
+	)...)
 }
 
 // Under the verb the job asks root for its keyed whole tree readers in place of its own stage (#s1f8sm3): the runner

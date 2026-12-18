@@ -27,12 +27,6 @@ var goBumpFixtureFiles = map[string]string{
 		"Built with %GO%. A cohere lists your Go packages in its own process only when your `go` is that exact\n" +
 		"release, and otherwise asks `go list` (#10jd42n).\n\n## 0.1\n\n" +
 		"  `⚠ the go command is go1.27.4 and cohere was built with go1.27.1, so go list listed the packages`,\n",
-	goBumpIntegrateFile: "{\n    \"commands\": {\n" +
-		goBumpIntegrateCommand("judge", "--merge {merge}") +
-		goBumpIntegrateCommand("fill", "--fill") +
-		goBumpIntegrateCommand("proof", "--proof {proof}") +
-		"    },\n    // go1.27.4's module set, named as data.\n" +
-		"    \"modules\": \"/opt/loom-tools/gomod-cohere\",\n}\n",
 	goBumpGateFile: `package main
 
 // macBoxGoroot is where Machines installs the Go toolchain on the house Macs, and macBoxToolchainDigest the gate's
@@ -98,14 +92,6 @@ func TestOnlyACopiedReleaseShares(test *testing.T) {
 	}
 }
 `,
-}
-
-// goBumpIntegrateCommand is one of the integrate job's commands as Integrate.jsonc spells it, named job, its verify
-// handed verify: steward built and run with the toolchain on the path, which names its Go twice.
-func goBumpIntegrateCommand(job string, verify string) string {
-	toolchain := "PATH=/opt/loom-tools/%GO%/bin:$PATH GOTOOLCHAIN=local"
-	return `        "` + job + `": "` + toolchain + ` go build -o \"$TMPDIR/steward\" ./command/steward && ` +
-		toolchain + ` \"$TMPDIR/steward\" verify ` + verify + ` --task {task}",` + "\n"
 }
 
 // goBumpSources are the fixture toolchain's go/build sources, by their paths below its root, which the fixture's

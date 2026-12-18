@@ -16,28 +16,41 @@ import (
 // The fill's tests, beside the integrate job's (integrate_job_test.go): a fill judges main's own tip and lands
 // nothing (#fnrchck), so its refusals, its one line of output, its skipped measurement and its steps are pinned here.
 
-// A fill judges the commit it runs at, so it takes no merge, and no message, since it lands nothing (#fnrchck): either
-// is refused at the option parse, in words, exiting 2 as the options' errors do, before anything is copied or run.
-func TestAFillRefusesAMergeOrAMessage(test *testing.T) {
+// A fill, a Warm, judges the commit it runs at, so it takes no change, and no message, since it integrates nothing
+// (#fnrchck): either is refused as verify reads its options, in words, exiting 2 as the options' errors do, before
+// anything is copied or run.
+func TestAFillRefusesAChangeOrAMessage(test *testing.T) {
 	test.Parallel()
-	for _, row := range []struct{ name, value string }{{"merge", ""}, {"message", "a module filled"}} {
+	for _, row := range []struct {
+		name string
+		// handed is what the fill is handed beside the Warm: its arguments and variables.
+		handed func(fixture *integrateJobFixture) ([]string, []string)
+		want   string
+	}{
+		{name: "a change", handed: func(fixture *integrateJobFixture) ([]string, []string) {
+			return nil, []string{steward.VariableChangeCommit + "=" + fixture.merged()}
+		}, want: steward.VariableRunReason + " is Warm, a run that judges the commit it runs at, and " +
+			steward.VariableChangeCommit + " names a change beside it"},
+		{name: "a message", handed: func(*integrateJobFixture) ([]string, []string) {
+			return []string{"--message", "a module filled"}, nil
+		}, want: "verify takes --message for an Integrate alone, what it integrates, and " +
+			steward.VariableRunReason + " is Warm"},
+	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			value := row.value
-			if value == "" {
-				value = fixture.merged()
-			}
-			ran := fixture.runJob([]string{"--fill", "--" + row.name, value, "--task", fixtureTask})
-			want := "verify --fill judges the commit it runs at and lands nothing, so it takes no --" + row.name
-			if ran.exit != 2 || !strings.Contains(ran.errors, want) {
-				test.Fatalf("a fill handed --%s exited %d, want 2 saying %q:\n%s", row.name, ran.exit, want, ran.errors)
+			arguments, variables := row.handed(fixture)
+			ran := fixture.runJob(append(arguments, "--task", fixtureTask), append(fixture.warming(),
+				variables...)...)
+			if ran.exit != 2 || !strings.Contains(ran.errors, row.want) {
+				test.Fatalf("a fill handed %s exited %d, want 2 saying %q:\n%s", row.name, ran.exit, row.want,
+					ran.errors)
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); statError == nil {
-				test.Errorf("a fill handed --%s made its scratch before it refused", row.name)
+				test.Errorf("a fill handed %s made its scratch before it refused", row.name)
 			}
 			if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
-				test.Errorf("a fill handed --%s ran %q", row.name, calls)
+				test.Errorf("a fill handed %s ran %q", row.name, calls)
 			}
 		})
 	}
@@ -83,10 +96,10 @@ func TestAFillRunsNoMeasurement(test *testing.T) {
 	if calls := string(readMaybeMissing(test, filepath.Join(fixture.replies, "calls"))); calls != "build\ntests\n" {
 		test.Errorf("the fill's scripts ran %q, want the build and the tests alone", calls)
 	}
-	if measure := fixture.stepEnd(ran, "Measure"); measure.Outcome != report.StepSkipped ||
-		endReason(measure) != "a fill measures nothing" {
-		test.Errorf("the report's Measure step ended %s saying %q, want Skipped saying a fill measures nothing",
-			measure.Outcome, endReason(measure))
+	// The library skips a Warm's measurement itself, before the step runs, and gives no reason.
+	if measure := fixture.stepEnd(ran, "Measure"); measure.Outcome != report.StepSkipped || endReason(measure) != "" {
+		test.Errorf("the report's Measure step ended %s saying %q, want Skipped by the library", measure.Outcome,
+			endReason(measure))
 	}
 	noDroppedLines(test, ran.errors)
 	if strings.Contains(ran.output+ran.errors, integrateJobMarker+"performance ") {
@@ -135,9 +148,11 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	if filled.exit != 0 {
 		test.Fatalf("the fill exited %d:\n%s", filled.exit, filled.errors)
 	}
-	// A fill leaves out the measurement, the checks only an integration runs (goVerdictsOnly) and the isolation.
+	// A fill leaves out the library's FirstParent, since it judges no change, the measurement, the checks only an
+	// integration runs (goVerdictsOnly) and the isolation.
 	want := slices.DeleteFunc(fixture.ranSteps(integrated), func(step string) bool {
-		return slices.Contains([]string{"Measure", "Documentation", "SelfCheck", "SwiftTests", "Isolation"}, step)
+		return slices.Contains([]string{steward.FirstParentStepName, "Measure", "Documentation", "SelfCheck",
+			"SwiftTests", "Isolation"}, step)
 	})
 	if got := fixture.ranSteps(filled); !slices.Equal(got, want) || !slices.Contains(got, "Vet") ||
 		!slices.Contains(got, "Build") {
@@ -146,31 +161,31 @@ func TestAFillSaysTheStepsAnIntegrationDoes(test *testing.T) {
 	}
 }
 
-// A runner may hand a fill its own commit as STEWARD_CANDIDATE, since the contract's candidate is the commit to judge:
-// the fill runs as it does without one. A candidate that isn't the commit the fill runs at would be judged in its
-// place, so it is refused, exiting 2, before anything is copied or run.
-func TestAFillTakesItsOwnCommitAsItsCandidate(test *testing.T) {
+// Loom's door hands a Warm the base it judges as STEWARD_BASE_COMMIT, which is the commit the fill runs at: the fill
+// runs as it does without one. A base that isn't that commit would be judged in its place, so it is refused, exiting 2,
+// before anything is copied or run.
+func TestAFillTakesItsOwnCommitAsItsBase(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	tip := fixture.landedMain()
-	ran := fixture.fill(steward.VariableEvent+"="+string(report.RunEventFill), steward.VariableCandidate+"="+tip)
+	ran := fixture.fill(steward.VariableBaseCommit + "=" + tip)
 	if ran.exit != 0 || !strings.HasPrefix(ran.lastLine, "filled ") {
 		test.Fatalf("a fill handed its own commit exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
 }
 
-// TestAFillRefusesAnotherCandidate hands a fill a candidate other than the commit it runs at.
-func TestAFillRefusesAnotherCandidate(test *testing.T) {
+// TestAFillRefusesAnotherBase hands a fill a base other than the commit it runs at.
+func TestAFillRefusesAnotherBase(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	tip := fixture.landedMain()
 	other := fixture.git(fixture.repository, "rev-parse", tip+"^1")
-	ran := fixture.fill(steward.VariableEvent+"="+string(report.RunEventFill), steward.VariableCandidate+"="+other)
-	want := steward.VariableCandidate + " is " + other + ", and a fill judges the commit it runs at, " + tip
+	ran := fixture.fill(steward.VariableBaseCommit + "=" + other)
+	want := steward.VariableBaseCommit + " is " + other + ", and a Warm run judges the commit it runs at, " + tip
 	if ran.exit != 2 || !strings.Contains(ran.errors, want) {
 		test.Fatalf("a fill handed %s exited %d, want 2 saying %q:\n%s", other, ran.exit, want, ran.errors)
 	}
 	if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); statError == nil {
-		test.Errorf("a fill handed another candidate made its scratch before it refused")
+		test.Errorf("a fill handed another base made its scratch before it refused")
 	}
 }

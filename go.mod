@@ -2,6 +2,9 @@ module github.com/system-inc/cohere
 
 go 1.27
 
+// Loom's door launches cohere's steward as `go tool steward`, so a runner builds it from the tree it judges.
+tool github.com/system-inc/cohere/command/steward
+
 replace (
 	github.com/microsoft/TypeScript/tsc/shim/ast => ./libraries/typescript_shim/ast
 	github.com/microsoft/TypeScript/tsc/shim/bundled => ./libraries/typescript_shim/bundled
@@ -89,7 +92,7 @@ require (
 	// The house's steward contract, its Go library: steward verify declares its steps as a steward.Project and runs
 	// them through steward.Run, which orders them, writes their report and says what cohere checks to `steward
 	// explain` (command/steward/integrate_job_run_steward.go).
-	github.com/system-inc/steward-go v0.14.0
+	github.com/system-inc/steward-go v0.17.1
 
 	// steward reads go.work and each module's go.mod with the parser go itself uses, to gate every
 	// module the repository builds (command/steward/workspace.go).

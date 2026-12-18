@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/process_reading"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The account names each package that ran, rather than replayed, with its test binary's seconds, and every path of the
@@ -98,11 +99,10 @@ func TestAJobKilledWhileItsTreeIsHeldLeavesTheNextOneItsCopy(test *testing.T) {
 	fixture.reply("tests.wait", "")
 	merge := fixture.merged()
 	tree := filepath.Join(fixture.home, integrateJobScratch, "tree")
-	job := exec.Command(fixture.wrapper, "verify", "--merge", merge, "--task", fixtureTask, "--message",
-		"a module whose job is killed")
+	job := exec.Command(fixture.wrapper, "verify", "--task", fixtureTask, "--message", "a module whose job is killed")
 	job.Dir = fixture.job
-	job.Env = append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository, "rev-parse",
-		"main"))
+	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
+		"rev-parse", "main")), fixture.judging(report.RunReasonIntegrate, merge)...)
 	if startError := job.Start(); startError != nil {
 		test.Fatal(startError)
 	}

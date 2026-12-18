@@ -462,9 +462,10 @@ func TestAnIntegrateJobSaysItsReportGreenOrRed(test *testing.T) {
 		report.Packages.Failed != 1 || report.Tests == nil || report.Tests.Failed != 1 {
 		test.Errorf("the red job's report reads %#v, failure %#v, want %#v", report, report.FirstFailure, want)
 	}
+	// A merge whose Swift package has no installed set is refused in cohere's own preflight, before the tests.
 	early := newIntegrateJobFixture(test)
-	ran = early.integrateJob(early.merged(), integrateJobCommitVariable+"="+early.git(early.worktree("b"),
-		"rev-parse", "HEAD"))
+	early.withSwiftPackage(false)
+	ran = early.integrateJob(early.merged())
 	if ran.exit != 1 {
 		test.Fatalf("the early refusal exited %d:\n%s", ran.exit, ran.errors)
 	}

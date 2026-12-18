@@ -25,6 +25,7 @@ import (
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 	"github.com/system-inc/steward-go/source/report"
+	"github.com/system-inc/steward-go/source/steward"
 )
 
 // integrateJobFixture is an integrate job ready to judge a merge in its history: a candidate, worktree a's head,
@@ -301,8 +302,10 @@ type integrateJobRan struct {
 // environment names another commit.
 func (fixture *integrateJobFixture) integrateJob(merge string, environment ...string) integrateJobRan {
 	fixture.test.Helper()
-	return fixture.runJob([]string{"--merge", merge, "--task", fixtureTask, "--message", "a module measured and gated"},
-		environment...)
+	return fixture.runJob(
+		[]string{"--task", fixtureTask, "--message", "a module measured and gated"},
+		append(fixture.judging(report.RunReasonIntegrate, merge), environment...)...,
+	)
 }
 
 // keptSettings are the runner's variables that keep what an integrate job keeps across jobs in kept, as Shackler's
@@ -315,11 +318,11 @@ func keptSettings(kept string) []string {
 		runnerStewardCacheVariable+"="+kept)
 }
 
-// fill runs verify --fill in the job's own tree, as Loom's cold fill runs it, at main unless environment names
+// fill runs verify as a Warm in the job's own tree, as Loom's cold fill runs it, at main unless environment names
 // another commit.
 func (fixture *integrateJobFixture) fill(environment ...string) integrateJobRan {
 	fixture.test.Helper()
-	return fixture.runJob([]string{"--fill", "--task", fixtureTask}, environment...)
+	return fixture.runJob([]string{"--task", fixtureTask}, append(fixture.warming(), environment...)...)
 }
 
 // landedMain makes the merge Loom makes, of worktree a's head onto main, moves main to it, as a landing does, and puts
@@ -367,6 +370,24 @@ func (fixture *integrateJobFixture) runJob(arguments []string, environment ...st
 	return ran
 }
 
+// judging is the runner's variables for verify to judge change on a run of reason, an Integrate or a Preview, as Loom's
+// door hands them (#2eac2mg): the run reason, the change, its base, the change's first parent read from the fixture's
+// repository, which the library's FirstParent holds it to, and the history holding it.
+func (fixture *integrateJobFixture) judging(reason report.RunReason, change string) []string {
+	fixture.test.Helper()
+	base := fixture.git(fixture.repository, "rev-parse", change+"^1")
+	return []string{steward.VariableRunReason + "=" + string(reason), steward.VariableChangeCommit + "=" + change,
+		steward.VariableBaseCommit + "=" + base, steward.VariableGitRepository + "=" + fixture.historyRepository()}
+}
+
+// warming is the runner's variables for a Warm, Loom's fill of main's tip, as Loom's door hands them: the run reason
+// and the base, main's tip, the commit a Warm judges and runs at.
+func (fixture *integrateJobFixture) warming() []string {
+	fixture.test.Helper()
+	return []string{steward.VariableRunReason + "=" + string(report.RunReasonWarm),
+		steward.VariableBaseCommit + "=" + fixture.git(fixture.repository, "rev-parse", "main")}
+}
+
 // arguments is what the stand-in bash was handed for kind, one a line, nil when that script never ran.
 func (fixture *integrateJobFixture) arguments(kind string) []string {
 	fixture.test.Helper()
@@ -387,29 +408,29 @@ type landingSaid struct {
 	written string
 }
 
-// readLanding reads an integrate job's output as Loom's finisher does, failing the test when its lines aren't in order
-// or its performance line is neither `unchanged` nor a record in padded base64 that reads (#6v8r4nn).
+// readLanding reads what an integrate job that passed integrates with as Loom does: the tree and message from its
+// report's Integration, and its last lines, `performance <record>` and `integrated <tree>`, failing the test when the
+// report holds no Integration, the lines aren't last and in order, or the performance line is neither `unchanged` nor a
+// record in padded base64 that reads (#6v8r4nn).
 func readLanding(test *testing.T, output string) landingSaid {
 	test.Helper()
+	result := readFramedReport(test, output, 0)
+	said := landingSaid{}
+	integrations := 0
+	for _, object := range result.Objects {
+		if integration, isIntegration := object.Object.(report.Integration); isIntegration {
+			said.tree, said.message = integration.Tree, integration.Message+"\n"
+			integrations++
+		}
+	}
 	lines := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
-	// The steward library's lines for a person, each step's and the verb's, come before the landing's, which the
-	// finisher reads by their marker.
-	if first := slices.IndexFunc(lines, func(line string) bool {
-		return strings.HasPrefix(line, integrateJobMarker)
-	}); first > 0 {
-		lines = lines[first:]
+	if integrations != 1 || len(lines) < 2 || lines[len(lines)-1] != "integrated "+said.tree {
+		test.Fatalf("the report's Integration and the landing's last line don't read as one:\n%s", output)
 	}
-	begin := slices.Index(lines, integrateJobMarker+"message begin")
-	end := slices.Index(lines, integrateJobMarker+"message end")
-	if begin != 2 || end <= begin || end != len(lines)-2 {
-		test.Fatalf("the landing's lines are out of order:\n%s", output)
+	performance, performanceFound := strings.CutPrefix(lines[len(lines)-2], integrateJobMarker+"performance ")
+	if !performanceFound {
+		test.Fatalf("the landing's performance line isn't before its last:\n%s", output)
 	}
-	tree, treeFound := strings.CutPrefix(lines[1], integrateJobMarker+"tree ")
-	performance, performanceFound := strings.CutPrefix(lines[0], integrateJobMarker+"performance ")
-	if !performanceFound || !treeFound || lines[len(lines)-1] != "integrated "+tree {
-		test.Fatalf("the landing's lines don't read:\n%s", output)
-	}
-	said := landingSaid{tree: tree, message: strings.Join(lines[begin+1:end], "\n") + "\n"}
 	if performance == "unchanged" {
 		return said
 	}
@@ -423,6 +444,22 @@ func readLanding(test *testing.T, output string) landingSaid {
 	}
 	said.record, said.written = &record, string(contents)
 	return said
+}
+
+// integrationOf is the tree and message ran's report integrates with, failing the test when it holds none or more
+// than one.
+func (fixture *integrateJobFixture) integrationOf(ran integrateJobRan) report.Integration {
+	fixture.test.Helper()
+	integrations := []report.Integration{}
+	for _, object := range fixture.readReport(ran).Objects {
+		if integration, isIntegration := object.Object.(report.Integration); isIntegration {
+			integrations = append(integrations, integration)
+		}
+	}
+	if len(integrations) != 1 {
+		fixture.test.Fatalf("the report holds %d Integrations, want one:\n%s", len(integrations), ran.output)
+	}
+	return integrations[0]
 }
 
 // checkMergesOwnTree checks that the tree the integrate job said is the merge's own, with nothing written into it.
@@ -1075,10 +1112,10 @@ func TestAnIntegrateJobWithNoMessageTakesThePullRequestsTitle(test *testing.T) {
 	merge := fixture.git(fixture.repository, "commit-tree", tree, "-p", "main", "-p", candidate, "-m",
 		"Merge pull request #7 from system-inc/branch", "-m", "the census train, read whole (#"+fixtureTask+")")
 	fixture.git(fixture.repository, "push", "-q", fixture.historyRepository(), merge+":refs/heads/merge")
-	job := exec.Command(fixture.wrapper, "verify", "--merge", merge, "--task", fixtureTask)
+	job := exec.Command(fixture.wrapper, "verify", "--task", fixtureTask)
 	job.Dir = fixture.job
-	job.Env = append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository, "rev-parse",
-		"main"))
+	job.Env = append(append(fixture.environment, integrateJobCommitVariable+"="+fixture.git(fixture.repository,
+		"rev-parse", "main")), fixture.judging(report.RunReasonIntegrate, merge)...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	job.Stdout, job.Stderr = &output, &errorOutput
@@ -1114,7 +1151,7 @@ func TestAnIntegrateJobCountsThePullRequestsCommitsInItsHistory(test *testing.T)
 	main := fixture.git(fixture.repository, "rev-parse", "main")
 	count := func(want string) {
 		test.Helper()
-		ran := fixture.runJob([]string{"--merge", merge, "--task", fixtureTask})
+		ran := fixture.runJob([]string{"--task", fixtureTask}, fixture.judging(report.RunReasonIntegrate, merge)...)
 		if ran.exit != 0 {
 			test.Fatalf("the integrate job exited %d:\n%s", ran.exit, ran.errors)
 		}
@@ -1158,7 +1195,11 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 			if row.empty {
 				fixture.environment = append(fixture.environment, integrateJobHistoryVariable+"="+test.TempDir())
 			}
-			ran := fixture.integrateJob(merge)
+			// The runner's STEWARD_GIT_REPOSITORY is left out as well, so the job is handed no history by either name.
+			judged := slices.DeleteFunc(fixture.judging(report.RunReasonIntegrate, merge), func(variable string) bool {
+				return strings.HasPrefix(variable, steward.VariableGitRepository+"=")
+			})
+			ran := fixture.runJob([]string{"--task", fixtureTask}, judged...)
 			if ran.exit != 1 || ran.integrated != "" {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit,
 					ran.lastLine, ran.errors)
@@ -1177,10 +1218,10 @@ func TestAnIntegrateJobWithNoHistoryRefusesBeforeAnythingIsCopied(test *testing.
 	}
 }
 
-// A merge its history doesn't hold refuses in the preflight, saying the history holds no such merge, though the
-// house's mirrors hold it: the merge is read from the history alone, so the house's objects, which the job's own
-// cohere.git borrows after the history's for the measurement's reference (integrateJobHouseMirrors), never vouch for a
-// merge the runner didn't copy. Nothing is copied, measured or tested.
+// A merge its history doesn't hold ends the run not now, in the library's FirstParent, saying the runner's copy of the
+// history is behind it, though the house's mirrors hold it: the merge is read from the history alone, so the house's
+// objects, which the job's own cohere.git borrows after the history's for the measurement's reference
+// (integrateJobHouseMirrors), never vouch for a merge the runner didn't copy. Nothing is copied, measured or tested.
 func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -1190,21 +1231,33 @@ func TestAnIntegrateJobRefusesAMergeItsHistoryLacks(test *testing.T) {
 	fixture.git(fixture.repository, "init", "-q", "--bare", house)
 	fixture.git(fixture.repository, "push", "-q", house, merge+":refs/heads/merge")
 	ran := fixture.integrateJob(merge)
-	if ran.exit != 1 || ran.integrated != "" {
-		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit, ran.lastLine,
-			ran.errors)
+	if ran.exit != 75 || ran.integrated != "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 75 and no landing:\n%s", ran.exit,
+			ran.lastLine, ran.errors)
 	}
-	for _, want := range []string{fixture.historyRepository() + " holds no merge " + merge + " of two parents",
-		"verify step preflight refused in "} {
-		if !strings.Contains(ran.errors, want) {
-			test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
-		}
-	}
-	if !fixture.stepFailed(ran, "Preflight") {
-		test.Errorf("the integrate job's report doesn't end Preflight Failed:\n%s", ran.errors)
+	if want := steward.VariableGitRepository +
+		" doesn't hold the change " +
+		merge; !strings.Contains(ran.errors, want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 	}
 	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
 		test.Errorf("a merge the history never held ran %q", calls)
+	}
+}
+
+// The job's own cohere.git borrows the history's objects first and the house's after them, which the measurement's
+// reference reads (integrateJobHouseMirrors), so the merge, which the history holds, is read from the history.
+func TestAnIntegrateJobsMirrorBorrowsTheHistoryBeforeTheHouse(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	merge := fixture.merged()
+	house := filepath.Join(fixture.house, "cohere.git")
+	fixture.git(fixture.repository, "init", "-q", "--bare", house)
+	ran := fixture.integrateJob(merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s", ran.exit, ran.lastLine,
+			ran.errors)
 	}
 	alternates := string(readMaybeMissing(test, filepath.Join(fixture.home, integrateJobScratch, "mirrors",
 		"cohere.git", "objects", "info", "alternates")))
@@ -1327,23 +1380,78 @@ func TestAnIntegrateJobCarriesItsHistorysShallowFile(test *testing.T) {
 	}
 }
 
-// A merge whose first parent isn't the commit the job runs at refuses before anything is copied, measured or tested:
-// its code wouldn't be the main it judges.
+// A merge whose first parent isn't the base the runner names is refused by the library's FirstParent, the first step,
+// before anything is copied, measured or tested: it isn't the merge made on the main it would be judged against.
 func TestAnIntegrateJobRefusesAMergeOntoAnotherMain(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	merge := fixture.merged()
 	elsewhere := fixture.git(fixture.worktree("b"), "rev-parse", "HEAD")
-	ran := fixture.integrateJob(merge, integrateJobCommitVariable+"="+elsewhere)
+	ran := fixture.integrateJob(merge, steward.VariableBaseCommit+"="+elsewhere)
 	if ran.exit != 1 || ran.integrated != "" {
 		test.Fatalf("the integrate job exited %d, its last line %q, want 1 and no landing:\n%s", ran.exit, ran.lastLine,
 			ran.errors)
 	}
-	if want := "and this job runs at " + shortCommit(elsewhere); !strings.Contains(ran.errors, want) {
-		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	if want := "and " +
+		steward.VariableBaseCommit +
+		" is " +
+		elsewhere +
+		", so it isn't the merge made on the base"; !strings.Contains(ran.errors, want) ||
+		!fixture.stepFailed(ran, steward.FirstParentStepName) {
+		test.Errorf("the integrate job doesn't fail FirstParent saying %q:\n%s", want, ran.errors)
 	}
 	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
 		test.Errorf("a merge onto another main ran %q", calls)
+	}
+}
+
+// An Integrate the runner hands no base is refused before any step, exiting 2: the library holds the change's first
+// parent to the base only when one is named, so a merge onto a main that has since moved would land with nothing having
+// checked what it was merged onto (the reviewer's probe on #1278: a merge onto main, main moved one commit, and an
+// Integrate at the new main with no base).
+func TestAnIntegrateJobWithNoBaseIsRefused(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	merge := fixture.merged()
+	worktree := fixture.worktree("b")
+	writeFixtureFile(test, filepath.Join(worktree, "moved.go"), "package fixture\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("main moves one commit"))
+	moved := fixture.git(worktree, "rev-parse", "HEAD")
+	fixture.git(fixture.repository, "update-ref", "refs/heads/main", moved)
+	baseless := slices.DeleteFunc(fixture.judging(report.RunReasonIntegrate, merge), func(variable string) bool {
+		return strings.HasPrefix(variable, steward.VariableBaseCommit+"=")
+	})
+	ran := fixture.runJob([]string{"--task", fixtureTask}, append(baseless, integrateJobCommitVariable+"="+moved)...)
+	if ran.exit != 2 || ran.integrated != "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s", ran.exit, ran.lastLine,
+			ran.errors)
+	}
+	if want := steward.VariableBaseCommit + " names no base to judge the change against"; !strings.Contains(ran.errors,
+		want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	}
+	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
+		test.Errorf("an Integrate with no base ran %q", calls)
+	}
+}
+
+// Through Loom's door the job's tree is the change itself, so the commit it runs at, LOOM_JOB_COMMIT, is not main: an
+// Integrate judges the merge against the base the runner names, and lands it saying it merged onto that base.
+func TestAnIntegrateJobJudgesAgainstItsBaseNotTheCommitItRunsAt(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	merge := fixture.merged()
+	base := fixture.git(fixture.repository, "rev-parse", merge+"^1")
+	ran := fixture.integrateJob(merge, integrateJobCommitVariable+"="+merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s", ran.exit, ran.lastLine,
+			ran.errors)
+	}
+	if want := " merged onto main at " + shortCommit(base) + " as " + shortCommit(merge); !strings.Contains(ran.errors,
+		want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
 	}
 }
 
@@ -1724,7 +1832,10 @@ func TestAnIntegrateJobsPoolHangsFromItsOwnHome(test *testing.T) {
 		test.Fatalf("the job's pool %s couldn't stamp its look at the Go cache", pool)
 	}
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-	ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask}, integrateJobCommitVariable+"="+candidate)
+	ran := fixture.runJob(
+		[]string{"--task", fixtureTask},
+		append(fixture.judging(report.RunReasonPreview, merge), integrateJobCommitVariable+"="+candidate)...,
+	)
 	if ran.exit != 0 {
 		test.Fatalf("the proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}

@@ -7,9 +7,10 @@
 //	go run ./command/steward exec -- <command>     any other heavy command: a bench, a cohere run, clang
 //	go run ./command/steward exec --gate -- <cmd>  a commit gate's command, ahead of everyone else in line (pool.go)
 //	go run ./command/steward test --bounded <pkg>  under a process limit and a deadline, for a mutant (bound.go)
-//	go run ./command/steward verify --merge <sha>  Loom's job on Shackler: a merge measured and gated
-//	go run ./command/steward verify --fill         Loom's cold fill: main's tip gated as copied, measuring nothing
-//	go run ./command/steward explain [<record>]    what cohere checks and needs, or a record in plain words
+//	go tool steward verify --task <id>             Loom's job, launched through its door: what it judges, the runner
+//	                                               says in STEWARD_RUN_REASON and the STEWARD_ variables beside it
+//	go run ./command/steward describe              what cohere checks and needs
+//	go run ./command/steward explain <record>      a record in plain words
 //	go run ./command/steward release --version <v> [--stage build|assemble|swift-contract]
 //	                                               a release's packages staged, on one machine or across several
 //	go run ./command/steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title>
@@ -27,11 +28,11 @@
 //	go run ./command/steward global-update install|uninstall
 //	                                               the agent keeping the npm global cohere new (global_update.go)
 //
-// Every one of them but explain, release, status, quiet, worktree, swift-toolchain, copy-paths and whole-tree takes a
-// token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores (pool.go).
-// A dozen members each running go on all sixteen cores held the machine at load 110 to 180, and made every run
-// slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with the
-// pool held (cache.go).
+// Every one of them but describe, explain, release, status, quiet, worktree, swift-toolchain, copy-paths and whole-tree
+// takes a token from the machine's pool, in arrival order, and runs with Go held to the token's share of the cores
+// (pool.go). A dozen members each running go on all sixteen cores held the machine at load 110 to 180, and made every
+// run slower, not only later. When a token's run ends, the Go build cache is looked at, and trimmed under its cap with
+// the pool held (cache.go).
 //
 // A whole-module run never passes -count=1. Go's test cache skips every package whose inputs did not
 // change, which on a one-file change is most of the module, and -count=1 throws that away. A flaky test
@@ -112,13 +113,9 @@ func runCommandLine() int {
 		// At the priority it was started with, never niced: its measurement is Shackler's numbers of record. Its steps
 		// run through the steward library (integrate_job_run_steward.go).
 		return integrateJob(os.Args[2:])
-	case "generate":
-		// Every generator of cohere's run as a step of its own, failing on any file it changed or no longer makes
-		// (generate.go). It runs go, so on a shared machine run it under `steward exec` to wait its turn.
-		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
-	case "explain":
-		// What cohere checks and needs, or a report in plain words, as the house's steward contract says it. It runs no
-		// step, so it needs no job.
+	case "describe", "explain":
+		// What cohere checks and needs (describe), or a report in plain words (explain), as the house's steward
+		// contract says them. Neither runs a step, so neither needs a job.
 		return steward.Run(cohereProject(nil), os.Args[1:], stewardEnvironment())
 	case "release":
 		// A release staged on several machines, or whole here (release.go). It takes no token, since a release runner
@@ -159,13 +156,13 @@ func usage() int {
 		"       steward copy-paths   what an integrate job's runner copies for steward to build and start, as JSON\n"+
 		"       steward whole-tree --merge <sha> --store <dir> --work <dir> [--through-runner]\n"+
 		"         the whole tree readers' stage alone, run at the top of a checkout of the merge\n"+
-		"       steward verify --merge <sha> --task <id> [--message <what it integrates>]\n"+
-		"       steward verify --fill --task <id>   main's tip judged as copied, filling the cache, measuring "+
-		"nothing\n"+
-		"         either frames its report on standard output, or writes it where --report <path> says\n"+
+		"       steward verify --task <id> [--message <what it integrates>]   what the runner's STEWARD_RUN_REASON "+
+		"says: an Integrate's merge measured and gated, a Preview's proved, a Warm's base filling the cache, or a "+
+		"Local run's checkout\n"+
+		"         it frames its report on standard output, or writes it where --report <path> says\n"+
 		"       steward verify --help   what verify takes and the steps it runs, running nothing\n"+
-		"       steward explain [<report>]   what cohere checks and needs, or a report in plain words\n"+
-		"       steward generate   every generator run, failing on any file it changed or no longer makes\n"+
+		"       steward describe   what cohere checks and needs\n"+
+		"       steward explain <report>   a report in plain words\n"+
 		"       steward release --version <v> [--stage build|assemble|swift-contract]   a release's packages "+
 		"staged\n"+
 		"       steward verify --preflight-only --pull-request-head <sha> --task <id> --title <title> "+
