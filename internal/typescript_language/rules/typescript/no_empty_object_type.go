@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	esregexp "github.com/system-inc/cohere/internal/typescript_language/ecmascript/regexp"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
 var messageEmptyInterface = rule.Message{
@@ -156,24 +157,37 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // upstream, the type scope its parameters live in, so its question finds nothing and it is always
 // offered the rewrite; kept as upstream's, and measured.
 //
-// # An augmentation target: `@augmentationTarget <why>`
+// # An augmentation target: `extends AugmentationTargetInterface`
 //
 // One empty interface is not a mistake: the one a library declares so that projects can add members to it by
 // declaration merging, as Structure's ProductIdentifiersInterface is, which each project fills from its own
 // `declare module` block. It has to be an interface, since a type alias cannot be merged into, and the library
-// has nothing to put in it. Its own doc comment says so once, with the reason:
+// has nothing to put in it. It says so in its type, by extending the marker, with the reason in an ordinary comment:
 //
-//	/** @augmentationTarget each project adds its product identifiers by module augmentation */
-//	export interface ProductIdentifiersInterface {}
+//	// Each project adds its product identifiers by module augmentation.
+//	export interface ProductIdentifiersInterface extends AugmentationTargetInterface {}
 //
-// An empty interface whose doc comment carries the tag with a reason is then not reported, whether it extends
-// nothing or one type. Only the tagged declaration is read: another declaration of the same name, a type alias
-// of `{}` and an interface whose comment does not carry the tag report as before. The reason is required. A bare
-// `@augmentationTarget` is reported where it is written, on any interface the rule reads, and exempts nothing,
-// as nexus/correctness-no-caller-data-mutation holds a bare `@processState`. Upstream reads no tag, so this is
-// where cohere and typescript-eslint part: no_empty_object_type.md says how.
+// An empty interface whose one supertype resolves, through any import alias, to AugmentationTargetInterface is then
+// not reported. The marker is recognized by its declaration's name and shape, an exported interface of that name with
+// no type parameters, no supertype and no members (type_checking.IsContractMarkerDeclaration), never by the file
+// declaring it, so a same-named interface holding anything is no marker and its extender reports as before. The
+// marker's own declaration is the one empty interface it needs, and is not reported either. Reading the supertype
+// takes the checker, so without one the marker exempts nothing and the interface reports as upstream's rule does.
+//
+// The doc tag says the same, and is still read beside the marker until each house has moved to it (#6bjfem3): an
+// empty interface whose doc comment carries `@augmentationTarget <why>` is not reported, whether it extends nothing or
+// one type. Only the tagged declaration is read: another declaration of the same name, a type alias of `{}` and an
+// interface whose comment does not carry the tag report as before. The reason is required. A bare
+// `@augmentationTarget` is reported where it is written, on any interface the rule reads, and exempts nothing, as
+// nexus/correctness-no-caller-data-mutation holds a bare `@processState`. Upstream reads no marker and no tag, so this
+// is where cohere and typescript-eslint part: no_empty_object_type.md says how.
 var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	Name: "@typescript-eslint/no-empty-object-type",
+
+	// To resolve an interface's one supertype to the AugmentationTargetInterface marker's declaration, through
+	// imports.
+	NeedsTypeChecker: true,
+
 	Run: func(ruleContext rule.Context, options rule.Given[NoEmptyObjectTypeOptions]) rule.Listeners {
 		settings, ok := options.Read()
 		if !ok {
@@ -182,8 +196,9 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 
 		listeners := rule.Listeners{}
 		if settings.AllowInterfaces != "always" {
+			markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
 			listeners[ast.KindInterfaceDeclaration] = func(node *ast.Node) {
-				checkEmptyInterface(ruleContext, settings, node)
+				checkEmptyInterface(ruleContext, settings, markers, node)
 			}
 		}
 		if settings.AllowObjectTypes != "always" {
@@ -195,9 +210,15 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	},
 }
 
-// checkEmptyInterface reports an interface with no members, unless its extends clause, its name or its
-// `@augmentationTarget` tag exempts it, and reports that tag where it gives no reason.
-func checkEmptyInterface(ruleContext rule.Context, settings NoEmptyObjectTypeOptions, node *ast.Node) {
+// checkEmptyInterface reports an interface with no members, unless its extends clause, its name, its
+// AugmentationTargetInterface supertype or its `@augmentationTarget` tag exempts it, and reports that tag where it
+// gives no reason.
+func checkEmptyInterface(
+	ruleContext rule.Context,
+	settings NoEmptyObjectTypeOptions,
+	markers *type_checking.ContractMarkers,
+	node *ast.Node,
+) {
 	declaration := node.AsInterfaceDeclaration()
 	name := declaration.Name()
 	if name == nil {
@@ -226,6 +247,14 @@ func checkEmptyInterface(ruleContext rule.Context, settings NoEmptyObjectTypeOpt
 	}
 	if isAugmentationTarget {
 		ruleContext.Note("@" + augmentationTargetTag + " " + name.Text())
+		return
+	}
+	if type_checking.IsContractMarkerDeclaration(node, type_checking.AugmentationTargetMarker) {
+		return
+	}
+	if len(extended) == 1 && len(extended[0].TypeArguments()) == 0 &&
+		markers.Names(heritageName(extended[0]), type_checking.AugmentationTargetMarker) {
+		ruleContext.Note("extends " + type_checking.AugmentationTargetMarker.Name + " " + name.Text())
 		return
 	}
 
@@ -400,6 +429,18 @@ func checkEmptyTypeLiteral(ruleContext rule.Context, settings NoEmptyObjectTypeO
 			Fixes: []rule.Fix{ruleContext.ReplaceNode(node, "unknown")},
 		},
 	)
+}
+
+// heritageName is the name a heritage clause's type is written with: an expression with type arguments' expression,
+// or a type reference's name.
+func heritageName(heritage *ast.Node) *ast.Node {
+	if heritage.Kind == ast.KindTypeReference {
+		return heritage.AsTypeReferenceNode().TypeName
+	}
+	if heritage.Kind == ast.KindExpressionWithTypeArguments {
+		return heritage.Expression()
+	}
+	return nil
 }
 
 // heritageTypes returns the types an interface extends, across every heritage clause.

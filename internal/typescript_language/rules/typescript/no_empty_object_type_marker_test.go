@@ -1,0 +1,136 @@
+package typescript
+
+import (
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// emptyObjectMarkerFiles declare AugmentationTargetInterface the way a library does, in Markers.ts, passed on by
+// Reexport.ts, and the same name in three shapes that are no marker: with a member, unexported, and generic.
+var emptyObjectMarkerFiles = map[string]string{
+	"/repository/source/Markers.ts":    "export interface AugmentationTargetInterface {}\n",
+	"/repository/source/Reexport.ts":   "export * from './Markers';\n",
+	"/repository/source/WithMember.ts": "export interface AugmentationTargetInterface {\n    readonly marked?: true;\n}\n",
+	"/repository/source/Unexported.ts": "interface AugmentationTargetInterface {}\nexport type { AugmentationTargetInterface };\n",
+	"/repository/source/Generic.ts":    "export interface AugmentationTargetInterface<Value> {}\n",
+	"/repository/source/Intermediate.ts": "import type { AugmentationTargetInterface } from './Markers';\n" +
+		"export interface LocalTargetInterface extends AugmentationTargetInterface {}\n",
+}
+
+// emptyObjectMarkerRun runs the rule typed on subject beside the marker files.
+func emptyObjectMarkerRun(test *testing.T, subject string) rule_testing.Result {
+	test.Helper()
+	files := map[string]string{emptyObjectFile: subject}
+	for name, source := range emptyObjectMarkerFiles {
+		files[name] = source
+	}
+	return rule_testing.RunTypedFiles(test, NoEmptyObjectType, files, emptyObjectFile)
+}
+
+// An empty interface extending AugmentationTargetInterface stays empty, as one tagged `@augmentationTarget` does: the
+// supertype resolved through a plain, renamed or namespace import and a re-export to the marker's declaration, an
+// exported empty interface of that name. A same-named interface with a member, one not exported, a generic one, an
+// interface that itself extends the marker, and an alias of the marker are no marker, so the interface extending them
+// reports, as the baseline extending a plain empty interface does. The tag beside the marker still reads (#6bjfem3).
+func TestNoEmptyObjectTypeReadsTheAugmentationTargetMarker(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name     string
+		subject  string
+		findings []string
+	}{
+		{"a plain empty supertype, the baseline",
+			"interface BaseInterface {}\nexport interface RegistryInterface extends BaseInterface {}\n",
+			[]string{"noEmptyInterface", "noEmptyInterfaceWithSuper"}},
+		{"the marker",
+			"import type { AugmentationTargetInterface } from './Markers';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface {}\n",
+			nil},
+		{"a renamed import",
+			"import type { AugmentationTargetInterface as TargetInterface } from './Markers';\n" +
+				"export interface RegistryInterface extends TargetInterface {}\n",
+			nil},
+		{"a namespace import",
+			"import type * as Markers from './Markers';\n" +
+				"export interface RegistryInterface extends Markers.AugmentationTargetInterface {}\n",
+			nil},
+		{"a re-export",
+			"import type { AugmentationTargetInterface } from './Reexport';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface {}\n",
+			nil},
+		{"a same-named interface with a member",
+			"import type { AugmentationTargetInterface } from './WithMember';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+		{"a same-named interface not exported",
+			"import type { AugmentationTargetInterface } from './Unexported';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+		{"a same-named generic interface",
+			"import type { AugmentationTargetInterface } from './Generic';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface<string> {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+		{"an interface that extends the marker in turn",
+			"import type { LocalTargetInterface } from './Intermediate';\n" +
+				"export interface RegistryInterface extends LocalTargetInterface {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+		{"an alias of the marker",
+			"import type { AugmentationTargetInterface } from './Markers';\n" +
+				"type TargetType = AugmentationTargetInterface;\n" +
+				"export interface RegistryInterface extends TargetType {}\n",
+			[]string{"noEmptyInterfaceWithSuper"}},
+		{"the tag beside the marker",
+			"import type { AugmentationTargetInterface } from './Markers';\n" +
+				"export interface RegistryInterface extends AugmentationTargetInterface {}\n" +
+				"/** @augmentationTarget projects merge their members into it */\nexport interface CatalogInterface {}\n",
+			nil},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := emptyObjectMarkerRun(test, testCase.subject)
+			if len(testCase.findings) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, testCase.findings...)
+		})
+	}
+}
+
+// The marker's own declaration is the one empty interface it needs, so it is not reported, and is counted under no
+// note, since it exempts no interface but itself. A same-named declaration in any other shape reports as any empty
+// interface does.
+func TestNoEmptyObjectTypeLetsTheAugmentationTargetMarkerStayEmpty(test *testing.T) {
+	test.Parallel()
+
+	marker := rule_testing.RunTypedFiles(test, NoEmptyObjectType, emptyObjectMarkerFiles,
+		"/repository/source/Markers.ts")
+	rule_testing.ExpectClean(test, marker)
+	if len(marker.Notes) != 0 {
+		test.Errorf("noted %v, want nothing", marker.Notes)
+	}
+	for _, file := range []string{"/repository/source/Unexported.ts", "/repository/source/Generic.ts"} {
+		rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, NoEmptyObjectType, emptyObjectMarkerFiles,
+			file), "noEmptyInterface")
+	}
+}
+
+// An interface extending the marker is counted under a note naming it, so --coverage can say what each marker exempts.
+// Without a checker the supertype can't be resolved, so the marker exempts nothing and the interface reports as
+// upstream's rule reports it.
+func TestNoEmptyObjectTypeCountsTheAugmentationTargetMarker(test *testing.T) {
+	test.Parallel()
+
+	subject := "import type { AugmentationTargetInterface } from './Markers';\n" +
+		"export interface RegistryInterface extends AugmentationTargetInterface {}\n"
+	typed := emptyObjectMarkerRun(test, subject)
+	rule_testing.ExpectClean(test, typed)
+	if typed.Notes["extends AugmentationTargetInterface RegistryInterface"] != 1 {
+		test.Errorf("noted %v, want the interface counted under the marker", typed.Notes)
+	}
+	rule_testing.ExpectFindings(test, rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, subject),
+		"noEmptyInterfaceWithSuper")
+}

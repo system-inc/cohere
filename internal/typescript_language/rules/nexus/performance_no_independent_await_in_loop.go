@@ -7,6 +7,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/doc_tags"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -73,20 +74,26 @@ func messagePerformanceNoIndependentAwaitInLoop() rule.Message {
 // hooks[index]()`) runs code the loop was handed rather than work it starts on an item, and a list of
 // hooks or cleanups is usually run in turn on purpose. A method called on the element (`await
 // user.save()`) is the item's own work and still counts. And an await on a call to a method whose
-// declaration, or a method it overrides or implements at any depth, carries `@runsInOrder <why>` does
+// declaration, or a method it overrides or implements at any depth, returns `RunsInOrderType<...>` does
 // not count, so a hook's contract is said once where the hook is declared rather than at every loop
 // that runs the hooks:
 //
 //	interface ModuleInterface {
-//	    /** @runsInOrder a module's setup can rely on every module listed before it */
-//	    onInitialize(configuration: ConfigurationInterface): Promise<void>;
+//	    // A module's setup can rely on every module listed before it.
+//	    onInitialize(configuration: ConfigurationInterface): RunsInOrderType<Promise<void>>;
 //	}
 //
-// The method is the one the call resolves to through the checker, found as
-// nexus/correctness-no-caller-data-mutation finds a `@mutates` contract, so a method that only shares a
-// tagged one's name is not it. The tag goes on a method declaration or an interface's method signature.
-// A bare `@runsInOrder` is reported where it is written (`runsInOrderWithoutReason`) and declines
-// nothing.
+// The marker is an identity alias declared once in Nexus, read from the return type as written and
+// recognized by its declaration's name and shape (type_checking.ContractMarkers), through any import
+// alias, re-export or namespace import, or one non-generic alias whose body names it. A class
+// implementing the interface needn't repeat it. The method is the one the call resolves to through the
+// checker, found as nexus/correctness-no-caller-data-mutation finds a `MutatedType` contract, so a
+// method that only shares a marked one's name is not it. The marker goes on a method declaration or an
+// interface's method signature.
+//
+// The doc tag `@runsInOrder <why>` says the same and is still read beside the marker until each house
+// has moved to it (#6bjfem3). A bare `@runsInOrder` is reported where it is written
+// (`runsInOrderWithoutReason`) and declines nothing.
 //
 // No loop-carried state. Every identifier in the body is resolved through the checker, and a
 // binding is outer when none of its declarations lies inside the loop. Then:
@@ -202,12 +209,13 @@ var PerformanceNoIndependentAwaitInLoop = rule.Rule[rule.NoOptions]{
 
 		// Read at the file's first loop rather than for every file, since most files hold none.
 		var functions *bugFunctions
+		markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
 		check := func(node *ast.Node) {
 			if functions == nil {
 				read := newBugFunctions(ruleContext.TypeChecker, ruleContext.Program)
 				functions = &read
 			}
-			analysis := newIndependentAwaitLoopAnalysis(ruleContext, *functions, node)
+			analysis := newIndependentAwaitLoopAnalysis(ruleContext, *functions, markers, node)
 			if analysis == nil || !analysis.isIndependent() {
 				return
 			}
@@ -248,6 +256,7 @@ type independentAwaitLoopPath struct {
 func newIndependentAwaitLoopAnalysis(
 	ruleContext rule.Context,
 	functions bugFunctions,
+	markers *type_checking.ContractMarkers,
 	loop *ast.Node,
 ) *independentAwaitLoopAnalysis {
 	analysis := &independentAwaitLoopAnalysis{
@@ -256,6 +265,7 @@ func newIndependentAwaitLoopAnalysis(
 		taintedSymbols: map[*ast.Symbol]bool{},
 		orderedBodies:  map[*ast.Node]bool{},
 		bugFunctions:   functions,
+		markers:        markers,
 	}
 
 	switch loop.Kind {

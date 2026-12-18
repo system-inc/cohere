@@ -145,77 +145,98 @@ func correctnessNoCallerDataMutationMessage() rule.Message {
 //     passes another value, and a caller outside the cycle that passes a value it shares each keep it
 //     reported.
 //
-// # Process state: `@processState <why>`
+// # The contracts, said in the type
+//
+// Three contracts let a declaration say once what would otherwise be a suppression at every write. Each
+// is a marker in the type where the contract applies, an identity alias TypeScript sees through:
+// `MutatedType<Value>`, `ProcessStateType<Value>` and `InstallsAccessorType<Value>`, declared once in
+// Nexus. The checker erases an identity alias from every type it produces, so each is read from the
+// annotation as written, resolved through the checker to its declaration, and recognized by that
+// declaration's name and shape rather than by where it is declared
+// (type_checking.ContractMarkers). An annotation names a marker directly, through any import alias,
+// re-export or namespace import, or through one non-generic alias whose body does, `type HubType =
+// ProcessStateType<HubInterface>`. A generic alias wrapping the marker, a union or an array holding it,
+// and a same-named alias of any other shape are no marker, and the write still reports. A marker needs
+// no reason; the reason is an ordinary comment beside the declaration.
+//
+// Each was a doc tag first, and the tags are still read beside the markers until each house has moved
+// to them (#6bjfem3). A tag carries its reason after its name, and a bare one is reported where it is
+// written and exempts nothing, so a tag can never hide a write without saying why.
+//
+// # Process state: `ProcessStateType<Value>`
 //
 // Some objects are not a caller's data but state the whole process shares: a long-lived hub on
 // `globalThis` that every helper is handed, an observer, a registry. Writing through one is what it is
-// for, and suppressing each write says the same sentence at every site. So a type can declare it once,
-// at its own declaration, with a doc tag and the reason:
+// for, and suppressing each write says the same sentence at every site. So the parameter's type says
+// it, once for the hub's type when an alias declares it:
 //
-//	/** The live observer, one per process. @processState every helper updates its counters */
-//	export interface ObserverInterface { ... }
+//	// The live observer, one per process, which every helper updates.
+//	type ObserverHubType = ProcessStateType<ObserverHubInterface>;
+//	function reconcile(hub: ObserverHubType) { hub.count += 1; }
 //
-// A write through a parameter whose declared type is that type is then exempt. The match is exact:
-// the parameter's declared type, after alias resolution, is the tagged symbol itself (an interface,
-// a class, or a type alias). A union containing it, `Partial<Hub>`, `Readonly<Hub>`, `Hub[]`, and an
-// interface extending it are each a different type and are not exempt, so a tag cannot spread past the
-// one type that says it. An optional parameter is a union with `undefined` and is not exempt either.
+// A write through a parameter whose own annotation names the marker is then exempt. A name
+// destructured from that parameter is not the parameter, and an unmarked parameter of the same type
+// still reports.
 //
-// The reason is required. A bare `@processState` is reported where it is written, and it exempts
-// nothing, so a tag can never hide a write without saying why.
+// The tag says it on the type's own declaration, `@processState <why>` on an interface, a class or a
+// type alias, and exempts a write through a parameter whose declared type, after alias resolution, is
+// the tagged symbol itself. A union containing it, `Partial<Hub>`, `Readonly<Hub>`, `Hub[]`, an
+// interface extending it and an optional parameter are each a different type and are not exempt, so a
+// tag cannot spread past the one type that says it.
 //
-// # An out-parameter by contract: `@mutates <parameter> <why>`
+// # An out-parameter by contract: `MutatedType<Value>`
 //
 // Some methods are handed a record to fill in, and that is their contract rather than a side effect.
 // A scheduled job's abstract `run(entity, context)` in Base is the case: the scheduler persists
 // `entity` after `run` returns, so every override writes its outcome onto it. Stating that at each of
-// api's 26 overrides says one sentence 26 times. So the method that defines the contract says it once:
+// api's 26 overrides says one sentence 26 times. So the method that defines the contract says it once,
+// on the parameter:
 //
-//	/** @mutates entity the scheduler persists the record after run returns */
-//	protected abstract run(entity: JobRecordInterface, context: ContextInterface): Promise<void>;
+//	// The scheduler persists the record after run returns.
+//	protected abstract run(entity: MutatedType<JobRecordInterface>, context: ContextInterface): Promise<void>;
 //
-// A write through that parameter is then exempt in the tagged method and in every method that
+// A write through that parameter is then exempt in the marked method and in every method that
 // overrides or implements it, at any depth. The override is found through the checker: the class's
 // and interface's base types are asked for a member of the method's name, and that member's own
-// declarations are read, so a method that only shares the name, or the parameter's name, with a tagged
+// declarations are read, so a method that only shares the name, or the parameter's name, with a marked
 // one overrides nothing and still reports. An override may rename the parameter, so it is matched by
-// position in the tagged declaration's list, never by name. Every other parameter of the method still
-// reports, and so does a plain function's, since a method's tag reaches only methods.
+// position in the marked declaration's list, never by name. Every other parameter of the method still
+// reports, and so does a plain function's, since a method's contract reaches only methods.
 //
-// A function declaration declares its own parameters and overrides nothing, so its own doc may say the
-// same of them, as a kernel handed a buffer to fill does:
+// A function declaration declares its own parameters and overrides nothing, so its own parameter may
+// carry the marker too, as a kernel handed a buffer to fill does:
 //
-//	/** @mutates into the caller reuses the buffer */
-//	function times(into: number[], vector: number[]): void { ... }
+//	function times(into: MutatedType<number[]>, vector: number[]): void { ... }
 //
-// That exempts writes through the named parameter in that function alone, the same contract
+// That exempts writes through the marked parameter in that function alone, the same contract
 // cohere-go/correctness-no-caller-data-mutation reads from a Go function's doc comment,
-// `// Mutates: <parameter> <why>`. A function expression or an arrow bound to a variable is not read:
-// its doc belongs to the variable's statement, not to the function.
+// `// Mutates: <parameter> <why>`. The marker is read on a method declaration, an interface's method
+// signature and a function declaration, as the tag is.
 //
-// The tag sits on a method declaration, an interface's method signature or a function declaration. A
-// tag without a reason is reported where it is written and exempts nothing, as a bare `@processState`
-// is, and so is one whose first word names none of its method's or function's parameters.
+// The tag says it in the declaration's doc, `@mutates <parameter> <why>`, naming the parameter as text.
+// A tag whose first word names none of its method's or function's parameters is reported where it is
+// written and exempts nothing. A function expression or an arrow bound to a variable is not read: its
+// doc belongs to the variable's statement, not to the function.
 //
-// # A property written through an accessor: `@installsAccessor <why>`
+// # A property written through an accessor: `InstallsAccessorType<Value>`
 //
 // Some decorators install a getter and a setter on the property they decorate when the object is built,
 // which the checker can't see: an ORM's column decorator turns `@OrmColumn(...) declare status` into an
 // accessor whose setter records the field as changed, so the repository writes back only what changed.
 // Assigning such a property calls that setter, as assigning a declared `set value()` does, so the
-// decorator's own declaration says so once:
+// decorator's return type says so once:
 //
-//	/** @installsAccessor every column gets a setter that records it as changed */
-//	export function OrmColumn(type: ColumnType, options?: ColumnOptions): PropertyDecorator { ... }
+//	// Every column gets a setter that records it as changed.
+//	export function OrmColumn(type: ColumnType): InstallsAccessorType<PropertyDecorator> { ... }
 //
 // An assignment (any operator) or an update of a property one of whose declarations is decorated by a
-// call of, or a reference to, a function whose declaration carries the tag with a reason is then
-// declined. The decorator is resolved by symbol through any import alias, never by name, and an
-// overloaded function is tagged on any of its declarations. Only the decorated property itself: a write
-// into its value (`entity.meta.key = 1`), a collection call on it (`entity.tags.push(tag)`) and a
-// `delete` of it reach no setter and still report, and so does a property decorated by an untagged
-// decorator. The tag goes on a function declaration; a decorator bound to a variable is not read, as
-// `@mutates` on one is not. A bare `@installsAccessor` is reported where it is written
+// call of, or a reference to, a function whose declaration's return type is marked, or whose doc
+// carries `@installsAccessor <why>`, is then declined. The decorator is resolved by symbol through any
+// import alias, never by name, and an overloaded function counts when any of its declarations does.
+// Only the decorated property itself: a write into its value (`entity.meta.key = 1`), a collection call
+// on it (`entity.tags.push(tag)`) and a `delete` of it reach no setter and still report, and so does a
+// property decorated by an unmarked decorator. The marker and the tag go on a function declaration; a
+// decorator bound to a variable is not read. A bare `@installsAccessor` is reported where it is written
 // (`installsAccessorWithoutReason`) and exempts nothing.
 //
 // # No fix
@@ -237,6 +258,7 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil {
 			return nil
 		}
+		markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
 		reportBareTags := func(node *ast.Node) {
 			for _, tag := range correctnessNoCallerDataMutationProcessStateTags(ruleContext.SourceFile, node) {
 				if doc_tags.Reason(ruleContext.SourceFile, tag) == "" {
@@ -293,23 +315,27 @@ var CorrectnessNoCallerDataMutation = rule.Rule[rule.NoOptions]{
 				if !ast.IsAssignmentOperator(binary.OperatorToken.Kind) {
 					return
 				}
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, binary.Left)
+				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, binary.Left)
 			},
 			ast.KindPrefixUnaryExpression: func(node *ast.Node) {
 				prefix := node.AsPrefixUnaryExpression()
 				if prefix.Operator != ast.KindPlusPlusToken && prefix.Operator != ast.KindMinusMinusToken {
 					return
 				}
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, prefix.Operand)
+				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, prefix.Operand)
 			},
 			ast.KindPostfixUnaryExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, node.AsPostfixUnaryExpression().Operand)
+				correctnessNoCallerDataMutationCheckTarget(
+					ruleContext,
+					markers,
+					node.AsPostfixUnaryExpression().Operand,
+				)
 			},
 			ast.KindDeleteExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckTarget(ruleContext, node.AsDeleteExpression().Expression)
+				correctnessNoCallerDataMutationCheckTarget(ruleContext, markers, node.AsDeleteExpression().Expression)
 			},
 			ast.KindCallExpression: func(node *ast.Node) {
-				correctnessNoCallerDataMutationCheckCall(ruleContext, node)
+				correctnessNoCallerDataMutationCheckCall(ruleContext, markers, node)
 			},
 		}
 	},
@@ -347,7 +373,11 @@ var correctnessNoCallerDataMutationWriterNames = func() map[string]bool {
 
 // correctnessNoCallerDataMutationCheckTarget judges the target of an assignment, an update or a
 // `delete`.
-func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target *ast.Node) {
+func correctnessNoCallerDataMutationCheckTarget(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	target *ast.Node,
+) {
 	unwrapped := ast.SkipParentheses(target)
 	if unwrapped.Kind != ast.KindPropertyAccessExpression && unwrapped.Kind != ast.KindElementAccessExpression {
 		return
@@ -364,12 +394,17 @@ func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target
 	}
 	if accessor, throughAccessor := correctnessNoCallerDataMutationInstalledAccessorOf(
 		ruleContext,
+		markers,
 		unwrapped,
 	); throughAccessor {
 		ruleContext.Note(accessor)
 		return
 	}
-	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(ruleContext, parameter); isProcessState {
+	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
+		ruleContext,
+		markers,
+		parameter,
+	); isProcessState {
 		ruleContext.Note(tagged)
 		return
 	}
@@ -382,6 +417,7 @@ func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target
 	}
 	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
 		ruleContext,
+		markers,
 		parameter,
 	); isOutParameter {
 		ruleContext.Note(contract)
@@ -391,7 +427,11 @@ func correctnessNoCallerDataMutationCheckTarget(ruleContext rule.Context, target
 }
 
 // correctnessNoCallerDataMutationCheckCall judges a call of a mutating collection method.
-func correctnessNoCallerDataMutationCheckCall(ruleContext rule.Context, call *ast.Node) {
+func correctnessNoCallerDataMutationCheckCall(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	call *ast.Node,
+) {
 	callee := ast.SkipParentheses(call.AsCallExpression().Expression)
 	if callee.Kind != ast.KindPropertyAccessExpression {
 		return
@@ -413,7 +453,11 @@ func correctnessNoCallerDataMutationCheckCall(ruleContext rule.Context, call *as
 	if receiver.Kind != ast.KindIdentifier && !correctnessNoCallerDataMutationWritesData(ruleContext, receiver) {
 		return
 	}
-	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(ruleContext, parameter); isProcessState {
+	if tagged, isProcessState := correctnessNoCallerDataMutationProcessStateOf(
+		ruleContext,
+		markers,
+		parameter,
+	); isProcessState {
 		ruleContext.Note(tagged)
 		return
 	}
@@ -426,6 +470,7 @@ func correctnessNoCallerDataMutationCheckCall(ruleContext rule.Context, call *as
 	}
 	if contract, isOutParameter := correctnessNoCallerDataMutationOutParameterOf(
 		ruleContext,
+		markers,
 		parameter,
 	); isOutParameter {
 		ruleContext.Note(contract)
@@ -1016,14 +1061,32 @@ func correctnessNoCallerDataMutationIsWriter(ruleContext rule.Context, name *ast
 	return true
 }
 
-// correctnessNoCallerDataMutationProcessStateOf says whether a parameter's declared type is a type
-// declared as process state: the type's own symbol, or the alias it was written through, carries a
-// `@processState` tag with a reason. Exact on purpose, so a union, a mapped or wrapped type, an array
-// and a subtype each fail it.
+// correctnessNoCallerDataMutationProcessStateOf says whether a parameter is declared as process state:
+// its own annotation names ProcessStateType, directly or through one non-generic alias whose body does
+// (type_checking.ContractMarkers.Annotates), or its declared type's own symbol, or the alias it was
+// written through, carries a `@processState` tag with a reason. The marker is read from the
+// parameter's annotation as written, since the checker's type has erased it. Exact on purpose, so a
+// union, a mapped or wrapped type, an array and a subtype each fail it, and a name destructured from
+// a parameter is no parameter the marker is written on.
 //
-// It answers with the note key the exemption is counted under: the tagged type's name and the file
-// declaring it, so --coverage can say which type exempted how many writes.
-func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
+// It answers with the note key the exemption is counted under: the marked annotation, or the alias it
+// was declared through, or the tagged type's name, and the file declaring it, so --coverage can say
+// which type exempted how many writes.
+func correctnessNoCallerDataMutationProcessStateOf(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	parameter *ast.Symbol,
+) (string, bool) {
+	if declaration := parameter.ValueDeclaration(); declaration != nil && declaration.Kind == ast.KindParameter {
+		if marked, through := markers.Annotates(declaration.Type(), type_checking.ProcessStateMarker); marked {
+			if through != nil {
+				return through.Name().Text() + " in " + ast.GetSourceFileOfNode(through).FileName().AsString(), true
+			}
+			file := ast.GetSourceFileOfNode(declaration)
+			annotation := text.TrimWhitespace(file.Text()[declaration.Type().Pos():declaration.Type().End()])
+			return annotation + " in " + file.FileName().AsString(), true
+		}
+	}
 	declared := checker.CheckerGetTypeOfSymbol(ruleContext.TypeChecker, parameter)
 	if declared == nil {
 		return "", false
@@ -1056,12 +1119,17 @@ func correctnessNoCallerDataMutationProcessStateOf(ruleContext rule.Context, par
 // correctnessNoCallerDataMutationInstalledAccessorOf says whether a written access assigns a property
 // through the accessor its decorator installs: the access names the property by a name or a literal key,
 // it is assigned or updated rather than deleted, and one of the property's declarations carries a
-// decorator that resolves, through any import alias, to a function declaration whose doc tags it
+// decorator that resolves, through any import alias, to a function declaration whose return type is
+// marked InstallsAccessorType, read from the annotation as written, or whose doc tags it
 // `@installsAccessor` with a reason.
 //
 // It answers with the note key the exemption is counted under: the decorator's name and the file
 // declaring it.
-func correctnessNoCallerDataMutationInstalledAccessorOf(ruleContext rule.Context, written *ast.Node) (string, bool) {
+func correctnessNoCallerDataMutationInstalledAccessorOf(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	written *ast.Node,
+) (string, bool) {
 	if ast.WalkUpParenthesizedExpressions(written.Parent).Kind == ast.KindDeleteExpression {
 		// A delete removes the accessor itself, and no setter runs.
 		return "", false
@@ -1113,6 +1181,9 @@ func correctnessNoCallerDataMutationInstalledAccessorOf(ruleContext rule.Context
 					continue
 				}
 				file := ast.GetSourceFileOfNode(function)
+				if marked, _ := markers.Annotates(function.Type(), type_checking.InstallsAccessorMarker); marked {
+					return symbol.Name() + " in " + file.FileName().AsString(), true
+				}
 				for _, tag := range doc_tags.Named(file, function, correctnessNoCallerDataMutationInstallsAccessorTag) {
 					if doc_tags.Reason(file, tag) != "" {
 						return symbol.Name() + " in " + file.FileName().AsString(), true
@@ -1152,18 +1223,25 @@ func correctnessNoCallerDataMutationParameterIndex(function *ast.Node, name stri
 
 // correctnessNoCallerDataMutationOutParameterOf says whether a parameter is an out-parameter by
 // contract: its method, or a method its method overrides or implements, or its function declaration,
-// carries `@mutates` naming the parameter at its position, with a reason.
+// declares the parameter at its position one. Either the parameter there is annotated MutatedType,
+// directly or through one non-generic alias whose body is (type_checking.ContractMarkers.Annotates),
+// read from the annotation as written, or the declaration's doc carries `@mutates` naming the
+// parameter, with a reason.
 //
-// It answers with the note key the exemption is counted under, the tagged method or function and
+// It answers with the note key the exemption is counted under, the contract's method or function and
 // parameter and the file declaring them, so --coverage can say which contract excused how many writes.
-func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, parameter *ast.Symbol) (string, bool) {
+func correctnessNoCallerDataMutationOutParameterOf(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	parameter *ast.Symbol,
+) (string, bool) {
 	declaration := correctnessNoCallerDataMutationParameterOf(ruleContext, parameter)
 	if declaration == nil || declaration.Parent == nil {
 		return "", false
 	}
 	function := declaration.Parent
-	// The declarations whose own doc can make the parameter an out-parameter. A function declaration
-	// declares its parameters itself and overrides nothing, so only its own doc speaks for them.
+	// The declarations that can make the parameter an out-parameter. A function declaration declares
+	// its parameters itself and overrides nothing, so only it speaks for them.
 	var contracts []*ast.Node
 	switch function.Kind {
 	case ast.KindMethodDeclaration:
@@ -1184,6 +1262,13 @@ func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, par
 	}
 	for _, contract := range contracts {
 		file := ast.GetSourceFileOfNode(contract)
+		if parameters := contract.Parameters(); position >= 0 && position < len(parameters) {
+			if marked, _ := markers.Annotates(parameters[position].Type(), type_checking.MutatedMarker); marked {
+				written := parameters[position].Name()
+				named := text.TrimWhitespace(file.Text()[written.Pos():written.End()])
+				return correctnessNoCallerDataMutationContractKey(contract, named, file), true
+			}
+		}
 		for _, tag := range doc_tags.Named(
 			file,
 			contract,
@@ -1193,18 +1278,25 @@ func correctnessNoCallerDataMutationOutParameterOf(ruleContext rule.Context, par
 			if reason == "" || correctnessNoCallerDataMutationParameterIndex(contract, named) != position {
 				continue
 			}
-			owner := ""
-			if contract.Parent != nil && contract.Parent.Name() != nil {
-				owner = contract.Parent.Name().Text() + "."
-			}
-			// `export default function(into)` declares no name, and is counted under the name it is
-			// imported by.
-			name := "default"
-			if contract.Name() != nil {
-				name = contract.Name().Text()
-			}
-			return owner + name + "(" + named + ") in " + file.FileName().AsString(), true
+			return correctnessNoCallerDataMutationContractKey(contract, named, file), true
 		}
 	}
 	return "", false
+}
+
+// correctnessNoCallerDataMutationContractKey is the note key an out-parameter's exemption is counted
+// under: the contract's class or interface, its method or function, the parameter as named there, and
+// the file declaring it.
+func correctnessNoCallerDataMutationContractKey(contract *ast.Node, parameter string, file *ast.SourceFile) string {
+	owner := ""
+	if contract.Parent != nil && contract.Parent.Name() != nil {
+		owner = contract.Parent.Name().Text() + "."
+	}
+	// `export default function(into)` declares no name, and is counted under the name it is imported
+	// by.
+	name := "default"
+	if contract.Name() != nil {
+		name = contract.Name().Text()
+	}
+	return owner + name + "(" + parameter + ") in " + file.FileName().AsString()
 }
