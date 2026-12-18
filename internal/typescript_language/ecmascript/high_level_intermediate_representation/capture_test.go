@@ -250,6 +250,33 @@ export function Outer() {
 	}
 }
 
+// TestAShorthandReadMakesAReassignedLetContext: a closure reading a reassigned `let` through a shorthand property,
+// `{ x }`, makes it a context binding, as reading `x` plainly does, so the outer reassignment lowers as StoreContext.
+// The checker names the property at a shorthand's location, not the binding it reads, so the reference has to come
+// from the shorthand's value symbol. Upstream (babel-plugin-react-compiler 1.0.0) lowers both sources to
+// `StoreContext Reassign x`, with the arrow's context holding `x`.
+func TestAShorthandReadMakesAReassignedLetContext(test *testing.T) {
+	test.Parallel()
+
+	for _, read := range []string{"({ x })", "({ x: x })"} {
+		code := `
+export function Outer(props) {
+  let x = props.a;
+  if (props.flag) {
+    x = props.b;
+  }
+  const read = () => ` + read + `;
+  return <div onClick={read} />;
+}
+`
+		outer := lowerTypedFunctions(test, "shorthand.tsx", code)[0]
+		body := instructionNames(outer)
+		if !strings.Contains(body, "StoreContext reassign x") || strings.Contains(body, "StoreLocal reassign x") {
+			test.Errorf("reading %s, the reassignment of x should be a StoreContext, got:\n%s", read, body)
+		}
+	}
+}
+
 // TestCaptureShadowingIsNotCaptured checks that a nested binding of the same name is not a capture.
 //
 // This is the case a name-based implementation gets wrong and a symbol-based one gets right for
