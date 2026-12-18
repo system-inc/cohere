@@ -24,6 +24,8 @@ import (
 //
 // The graph is the program's: every specifier a file names that loads its module when the file runs
 // (imports.SpecifierLoads, so `import type` and `export type` are no edge), resolved to a source file of the program.
+// The binder's SourceFile.Imports() holds an `import()` and a `require()` as well as the static forms, so a component
+// a client file loads through `next/dynamic(() => import('./Chart'))` is in the browser's reach.
 // A module reached by an import whose bindings are used only as types still counts as reached, since dropping such
 // an import is the bundler's choice and this doesn't read uses. That errs toward a module reading as in a browser
 // bundle, so a rule may report one the compiler never sees, never stay silent on one it does.

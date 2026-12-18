@@ -61,6 +61,10 @@ const receiptModule = "export function Receipt() {\n    return <p>receipt</p>;\n
 const pageImportingReceipt = "import { Receipt } from '../components/Receipt';\n" +
 	"export default function Page() {\n    return <Receipt />;\n}\n"
 
+// nextDynamicDeclaration declares `next/dynamic`, which loads a module through an `import()` its callback makes.
+const nextDynamicDeclaration = "declare module 'next/dynamic' {\n" +
+	"    export default function dynamic(load: () => Promise<unknown>): () => null;\n}\n"
+
 // TestServerComponentsOnlyFollowsTheImportGraph: a module is only the server's when an App Router entry or a project
 // entry reaches it and no `'use client'` file or Pages Router page does, whatever lies between.
 func TestServerComponentsOnlyFollowsTheImportGraph(test *testing.T) {
@@ -96,6 +100,19 @@ func TestServerComponentsOnlyFollowsTheImportGraph(test *testing.T) {
 				"components/Lines.ts":    "export { Receipt } from './Receipt';\n",
 				"components/Basket.tsx": "'use client';\nimport { Receipt } from './Lines';\n" +
 					"export function Basket() {\n    return <Receipt />;\n}\n",
+			},
+			want: []string{"app/page.tsx"},
+		},
+		{
+			name: "a module a client file reaches only by a dynamic import",
+			files: map[string]string{
+				"app/page.tsx": "import { Chart } from '../components/Chart';\n" +
+					"export default function Page() {\n    return <Chart />;\n}\n",
+				"components/Chart.tsx": "export function Chart() {\n    return <svg />;\n}\n",
+				"components/Basket.tsx": "'use client';\nimport dynamic from 'next/dynamic';\n" +
+					"const LazyChart = dynamic(() => import('./Chart'));\n" +
+					"export function Basket() {\n    return <LazyChart />;\n}\n",
+				"next-dynamic.d.ts": nextDynamicDeclaration,
 			},
 			want: []string{"app/page.tsx"},
 		},

@@ -414,6 +414,20 @@ export const Receipt = memo((properties: { total: number }) => {
 		ids:      []string{compilerBailoutTodoId},
 	},
 	{
+		name:   "a module a client component reaches only by a dynamic import",
+		source: compilerBailoutReceiptTodo,
+		files: map[string]string{
+			"app/page.tsx": compilerBailoutPage,
+			"components/Basket.tsx": "'use client';\nimport dynamic from 'next/dynamic';\n" +
+				"const LazyReceipt = dynamic(() => import('./Receipt'));\n" +
+				"export function Basket() {\n    return <LazyReceipt />;\n}\n",
+			"next-dynamic.d.ts": "declare module 'next/dynamic' {\n" +
+				"    export default function dynamic(load: () => Promise<unknown>): () => null;\n}\n",
+		},
+		reported: []string{"Receipt"},
+		ids:      []string{compilerBailoutTodoId},
+	},
+	{
 		name:    "a server component page",
 		subject: "app/page.tsx",
 		source: `export default function Page(properties: { compute: () => number; done: () => void }) {
