@@ -530,6 +530,28 @@ func TestConsistencyRequireIdentifierCasingAdvice(test *testing.T) {
 				"reaching the element. Where it names something of ours, as an event does, spell it in " +
 				`lowerCamelCase: "dataLoaded".`,
 		},
+		// A bare prefix names no attribute, and `Pick<React.AriaAttributes, 'aria-'>` would not compile, so it
+		// keeps the advice any other key gets.
+		{
+			"a bare aria prefix",
+			"export interface Bare { 'aria-': string }\n",
+			"requireCamelCaseKey",
+			`The key "aria-" of the type "Bare" is not in our casing, so spell it in lowerCamelCase or ` +
+				`UpperCamelCase: "aria".`,
+		},
+		{
+			"a bare data prefix",
+			"export interface Bare { 'data-': string }\n",
+			"requireCamelCaseKey",
+			`The key "data-" of the type "Bare" is not in our casing, so spell it in lowerCamelCase or ` +
+				`UpperCamelCase: "data".`,
+		},
+		{
+			"a bare custom property prefix",
+			"export type Bare = { '--': string };\n",
+			"requireCamelCaseKeyUnspelled",
+			`The key "--" of the type "Bare" is not in our casing, and no camel spelling reaches it`,
+		},
 		{
 			"a custom property key in a style type",
 			"export type DrawerStyle = { '--drawer-width'?: string };\n",
