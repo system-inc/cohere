@@ -13,6 +13,7 @@ var heldGuardsOn = rule_testing.Guards{
 	NoOptionalWidening.Name: rule_testing.GuardOnEverywhere,
 	NoHiddenKeyWrite.Name:   rule_testing.GuardOnEverywhere,
 	NominalClass.Name:       rule_testing.GuardOnEverywhere,
+	InvariantMutable.Name:   rule_testing.GuardOnEverywhere,
 	SingleSpread.Name:       rule_testing.GuardOnEverywhere,
 }
 
@@ -457,7 +458,7 @@ export function merged<Shape extends object>(shape: Shape): object {
 	expectSpans(test, source, result, "...shape")
 }
 
-// TestSingleSpreadTrustsAnExactParameterOnlyWithEveryGuardOnEverywhere: any of the four off anywhere and the spread
+// TestSingleSpreadTrustsAnExactParameterOnlyWithEveryGuardOnEverywhere: any of the five off anywhere and the spread
 // of the parameter is reported, naming the first guard off; the exact-const trust's two are named by either trust.
 func TestSingleSpreadTrustsAnExactParameterOnlyWithEveryGuardOnEverywhere(test *testing.T) {
 	test.Parallel()
@@ -468,7 +469,9 @@ export function merged<Shape extends object>(shape: Shape): object {
 }
 `
 	// Written out rather than read from exactHeldGuards, so a guard dropped from the list fails its row.
-	guardsInOrder := []string{NoOptionalWidening.Name, NoHiddenKeyWrite.Name, NominalClass.Name, SingleSpread.Name}
+	guardsInOrder := []string{
+		NoOptionalWidening.Name, NoHiddenKeyWrite.Name, NominalClass.Name, InvariantMutable.Name, SingleSpread.Name,
+	}
 	for _, guard := range guardsInOrder {
 		test.Run(guard, func(test *testing.T) {
 			test.Parallel()

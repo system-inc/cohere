@@ -67,6 +67,7 @@ func exactConfiguration(root string) *settings.Configuration {
 			adamic.NoOptionalWidening.Name: on,
 			adamic.NoHiddenKeyWrite.Name:   on,
 			adamic.NominalClass.Name:       on,
+			adamic.InvariantMutable.Name:   on,
 		},
 	}
 }

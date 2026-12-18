@@ -1,6 +1,7 @@
 package adamic
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -101,6 +102,10 @@ keep(facts);`},
 }
 declare const held: Held;
 const seen: Facts = held;`},
+		"a read through readonly and picked views": {source: `declare const frozen: Readonly<Facts>;
+declare const picked: Pick<Facts, 'shape'>;
+spread(frozen.shape);
+spread(picked.shape);`},
 		"an assertion from a value of it": {source: `declare const wider: Facts | undefined;
 const seen = wider as Facts;`},
 	})
@@ -167,6 +172,9 @@ spread(frozen.shape);`, []string{"writableExactProperty", "inexactArgument", "in
 	shape: NameShape = { name: isString };
 	readonly exact = false;
 }`, []string{"inexactImplementation"}, []string{"shape"}},
+		"a read through a writable mapped view": {`type WritableFacts = { -readonly [Key in keyof Facts]: Facts[Key] };
+declare const writableView: WritableFacts;
+spread(writableView.shape);`, []string{"inexactArgument"}, []string{"writableView.shape"}},
 		"a read through a union with an untagged member": {`declare const either: Facts | typeof loose;
 spread(either.shape);`, []string{"inexactArgument"}, []string{"either.shape"}},
 		"a read through an intersection another member supplies": {`declare const mixed: Facts & typeof loose;
@@ -182,6 +190,34 @@ made<typeof loose>();`, []string{"untaggedTypeArgument"}, []string{"typeof loose
 ): Boxed;
 boxed({ value: loose });`, []string{"untaggedTypeArgument"}, []string{"boxed"}},
 	})
+}
+
+// TestSingleSpreadTrustsAnExactPropertyOnlyWithInvariantMutableOnEverywhere: invariant-mutable refuses a writable view
+// of a tagged property, through which any value could be written after the contract checked it, so with it off for
+// another linted file a spread of a read through the type is reported, naming it, as each other guard's off is.
+func TestSingleSpreadTrustsAnExactPropertyOnlyWithInvariantMutableOnEverywhere(test *testing.T) {
+	test.Parallel()
+	const source = `declare const base: { z: number };
+interface Facts {
+	/** @exact */
+	readonly shape: { readonly name: string };
+}
+declare const facts: Facts;
+export const merged = { ...base, ...facts.shape };
+`
+	guards := rule_testing.Guards{}
+	for name := range heldGuardsOn {
+		guards[name] = rule_testing.GuardOnEverywhere
+	}
+	guards[InvariantMutable.Name] = rule_testing.GuardOnHereOffElsewhere
+	result := runGuarded(test, map[string]string{"Case.ts": source}, guards)
+	rule_testing.ExpectFindings(test, result, "laterSpread")
+	expectSpans(test, source, result, "...facts.shape")
+	want := strings.Replace(withdrawnSentence(InvariantMutable.Name), "exact consts", "`@exact` contracts", 1)
+	if len(result.Diagnostics) == 1 && !strings.HasSuffix(result.Diagnostics[0].Message.Description, want) {
+		test.Errorf("the finding doesn't say invariant-mutable withdrew the trust:\n got %q\nwant suffix %q",
+			result.Diagnostics[0].Message.Description, want)
+	}
 }
 
 // TestExactPropertyReportsTheWideningHole: the program that shows the tag would open a hole without the acquisition
