@@ -1405,6 +1405,56 @@ func TestAnIntegrateJobRefusesAMergeOntoAnotherMain(test *testing.T) {
 	}
 }
 
+// An Integrate the runner hands no base is refused before any step, exiting 2: the library holds the change's first
+// parent to the base only when one is named, so a merge onto a main that has since moved would land with nothing having
+// checked what it was merged onto (the reviewer's probe on #1278: a merge onto main, main moved one commit, and an
+// Integrate at the new main with no base).
+func TestAnIntegrateJobWithNoBaseIsRefused(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	merge := fixture.merged()
+	worktree := fixture.worktree("b")
+	writeFixtureFile(test, filepath.Join(worktree, "moved.go"), "package fixture\n")
+	fixture.git(worktree, "add", ".")
+	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("main moves one commit"))
+	moved := fixture.git(worktree, "rev-parse", "HEAD")
+	fixture.git(fixture.repository, "update-ref", "refs/heads/main", moved)
+	baseless := slices.DeleteFunc(fixture.judging(report.RunReasonIntegrate, merge), func(variable string) bool {
+		return strings.HasPrefix(variable, steward.VariableBaseCommit+"=")
+	})
+	ran := fixture.runJob([]string{"--task", fixtureTask}, append(baseless, integrateJobCommitVariable+"="+moved)...)
+	if ran.exit != 2 || ran.integrated != "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s", ran.exit, ran.lastLine,
+			ran.errors)
+	}
+	if want := steward.VariableBaseCommit + " names no base to judge the change against"; !strings.Contains(ran.errors,
+		want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	}
+	if calls := readMaybeMissing(test, filepath.Join(fixture.replies, "calls")); len(calls) > 0 {
+		test.Errorf("an Integrate with no base ran %q", calls)
+	}
+}
+
+// Through Loom's door the job's tree is the change itself, so the commit it runs at, LOOM_JOB_COMMIT, is not main: an
+// Integrate judges the merge against the base the runner names, and lands it saying it merged onto that base.
+func TestAnIntegrateJobJudgesAgainstItsBaseNotTheCommitItRunsAt(test *testing.T) {
+	test.Parallel()
+	fixture := newIntegrateJobFixture(test)
+	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
+	merge := fixture.merged()
+	base := fixture.git(fixture.repository, "rev-parse", merge+"^1")
+	ran := fixture.integrateJob(merge, integrateJobCommitVariable+"="+merge)
+	if ran.exit != 0 || ran.integrated == "" {
+		test.Fatalf("the integrate job exited %d, its last line %q, want 0 and a landing:\n%s", ran.exit, ran.lastLine,
+			ran.errors)
+	}
+	if want := " merged onto main at " + shortCommit(base) + " as " + shortCommit(merge); !strings.Contains(ran.errors,
+		want) {
+		test.Errorf("the integrate job doesn't say %q:\n%s", want, ran.errors)
+	}
+}
+
 // The gate's Go cache (#s50bcnr), sharedBoxGate run for real with bash against a planted toolchain: on a gate box, and
 // in an integrate job whose runner names no cache, every go test carries -count=1 on a cache made empty for the job
 // and gone after it. No go test in the gate's scripts spells -count=1 itself, so the one setting is what every go test

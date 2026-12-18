@@ -23,11 +23,8 @@ const goModVersion = "1.27"
 
 // verifyFlags are every option parseIntegrateJobOptions takes, so the library takes what cohere's own parser does.
 var verifyFlags = []steward.Flag{
-	{Name: "merge", TakesValue: true, Help: "the merge Loom made of the candidate onto main, its whole sha"},
-	{Name: "proof", TakesValue: true, Help: "GitHub's test merge of a queued pull request, judged, landing nothing"},
 	{Name: "task", TakesValue: true, Help: "the task the merge finishes, which the landing's subject names"},
 	{Name: "message", TakesValue: true, Help: "what the merge integrates, when its commits don't say it in one"},
-	{Name: "fill", Help: "judge main's tip itself, filling the Go cache the runner shares, measuring nothing"},
 	{Name: "preflight-only", Help: "make a pull request's merge here and run its preflight and a type-check alone"},
 	{Name: "pull-request-head", TakesValue: true, Help: "with --preflight-only, the pull request's head"},
 	{Name: "title", TakesValue: true, Help: "with --preflight-only, the pull request's title"},

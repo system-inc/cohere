@@ -769,9 +769,10 @@ func integrateJobSeconds(spent time.Duration) string {
 	return fmt.Sprintf("%.1fs", spent.Seconds())
 }
 
-// preflight reaches the merge in the integrate job's mirrors (reachMerge), reads it, and runs integrateJobPreflight on
-// its parents. Its first parent is main's commit, the one the job judges against: the library's FirstParent step held
-// it to STEWARD_BASE_COMMIT before this step ran.
+// preflight reaches the merge in the integrate job's mirrors (reachMerge), reads it, refuses one whose first parent
+// isn't the main the job judges against, and runs integrateJobPreflight on its parents. The library's FirstParent step
+// already held that parent to STEWARD_BASE_COMMIT, and the check here is kept beside it, since it costs nothing and
+// holds should the library's ever not run.
 func (job *integrateJobRun) preflight() (string, int) {
 	if code := job.reachMerge(); code != 0 {
 		return "", code
@@ -782,6 +783,12 @@ func (job *integrateJobRun) preflight() (string, int) {
 	if parentsError != nil || len(fields) != 3 {
 		fmt.Fprintf(job.errorStream, "steward: %s holds no merge %s of two parents (%v)\n", job.historyRepository,
 			job.merge, parentsError)
+		return "", 1
+	}
+	if fields[1] != job.running {
+		fmt.Fprintf(job.errorStream, "steward: the merge %s is onto %s, and the main it is judged against is %s, so "+
+			"it isn't the merge made on that main\n", shortCommit(job.merge), shortCommit(fields[1]),
+			shortCommit(job.running))
 		return "", 1
 	}
 	job.base, job.candidate = fields[1], fields[2]

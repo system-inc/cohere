@@ -131,9 +131,14 @@ or both equal, is that value, and both given and different is refused. The names
 shared Go cache, `GOCACHE` with `LOOM_CACHE_GO_SHARED` naming the same folder, and what a job keeps for the next is
 kept in `LOOM_CACHE_STEWARD_SHARED`. `STEWARD_CACHE_DIRECTORY` names that shared cache, so verify refuses one that
 isn't the folder the runner's verdict-cache program serves, and refuses `COHERE_INTEGRATE_CACHE`, a cache of its
-own, when set at all. The library's own FirstParent step refuses an `Integrate` or `Preview` change whose first
-parent isn't the base. An `Integrate` hands the library what the merge integrates with, its tree and message, as the
-report's Integration.
+own, when set at all. An `Integrate` or a `Preview` the runner names no base for is refused, exit 2, since the
+library's own FirstParent step, which refuses a change whose first parent isn't the base, runs only when a base is
+named; the job's preflight holds the first parent to the base again beside it. An `Integrate` hands the library what
+the merge integrates with, its tree and message, as the report's Integration.
+
+Since a change is judged by its own steward, a change to go.mod's steward-go lines, or to anything command/steward
+imports, is a change to the judge, and is reviewed as one.
+
 Before any gate, in seconds, the job refuses a candidate main already holds, commits whose subjects break the
 house's (below), and a merge that records a submodule as anything but a gitlink. Then it copies the merge's tree with its TypeScript pin, measures it (below), runs the whole
 module's tests and, once they pass, the packages `race_gated.go` names again under `-race` (#bnabymg), and runs
