@@ -143,6 +143,8 @@ func TestExactConstReadsAComputedKeyNamingOneKey(test *testing.T) {
 			`const key = 'types'; const X = { [key]: { [key]: 1 } } as const; probe(X.types);`, "exact",
 		},
 
+		// A quoted `'__proto__'` sets the prototype as the bare name does; only the computed one writes an own key.
+		"a quoted proto key": {`const First = { '__proto__': null, a: 1 }; probe(First);`, "inexact"},
 		"a key typed string": {`declare const key: string; const First = { [key]: 1 }; probe(First);`, "inexact"},
 		"a union of literals": {
 			`declare const key: 'a' | 'b'; const First = { [key]: 1 }; probe(First);`, "inexact",

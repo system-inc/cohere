@@ -37,6 +37,15 @@ strict(Shape);`},
 		"a negative zero":      {source: `merged({ [-0]: 1 });`},
 		"an exponent":          {source: `merged({ [1e21]: 1 });`},
 		"a hexadecimal number": {source: `merged({ [0x10]: 1 });`},
+		"a computed proto key": {source: `merged({ ['__proto__']: 1 });`},
+
+		// A quoted `'__proto__'` sets the prototype as the bare name does, so the literal's type names a key it lacks.
+		"a quoted proto key": {`merged({ '__proto__': null, a: 1 });`, []string{"inexactArgument"},
+			[]string{"{ '__proto__': null, a: 1 }"}},
+		"an exact const holding a quoted proto key": {`const Shape = { '__proto__': null, a: 1 };
+merged(Shape);`, []string{"inexactArgument"}, []string{"Shape"}},
+		"a bare proto key": {`merged({ __proto__: null, a: 1 });`, []string{"inexactArgument"},
+			[]string{"{ __proto__: null, a: 1 }"}},
 
 		"a key typed string": {`declare const key: string;
 merged({ [key]: 1 });`, []string{"inexactArgument"}, []string{"{ [key]: 1 }"}},
