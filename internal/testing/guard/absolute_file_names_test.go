@@ -37,7 +37,8 @@ import (
 // directory, a prefix cut that the code computed, and a slice starting at a computed position hold no absolute name.
 //
 // Two tests read the absolute name and are not reported, since each is sound for the cache. One is in code reached
-// only from rules declaring ReadsFileLocation, whose findings the cache keys on where the project sits. The other is
+// only from rules declaring ReadsFileLocation, or whose program fingerprint calls a locationKeys helper that holds the
+// path the verdict turns on (#5esed6j), whose findings the cache keys on where the project sits. The other is
 // below a function's gate on the program's answer that the compiler found the file by searching node_modules
 // (installedGate), where the path below the last node_modules folder names the package wherever the checkout sits.
 //

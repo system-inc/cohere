@@ -464,3 +464,27 @@ func TestReactCompilerFingerprintFollowsWhatItRead(test *testing.T) {
 		test.Error("a file appearing where next.config's import resolved to none left the fingerprint unchanged")
 	}
 }
+
+// A name ReactCompilerFor matches against a file's absolute name reads where the project sits when it can take any
+// character of the path the project sits under: an absolute source, a relative one that begins inside that path, or
+// `node_modules` above it. One that matches only inside the project reads nothing of it (#5esed6j).
+func TestANameOverlapsThePathOnlyWhereItCanTakePartOfIt(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		prefix   string
+		name     string
+		overlaps bool
+	}{
+		{"/srv/work/project/", "widgets/", false},
+		{"/srv/work/project/", "node_modules", false},
+		{"/srv/work/project/", "/srv/work/project/widgets", true},
+		{"/srv/work/project/", "/opt/elsewhere", true},
+		{"/srv/work/project/", "project/widgets", true},
+		{"/srv/work/project/", "work", true},
+		{"/srv/node_modules/project/", "node_modules", true},
+	} {
+		if overlaps := nameOverlaps(row.prefix, row.name); overlaps != row.overlaps {
+			test.Errorf("nameOverlaps(%q, %q) = %t, want %t", row.prefix, row.name, overlaps, row.overlaps)
+		}
+	}
+}

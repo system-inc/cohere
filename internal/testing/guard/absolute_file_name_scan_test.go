@@ -382,7 +382,7 @@ type locationRoot struct {
 
 // markLocationReaders finds every rule literal, rule.Rule[...]{...}, and the functions its Run and the functions it
 // names reach through static calls, and keeps as reading the file's location those reached only from rules declaring
-// ReadsFileLocation.
+// ReadsFileLocation, or keying it in their program fingerprint (fingerprintKeysLocation).
 func (scan *absoluteFileNameScan) markLocationReaders() {
 	scan.ruleRuns = map[*ast.FuncLit]bool{}
 	scan.readsLocation = map[types.Object]bool{}
@@ -390,21 +390,26 @@ func (scan *absoluteFileNameScan) markLocationReaders() {
 	var roots []locationRoot
 	for _, scanned := range scan.packages {
 		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
-		information := scanned.typeInformation
 		for _, file := range scanned.files {
 			for _, declaration := range file.Decls {
 				if function, isFunction := declaration.(*ast.FuncDecl); isFunction && function.Body != nil {
-					if object := information.Defs[function.Name]; object != nil {
+					if object := scanned.typeInformation.Defs[function.Name]; object != nil {
 						bodies[object] = locationRoot{body: function.Body, reader: reader}
 					}
 				}
 			}
+		}
+	}
+	for _, scanned := range scan.packages {
+		reader := absoluteFileNameReader{scan: scan, scanned: scanned}
+		information := scanned.typeInformation
+		for _, file := range scanned.files {
 			ast.Inspect(file, func(node ast.Node) bool {
 				literal, isLiteral := node.(*ast.CompositeLit)
 				if !isLiteral || !isRuleLiteral(information.TypeOf(literal)) {
 					return true
 				}
-				declares := declaresFileLocation(literal)
+				declares := declaresFileLocation(literal) || fingerprintKeysLocation(literal, information, bodies)
 				for _, element := range literal.Elts {
 					pair, isPair := element.(*ast.KeyValueExpr)
 					if !isPair {
@@ -474,6 +479,42 @@ func isRuleLiteral(literalType types.Type) bool {
 		return false
 	}
 	return strings.HasSuffix(named.Origin().Obj().Pkg().Path(), "/typescript_language/rule")
+}
+
+// fingerprintKeysLocation is whether a rule literal's ProgramFingerprint is a function whose own body calls a
+// locationKeys helper, so the rule's findings are keyed on where the project sits whenever its verdict reads it, as
+// a rule declaring ReadsFileLocation's are (#5esed6j).
+func fingerprintKeysLocation(literal *ast.CompositeLit, information *types.Info,
+	bodies map[types.Object]locationRoot) bool {
+	keys := false
+	for _, element := range literal.Elts {
+		pair, isPair := element.(*ast.KeyValueExpr)
+		if !isPair {
+			continue
+		}
+		key, isName := pair.Key.(*ast.Ident)
+		value, isValue := pair.Value.(*ast.Ident)
+		if !isName || key.Name != "ProgramFingerprint" || !isValue {
+			continue
+		}
+		fingerprint, known := bodies[information.Uses[value]]
+		if !known {
+			continue
+		}
+		ast.Inspect(fingerprint.body, func(node ast.Node) bool {
+			call, isCall := node.(*ast.CallExpr)
+			if !isCall {
+				return true
+			}
+			callee := fingerprint.reader.calleeFunction(call)
+			if callee != nil && callee.Pkg() != nil &&
+				locationKeys[callee.Pkg().Name()+"."+callee.Name()] {
+				keys = true
+			}
+			return true
+		})
+	}
+	return keys
 }
 
 // declaresFileLocation is whether a rule literal's ProgramReads names ReadsFileLocation.

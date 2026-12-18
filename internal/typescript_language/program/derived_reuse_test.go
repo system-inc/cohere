@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,9 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	// The react-hooks rules hand their validators to hir.Compilation, which the bailout rule asks.
+	_ "github.com/system-inc/cohere/internal/typescript_language/rules/react"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/structure"
 )
 
 // markerRule is a rule that reads another file: it reports every variable declaration with the text of
@@ -638,5 +642,131 @@ func TestALocationRuleWalksAgainInACopyWhereOtherRulesReplay(test *testing.T) {
 	if _, located, anywhere := walk(copied, carry(recorded, original, copied)); located != 2 || anywhere != 0 {
 		test.Errorf("in a copy, the location rule ran on %d files and the other on %d, want 2 and 0", located,
 			anywhere)
+	}
+}
+
+// bailoutReuseFiles is a Next project whose next.config turns React Compiler on with configuration, the object
+// after `reactCompiler:`, and whose one component bails on a try without a catch, which
+// structure/react-component-no-compiler-bailout reports.
+func bailoutReuseFiles(configuration string) map[string]string {
+	return map[string]string{
+		"tsconfig.json": `{
+    "compilerOptions": {"target": "ES2022", "module": "esnext", "moduleResolution": "bundler", "jsx": "preserve",
+        "noEmit": true},
+    "include": ["./*.ts", "./widgets/*.tsx"]
+}`,
+		"next.config.ts": "export default { reactCompiler: " + configuration + " };\n",
+		"widgets/Receipt.tsx": `export function Receipt(props: {compute: () => number; done: () => void}) {
+  let total = 0;
+  try {
+    total = props.compute();
+  } finally {
+    props.done();
+  }
+  return <p>{total}</p>;
+}
+`,
+	}
+}
+
+// bailoutReuseWalk walks root with structure/react-component-no-compiler-bailout over previous, a table carried
+// from where it was recorded, and returns what it recorded, how many files the rule ran on and how many findings
+// it gave.
+func bailoutReuseWalk(test *testing.T, root string, previous *program.LintCache) (*program.LintCache, int, int) {
+	test.Helper()
+	graph, buildError := program.Build(program.Options{
+		ConfigurationFileName: filepath.Join(root, "tsconfig.json"),
+		CurrentDirectory:      root,
+	})
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	runs := &sync.Map{}
+	counted := structure.ReactComponentNoCompilerBailout
+	run := counted.Run
+	counted.Run = func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+		*runCount(runs, filepath.Base(ruleContext.SourceFile.FileName().AsString()))++
+		return run(ruleContext, options)
+	}
+	reuse := program.NewFindingsReuse(program.HashRuleSet([]string{counted.Name}), previous,
+		program.NewPathAnchor(root))
+	graph.FindingsReuse = reuse
+	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rule_testing.EntriesOf(test, counted))
+	if walkError != nil {
+		test.Fatal(walkError)
+	}
+	return reuse.Recorded(), runsOf(runs), len(result.Diagnostics)
+}
+
+// bailoutReuseCarry writes cache's table as recorded at from, and reads it back as a run at to does.
+func bailoutReuseCarry(test *testing.T, cache *program.LintCache, from string, to string) *program.LintCache {
+	test.Helper()
+	table := program.NewCacheTable()
+	table.Findings = cache
+	directory := test.TempDir()
+	sections := program.CacheTableSections{Findings: true}
+	if writeError := program.WriteCacheTable(directory, table, testIdentity, sections,
+		program.NewPathAnchor(from)); writeError != nil {
+		test.Fatal(writeError)
+	}
+	read, readError := program.ReadCacheTable(directory, testIdentity, sections, program.NewPathAnchor(to))
+	if readError != nil || read.Findings == nil {
+		test.Fatalf("reading the table back: %v", readError)
+	}
+	return read.Findings
+}
+
+// structure/react-component-no-compiler-bailout matches the reactCompiler plugin's sources against a file's absolute
+// name, so it reads where the project sits only when a source names part of the project's own path (#5esed6j). With
+// sources absent or relative, a copy of the project at another path replays the rule's finding without walking it.
+func TestTheBailoutRuleReplaysInACopyWhoseSourcesNameNoPath(test *testing.T) {
+	test.Parallel()
+	for _, configuration := range []string{"true", "{ sources: ['widgets/'] }"} {
+		files := bailoutReuseFiles(configuration)
+		original := writeProject(test, files)
+		copied := writeProject(test, files)
+		recorded, runs, findings := bailoutReuseWalk(test, original, nil)
+		if runs == 0 || findings != 1 {
+			test.Fatalf("reactCompiler %s: the first walk ran the rule on %d files and gave %d findings, want "+
+				"some and 1", configuration, runs, findings)
+		}
+		if _, runs, findings := bailoutReuseWalk(test, copied,
+			bailoutReuseCarry(test, recorded, original, copied)); runs != 0 || findings != 1 {
+			test.Errorf("reactCompiler %s: in a copy the rule ran on %d files and gave %d findings, want 0 and the "+
+				"1 replayed", configuration, runs, findings)
+		}
+	}
+}
+
+// An absolute source names where the project sits: a copy at another path is outside it, so the rule walks again
+// there and gives the copy's own verdict, no finding, where a replay would give the original's.
+func TestTheBailoutRuleWalksAgainInACopyWhoseSourceIsAbsolute(test *testing.T) {
+	test.Parallel()
+	files := bailoutReuseFiles("{}")
+	original := writeProject(test, files)
+	copied := writeProject(test, files)
+	evaluated, evaluateError := filepath.EvalSymlinks(original)
+	if evaluateError != nil {
+		test.Fatal(evaluateError)
+	}
+	// Both spellings of the original's path, the temporary directory's and the one its links resolve to, since the
+	// program may name a file by either.
+	configuration := "export default { reactCompiler: { sources: [" +
+		strconv.Quote(filepath.Join(evaluated, "widgets")) + ", " + strconv.Quote(filepath.Join(original, "widgets")) +
+		"] } };\n"
+	for _, root := range []string{original, copied} {
+		writeError := os.WriteFile(filepath.Join(root, "next.config.ts"), []byte(configuration), 0o644)
+		if writeError != nil {
+			test.Fatal(writeError)
+		}
+	}
+	recorded, runs, findings := bailoutReuseWalk(test, original, nil)
+	if runs == 0 || findings != 1 {
+		test.Fatalf("the first walk ran the rule on %d files and gave %d findings, want some and 1", runs, findings)
+	}
+	if _, runs, findings := bailoutReuseWalk(test, copied,
+		bailoutReuseCarry(test, recorded, original, copied)); runs == 0 || findings != 0 {
+		test.Errorf("in a copy the rule ran on %d files and gave %d findings, want some and 0: the copy is outside "+
+			"the absolute source", runs, findings)
 	}
 }

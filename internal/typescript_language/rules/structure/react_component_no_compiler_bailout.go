@@ -72,6 +72,11 @@ const reactComponentNoCompilerBailoutCoveredNotePrefix = "bailout covered by "
 // so the rule declares ReadsCompilerOptions, ReadsModuleResolution and ReadsOtherFiles, and its program fingerprint
 // holds both readings. Everything else the verdict reads is the file and its checker, which the findings key holds.
 //
+// Where the project sits is read only when the plugin's `sources` name part of its path, an absolute source above
+// all: ReactCompilerFor matches each against a file's absolute name, as the plugin does. So the rule declares no
+// ReadsFileLocation, which would key every file on the root and walk a copied project again, and its fingerprint
+// folds in next_configuration.ReactCompilerLocation, the path the answers turn on, only when there is one (#5esed6j).
+//
 // # No fix
 //
 // Rewriting a construct the compiler hasn't implemented changes what the function does, and an opt-out or a
@@ -81,11 +86,9 @@ var ReactComponentNoCompilerBailout = rule.Rule[rule.NoOptions]{
 
 	// The verdict reads every function through the file's checker.
 	NeedsTypeChecker: true,
-	// next.config and what it spreads, and the import graph, all reached through the project's tsconfig.
-	// ReadsFileLocation: the reactCompiler plugin's `sources` are matched against the file's absolute name, as Next
-	// matches them, so the verdict reads where the project sits (next_configuration.ReactCompilerFor, #cqzwpnc).
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles |
-		rule.ReadsFileLocation,
+	// next.config and what it spreads, and the import graph, all reached through the project's tsconfig. Where the
+	// project sits is in the program fingerprint, and only when the reactCompiler plugin's `sources` read it.
+	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: reactComponentNoCompilerBailoutFingerprint,
 
 	// A file the compiler never sees is declined.
@@ -237,7 +240,8 @@ func reactComponentNoCompilerBailoutReasons(
 // reactComponentNoCompilerBailoutFingerprint is the rule's program fingerprint: the configuration reader's, and, where
 // next.config turns the compiler on, which modules only the server holds. A file's verdict reads those two beyond
 // the file and its checker, so an edit to next.config or to what it spreads, or one that moves a module into a
-// browser bundle or out of one, moves this, and any other edit replays.
+// browser bundle or out of one, moves this, and any other edit replays. Where `sources` name part of the project's
+// path, the path they name is in it too, so a copy of the project elsewhere walks again; otherwise a copy replays.
 func reactComponentNoCompilerBailoutFingerprint(
 	program rule.Program,
 	options rule.Given[rule.NoOptions],
@@ -249,6 +253,9 @@ func reactComponentNoCompilerBailoutFingerprint(
 	if next_configuration.ReactCompilerOf(program).State != next_configuration.ReactCompilerOff {
 		serverComponents := next_configuration.ServerComponentsOnlyFingerprint(program)
 		hash.Write(serverComponents[:])
+		if location := next_configuration.ReactCompilerLocation(program); location != "" {
+			hash.Write([]byte("location\x00" + location))
+		}
 	}
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
