@@ -86,6 +86,11 @@ type CompilationVerdict struct {
 	// hook it is nested in. Nil when the state is NotConsidered.
 	Root *ast.Node
 
+	// ChosenByInferMode is whether infer mode's gate chose Root, as Compilation's verdicts are, and not a caller
+	// that already knew the root, as CompilationOfRoot's are. A rewrite that takes away the root's only hook
+	// call or JSX takes it out of infer mode's compilation, so only then can it change whether Root compiles.
+	ChosenByInferMode bool
+
 	// Reasons are why, for every state but Compiled. For Bailed, upstream's reasons in the order it gives them;
 	// for Undecided, what the port can't tell and where; for NotConsidered, the one reason the compiler never
 	// sees the function. A reason about the configuration or the mode has an empty range.
@@ -129,7 +134,9 @@ func Compilation(ruleContext rule.Context, program rule.Program, node *ast.Node)
 		}
 		return notConsidered("infer mode compiles no component or hook holding this function")
 	}
-	return CompilationOfRoot(ruleContext, program, root)
+	verdict := CompilationOfRoot(ruleContext, program, root)
+	verdict.ChosenByInferMode = true
+	return verdict
 }
 
 // CompilationOfRoot is the verdict on root as a function the compiler compiles, whatever chose it: the infer

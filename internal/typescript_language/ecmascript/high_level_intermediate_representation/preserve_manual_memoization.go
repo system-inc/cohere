@@ -124,7 +124,7 @@ func ValidatePreservedManualMemoizationWithPruned(tree *ReactiveFunction, functi
 // done both by definition.
 func AnalyzePreservedManualMemoization(function *Function,
 	typeChecker *shimchecker.Checker) []PreserveManualMemoizationFinding {
-	pipeline := runReactiveScopePipeline(function, typeChecker)
+	pipeline := runReactiveScopePipeline(function, typeChecker, nil)
 	if pipeline.tree == nil {
 		return nil
 	}
@@ -164,12 +164,19 @@ type reactiveScopePipeline struct {
 
 // runReactiveScopePipeline runs upstream's passes over function, in upstream's order, up to the point where the
 // surviving scopes are known: AnalyzePreservedManualMemoization's pipeline, which the scope oracle counts too.
-func runReactiveScopePipeline(function *Function, typeChecker *shimchecker.Checker) reactiveScopePipeline {
+//
+// afterDropping, when non-nil, rewrites the function right after DropManualMemoization has made its markers and
+// before anything reads them, which is where UnwrapPreservesMemoization takes one memo's markers away.
+func runReactiveScopePipeline(function *Function, typeChecker *shimchecker.Checker,
+	afterDropping func(function *Function)) reactiveScopePipeline {
 	if function == nil {
 		return reactiveScopePipeline{}
 	}
 	InferReactive(function, typeChecker)
 	DropManualMemoization(function)
+	if afterDropping != nil {
+		afterDropping(function)
+	}
 
 	if InlineImmediatelyInvokedFunctionExpressionsIncludingMemoCallbacks(function) > 0 {
 		MergeConsecutiveBlocks(function)

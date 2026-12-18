@@ -205,7 +205,7 @@ func pipelineRowHarness(test *testing.T, source string, name string,
 							return
 						}
 						Construct(function)
-						check(function, runReactiveScopePipeline(function, ruleContext.TypeChecker))
+						check(function, runReactiveScopePipeline(function, ruleContext.TypeChecker, nil))
 					})
 				},
 			}
