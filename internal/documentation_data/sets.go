@@ -3,6 +3,7 @@ package documentation_data
 import (
 	"encoding/json"
 	"fmt"
+	"iter"
 	"maps"
 	"slices"
 	"sort"
@@ -22,11 +23,13 @@ type RuleSet struct {
 	// RulesOn counts the resolved rules at warn or error, plugin defaults and the chain's included. It is
 	// not CHANGELOG.md's per-set count, which counts the lines the set's own file turns on.
 	RulesOn int `json:"rulesOn"`
-	// Rules is every rule the resolved set names, off included, since an off is a ruling too. A generated set
-	// carries none: it is shown by its inputs, Generated, since its rules are its consumers' rules again.
-	Rules     []SetRule     `json:"rules,omitempty"`
-	Overrides []SetOverride `json:"overrides,omitempty"`
-	Generated *GeneratedSet `json:"generated,omitempty"`
+	// Rules is every rule the resolved set names, off included, since an off is a ruling too, by severity, and
+	// Options each of those rules' options, by the rule's name, for the rules that have any. A generated set carries
+	// neither: it is shown by its inputs, Generated, since its rules are its consumers' rules again.
+	Rules     SetRules                     `json:"rules,omitzero"`
+	Options   map[string][]json.RawMessage `json:"options,omitempty"`
+	Overrides []SetOverride                `json:"overrides,omitempty"`
+	Generated *GeneratedSet                `json:"generated,omitempty"`
 }
 
 // GeneratedSet is what a set written by a generator is made from, rather than the rules it holds: a library set
@@ -69,20 +72,45 @@ type GeneratedRanking struct {
 	Keys []string `json:"keys,omitempty"`
 }
 
-// SetRule is one rule's resolved setting in a set.
-type SetRule struct {
-	Name     string            `json:"name"`
-	Severity string            `json:"severity"`
-	Options  []json.RawMessage `json:"options,omitempty"`
+// SetRules is a set's rules as name lists, one per severity, each in name order, a severity no rule resolves to left
+// out, and each rule in the one list of the severity it resolves to. Names grouped under their severity, with the
+// options beside them rather than an object per rule, keep sets.json under its size ceiling
+// (internal/testing/guard/file_size) without dropping a fact: every rule's name, severity and options are all there.
+type SetRules struct {
+	Error []string `json:"error,omitempty"`
+	Warn  []string `json:"warn,omitempty"`
+	Off   []string `json:"off,omitempty"`
 }
 
-// SetOverride is one glob-scoped block in a set's resolved chain.
+// listedRules yields every rule the lists name with the severity it is listed at, the error list first, then warn,
+// then off.
+func listedRules(rules SetRules) iter.Seq2[string, settings.Severity] {
+	return func(yield func(string, settings.Severity) bool) {
+		for _, listed := range []struct {
+			names    []string
+			severity settings.Severity
+		}{
+			{rules.Error, settings.SeverityError},
+			{rules.Warn, settings.SeverityWarn},
+			{rules.Off, settings.SeverityOff},
+		} {
+			for _, name := range listed.names {
+				if !yield(name, listed.severity) {
+					return
+				}
+			}
+		}
+	}
+}
+
+// SetOverride is one glob-scoped block in a set's resolved chain, its rules and their options in a set's shape.
 type SetOverride struct {
 	// DefinedIn is the set in the chain that wrote the block.
-	DefinedIn string    `json:"definedIn"`
-	Files     []string  `json:"files"`
-	Reason    string    `json:"reason,omitempty"`
-	Rules     []SetRule `json:"rules"`
+	DefinedIn string                       `json:"definedIn"`
+	Files     []string                     `json:"files"`
+	Reason    string                       `json:"reason,omitempty"`
+	Rules     SetRules                     `json:"rules"`
+	Options   map[string][]json.RawMessage `json:"options,omitempty"`
 }
 
 // buildSets resolves every set, in name order.
@@ -122,14 +150,21 @@ func buildSets(inputs Inputs) ([]RuleSet, error) {
 			sets = append(sets, set)
 			continue
 		}
-		set.Rules = setRules(resolved.Rules)
+		var setRulesError error
+		if set.Rules, set.Options, setRulesError = setRules(resolved.Rules); setRulesError != nil {
+			return nil, fmt.Errorf("documentation_data: %s: %w", name, setRulesError)
+		}
 		for _, override := range resolved.Overrides {
-			set.Overrides = append(set.Overrides, SetOverride{
-				DefinedIn: override.File,
-				Files:     override.Files,
-				Reason:    override.Reason,
-				Rules:     setRules(override.Rules),
-			})
+			written := SetOverride{DefinedIn: override.File, Files: override.Files, Reason: override.Reason}
+			if written.Rules, written.Options, setRulesError = setRules(override.Rules); setRulesError != nil {
+				return nil, fmt.Errorf(
+					"documentation_data: %s, an override from %s: %w",
+					name,
+					override.File,
+					setRulesError,
+				)
+			}
+			set.Overrides = append(set.Overrides, written)
 		}
 		sets = append(sets, set)
 	}
@@ -194,14 +229,31 @@ func generatedSet(
 	return set, nil
 }
 
-// setRules lists rule settings by name.
-func setRules(settings map[string]settings.RuleSetting) []SetRule {
-	rules := make([]SetRule, 0, len(settings))
-	for name, setting := range settings {
-		rules = append(rules, SetRule{Name: name, Severity: setting.Severity.String(), Options: setting.Options})
+// setRules lists rule settings by severity, each list in name order, and the options of the settings that have any, by
+// the rule's name. A severity none of the lists holds refuses the build rather than publishing a rule under none.
+func setRules(byName map[string]settings.RuleSetting) (SetRules, map[string][]json.RawMessage, error) {
+	var rules SetRules
+	var options map[string][]json.RawMessage
+	for _, name := range slices.Sorted(maps.Keys(byName)) {
+		switch byName[name].Severity {
+		case settings.SeverityError:
+			rules.Error = append(rules.Error, name)
+		case settings.SeverityWarn:
+			rules.Warn = append(rules.Warn, name)
+		case settings.SeverityOff:
+			rules.Off = append(rules.Off, name)
+		default:
+			return SetRules{}, nil, fmt.Errorf("%s resolves to the severity %s, which sets.json has no list for", name,
+				byName[name].Severity)
+		}
+		if len(byName[name].Options) > 0 {
+			if options == nil {
+				options = map[string][]json.RawMessage{}
+			}
+			options[name] = byName[name].Options
+		}
 	}
-	sort.Slice(rules, func(left, right int) bool { return rules[left].Name < rules[right].Name })
-	return rules
+	return rules, options, nil
 }
 
 // ownExtends reads a set file's `extends`, one name or a list.
