@@ -1,4 +1,0 @@
-{
-    "rule": "boundaries/dependencies",
-    "assertedMessageIds": ["noPolicyAllows", "policyDisallows", "policyMessage"]
-}

@@ -1,4 +1,0 @@
-{
-    "rule": "base/boundary-no-module-worker-import",
-    "assertedMessageIds": ["moduleImportsWorker"]
-}

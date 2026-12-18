@@ -1,4 +1,0 @@
-[
-{"code":"delete x.prop;","sourceType":"script","eslint":[]},
-{"code":"delete x","sourceType":"script","eslint":[["unexpected",0,8]]}
-]

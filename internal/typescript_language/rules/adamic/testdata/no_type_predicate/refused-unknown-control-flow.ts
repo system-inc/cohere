@@ -1,2 +1,0 @@
-function isNumber(x: number | string): x is number { while (typeof x === 'number') { return true; } return false; }
-console.log(String(isNumber(1)));

@@ -1,4 +1,0 @@
-{
-    "rule": "nexus/correctness-no-node-global-on-workerd",
-    "assertedMessageIds": ["buffer", "commonJs", "global", "moduleScope", "process"]
-}

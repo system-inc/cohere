@@ -1,3 +1,0 @@
-package gate
-
-func ExampleBuffer() {}

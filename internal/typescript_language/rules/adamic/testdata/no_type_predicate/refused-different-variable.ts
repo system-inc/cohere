@@ -1,2 +1,0 @@
-function isNumber(x: number | string, other: number | string): x is number { return typeof other === 'number'; }
-console.log(String(isNumber('a', 1)));

@@ -1,4 +1,0 @@
-{
-    "rule": "nexus/consistency-no-utils-folder",
-    "assertedMessageIds": ["noUnderscoreUtils", "noUtils"]
-}

@@ -1,3 +1,0 @@
-func announceProbe() {
-    print("hello")
-}

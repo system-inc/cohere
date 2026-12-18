@@ -1,3 +1,0 @@
-function assertNumber(x: number | string): asserts x is number { if (typeof x === 'number') { throw new Error('wrong'); } }
-assertNumber('a');
-console.log('asserted');

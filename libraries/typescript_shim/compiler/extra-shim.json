@@ -1,6 +1,0 @@
-{
-    "ExtraFunctions": ["filterAndSortDiagnostics"],
-    "ExtraMethods": {
-        "Program": ["getSemanticDiagnosticsWithChecker"]
-    }
-}

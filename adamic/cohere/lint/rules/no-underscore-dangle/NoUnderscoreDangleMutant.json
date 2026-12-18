@@ -1,6 +1,0 @@
-{
-    "name": "constructor-property-name-ignored",
-    "file": "NoUnderscoreDangleRule.a",
-    "from": "this.context.node(innerName).text === 'constructor'",
-    "to": "true"
-}

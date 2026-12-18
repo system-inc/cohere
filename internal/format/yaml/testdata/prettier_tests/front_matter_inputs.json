@@ -1,9 +1,0 @@
-{
- "about": "Prettier's format fixtures with YAML front matter and a value that the YAML parsers' and printer's mutants need (#fje72wc), tests/format/**/*.md, in the Prettier fork (system-inc/prettier, at 54c8b90ae), MIT, see LICENSE; normalized as Prettier's core normalizes a file. Each front matter value, as src/main/front-matter/parse.js reads it and trimmed, is an input to the parsers' answers under the file's name and \" (front matter)\".",
- "vendored": true,
- "inputs": [
-  {"name":"markdown/front-matter/unicode.md","text":"---\ntitle: \"ABC 漢字 🇯🇵\"\n---\n\n## Retrospective\n"},
-  {"name":"markdown/yaml/complex.md","text":"---\n- hello:    world\n-         123\n---\n\n# something\n"},
-  {"name":"misc/embedded-language-formatting/in-markdown/issue-16342.md","text":"---\nfoo:\n  - bar1\n\n  - bar2\n\n  - bar3\n---\n\nMarkdown\n"}
- ]
-}

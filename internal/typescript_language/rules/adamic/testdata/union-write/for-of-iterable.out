@@ -1,3 +1,0 @@
-source ca042e93b960f1c534c7e313a03b58f3b66560e233458e5b9b7ffc833e681edf
-exit 1
-stderr TypeError: counter.value.toFixed is not a function

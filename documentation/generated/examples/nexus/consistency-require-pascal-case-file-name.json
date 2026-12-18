@@ -1,4 +1,0 @@
-{
-    "rule": "nexus/consistency-require-pascal-case-file-name",
-    "assertedMessageIds": ["fileNotPascalCase", "fileNotPascalCaseUnspelled", "implementationFileName"]
-}

@@ -1,1 +1,0 @@
-cohere-go: 3 findings in placed files are renames or long lines, which a run fixes in the workspace's own files, and stay findings: a run writes no placed file

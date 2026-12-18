@@ -1,8 +1,0 @@
-{
-    "rule": "structure/network-no-direct-fetch",
-    "clean": {
-        "file": "libraries/nexus/source/protocols/http/HttpNativeAdapter.ts",
-        "source": "export function request(input: string, initial?: unknown) {\n    return globalThis.fetch(input, initial);\n}\n"
-    },
-    "assertedMessageIds": ["noDirectFetch"]
-}

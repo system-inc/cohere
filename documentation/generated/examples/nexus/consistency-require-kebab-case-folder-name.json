@@ -1,4 +1,0 @@
-{
-    "rule": "nexus/consistency-require-kebab-case-folder-name",
-    "assertedMessageIds": ["folderNotKebabCase", "parameterNotCamelCase"]
-}

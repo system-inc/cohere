@@ -1,6 +1,0 @@
-package store
-
-// Fetcher fetches a page.
-type Fetcher interface {
-	FetchUrl() string
-}

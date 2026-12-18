@@ -1,8 +1,0 @@
-{
- "digest": "61573b94b6f4507420b448b348c232f988c86f60dc9b23d089ce3b179b2afc98",
- "answers": {
-  "911d43274b264520": {"output": "---mycustomparser\ntitle: Title\ndescription: Description\n---\n\n/* comment */\n.something {\n}\n"},
-  "9a1fd6a7ff5f781f": {"output": "---\nhello: world\na:\n  - 123\n  - 666\n---\n\n.class {\n}\n"},
-  "b9bf82a4c6be20be": {"output": "---yaml\ntitle: Hello\nslug: home\n---\n\na {\n}\n"}
- }
-}

@@ -1,7 +1,0 @@
-{
- "about": "The canonical forms of the cases in cases_1.json that have one, each named as its case and \" dump\"; yaml-test-suite 0.1.0 (fisker Cheung's packaging of github.com/yaml/yaml-test-suite, data by Ingy döt Net, MIT, see LICENSE), node_modules/yaml-test-suite/index.js in the Prettier fork, read by node v24.14.1 on 2026-11-25.",
- "vendored": true,
- "inputs": [
-  {"name":"2XXW dump","text":"--- !!set\nMark McGwire:\nSammy Sosa:\nKen Griff:\n"}
- ]
-}

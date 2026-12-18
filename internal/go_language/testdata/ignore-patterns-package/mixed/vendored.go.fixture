@@ -1,5 +1,0 @@
-package mixed
-
-func   Vendored() int {
-    return 1
-}
