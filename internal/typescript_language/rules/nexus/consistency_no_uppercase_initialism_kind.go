@@ -1,8 +1,6 @@
 package nexus
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text_rules/word_casing"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -21,10 +19,6 @@ var (
 		"uppercaseInitialismKindUnspelled",
 	)
 )
-
-// externalKindSuffix ends the name of a kind that mirrors an outside system's values, `CarrierStatusExternal`, whose
-// spelling that system decides.
-const externalKindSuffix = "External"
 
 // uppercaseInitialismKindReads is what a file's walk learns of its kinds: each exported `as const` constant the file
 // reads as a value union, `(typeof Kind)[keyof typeof Kind]`, in the order the walk first met a read, and whether any
@@ -101,14 +95,14 @@ func judgeUppercaseInitialismKinds(ruleContext rule.Context, reads *uppercaseIni
 
 // judgeUppercaseInitialismKind judges a kind's keys and string values, when declaration is a kind: an exported
 // constant whose initializer is an object literal asserted `as const`, read as a value union. A kind named
-// `...External`, read as a value union in an External type, or typed by one in its annotation or a `satisfies`,
-// mirrors an outside system's values and is left.
+// `...External` (rule.IsExternalKindName), read as a value union in an External type, or typed by one in its
+// annotation or a `satisfies`, mirrors an outside system's values and is left.
 func judgeUppercaseInitialismKind(ruleContext rule.Context, declaration *ast.Node, isReadAsExternal bool) {
 	name := declaration.Name()
 	list := declaration.Parent
 	if name.Kind != ast.KindIdentifier || list == nil || list.Kind != ast.KindVariableDeclarationList ||
 		list.Flags&ast.NodeFlagsConst == 0 || isAmbientDeclaration(declaration) ||
-		isReadAsExternal || strings.HasSuffix(name.Text(), externalKindSuffix) ||
+		isReadAsExternal || rule.IsExternalKindName(name.Text()) ||
 		len(exportedNamesOf(ruleContext, list.Parent, name)) == 0 {
 		return
 	}

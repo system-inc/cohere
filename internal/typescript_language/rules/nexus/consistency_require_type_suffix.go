@@ -19,6 +19,9 @@ var (
 	interfaceSuffixes = []string{"Interface", "Properties", "Options"}
 )
 
+// kindSuffix is the role suffix of an enum-shaped const, `OperatorKind`, paired with its `OperatorKindType` alias.
+const kindSuffix = "Kind"
+
 // implementationSuffix is the last word a class may not end in. The interface carries the `Interface` suffix so that
 // the class implementing it can take the plain name: `OrmDatabase` implements `OrmDatabaseInterface`, and
 // `OrmDatabaseImplementation` spends a word saying what the suffix convention already says (#ftpcgxt).
@@ -59,10 +62,12 @@ func messageNoInterfaceSuffix(name string) rule.Message {
 	}
 }
 
-func messageNoConstEnumSuffix(name string) rule.Message {
+func messageNoConstEnumSuffix(name string, suggestedName string) rule.Message {
 	return rule.Message{
-		Id:          "noConstEnumSuffix",
-		Description: consistencyRequireTypeSuffixNoConstEnumSuffixText.Render(map[string]string{"name": name}),
+		Id: "noConstEnumSuffix",
+		Description: consistencyRequireTypeSuffixNoConstEnumSuffixText.Render(
+			map[string]string{"name": name, "suggestedName": suggestedName},
+		),
 	}
 }
 
@@ -80,10 +85,17 @@ func messageNoImplementationSuffix(name string, plainName string) rule.Message {
 //	valid:   type OrderType = { id: string }
 //	valid:   interface OrderProperties { id: string }
 //	valid:   const OperatorKind = { Add: 'Add' } as const
+//	valid:   const HttpMethodKindExternal = { GET: 'GET' } as const
 //	invalid: type Order = { id: string }
 //	invalid: interface Order { id: string }
 //	invalid: const Operator = { Add: 'Add' } as const
 //	invalid: class OrderImplementation implements OrderInterface {}
+//
+// A kind whose keys and values are another system's spellings ends in `External` after its `Kind`,
+// `HttpMethodKindExternal` with `HttpMethodKindExternalType`, the name nexus/consistency-no-uppercase-initialism asks
+// for. That rule owns the ending and this one the role suffix before it, and both read the ending through
+// rule.IsExternalKindName, so a const named `HttpMethodExternal` is told `HttpMethodKindExternal`, never a name the
+// other rule refuses.
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
@@ -172,13 +184,34 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 				if !isConstEnumShape(declaration.Initializer) {
 					return
 				}
-				if strings.HasSuffix(name.Text(), "Kind") {
+				if isKindName(name.Text()) {
 					return
 				}
-				ruleContext.ReportNode(name, messageNoConstEnumSuffix(name.Text()))
+				ruleContext.ReportNode(name, messageNoConstEnumSuffix(name.Text(), suggestedKindName(name.Text())))
 			},
 		}
 	},
+}
+
+// isKindName reports whether name ends in the role suffix of an enum-shaped const, `OperatorKind`, or in it and then
+// the External ending, `HttpMethodKindExternal` (rule.IsExternalKindName). The role suffix is this rule's, and the
+// ending is nexus/consistency-no-uppercase-initialism's, which leaves the keys and values of a kind so named as
+// another system's spellings. Reading `Kind` before the ending is what lets one name satisfy both rules.
+func isKindName(name string) bool {
+	roleName := name
+	if rule.IsExternalKindName(name) {
+		roleName = strings.TrimSuffix(name, rule.ExternalKindSuffix)
+	}
+	return strings.HasSuffix(roleName, kindSuffix)
+}
+
+// suggestedKindName is the name an enum-shaped const is told to take: `Kind` appended, or put before an External
+// ending, so `HttpMethodExternal` keeps the ending the initialism rule reads and becomes `HttpMethodKindExternal`.
+func suggestedKindName(name string) string {
+	if rule.IsExternalKindName(name) {
+		return strings.TrimSuffix(name, rule.ExternalKindSuffix) + kindSuffix + rule.ExternalKindSuffix
+	}
+	return name + kindSuffix
 }
 
 // hasAnySuffix reports whether a name ends in any of the allowed suffixes.

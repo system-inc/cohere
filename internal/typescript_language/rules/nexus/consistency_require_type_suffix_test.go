@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
@@ -25,6 +26,17 @@ func TestConsistencyRequireTypeSuffixFires(test *testing.T) {
 		// purpose, so a rule that shared one list would let this through.
 		{"interface ending in Type", "export interface OrderType {\n    id: string;\n}\n", "noInterfaceSuffix"},
 		{"single-property const enum", "export const Operator = { Add: 'Add' } as const;\n", "noConstEnumSuffix"},
+		// The External ending counts only after Kind, and only as the name's whole last word.
+		{
+			"External ending without Kind",
+			"export const HttpMethodExternal = { GET: 'GET' } as const;\n",
+			"noConstEnumSuffix",
+		},
+		{
+			"look-alike of the External ending",
+			"export const HttpMethodKindExternalish = { GET: 'GET' } as const;\n",
+			"noConstEnumSuffix",
+		},
 		// A class takes the plain name, since its interface carries the Interface suffix (#ftpcgxt).
 		{
 			"class ending in Implementation",
@@ -61,6 +73,8 @@ func TestConsistencyRequireTypeSuffixStaysSilent(test *testing.T) {
 		{"interface with Properties", "export interface OrderProperties {\n    id: string;\n}\n"},
 		{"interface with Options", "export interface OrderOptions {\n    id: string;\n}\n"},
 		{"const enum with Kind", "export const OperatorKind = { Add: 'Add' } as const;\n"},
+		// Another system's spellings, named as nexus/consistency-no-uppercase-initialism asks.
+		{"const enum with KindExternal", "export const HttpMethodKindExternal = { GET: 'GET' } as const;\n"},
 
 		// These are the discriminating cases for the const-enum detector. Each is structurally
 		// `{ ... } as const` and none is an enum, so a detector that keyed on the wrapper alone
@@ -117,6 +131,37 @@ func TestConsistencyRequireTypeSuffixNamesThePlainName(test *testing.T) {
 	text := result.SourceFile.Text()[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
 	if text != "StoreImplementation" {
 		test.Errorf("finding at %q, want the class's name", text)
+	}
+}
+
+// The message names the kind's new name and its paired alias, and keeps an External ending last, after the Kind it
+// puts before it, so the name it asks for is one nexus/consistency-no-uppercase-initialism accepts.
+func TestConsistencyRequireTypeSuffixNamesTheKindName(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name          string
+		sourceText    string
+		suggestedName string
+	}{
+		{"plain name", "export const Operator = { Add: 'Add' } as const;\n", "OperatorKind"},
+		{
+			"External ending",
+			"export const HttpMethodExternal = { GET: 'GET' } as const;\n",
+			"HttpMethodKindExternal",
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyRequireTypeSuffix, suffixFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "noConstEnumSuffix")
+			want := `Rename to "` + testCase.suggestedName + `" with a paired "` +
+				testCase.suggestedName + `Type" alias`
+			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, want) {
+				test.Errorf("message = %q, want it to contain %q", got, want)
+			}
+		})
 	}
 }
 
