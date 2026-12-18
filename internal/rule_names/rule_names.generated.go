@@ -813,6 +813,7 @@ var names = []string{
 	"structure/next-no-page-state",
 	"structure/next-require-api-parameter-name",
 	"structure/next-require-page-default-export",
+	"structure/react-component-no-compiler-bailout",
 	"structure/react-component-no-const-assignment",
 	"structure/react-component-no-destructuring",
 	"structure/react-component-no-display-name",

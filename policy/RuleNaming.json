@@ -23,7 +23,10 @@
         },
         { "name": "next", "definition": "Next.js App Router file and export conventions." },
         { "name": "performance", "definition": "Cost the code pays for nothing." },
-        { "name": "react-component", "definition": "How a React component is declared, named, typed and exported." },
+        {
+            "name": "react-component",
+            "definition": "How a React component is declared, named, typed and exported, and whether React Compiler compiles it."
+        },
         { "name": "react-element", "definition": "JSX elements that have a house component instead." },
         { "name": "react-hook", "definition": "How hooks are called, named and given dependencies." },
         { "name": "security", "definition": "Untrusted values reaching a shell, SQL, or other interpreter." },

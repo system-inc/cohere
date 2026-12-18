@@ -242,6 +242,7 @@
         "structure/consistency-require-matching-file-name": "error",
         "structure/consistency-require-organized-imports": "error",
         "structure/import-require-react-namespace": "error",
+        "structure/react-component-no-compiler-bailout": "error",
         "structure/react-component-no-const-assignment": "error",
         "structure/react-component-no-destructuring": "error",
         "structure/react-component-no-display-name": "error",

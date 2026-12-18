@@ -273,6 +273,7 @@
         "structure/next-no-page-state": "error",
         "structure/next-require-api-parameter-name": "error",
         "structure/next-require-page-default-export": "error",
+        "structure/react-component-no-compiler-bailout": "error",
         "structure/react-component-no-const-assignment": "error",
         "structure/react-component-no-destructuring": "error",
         "structure/react-component-no-display-name": "error",
