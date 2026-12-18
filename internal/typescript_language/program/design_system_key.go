@@ -51,7 +51,7 @@ func designSystemKeyFromReads(reads []rule.FileRead, anchor PathAnchor) (*Design
 				return nil, false
 			}
 		}
-		current, readDesignSystemPathError := readDesignSystemPath(read.Path)
+		current, readDesignSystemPathError := readDesignSystemPath(read.Path, anchor)
 		if readDesignSystemPathError != nil || current.Present != read.Present {
 			return nil, false
 		}
@@ -75,7 +75,7 @@ func (key *DesignSystemKey) stillHolds(anchor PathAnchor) bool {
 		return false
 	}
 	for _, recorded := range key.Reads {
-		current, readDesignSystemPathError := readDesignSystemPath(anchor.Spelled(recorded.Path))
+		current, readDesignSystemPathError := readDesignSystemPath(anchor.Spelled(recorded.Path), anchor)
 		current.Path = recorded.Path
 		if readDesignSystemPathError != nil || current != recorded {
 			return false
@@ -86,8 +86,9 @@ func (key *DesignSystemKey) stillHolds(anchor PathAnchor) bool {
 
 // readDesignSystemPath is what is at path now. Absence is anything that is not there at all: a directory
 // where a file was looked for and missed counts as present, and so as a change, which costs a re-run rather
-// than risking a stale replay.
-func readDesignSystemPath(path string) (DesignSystemKeyRead, error) {
+// than risking a stale replay. Where a link leads is named through anchor, as every path the key holds is, so a
+// copy of the project, whose links into its own node_modules lead into the copy, keys as the original (#cqzwpnc).
+func readDesignSystemPath(path string, anchor PathAnchor) (DesignSystemKeyRead, error) {
 	read := DesignSystemKeyRead{Path: path}
 	fileInformation, statError := os.Lstat(path)
 	if errors.Is(statError, fs.ErrNotExist) {
@@ -103,7 +104,7 @@ func readDesignSystemPath(path string) (DesignSystemKeyRead, error) {
 		if resolveSymlinksError != nil {
 			return read, resolveSymlinksError
 		}
-		hash.Write([]byte("link\x00" + target + "\x00"))
+		hash.Write([]byte("link\x00" + anchor.Stable(target) + "\x00"))
 		var statError error
 		if fileInformation, statError = os.Stat(path); statError != nil {
 			return read, statError
