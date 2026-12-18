@@ -73,10 +73,11 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 			test.Errorf("%s reads %s through ctx.Program and does not declare it (declares %s), so a findings "+
 				"cache would replay its findings after what it read had changed", path, missing, facts.declared)
 		}
-		// Only where the file names ctx.Program. A file that reads the program only through a context method may read
-		// more through the rule package's helpers that take a context (rule.MergesWithLibrary), which this does not
-		// follow, so what it declares beyond what this counts is not shown to be unread.
-		if extra := facts.declared &^ facts.reads; facts.readsProgram && extra != 0 {
+		// Only where the file names ctx.Program and keeps its context to itself. A file that hands its context to a
+		// helper may read more through it, as the rule package's helpers that take a context do
+		// (rule.MergesWithLibrary), which this does not follow, so what it declares beyond what this counts is not
+		// shown to be unread.
+		if extra := facts.declared &^ facts.reads; facts.readsProgram && !facts.handsContextOn && extra != 0 {
 			test.Errorf("%s declares %s and reads none of it, which keeps it out of a cache it could join; "+
 				"declare %s", path, extra, facts.reads)
 		}
@@ -241,6 +242,20 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 			want: programFacts{definesRule: true},
 		},
 		{
+			// A context handed to a helper may read more of the program for the rule than this counts, so a
+			// declaration beyond what it counts is not called unread.
+			name: "a context handed to a helper",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsDefaultLibrary | rule.ReadsModuleResolution, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = ctx.Program.IsSourceFileFromExternalLibrary(nil) || rule.MergesWithLibrary(ctx, nil); return nil }}`,
+			want: programFacts{
+				readsProgram:   true,
+				definesRule:    true,
+				reads:          readsModuleResolution,
+				declared:       readsDefaultLibrary | readsModuleResolution,
+				handsContextOn: true,
+			},
+		},
+		{
 			name: "a Program handed to a function this cannot see",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { somewhere.Else(ctx.Program); return nil }}`,
@@ -269,6 +284,7 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 				got.readsThroughContext != testCase.want.readsThroughContext ||
 				got.definesRule != testCase.want.definesRule ||
 				got.reads != testCase.want.reads || got.declared != testCase.want.declared ||
+				got.handsContextOn != testCase.want.handsContextOn ||
 				strings.Join(got.unseenCallees, ",") != strings.Join(testCase.want.unseenCallees, ",") {
 				test.Errorf("got %+v, want %+v", got, testCase.want)
 			}
@@ -380,6 +396,9 @@ type programFacts struct {
 	declared programRead
 	// unseenCallees are functions handed the Program whose reads this cannot count.
 	unseenCallees []string
+	// handsContextOn is a call handed the rule.Context itself, which may read the program for the rule in ways this
+	// does not follow.
+	handsContextOn bool
 }
 
 // programUse is one place a Program value is used: a method called on it, or a function it is passed
@@ -606,6 +625,11 @@ func readProgramFacts(
 				facts.definesRule = true
 			}
 		case *ast.CallExpr:
+			for _, argument := range typed.Args {
+				if isContext(argument) {
+					facts.handsContextOn = true
+				}
+			}
 			// A context method that reads the program for the rule: FilePathFromRoot measures the file from
 			// rule.ProjectRoot, which reads the tsconfig's path and the run's directory.
 			selector, isSelector := typed.Fun.(*ast.SelectorExpr)
