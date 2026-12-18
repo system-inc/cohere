@@ -473,6 +473,40 @@ for(const each of ['a']) { Suite.case('reads', function() {}); }`, "Suite.case"}
 	}
 }
 
+// Test is known at either of its folders: `source/test`, and `source/testing`, its name before Nexus renamed it
+// (#m0t). A project whose Nexus has only one of them has a computed name reported, through a namespace import too,
+// and a written-out name left, so neither spelling passes with nothing judged.
+func TestTestingRequireStaticRegistrationFindsTestInEitherFolder(test *testing.T) {
+	test.Parallel()
+
+	for _, folder := range []string{"test", "testing"} {
+		test.Run(folder, func(test *testing.T) {
+			test.Parallel()
+			module := "@nexus/source/" + folder + "/Test"
+			run := func(source string) rule_testing.Result {
+				files := map[string]string{}
+				for path, content := range staticRegistrationFixture {
+					files[strings.Replace(path, "nexus/source/testing/", "nexus/source/"+folder+"/", 1)] =
+						strings.ReplaceAll(content, "@nexus/source/testing/", "@nexus/source/"+folder+"/")
+				}
+				files["source/Parse.Test.ts"] = source
+				return rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.Test.ts")
+			}
+
+			computed := run("import { Test } from '" + module + "';\n" +
+				"const name = 'reads'; Test.case(name, function() {});")
+			expectStaticRegistrationFinding(test, computed, testingRequireStaticRegistrationNameId, "name")
+
+			namespace := run("import * as Testing from '" + module + "';\n" +
+				"const name = 'reads'; Testing.Test.case(name, function() {});")
+			expectStaticRegistrationFinding(test, namespace, testingRequireStaticRegistrationNameId, "name")
+
+			rule_testing.ExpectClean(test, run("import { Test } from '"+module+"';\n"+
+				"Test.case('reads', function() {});"))
+		})
+	}
+}
+
 // An object named Test is someone else's: one in a file that never imports Nexus's, and one bound over Nexus's in a
 // file that does. A file that imports Test only as a type, or from another module, is left too.
 func TestTestingRequireStaticRegistrationLeavesAnotherTest(test *testing.T) {

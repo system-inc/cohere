@@ -2,7 +2,7 @@
     "rule": "nexus/testing-require-static-registration",
     "firing": {
         "file": "source/Parse.Test.ts",
-        "source": "import { Test } from '@nexus/source/testing/Test';\nconst name = 'reads'; Test.case(name, function() {});\n",
+        "source": "import { Test } from '@nexus/source/test/Test';\nconst name = 'reads'; Test.case(name, function() {});\n",
         "findings": [
             {
                 "line": 2,
@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "source/Parse.Test.ts",
-        "source": "export function register(): void { for(const each of ['a']) { console.log(each); } }\n"
+        "source": "import { Test } from '@nexus/source/test/Test';\nTest.case('reads', function() {});\n"
     },
     "assertedMessageIds": ["computedName", "computedRows", "registrationNested", "workInGroupBody"]
 }
