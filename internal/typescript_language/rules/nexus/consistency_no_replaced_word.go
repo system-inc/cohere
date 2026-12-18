@@ -4,22 +4,24 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/text_rules/replaced_words"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
 
-// The rule's two messages, whose wording lives in `policy/messages/consistency-no-replaced-word.json`. Each names the
-// word and then says the entry's own message, what the house writes instead, so no message calls the word an
+// The rule's three messages, whose wording lives in `policy/messages/consistency-no-replaced-word.json`. Each names
+// the word and then says the entry's own message, what the house writes instead, so no message calls the word an
 // abbreviation.
 var (
 	replacedWordInNameText     = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInName")
 	replacedWordInFileNameText = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInFileName")
+	replacedWordInLiteralText  = policy.MessageOf("nexus/consistency-no-replaced-word", "replacedWordInLiteral")
 )
 
-// ConsistencyNoReplacedWord refuses a name we declare, and a file's name, holding a word the house has replaced,
-// policy/ReplacedWords.json's, read inside any word of the name (#rdj544w). Kirk's word: we moved away from fetch
-// terminology, since code asks through Nexus's Http.request and an adapter sends.
+// ConsistencyNoReplacedWord refuses a name we declare, a file's name, and a string literal type we declare, holding a
+// word the house has replaced, policy/ReplacedWords.json's, read inside any word of the name (#rdj544w). Kirk's word:
+// we moved away from fetch terminology, since code asks through Nexus's Http.request and an adapter sends.
 //
 //	valid:   const response = await fetch(url)
 //	valid:   createClient({ fetch: customSend })        (the library's parameter declares `fetch`)
@@ -29,6 +31,7 @@ var (
 //	invalid: const isRefetching = true
 //	invalid: interface OptionsInterface { fetch: () => void }
 //	invalid: FetchClient.ts
+//	invalid: type StatusType = 'Ready' | 'FetchError'
 //
 // Whose a name is, it never decides itself: it asks the judgment nexus/consistency-no-abbreviated-identifier asks
 // (declared_name_ownership.go), so a reference, an import, a member of an External type, a key a library's parameter
@@ -39,6 +42,14 @@ var (
 // `satisfies Fetcher`, since a member shaped like the platform's fetch would also be Nexus's own adapter member, the
 // one the house renames. A quoted key no identifier could spell, as an HTTP header's `'sec-fetch-mode'` or a rule's
 // `'structure/network-no-direct-fetch'`, names something outside the language and is not read.
+//
+// A string literal type is judged where nexus/consistency-require-pascal-case-string-literal judges one, and left
+// alone where that rule leaves it (declared_value_literal.go): a literal declaring the values a thing can hold, never a
+// type argument or an indexed access, which name something declared elsewhere, never one in an External type or on a
+// property a contract declares, and never text a person reads, which holds a space. Its words are cut as a name's are,
+// so `'FetchError'` and `'refetch'` say fetch, with a registered rule's name set aside as a file name's is, so
+// `'structure/network-no-direct-fetch'` names a rule. The two rules ask different questions of one literal, its shape
+// and its words, so `'fetch'` carries one finding from each, and never two from this one.
 //
 // A file's name is read as nexus/consistency-no-abbreviated-file-name reads it (typeScriptFileNameWords), with the
 // words of a registered rule's name set aside, so network-no-direct-fetch.ts is named for a rule; it is judged only
@@ -84,6 +95,30 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 			})
 		}
 		listeners := declaredNameListeners(judge)
+		listeners[ast.KindLiteralType] = func(node *ast.Node) {
+			// A literal type is also `null`, `true`, `false`, a number or a bigint, none of which spells a word, and
+			// whose node holds no text to ask.
+			literal := node.AsLiteralTypeNode().Literal
+			if literal == nil ||
+				(literal.Kind != ast.KindStringLiteral && literal.Kind != ast.KindNoSubstitutionTemplateLiteral) ||
+				!replaced_words.Policy.Holds(literal.Text()) || !isDeclaredValueLiteral(ruleContext, node) {
+				return
+			}
+			finding, found := replaced_words.Policy.FindInWords(
+				registeredRuleNames().WithoutRuleName(file_name_words.WordsOf(literal.Text())),
+			)
+			if !found {
+				return
+			}
+			ruleContext.ReportNode(node, rule.Message{
+				Id: replacedWordInLiteralText.Id,
+				Description: replacedWordInLiteralText.Render(map[string]string{
+					"value":   literal.Text(),
+					"word":    finding.Entry.Word,
+					"message": finding.Entry.Message,
+				}),
+			})
+		}
 
 		settings, configured := options.Read()
 		if !configured || ruleContext.SourceFile == nil {

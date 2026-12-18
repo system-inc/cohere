@@ -6,7 +6,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -87,10 +86,10 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 		return rule.Listeners{
 			ast.KindLiteralType: func(node *ast.Node) {
 				literal := node.AsLiteralTypeNode().Literal
+				// The shape first, the cheap question nearly every literal answers.
 				if literal == nil ||
 					(literal.Kind != ast.KindStringLiteral && literal.Kind != ast.KindNoSubstitutionTemplateLiteral) ||
-					isPascalCaseValue(literal.Text()) || strings.ContainsFunc(literal.Text(), text.IsWhitespace) ||
-					ast.IsInJSFile(node) {
+					isPascalCaseValue(literal.Text()) {
 					return
 				}
 				// A literal with no cased letter, as `'1.0'`, `'*'` or `'日本'`, has no casing to judge. The empty
@@ -99,9 +98,9 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 				if literal.Text() != "" && !strings.ContainsFunc(literal.Text(), isCasedLetter) {
 					return
 				}
-				declaresValues, property := pascalCaseLiteralDeclaresValues(node)
-				if !declaresValues || rule.IsInExternalContractType(node) ||
-					pascalCaseLiteralFixedByAContract(ruleContext, property) {
+				// Whether the literal declares values the house owns, the judgment nexus/consistency-no-replaced-word
+				// shares (declared_value_literal.go).
+				if !isDeclaredValueLiteral(ruleContext, node) {
 					return
 				}
 				ruleContext.ReportNode(node, messageNotPascalCaseStringLiteral(literal.Text()))

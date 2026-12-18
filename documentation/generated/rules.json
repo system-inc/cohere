@@ -9286,7 +9286,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["replacedWordInFileName", "replacedWordInName"],
+            "messageIds": ["replacedWordInFileName", "replacedWordInLiteral", "replacedWordInName"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
