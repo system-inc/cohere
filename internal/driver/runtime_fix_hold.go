@@ -81,6 +81,10 @@ func runtimeFixHoldBeforeFix(
 		programRoots := runtimeProgramRoots(graph, roots)
 		index := len(runtimes)
 		runtimes = append(runtimes, heldRuntime{runtime: runtime, programRoots: programRoots})
+		// The files only route handlers reach through a `'use client'` file are the base program's, so no runtime holds
+		// them here (runtimeReaches). They are known once the program that reads them is chosen, so what the program
+		// holds is gathered first.
+		var heldFiles []*ast.SourceFile
 		holds := func(sourceFile *ast.SourceFile) {
 			if !slices.Contains(held[sourceFile.PathKey()], index) {
 				held[sourceFile.PathKey()] = append(held[sourceFile.PathKey()], index)
@@ -121,19 +125,22 @@ func runtimeFixHoldBeforeFix(
 					buildError)
 			}
 			reachGraph = built
-			for _, sourceFile := range built.ProjectFiles() {
-				holds(sourceFile)
-			}
+			heldFiles = built.ProjectFiles()
 		} else {
 			for _, sourceFile := range graph.ProjectFiles() {
 				if reached[sourceFile.FileName().AsString()] {
-					holds(sourceFile)
+					heldFiles = append(heldFiles, sourceFile)
 				}
 			}
 		}
-		reach, reachError := reachGraph.RunTimeReach(roots)
+		behind, reach, reachError := runtimeReaches(reachGraph, runtime, roots, programRoots)
 		if reachError != nil {
 			return runtimeFixHold{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
+		}
+		for _, sourceFile := range heldFiles {
+			if !behind[sourceFile.FileName().AsString()] {
+				holds(sourceFile)
+			}
 		}
 		for _, sourceFile := range runtimeLintable(reachGraph, reach, configuration, runtime) {
 			if !slices.Contains(linted[sourceFile.PathKey()], index) {

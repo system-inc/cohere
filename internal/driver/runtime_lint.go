@@ -185,9 +185,10 @@ type runtimeLint struct {
 
 // lintRuntime walks the files runtime loads at run time in runtimeGraph, its program, with lint's rules, configured as
 // the base program, graph, is (configureLintFrom), and answering RuleOffSomewhere from the base's files. slot is the
-// runtime's own, nil for none, whose findings section the walk replays and records on a recorded run. roots are the
-// runtime's roots, scope the run's files by PathKey, and configuration the run's, which says what governs each file
-// and which ignores reach it. A runtime that loads no file to lint walks nothing, and its result is empty.
+// runtime's own, nil for none, whose findings section the walk replays and records on a recorded run. reach is what the
+// runtime loads at run time (runtimeReaches), scope the run's files by PathKey, and configuration the run's, which
+// says what governs each file and which ignores reach it. A runtime that loads no file to lint walks nothing, and its
+// result is empty.
 //
 // Mutates: runtimeGraph it is configured for lint here, and walked
 func lintRuntime(
@@ -198,16 +199,12 @@ func lintRuntime(
 	runtimeGraph *program.Graph,
 	configuration *settings.Configuration,
 	runtime projectRuntime,
-	roots []string,
+	reach program.RunTimeReach,
 	scope map[tspath.PathKey]struct{},
 	request *runtimeLintRequest,
 	slot *programCaches,
 ) (runtimeLint, error) {
 	walkStart := time.Now()
-	reach, reachError := runtimeGraph.RunTimeReach(roots)
-	if reachError != nil {
-		return runtimeLint{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
-	}
 	walked := runtimeLint{
 		name:       runtime.label(),
 		spoken:     runtime.spoken(),

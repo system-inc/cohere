@@ -460,6 +460,21 @@ Each runtime's cache keeps its lint findings beside its types, keyed as they are
 resolve, `import(name)`, is a named gap, `gaps.runtimeUnreadImports` in `--json` and `⚠ 1 dynamic import not read` on
 the footer, and the unused report counts an export as used when any runtime's program refers to it (#zbed9xx).
 
+A server runtime's reach stops at a `'use client'` file it reaches only through route handlers, as Next compiles them
+(#zbed9xx): in a Next project, a project with a `next.config` at the directory of its settings, an app route handler
+(`route.ts` under `app` or `src/app`) is compiled in the server layer, where an import of a `'use client'` module is a
+reference and its body never runs. A runtime rooted at route handlers does not report the type errors of such a file,
+nor lint it, and nor the files only it reaches, whether by a run-time import or by `import type`: the project's own
+program does, as for a file no runtime holds. A file a root that is no route handler reaches too stays the runtime's.
+A runtime that runs Next's server renders every page of the app directory whether or not a root names it, so the
+boundary holds only while the runtime roots every page, layout, template, loading, error, global-error, not-found,
+global-not-found, forbidden, unauthorized and default file there (outside private folders, those opening with `_`),
+and every file of the Pages Router, its API routes included, since those build outside the server layer and run a
+client module's body; one such file it does not root, and nothing goes behind the boundary. Route handlers and pages are the files with one of the project's `pageExtensions`, read from the
+`next.config` when it is an object literal, and Next's defaults when it names none. A `next.config` whose page
+extensions can't be read, its object wrapped in a call, keeps everything with the runtime.
+Metadata routes (`sitemap`, `icon`) are not read as route handlers.
+
 A rule that reads other files, such as `nexus/consistency-require-test-material-in-tests-folder`, which judges a
 file by its importers, or `structure/network-no-direct-fetch`, which asks whether a module is reachable, never runs in
 a runtime's program, which holds only what its roots load and judged them wrongly: it called a helper a runtime held

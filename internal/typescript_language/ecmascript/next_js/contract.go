@@ -77,8 +77,8 @@ func buildRouteFileContracts() map[string]map[string]bool {
 	}
 }
 
-// routeModuleExtensions are Next's default `pageExtensions`.
-var routeModuleExtensions = []string{".tsx", ".ts", ".jsx", ".js"}
+// DefaultPageExtensions are Next's default `pageExtensions`, without the leading dot.
+var DefaultPageExtensions = []string{"tsx", "ts", "jsx", "js"}
 
 // RouteContractExports returns the export names Next.js reads by name from an App Router file, or
 // nil when the path is not one.
@@ -111,9 +111,9 @@ func RouteContractExports(filePath string) map[string]bool {
 
 	stem := ""
 	baseName := segments[len(segments)-1]
-	for _, extension := range routeModuleExtensions {
-		if strings.HasSuffix(baseName, extension) {
-			stem = strings.TrimSuffix(baseName, extension)
+	for _, extension := range DefaultPageExtensions {
+		if strings.HasSuffix(baseName, "."+extension) {
+			stem = strings.TrimSuffix(baseName, "."+extension)
 			break
 		}
 	}
@@ -139,4 +139,91 @@ func RouteContractExports(filePath string) map[string]bool {
 // below.
 func IsRouteContractExport(filePath string, name string) bool {
 	return RouteContractExports(filePath)[name]
+}
+
+// AppDirectoryOf is the app directory of the project at projectDirectory: `app` there, or `src/app` when no file of the
+// project lies under it, as Next prefers the first. hasFileUnder says whether any project file lies under a directory.
+func AppDirectoryOf(projectDirectory string, hasFileUnder func(directory string) bool) string {
+	root := strings.TrimSuffix(projectDirectory, "/") + "/app"
+	if hasFileUnder(root + "/") {
+		return root
+	}
+	return strings.TrimSuffix(projectDirectory, "/") + "/src/app"
+}
+
+// IsRouteHandlerFile reports whether filePath is an App Router route handler of the app directory appDirectory
+// (AppDirectoryOf): a `route` with one of pageExtensions (without the leading dot, DefaultPageExtensions where
+// next.config sets none) anywhere beneath it but in a private folder. Next compiles such a file in its server layer,
+// where a module marked `'use client'` is a reference and its body never runs. The metadata routes (`sitemap`,
+// `icon`) run there too and are left out, so the answer errs toward running more.
+func IsRouteHandlerFile(appDirectory string, filePath string, pageExtensions []string) bool {
+	return isRoutingFile(appDirectory, filePath, pageExtensions, []string{"route"})
+}
+
+// renderedFileStems are the App Router files Next renders as part of a page, by the stem of their name.
+var renderedFileStems = []string{
+	"page", "layout", "template", "loading", "error", "global-error", "not-found", "global-not-found", "forbidden",
+	"unauthorized", "default",
+}
+
+// IsRenderedFile reports whether filePath is a file of the app directory appDirectory that Next's server renders as
+// part of a page: a page, layout, template, loading, error, global-error, not-found, global-not-found, forbidden,
+// unauthorized or default file, with one of pageExtensions, anywhere beneath it but in a private folder. A server that
+// renders pages runs the `'use client'` modules such a file imports, which a route handler's server layer does not.
+func IsRenderedFile(appDirectory string, filePath string, pageExtensions []string) bool {
+	return isRoutingFile(appDirectory, filePath, pageExtensions, renderedFileStems)
+}
+
+// isRoutingFile reports whether filePath lies beneath appDirectory, outside every private folder (a folder whose name
+// opens with `_`, which Next does not route), and is named a stem of stems and `.` and one of pageExtensions.
+func isRoutingFile(appDirectory string, filePath string, pageExtensions []string, stems []string) bool {
+	rest, beneath := strings.CutPrefix(filePath, appDirectory+"/")
+	if !beneath {
+		return false
+	}
+	segments := strings.Split(rest, "/")
+	for _, folder := range segments[:len(segments)-1] {
+		if strings.HasPrefix(folder, "_") {
+			return false
+		}
+	}
+	baseName := segments[len(segments)-1]
+	for _, stem := range stems {
+		for _, extension := range pageExtensions {
+			if baseName == stem+"."+extension {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// PagesDirectoryOf is the Pages Router's directory of the project at projectDirectory: `pages` there when it exists,
+// else `src/pages`, as Next prefers the first. directoryExists says whether a directory is there.
+func PagesDirectoryOf(projectDirectory string, directoryExists func(directory string) bool) string {
+	root := strings.TrimSuffix(projectDirectory, "/") + "/pages"
+	if directoryExists(root) {
+		return root
+	}
+	return strings.TrimSuffix(projectDirectory, "/") + "/src/pages"
+}
+
+// IsPagesRouterPage reports whether filePath is a file the Pages Router serves below pagesDirectory: any file with one
+// of the page extensions. Each one runs on Next's server, a page through SSR and a file under pages/api as an API
+// route, and both build outside the server layer that turns a `'use client'` import into a reference, so such an import
+// runs there. A folder opening with `_` is counted too: private folders are the App Router's, and a run that can't say
+// a file is served keeps it.
+func IsPagesRouterPage(pagesDirectory string, filePath string, pageExtensions []string) bool {
+	rest, beneath := strings.CutPrefix(filePath, pagesDirectory+"/")
+	if !beneath {
+		return false
+	}
+	baseName := rest[strings.LastIndex(rest, "/")+1:]
+	for _, extension := range pageExtensions {
+		stem, found := strings.CutSuffix(baseName, "."+extension)
+		if found && stem != "" {
+			return true
+		}
+	}
+	return false
 }

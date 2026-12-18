@@ -358,3 +358,53 @@ func TestRootsAreRefusedWhereTheReachCannotBeRead(test *testing.T) {
 		}
 	})
 }
+
+// A stop keeps a file, and what only it reaches, out of a reach, and never a root; a file another root reaches by a
+// path past the stop is still reached, by the walk that does not stop.
+func TestAReachStoppingAtAFileExcludesWhatOnlyItReaches(test *testing.T) {
+	test.Parallel()
+	directory := writeProject(test, map[string]string{
+		"tsconfig.json": runtimeConfiguration,
+		"route.ts":      "import { gate } from './gate';\nexport const route = gate;\n",
+		"gate.ts":       "import { behind } from './behind';\nexport const gate = behind;\n",
+		"behind.ts":     "export const behind = 1;\n",
+		"page.ts":       "import { behind } from './behind';\nexport const page = behind;\n",
+	})
+	graph, buildError := buildFromRoots(test, directory, "route.ts", "page.ts")
+	if buildError != nil {
+		test.Fatal(buildError)
+	}
+	stopsAtGate := func(sourceFile *ast.SourceFile) bool {
+		return filepath.Base(sourceFile.FileName().AsString()) == "gate.ts"
+	}
+	names := func(files map[string]bool) []string {
+		var found []string
+		for fileName := range files {
+			found = append(found, filepath.Base(fileName))
+		}
+		slices.Sort(found)
+		return found
+	}
+	route := []string{filepath.Join(directory, "route.ts")}
+	stopped, reachError := graph.RunTimeReachStopping(route, stopsAtGate)
+	if reachError != nil {
+		test.Fatal(reachError)
+	}
+	if got := names(stopped.Files); !slices.Equal(got, []string{"route.ts"}) {
+		test.Errorf("the run-time reach stopping at gate.ts is %v, want route.ts alone", got)
+	}
+	imported, importError := graph.ImportReachStopping(route, stopsAtGate)
+	if importError != nil {
+		test.Fatal(importError)
+	}
+	if got := names(imported); !slices.Equal(got, []string{"route.ts"}) {
+		test.Errorf("the import reach stopping at gate.ts is %v, want route.ts alone", got)
+	}
+	rooted, rootedError := graph.RunTimeReachStopping([]string{filepath.Join(directory, "gate.ts")}, stopsAtGate)
+	if rootedError != nil {
+		test.Fatal(rootedError)
+	}
+	if got := names(rooted.Files); !slices.Equal(got, []string{"behind.ts", "gate.ts"}) {
+		test.Errorf("a root the stop names is reached with %v, want gate.ts and behind.ts", got)
+	}
+}
