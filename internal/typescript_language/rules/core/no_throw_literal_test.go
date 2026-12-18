@@ -163,6 +163,57 @@ func TestNoThrowLiteralHandlesShapesTheCorpusOmits(test *testing.T) {
 	})
 }
 
+// Parentheses read as their bare form, at every level, because upstream's ESTree has no node for
+// them (#w5dgeae).
+//
+// The formatter wraps a thrown `??` in parentheses once the line passes its width, so the first pair
+// is the one that made two of our tools disagree: the bare form was clean and the wrapped one
+// reported. Each wrapped row sits beside its bare twin, and the reporting rows are the control that
+// the skip did not simply silence every parenthesized throw.
+func TestNoThrowLiteralLooksThroughParentheses(test *testing.T) {
+	test.Parallel()
+
+	const nullishFallback = "function f(e: Error | undefined) { "
+
+	for _, sourceText := range []string{
+		nullishFallback + "throw e ?? new Error('x'); }",
+		nullishFallback + "throw (e ?? new Error('x')); }",
+		nullishFallback + "throw ((e ?? new Error('x'))); }",
+		nullishFallback + "throw e ?? (new Error('x')); }",
+		nullishFallback + "throw (e) ?? ((new Error('x'))); }",
+		"declare const foo: unknown;\nthrow foo ? ('literal') : (new Error());",
+		"function foo(undefined) { throw (undefined); }",
+	} {
+		test.Run(sourceText, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test,
+				rule_testing.RunTyped(test, NoThrowLiteral, throwLiteralFile, sourceText))
+		})
+	}
+
+	for _, sourceText := range []string{
+		"throw 'x';",
+		"throw ('x');",
+		"throw (('x'));",
+		"declare const foo: unknown;\nthrow foo && ('literal');",
+		"declare const foo: unknown;\nthrow foo ? ('x') : (('y'));",
+	} {
+		test.Run(sourceText, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test,
+				rule_testing.RunTyped(test, NoThrowLiteral, throwLiteralFile, sourceText), "object")
+		})
+	}
+
+	for _, sourceText := range []string{"throw undefined;", "throw (undefined);", "throw ((undefined));"} {
+		test.Run(sourceText, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test,
+				rule_testing.RunTyped(test, NoThrowLiteral, throwLiteralFile, sourceText), "undef")
+		})
+	}
+}
+
 // The reported span is the whole throw statement, which no id fixture above can see.
 //
 // Upstream passes `node`, the ThrowStatement, rather than its argument. A port anchoring on the

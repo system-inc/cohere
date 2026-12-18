@@ -17,3 +17,17 @@ func TestNoBareThrowReadsAnAdamicFileAsTypeScript(test *testing.T) {
 	rule_testing.ExpectClean(test,
 		rule_testing.RunTyped(test, ConsistencyNoBareThrow, "/repository/source/modules/thing/Service.test.a", source))
 }
+
+// An Adamic file looks through a thrown construction's parentheses as a `.ts` one does (#w5dgeae).
+func TestNoBareThrowReadsAParenthesizedThrowInAnAdamicFile(test *testing.T) {
+	test.Parallel()
+	source := "export function f(): void { throw (new Error('x')); }"
+	adamic := rule_testing.RunTyped(test, ConsistencyNoBareThrow, "/repository/source/modules/thing/Service.a", source)
+	rule_testing.ExpectFindings(test, adamic, "bareThrow")
+	rule_testing.ExpectSameFindings(test,
+		rule_testing.RunTyped(test, ConsistencyNoBareThrow, "/repository/source/modules/thing/Service.ts", source),
+		adamic)
+	rule_testing.ExpectClean(test, rule_testing.RunTyped(test, ConsistencyNoBareThrow,
+		"/repository/source/modules/thing/Service.a",
+		"export function f(e: Error | undefined): void { throw (e ?? new Error('x')); }"))
+}

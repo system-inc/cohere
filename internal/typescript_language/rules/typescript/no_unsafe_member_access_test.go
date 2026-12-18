@@ -477,6 +477,51 @@ func TestNoUnsafeMemberAccessFires(test *testing.T) {
 	}
 }
 
+// TestNoUnsafeMemberAccessLooksThroughParenthesesAroundTheObject pins one report per chain when the
+// inner access is parenthesized (#w5dgeae).
+//
+// ESTree has no parenthesis node, so upstream's `(x.a).b` is `x.a.b` and reports once, on `a`. An
+// optional chain is the exception and the control: ESTree wraps `(x?.a)` in a `ChainExpression`, so
+// upstream does not recurse through it and `(x?.a).b` reports `a` and `b` both. That row also shows
+// the skip is not merely silencing every parenthesized object.
+func TestNoUnsafeMemberAccessLooksThroughParenthesesAroundTheObject(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		sourceText string
+		wantSpans  []string
+	}{
+		{"declare const x: any;\nx.a.b;\n", []string{"a"}},
+		{"declare const x: any;\n(x.a).b;\n", []string{"a"}},
+		{"declare const x: any;\n((x.a)).b;\n", []string{"a"}},
+		{"declare const x: any;\n((x.a).b).c;\n", []string{"a"}},
+		{"declare const x: any;\n(x['a'])[0];\n", []string{"'a'"}},
+		{"declare const x: any;\n(x?.a).b;\n", []string{"a", "b"}},
+		{"declare const x: any;\n((x?.a.b)).c;\n", []string{"a", "c"}},
+	}
+	for index, testCase := range cases {
+		test.Run(noUnsafeMemberAccessCaseName(index), func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedWithOptions(test, NoUnsafeMemberAccess,
+				noUnsafeMemberAccessFile, testCase.sourceText, noUnsafeMemberAccessDecoded(test, "{}"))
+
+			wantIds := make([]string, len(testCase.wantSpans))
+			for position := range wantIds {
+				wantIds[position] = "unsafeMemberExpression"
+			}
+			rule_testing.ExpectFindings(test, result, wantIds...)
+
+			for position, wantSpan := range testCase.wantSpans {
+				diagnostic := result.Diagnostics[position]
+				gotSpan := testCase.sourceText[diagnostic.Range.Pos():diagnostic.Range.End()]
+				if gotSpan != wantSpan {
+					test.Fatalf("finding %d span: expected %q, got %q", position, wantSpan, gotSpan)
+				}
+			}
+		})
+	}
+}
+
 // TestNoUnsafeMemberAccessRequiresTheTypedHarness pins the nil-checker guard.
 //
 // It exists because a mutant removing that guard survives every other fixture, and the reason is
