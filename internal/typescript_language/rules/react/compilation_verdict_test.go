@@ -505,6 +505,46 @@ func TestAVerdictAndItsValidatorShareOneRun(test *testing.T) {
 	}
 }
 
+// TestAModuleScopeConfigurationFindingLeavesEveryRootUndecided: react-hooks/config reports a type configuration at
+// its import, outside every function, while upstream fails each function that reads the import. The port pins the
+// finding to no function, so every root in the file is undecided, the one that never reads the import included.
+//
+// Not parallel: no source text alone makes the rule report, so the row seeds its module type table, which
+// withSeededProvider swaps for the package while it runs.
+func TestAModuleScopeConfigurationFindingLeavesEveryRootUndecided(test *testing.T) {
+	withSeededProvider(test, upstreamTestProvider())
+	source := `import { notAhookTypedAsHook } from 'ReactCompilerTest';
+
+export function Header(props) {
+  return <h1>{props.title}</h1>;
+}
+
+export function Footer(props) {
+  return <p>{notAhookTypedAsHook()}{props.year}</p>;
+}
+`
+	verdicts := map[string]hir.CompilationVerdict{}
+	harness := compilationReadsHarness(func(ruleContext rule.Context, sourceFile *ast.Node) {
+		for _, name := range []string{"Header", "Footer"} {
+			verdicts[name] = hir.Compilation(ruleContext, ruleContext.Program, functionNamed(sourceFile, name))
+		}
+	})
+	rule_testing.RunTypedFiles(test, harness, map[string]string{
+		"react-compiler-test.d.ts": "declare module 'ReactCompilerTest' {\n  export function notAhookTypedAsHook(): number;\n}\n",
+		"next.config.ts":           compilerOn,
+		compilationRowFile:         source,
+	}, compilationRowFile)
+	for _, name := range []string{"Header", "Footer"} {
+		verdict := verdicts[name]
+		if verdict.State != hir.CompilationUndecided || len(verdict.Reasons) != 1 ||
+			verdict.Reasons[0].Category != hir.CompilerBailoutCategoryUnmodelled ||
+			!strings.Contains(verdict.Reasons[0].Reason, "react-hooks/config reports a type configuration on line 1") {
+			test.Errorf("%s: verdict %s %+v, want Undecided for the configuration on line 1", name, verdict.State,
+				verdict.Reasons)
+		}
+	}
+}
+
 // TestAnUndecidedSiteIsNoted: a rule that leaves a site unjudged for an undecided verdict names it with the
 // verdict's reason, at the site's line and column, as the run's account and --json read it.
 func TestAnUndecidedSiteIsNoted(test *testing.T) {
