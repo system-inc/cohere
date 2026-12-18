@@ -1,0 +1,308 @@
+package nexus
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// replacedWordMessage is fetch's message in policy/ReplacedWords.json, which every finding ends on.
+const replacedWordMessage = "Code asks through Http.request and its typed members; an adapter sends. fetch is the " +
+	"platform's name, said only where we hand a library the function it demands."
+
+// replacedWordFixture is the program every identifier row runs in: the DOM's global fetch, a library whose parameter,
+// abstract class and exports spell the word, and a stand-in for Cloudflare's workers types, whose ExportedHandler and
+// Fetcher name a `fetch` member the runtime calls.
+func replacedWordFixture(subjectFileName string, source string) map[string]string {
+	return map[string]string{
+		subjectFileName: source,
+		"tsconfig.json": `{ "compilerOptions": { "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], ` +
+			`"types": [] }, "include": ["**/*.ts", "**/*.tsx"] }`,
+		"node_modules/client-kit/index.d.ts": `export interface ClientOptionsInterface {
+    url: string;
+    fetch?: typeof globalThis.fetch;
+    refetchOnWindowFocus?: boolean;
+}
+export interface QueryResultInterface {
+    data: unknown;
+    refetch(): void;
+}
+export declare function createClient(options: ClientOptionsInterface): QueryResultInterface;
+export declare function fetchThing(): number;
+export declare abstract class Handler {
+    abstract fetch(request: Request): Promise<Response>;
+}
+`,
+		"node_modules/workers-stand-in/index.d.ts": `export interface ExportedHandler {
+    fetch?(request: Request): Promise<Response>;
+}
+export interface Fetcher {
+    fetch(input: RequestInfo | URL, initial?: RequestInit): Promise<Response>;
+}
+`,
+	}
+}
+
+// replacedWordReports runs the rule on one file of the fixture and gives the text of every finding's range.
+func replacedWordReports(test *testing.T, subjectFileName string, source string) []string {
+	test.Helper()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyNoReplacedWord,
+		replacedWordFixture(subjectFileName, source),
+		subjectFileName,
+	)
+	reported := []string{}
+	for _, diagnostic := range result.Diagnostics {
+		reported = append(reported, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+	}
+	return reported
+}
+
+// A name we declare holding fetch, inside any of its words, is reported once, at its declaration.
+func TestConsistencyNoReplacedWordReportsOurNames(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{"a function", `export function fetchUser(): void {}`, []string{"fetchUser"}},
+		{"its last word", `export const standInFetch = 1;`, []string{"standInFetch"}},
+		{"a middle word", `export const isFetchOk = true;`, []string{"isFetchOk"}},
+		{
+			"a local named fetch, at its declaration and not its call",
+			`export function shadow(): number { const fetch = (): number => 1; return fetch(); }`,
+			[]string{"fetch"},
+		},
+		{
+			"words built on it",
+			`export const refetchTickets = 1; export const isRefetching = true; export const isFetchable = true; ` +
+				`export const fetcher = 1; export const prefetchedWatcher = 1;`,
+			[]string{"refetchTickets", "isRefetching", "isFetchable", "fetcher", "prefetchedWatcher"},
+		},
+		{
+			"members of our interface",
+			`export interface OwnOptionsInterface { fetch: () => void; fetchedAt: number }`,
+			[]string{"fetch", "fetchedAt"},
+		},
+		{"a quoted key an identifier could spell", `export const table = { 'fetchedAt': 1 };`, []string{"'fetchedAt'"}},
+		{"a snake case key", `export const row = { fetched_at: 1 };`, []string{"fetched_at"}},
+		{
+			"a private member",
+			`export class Reader { #fetchRows(): number { return 1; } read(): number { return this.#fetchRows(); } }`,
+			[]string{"#fetchRows"},
+		},
+		// No type names the key, so it is ours, whatever shape its value has.
+		{
+			"an untyped key shaped like a binding",
+			`export const binding = { fetch: (input: RequestInfo | URL): Promise<Response> => ` +
+				`Promise.resolve(new Response(String(input))) };`,
+			[]string{"fetch"},
+		},
+		{
+			"a handler's member with no contract",
+			`export class PlainWorker { fetch = (request: Request): Promise<Response> => ` +
+				`Promise.resolve(new Response(request.url)); }`,
+			[]string{"fetch"},
+		},
+		{
+			"a library's property destructured under its own name",
+			`import { createClient } from 'client-kit'; export const { refetch } = createClient({ url: 'u' });`,
+			[]string{"refetch"},
+		},
+		// The External type's members are the outside grammar's; its own name is ours, as every naming rule reads it.
+		{
+			"an External type's own name",
+			`export interface FetchReplyExternalInterface { fetched: boolean }`,
+			[]string{"FetchReplyExternalInterface"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := replacedWordReports(test, "subject.ts", testCase.source); !slices.Equal(got, testCase.want) {
+				test.Errorf("reported %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
+// A name that is not ours, a use of one, and a word in capitals are never reported.
+func TestConsistencyNoReplacedWordLeavesOthersNamesAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name     string
+		fileName string
+		source   string
+	}{
+		{
+			"the platform's fetch called",
+			"subject.ts",
+			`export function read(url: string): Promise<Response>[] { ` +
+				`return [fetch(url), globalThis.fetch(url), window.fetch(url)]; }`,
+		},
+		{
+			"a library's export imported and called",
+			"subject.ts",
+			`import { fetchThing } from 'client-kit'; export const thing = fetchThing();`,
+		},
+		{
+			"a library's member called",
+			"subject.ts",
+			`import { createClient } from 'client-kit'; createClient({ url: 'u' }).refetch();`,
+		},
+		{
+			"an External interface's members",
+			"subject.ts",
+			`export interface PlatformExternalInterface { fetch: (url: string) => Promise<Response>; ` +
+				`refetchInterval: number; nested: { fetched: boolean } }`,
+		},
+		{
+			"keys a library's parameter declares",
+			"subject.ts",
+			`import { createClient } from 'client-kit'; ` +
+				`export const client = createClient({ url: 'u', fetch: globalThis.fetch, refetchOnWindowFocus: false });`,
+		},
+		{
+			"a library's abstract method implemented",
+			"subject.ts",
+			`import { Handler } from 'client-kit'; export class PageHandler extends Handler { ` +
+				`fetch(request: Request): Promise<Response> { return Promise.resolve(new Response(request.url)); } }`,
+		},
+		{
+			"a handler that implements ExportedHandler",
+			"subject.ts",
+			`import type { ExportedHandler } from 'workers-stand-in'; ` +
+				`export class Worker implements ExportedHandler { fetch = (request: Request): Promise<Response> => ` +
+				`Promise.resolve(new Response(request.url)); }`,
+		},
+		{
+			"a binding that satisfies Fetcher",
+			"subject.ts",
+			`import type { Fetcher } from 'workers-stand-in'; export const binding = { ` +
+				`fetch: (input: RequestInfo | URL): Promise<Response> => ` +
+				`Promise.resolve(new Response(String(input))) } satisfies Fetcher;`,
+		},
+		{
+			"a binding a declared return type names",
+			"subject.ts",
+			`import type { Fetcher } from 'workers-stand-in'; export function binding(): Fetcher { return { ` +
+				`fetch: (input: RequestInfo | URL): Promise<Response> => ` +
+				`Promise.resolve(new Response(String(input))) }; }`,
+		},
+		{
+			"words in capitals",
+			"subject.ts",
+			`export const FETCH_HEAD = 'FETCH_HEAD'; export const environment = { GIT_NO_LAZY_FETCH: '1' };`,
+		},
+		{"a route's Next.js export", "app/page.tsx", `export const fetchCache = 'force-no-store';`},
+		// A quoted key no identifier could spell names a header, a rule or a path, someone else's spelling.
+		{
+			"quoted keys no identifier could spell",
+			"subject.ts",
+			`export const headers = { 'sec-fetch-mode': 'cors', 'sec-fetch-site': 'same-origin' }; ` +
+				`export const rules = { 'structure/network-no-direct-fetch': 'off', 'network-no-direct-fetch': 'off' };`,
+		},
+		{"no word of it", "subject.ts", `export const request = 1; export function send(): void {}`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := replacedWordReports(test, testCase.fileName, testCase.source); len(got) != 0 {
+				test.Errorf("reported %q, want nothing", got)
+			}
+		})
+	}
+}
+
+// A finding names the word and says the entry's message, and never calls the word an abbreviation.
+func TestConsistencyNoReplacedWordMessageSaysWhatToWrite(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyNoReplacedWord,
+		replacedWordFixture("subject.ts", `export const isRefetching = true;`),
+		"subject.ts",
+	)
+	rule_testing.ExpectFindings(test, result, "replacedWordInName")
+	want := `Identifier "isRefetching" says "fetch", a word the house has replaced. ` + replacedWordMessage
+	if got := result.Diagnostics[0].Message.Description; got != want {
+		test.Errorf("message = %q, want %q", got, want)
+	}
+	if strings.Contains(strings.ToLower(result.Diagnostics[0].Message.Description), "abbreviat") {
+		test.Error("the message calls the word an abbreviation")
+	}
+}
+
+// A file's name holding fetch in any of its words is reported once, at the file's start.
+func TestConsistencyNoReplacedWordReportsFileNames(test *testing.T) {
+	test.Parallel()
+	for _, fileName := range []string{
+		"/project/source/FetchClient.ts",
+		"/project/source/prefetch-helpers.ts",
+		"/project/source/refetch_queue.ts",
+		// The test marker is set aside, and the name is still its own.
+		"/project/source/IsFetcher.test.ts",
+		// A registered rule's name is set aside, structure/network-no-direct-fetch's, and only that run of words: the
+		// word after it is the file's own.
+		"/project/source/network-no-direct-fetch-refetch.ts",
+	} {
+		test.Run(fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyNoReplacedWord,
+				fileName,
+				"export const Value = 1;\n",
+				consistencyNoFileNameAtProject,
+			)
+			rule_testing.ExpectFindings(test, result, "replacedWordInFileName")
+			base := fileName[strings.LastIndex(fileName, "/")+1:]
+			want := `File name "` + base + `" says "fetch", a word the house has replaced. ` + replacedWordMessage
+			if got := result.Diagnostics[0].Message.Description; got != want {
+				test.Errorf("message = %q, want %q", got, want)
+			}
+			if position := result.Diagnostics[0].Range; position.Pos() != 0 || position.End() != 0 {
+				test.Errorf("finding at %d to %d, want zero width at the file's start", position.Pos(), position.End())
+			}
+		})
+	}
+}
+
+// Names spelled without the word, a word in capitals, and the files whose names are not the project's are left alone,
+// and so is every file's name when the run hands no project root.
+func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
+	test.Parallel()
+	for _, fileName := range []string{
+		"/project/source/RequestClient.ts",
+		"/project/source/FETCH_HEAD.ts",
+		// Named for a registered rule, structure/network-no-direct-fetch, whose name is the registry's, in either
+		// spelling.
+		"/project/source/network-no-direct-fetch.ts",
+		"/project/source/NetworkNoDirectFetch.ts",
+		"/project/source/FetchClient.Generated.ts",
+		"/project/node_modules/library/FetchClient.ts",
+		"/project/source/testdata/FetchClient.ts",
+	} {
+		test.Run(fileName, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunWithOptions(
+				test,
+				ConsistencyNoReplacedWord,
+				fileName,
+				"export const Value = 1;\n",
+				consistencyNoFileNameAtProject,
+			)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+	test.Run("no project root", func(test *testing.T) {
+		test.Parallel()
+		result := rule_testing.Run(test, ConsistencyNoReplacedWord, "/project/source/FetchClient.ts",
+			"export const Value = 1;\n")
+		rule_testing.ExpectClean(test, result)
+	})
+}
