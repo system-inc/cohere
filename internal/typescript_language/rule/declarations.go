@@ -252,6 +252,9 @@ func IsFileOfPackage(program Program, file *ast.SourceFile, packageName string) 
 	return installed && name == packageName
 }
 
+// nodeModulesFolder is the folder an installed package sits in, as the compiler searches for it.
+const nodeModulesFolder = "/node_modules/"
+
 // installedPackageOf is the installed package a file belongs to, its name and its directory, the one its
 // package.json sits in, and false for a file the compiler did not find by searching node_modules
 // (Program.IsSourceFileFromExternalLibrary), whatever its path: a program's own file is no package's, even in a
@@ -286,9 +289,6 @@ func installedPackageOf(program Program, file *ast.SourceFile) (string, string, 
 	}
 	return name, normalized[:index+len(nodeModulesFolder)] + name, true
 }
-
-// nodeModulesFolder is the folder an installed package sits in, as the compiler searches for it.
-const nodeModulesFolder = "/node_modules/"
 
 // HasDeclarations reports whether the checker supplied any declarations, without exposing syntax.
 func HasDeclarations(symbol *ast.Symbol) bool {

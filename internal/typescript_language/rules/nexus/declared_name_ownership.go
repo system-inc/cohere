@@ -34,8 +34,8 @@ type declaredNameOwnership struct {
 	guardMirrorsRead bool
 }
 
-// newDeclaredNameOwnership is the ownership judgment for the file a rule is running on, whose path from the project root
-// is fromRoot, which the route contract's `app` folder is read from (#cqzwpnc).
+// newDeclaredNameOwnership is the ownership judgment for the file a rule is running on, whose path from the project
+// root is fromRoot, which the route contract's `app` folder is read from (#cqzwpnc).
 func newDeclaredNameOwnership(ruleContext rule.Context, fromRoot string) *declaredNameOwnership {
 	return &declaredNameOwnership{
 		ruleContext:   ruleContext,
