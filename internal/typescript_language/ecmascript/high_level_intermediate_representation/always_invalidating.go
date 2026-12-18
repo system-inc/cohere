@@ -96,6 +96,27 @@ func IsAlwaysInvalidatingType(function *Function, id static_single_assignment.Id
 	return shimchecker.FlagsOfType(valueType)&shimchecker.TypeFlagsObject != 0
 }
 
+// InvalidationIsUnknown reports whether neither the checker nor the graph can say if id is always invalidating:
+// the checker has no type for it, or only `any` or `unknown`, and the function doesn't build it as an array, an
+// object, a function or JSX. Upstream's own inference knows more, a shape for each built-in it models, so an
+// answer that turns on such a value is one the port can't give.
+func InvalidationIsUnknown(function *Function, id static_single_assignment.IdentifierId,
+	typeChecker *shimchecker.Checker) bool {
+	if function == nil || typeChecker == nil || int(id) >= len(function.Identifiers) {
+		return true
+	}
+	if constructsAlwaysInvalidatingValue(function, id) {
+		return false
+	}
+	identifier := function.Identifiers[id]
+	if identifier == nil || identifier.Node == nil {
+		return true
+	}
+	valueType := typeChecker.GetTypeAtLocation(identifier.Node)
+	return valueType == nil ||
+		shimchecker.FlagsOfType(valueType)&(shimchecker.TypeFlagsAny|shimchecker.TypeFlagsUnknown) != 0
+}
+
 // constructsAlwaysInvalidatingValue reports whether the function builds id as an array, an object, a function or
 // JSX, following loads, stores and type casts back to what built it: upstream's own type inference for a value it
 // can see constructed, for an identifier the checker can't type.

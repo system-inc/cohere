@@ -338,7 +338,16 @@ func IsCompilerHookName(name string) bool {
 //
 // The parameter list is not walked either, matching upstream, which traverses the body path.
 func callsHooksOrCreatesJsx(node *ast.Node) bool {
-	body := FunctionBody(node)
+	return CallsHooksOrCreatesJsxWithout(node, nil, nil)
+}
+
+// CallsHooksOrCreatesJsxWithout is infer mode's evidence for function, the hook call or JSX callsHooksOrCreatesJsx
+// looks for, judged as if call were rewritten in place: call no longer counts, and inlined, when non-nil, is read
+// as written where call was. Unwrapping `useMemo(() => value, deps)` to `value` is call `useMemo(...)` with inlined
+// `value`, so JSX the factory returned starts to count, and a useCallback's callback stays a function, whose
+// contents never count.
+func CallsHooksOrCreatesJsxWithout(function *ast.Node, call *ast.Node, inlined *ast.Node) bool {
+	body := FunctionBody(function)
 	if body == nil {
 		return false
 	}
@@ -346,6 +355,10 @@ func callsHooksOrCreatesJsx(node *ast.Node) bool {
 	var walk func(current *ast.Node)
 	walk = func(current *ast.Node) {
 		if current == nil || found {
+			return
+		}
+		if call != nil && current == call {
+			walk(inlined)
 			return
 		}
 		if isJsxNode(current) {

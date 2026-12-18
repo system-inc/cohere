@@ -88,7 +88,7 @@ type scopeStageCounts struct {
 // its own copy once, with the merge ahead of the prune passes and no loop or hook flattening, and a count of a
 // pipeline nothing ships measures nothing that reaches a finding.
 func countScopeStages(function *Function, checker *shimchecker.Checker) scopeStageCounts {
-	pipeline := runReactiveScopePipeline(function, checker)
+	pipeline := runReactiveScopePipeline(function, checker, nil)
 	counts := scopeStageCounts{assigned: pipeline.scopes.Length()}
 	tree := pipeline.tree
 	if tree == nil {
