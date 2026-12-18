@@ -9,6 +9,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -416,6 +417,51 @@ func TestNoAmbientDeclarationTypeOnlyBindings(test *testing.T) {
 				"Case.ts",
 				ambientSetup(test, files),
 			), "ambientDeclaration")
+		})
+	}
+}
+
+// A `/// <reference lib>` claims a default library, which the program says it is, never a project file whose name ends
+// like one (#cqzwpnc). A project's own lib.dom.d.ts brought in by a path reference is judged by that reference, and
+// the lib directive beside it, whose library nothing here reads, is not reported in its place.
+func TestNoAmbientDeclarationsReadsTheDefaultLibraryFromTheProgram(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"Case.ts":      "/// <reference lib=\"dom\" />\n/// <reference path=\"./lib.dom.d.ts\" />\nmissing.toFixed();\n",
+		"lib.dom.d.ts": "declare const missing: number;\n",
+	}
+	result := rule_testing.RunTypedFilesWithSetup(test, NoAmbientDeclarations, files, "Case.ts",
+		ambientSetup(test, files))
+	rule_testing.ExpectFindings(test, result, "ambientDeclaration")
+	expectSpans(test, files["Case.ts"], result, `./lib.dom.d.ts`)
+}
+
+// A `/// <reference types>` claims a file of the `@types` package it names, by the program's answer that the file is
+// installed, never a project file whose path holds that package's folder (#cqzwpnc). Under a root planted in
+// node_modules/@types/phantom, the project's own local.d.ts is judged by the path reference that brings it in, and
+// the types directive beside it, whose package declares something else, is not reported in its place, as under a
+// plain root.
+func TestNoAmbientDeclarationsReadsTheTypesPackageFromTheProgram(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"Case.ts": "/// <reference types=\"phantom\" />\n/// <reference path=\"./local.d.ts\" />\n" +
+			"missing.toFixed();\n",
+		"local.d.ts": "declare const missing: number;\n",
+		"node_modules/@types/phantom/package.json": `{"name":"@types/phantom","types":"index.d.ts"}`,
+		"node_modules/@types/phantom/index.d.ts":   "declare const other: number;\n",
+	}
+	for name, contents := range adamicSupport {
+		files[name] = contents
+	}
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/node_modules/@types/phantom/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.RunTypedFilesUnderFolder(test, NoAmbientDeclarations, folder, files, "Case.ts",
+				rule.Given[rule.NoOptions]{})
+			rule_testing.ExpectFindings(test, result, "ambientDeclaration")
+			expectSpans(test, files["Case.ts"], result, `./local.d.ts`)
 		})
 	}
 }

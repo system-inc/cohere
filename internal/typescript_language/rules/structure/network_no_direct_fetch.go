@@ -102,7 +102,10 @@ var NetworkNoDirectFetch = rule.Rule[NetworkNoDirectFetchOptions]{
 
 		// The implementation is the one place the raw primitive is allowed, so it declines the file
 		// before any node is visited.
-		if FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsNetworkServiceFile {
+		if FileContextFor(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+		).IsNetworkServiceFile {
 			return nil
 		}
 

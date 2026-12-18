@@ -120,10 +120,12 @@ var NoPageCustomFont = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-page-custom-font` and matching strips the
 	// namespace on a `/` boundary, so a prefixed name matches nothing and runs on no files.
 	Name: "@next/next/no-page-custom-font",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// A property of the file, so it is asked once rather than at every element. Upstream asks
 		// it per node only because its listener has nowhere earlier to stand.
-		inDocument := next_js.IsDocumentFile(ruleContext.SourceFile.FileName().AsString())
+		inDocument := next_js.IsDocumentFile(ruleContext.FilePathFromRoot())
 
 		// Collected once at rule entry rather than by a stateful visitor, because
 		// `export default CustomDocument;` may sit below the JSX it exports and upstream's answer

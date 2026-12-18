@@ -89,11 +89,13 @@ var NoDocumentImportInPage = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-document-import-in-page` and matching strips
 	// the namespace on a `/` boundary, so a prefixed name matches nothing and runs on no files.
 	Name: "@next/next/no-document-import-in-page",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The document file is allowed to import the module it exists to implement, so it registers
 		// no listener at all rather than being filtered per import. Upstream spells this the same
 		// way, in `should_run`.
-		if next_js.IsDocumentPage(ruleContext.SourceFile.FileName().AsString()) {
+		if next_js.IsDocumentPage(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -175,4 +176,29 @@ func TestConsistencyNoScreamingSnakeCaseSuggestsTheRightCasing(test *testing.T) 
 	if !strings.Contains(exported.Diagnostics[0].Message.Description, `"MaxRetryCount"`) {
 		test.Fatalf("expected a PascalCase suggestion, got: %s", exported.Diagnostics[0].Message.Description)
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsRouteContractExport looks for a folder
+// named app, which a checkout under one supplies, and a planted root there must judge as the plain root does.
+func TestConsistencyNoScreamingSnakeCaseJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		ConsistencyNoScreamingSnakeCase,
+		[]string{"/work/app/project"},
+		"/source/route.ts",
+		"export const POST = async () => 1;\n",
+		rule.Given[ConsistencyNoScreamingSnakeCaseOptions]{},
+		true,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		ConsistencyNoScreamingSnakeCase,
+		[]string{"/work/app/project"},
+		"/app/api/report/route.ts",
+		"export const POST = async () => 1;\n",
+		rule.Given[ConsistencyNoScreamingSnakeCaseOptions]{},
+		false,
+	)
 }

@@ -596,3 +596,14 @@ func TestReactComponentNoCompilerBailoutFingerprint(test *testing.T) {
 		}
 	}
 }
+
+// The verdict reads the reactCompiler plugin's `sources`, which match the file's absolute name as Next matches them,
+// so the rule declares ReadsFileLocation and the findings cache keys it on where the project sits (#cqzwpnc).
+func TestReactComponentNoCompilerBailoutDeclaresItReadsTheFileLocation(test *testing.T) {
+	test.Parallel()
+
+	if ReactComponentNoCompilerBailout.ProgramReads&rule.ReadsFileLocation == 0 {
+		test.Errorf("%s declares %s, without ReadsFileLocation", ReactComponentNoCompilerBailout.Name,
+			ReactComponentNoCompilerBailout.ProgramReads)
+	}
+}

@@ -200,7 +200,7 @@ var CorrectnessRequireEnvironmentVariable = rule.Rule[CorrectnessRequireEnvironm
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext) {
+		if isAdapterOrEnvironmentFile(ruleContext, ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 		// Unconfigured, the option is empty, so the zero value is the rule's default.

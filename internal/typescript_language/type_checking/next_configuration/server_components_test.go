@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
@@ -15,6 +16,17 @@ import (
 // view of the program run on the first of them, and reads ServerComponentsOnlyFingerprint beside it. It returns the
 // files only the server holds, sorted.
 func serverComponentsProbe(test *testing.T, files map[string]string) ([]string, [sha256.Size]byte) {
+	test.Helper()
+	return serverComponentsProbeUnder(test, files, "")
+}
+
+// serverComponentsProbeUnder is serverComponentsProbe with the project written into projectFolder below the fixture's
+// directory (rule_testing.RunTypedFilesUnderFolder), or into the directory itself where it is empty.
+func serverComponentsProbeUnder(
+	test *testing.T,
+	files map[string]string,
+	projectFolder string,
+) ([]string, [sha256.Size]byte) {
 	test.Helper()
 	names := slices.Sorted(maps.Keys(files))
 	names = slices.DeleteFunc(names, func(name string) bool { return name == "tsconfig.json" })
@@ -40,7 +52,12 @@ func serverComponentsProbe(test *testing.T, files map[string]string) ([]string, 
 			return nil
 		},
 	}
-	rule_testing.RunTypedFiles(test, probe, files, names[0])
+	if projectFolder == "" {
+		rule_testing.RunTypedFiles(test, probe, files, names[0])
+	} else {
+		rule_testing.RunTypedFilesUnderFolder(test, probe, projectFolder, files, names[0],
+			rule.Given[rule.NoOptions]{})
+	}
 	if !ran {
 		test.Fatal("the probe never ran, so nothing was read")
 	}
@@ -64,6 +81,26 @@ const pageImportingReceipt = "import { Receipt } from '../components/Receipt';\n
 // nextDynamicDeclaration declares `next/dynamic`, which loads a module through an `import()` its callback makes.
 const nextDynamicDeclaration = "declare module 'next/dynamic' {\n" +
 	"    export default function dynamic(load: () => Promise<unknown>): () => null;\n}\n"
+
+// The project's modules are those the compiler did not find by searching node_modules, by the program's answer
+// (#cqzwpnc): under a root planted in a folder named node_modules, a page and the module only it imports are the
+// server's alone, as under a plain root.
+func TestServerComponentsOnlyReadsTheProjectWhereverItSits(test *testing.T) {
+	test.Parallel()
+	files := serverComponentsFiles(map[string]string{
+		"app/page.tsx":           pageImportingReceipt,
+		"components/Receipt.tsx": receiptModule,
+	})
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/node_modules/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			only, _ := serverComponentsProbeUnder(test, files, folder)
+			if want := []string{"app/page.tsx", "components/Receipt.tsx"}; !slices.Equal(only, want) {
+				test.Errorf("the server alone holds %v, want %v", only, want)
+			}
+		})
+	}
+}
 
 // TestServerComponentsOnlyFollowsTheImportGraph: a module is only the server's when an App Router entry or a project
 // entry reaches it and no `'use client'` file or Pages Router page does, whatever lies between.

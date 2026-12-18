@@ -107,13 +107,16 @@ var BoundaryNoProjectThemeValue = rule.Rule[rule.NoOptions]{
 	Name: "structure/boundary-no-project-theme-value",
 
 	// Every theme file in the program.
-	ProgramReads: rule.ReadsOtherFiles,
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsOtherFiles,
 	// A file's verdict reads its own bytes, its own path, and the theme map, so the theme map is the whole
 	// fingerprint (#kdee854). See themeFingerprint.
 	ProgramFingerprint: themeFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil ||
-			!FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsInLibrariesStructure {
+			!FileContextFor(
+				ruleContext.SourceFile.FileName().AsString(),
+				ruleContext.FilePathFromRoot(),
+			).IsInLibrariesStructure {
 			return nil
 		}
 		if ruleContext.Program == nil {
@@ -282,8 +285,9 @@ func themeFingerprint(program rule.Program, _ rule.Given[rule.NoOptions]) [sha25
 func themeValuesFromProgram(program rule.Program) map[string]map[string][]string {
 	themes := map[string]map[string][]string{}
 
+	projectRoot := rule.ProjectRoot(program)
 	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile == nil || !isThemeFileName(sourceFile.FileName().AsString()) {
+		if sourceFile == nil || !isThemeFileName(rule.PathFromRoot(projectRoot, sourceFile.FileName().AsString())) {
 			continue
 		}
 		sourceFile.AsNode().ForEachChild(func(statement *ast.Node) bool {
@@ -339,13 +343,14 @@ func themeValuesFromProgram(program rule.Program) map[string]map[string][]string
 }
 
 // isThemeFileName reproduces the original's `^[A-Z]\w*Theme\.ts$` on the base name, scoped to the
-// library's source directory.
+// library's source directory, read from fromRoot, the file's path from the project root, so a checkout
+// under a folder named like the library's makes none of the project's files its themes (#cqzwpnc).
 //
 // The capital is load-bearing rather than cosmetic: `useTheme.ts` also ends in `Theme.ts` and is a
 // hook rather than a theme. It carries no theme interface, so including it would change nothing
 // today, which is exactly why the pattern is reproduced rather than relaxed to a suffix test.
-func isThemeFileName(fileName string) bool {
-	normalizedPath := strings.ReplaceAll(fileName, `\`, "/")
+func isThemeFileName(fromRoot string) bool {
+	normalizedPath := strings.ReplaceAll(fromRoot, `\`, "/")
 	if !strings.Contains(normalizedPath, "/libraries/structure/source/") {
 		return false
 	}

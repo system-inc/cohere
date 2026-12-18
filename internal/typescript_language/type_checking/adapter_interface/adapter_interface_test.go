@@ -3,6 +3,7 @@ package adapter_interface
 import (
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -13,9 +14,24 @@ import (
 // readingSubject is the file whose top-level declarations the table reads.
 const readingSubject = "libraries/nexus/source/time/Subject.ts"
 
+// readingTsconfig is the fixture's project, which imports nexus by its alias, so the program's `paths` say which
+// files are nexus's.
+const readingTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"types": [],
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] }
+	},
+	"include": ["**/*.ts"]
+}`
+
 // readingFiles is nexus's Capability.ts, a Clock module whose adapter interfaces are defined in each way a module can
 // define one or not, and the subject, which declares each form of adapter the reading tells apart.
 var readingFiles = map[string]string{
+	"tsconfig.json": readingTsconfig,
 	"libraries/nexus/source/capabilities/Capability.ts": `
 export interface CapabilityDefinitionInterface<AdapterInterface> {
     readonly currentAdapter: () => AdapterInterface;
@@ -94,19 +110,31 @@ export function currentLocal(): LocalAdapterInterface {
 }
 
 // readingsOf runs the reading over every top-level class, variable and function the subject declares, through a real
-// checker, and answers each declaration's interfaces as `Interface:capability`, where capability says whether
-// isCapabilityAdapterInterface counts the interface as a capability's. A default class is read under `default`.
-func readingsOf(test *testing.T) map[string][]string {
+// checker, and answers each declaration's interfaces as `Interface:Capability:owner:capability`, where owner says
+// whether the interface is nexus's (Filled.IsNexus) and capability whether isCapabilityAdapterInterface counts the
+// interface as a capability's. A default class is read under `default`. projectFolder is the folder below the
+// fixture's directory the project is written into, and empty for the fixture's directory itself.
+func readingsOf(
+	test *testing.T,
+	files map[string]string,
+	subject string,
+	projectFolder string,
+) map[string][]string {
 	test.Helper()
 	readings := map[string][]string{}
 	record := func(name string, filled []Filled, ruleContext rule.Context) {
 		answers := []string{}
 		for _, adapterInterface := range filled {
+			owner := "foreign"
+			if adapterInterface.IsNexus {
+				owner = "nexus"
+			}
 			capability := "other"
-			if isCapabilityAdapterInterface(ruleContext.TypeChecker, adapterInterface.symbol) {
+			if isCapabilityAdapterInterface(ruleContext.Program, ruleContext.TypeChecker, adapterInterface.symbol) {
 				capability = "capability"
 			}
-			answers = append(answers, adapterInterface.InterfaceName+":"+adapterInterface.CapabilityName+":"+capability)
+			answers = append(answers,
+				adapterInterface.InterfaceName+":"+adapterInterface.CapabilityName+":"+owner+":"+capability)
 		}
 		sort.Strings(answers)
 		readings[name] = answers
@@ -114,6 +142,7 @@ func readingsOf(test *testing.T) map[string][]string {
 	probe := rule.Rule[rule.NoOptions]{
 		Name:             "adapter-interface-probe",
 		NeedsTypeChecker: true,
+		ProgramReads:     rule.ReadsCompilerOptions,
 		Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 			if ruleContext.TypeChecker == nil {
 				test.Fatal("the probe ran without a checker, so nothing could be read")
@@ -124,20 +153,27 @@ func readingsOf(test *testing.T) map[string][]string {
 					if node.Name() != nil {
 						name = node.Name().Text()
 					}
-					record(name, OfClass(ruleContext.TypeChecker, node), ruleContext)
+					record(name, OfClass(ruleContext.Program, ruleContext.TypeChecker, node), ruleContext)
 				},
 				ast.KindVariableDeclaration: func(node *ast.Node) {
 					if node.Name().Kind == ast.KindIdentifier {
-						record(node.Name().Text(), OfVariable(ruleContext.TypeChecker, node), ruleContext)
+						filled := OfVariable(ruleContext.Program, ruleContext.TypeChecker, node)
+						record(node.Name().Text(), filled, ruleContext)
 					}
 				},
 				ast.KindFunctionDeclaration: func(node *ast.Node) {
-					record(node.Name().Text(), OfFactory(ruleContext.TypeChecker, node), ruleContext)
+					filled := OfFactory(ruleContext.Program, ruleContext.TypeChecker, node)
+					record(node.Name().Text(), filled, ruleContext)
 				},
 			}
 		},
 	}
-	rule_testing.RunTypedFiles(test, probe, readingFiles, readingSubject)
+	if projectFolder == "" {
+		rule_testing.RunTypedFiles(test, probe, files, subject)
+	} else {
+		rule_testing.RunTypedFilesUnderFolder(test, probe, projectFolder, files, subject,
+			rule.Given[rule.NoOptions]{})
+	}
 	return readings
 }
 
@@ -148,18 +184,18 @@ func readingsOf(test *testing.T) map[string][]string {
 // no capability defines, and one defined by inference alone, whose type comes from a body, count as no capability's.
 func TestTheReadingTellsEachFormAndEachDefinition(test *testing.T) {
 	test.Parallel()
-	readings := readingsOf(test)
-	clock := []string{"ClockAdapterInterface:Clock:capability"}
+	readings := readingsOf(test, readingFiles, readingSubject, "")
+	clock := []string{"ClockAdapterInterface:Clock:nexus:capability"}
 	want := map[string][]string{
 		"default":                clock,
 		"ClockTemplate":          clock,
 		"ClockInheritedAdapter":  clock,
 		"clockSatisfyingAdapter": clock,
 		"ClockAliasedAdapter":    clock,
-		"CacheMemoryAdapter":     {"CacheAdapterInterface:Cache:capability"},
-		"TimerNativeAdapter":     {"TimerAdapterInterface:Timer:capability"},
-		"DriftNativeAdapter":     {"DriftAdapterInterface:Drift:other"},
-		"GuessedNativeAdapter":   {"GuessedAdapterInterface:Guessed:other"},
+		"CacheMemoryAdapter":     {"CacheAdapterInterface:Cache:nexus:capability"},
+		"TimerNativeAdapter":     {"TimerAdapterInterface:Timer:nexus:capability"},
+		"DriftNativeAdapter":     {"DriftAdapterInterface:Drift:nexus:other"},
+		"GuessedNativeAdapter":   {"GuessedAdapterInterface:Guessed:nexus:other"},
 		"unfilled":               {},
 		"clockWallAdapter":       clock,
 		"currentLocal":           {},
@@ -173,5 +209,55 @@ func TestTheReadingTellsEachFormAndEachDefinition(test *testing.T) {
 		if !reflect.DeepEqual(got, wanted) {
 			test.Errorf("%s reads as %v, want %v", name, got, wanted)
 		}
+	}
+}
+
+// readingFilesWith is readingFiles with its tsconfig's `paths` mapping nexus's alias as paths says, and each file under
+// libraries/nexus moved under folder.
+func readingFilesWith(paths string, folder string) map[string]string {
+	files := map[string]string{}
+	for name, contents := range readingFiles {
+		if moved, inNexus := strings.CutPrefix(name, "libraries/nexus/"); inNexus {
+			name = folder + moved
+		}
+		files[name] = contents
+	}
+	files["tsconfig.json"] = strings.Replace(readingTsconfig, `"paths": { "@nexus/*": ["./libraries/nexus/*"] }`,
+		paths, 1)
+	return files
+}
+
+// An interface is nexus's when the program imports the file declaring it by nexus's alias, never by a folder named
+// libraries/nexus (#cqzwpnc). A copy of nexus vendored under another folder and mapped there is nexus, and a project
+// rooted under a folder named libraries/nexus whose own files the alias doesn't map holds none of nexus's, as at a
+// plain root. A copy at libraries/nexus the alias doesn't name is no nexus either.
+func TestTheReadingTellsNexusByItsAlias(test *testing.T) {
+	test.Parallel()
+	vendored := readingFilesWith(`"paths": { "@nexus/*": ["./vendor/kernel/*"] }`, "vendor/kernel/")
+	vendoredSubject := "vendor/kernel/" + strings.TrimPrefix(readingSubject, "libraries/nexus/")
+	unmapped := readingFilesWith(`"paths": { "@project/*": ["./source/*"] }`, "libraries/nexus/")
+	nexusClock := []string{"ClockAdapterInterface:Clock:nexus:capability"}
+	foreignClock := []string{"ClockAdapterInterface:Clock:foreign:other"}
+	for _, readingCase := range []struct {
+		name          string
+		files         map[string]string
+		subject       string
+		projectFolder string
+		want          []string
+	}{
+		{"a copy mapped under another folder", vendored, vendoredSubject, "", nexusClock},
+		{"a copy no alias names", unmapped, readingSubject, "", foreignClock},
+		{"a copy no alias names, rooted under libraries/nexus", unmapped, readingSubject,
+			"work/libraries/nexus/project", foreignClock},
+		{"nexus by its alias, rooted under libraries/nexus", readingFiles, readingSubject,
+			"work/libraries/nexus/project", nexusClock},
+	} {
+		test.Run(readingCase.name, func(test *testing.T) {
+			test.Parallel()
+			got := readingsOf(test, readingCase.files, readingCase.subject, readingCase.projectFolder)["ClockTemplate"]
+			if !reflect.DeepEqual(got, readingCase.want) {
+				test.Errorf("ClockTemplate reads as %v, want %v", got, readingCase.want)
+			}
+		})
 	}
 }

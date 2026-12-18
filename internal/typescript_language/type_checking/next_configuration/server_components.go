@@ -115,7 +115,9 @@ func readServerComponentsOnly(program rule.Program) map[tspath.PathKey]bool {
 	var serverRoots []tspath.PathKey
 	var browserRoots []tspath.PathKey
 	for _, file := range program.SourceFiles() {
-		if file == nil || file.IsDeclarationFile || nodeModulesDirectory.MatchString(file.FileName().AsString()) {
+		// A package's file is no module of the project's, by the program's answer rather than a folder in the
+		// file's name (#cqzwpnc).
+		if file == nil || file.IsDeclarationFile || program.IsSourceFileFromExternalLibrary(file) {
 			continue
 		}
 		byPath[file.PathKey()] = file

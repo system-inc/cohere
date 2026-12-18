@@ -48,7 +48,7 @@ const testMarker = ".Test"
 // whose last segment is a word of its own. It is the one notion every reader of a test asks, the rules that exempt a
 // test, TestFileStems, and module_roots's runner-loaded roots, so they cannot drift apart on what a test is.
 func IsTestFile(fileName string) bool {
-	treated := TreatedAs(fileName)
+	treated := TreatedAs(baseFileName(fileName))
 	for _, extension := range testFileExtensions {
 		if strings.HasSuffix(treated, testMarker+extension) {
 			return true
@@ -89,7 +89,7 @@ func TestFileStems(fileName string) ([]string, bool) {
 	}
 	// IsTestFile holds the last two words as `Test` and a script extension, read through TreatedAs, so `Dog.Test.a`
 	// has the stem `Dog` as `Dog.Test.ts` does.
-	words := strings.Split(baseFileName(TreatedAs(fileName)), ".")
+	words := strings.Split(TreatedAs(baseFileName(fileName)), ".")
 	marker := len(words) - 2
 	if words[0] == "" {
 		return nil, false
@@ -115,15 +115,16 @@ func SubjectFileStem(fileName string) string {
 // inside another library, so its own source is told by this folder in the name.
 const nexusFolder = "/libraries/nexus/"
 
-// IsNexusFile reports whether a name is nexus's own source, under a folder named `libraries/nexus`. The rules that
-// hold nexus apart from the rest read a file this way: nexus/boundary-no-nexus-outside-import judges only nexus's
-// files, nexus/import-no-node-builtin never judges them, and adapter_interface looks for a nexus adapter, and for
-// nexus's own adapter interfaces, only among them.
-func IsNexusFile(fileName string) bool {
-	return strings.Contains(strings.ReplaceAll(fileName, "\\", "/"), nexusFolder)
+// IsNexusFile reports whether a rule's own file, by its path from the project root (rule.Context.FilePathFromRoot), is
+// nexus's own source, under a folder named `libraries/nexus`. The rules that hold nexus apart from the rest read their
+// file this way: nexus/boundary-no-nexus-outside-import judges only nexus's files, nexus/import-no-node-builtin never
+// judges them, and adapter_interface looks for a nexus adapter only among them. Another file the program holds is
+// nexus's by the program's `paths`, which adapter_interface reads for nexus's own adapter interfaces.
+func IsNexusFile(fromRoot string) bool {
+	return strings.Contains(strings.ReplaceAll(fromRoot, "\\", "/"), nexusFolder)
 }
 
 // IsAdamic reports whether a name is an Adamic `.a` source name.
 func IsAdamic(fileName string) bool {
-	return TreatedAs(fileName) != fileName
+	return TreatedAs(baseFileName(fileName)) != baseFileName(fileName)
 }

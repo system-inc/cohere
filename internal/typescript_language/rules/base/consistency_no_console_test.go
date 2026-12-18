@@ -484,10 +484,25 @@ export const LogConsoleAdapter: LogAdapterInterface = {
 };
 `
 
+// consoleTsconfig is the adapter cases' project, which imports nexus by its alias, so the program's `paths` say which
+// files are nexus's.
+const consoleTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM"],
+		"moduleDetection": "force",
+		"types": [],
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] }
+	},
+	"include": ["**/*.ts"]
+}`
+
 // consoleAdapterFiles is the program each adapter case runs in: nexus's Log and Clock, an interface named like an
 // adapter interface outside nexus, and the subject.
 func consoleAdapterFiles(subject string, source string) map[string]string {
 	return map[string]string{
+		"tsconfig.json": consoleTsconfig,
 		"libraries/nexus/source/capabilities/Capability.ts": consoleCapability,
 		"libraries/nexus/source/log/Log.ts":                 consoleNexusLog,
 		"libraries/nexus/source/time/Clock.ts":              consoleNexusClock,
@@ -563,8 +578,9 @@ func TestNoConsoleExemptsANexusAdapter(test *testing.T) {
 // declared outside nexus, a nexus interface named like an adapter interface that no capability defines,
 // LogConsoleAdapter's shape outside nexus, one that doesn't export its adapter, one that
 // re-exports another file's, an exported function returning some other type, and a capability module's accessor,
-// which returns the adapter interface declared beside it and so is no factory, and a factory returning an interface
-// its own file declares, which by the program makes that file the interface's own module.
+// which returns the adapter interface declared beside it and so is no factory, LogConsoleAdapter in a folder named
+// libraries/nexus that the program's `paths` don't name as nexus, and a factory returning an interface its own file
+// declares, which by the program makes that file the interface's own module.
 func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 	test.Parallel()
 
@@ -602,6 +618,9 @@ func TestNoConsoleJudgesAFileThatIsNoNexusAdapter(test *testing.T) {
 			consoleNexusLog + "declare const logInEffect: LogAdapterInterface;\n" +
 				"export function currentLog(): LogAdapterInterface {\n    console.log('x');\n    return logInEffect;\n}\n",
 			nil},
+		{"nexus's LogConsoleAdapter where no alias names nexus", "libraries/nexus/source/log/LogConsoleAdapter.ts",
+			consoleLogConsoleAdapter, map[string]string{"tsconfig.json": strings.Replace(consoleTsconfig, `"@nexus/*"`,
+				`"@project/*"`, 1)}},
 		{"a factory returning an interface its own file declares", "libraries/nexus/source/log/LogFaultyAdapter.ts",
 			"import type { LogAdapterInterface } from './Log';\n" +
 				"export interface LogFaultyAdapterInterface extends LogAdapterInterface {\n" +

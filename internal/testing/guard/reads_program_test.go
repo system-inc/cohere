@@ -54,7 +54,7 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 	sawProgramReader := false
 	for _, path := range ruleFiles {
 		facts := readProgramFacts(test, path, helpers, contextFields[filepath.Dir(path)])
-		if !facts.readsProgram {
+		if !facts.readsProgram && !facts.readsThroughContext {
 			continue
 		}
 		sawProgramReader = true
@@ -73,7 +73,11 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 			test.Errorf("%s reads %s through ctx.Program and does not declare it (declares %s), so a findings "+
 				"cache would replay its findings after what it read had changed", path, missing, facts.declared)
 		}
-		if extra := facts.declared &^ facts.reads; extra != 0 {
+		// Only where the file names ctx.Program and keeps its context to itself. A file that hands its context to a
+		// helper may read more through it, as the rule package's helpers that take a context do
+		// (rule.MergesWithLibrary), which this does not follow, so what it declares beyond what this counts is not
+		// shown to be unread.
+		if extra := facts.declared &^ facts.reads; facts.readsProgram && !facts.handsContextOn && extra != 0 {
 			test.Errorf("%s declares %s and reads none of it, which keeps it out of a cache it could join; "+
 				"declare %s", path, extra, facts.reads)
 		}
@@ -108,7 +112,7 @@ func TestReadProgramFactsSeesCodeNotComments(test *testing.T) {
 	test.Parallel()
 
 	helpers := map[string]programRead{"type_checking.IsPromiseLike": readsCompilerOptions | readsDefaultLibrary,
-		"probe.fingerprint": readsCompilerOptions}
+		"probe.fingerprint": readsCompilerOptions, "rule.ProjectRoot": readsCompilerOptions}
 	testCases := []struct {
 		name   string
 		source string
@@ -201,6 +205,57 @@ var Probe = rule.Rule[rule.NoOptions]{ProgramFingerprint: elsewhere, Run: func(c
 			want: programFacts{readsProgram: true, definesRule: true, unseenCallees: []string{"probe.elsewhere"}},
 		},
 		{
+			// FilePathFromRoot measures the file from rule.ProjectRoot, a read of the compiler options the rule
+			// declares though it never names ctx.Program (#cqzwpnc).
+			name: "a path from the root through the context",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = state{ruleContext}.ruleContext.FilePathFromRoot(); return nil }}`,
+			want: programFacts{readsThroughContext: true, definesRule: true, reads: readsCompilerOptions},
+		},
+		{
+			name: "the project root through the context",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = rule.RelativePathFromRoot(ruleContext.ProjectRoot(), "/a.ts"); return nil }}`,
+			want: programFacts{
+				readsThroughContext: true,
+				definesRule:         true,
+				reads:               readsCompilerOptions,
+				declared:            readsCompilerOptions,
+			},
+		},
+		{
+			name: "a path from the root a helper measures",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = rule.PathFromRoot(rule.ProjectRoot(ctx.Program), "/a.ts"); return nil }}`,
+			want: programFacts{
+				readsProgram: true,
+				definesRule:  true,
+				reads:        readsCompilerOptions,
+				declared:     readsCompilerOptions,
+			},
+		},
+		{
+			// Another type's method of the same name reads nothing of the program.
+			name: "a method of the same name on something else",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = walker.FilePathFromRoot(); return nil }}`,
+			want: programFacts{definesRule: true},
+		},
+		{
+			// A context handed to a helper may read more of the program for the rule than this counts, so a
+			// declaration beyond what it counts is not called unread.
+			name: "a context handed to a helper",
+			source: `package probe
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsDefaultLibrary | rule.ReadsModuleResolution, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { _ = ctx.Program.IsSourceFileFromExternalLibrary(nil) || rule.MergesWithLibrary(ctx, nil); return nil }}`,
+			want: programFacts{
+				readsProgram:   true,
+				definesRule:    true,
+				reads:          readsModuleResolution,
+				declared:       readsDefaultLibrary | readsModuleResolution,
+				handsContextOn: true,
+			},
+		},
+		{
 			name: "a Program handed to a function this cannot see",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { somewhere.Else(ctx.Program); return nil }}`,
@@ -225,8 +280,11 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 				paths = append(paths, siblingPath)
 			}
 			got := readProgramFacts(test, path, helpers, contextFieldsByDirectory(test, paths)[directory])
-			if got.readsProgram != testCase.want.readsProgram || got.definesRule != testCase.want.definesRule ||
+			if got.readsProgram != testCase.want.readsProgram ||
+				got.readsThroughContext != testCase.want.readsThroughContext ||
+				got.definesRule != testCase.want.definesRule ||
 				got.reads != testCase.want.reads || got.declared != testCase.want.declared ||
+				got.handsContextOn != testCase.want.handsContextOn ||
 				strings.Join(got.unseenCallees, ",") != strings.Join(testCase.want.unseenCallees, ",") {
 				test.Errorf("got %+v, want %+v", got, testCase.want)
 			}
@@ -285,7 +343,23 @@ var programReadsByMethod = map[string]programRead{
 	programMethodName(rule.Program.Identity):                        0,
 }
 
-// programMethodName is the name of the rule.Program method a method expression names, as the
+// fileLocationReaders are the helpers whose verdict matches a file's absolute name, which no method of the Program
+// says, so every rule reaching one through the helpers it hands its Program to declares ReadsFileLocation (#cqzwpnc).
+// next_configuration.ReactCompilerFor matches the reactCompiler plugin's `sources`, which a config builds from its own
+// directory, against the file's absolute name, as Next does.
+var fileLocationReaders = map[string]programRead{
+	"next_configuration.ReactCompilerFor": readsFileLocation,
+}
+
+// contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
+// one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program. FilePathFromRoot and
+// ProjectRoot read rule.ProjectRoot, the tsconfig's path and the run's directory.
+var contextProgramReads = map[string]programRead{
+	programMethodName(rule.Context.FilePathFromRoot): readsCompilerOptions,
+	programMethodName(rule.Context.ProjectRoot):      readsCompilerOptions,
+}
+
+// programMethodName is the name of the rule.Program or rule.Context method a method expression names, as the
 // compiler spells the function: the method's name after the last dot.
 func programMethodName[Method any](method Method) string {
 	function := runtime.FuncForPC(reflect.ValueOf(method).Pointer()).Name()
@@ -312,6 +386,8 @@ func TestProgramReadsNameEveryProgramMethod(test *testing.T) {
 type programFacts struct {
 	// readsProgram is a `.Program` selector on a rule.Context, under any name and through any chain.
 	readsProgram bool
+	// readsThroughContext is a call of a rule.Context method that reads the program (contextProgramReads).
+	readsThroughContext bool
 	// definesRule is a rule.Rule composite literal.
 	definesRule bool
 	// reads is what the file reads through its context's Program, directly and through helpers.
@@ -320,6 +396,9 @@ type programFacts struct {
 	declared programRead
 	// unseenCallees are functions handed the Program whose reads this cannot count.
 	unseenCallees []string
+	// handsContextOn is a call handed the rule.Context itself, which may read the program for the rule in ways this
+	// does not follow.
+	handsContextOn bool
 }
 
 // programUse is one place a Program value is used: a method called on it, or a function it is passed
@@ -403,7 +482,7 @@ func programHelperReads(test *testing.T, paths []string) map[string]programRead 
 	for changed := true; changed; {
 		changed = false
 		for name, use := range uses {
-			total := reads[name]
+			total := reads[name] | fileLocationReaders[name]
 			for _, method := range use.methods {
 				total |= programReadsByMethod[method]
 			}
@@ -495,20 +574,20 @@ func readProgramFacts(
 		return true
 	})
 
-	// isContextProgram is `<context>.Program`, where the context is a name or the last link of a
-	// chain (`state.ctx.Program`).
-	isContextProgram := func(expression ast.Expr) bool {
-		selector, isSelector := expression.(*ast.SelectorExpr)
-		if !isSelector || selector.Sel.Name != "Program" {
-			return false
-		}
-		switch receiver := selector.X.(type) {
+	// isContext is a context, by a name or as the last link of a chain (`state.ctx`).
+	isContext := func(expression ast.Expr) bool {
+		switch receiver := expression.(type) {
 		case *ast.Ident:
 			return contextNames[receiver.Name]
 		case *ast.SelectorExpr:
 			return contextNames[receiver.Sel.Name]
 		}
 		return false
+	}
+	// isContextProgram is `<context>.Program`.
+	isContextProgram := func(expression ast.Expr) bool {
+		selector, isSelector := expression.(*ast.SelectorExpr)
+		return isSelector && selector.Sel.Name == "Program" && isContext(selector.X)
 	}
 
 	facts := programFacts{}
@@ -544,6 +623,21 @@ func readProgramFacts(
 		case *ast.CompositeLit:
 			if selector, isRule := ruleLiteralSelector(typed.Type); isRule && isRuleSelector(selector, "Rule") {
 				facts.definesRule = true
+			}
+		case *ast.CallExpr:
+			for _, argument := range typed.Args {
+				if isContext(argument) {
+					facts.handsContextOn = true
+				}
+			}
+			// A context method that reads the program for the rule: FilePathFromRoot measures the file from
+			// rule.ProjectRoot, which reads the tsconfig's path and the run's directory.
+			selector, isSelector := typed.Fun.(*ast.SelectorExpr)
+			if isSelector && isContext(selector.X) {
+				if read, reads := contextProgramReads[selector.Sel.Name]; reads {
+					facts.readsThroughContext = true
+					facts.reads |= read
+				}
 			}
 		}
 		return true
@@ -635,6 +729,11 @@ func TestTheCompilationVerdictCarriesTheConfigurationReads(test *testing.T) {
 	configuration := helpers["next_configuration.ReactCompilerFor"]
 	if configuration == 0 {
 		test.Fatal("next_configuration.ReactCompilerFor reads nothing the guard can count, so this proves nothing")
+	}
+	// The plugin's `sources` match the file's absolute name, so every rule reaching the verdict declares the read the
+	// findings cache keys on the project's location (#cqzwpnc).
+	if configuration&readsFileLocation == 0 {
+		test.Errorf("next_configuration.ReactCompilerFor reads %s, without ReadsFileLocation", configuration)
 	}
 	for _, entry := range []string{
 		"high_level_intermediate_representation.Compilation",

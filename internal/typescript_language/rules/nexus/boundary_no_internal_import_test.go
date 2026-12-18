@@ -1,9 +1,11 @@
 package nexus
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -130,5 +132,42 @@ func TestBoundaryNoInternalImportReportsAtTheSpecifier(test *testing.T) {
 	const importLine = 2 // zero-based, so the third line
 	if line != importLine {
 		test.Fatalf("expected the finding on the import line (%d), got line %d", importLine+1, line+1)
+	}
+}
+
+// The rule looks for the internal folder in the target's path relative to the project root, and judges the same
+// wherever the project sits (#cqzwpnc): a folder named internal above the root is no folder of the project's. Its
+// last row is why the path keeps a climb out of the root rather than reading it from the root alone: a specifier
+// that climbs out resolves against the real folders above the root, where a path from the root has none to climb
+// into, and `../../x/internal/Y` from the root's own `x` folder is another tree's internal folder, not this one's.
+func TestBoundaryNoInternalImportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name     string
+		fileName string
+		source   string
+		wantIds  []string
+	}{
+		{"a sibling reaching in", "/source/other/Thing.ts", "import { Detail } from '../widget/internal/Detail';\n",
+			[]string{"outsideInternal"}},
+		{"the owner reaching in", "/source/widget/Thing.ts", "import { Detail } from './internal/Detail';\n", nil},
+		{"a name holding internal that is no folder", "/source/Thing.ts",
+			"import { Helper } from './internalized/Helper';\n", nil},
+		{"a reach out of the root into an internal folder beside it, which the root's parent owns", "/x/Thing.ts",
+			"import { Detail } from '../../internal/Detail';\n", nil},
+		{"a reach out of the root into another tree's internal folder", "/x/Thing.ts",
+			"import { Detail } from '../../x/internal/Detail';\n", []string{"outsideInternal"}},
+	}
+	for _, projectRoot := range []string{"/work/project", "/work/internal/project"} {
+		for _, testCase := range cases {
+			test.Run(strings.ReplaceAll(strings.Trim(projectRoot, "/"), "/", "-")+" "+testCase.name,
+				func(test *testing.T) {
+					test.Parallel()
+					result := rule_testing.RunUnderRoot(test, BoundaryNoInternalImport, projectRoot,
+						projectRoot+testCase.fileName, testCase.source, rule.Given[rule.NoOptions]{})
+					rule_testing.ExpectFindings(test, result, testCase.wantIds...)
+				})
+		}
 	}
 }

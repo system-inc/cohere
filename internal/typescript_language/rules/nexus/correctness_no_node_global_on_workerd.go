@@ -170,7 +170,7 @@ var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
 			ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
+		if source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 		// Every reference names its global in the file's text, so a file naming none has none, and most files are

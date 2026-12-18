@@ -300,6 +300,21 @@ func TestConsistencyNoNodeBufferExemptsNexusEncodingFolder(test *testing.T) {
 	)
 }
 
+// The encoding owner's folder is read from the project root (#cqzwpnc): a project checked out under a folder named
+// source/encoding judges its own file as a plain root does, and the owner's folder inside the root still exempts.
+func TestConsistencyNoNodeBufferJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	planted := []string{"work/source/encoding/project"}
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyNoNodeBuffer, planted,
+		nodeBufferFiles(nodeBufferUse, true), nodeBufferSubject, rule.Given[rule.NoOptions]{}, true)
+	owned := "libraries/nexus/source/encoding/Base58.ts"
+	files := nodeBufferFiles(nodeBufferBaseline, true)
+	files[owned] = nodeBufferUse
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyNoNodeBuffer, planted, files, owned,
+		rule.Given[rule.NoOptions]{}, false)
+}
+
 // nodeBufferFingerprintOf is the rule's program fingerprint over a fixture, read through a probe that runs the
 // rule's own ProgramFingerprint with the view the walk hands it.
 func nodeBufferFingerprintOf(test *testing.T, files map[string]string) [sha256.Size]byte {

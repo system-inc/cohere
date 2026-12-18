@@ -291,6 +291,21 @@ func TestImportNoNodeBuiltinSkipsNexusOwnSource(test *testing.T) {
 		"fileSystemImport")
 }
 
+// Nexus's own source is told by its path from the project root (#cqzwpnc): a project checked out under a folder named
+// libraries/nexus judges its own file as a plain root does, and nexus's folder inside the root is still skipped.
+func TestImportNoNodeBuiltinJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	planted := []string{"work/libraries/nexus/project"}
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ImportNoNodeBuiltin, planted,
+		nodeBuiltinFiles(nodeBuiltinStaticImport, true), nodeBuiltinSubject, rule.Given[rule.NoOptions]{}, true)
+	nexusModule := "libraries/nexus/source/system/Machine.ts"
+	files := nodeBuiltinFiles(nodeBuiltinCleanSubject, true)
+	files[nexusModule] = nodeBuiltinStaticImport
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ImportNoNodeBuiltin, planted, files, nexusModule,
+		rule.Given[rule.NoOptions]{}, false)
+}
+
 // Only a specifier that names a built-in is reported. A string that only holds a module's name, a package whose
 // name merely starts like one, a relative file and a specifier that isn't a literal are not.
 func TestImportNoNodeBuiltinStaysSilent(test *testing.T) {

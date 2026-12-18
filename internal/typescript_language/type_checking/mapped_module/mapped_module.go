@@ -114,7 +114,7 @@ func Export(
 // a source extension, or the index file of a mapped directory. caseSensitive is whether the program's host tells
 // file names apart by case.
 func IsFile(modulePaths []string, caseSensitive bool, fileName string) bool {
-	stem := slashed(fileName)
+	stem := tspath.NormalizeSlashes(fileName)
 	for _, extension := range Extensions {
 		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
 			stem = trimmed
@@ -213,6 +213,83 @@ func FilesContentFingerprint(program rule.Program, moduleNames []string) [sha256
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
+}
+
+// NameOf is the name a file is imported as through the program's `paths`, among the names beginning with namePrefix:
+// `@nexus/source/Clock` for nexus's Clock.ts in a program mapping `"@nexus/*": ["./libraries/nexus/*"]`, and false when
+// no key beginning so maps a folder or file holding it. It is Paths read the other way, so a rule asks whether a file
+// is one of a house library's by where the program reaches that library, never by a folder's name: every copy the
+// program imports by the alias answers, vendored or installed, wherever the checkout sits (#cqzwpnc).
+func NameOf(
+	options *core.CompilerOptions,
+	currentDirectory string,
+	caseSensitive bool,
+	namePrefix string,
+	fileName string,
+) (string, bool) {
+	if options == nil || options.Paths.Size() == 0 {
+		return "", false
+	}
+	stem := tspath.NormalizeSlashes(fileName)
+	for _, extension := range Extensions {
+		if trimmed, cut := strings.CutSuffix(stem, extension); cut {
+			stem = trimmed
+			break
+		}
+	}
+	basePath := slashed(options.GetPathsBasePath(tspath.RootedDirectoryPath(currentDirectory)).AsString())
+	for pattern, targets := range options.Paths.Entries() {
+		if name, mapped := nameThrough(pattern, targets, basePath, caseSensitive, namePrefix, stem); mapped {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// nameThrough is the name stem, a file's path without its extension, is imported as through one `paths` key and its
+// targets, resolved against basePath, when the name begins with namePrefix.
+func nameThrough(
+	pattern string,
+	targets []string,
+	basePath string,
+	caseSensitive bool,
+	namePrefix string,
+	stem string,
+) (string, bool) {
+	keyPrefix, keySuffix, wildcard := strings.Cut(pattern, "*")
+	if strings.Contains(keySuffix, "*") {
+		return "", false
+	}
+	for _, target := range targets {
+		resolved := tspath.NormalizePath(tspath.ResolvePath(basePath, target))
+		name := ""
+		if !wildcard {
+			if resolved != stem && resolved+"/index" != stem &&
+				(caseSensitive || (!strings.EqualFold(resolved, stem) && !strings.EqualFold(resolved+"/index", stem))) {
+				continue
+			}
+			name = pattern
+		} else {
+			targetPrefix, targetSuffix, targetWildcard := strings.Cut(resolved, "*")
+			if !targetWildcard || len(stem) < len(targetPrefix)+len(targetSuffix) {
+				continue
+			}
+			head, tail := stem[:len(targetPrefix)], stem[len(stem)-len(targetSuffix):]
+			if head != targetPrefix && (caseSensitive || !strings.EqualFold(head, targetPrefix)) {
+				continue
+			}
+			if tail != targetSuffix && (caseSensitive || !strings.EqualFold(tail, targetSuffix)) {
+				continue
+			}
+			// The part of the file's path below the mapped folder is the wildcard's: a module name, no absolute path.
+			below := stem[len(targetPrefix):]
+			name = keyPrefix + below[:len(below)-len(targetSuffix)] + keySuffix
+		}
+		if strings.HasPrefix(name, namePrefix) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // slashed is a path with every backslash a forward slash, so a Windows path compares with one `paths` resolved.

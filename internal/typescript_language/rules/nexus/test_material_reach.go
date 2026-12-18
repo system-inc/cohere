@@ -44,12 +44,21 @@ const testMaterialPathDepth = 8
 // A glob, `./fixtures/*.json`, reaches the folder before its first wildcard. A path the file computes from anything
 // else, a variable or a call, reaches nothing, so a folder read only that way has files no reach names. A path held in
 // a `const` that is only built on is marked baseOnly, since the longer paths are the reaches.
-func testMaterialReachesOf(sourceFile *ast.SourceFile, importReaches []testMaterialReach) []testMaterialReach {
+//
+// projectRoot is the root a glob's wildcard is looked for from, so a folder above it is never read as the glob.
+func testMaterialReachesOf(
+	projectRoot string,
+	sourceFile *ast.SourceFile,
+	importReaches []testMaterialReach,
+) []testMaterialReach {
 	resolvedSpecifiers := make(map[*ast.Node]bool, len(importReaches))
 	for _, reach := range importReaches {
 		resolvedSpecifiers[reach.node] = true
 	}
-	reaches := append(slices.Clone(importReaches), testMaterialPathReachesOf(sourceFile, resolvedSpecifiers)...)
+	reaches := append(
+		slices.Clone(importReaches),
+		testMaterialPathReachesOf(projectRoot, sourceFile, resolvedSpecifiers)...,
+	)
 	slices.SortStableFunc(reaches, func(left testMaterialReach, right testMaterialReach) int {
 		return left.node.Pos() - right.node.Pos()
 	})
@@ -65,8 +74,7 @@ func testMaterialImportReachesOf(program rule.Program, sourceFile *ast.SourceFil
 			continue
 		}
 		resolved := program.ResolveModule(sourceFile, specifier)
-		if !resolved.IsResolved() || resolved.IsExternalLibraryImport ||
-			strings.Contains(resolved.ResolvedFileName, "/node_modules/") {
+		if !resolved.IsResolved() || resolved.IsExternalLibraryImport {
 			continue
 		}
 		reaches = append(reaches, testMaterialReach{
@@ -81,9 +89,17 @@ func testMaterialImportReachesOf(program rule.Program, sourceFile *ast.SourceFil
 
 // testMaterialPathReachesOf is every path a file writes, by the forms testMaterialReachesOf lists, leaving out the
 // import specifiers the program already resolved.
-func testMaterialPathReachesOf(sourceFile *ast.SourceFile, resolvedSpecifiers map[*ast.Node]bool) []testMaterialReach {
+func testMaterialPathReachesOf(
+	projectRoot string,
+	sourceFile *ast.SourceFile,
+	resolvedSpecifiers map[*ast.Node]bool,
+) []testMaterialReach {
 	fileName := sourceFile.FileName().AsString()
-	reader := testMaterialReader{fileName: fileName, directory: tspath.GetDirectoryPath(fileName)}
+	reader := testMaterialReader{
+		projectRoot: projectRoot,
+		fileName:    fileName,
+		directory:   tspath.GetDirectoryPath(fileName),
+	}
 	var reaches []testMaterialReach
 	var identifiers map[string][]*ast.Node
 	var visit func(node *ast.Node) bool
@@ -108,7 +124,7 @@ func testMaterialPathReachesOf(sourceFile *ast.SourceFile, resolvedSpecifiers ma
 				}
 				reaches = append(reaches, testMaterialReach{
 					node:     node,
-					target:   testMaterialGlobFree(target),
+					target:   testMaterialGlobFree(reader.projectRoot, target),
 					baseOnly: testMaterialIsOnlyBuiltOn(node, identifiers),
 				})
 				return false
@@ -268,11 +284,14 @@ func testMaterialConstantInitializer(identifier *ast.Node) *ast.Node {
 }
 
 // testMaterialGlobFree is a path cut before its first segment holding a wildcard, so a glob reaches the folder it
-// reads: `/m/fixtures/*.json` is `/m/fixtures`.
-func testMaterialGlobFree(target string) string {
-	wildcard := strings.IndexAny(target, "*?{[")
+// reads: `/m/fixtures/*.json` is `/m/fixtures`. The wildcard is looked for in the path relative to projectRoot, climbs
+// out of it kept, so a folder above the root whose name holds `[` or `{` is never read as a glob (#cqzwpnc).
+func testMaterialGlobFree(projectRoot string, target string) string {
+	relative := rule.RelativePathFromRoot(projectRoot, target)
+	wildcard := strings.IndexAny(relative, "*?{[")
 	if wildcard < 0 {
 		return target
 	}
-	return tspath.RemoveTrailingDirectorySeparator(tspath.GetDirectoryPath(target[:wildcard+1]))
+	return tspath.RemoveTrailingDirectorySeparator(tspath.GetDirectoryPath(
+		tspath.NormalizePath(tspath.CombinePaths(projectRoot, relative[:wildcard+1]))))
 }

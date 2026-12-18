@@ -5,7 +5,6 @@ import (
 	"path"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -291,7 +290,7 @@ func correctnessNoImportCycleLoadTimeReadBuildSyntacticGraph(
 	for _, sourceFile := range program.SourceFiles() {
 		if sourceFile == nil ||
 			sourceFile.IsDeclarationFile ||
-			strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") {
+			program.IsSourceFileFromExternalLibrary(sourceFile) {
 			continue
 		}
 		byPath[sourceFile.PathKey()] = sourceFile

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -224,4 +225,30 @@ func TestNoStyledJsxInDocumentRendersItsMessage(test *testing.T) {
 	if !strings.HasPrefix(messageNoStyledJsxInDocument.Description, "This is styled-jsx inside the custom document.") {
 		test.Fatalf("the message should say what is wrong rather than restate the rule name")
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsDocumentFile reads the file's parent
+// folder, which for a file at the root is the root's own folder, and a planted root there must judge as the plain
+// root does.
+func TestNoStyledJsxInDocumentJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoStyledJsxInDocument,
+		[]string{"/work/_document"},
+		"/index.tsx",
+		"export const C = () => <style jsx>{\"x\"}</style>;\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoStyledJsxInDocument,
+		[]string{"/work/_document"},
+		"/pages/_document.tsx",
+		"export const C = () => <style jsx>{\"x\"}</style>;\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }

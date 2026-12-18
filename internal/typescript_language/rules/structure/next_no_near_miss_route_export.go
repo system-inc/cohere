@@ -7,7 +7,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/text"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -111,8 +110,10 @@ var nearMissConfusableWords = map[string]bool{"params": true, "props": true, "pa
 // is the ordinary way a layout re-exports Next's own type, which a case-insensitive test would flag.
 var NextNoNearMissRouteExport = rule.Rule[rule.NoOptions]{
 	Name: "structure/next-no-near-miss-route-export",
+	// A route file's app folder is read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		contract := next_js.RouteContractExports(imports.NormalizedFileName(ruleContext.SourceFile))
+		contract := next_js.RouteContractExports(ruleContext.FilePathFromRoot())
 		if len(contract) == 0 {
 			return nil
 		}

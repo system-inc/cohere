@@ -67,8 +67,10 @@ var nextApiFunctionNames = map[string]bool{
 // Fixable, since the repair is exactly one identifier and there is only one right answer.
 var NextRequireApiParameterName = rule.Rule[rule.NoOptions]{
 	Name: "structure/next-require-api-parameter-name",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if !fileContext.IsPageFile && !fileContext.IsLayoutFile {
 			// Only the files Next calls these functions in. A helper module exporting a function
 			// named generateMetadata is not one the framework will ever call.

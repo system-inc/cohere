@@ -61,14 +61,16 @@ func messageComponentRequiresNamedExport() rule.Message {
 // quieter than the gate on files the gate reports. So the flag is not ported, and the reason is
 // recorded here because a later reader comparing the two files will otherwise see a missing guard.
 var ReactComponentRequireNamedExport = rule.Rule[rule.NoOptions]{
-	Name:       "structure/react-component-require-named-export",
-	NoListener: rule.NoListenerAnswersInRun,
+	Name: "structure/react-component-require-named-export",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
+	NoListener:   rule.NoListenerAnswersInRun,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if !fileContext.IsReactFile || fileContext.IsSpecialNextJsFile {
 			return nil
 		}

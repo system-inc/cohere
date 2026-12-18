@@ -63,8 +63,10 @@ func messageRenameToProperties() rule.Message {
 // then updates the body, which is the work only they can do correctly anyway.
 var ReactComponentRequirePropertiesParameter = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-component-require-properties-parameter",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

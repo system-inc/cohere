@@ -67,13 +67,20 @@ var nextJsSpecialFileBaseNames = []string{
 	"page", "layout", "error", "global-error", "not-found", "loading",
 }
 
-// FileContextFor classifies one path.
+// FileContextFor classifies one file by fileName, its absolute name, and fromRoot, its path from the
+// project root (rule.Context.FilePathFromRoot).
+//
+// The extension and base-name flags read the whole name, which reads the same at any location and
+// still classifies a file outside the root, whose fromRoot is empty. The folder flags read fromRoot,
+// never the absolute name: a checkout under a folder named like one of the library's, `/libraries/structure/`
+// say, would make every file of the project the library's (#cqzwpnc).
 //
 // Backslashes are folded to forward slashes first, so a Windows-shaped path classifies the same way.
 // The original does this too, and it matters here: every check below is a suffix or substring test
 // that a backslash would silently defeat.
-func FileContextFor(fileName string) FileContext {
+func FileContextFor(fileName string, fromRoot string) FileContext {
 	normalizedPath := strings.ReplaceAll(fileName, `\`, "/")
+	normalizedFromRoot := strings.ReplaceAll(fromRoot, `\`, "/")
 
 	isReactFile := react.IsComponentFileName(normalizedPath)
 
@@ -94,21 +101,21 @@ func FileContextFor(fileName string) FileContext {
 		// Link's exemption is matched: the module is split across an internal/ directory whose files
 		// each own part of what the rules forbid elsewhere, and a file elsewhere named after
 		// NetworkService must not exempt itself.
-		IsNetworkServiceFile: strings.Contains(normalizedPath, "/source/services/network/"),
+		IsNetworkServiceFile: strings.Contains(normalizedFromRoot, "/source/services/network/"),
 
 		// Matched on the full path rather than the base name, which is the original's choice and
 		// the load-bearing half: any file named Link.tsx would otherwise exempt itself from a rule
 		// about <a> elements simply by being named after the component it is supposed to use.
-		IsLinkComponentFile: strings.Contains(normalizedPath, "/components/navigation/Link.tsx") ||
-			strings.Contains(normalizedPath, "/components/navigation/Link.jsx"),
+		IsLinkComponentFile: strings.Contains(normalizedFromRoot, "/components/navigation/Link.tsx") ||
+			strings.Contains(normalizedFromRoot, "/components/navigation/Link.jsx"),
 
-		IsHorizontalRuleComponentFile: strings.Contains(normalizedPath, "/components/layout/HorizontalRule.tsx") ||
-			strings.Contains(normalizedPath, "/components/layout/HorizontalRule.jsx"),
+		IsHorizontalRuleComponentFile: strings.Contains(normalizedFromRoot, "/components/layout/HorizontalRule.tsx") ||
+			strings.Contains(normalizedFromRoot, "/components/layout/HorizontalRule.jsx"),
 
 		// A substring rather than a prefix, matching the original. The library is a submodule and
 		// sits at a different depth depending on which project checked it out, so anchoring at the
-		// repository root would make the boundary depend on the consumer's layout.
-		IsInLibrariesStructure: strings.Contains(normalizedPath, "/libraries/structure/"),
+		// project root would make the boundary depend on the consumer's layout.
+		IsInLibrariesStructure: strings.Contains(normalizedFromRoot, "/libraries/structure/"),
 
 		IsPageFile: strings.HasSuffix(normalizedPath, "/page.tsx") ||
 			strings.HasSuffix(normalizedPath, "/page.jsx"),
@@ -116,7 +123,10 @@ func FileContextFor(fileName string) FileContext {
 		IsLayoutFile: strings.HasSuffix(normalizedPath, "/layout.tsx") ||
 			strings.HasSuffix(normalizedPath, "/layout.jsx"),
 
-		IsLocalStorageServiceFile: strings.Contains(normalizedPath, "/services/local-storage/LocalStorageService.ts") ||
-			strings.Contains(normalizedPath, "/services/local-storage/internal/LocalStorageServiceUtilities.ts"),
+		IsLocalStorageServiceFile: strings.Contains(
+			normalizedFromRoot,
+			"/services/local-storage/LocalStorageService.ts",
+		) ||
+			strings.Contains(normalizedFromRoot, "/services/local-storage/internal/LocalStorageServiceUtilities.ts"),
 	}
 }

@@ -347,3 +347,34 @@ func TestBoundaryNoProjectThemeValueFingerprintsExactlyTheThemeMap(test *testing
 		}
 	}
 }
+
+// A theme file and the library's own files are read from the project root (#cqzwpnc). A project checked out under a
+// folder named like the library judges a project file as a plain root does, which the library's rule never judges,
+// and the library's own file inside the root still reports a value its theme does not define.
+func TestBoundaryNoProjectThemeValueJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	source := "export const a = <Button variant=\"Emphasized\" />;\n"
+	planted := []string{"work/libraries/structure/project"}
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
+		map[string]string{themeFilePath: buttonThemeSource, libraryFilePath: source}, libraryFilePath,
+		rule.Given[rule.NoOptions]{}, true)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue, planted,
+		map[string]string{themeFilePath: buttonThemeSource, projectFilePath: source}, projectFilePath,
+		rule.Given[rule.NoOptions]{}, false)
+}
+
+// The themes are found from the project root too (#cqzwpnc). Under a root planted in the library's source folder, a
+// project's own `CardTheme.ts` is no theme of the library's, so the library file's Card is judged against no theme and
+// only its Button reports, as under a plain root.
+func TestBoundaryNoProjectThemeValueFindsThemesFromTheRoot(test *testing.T) {
+	test.Parallel()
+
+	projectThemePath := "/repository/app/things/CardTheme.ts"
+	cardThemeSource := "export interface CardVariantsInterface {\n    Plain: string;\n}\n"
+	source := "export const a = <Button variant=\"Emphasized\" />;\nexport const b = <Card variant=\"Fancy\" />;\n"
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, BoundaryNoProjectThemeValue,
+		[]string{"work/libraries/structure/source/project"},
+		map[string]string{themeFilePath: buttonThemeSource, projectThemePath: cardThemeSource, libraryFilePath: source},
+		libraryFilePath, rule.Given[rule.NoOptions]{}, true)
+}

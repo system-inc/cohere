@@ -66,8 +66,7 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 				continue
 			}
 			resolved := ruleContext.Program.ResolveModule(ruleContext.SourceFile, specifier)
-			if !resolved.IsResolved() || resolved.IsExternalLibraryImport ||
-				strings.Contains(resolved.ResolvedFileName, "/node_modules/") {
+			if !resolved.IsResolved() || resolved.IsExternalLibraryImport {
 				continue
 			}
 			target := tspath.NormalizePath(resolved.ResolvedFileName)

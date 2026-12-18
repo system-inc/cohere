@@ -5,7 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
-	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/policy"
 )
@@ -117,10 +116,13 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 	Run: func(ruleContext rule.Context, options rule.Given[ConsistencyNoAbbreviatedIdentifierOptions]) rule.Listeners {
 		settings, _ := options.Read()
 
-		fileName := imports.NormalizedFileName(ruleContext.SourceFile)
-		isFrameworkParameterFile := matchesAnyFilePattern(fileName, settings.FrameworkParameterFilePatterns)
-		isFrameworkConstantFile := matchesAnyFilePattern(fileName, settings.FrameworkConstantFilePatterns)
-		ownership := newDeclaredNameOwnership(ruleContext)
+		// From the project root, never the absolute name: a pattern's folder above the root, `/app/` in a checkout
+		// under a folder named app, names only where the checkout sits, and read against the absolute name it
+		// exempted every file of the project (#cqzwpnc).
+		fromRoot := ruleContext.FilePathFromRoot()
+		isFrameworkParameterFile := matchesAnyFilePattern(fromRoot, settings.FrameworkParameterFilePatterns)
+		isFrameworkConstantFile := matchesAnyFilePattern(fromRoot, settings.FrameworkConstantFilePatterns)
+		ownership := newDeclaredNameOwnership(ruleContext, fromRoot)
 
 		judge := func(node *ast.Node) {
 			name := declaredNameText(node)
@@ -192,10 +194,11 @@ var ConsistencyNoAbbreviatedIdentifier = rule.Rule[ConsistencyNoAbbreviatedIdent
 	},
 }
 
-// matchesAnyFilePattern reports whether the linted file matches any caller-supplied path substring.
-func matchesAnyFilePattern(fileName string, patterns []string) bool {
+// matchesAnyFilePattern reports whether the linted file, by its path from the project root, matches any
+// caller-supplied path substring.
+func matchesAnyFilePattern(fromRoot string, patterns []string) bool {
 	for _, pattern := range patterns {
-		if pattern != "" && strings.Contains(fileName, pattern) {
+		if pattern != "" && strings.Contains(fromRoot, pattern) {
 			return true
 		}
 	}
@@ -464,7 +467,7 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 	}
 	// A member of an External type is the outside contract's spelling, at any depth of its shape, and so
 	// is a key of an External schema's object literals.
-	if rule.IsDependencyDeclaration(member) || rule.IsExternalContractMember(member) {
+	if rule.IsDependencyDeclaration(ruleContext.Program, member) || rule.IsExternalContractMember(member) {
 		return false
 	}
 	if owner.Kind == ast.KindObjectLiteralExpression {
@@ -490,7 +493,8 @@ func abbreviatedOwnsProperty(ruleContext rule.Context, name *ast.Node) bool {
 		return false
 	}
 	// Declaration merging can add a member to a foreign interface without a module wrapper.
-	if owner.Name() != nil && rule.IsDeclaredByADependency(ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
+	if owner.Name() != nil &&
+		rule.IsDeclaredByADependency(ruleContext.Program, ruleContext.TypeChecker.GetSymbolAtLocation(owner.Name())) {
 		return false
 	}
 	return !abbreviatedInheritedContract(
@@ -538,7 +542,7 @@ func abbreviatedInheritedContract(
 				continue
 			}
 			symbol := ruleContext.TypeChecker.GetPropertyOfType(baseType, name)
-			if rule.IsDeclaredByAContract(symbol) {
+			if rule.IsDeclaredByAContract(ruleContext.Program, symbol) {
 				return true
 			}
 			if symbol == nil {
@@ -681,5 +685,5 @@ func abbreviatedTypeHasContractProperty(ruleContext rule.Context, valueType *che
 		}
 		return false
 	}
-	return rule.IsDeclaredByAContract(ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
+	return rule.IsDeclaredByAContract(ruleContext.Program, ruleContext.TypeChecker.GetPropertyOfType(valueType, name))
 }

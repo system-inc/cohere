@@ -99,8 +99,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	survey.submodules = testMaterialSubmodulesOf(survey.fileSystem, survey.projectRoot)
 	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile == nil || sourceFile.IsDeclarationFile ||
-			strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") {
+		if sourceFile == nil || sourceFile.IsDeclarationFile || program.IsSourceFileFromExternalLibrary(sourceFile) {
 			continue
 		}
 		fileName := sourceFile.FileName().AsString()
@@ -115,7 +114,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 
 	// A module root is a file a framework or a tool loads by its name, a route or `instrumentation.ts`, so it is the
 	// product's whatever imports it, and so is the folder holding it.
-	roots := module_roots.Build(survey.files)
+	roots := module_roots.Build(survey.projectRoot, survey.files)
 	moduleRoots := map[string]bool{}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
@@ -208,7 +207,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		if kind != testMaterialTest && kind != testMaterialTestSupport {
 			continue
 		}
-		reaches := testMaterialReachesOf(sourceFile, importReaches[fileName])
+		reaches := testMaterialReachesOf(survey.projectRoot, sourceFile, importReaches[fileName])
 		if kind == testMaterialTest {
 			testReaches[fileName] = reaches
 		}
@@ -299,7 +298,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		if !names.mayName(sourceFile, candidates) {
 			return
 		}
-		for _, reach := range testMaterialPathReachesOf(sourceFile, nil) {
+		for _, reach := range testMaterialPathReachesOf(survey.projectRoot, sourceFile, nil) {
 			if !survey.isInsideProject(reach.target) {
 				continue
 			}

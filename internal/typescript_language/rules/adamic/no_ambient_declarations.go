@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
@@ -27,14 +28,16 @@ var ambientFieldText = policy.MessageOf("adamic/no-ambient-declarations", "ambie
 var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/no-ambient-declarations",
 	NeedsTypeChecker: true,
-	ProgramReads:     rule.ReadsOtherFiles,
+	ProgramReads:     rule.ReadsDefaultLibrary | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		file := ruleContext.SourceFile
 		if file == nil || file.IsDeclarationFile {
 			return nil
 		}
 		// An Adamic `.a` file is TypeScript, so ask source_name what each name is treated as.
-		switch strings.ToLower(filepath.Ext(source_name.TreatedAs(file.FileName().AsString()))) {
+		switch strings.ToLower(
+			filepath.Ext(source_name.TreatedAs(tspath.GetBaseFileName(file.FileName().AsString()))),
+		) {
 		case ".ts", ".tsx":
 		default:
 			return nil
@@ -89,12 +92,17 @@ var NoAmbientDeclarations = rule.Rule[rule.NoOptions]{
 							sourceName,
 						) == filepath.Clean(filepath.Join(filepath.Dir(file.FileName().AsString()), reference.FileName))
 					case "types":
-						return strings.Contains(
-							sourceName,
-							"/node_modules/@types/"+strings.ReplaceAll(reference.FileName, "/", "__")+"/",
-						)
+						// A file of the `@types` package the directive names, a scoped name's slash written as
+						// `__`, by the program's answer that the file is installed (#cqzwpnc).
+						return rule.IsFileOfPackage(ruleContext.Program, source,
+							"@types/"+strings.ReplaceAll(strings.TrimPrefix(reference.FileName, "@"), "/", "__"))
 					case "lib":
-						return strings.HasSuffix(sourceName, "/lib."+strings.ToLower(reference.FileName)+".d.ts")
+						// One of the default libraries by the program's own answer, and the one the directive
+						// names by its base name, so a project's own file named like a library is no library
+						// and is judged by the directive that brings it in (#cqzwpnc).
+						return ruleContext.Program != nil &&
+							ruleContext.Program.IsSourceFileDefaultLibrary(source.PathKey()) &&
+							tspath.GetBaseFileName(sourceName) == "lib."+strings.ToLower(reference.FileName)+".d.ts"
 					}
 					return false
 				}

@@ -109,8 +109,10 @@ var NoTypos = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-typos` and matching strips the namespace on a
 	// `/` boundary, so a prefixed name matches nothing and runs on no files while every test passes.
 	Name: "@next/next/no-typos",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !next_js.IsInPagesDirectory(ruleContext.SourceFile.FileName().AsString()) {
+		if !next_js.IsInPagesDirectory(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 

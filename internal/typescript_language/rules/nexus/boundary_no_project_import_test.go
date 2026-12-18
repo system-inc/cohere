@@ -3,6 +3,7 @@ package nexus
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
@@ -216,6 +217,25 @@ func TestBoundaryNoProjectImportReportsAtTheSpecifier(test *testing.T) {
 	const importLine = 2 // zero-based, so the third line
 	if line != importLine {
 		test.Fatalf("expected the finding on the import line (%d), got line %d", importLine+1, line+1)
+	}
+}
+
+// LibraryDirectory is read from the project root (#cqzwpnc). Planted above the root, `/libraries/base/` names only
+// where the checkout sits: the project's own source there imports from '@project' freely, as under a plain root, and
+// the library inside the root is still judged.
+func TestBoundaryNoProjectImportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	sourceText := "import { helper } from '@project/source/Helper';\n"
+	options := rule.Configured(baseLibraryOptions)
+	for _, projectRoot := range []string{"/work/project", "/work/libraries/base/project"} {
+		test.Run(strings.ReplaceAll(strings.Trim(projectRoot, "/"), "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, BoundaryNoProjectImport, projectRoot,
+				projectRoot+"/source/Thing.ts", sourceText, options))
+			rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, BoundaryNoProjectImport, projectRoot,
+				projectRoot+"/libraries/base/source/Thing.ts", sourceText, options), "forbiddenProjectImport")
+		})
 	}
 }
 

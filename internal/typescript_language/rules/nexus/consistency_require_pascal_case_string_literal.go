@@ -82,6 +82,8 @@ var ConsistencyRequirePascalCaseStringLiteral = rule.Rule[rule.NoOptions]{
 	// property's symbol and the files and type names its declarations sit in, which a shape holds.
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
+	// Whether a contract's declaration is a package's is the program's answer (rule.IsDeclaredByAContract).
+	ProgramReads: rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		return rule.Listeners{
 			ast.KindLiteralType: func(node *ast.Node) {
@@ -239,7 +241,8 @@ func pascalCaseLiteralFixedByAContract(ruleContext rule.Context, property *ast.N
 		}
 		containing := typeChecker.GetTypeAtLocation(intersection)
 		return containing != nil &&
-			rule.IsDeclaredByAContract(typeChecker.GetPropertyOfType(containing, propertySymbol.Name()))
+			rule.IsDeclaredByAContract(ruleContext.Program,
+				typeChecker.GetPropertyOfType(containing, propertySymbol.Name()))
 	case ast.KindInterfaceDeclaration, ast.KindClassDeclaration, ast.KindClassExpression:
 		// The symbol the checker gives the name is the merged one, so an interface merging into a dependency's,
 		// in a module augmentation or `declare global`, reads the dependency's members too. The declaration's
@@ -253,6 +256,7 @@ func pascalCaseLiteralFixedByAContract(ruleContext rule.Context, property *ast.N
 		}
 		seen := map[*checker.Type]bool{}
 		if pascalCaseLiteralInheritedFromAContract(
+			ruleContext.Program,
 			typeChecker,
 			typeChecker.GetDeclaredTypeOfSymbol(ownerSymbol),
 			propertySymbol.Name(),
@@ -264,6 +268,7 @@ func pascalCaseLiteralFixedByAContract(ruleContext rule.Context, property *ast.N
 		// is this file's syntax.
 		for _, implemented := range ast.GetImplementsHeritageClauseElements(owner) {
 			if pascalCaseLiteralInheritedFromAContract(
+				ruleContext.Program,
 				typeChecker,
 				typeChecker.GetTypeAtLocation(implemented),
 				propertySymbol.Name(),
@@ -283,6 +288,7 @@ func pascalCaseLiteralFixedByAContract(ruleContext rule.Context, property *ast.N
 // Mutates: seen marks every type the walk visits, so one guard spans the recursion through erroneous
 // heritage that names itself.
 func pascalCaseLiteralInheritedFromAContract(
+	program rule.Program,
 	typeChecker *checker.Checker,
 	declared *checker.Type,
 	name string,
@@ -292,7 +298,7 @@ func pascalCaseLiteralInheritedFromAContract(
 		return false
 	}
 	seen[declared] = true
-	if rule.IsDeclaredByAContract(typeChecker.GetPropertyOfType(declared, name)) {
+	if rule.IsDeclaredByAContract(program, typeChecker.GetPropertyOfType(declared, name)) {
 		return true
 	}
 	target := declared
@@ -304,7 +310,7 @@ func pascalCaseLiteralInheritedFromAContract(
 		return false
 	}
 	for _, base := range typeChecker.GetBaseTypes(target) {
-		if pascalCaseLiteralInheritedFromAContract(typeChecker, base, name, seen) {
+		if pascalCaseLiteralInheritedFromAContract(program, typeChecker, base, name, seen) {
 			return true
 		}
 	}

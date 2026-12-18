@@ -422,6 +422,12 @@ func runTypedFiles(
 	var directory string
 	if setup != nil {
 		directory = test.TempDir()
+		if form.projectFolder != "" {
+			directory = filepath.Join(directory, filepath.FromSlash(form.projectFolder))
+			if createDirectoryError := os.MkdirAll(directory, 0o755); createDirectoryError != nil {
+				test.Fatalf("creating the project folder %s: %v", form.projectFolder, createDirectoryError)
+			}
+		}
 		for name, contents := range files {
 			path := filepath.Join(directory, name)
 			if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {

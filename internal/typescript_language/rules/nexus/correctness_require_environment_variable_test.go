@@ -525,6 +525,24 @@ func runEnvironmentVariableBuild(
 	)
 }
 
+// A Next program is told by its own files, none the compiler found by searching node_modules, by the program's
+// answer (#cqzwpnc): under a root planted in a folder named node_modules, a page importing `next` still makes a Next
+// program, whose NEXT_PUBLIC_ name is left alone, and an installed package's import of `next` still makes none, so
+// the name reports, each as under a plain root.
+func TestCorrectnessRequireEnvironmentVariableTellsANextProgramWhereverItSits(test *testing.T) {
+	test.Parallel()
+
+	read := "export const mode = process.env.NEXT_PUBLIC_SITE_URL ?? '/';\n"
+	planted := []string{"work/node_modules/project"}
+	given := rule.Given[CorrectnessRequireEnvironmentVariableOptions]{}
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessRequireEnvironmentVariable, planted,
+		environmentVariableBuildFiles(environmentVariableBuild{next: true}, read), environmentVariableSubject, given,
+		false)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessRequireEnvironmentVariable, planted,
+		environmentVariableBuildFiles(environmentVariableBuild{packageNext: true}, read), environmentVariableSubject,
+		given, true)
+}
+
 // environmentVariableBuildInlinedContrast is a reach the rule reports beside one it leaves alone, each in its own
 // program: the reported one first, as the baseline that shows the rule judges that program, then the one left alone.
 type environmentVariableBuildInlinedContrast struct {

@@ -3,6 +3,7 @@ package next
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -337,4 +338,30 @@ func TestNoDocumentImportInPageCarriesItsOwnMessage(test *testing.T) {
 	if got := result.Diagnostics[0].RuleName; got != "@next/next/no-document-import-in-page" {
 		test.Fatalf("rule name is %q", got)
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsDocumentPage splits on `pages` and
+// reads what follows, which a checkout under pages/_document supplies, and a planted root there must judge as the
+// plain root does.
+func TestNoDocumentImportInPageJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoDocumentImportInPage,
+		[]string{"/work/pages/_document"},
+		"/source/Page.tsx",
+		"import Document from \"next/document\";\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoDocumentImportInPage,
+		[]string{"/work/pages/_document"},
+		"/pages/_document.tsx",
+		"import Document from \"next/document\";\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
 }

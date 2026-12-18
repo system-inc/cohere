@@ -416,3 +416,13 @@ func TestNetworkNoDirectFetchFingerprintsTheModuleItsSettingsName(test *testing.
 		test.Error("settings naming another module left the fingerprint unchanged")
 	}
 }
+
+// NetworkNoDirectFetch exempts the NetworkService module by its folder from the project root (#cqzwpnc), so a project
+// checked out under a folder named like it judges an ordinary module's fetch as a plain root does.
+func TestNetworkNoDirectFetchJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, NetworkNoDirectFetch,
+		[]string{"work/source/services/network/project"}, networkFiles(networkFile, loadThroughFetch, nil),
+		networkFile, structureNetworkOptions, true)
+}

@@ -133,7 +133,7 @@ var CorrectnessRequireStandardStreams = rule.Rule[rule.NoOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil || ruleContext.SourceFile == nil {
 			return nil
 		}
-		if isAdapterOrEnvironmentFile(ruleContext) {
+		if isAdapterOrEnvironmentFile(ruleContext, ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 		judgment := &standardStreamsCapabilityJudgment{

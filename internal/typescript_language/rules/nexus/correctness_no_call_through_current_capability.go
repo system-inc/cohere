@@ -10,9 +10,6 @@ import (
 // `currentClock`, `currentRandom`, `currentProcess`, whose rest names the capability.
 const currentFunctionPrefix = "current"
 
-// nexusFolder is the folder nexus sits in wherever a program vendors it, which `@nexus/*` maps every module under.
-const nexusFolder = "/libraries/nexus/"
-
 // nexusModulePrefix opens every module of nexus as a file imports it.
 const nexusModulePrefix = "@nexus/"
 

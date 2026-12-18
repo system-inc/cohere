@@ -1,12 +1,11 @@
 package nexus
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/control_flow_graph"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -100,6 +99,8 @@ var CorrectnessNoCallbackInParseTry = rule.Rule[rule.NoOptions]{
 	// Symbol identity tells the platform's `JSON.parse` from a local `parse`, nexus's
 	// `parseJsonOrThrow` from any function of that name, and a parameter from a local of its name.
 	NeedsTypeChecker: true,
+	// Nexus's Json module is where the program's `paths` map `@nexus/source/structured-text/json/Json`.
+	ProgramReads: rule.ReadsCompilerOptions,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -113,8 +114,10 @@ var CorrectnessNoCallbackInParseTry = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// correctnessNoCallbackInParseTryJsonFileSuffix is the nexus file that declares `parseJsonOrThrow`.
-const correctnessNoCallbackInParseTryJsonFileSuffix = "/source/structured-text/json/Json.ts"
+// correctnessNoCallbackInParseTryJsonModule is the nexus module that declares `parseJsonOrThrow`, read where the
+// program's `paths` map it (mapped_module.IsDeclaredIn), so every copy of nexus the program imports by its alias is
+// nexus's, wherever the checkout sits, and a file merely named like it is not (#cqzwpnc).
+const correctnessNoCallbackInParseTryJsonModule = "@nexus/source/structured-text/json/Json"
 
 func correctnessNoCallbackInParseTryCheck(ruleContext rule.Context, node *ast.Node) {
 	tryStatement := node.AsTryStatement()
@@ -271,9 +274,7 @@ func correctnessNoCallbackInParseTryIsParseJsonOrThrow(ruleContext rule.Context,
 			declaration.Name().Text() != "parseJsonOrThrow" {
 			return false
 		}
-		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil ||
-			!strings.HasSuffix(file.FileName().AsString(), correctnessNoCallbackInParseTryJsonFileSuffix) {
+		if !mapped_module.IsDeclaredIn(ruleContext.Program, correctnessNoCallbackInParseTryJsonModule, declaration) {
 			return false
 		}
 	}

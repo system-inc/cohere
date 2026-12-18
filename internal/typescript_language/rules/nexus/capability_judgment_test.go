@@ -362,3 +362,63 @@ func TestCapabilityFixDeclinesTheImportInACommonJsFileForEveryCapability(test *t
 		test.Errorf("want the note on the finding, got notes %v", result.Notes)
 	}
 }
+
+// expectEnvironmentFolderReadFromTheRoot holds a capability rule to reading nexus's environment folder from the
+// project root (#cqzwpnc): source reaching the world reports in the product's file at subject, under a root planted
+// in a folder named like the environment folder as under a plain one, and stays silent in the environment folder
+// inside the root, wherever the root sits. files builds the rule's fixture program around a file.
+func expectEnvironmentFolderReadFromTheRoot[Options any](
+	test *testing.T,
+	capabilityRule rule.Rule[Options],
+	files func(subject string, source string) map[string]string,
+	subject string,
+	source string,
+) {
+	test.Helper()
+	planted := []string{"work/libraries/nexus/source/environment/project"}
+	environmentFile := "libraries/nexus/source/environment/BuildEnvironment.ts"
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, capabilityRule, planted, files(subject, source),
+		subject, rule.Given[Options]{}, true)
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, capabilityRule, planted,
+		files(environmentFile, source), environmentFile, rule.Given[Options]{}, false)
+}
+
+// TestEveryCapabilityRuleReadsTheEnvironmentFolderFromTheRoot: each rule that leaves nexus's environment folder alone
+// (isAdapterOrEnvironmentFile) hands it the file's path from the project root, so a checkout under a folder named
+// libraries/nexus/source/environment exempts none of the project's files.
+func TestEveryCapabilityRuleReadsTheEnvironmentFolderFromTheRoot(test *testing.T) {
+	test.Parallel()
+	test.Run("nexus/correctness-require-clock", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireClock,
+			func(subject string, source string) map[string]string { return clockFiles(subject, source, nil) },
+			clockSubject, "export function stamp(): number {\n    return Date.now();\n}\n")
+	})
+	test.Run("nexus/correctness-require-random", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireRandom,
+			func(subject string, source string) map[string]string { return randomFiles(subject, source, nil) },
+			randomSubject, "export function jitter(): number {\n    return Math.random() * 100;\n}\n")
+	})
+	test.Run("nexus/correctness-require-standard-streams", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireStandardStreams, standardStreamsFiles,
+			standardStreamsSubject, standardStreamsFunction("", "console.log('ready');"))
+	})
+	test.Run("nexus/correctness-require-working-directory", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireWorkingDirectory, workingDirectoryFiles,
+			workingDirectorySubject, "export function root(): string {\n    return process.cwd();\n}\n")
+	})
+	test.Run("nexus/correctness-require-process-end", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireProcessEnd, processEndFiles, processEndSubject,
+			processEndFail)
+	})
+	test.Run("nexus/correctness-require-environment-variable", func(test *testing.T) {
+		test.Parallel()
+		expectEnvironmentFolderReadFromTheRoot(test, CorrectnessRequireEnvironmentVariable,
+			environmentVariableFiles, environmentVariableSubject,
+			"export function home(): string | undefined {\n    return process.env.HOME;\n}\n")
+	})
+}

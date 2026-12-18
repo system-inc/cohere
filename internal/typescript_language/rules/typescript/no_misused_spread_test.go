@@ -1322,6 +1322,11 @@ func TestNoMisusedSpreadExemptsAClassWhoseCopyIsComplete(test *testing.T) {
 					result.Diagnostics,
 				)
 			}
+			// A package's file is the program's answer, never a folder in the path (#cqzwpnc): under a root
+			// planted in a folder named node_modules, each verdict reads as under a plain root.
+			rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, NoMisusedSpread,
+				[]string{"work/node_modules/project"}, sources, "Subject.ts", rule.Given[NoMisusedSpreadOptions]{},
+				testCase.findings > 0)
 		})
 	}
 }

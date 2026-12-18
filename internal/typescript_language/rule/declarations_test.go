@@ -4,12 +4,12 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
@@ -146,11 +146,12 @@ func TestIsFirstDeclaredInDeclarationFilePreservesOrderAndFileKind(test *testing
 }
 
 // IsDeclaredByADependency tells a type a dependency declares from one our source declares: a global from a
-// declaration file, and a type an installed package ships as plain TypeScript under node_modules, against
-// an interface a source file declares and one it merges into the global.
+// declaration file, and a type an installed package ships as plain TypeScript, which the compiler found by searching
+// node_modules, against an interface a source file declares and one it merges into the global. Installed is the
+// program's answer (#cqzwpnc): under a project rooted in a folder named node_modules, our own interface is still
+// ours and the package's type still the package's, as under a plain root.
 func TestIsDeclaredByADependencyTellsADependencysTypeFromOurs(test *testing.T) {
 	test.Parallel()
-	directory := test.TempDir()
 	files := map[string]string{
 		"tsconfig.json":                 `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], "types": []}, "include": ["*.ts"]}`,
 		"routes.d.ts":                   "interface PageProps { route: string }\ninterface Merged { a: string }\n",
@@ -160,13 +161,80 @@ func TestIsDeclaredByADependencyTellsADependencysTypeFromOurs(test *testing.T) {
 			"declare global { interface Merged { b: string } }\n" +
 			"export declare const page: PageProps;\nexport declare const kit: KitProps;\nexport declare const ours: Ours;\nexport declare const merged: Merged;\n",
 	}
+	for _, folder := range []string{"work/project", "work/node_modules/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			view, subject, checker, release := installedProbe(test, folder, files, nil, "subject.ts")
+			defer release()
+
+			// Each `declare const` names its type once, and the type reference's symbol is what a rule asks about.
+			symbolOfTypeAt := func(statement int) *ast.Symbol {
+				variableStatement := subject.Statements.Nodes[statement].AsVariableStatement()
+				declaration := variableStatement.DeclarationList.AsVariableDeclarationList().Declarations.Nodes[0]
+				symbol := checker.GetSymbolAtLocation(declaration.Type().AsTypeReferenceNode().TypeName)
+				if symbol == nil {
+					test.Fatalf("statement %d named no symbol", statement)
+				}
+				return symbol
+			}
+			page, kit, ours, merged := symbolOfTypeAt(
+				3,
+			), checker.GetAliasedSymbol(symbolOfTypeAt(4)), symbolOfTypeAt(5), symbolOfTypeAt(6)
+
+			if !rule.IsDeclaredByADependency(view, page) {
+				test.Error("a global declared in a declaration file was not recognised as a dependency's")
+			}
+			if !rule.IsDeclaredByADependency(view, kit) {
+				test.Error("a type a package ships as plain TypeScript, found searching node_modules, was not " +
+					"recognised as a dependency's")
+			}
+			if rule.IsDeclaredByADependency(view, ours) {
+				test.Error("an interface a source file declares was taken for a dependency's")
+			}
+			if !rule.IsDeclaredByADependency(view, merged) {
+				test.Error("a global our source merges into was not recognised as a dependency's")
+			}
+			if rule.IsDeclaredByADependency(view, nil) || rule.IsDependencyDeclaration(view, nil) {
+				test.Error("a nil symbol or declaration was taken for a dependency's")
+			}
+
+			// The import specifier itself is in our source, so a caller has to follow the alias to ask the question.
+			if rule.IsDeclaredByADependency(view, symbolOfTypeAt(4)) {
+				test.Error("the import alias, declared in the subject, was taken for the package's type")
+			}
+		})
+	}
+}
+
+// installedProbe writes files, named from the project root, into folder below a temporary directory, with each of
+// links a symbolic link to its target, a path from the root too, and builds the program over the tsconfig among
+// them. It answers the program as a rule reading module resolution sees it, the file named subject, a checker for it
+// and the checker's release.
+func installedProbe(
+	test *testing.T,
+	folder string,
+	files map[string]string,
+	links map[string]string,
+	subject string,
+) (rule.Program, *ast.SourceFile, *checker.Checker, func()) {
+	test.Helper()
+	directory := filepath.Join(test.TempDir(), filepath.FromSlash(folder))
 	for name, contents := range files {
-		path := filepath.Join(directory, name)
+		path := filepath.Join(directory, filepath.FromSlash(name))
 		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
 			test.Fatal(createDirectoryError)
 		}
 		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
 			test.Fatal(writeError)
+		}
+	}
+	for name, target := range links {
+		path := filepath.Join(directory, filepath.FromSlash(name))
+		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
+			test.Fatal(createDirectoryError)
+		}
+		if linkError := os.Symlink(filepath.Join(directory, filepath.FromSlash(target)), path); linkError != nil {
+			test.Fatal(linkError)
 		}
 	}
 	graph, buildError := program.Build(program.Options{
@@ -177,52 +245,19 @@ func TestIsDeclaredByADependencyTellsADependencysTypeFromOurs(test *testing.T) {
 	if buildError != nil {
 		test.Fatal(buildError)
 	}
-	var subject *ast.SourceFile
+	var subjectFile *ast.SourceFile
 	for _, sourceFile := range graph.ProjectFiles() {
-		if filepath.Base(sourceFile.FileName().AsString()) == "subject.ts" {
-			subject = sourceFile
+		if strings.HasSuffix(sourceFile.FileName().AsString(), "/"+subject) {
+			subjectFile = sourceFile
 		}
 	}
-	if subject == nil {
-		test.Fatal("the probe program does not hold the subject")
+	if subjectFile == nil {
+		test.Fatalf("the probe program does not hold %s", subject)
 	}
-	checker, release := graph.CheckerForFile(context.Background(), subject)
-	defer release()
-
-	// Each `declare const` names its type once, and the type reference's symbol is what a rule asks about.
-	symbolOfTypeAt := func(statement int) *ast.Symbol {
-		variableStatement := subject.Statements.Nodes[statement].AsVariableStatement()
-		declaration := variableStatement.DeclarationList.AsVariableDeclarationList().Declarations.Nodes[0]
-		symbol := checker.GetSymbolAtLocation(declaration.Type().AsTypeReferenceNode().TypeName)
-		if symbol == nil {
-			test.Fatalf("statement %d named no symbol", statement)
-		}
-		return symbol
-	}
-	page, kit, ours, merged := symbolOfTypeAt(
-		3,
-	), checker.GetAliasedSymbol(symbolOfTypeAt(4)), symbolOfTypeAt(5), symbolOfTypeAt(6)
-
-	if !rule.IsDeclaredByADependency(page) {
-		test.Error("a global declared in a declaration file was not recognised as a dependency's")
-	}
-	if !rule.IsDeclaredByADependency(kit) {
-		test.Error("a type a package ships as plain TypeScript under node_modules was not recognised as a dependency's")
-	}
-	if rule.IsDeclaredByADependency(ours) {
-		test.Error("an interface a source file declares was taken for a dependency's")
-	}
-	if !rule.IsDeclaredByADependency(merged) {
-		test.Error("a global our source merges into was not recognised as a dependency's")
-	}
-	if rule.IsDeclaredByADependency(nil) || rule.IsDependencyDeclaration(nil) {
-		test.Error("a nil symbol or declaration was taken for a dependency's")
-	}
-
-	// The import specifier itself is in our source, so a caller has to follow the alias to ask the question.
-	if rule.IsDeclaredByADependency(symbolOfTypeAt(4)) {
-		test.Error("the import alias, declared in the subject, was taken for the package's type")
-	}
+	fileChecker, release := graph.CheckerForFile(context.Background(), subjectFile)
+	view := rule.ViewProgram(graph.Program, subjectFile,
+		rule.Traits{Name: "installed-probe", ProgramReads: rule.ReadsModuleResolution | rule.ReadsOtherFiles})
+	return view, subjectFile, fileChecker, release
 }
 
 // Mixed declarations in both orders pin all, any, empty and missing-file semantics independently.
@@ -370,87 +405,103 @@ func TestIsResolvedSymbolRequiresADeclaration(test *testing.T) {
 	}
 }
 
-// IsDeclaredInPackage names a file's package from the last node_modules on its path, whole and scoped, so
-// a pnpm store's copy of a package is that package and a package whose name only starts the same is not.
-// Each probe file declares one global, and a symbol is built over the declarations a case names, in both
-// orders where it holds two.
+// IsDeclaredInPackage names a file's package from the last node_modules on its path, whole and scoped, for a file the
+// compiler found by searching node_modules, so a pnpm store's copy of a package is that package and a package whose
+// name only starts the same is not. A file under node_modules the tsconfig names itself was found by no search, so it
+// is no package's whatever its path (#cqzwpnc). Each probe file declares one global, and a symbol is built over the
+// declarations a case names, in both orders where it holds two. The project sits under a plain root and under a
+// folder named node_modules, and reads alike.
 func TestIsDeclaredInPackageReadsTheFilesPackage(test *testing.T) {
 	test.Parallel()
 	const typesReact = "node_modules/@types/react/index.d.ts"
-	const pnpmCopy = "node_modules/.pnpm/@types+react@19.3.0/node_modules/@types/react/global.d.ts"
+	const pnpmCopy = "node_modules/.pnpm/storekit@1.0.0/node_modules/@types/react/index.d.ts"
 	const nestedCopy = "node_modules/kit/node_modules/@types/react/index.d.ts"
 	const typesReactDom = "node_modules/@types/react-dom/index.d.ts"
 	const fiber = "node_modules/@react-three/fiber/three-types.d.ts"
 	const react = "node_modules/react/index.d.ts"
+	const listed = "node_modules/@types/react/listed.d.ts"
 	const ours = "subject.ts"
-	directory := test.TempDir()
-	files := []string{typesReact, pnpmCopy, nestedCopy, typesReactDom, fiber, react, ours}
-	quoted := make([]string, 0, len(files))
-	for index, name := range files {
-		path := filepath.Join(directory, name)
-		if createDirectoryError := os.MkdirAll(filepath.Dir(path), 0o755); createDirectoryError != nil {
-			test.Fatal(createDirectoryError)
-		}
-		contents := "declare const declaredIn" + strconv.Itoa(index) + ": number;\n"
-		if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
-			test.Fatal(writeError)
-		}
-		quoted = append(quoted, strconv.Quote(name))
+	declared := []string{typesReact, pnpmCopy, nestedCopy, typesReactDom, fiber, react, listed, ours}
+	files := map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], ` +
+			`"types": []}, "files": ["subject.ts", "` + listed + `"]}`,
+		"node_modules/@types/react/package.json": `{"name": "@types/react", "version": "19.0.0", ` +
+			`"types": "index.d.ts"}`,
+		"node_modules/@types/react-dom/package.json":   `{"name": "@types/react-dom", "types": "index.d.ts"}`,
+		"node_modules/@react-three/fiber/package.json": `{"name": "@react-three/fiber", "types": "three-types.d.ts"}`,
+		"node_modules/react/package.json":              `{"name": "react", "types": "index.d.ts"}`,
+		"node_modules/kit/package.json":                `{"name": "kit", "types": "index.d.ts"}`,
+		"node_modules/kit/index.d.ts":                  "import 'react';\nexport {};\n",
+		"node_modules/kit/node_modules/@types/react/package.json": `{"name": "@types/react", "version": "18.0.0", ` +
+			`"types": "index.d.ts"}`,
+		"node_modules/.pnpm/storekit@1.0.0/node_modules/storekit/package.json": `{"name": "storekit", ` +
+			`"types": "index.d.ts"}`,
+		"node_modules/.pnpm/storekit@1.0.0/node_modules/storekit/index.d.ts": "import 'react';\nexport {};\n",
+		"node_modules/.pnpm/storekit@1.0.0/node_modules/@types/react/package.json": `{"name": "@types/react", ` +
+			`"version": "19.3.0", "types": "index.d.ts"}`,
 	}
-	// Listed by name, since an include pattern skips node_modules.
-	configuration := `{"compilerOptions": {"strict": true, "target": "ES2022", "lib": ["ES2022"], "types": []}, ` +
-		`"files": [` + strings.Join(quoted, ", ") + `]}`
-	configurationPath := filepath.Join(directory, "tsconfig.json")
-	if writeError := os.WriteFile(configurationPath, []byte(configuration), 0o644); writeError != nil {
-		test.Fatal(writeError)
+	for index, name := range declared {
+		files[name] += "declare const declaredIn" + strconv.Itoa(index) + ": number;\n"
 	}
-	graph, buildError := program.Build(program.Options{
-		ConfigurationFileName: configurationPath,
-		CurrentDirectory:      directory,
-		SingleThreaded:        true,
-	})
-	if buildError != nil {
-		test.Fatal(buildError)
-	}
-	declarationIn := map[string]*ast.Node{}
-	for _, sourceFile := range graph.Program.SourceFiles() {
-		relative, relativeError := filepath.Rel(directory, sourceFile.FileName().AsString())
-		if relativeError == nil && slices.Contains(files, filepath.ToSlash(relative)) {
-			declarationIn[filepath.ToSlash(relative)] = sourceFile.Statements.Nodes[0]
-		}
-	}
-	if len(declarationIn) != len(files) {
-		test.Fatalf("the probe program holds %d of the %d files", len(declarationIn), len(files))
-	}
+	files[ours] = "/// <reference types=\"react\" />\n/// <reference types=\"react-dom\" />\n" +
+		"import '@react-three/fiber';\nimport 'react';\nimport 'kit';\nimport 'storekit';\n" + files[ours]
+	links := map[string]string{"node_modules/storekit": "node_modules/.pnpm/storekit@1.0.0/node_modules/storekit"}
+	for _, folder := range []string{"work/project", "work/node_modules/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			view, _, _, release := installedProbe(test, folder, files, links, ours)
+			defer release()
+			// The compiler names a file it found through the link by its real path, which a temporary directory's
+			// can differ from, so each file is told by the longest of the names it ends in.
+			declarationIn := map[string]*ast.Node{}
+			for _, sourceFile := range view.SourceFiles() {
+				name := ""
+				for _, each := range declared {
+					if strings.HasSuffix(sourceFile.FileName().AsString(), "/"+each) && len(each) > len(name) {
+						name = each
+					}
+				}
+				if name != "" {
+					statements := sourceFile.Statements.Nodes
+					declarationIn[name] = statements[len(statements)-1]
+				}
+			}
+			if len(declarationIn) != len(declared) {
+				test.Fatalf("the probe program holds %d of the %d files: %v", len(declarationIn), len(declared),
+					declarationIn)
+			}
 
-	for _, testCase := range []struct {
-		name  string
-		files []string
-		want  bool
-	}{
-		{"the package's own directory", []string{typesReact}, true},
-		{"a pnpm store's copy", []string{pnpmCopy}, true},
-		{"a copy nested under another package", []string{nestedCopy}, true},
-		{"a package whose name starts the same", []string{typesReactDom}, false},
-		{"another scoped package", []string{fiber}, false},
-		{"the unscoped package of the same name", []string{react}, false},
-		{"our own source", []string{ours}, false},
-		{"merged, the package's first", []string{typesReact, fiber}, true},
-		{"merged, the package's last", []string{fiber, typesReact}, true},
-		{"no declarations", nil, false},
-	} {
-		symbol := symbolDeclaring()
-		for _, name := range testCase.files {
-			symbol.SetDeclarations(append(symbol.Declarations(), declarationIn[name]))
-		}
-		if got := rule.IsDeclaredInPackage(symbol, "@types/react"); got != testCase.want {
-			test.Errorf("%s: got %v, want %v", testCase.name, got, testCase.want)
-		}
-	}
-	if !rule.IsDeclaredInPackage(symbolDeclaring(declarationIn[fiber]), "@react-three/fiber") {
-		test.Error("a scoped package other than @types/react was not named by its two segments")
-	}
-	if rule.IsDeclaredInPackage(nil, "@types/react") {
-		test.Error("a nil symbol was declared in a package")
+			for _, testCase := range []struct {
+				name  string
+				files []string
+				want  bool
+			}{
+				{"the package's own directory", []string{typesReact}, true},
+				{"a pnpm store's copy", []string{pnpmCopy}, true},
+				{"a copy nested under another package", []string{nestedCopy}, true},
+				{"a package whose name starts the same", []string{typesReactDom}, false},
+				{"another scoped package", []string{fiber}, false},
+				{"the unscoped package of the same name", []string{react}, false},
+				{"a file under node_modules the tsconfig names", []string{listed}, false},
+				{"our own source", []string{ours}, false},
+				{"merged, the package's first", []string{typesReact, fiber}, true},
+				{"merged, the package's last", []string{fiber, typesReact}, true},
+				{"no declarations", nil, false},
+			} {
+				symbol := symbolDeclaring()
+				for _, name := range testCase.files {
+					symbol.SetDeclarations(append(symbol.Declarations(), declarationIn[name]))
+				}
+				if got := rule.IsDeclaredInPackage(view, symbol, "@types/react"); got != testCase.want {
+					test.Errorf("%s: got %v, want %v", testCase.name, got, testCase.want)
+				}
+			}
+			if !rule.IsDeclaredInPackage(view, symbolDeclaring(declarationIn[fiber]), "@react-three/fiber") {
+				test.Error("a scoped package other than @types/react was not named by its two segments")
+			}
+			if rule.IsDeclaredInPackage(view, nil, "@types/react") {
+				test.Error("a nil symbol was declared in a package")
+			}
+		})
 	}
 }

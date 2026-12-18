@@ -148,6 +148,28 @@ func TestBoundaryNoWorkerTranslationsImportReadsTheFolderByAWholeSegment(test *t
 		wordsModule, apiWorkerOnly), "workerImportsTranslations")
 }
 
+// A translations file is told by its path from the project root (#cqzwpnc): under a root planted in a folder named
+// translations, the module a worker loads is no translations file and still reports its import of the words, and its
+// import of a module of no words stays quiet, each as under a plain root.
+func TestBoundaryNoWorkerTranslationsImportJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+	archive := "source/orders/translations-archive/en.ts"
+	optionsFor := func(directory string) rule.Given[WorkersOptions] {
+		return rule.Configured(workerdOptions(apiWorkerOnly)(directory))
+	}
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/translations/project"} {
+		test.Run(strings.ReplaceAll(folder, "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				BoundaryNoWorkerTranslationsImport, folder, wordsFiles(wordsLoading("./translations/en"), nil),
+				wordsModule, optionsFor), "workerImportsTranslations")
+			rule_testing.ExpectClean(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				BoundaryNoWorkerTranslationsImport, folder, wordsFiles(wordsLoading("./translations-archive/en"),
+					map[string]string{archive: wordsTranslationsSource}), wordsModule, optionsFor))
+		})
+	}
+}
+
 // A translations file that gathers its locales loads another translations file, and only the import that brought the
 // set into the worker is reported: the index itself is left.
 func TestBoundaryNoWorkerTranslationsImportLeavesATranslationsFileLoadingAnother(test *testing.T) {

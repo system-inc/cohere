@@ -516,3 +516,23 @@ func TestConsistencyRequirePascalCaseFileNameJudgesNothingWithoutARoot(test *tes
 	result := rule_testing.RunBound(test, unconfigured, "/project/source/astArena.ts", "export const Value = 1;\n")
 	rule_testing.ExpectClean(test, result)
 }
+
+// A locale table's translations folder is read from the project root its options name (#cqzwpnc): under a root
+// planted in a folder named translations, a locale's tag outside every translation set is still the project's own
+// name and reports, and a table inside the root's set is still left, each as under a plain root.
+func TestConsistencyRequirePascalCaseFileNameJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	for _, projectRoot := range []string{"/work/project", "/work/translations/project"} {
+		test.Run(strings.ReplaceAll(strings.Trim(projectRoot, "/"), "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			options := ProjectRootOptions{ProjectRoot: projectRoot}
+			rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, ConsistencyRequirePascalCaseFileName,
+				projectRoot, projectRoot+"/source/en.ts", "export const Value = 1;\n", rule.Configured(options)),
+				"fileNotPascalCase")
+			rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, ConsistencyRequirePascalCaseFileName,
+				projectRoot, projectRoot+"/source/translations/en.ts", "export const Value = 1;\n",
+				rule.Configured(options)))
+		})
+	}
+}

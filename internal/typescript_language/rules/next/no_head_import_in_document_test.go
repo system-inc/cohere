@@ -3,6 +3,7 @@ package next
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -406,4 +407,30 @@ func TestNoHeadImportInDocumentMessage(test *testing.T) {
 	if got := result.Diagnostics[0].Message.Description; got != want {
 		test.Fatalf("rendered %q, want %q", got, want)
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsDocumentFile reads the file's parent
+// folder, which for a file at the root is the root's own folder, and a planted root there must judge as the plain
+// root does.
+func TestNoHeadImportInDocumentJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoHeadImportInDocument,
+		[]string{"/work/_document"},
+		"/index.tsx",
+		"import Head from 'next/head';\nexport default function P() { return null; }\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoHeadImportInDocument,
+		[]string{"/work/_document"},
+		"/pages/_document.tsx",
+		"import Head from 'next/head';\nexport default function P() { return null; }\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }

@@ -120,7 +120,7 @@ var ImportNoNodeBuiltin = rule.Rule[rule.NoOptions]{
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if ruleContext.SourceFile == nil || source_name.IsNexusFile(ruleContext.SourceFile.FileName().AsString()) {
+		if ruleContext.SourceFile == nil || source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 		// Whether the program's nexus wraps Node, and whether next.config loads this file, each read once and only

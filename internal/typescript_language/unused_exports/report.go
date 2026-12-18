@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 )
@@ -32,7 +33,7 @@ func Run(
 	deep bool,
 	referencedElsewhere map[string]map[string]bool,
 ) (*Report, error) {
-	roots := module_roots.Build(files)
+	roots := module_roots.Build(tspath.GetDirectoryPath(graph.ConfigurationFileName), files)
 
 	report, findUnreferencedError := FindUnreferenced(callerContext, graph, files, roots, deep, referencedElsewhere)
 	if findUnreferencedError != nil {

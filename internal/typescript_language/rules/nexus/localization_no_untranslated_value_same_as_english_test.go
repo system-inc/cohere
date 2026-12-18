@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -364,5 +365,41 @@ func TestLocalizationNoUntranslatedValueReadsThroughTypeOnlyWrappers(test *testi
 			}
 			rule_testing.ExpectFindings(test, result, testCase.wantIds...)
 		})
+	}
+}
+
+// The translations folder and the marker's folders are read from the project root (#cqzwpnc). Under a root planted in
+// a folder named translations, a locale-named file outside every set stays quiet, as under a plain root, and a set's
+// own file inside the root still reports. Under a root planted in Structure's or Nexus's localization folder, a
+// project's own sameAsEnglish is no marker, so its stale call holds no string and stays quiet, as under a plain root,
+// and Structure's marker inside the root is still read.
+func TestLocalizationNoUntranslatedValueJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	copied := "export default {\n    Greeting: 'Hello there',\n};\n"
+	inTranslations := []string{"work/translations/project"}
+	for subject, reports := range map[string]bool{"source/fr.ts": false, "translations/fr.ts": true} {
+		rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, LocalizationNoUntranslatedValue, inTranslations,
+			map[string]string{"tsconfig.json": translationsConfiguration, subject: copied}, subject,
+			rule.Given[rule.NoOptions]{}, reports)
+	}
+
+	stale := "export default {\n    Greeting: sameAsEnglish('Hello'),\n};\n"
+	inLocalization := []string{
+		"work/libraries/structure/source/localization/project",
+		"work/nexus/source/localization/project",
+	}
+	for markerFolder, reports := range map[string]bool{
+		"source/markers": false,
+		"libraries/structure/source/localization": true,
+	} {
+		rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, LocalizationNoUntranslatedValue, inLocalization,
+			map[string]string{
+				"tsconfig.json":                    translationsConfiguration,
+				markerFolder + "/SameAsEnglish.ts": sameAsEnglishModule,
+				"translations/en.ts":               englishTranslations,
+				"translations/es.ts": "import { sameAsEnglish } from '../" + markerFolder + "/SameAsEnglish';\n\n" +
+					stale,
+			}, "translations/es.ts", rule.Given[rule.NoOptions]{}, reports)
 	}
 }

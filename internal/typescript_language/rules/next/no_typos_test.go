@@ -3,6 +3,7 @@ package next
 import (
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -521,4 +522,29 @@ func TestNoTyposGatesOnThePagesDirectory(test *testing.T) {
 			rule_testing.ExpectClean(test, result)
 		})
 	}
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsInPagesDirectory looks for a folder
+// named pages, which a checkout under one supplies, and a planted root there must judge as the plain root does.
+func TestNoTyposJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoTypos,
+		[]string{"/work/pages/project"},
+		"/source/Thing.tsx",
+		"export const getStaticpaths = async () => {};\n",
+		rule.Given[rule.NoOptions]{},
+		false,
+	)
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoTypos,
+		[]string{"/work/pages/project"},
+		"/pages/Thing.tsx",
+		"export const getStaticpaths = async () => {};\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }

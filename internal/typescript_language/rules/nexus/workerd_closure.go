@@ -2,7 +2,6 @@ package nexus
 
 import (
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -161,7 +160,7 @@ func workerdLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
 	var loads []workerdLoad
 	for _, specifier := range workerdKept(program, file) {
 		target := nextConfigurationLoadedFile(program, nextConfigurationLoadedName(program, file, specifier))
-		if target == nil || strings.Contains(target.FileName().AsString(), "/node_modules/") {
+		if target == nil || program.IsSourceFileFromExternalLibrary(target) {
 			continue
 		}
 		loads = append(loads, workerdLoad{specifier: specifier, target: target})

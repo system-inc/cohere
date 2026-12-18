@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
@@ -68,7 +67,7 @@ func buildImporterIndex(program rule.Program) *importerIndex {
 		if importer == nil {
 			continue
 		}
-		if !strings.Contains(importer.FileName().AsString(), "/node_modules/") && !importer.IsDeclarationFile {
+		if !program.IsSourceFileFromExternalLibrary(importer) && !importer.IsDeclarationFile {
 			projectFiles = append(projectFiles, importer)
 		}
 		for _, specifier := range importer.Imports() {
@@ -91,7 +90,7 @@ func buildImporterIndex(program rule.Program) *importerIndex {
 			recordImportedNames(entry, specifier)
 		}
 	}
-	index.roots = module_roots.Build(projectFiles)
+	index.roots = module_roots.Build(rule.ProjectRoot(program), projectFiles)
 	return index
 }
 

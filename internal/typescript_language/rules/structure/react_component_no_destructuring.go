@@ -106,8 +106,10 @@ var propertiesSourceNames = map[string]bool{
 // boundary. Requiring a rest there would be asking for a shape that does not fit.
 var ReactComponentNoDestructuring = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-component-no-destructuring",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

@@ -71,6 +71,8 @@ func messageNoDirectGraphqlImport() rule.Message {
 // call site was doing with the import.
 var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 	Name: "structure/network-no-forbidden-import",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -79,7 +81,7 @@ var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 		// TanStack is allowed where it is configured: NetworkService's module, by where it lives. It
 		// once also exempted any Providers.tsx, after Structure's providers stopped importing
 		// TanStack, which left a hole the ban was meant to close.
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		isTanStackExempt := fileContext.IsNetworkServiceFile
 
 		return rule.Listeners{

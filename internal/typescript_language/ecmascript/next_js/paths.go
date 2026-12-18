@@ -12,6 +12,13 @@
 // So this package is a deliberate divergence from the port target, ruled 2026-08-23. Fidelity is to
 // what a rule decides rather than to how it obtains what it needs, and all eight are deciding the
 // same thing.
+//
+// Every predicate here reads the path it is handed, and a rule hands it the file's path from the
+// project root (rule.Context.FilePathFromRoot), never the absolute file name. Upstream reads the
+// absolute name, so a folder above the project, a checkout under one named `app`, `pages` or
+// `_document`, changes its answer for every file in the project. That is a bug we do not copy: a
+// verdict that reads where the checkout sits differs between two copies of one tree, and the findings
+// cache replays one copy's verdict at the other's location (#cqzwpnc).
 package next_js
 
 import (
@@ -62,22 +69,21 @@ func IsDocumentFile(filePath string) bool {
 
 // IsInApplicationDirectory reports whether a path sits under a Next.js app directory.
 //
-// A substring test rather than a segment test, matching upstream's `is_in_app_dir`, and **the
-// looseness has a live cost on our own trees rather than a theoretical one.**
+// A substring test rather than a segment test, matching upstream's `is_in_app_dir`, which tests
+// `path.contains("app/") || path.contains("app\\")` on the absolute file name. Read on the absolute name
+// the looseness had a live cost on our own trees: `www-connected-app/` contains `app/`, so every file in
+// that checkout answered true and any rule gating on this was silent across it. A research pass found
+// it while measuring `no-before-interactive-script-outside-document`: four checkouts reported a real
+// violation and two did not, and the two were the ones whose directory name ends in the word. That half
+// was location, not routing, and is not copied: a rule hands this the path from the project root, so
+// the checkout's own folder name is never read (#cqzwpnc).
 //
-// `www-connected-app/` contains `app/`, so every file in that project answers true and any rule
-// gating on this is silent across the whole checkout. A research pass found it while measuring
-// `no-before-interactive-script-outside-document`: four checkouts report a real violation and two do
-// not, and the two are the ones whose directory name ends in the word.
-//
-// Reproduced rather than tightened anyway, and that is a decision rather than an oversight.
-// Upstream's rules gate on a routing model, and narrowing this to a path segment would make our
-// rules silent on trees upstream lints. **Fixing it is a divergence that needs its own evidence**,
-// and the evidence a future reader would want is which of the eight gating rules actually changes
-// answer on a real tree.
-//
-// Recorded here so the next person to read this sees a measured cost rather than a theoretical
-// looseness, and does not have to rediscover which projects it silences.
+// The substring test itself is reproduced rather than tightened, and that is a decision rather than
+// an oversight. Upstream's rules gate on a routing model, and narrowing this to a path segment would
+// make our rules silent on trees upstream lints. **Tightening it is a divergence that needs its own
+// evidence**, and the evidence a future reader would want is which of the eight gating rules actually
+// changes answer on a real tree: a folder inside the project whose name ends in `app`, `myapp/`, still
+// reads as the app directory.
 func IsInApplicationDirectory(filePath string) bool {
 	return strings.Contains(filePath, "app/") || strings.Contains(filePath, "app\\")
 }

@@ -26,7 +26,7 @@ func messageForbiddenProjectImport() rule.Message {
 // directory with their own whitelist, and this rule is meant to know about neither.
 type BoundaryNoProjectImportOptions struct {
 	// LibraryDirectory is the path fragment identifying the guarded library, matched against the
-	// normalized filename. "/libraries/base/", say. Files outside it are never visited. Empty, the
+	// file's path from the project root. "/libraries/base/", say. Files outside it are never visited. Empty, the
 	// whole project is the library, which is how a library judged from its own root is configured.
 	LibraryDirectory string `json:"libraryDirectory"`
 
@@ -57,15 +57,20 @@ type BoundaryNoProjectImportOptions struct {
 // file is the library's, so every file is judged, and only Allowed passes.
 var BoundaryNoProjectImport = rule.Rule[BoundaryNoProjectImportOptions]{
 	Name: "nexus/boundary-no-project-import",
+	// LibraryDirectory is matched against the file's path from the project root, which reads where the tsconfig
+	// sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[BoundaryNoProjectImportOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
 
 		// Handed no options, the rule runs as the bare form with nothing allowed.
+		// From the project root, never the absolute name: the library's folder above the root names only where the
+		// checkout sits, and a project checked out under one had every file judged as the library's (#cqzwpnc).
 		settings, _ := options.Read()
 		if settings.LibraryDirectory != "" &&
-			!strings.Contains(imports.NormalizedFileName(ruleContext.SourceFile), settings.LibraryDirectory) {
+			!strings.Contains(ruleContext.FilePathFromRoot(), settings.LibraryDirectory) {
 			return nil
 		}
 

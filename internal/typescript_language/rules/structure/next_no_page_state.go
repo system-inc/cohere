@@ -53,12 +53,14 @@ var pageStateHookNames = map[string]bool{
 // are the whole of the evidence for it.
 var NextNoPageState = rule.Rule[rule.NoOptions]{
 	Name: "structure/next-no-page-state",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// IsReactFile is redundant here and kept for symmetry with the original, which tests both.
 		// IsPageFile already requires a .tsx or .jsx suffix, so no file can satisfy it and fail the
 		// React test. A mutation sweep cannot kill the first half, which is what a check subsumed
 		// by the one beside it looks like from inside a green suite.
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString())
+		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
 		if !fileContext.IsReactFile || !fileContext.IsPageFile {
 			return nil
 		}

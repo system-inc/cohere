@@ -3,11 +3,11 @@ package nexus
 import (
 	"crypto/sha256"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -137,38 +137,38 @@ var BoundaryNoWorkerTranslationsImport = rule.Rule[WorkersOptions]{
 // workerTranslationsLoads are the imports of file that load a translations file on workerd (workerdLoads), none
 // when file is a translations file itself.
 func workerTranslationsLoads(program rule.Program, file *ast.SourceFile) []workerdLoad {
-	if isTranslationsFile(file) {
+	projectRoot := rule.ProjectRoot(program)
+	if isTranslationsFile(projectRoot, file) {
 		return nil
 	}
 	var loads []workerdLoad
 	for _, load := range workerdLoads(program, file) {
-		if isTranslationsFile(load.target) {
+		if isTranslationsFile(projectRoot, load.target) {
 			loads = append(loads, load)
 		}
 	}
 	return loads
 }
 
-// isTranslationsFile says whether a file sits in a translation set's folder (isTranslationsDirectory).
-func isTranslationsFile(file *ast.SourceFile) bool {
-	fileName := imports.NormalizedFileName(file)
-	lastSlash := strings.LastIndex(fileName, "/")
-	return lastSlash >= 0 && isTranslationsDirectory(fileName[:lastSlash])
+// isTranslationsFile says whether a file sits in a translation set's folder (isTranslationsDirectory), read from the
+// project root, so a checkout under a folder named translations makes none of the project's files one (#cqzwpnc).
+func isTranslationsFile(projectRoot string, file *ast.SourceFile) bool {
+	fromRoot := rule.PathFromRoot(projectRoot, imports.NormalizedFileName(file))
+	return fromRoot != "" && isTranslationsDirectory(tspath.GetDirectoryPath(fromRoot))
 }
 
-// reactEmailRenderDirectory is the folder a module of `@react-email/render` resolves into, the package that renders
-// an email's document. A path segment of node_modules, so pnpm's store, which nests the package under its own
-// node_modules, is the same package.
-const reactEmailRenderDirectory = "/node_modules/@react-email/render/"
+// reactEmailRenderPackage is the package that renders an email's document.
+const reactEmailRenderPackage = "@react-email/render"
 
 // loadsReactEmailRender says whether file loads `@react-email/render` on workerd: an import wrangler's esbuild keeps
-// (workerdKept) whose specifier the compiler resolves to a module under node_modules/@react-email/render. The
+// (workerdKept) whose specifier the compiler resolves into that installed package, by the resolution's own word, its
+// package's name, so pnpm's store is the same package and a checkout's folders are never read (#cqzwpnc). The
 // specifier's text isn't read, so a local module that names itself render loads no package.
 func loadsReactEmailRender(program rule.Program, file *ast.SourceFile) bool {
 	for _, specifier := range workerdKept(program, file) {
 		resolved := program.ResolveModule(file, specifier)
-		if resolved.IsResolved() &&
-			strings.Contains(filepath.ToSlash(resolved.ResolvedFileName), reactEmailRenderDirectory) {
+		if resolved.IsResolved() && resolved.IsExternalLibraryImport &&
+			resolved.PackageName == reactEmailRenderPackage {
 			return true
 		}
 	}

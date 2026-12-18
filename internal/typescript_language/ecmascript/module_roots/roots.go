@@ -162,12 +162,13 @@ func stripExtension(base string) string {
 	return base
 }
 
-// Build collects the conventions that make a file alive regardless of what imports it.
+// Build collects the conventions that make a file alive regardless of what imports it, for the
+// project rooted at projectRoot, which every folder convention is read from.
 //
 // The dynamic-import directories are discovered from the program rather than configured, so a
 // directory that becomes dynamically loaded is covered the day it is written.
-func Build(files []*ast.SourceFile) *Set {
-	roots := &Set{}
+func Build(projectRoot string, files []*ast.SourceFile) *Set {
+	roots := &Set{projectRoot: projectRoot}
 
 	seen := map[string]bool{}
 	for _, file := range files {

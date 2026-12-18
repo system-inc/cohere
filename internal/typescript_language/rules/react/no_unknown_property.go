@@ -1164,7 +1164,8 @@ func noUnknownPropertyIsReactDomElement(ruleContext rule.Context, tagName *ast.N
 	if entry == nil {
 		return true
 	}
-	return rule.IsDeclaredInPackage(entry, "@types/react") || rule.IsDeclaredInPackage(entry, "react")
+	return rule.IsDeclaredInPackage(ruleContext.Program, entry, "@types/react") ||
+		rule.IsDeclaredInPackage(ruleContext.Program, entry, "react")
 }
 
 // NoUnknownProperty flags a JSX attribute React does not recognise on a DOM element.
@@ -1252,6 +1253,9 @@ var NoUnknownProperty = rule.Rule[NoUnknownPropertyOptions]{
 	Name:             "react/no-unknown-property",
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
+	// Whether an element's entry is React's is the program's answer that its file is installed
+	// (rule.IsDeclaredInPackage).
+	ProgramReads: rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoUnknownPropertyOptions]) rule.Listeners {
 		settings, _ := options.Read()

@@ -65,8 +65,10 @@ func messageNoSeparateNamedExport() rule.Message {
 //	a declaration already carrying a modifier list   that includes `export` or `default`
 var ReactComponentNoSeparateNamedExport = rule.Rule[rule.NoOptions]{
 	Name: "structure/react-component-no-separate-named-export",
+	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
+		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {
 			return nil
 		}
 

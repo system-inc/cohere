@@ -133,12 +133,14 @@ var messageNoHeadImportInDocument = rule.Message{
 var NoHeadImportInDocument = rule.Rule[rule.NoOptions]{
 	// No family prefix. The config writes `nextjs/no-head-import-in-document` and matching strips
 	// the namespace on a `/` boundary, so a prefixed name matches nothing and runs on no files.
-	Name:       "@next/next/no-head-import-in-document",
-	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+	Name: "@next/next/no-head-import-in-document",
+	// Next's folders are read from the project root, which reads where the tsconfig sits (#cqzwpnc).
+	ProgramReads: rule.ReadsCompilerOptions,
+	NoListener:   rule.NoListenerDeclinesIrrelevantFiles,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// Every file that is not the document registers no listener at all rather than testing the
 		// path at every import, which is how upstream spells it too.
-		if !next_js.IsDocumentFile(ruleContext.SourceFile.FileName().AsString()) {
+		if !next_js.IsDocumentFile(ruleContext.FilePathFromRoot()) {
 			return nil
 		}
 

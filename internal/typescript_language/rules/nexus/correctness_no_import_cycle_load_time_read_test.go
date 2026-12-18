@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -182,6 +183,17 @@ func TestCorrectnessNoImportCycleLoadTimeReadFiresOnBaseErrorIdentifiers(test *t
 	) {
 		test.Fatalf("the message should name the cycle, got %q", result.Diagnostics[0].Message.Description)
 	}
+}
+
+// The cycle is read among the project's own files, none the compiler found by searching node_modules, by the
+// program's answer (#cqzwpnc): under a root planted in a folder named node_modules, the cycle is the project's and
+// reported, as under a plain root.
+func TestCorrectnessNoImportCycleLoadTimeReadJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, CorrectnessNoImportCycleLoadTimeRead,
+		[]string{"work/node_modules/project"}, correctnessNoImportCycleLoadTimeReadBaseErrors(false),
+		correctnessNoImportCycleLoadTimeReadIdentifiersFile, rule.Given[rule.NoOptions]{}, true)
 }
 
 // The other two members of the cycle only read the identifier keys inside functions.

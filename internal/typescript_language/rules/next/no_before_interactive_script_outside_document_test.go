@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -454,4 +455,23 @@ func TestNoBeforeInteractiveScriptOutsideDocumentReportsEveryElement(test *testi
 	rule_testing.ExpectFindings(test, result,
 		"noBeforeInteractiveScriptOutsideDocument",
 		"noBeforeInteractiveScriptOutsideDocument")
+}
+
+// The rule hands next_js the file's path from the project root (#cqzwpnc): IsInApplicationDirectory and
+// IsDocumentPage read folders a checkout can sit under, and a planted root there must judge as the plain root does.
+func TestNoBeforeInteractiveScriptOutsideDocumentJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheProjectSits(
+		test,
+		NoBeforeInteractiveScriptOutsideDocument,
+		[]string{"/work/www-connected-app", "/work/pages/_document"},
+		"/source/index.tsx",
+		"import Script from \"next/script\";\n"+
+			"export default function Index() {\n"+
+			"  return <Script src=\"https://example.com/a.js\" strategy=\"beforeInteractive\" />;\n"+
+			"}\n",
+		rule.Given[rule.NoOptions]{},
+		true,
+	)
 }
