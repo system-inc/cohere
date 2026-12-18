@@ -246,6 +246,9 @@ func TestConsistencyNoReplacedWordReportsFileNames(test *testing.T) {
 		"/project/source/refetch_queue.ts",
 		// The test marker is set aside, and the name is still its own.
 		"/project/source/IsFetcher.test.ts",
+		// A registered rule's name is set aside, structure/network-no-direct-fetch's, and only that run of words: the
+		// word after it is the file's own.
+		"/project/source/network-no-direct-fetch-refetch.ts",
 	} {
 		test.Run(fileName, func(test *testing.T) {
 			test.Parallel()
@@ -276,6 +279,10 @@ func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
 	for _, fileName := range []string{
 		"/project/source/RequestClient.ts",
 		"/project/source/FETCH_HEAD.ts",
+		// Named for a registered rule, structure/network-no-direct-fetch, whose name is the registry's, in either
+		// spelling.
+		"/project/source/network-no-direct-fetch.ts",
+		"/project/source/NetworkNoDirectFetch.ts",
 		"/project/source/FetchClient.generated.ts",
 		"/project/node_modules/library/FetchClient.ts",
 		"/project/source/testdata/FetchClient.ts",
