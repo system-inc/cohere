@@ -50,7 +50,7 @@ struct NamingRuleTests {
                 "buf", "tmp", "pkg", "src", "dst", "conn", "cmd", "cfg", "pos", "wg", "mu", "ch", "sb",
                 "instrs", "instr", "succs", "succ", "preds", "pred", "prog", "alloc", "addr", "conds", "cond", "chan",
                 "expr", "func", "fset", "recv", "op", "stmt", "ptr", "typ", "sel", "anon", "deref",
-                "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin",
+                "auth", "authn", "authz", "impl", "sync", "min", "max", "info", "admins", "admin", "gte", "gt", "lt",
             ]
         )
         #expect(vocabulary.suffixes.map(\.abbreviation).prefix(5) == ["prop", "props", "param", "params", "ms"])
@@ -58,7 +58,7 @@ struct NamingRuleTests {
         #expect(vocabulary.allowedSegments == ["InnoDb", "oAuth"])
     }
 
-    /* The Go test's count: every form of every entry judged once, 231 in all. */
+    /* The Go test's count: every form of every entry judged once, 243 in all. */
     @Test func everyFormIsJudged() throws {
         let vocabulary = try Self.vocabulary()
         var judged = 0
@@ -90,7 +90,7 @@ struct NamingRuleTests {
             )
             judged += 1
         }
-        #expect(judged == 231)
+        #expect(judged == 243)
     }
 
     @Test(arguments: [
@@ -391,6 +391,51 @@ struct NamingRuleTests {
         #expect(
             Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
                 "isAdmin:2"
+            ]
+        )
+    }
+
+    /* `gt`, `gte` and `lt` name their one spelling in every form: Go's `TestFindJudgesTheComparisonWordsInEveryForm`. */
+    @Test(arguments: [
+        ("gt", #"Identifier "gt" should not be abbreviated. Use "greaterThan" or a more descriptive name."#),
+        ("gteValue", #"Identifier "gteValue" should not be abbreviated. Use "greaterThanOrEqualValue"."#),
+        ("isLt", #"Identifier "isLt" should not end with "Lt". Use "isLessThan"."#),
+        ("GtCondition", #"Identifier "GtCondition" abbreviates "Gt". Use "GreaterThanCondition"."#),
+        ("whereLtValue", #"Identifier "whereLtValue" abbreviates "Lt". Use "whereLessThanValue"."#),
+        ("isGte", #"Identifier "isGte" should not end with "Gte". Use "isGreaterThanOrEqual"."#),
+        /* Both words whole in one name: `gte` precedes `gt`, so the longer one reports. */
+        (
+            "whereGtOrGteValue",
+            #"Identifier "whereGtOrGteValue" abbreviates "Gte". Use "whereGtOrGreaterThanOrEqualValue"."#,
+        ),
+    ])
+    func theComparisonWordsAreNamedInEveryForm(name: String, want: String) throws {
+        let finding = try #require(try Self.vocabulary().find(name))
+        #expect(finding.message == want + " " + Self.reasoning)
+    }
+
+    /* Words that hold the comparison words' letters, and `lte`, which is no entry, are no abbreviation. */
+    @Test(arguments: [
+        "greaterThan", "isGreaterThanOrEqual", "lessThan", "alternate", "lightFilter", "getResult", "productGtin",
+        "gtagEvent", "ltrDirection", "CompanyLtd", "lte", "isLte", "LteSignalStrength",
+    ])
+    func theComparisonWordsSpelledOutAreClean(name: String) throws {
+        #expect(try Self.vocabulary().find(name) == nil, "\(name)")
+    }
+
+    /* A query builder's `gt`, `gte` and `lt` called declare nothing, so only this file's `gt` is judged (#szg7j0g). */
+    @Test func aDependencysComparisonCallIsNotJudged() throws {
+        let source = """
+            struct Window {
+                func gt(_ left: Int, _ right: Int) -> Bool { left > right }
+                func matches(query: Query, column: String) -> Bool {
+                    query.gt(column, 1) && query.gte(column, 1) && query.lt(column, 9)
+                }
+            }
+            """
+        #expect(
+            Self.flagged(ConsistencyNoAbbreviatedIdentifier(vocabulary: try Self.vocabulary()), source) == [
+                "gt:2"
             ]
         )
     }
