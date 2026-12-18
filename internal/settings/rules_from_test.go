@@ -86,7 +86,7 @@ func TestRulesFromNarrowsItsFilesToTheNamedSetsRules(test *testing.T) {
 func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 	withSetFiles(test, map[string]string{
 		"narrow": `{"rules": {"no-var": "error"}, "overrides": [` +
-			`{"files": ["**/*.test.a"], "reason": "Tests declare fixtures.", "rules": {"no-var": "warn"}}]}`,
+			`{"files": ["**/*.Test.a"], "reason": "Tests declare fixtures.", "rules": {"no-var": "warn"}}]}`,
 		"other": `{"rules": {"no-var": "warn"}}`,
 	})
 	directory := writeConfigs(
@@ -97,8 +97,8 @@ func TestRulesFromKeepsTheSetsOwnOverridesWithinItsFiles(test *testing.T) {
 	loaded := loadOrFail(test, filepath.Join(directory, "Cohere.ts"))
 	for path, want := range map[string]Severity{
 		"holdout/primes.a":      SeverityError,
-		"holdout/primes.test.a": SeverityWarn,
-		"source/primes.test.a":  SeverityOff,
+		"holdout/primes.Test.a": SeverityWarn,
+		"source/primes.Test.a":  SeverityOff,
 	} {
 		if setting := loaded.Resolve(path).Rules["no-var"]; setting.Severity != want {
 			test.Errorf("no-var is %v for %s, want %v", setting.Severity, path, want)

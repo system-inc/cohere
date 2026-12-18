@@ -39,7 +39,7 @@ func runNoInferrableTypes(test *testing.T, testCase noInferrableTypesCase) rule_
 
 // The corpus is typescript-eslint's own, extracted mechanically rather than retyped.
 //
-// `tests/rules/no-inferrable-types.test.ts` (clone, 8.69.0) was loaded with its RuleTester stubbed,
+// `tests/rules/no-inferrable-types.Test.ts` (clone, 8.69.0) was loaded with its RuleTester stubbed,
 // then every case was replayed against the installed 8.67.0 rule through the ESLint Linter API. The
 // expectations below are what the installed rule answered, and they agree with upstream's own
 // annotations exactly: 55 valid cases report nothing, 44 invalid cases report, zero disagree.

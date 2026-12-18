@@ -1,7 +1,7 @@
 {
     "rule": "nexus/correctness-no-mock-on-module-namespace",
     "firing": {
-        "file": "/repository/source/CorrectnessNoMockOnModuleNamespace.test.ts",
+        "file": "/repository/source/CorrectnessNoMockOnModuleNamespace.Test.ts",
         "source": "import * as NodeOs from 'node:os';\nimport { mock } from 'node:test';\nmock.method(NodeOs, 'hostname');\n",
         "findings": [
             {
@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "/repository/source/CorrectnessNoMockOnModuleNamespace.test.ts",
+        "file": "/repository/source/CorrectnessNoMockOnModuleNamespace.Test.ts",
         "source": "import * as NodeOs from 'node:os';\nimport { mock } from 'node:test';\nmock.method(NodeOs, 'hostname');\n"
     },
     "assertedMessageIds": ["mockOnModuleNamespace"]

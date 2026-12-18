@@ -61,7 +61,7 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //     A command a dispatcher runs by its path, which only its load test imports, is the product's, and so is all it
 //     imports, so a `database/` its session cache imports is the product's though only that test imports the cache.
 //   - No file in F is a test's subject: one with a test of its stem beside it, or one a test of its stem imports. A
-//     module whose `Run.ts` is imported by a `Run.test.ts` elsewhere is a module, whatever else reads it.
+//     module whose `Run.ts` is imported by a `Run.Test.ts` elsewhere is a module, whatever else reads it.
 //
 // Only the outermost such folder is reported. The finding sits on each test's first reach into F, once per test
 // per folder, since moving F is what clears them all, and each test names it where it reads it. A test inside F that

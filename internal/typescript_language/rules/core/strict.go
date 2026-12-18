@@ -174,7 +174,7 @@ func messageStrictWrapFor(description string) rule.Message {
 //
 // Without this, a test file with no import or export, which is a script by TypeScript's module
 // detection, was asked for a directive in every top-level function. That is api's Base
-// ProjectSecrets.test.ts, where ESLint was silent because its flat config parses every `.ts` file as
+// ProjectSecrets.Test.ts, where ESLint was silent because its flat config parses every `.ts` file as
 // a module (#hks3djf). ESLint's silence was right for a different reason. The file is strict because
 // the compiler says so, not because it is a module, so here it reads `implied` rather than `module`.
 //

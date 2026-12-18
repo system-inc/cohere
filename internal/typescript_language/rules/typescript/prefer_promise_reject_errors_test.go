@@ -13,7 +13,7 @@ import (
 const preferPromiseRejectErrorsFile = "/repository/source/Rejections.ts"
 
 // The tables below are typescript-eslint's own corpus for this rule, extracted from
-// tests/rules/prefer-promise-reject-errors.test.ts by parsing it with the TypeScript compiler
+// tests/rules/prefer-promise-reject-errors.Test.ts by parsing it with the TypeScript compiler
 // API. Nothing was retyped, and every string was byte-verified against the literals in that
 // file before this table was written.
 //

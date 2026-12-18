@@ -137,7 +137,7 @@ var correctnessNoCollectionMisuseAnyCollection = map[string]bool{
 // The sweep listed it beside these (sonarjs `index-of-compare-to-positive-number`), and it is not
 // exact. `> 0` means "found, and not at the start" as often as it means a membership test that
 // misses index 0: scriptaculous's `fontSize.indexOf(fontSizeType) > 0` requires a number before the
-// unit, and TypeScript's own `generatedFile.test.mts` asserts `calls.indexOf("build") > 0`, that
+// unit, and TypeScript's own `generatedFile.Test.mts` asserts `calls.indexOf("build") > 0`, that
 // the build ran and was not first. Nothing in the types tells the two intents apart, so it is not
 // reported. The membership spellings (`!== -1`, `>= 0`) belong to `@typescript-eslint/prefer-includes`,
 // which is on in ahra.

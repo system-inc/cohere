@@ -1,8 +1,8 @@
 package typescript
 
-// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.test.ts and edge rows. Do not edit by hand.
+// Code generated from typescript-eslint v8.71.0's tests/rules/no-shadow/*.Test.ts and edge rows. Do not edit by hand.
 
-// noShadowUpstreamEslintValidCorpus is no-shadow-eslint.test.ts's 40 valid rows, ESLint's base rule's as
+// noShadowUpstreamEslintValidCorpus is no-shadow-eslint.Test.ts's 40 valid rows, ESLint's base rule's as
 // typescript-eslint carries them, indexes 146 to 185. noShadowCorpus joins it with the
 // other pieces, and no_shadow_corpus_data_test.go says how every row was recorded.
 var noShadowUpstreamEslintValidCorpus = []noShadowCorpusCase{

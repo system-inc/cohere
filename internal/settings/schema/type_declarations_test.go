@@ -118,7 +118,7 @@ func cohereSource(test *testing.T, replacements map[string]string) string {
 		"project": `'Library'`,
 		"runtimes": `{ WebBrowser: { configuration: './TypeScriptWebBrowser.jsonc', ` +
 			`roots: [{ directive: 'use client' }] }, Node: { configuration: './TypeScriptNode.jsonc', ` +
-			`roots: ['**/*.test.ts', 'Cohere.ts'] } }`,
+			`roots: ['**/*.Test.ts', 'Cohere.ts'] } }`,
 		"plugins":    `['react']`,
 		"jsPlugins":  `['./rules/index.js']`,
 		"settings":   `{ 'better-tailwindcss': { entryPoint: './app/theme.css' } }`,
@@ -126,7 +126,7 @@ func cohereSource(test *testing.T, replacements map[string]string) string {
 		"rules":      `{ '` + registered.TypeScript[0] + `': ['Error', { a: 1 }], 'no-debugger': 'off' }`,
 		"reasons":    `{ 'no-debugger': 'Debugging builds keep it.' }`,
 		"departures": `{ '` + registered.TypeScript[0] + `': 'The house value is too strict here.' }`,
-		"overrides": `[{ files: ['**/*.test.ts'], rules: { 'no-debugger': 'off' }, reason: 'Tests print.', ` +
+		"overrides": `[{ files: ['**/*.Test.ts'], rules: { 'no-debugger': 'off' }, reason: 'Tests print.', ` +
 			`rulesFrom: ['cohere:react'] }]`,
 		"ignorePatterns": `['dist/**', { pattern: 'data/**', reason: 'Exports.', kind: 'Input', check: 'Types' }]`,
 		"format":         `{ printWidth: 120, singleQuote: true, trailingComma: 'all' }`,

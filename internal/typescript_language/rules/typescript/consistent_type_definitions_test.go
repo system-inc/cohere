@@ -50,7 +50,7 @@ func runConsistentTypeDefinitions(
 
 // The corpus is typescript-eslint's own, extracted mechanically rather than retyped.
 //
-// `tests/rules/consistent-type-definitions.test.ts` (clone, 8.69.0) was loaded with its RuleTester
+// `tests/rules/consistent-type-definitions.Test.ts` (clone, 8.69.0) was loaded with its RuleTester
 // stubbed so every case came out as data, then every case was replayed against the installed 8.67.0
 // rule through the ESLint Linter API. The expectations below are what the installed rule answered.
 //

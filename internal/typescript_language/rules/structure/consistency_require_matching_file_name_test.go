@@ -342,12 +342,12 @@ func TestReactComponentRequireMatchingFileNameStaysSilent(test *testing.T) {
 		// Test and stories files are about a component rather than its home.
 		{
 			"a test file",
-			"Button.test.tsx",
+			"Button.Test.tsx",
 			"function Harness() {\n    return <div />;\n}\n",
 		},
 		{
 			"a jsx test file",
-			"Button.test.jsx",
+			"Button.Test.jsx",
 			"function Harness() {\n    return <div />;\n}\n",
 		},
 		{

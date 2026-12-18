@@ -55,7 +55,7 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 // storiesFileSuffixes mark a stories file, which with a test is a companion file: one about a
 // component rather than the component's home.
 //
-// `Button.test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
+// `Button.Test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
 // declared inside them are fixtures and harnesses for that one. Requiring a harness to be named
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
 // for its scaffolding. A test is the house's one notion, source_name.IsTestFile, so a `.spec` name

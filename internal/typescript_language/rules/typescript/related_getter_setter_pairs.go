@@ -33,7 +33,7 @@ var messageRelatedGetterSetterPairs = rule.Message{
 // `node_modules` are byte-identical in behavior, and every claim below was measured by driving that
 // installed build through the ESLint Linter API rather than read off the source.
 //
-// The corpus is `tests/rules/related-getter-setter-pairs.test.ts`: sixteen clean cases and seven
+// The corpus is `tests/rules/related-getter-setter-pairs.Test.ts`: sixteen clean cases and seven
 // reporting ones, each reporting case carrying an explicit line, column, endLine and endColumn. All
 // twenty three were reproduced on the installed build before a line of this was written, which is
 // what makes the invented probes below trustworthy.

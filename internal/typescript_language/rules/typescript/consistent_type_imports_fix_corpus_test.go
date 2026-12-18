@@ -1,7 +1,7 @@
 package typescript
 
 // consistentTypeImportsUpstreamFixes is every invalid case in upstream's corpus that carries a repair,
-// extracted mechanically from typescript-eslint's tests/rules/consistent-type-imports.test.ts (8.67.0
+// extracted mechanically from typescript-eslint's tests/rules/consistent-type-imports.Test.ts (8.67.0
 // checkout, effa652) by transpiling the file and capturing the arrays a stubbed RuleTester was handed,
 // so no escape in these strings was typed by hand. The first parser-option run, with decorator
 // metadata off.

@@ -3,6 +3,7 @@
         "TypeScript": "nexus/consistency-require-pascal-case-file-name"
     },
     "phrases": {
+        "segmentReasoning": "A file name's role segments are spelled as their kind, PascalCase, as `Order.Test.ts` and `ApiWorkerSchema.Generated.ts` are, so the name and the code say one idea one way.",
         "reasoning": "A TypeScript file is named in PascalCase for what it holds, as `ThemeVariants.ts` is, so its name reads as the thing it holds on every import line and every path, and nobody guesses which of `astArena.ts`, `ast-arena.ts` and `AstArena.ts` a file uses."
     },
     "messages": {
@@ -11,6 +12,12 @@
         },
         "fileNotPascalCaseUnspelled": {
             "text": "File name \"{{fileName}}\" is not PascalCase, and its name opens on no letter to capitalize. Name it for what it holds, a capital first and then letters and digits. <<reasoning>>"
+        },
+        "roleSegmentNotPascalCase": {
+            "text": "File name \"{{fileName}}\" has a role segment that is not PascalCase. Use \"{{replacement}}\" instead. <<segmentReasoning>>"
+        },
+        "roleSegmentNotPascalCaseUnspelled": {
+            "text": "File name \"{{fileName}}\" has a role segment, \"{{segment}}\", that is not PascalCase and opens on no letter to capitalize. Spell each dotted part after the name as its kind, a capital first and then letters and digits. <<segmentReasoning>>"
         },
         "implementationFileName": {
             "text": "File name \"{{fileName}}\" ends in \"Implementation\". Name it \"{{replacement}}\", for the class it holds: an interface carries the \"Interface\" suffix so that the class implementing it can take the plain name, and the file takes the class's."

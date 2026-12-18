@@ -643,7 +643,7 @@ func TestAnOverrideWithAReasonPrintsByDefault(test *testing.T) {
 		Root: root,
 		Overrides: []settings.Override{
 			{
-				Files: []string{"**/*.test.ts"},
+				Files: []string{"**/*.Test.ts"},
 				Rules: map[string]settings.RuleSetting{"max-lines": {Severity: settings.SeverityOff}},
 				File:  root + "/Cohere.ts",
 			},

@@ -135,7 +135,7 @@ func expectTestMaterialFindings(test *testing.T, result rule_testing.Result, wan
 func codecModule(folder string) map[string]string {
 	return map[string]string{
 		"codec/Codec.ts": `export function decode(text: string): string { return text; }`,
-		"codec/Codec.test.ts": `
+		"codec/Codec.Test.ts": `
 import { readFileSync } from 'node:fs';
 import { decode } from './Codec';
 const vector = readFileSync(new URL('./` + folder + `/vector.json', import.meta.url), 'utf8');
@@ -150,7 +150,7 @@ export const decoded = decode(vector + sample);
 func TestConsistencyRequireTestMaterialInTestsFolderReportsAFixturesFolder(test *testing.T) {
 	test.Parallel()
 
-	result := runTestMaterial(test, codecModule("fixtures"), "codec/Codec.test.ts")
+	result := runTestMaterial(test, codecModule("fixtures"), "codec/Codec.Test.ts")
 	// Two reaches into one folder are one finding, on the first.
 	expectTestMaterialFindings(test, result,
 		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
@@ -160,7 +160,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFixturesFolder(test 
 func TestConsistencyRequireTestMaterialInTestsFolderJudgesByReaderNotByName(test *testing.T) {
 	test.Parallel()
 
-	result := runTestMaterial(test, codecModule("vectors"), "codec/Codec.test.ts")
+	result := runTestMaterial(test, codecModule("vectors"), "codec/Codec.Test.ts")
 	expectTestMaterialFindings(test, result,
 		[2]string{"new URL('./vectors/vector.json', import.meta.url)", "codec/vectors"})
 }
@@ -172,7 +172,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsAlone(test *testi
 	for _, folder := range []string{"tests", "tests/recorded-streams"} {
 		test.Run(folder, func(test *testing.T) {
 			test.Parallel()
-			rule_testing.ExpectClean(test, runTestMaterial(test, codecModule(folder), "codec/Codec.test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, codecModule(folder), "codec/Codec.Test.ts"))
 		})
 	}
 }
@@ -183,7 +183,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFolderReadWhole(test
 
 	files := map[string]string{
 		"hashing/Hash.ts": `export function hash(text: string): string { return text; }`,
-		"hashing/Hash.test.ts": `
+		"hashing/Hash.Test.ts": `
 import path from 'node:path';
 import { readdirSync } from 'node:fs';
 import { hash } from './Hash';
@@ -195,7 +195,7 @@ export const vector = hash(path.join(fixtures, 'vectors', 'one.txt'));
 		"hashing/fixtures/two.bin":         `2`,
 		"hashing/fixtures/vectors/one.txt": `3`,
 	}
-	result := runTestMaterial(test, files, "hashing/Hash.test.ts")
+	result := runTestMaterial(test, files, "hashing/Hash.Test.ts")
 	// The folder inside it is reached too, and only the outermost is reported, since moving it moves the other.
 	expectTestMaterialFindings(test, result, [2]string{"path.join(__dirname, 'fixtures')", "hashing/fixtures"})
 }
@@ -207,18 +207,18 @@ func TestConsistencyRequireTestMaterialInTestsFolderNeedsEveryFileReached(test *
 
 	files := codecModule("fixtures")
 	files["codec/fixtures/unread.json"] = `{}`
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.Test.ts"))
 
 	// A folder a test names that holds nothing, one it writes as it runs, holds no material, and neither does a
 	// folder a tool names with a dot.
 	written := map[string]string{
 		"build/Build.ts":           `export const build = 1;`,
-		"build/Build.test.ts":      `import { writeFileSync, readFileSync } from 'node:fs'; import { build } from './Build'; writeFileSync('./out/result.json', String(build)); export const read = readFileSync('./.cache/a.json', 'utf8');`,
+		"build/Build.Test.ts":      `import { writeFileSync, readFileSync } from 'node:fs'; import { build } from './Build'; writeFileSync('./out/result.json', String(build)); export const read = readFileSync('./.cache/a.json', 'utf8');`,
 		"build/.cache/a.json":      `{}`,
 		"build/.cache/nested.json": `{}`,
 	}
-	written["build/Build.test.ts"] += "\nexport const nested = readFileSync('./.cache/nested.json', 'utf8');"
-	rule_testing.ExpectClean(test, runTestMaterial(test, written, "build/Build.test.ts"))
+	written["build/Build.Test.ts"] += "\nexport const nested = readFileSync('./.cache/nested.json', 'utf8');"
+	rule_testing.ExpectClean(test, runTestMaterial(test, written, "build/Build.Test.ts"))
 }
 
 // A path joined onto anything but the reader's own place, the working directory here, names nothing the rule can
@@ -228,12 +228,12 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsAJoinFromItsStart(test 
 
 	files := map[string]string{
 		"codec/Codec.ts":        `export const codec = 1;`,
-		"codec/Codec.test.ts":   `import { readFileSync } from 'node:fs'; import path from 'node:path'; import { codec } from './Codec'; export const read = codec + readFileSync(path.join(process.cwd(), './fixtures/a.json'), 'utf8');`,
+		"codec/Codec.Test.ts":   `import { readFileSync } from 'node:fs'; import path from 'node:path'; import { codec } from './Codec'; export const read = codec + readFileSync(path.join(process.cwd(), './fixtures/a.json'), 'utf8');`,
 		"codec/fixtures/a.json": `{}`,
 		"codec/fixtures/b.json": `{}`,
-		"codec/Codec.b.test.ts": `import { readFileSync } from 'node:fs'; import { codec } from './Codec'; export const read = codec + readFileSync('./fixtures/b.json', 'utf8');`,
+		"codec/Codec.B.Test.ts": `import { readFileSync } from 'node:fs'; import { codec } from './Codec'; export const read = codec + readFileSync('./fixtures/b.json', 'utf8');`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.b.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.B.Test.ts"))
 }
 
 // A folder held in a constant that is only built on, `const text = join(import.meta.dirname, 'text')` read as
@@ -244,7 +244,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsABaseThroughItsLongerPa
 
 	files := map[string]string{
 		"soul/Build.ts": `export const build = 1;`,
-		"soul/Build.test.ts": `
+		"soul/Build.Test.ts": `
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from './Build';
@@ -254,13 +254,13 @@ export const read = build + readFileSync(path.join(text, 'preamble', 'a.md'), 'u
 		"soul/text/preamble/a.md": `a`,
 		"soul/text/preamble/b.md": `b`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "soul/Build.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "soul/Build.Test.ts"))
 
 	// The same constant handed to a read is a folder read whole.
-	files["soul/Build.test.ts"] += "export const listed = readdirSync(text);\n"
-	files["soul/Build.test.ts"] = strings.Replace(files["soul/Build.test.ts"], "import { readFileSync }",
+	files["soul/Build.Test.ts"] += "export const listed = readdirSync(text);\n"
+	files["soul/Build.Test.ts"] = strings.Replace(files["soul/Build.Test.ts"], "import { readFileSync }",
 		"import { readdirSync, readFileSync }", 1)
-	result := runTestMaterial(test, files, "soul/Build.test.ts")
+	result := runTestMaterial(test, files, "soul/Build.Test.ts")
 	expectTestMaterialFindings(test, result, [2]string{"path.join(import.meta.dirname, 'text')", "soul/text"})
 }
 
@@ -283,7 +283,7 @@ export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname,
 		"modules/loom/clearance/scan.py":       `print("scan")`,
 		"modules/loom/clearance/end.py":        `print("end")`,
 		"modules/loom/clearance/held/plant.py": `print("plant")`,
-		"modules/loom/Verbs.test.ts":           tested,
+		"modules/loom/Verbs.Test.ts":           tested,
 	}
 	for name, product := range map[string]string{
 		"by a join":         `import path from 'node:path'; export function run(name: string): string { return path.join(import.meta.dirname, 'clearance', name + '.py'); }`,
@@ -296,7 +296,7 @@ export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname,
 			for file, contents := range scripts {
 				files[file] = contents
 			}
-			rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/loom/Verbs.test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/loom/Verbs.Test.ts"))
 		})
 	}
 
@@ -308,7 +308,7 @@ export const scripts = run('scan') + readFileSync(path.join(import.meta.dirname,
 	for file, contents := range scripts {
 		files[file] = contents
 	}
-	result := runTestMaterial(test, files, "modules/loom/Verbs.test.ts")
+	result := runTestMaterial(test, files, "modules/loom/Verbs.Test.ts")
 	expectTestMaterialFindings(test, result,
 		[2]string{"path.join(import.meta.dirname, 'clearance', 'scan.py')", "modules/loom/clearance"})
 }
@@ -321,14 +321,14 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesProductDataAlone(test 
 		"prices/Prices.ts":      `import { Rates } from './data/Rates'; export const prices = Rates;`,
 		"prices/data/Rates.ts":  `export const Rates = { usd: 1 };`,
 		"prices/data/rates.txt": `usd 1`,
-		"prices/Prices.test.ts": `
+		"prices/Prices.Test.ts": `
 import { readFileSync } from 'node:fs';
 import { Rates } from './data/Rates';
 import { prices } from './Prices';
 export const same = prices === Rates && readFileSync('./data/rates.txt', 'utf8');
 `,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "prices/Prices.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "prices/Prices.Test.ts"))
 
 	// The product reaching it by a path rather than an import holds it as well.
 	files["prices/Prices.ts"] = `
@@ -336,19 +336,19 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 export const prices = readFileSync(path.join(__dirname, 'data', 'rates.txt'), 'utf8');
 `
-	files["prices/Prices.test.ts"] = `
+	files["prices/Prices.Test.ts"] = `
 import { readFileSync } from 'node:fs';
 import { prices } from './Prices';
 export const same = prices === readFileSync('./data/rates.txt', 'utf8');
 `
 	delete(files, "prices/data/Rates.ts")
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "prices/Prices.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "prices/Prices.Test.ts"))
 
 	// And from another module, whose product reads the folder as surely as one beside it.
 	far := map[string]string{
 		"prices/Prices.ts":      `export const prices = 1;`,
 		"prices/data/rates.txt": `usd 1`,
-		"prices/Prices.test.ts": `
+		"prices/Prices.Test.ts": `
 import { readFileSync } from 'node:fs';
 import { prices } from './Prices';
 export const same = prices === readFileSync('./data/rates.txt', 'utf8').length;
@@ -359,7 +359,7 @@ import path from 'node:path';
 export const rates = readFileSync(path.join(__dirname, '..', '..', 'prices', 'data', 'rates.txt'), 'utf8');
 `,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, far, "prices/Prices.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, far, "prices/Prices.Test.ts"))
 
 	// And by an alias, which only the program's module resolution can follow into the folder.
 	aliased := map[string]string{
@@ -377,14 +377,14 @@ export const rates = readFileSync(path.join(__dirname, '..', '..', 'prices', 'da
 		"prices/Prices.ts":      `import { Rates } from '#rates/Rates'; export const prices = Rates;`,
 		"prices/data/Rates.ts":  `export const Rates = { usd: 1 };`,
 		"prices/data/rates.txt": `usd 1`,
-		"prices/Prices.test.ts": `
+		"prices/Prices.Test.ts": `
 import { readFileSync } from 'node:fs';
 import { Rates } from './data/Rates';
 import { prices } from './Prices';
 export const same = prices === Rates && readFileSync('./data/rates.txt', 'utf8');
 `,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, aliased, "prices/Prices.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, aliased, "prices/Prices.Test.ts"))
 }
 
 // A folder named `test` holding a page the product routes to is the product's, as www-connected-app's
@@ -395,17 +395,17 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductTestFolderAlon
 	files := map[string]string{
 		"port-checker/Menu.ts":       `import Page from './test/Page'; export const pages = [Page];`,
 		"port-checker/test/Page.tsx": `export default function Page(): null { return null; }`,
-		"port-checker/Menu.test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
+		"port-checker/Menu.Test.ts":  `import Page from './test/Page'; import { pages } from './Menu'; export const has = pages.includes(Page);`,
 		// A test inside it, away from any subject of its stem, is test material, and the product still holds the
 		// folder.
-		"port-checker/test/Checks.test.ts": `import Page from './Page'; export const checked = Page();`,
+		"port-checker/test/Checks.Test.ts": `import Page from './Page'; export const checked = Page();`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/test/Checks.test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/Menu.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/test/Checks.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "port-checker/Menu.Test.ts"))
 }
 
 // A folder holding a test's subject is a module, even when only that test reaches it: `cli/Run.ts` is what
-// `spec/Run.test.ts` tests. The test's own folder, apart from its subject, is the material, and the test is reported
+// `spec/Run.Test.ts` tests. The test's own folder, apart from its subject, is the material, and the test is reported
 // at its start, since it reaches nothing in its folder. A helpers folder only tests import, with no test of its own,
 // is test material.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesASubjectsFolderAlone(test *testing.T) {
@@ -414,22 +414,22 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesASubjectsFolderAlone(t
 	// The subject sits below the folder, so every folder above it is the module's too.
 	subject := map[string]string{
 		"cli/commands/Run.ts": `export function run(): number { return 1; }`,
-		"spec/Run.test.ts":    `import { run } from '../cli/commands/Run'; export const ran = run();`,
+		"spec/Run.Test.ts":    `import { run } from '../cli/commands/Run'; export const ran = run();`,
 	}
-	expectTestMaterialFindings(test, runTestMaterial(test, subject, "spec/Run.test.ts"), [2]string{"", "spec"})
-	reported := testMaterialReportedOf(test, subject, "spec/Run.test.ts")
+	expectTestMaterialFindings(test, runTestMaterial(test, subject, "spec/Run.Test.ts"), [2]string{"", "spec"})
+	reported := testMaterialReportedOf(test, subject, "spec/Run.Test.ts")
 	if !slices.Equal(reported, []string{"spec"}) {
 		test.Errorf("reported %v, want only spec", reported)
 	}
 
 	support := map[string]string{
 		"thing/Thing.ts":           `export const thing = 1;`,
-		"thing/Thing.test.ts":      `import { make } from './helpers/Make'; import { thing } from './Thing'; export const made = make(thing);`,
+		"thing/Thing.Test.ts":      `import { make } from './helpers/Make'; import { thing } from './Thing'; export const made = make(thing);`,
 		"thing/helpers/Make.ts":    `import { sample } from './Sample'; export function make(value: number): number { return value + sample; }`,
 		"thing/helpers/Sample.ts":  `import { readFileSync } from 'node:fs'; export const sample = readFileSync('./sample.txt', 'utf8').length;`,
 		"thing/helpers/sample.txt": `2`,
 	}
-	result := runTestMaterial(test, support, "thing/Thing.test.ts")
+	result := runTestMaterial(test, support, "thing/Thing.Test.ts")
 	expectTestMaterialFindings(test, result, [2]string{"'./helpers/Make'", "thing/helpers"})
 	// The finding is the test's: the support reaching into its own folder carries none.
 	rule_testing.ExpectClean(test, runTestMaterial(test, support, "thing/helpers/Sample.ts"))
@@ -446,11 +446,11 @@ func TestConsistencyRequireTestMaterialInTestsFolderNeedsATestToReachTheFolder(t
 		"codec/vectors/a.txt":   `a`,
 		"codec/vectors/b.txt":   `b`,
 		"codec/tests/Second.ts": `import { readFileSync } from 'node:fs'; export const second = readFileSync('../vectors/b.txt', 'utf8');`,
-		"codec/Codec.test.ts":   `import { load } from './tests/Load'; import { second } from './tests/Second'; import { codec } from './Codec'; export const loaded = load() + second + codec;`,
+		"codec/Codec.Test.ts":   `import { load } from './tests/Load'; import { second } from './tests/Second'; import { codec } from './Codec'; export const loaded = load() + second + codec;`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "codec/Codec.Test.ts"))
 	// It is not reported at all, so the fingerprint does not move for a folder no finding names.
-	if reported := testMaterialReportedOf(test, files, "codec/Codec.test.ts"); len(reported) != 0 {
+	if reported := testMaterialReportedOf(test, files, "codec/Codec.Test.ts"); len(reported) != 0 {
 		test.Errorf("reported %v, want none", reported)
 	}
 }
@@ -464,8 +464,8 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsATestAsIsTestFileDoes(t
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			files := codecModule("fixtures")
-			files[name] = files["codec/Codec.test.ts"]
-			delete(files, "codec/Codec.test.ts")
+			files[name] = files["codec/Codec.Test.ts"]
+			delete(files, "codec/Codec.Test.ts")
 			rule_testing.ExpectClean(test, runTestMaterial(test, files, name))
 			if reported := testMaterialReportedOf(test, files, name); len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
@@ -481,14 +481,14 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesGoTestdataAlone(test *
 
 	files := map[string]string{
 		"tool/Case.ts":            `export const kind = 'case';`,
-		"tool/Case.test.ts":       `import { readFileSync } from 'node:fs'; import { kind } from './Case'; export const read = kind + readFileSync('./testdata/case.json', 'utf8');`,
+		"tool/Case.Test.ts":       `import { readFileSync } from 'node:fs'; import { kind } from './Case'; export const read = kind + readFileSync('./testdata/case.json', 'utf8');`,
 		"tool/testdata/case.json": `{}`,
 		"tool/main.go":            `package main`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "tool/Case.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "tool/Case.Test.ts"))
 
 	delete(files, "tool/main.go")
-	result := runTestMaterial(test, files, "tool/Case.test.ts")
+	result := runTestMaterial(test, files, "tool/Case.Test.ts")
 	expectTestMaterialFindings(test, result, [2]string{"'./testdata/case.json'", "tool/testdata"})
 }
 
@@ -500,7 +500,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderIgnoresToolConfiguration(tes
 	files := codecModule("fixtures")
 	files["vitest.config.ts"] = `export default { setupFiles: ['./codec/fixtures/vector.json'] };`
 	files["codec/fixtures/project/vitest.config.ts"] = `export default {};`
-	result := runTestMaterial(test, files, "codec/Codec.test.ts")
+	result := runTestMaterial(test, files, "codec/Codec.Test.ts")
 	expectTestMaterialFindings(test, result,
 		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
 }
@@ -511,11 +511,11 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsTheReadersFolderAsWhere
 	test.Parallel()
 
 	files := map[string]string{
-		"module/suite/Suite.test.ts": `import { readFileSync, readdirSync } from 'node:fs'; import path from 'node:path'; export const here = readdirSync(path.join(__dirname, '..')).length + readFileSync('./case.txt', 'utf8').length;`,
+		"module/suite/Suite.Test.ts": `import { readFileSync, readdirSync } from 'node:fs'; import path from 'node:path'; export const here = readdirSync(path.join(__dirname, '..')).length + readFileSync('./case.txt', 'utf8').length;`,
 		"module/suite/case.txt":      `case`,
 		"module/Main.ts":             `export const main = 1;`,
 	}
-	result := runTestMaterial(test, files, "module/suite/Suite.test.ts")
+	result := runTestMaterial(test, files, "module/suite/Suite.Test.ts")
 	expectTestMaterialFindings(test, result, [2]string{"'./case.txt'", "module/suite"})
 }
 
@@ -528,13 +528,13 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFolderOfTestsAwayFro
 		"module/Thing.ts":                  `export const thing = 1;`,
 		"application/Main.ts":              `import { thing } from '../module/Thing'; export const main = thing;`,
 		"test/Helper.ts":                   `export function help(value: number): number { return value + 1; }`,
-		"test/Flow.integration.test.ts":    `import { thing } from '../module/Thing'; import { help } from './Helper'; export const flowed = help(thing);`,
-		"test/Startup.integration.test.ts": `import { thing } from '../module/Thing'; export const started = thing;`,
+		"test/Flow.Integration.Test.ts":    `import { thing } from '../module/Thing'; import { help } from './Helper'; export const flowed = help(thing);`,
+		"test/Startup.Integration.Test.ts": `import { thing } from '../module/Thing'; export const started = thing;`,
 	}
 	// One finding per test: on its first reach into the folder, or at its start when it reaches nothing there.
-	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Flow.integration.test.ts"),
+	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Flow.Integration.Test.ts"),
 		[2]string{"'./Helper'", "test"})
-	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Startup.integration.test.ts"),
+	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Startup.Integration.Test.ts"),
 		[2]string{"", "test"})
 
 	// The same files in `tests/` are where they belong.
@@ -542,37 +542,37 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFolderOfTestsAwayFro
 	for name, contents := range files {
 		moved[strings.Replace(name, "test/", "tests/", 1)] = contents
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, moved, "tests/Flow.integration.test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, moved, "tests/Startup.integration.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, moved, "tests/Flow.Integration.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, moved, "tests/Startup.Integration.Test.ts"))
 }
 
-// A module folder holding `Run.ts`, its `Run.test.ts` and an integration test of no single file is the module's: a
+// A module folder holding `Run.ts`, its `Run.Test.ts` and an integration test of no single file is the module's: a
 // test beside its subject is never material, so the folder holding it is not either.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleWithItsTestsAlone(test *testing.T) {
 	test.Parallel()
 
 	files := map[string]string{
 		"run/Run.ts":      `export function run(): number { return 1; }`,
-		"run/Run.test.ts": `import { run } from './Run'; export const ran = run();`,
-		"run/Integration.test.ts": `import { run } from './Run'; import { helper } from './Integration.helpers';
+		"run/Run.Test.ts": `import { run } from './Run'; export const ran = run();`,
+		"run/Integration.Test.ts": `import { run } from './Run'; import { helper } from './Integration.helpers';
 export const ran = run() + helper;`,
 		"run/Integration.helpers.ts": `export const helper = 1;`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "run/Integration.test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "run/Run.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "run/Integration.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "run/Run.Test.ts"))
 
-	// A subject that is no program file, `rates.json` beside the `rates.test.ts` that checks it, is the module's as
+	// A subject that is no program file, `rates.json` beside the `rates.Test.ts` that checks it, is the module's as
 	// well, though nothing marks it a subject but the test's name. Two such folders, so each test is answered from
 	// its own folder's files, never another's.
 	rates := map[string]string{
 		"pricing/Pricing.ts":          `export const pricing = 1;`,
 		"pricing/rates/rates.json":    `{ "usd": 1 }`,
-		"pricing/rates/rates.test.ts": `import { readFileSync } from 'node:fs'; export const rates = readFileSync('./rates.json', 'utf8');`,
+		"pricing/rates/rates.Test.ts": `import { readFileSync } from 'node:fs'; export const rates = readFileSync('./rates.json', 'utf8');`,
 		"pricing/taxes/taxes.json":    `{ "vat": 1 }`,
-		"pricing/taxes/taxes.test.ts": `import { readFileSync } from 'node:fs'; export const taxes = readFileSync('./taxes.json', 'utf8');`,
+		"pricing/taxes/taxes.Test.ts": `import { readFileSync } from 'node:fs'; export const taxes = readFileSync('./taxes.json', 'utf8');`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/rates/rates.test.ts"))
-	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/taxes/taxes.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/rates/rates.Test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, rates, "pricing/taxes/taxes.Test.ts"))
 }
 
 // Only a test is reported, and only with a project root.
@@ -585,7 +585,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesOnlyTestsWithARoot(tes
 		test,
 		ConsistencyRequireTestMaterialInTestsFolder,
 		codecModule("fixtures"),
-		"codec/Codec.test.ts",
+		"codec/Codec.Test.ts",
 		func(string) rule.Given[TestMaterialOptions] { return rule.Given[TestMaterialOptions]{} },
 	)
 	rule_testing.ExpectClean(test, unconfigured)
@@ -653,7 +653,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderFingerprintsTheReportedFolde
 		},
 		"another test completes a folder": func(files map[string]string) {
 			files["other/Other.ts"] = `export const other = 1;`
-			files["other/Other.test.ts"] = `import { readFileSync } from 'node:fs'; import { other } from './Other';
+			files["other/Other.Test.ts"] = `import { readFileSync } from 'node:fs'; import { other } from './Other';
 export const read = other + readFileSync('./samples/a.txt', 'utf8');`
 			files["other/samples/a.txt"] = `a`
 		},
@@ -674,8 +674,8 @@ export const read = other + readFileSync('./samples/a.txt', 'utf8');`
 		withHelper := func(helper string) map[string]string {
 			files := codecModule("fixtures")
 			files["codec/"+helper+".ts"] = `export const vector = 'a';`
-			files["codec/Codec.test.ts"] = "import { vector } from './" + helper + "';\n" +
-				files["codec/Codec.test.ts"] + "export const both = vector;\n"
+			files["codec/Codec.Test.ts"] = "import { vector } from './" + helper + "';\n" +
+				files["codec/Codec.Test.ts"] + "export const both = vector;\n"
 			return files
 		}
 		vectors := testMaterialFingerprintOf(test, withHelper("Vectors"), "codec/Codec.ts")
@@ -750,9 +750,9 @@ func vectorsModule(helper string) map[string]string {
 	return map[string]string{
 		"codec/Codec.ts":  `export function decode(text: string): string { return text; }`,
 		"codec/" + helper: `export const vector = 'a';`,
-		"codec/Codec.test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
+		"codec/Codec.Test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
 			`'; export const decoded = decode(vector);`,
-		"codec/Codec.stream.test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
+		"codec/Codec.Stream.Test.ts": `import { decode } from './Codec'; import { vector } from '` + importPath +
 			`'; export const streamed = decode(vector + vector);`,
 	}
 }
@@ -765,7 +765,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 	files := vectorsModule("Vectors.ts")
 	expectTestSupportFinding(test, runTestMaterial(test, files, "codec/Vectors.ts"))
 	// The tests and the product carry nothing: the finding is the file's own, and no folder is reported.
-	for _, subject := range []string{"codec/Codec.test.ts", "codec/Codec.stream.test.ts", "codec/Codec.ts"} {
+	for _, subject := range []string{"codec/Codec.Test.ts", "codec/Codec.Stream.Test.ts", "codec/Codec.ts"} {
 		rule_testing.ExpectClean(test, runTestMaterial(test, files, subject))
 	}
 	if reported := testMaterialReportedOf(test, files, "codec/Vectors.ts"); len(reported) != 0 {
@@ -779,11 +779,11 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 		"store/MemoryStore.ts": `import type { Store } from './Store'; import { clock } from './Clock'; export class MemoryStore implements Store { read(key: string): string { return key + clock; } }`,
 		"store/Seed.ts":        `import { MemoryStore } from './MemoryStore'; export function seed(): MemoryStore { return new MemoryStore(); }`,
 		"store/Clock.ts":       `export const clock = 1;`,
-		"store/Store.test.ts":  `import type { Store } from './Store'; import { MemoryStore } from './MemoryStore'; import { seed } from './Seed'; export const stores: Store[] = [new MemoryStore(), seed()];`,
+		"store/Store.Test.ts":  `import type { Store } from './Store'; import { MemoryStore } from './MemoryStore'; import { seed } from './Seed'; export const stores: Store[] = [new MemoryStore(), seed()];`,
 	}
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/MemoryStore.ts"))
 	expectTestSupportFinding(test, runTestMaterial(test, standIn, "store/Seed.ts"))
-	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.test.ts", testMaterialOptionsAtFixture)
+	reported := testMaterialSupportFilesReportedOf(test, standIn, "store/Store.Test.ts", testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"store/Clock.ts", "store/MemoryStore.ts", "store/Seed.ts"}) {
 		test.Errorf("reported %v, want the clock, the stand-in and the helper", reported)
 	}
@@ -796,10 +796,10 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAHelperBesideTheProdu
 		"store/tests/MemoryStore.ts": strings.NewReplacer("'./Store'", "'../Store'", "'./Clock'", "'../Clock'").
 			Replace(standIn["store/MemoryStore.ts"]),
 		"store/tests/Seed.ts": standIn["store/Seed.ts"],
-		"store/Store.test.ts": strings.NewReplacer("'./MemoryStore'", "'./tests/MemoryStore'", "'./Seed'",
-			"'./tests/Seed'").Replace(standIn["store/Store.test.ts"]),
+		"store/Store.Test.ts": strings.NewReplacer("'./MemoryStore'", "'./tests/MemoryStore'", "'./Seed'",
+			"'./tests/Seed'").Replace(standIn["store/Store.Test.ts"]),
 	}
-	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.test.ts", testMaterialOptionsAtFixture)
+	reported = testMaterialSupportFilesReportedOf(test, moved, "store/Store.Test.ts", testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"store/Clock.ts"}) {
 		test.Errorf("reported %v, want the clock alone", reported)
 	}
@@ -820,25 +820,25 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperThatBelongsAlon
 
 	entryPoint := map[string]string{
 		"run/Run.ts":      `export function run(): number { return 1; }`,
-		"run/Run.test.ts": `import { run } from './Run'; export const ran = run();`,
+		"run/Run.Test.ts": `import { run } from './Run'; export const ran = run();`,
 	}
 	rule_testing.ExpectClean(test, runTestMaterial(test, entryPoint, "run/Run.ts"))
 
 	inAReportedFolder := map[string]string{
 		"thing/Thing.ts":        `export const thing = 1;`,
-		"thing/Thing.test.ts":   `import { make } from './helpers/Make'; import { thing } from './Thing'; export const made = make(thing);`,
+		"thing/Thing.Test.ts":   `import { make } from './helpers/Make'; import { thing } from './Thing'; export const made = make(thing);`,
 		"thing/helpers/Make.ts": `export function make(value: number): number { return value + 1; }`,
 	}
 	rule_testing.ExpectClean(test, runTestMaterial(test, inAReportedFolder, "thing/helpers/Make.ts"))
-	expectTestMaterialFindings(test, runTestMaterial(test, inAReportedFolder, "thing/Thing.test.ts"),
+	expectTestMaterialFindings(test, runTestMaterial(test, inAReportedFolder, "thing/Thing.Test.ts"),
 		[2]string{"'./helpers/Make'", "thing/helpers"})
 
 	importedTest := map[string]string{
 		"codec/Codec.ts":       `export function decode(text: string): string { return text; }`,
-		"codec/Shared.test.ts": `export const shared = 'a';`,
-		"codec/Codec.test.ts":  `import { decode } from './Codec'; import { shared } from './Shared.test'; export const decoded = decode(shared);`,
+		"codec/Shared.Test.ts": `export const shared = 'a';`,
+		"codec/Codec.Test.ts":  `import { decode } from './Codec'; import { shared } from './Shared.Test'; export const decoded = decode(shared);`,
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, importedTest, "codec/Shared.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, importedTest, "codec/Shared.Test.ts"))
 }
 
 // A product file naming a helper in a path runs it, so the helper is the product's, and so is everything only it
@@ -853,7 +853,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 		"modules/ai/AiAdapter.ts":              `export const adapter = 1;`,
 		// A file no test reaches holds the folder for the product, so the files are judged alone.
 		"modules/ai/AiArguments.ts": `export const verbs = ['ask'];`,
-		"modules/ai/AiLoad.test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./AiAdapter')];`,
+		"modules/ai/AiLoad.Test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./AiAdapter')];`,
 	}
 	for name, spelling := range map[string]string{
 		"by its path":           `'modules/ai/AiCommandLineInterface.ts'`,
@@ -865,7 +865,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 			test.Parallel()
 			files := maps.Clone(commands)
 			files["modules/ahra/Dispatch.ts"] = `export const commands = { ai: ` + spelling + ` };`
-			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.Test.ts",
 				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
@@ -886,7 +886,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 			"modules/ahra/Dispatch.ts": "// Run `AiCommandLineInterface.ts` by hand.\nexport const commands = {};",
 		},
 		"a test": {
-			"modules/ahra/Dispatch.test.ts": `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
+			"modules/ahra/Dispatch.Test.ts": `export const commands = { ai: 'modules/ai/AiCommandLineInterface.ts' };`,
 		},
 		"a tool": {
 			"vitest.config.ts": `export default { setupFiles: ['modules/ai/AiCommandLineInterface.ts'] };`,
@@ -897,7 +897,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAHelperTheProductNames
 			files := maps.Clone(commands)
 			delete(files, "modules/ahra/Dispatch.ts")
 			maps.Copy(files, contents)
-			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.test.ts",
+			reported := testMaterialSupportFilesReportedOf(test, files, "modules/ai/AiLoad.Test.ts",
 				testMaterialOptionsAtFixture)
 			if !slices.Equal(reported, []string{"modules/ai/AiAdapter.ts", "modules/ai/AiCommandLineInterface.ts"}) {
 				test.Errorf("reported %v, want the command and its adapter", reported)
@@ -918,7 +918,7 @@ func dispatchedCommandFiles() map[string]string {
 		"modules/ai/database/AiConnection.ts":     `export const connection = 1;`,
 		// A file no test reaches holds the module's folder for the product.
 		"modules/ai/AiArguments.ts":         `export const verbs = ['ask'];`,
-		"modules/ai/AiCommandsLoad.test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./database/AiSessionsStore')];`,
+		"modules/ai/AiCommandsLoad.Test.ts": `export const loaded = [import('./AiCommandLineInterface'), import('./database/AiSessionsStore')];`,
 	}
 }
 
@@ -930,22 +930,22 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesADispatchedCommandsFol
 	test.Parallel()
 
 	files := dispatchedCommandFiles()
-	if reported := testMaterialReportedOf(test, files, "modules/ai/AiCommandsLoad.test.ts"); len(reported) != 0 {
+	if reported := testMaterialReportedOf(test, files, "modules/ai/AiCommandsLoad.Test.ts"); len(reported) != 0 {
 		test.Errorf("reported %v, want none", reported)
 	}
-	rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/ai/AiCommandsLoad.test.ts"))
+	rule_testing.ExpectClean(test, runTestMaterial(test, files, "modules/ai/AiCommandsLoad.Test.ts"))
 
 	undispatched := dispatchedCommandFiles()
 	delete(undispatched, "modules/main/Dispatch.ts")
-	expectTestMaterialFindings(test, runTestMaterial(test, undispatched, "modules/ai/AiCommandsLoad.test.ts"),
+	expectTestMaterialFindings(test, runTestMaterial(test, undispatched, "modules/ai/AiCommandsLoad.Test.ts"),
 		[2]string{"'./database/AiSessionsStore'", "modules/ai/database"})
 
 	withFixtures := dispatchedCommandFiles()
 	withFixtures["modules/ai/fixtures/session.json"] = `{}`
-	withFixtures["modules/ai/AiCommandsLoad.test.ts"] = `import { readFileSync } from 'node:fs'; ` +
-		withFixtures["modules/ai/AiCommandsLoad.test.ts"] +
+	withFixtures["modules/ai/AiCommandsLoad.Test.ts"] = `import { readFileSync } from 'node:fs'; ` +
+		withFixtures["modules/ai/AiCommandsLoad.Test.ts"] +
 		` export const session = readFileSync('./fixtures/session.json', 'utf8');`
-	expectTestMaterialFindings(test, runTestMaterial(test, withFixtures, "modules/ai/AiCommandsLoad.test.ts"),
+	expectTestMaterialFindings(test, runTestMaterial(test, withFixtures, "modules/ai/AiCommandsLoad.Test.ts"),
 		[2]string{"'./fixtures/session.json'", "modules/ai/fixtures"})
 }
 
@@ -953,7 +953,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesADispatchedCommandsFol
 func moduleRootFiles(path string, beside map[string]string) map[string]string {
 	files := map[string]string{
 		path: `export function GET(): string { return 'ok'; }`,
-		"tests/Health.test.ts": `import { GET } from '../` + strings.TrimSuffix(path, ".ts") +
+		"tests/Health.Test.ts": `import { GET } from '../` + strings.TrimSuffix(path, ".ts") +
 			`'; export const ok = GET();`,
 	}
 	maps.Copy(files, beside)
@@ -979,7 +979,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootAlone(test 
 			test.Parallel()
 			files := moduleRootFiles(path, beside)
 			rule_testing.ExpectClean(test, runTestMaterial(test, files, path))
-			reported := testMaterialSupportFilesReportedOf(test, files, "tests/Health.test.ts",
+			reported := testMaterialSupportFilesReportedOf(test, files, "tests/Health.Test.ts",
 				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
@@ -1003,15 +1003,15 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAModuleRootsFolderAlon
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
 			reported := testMaterialReportedOf(test, moduleRootFiles("app/health/RouteHelpers.ts", shape.beside),
-				"tests/Health.test.ts")
+				"tests/Health.Test.ts")
 			if !slices.Equal(reported, []string{shape.helperFolder}) {
 				test.Errorf("a helper's run reported %v, want %s", reported, shape.helperFolder)
 			}
 			route := moduleRootFiles("app/health/route.ts", shape.beside)
-			if reported := testMaterialReportedOf(test, route, "tests/Health.test.ts"); len(reported) != 0 {
+			if reported := testMaterialReportedOf(test, route, "tests/Health.Test.ts"); len(reported) != 0 {
 				test.Errorf("a route's run reported %v, want none", reported)
 			}
-			rule_testing.ExpectClean(test, runTestMaterial(test, route, "tests/Health.test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, route, "tests/Health.Test.ts"))
 		})
 	}
 }
@@ -1025,9 +1025,9 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 	files := map[string]string{
 		"libraries/kit/source/money/Money.ts":            `export const money = 1;`,
 		"libraries/kit/source/money/MoneyTransformer.ts": `import { money } from './Money'; export const transform = money;`,
-		"libraries/kit/source/money/Money.test.ts":       `import { money } from './Money'; import { transform } from './MoneyTransformer'; export const same = money === transform;`,
+		"libraries/kit/source/money/Money.Test.ts":       `import { money } from './Money'; import { transform } from './MoneyTransformer'; export const same = money === transform;`,
 	}
-	reported := testMaterialSupportFilesReportedOf(test, files, "libraries/kit/source/money/Money.test.ts",
+	reported := testMaterialSupportFilesReportedOf(test, files, "libraries/kit/source/money/Money.Test.ts",
 		testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"libraries/kit/source/money/MoneyTransformer.ts"}) {
 		test.Fatalf("reported %v with no repository inside, want the transformer", reported)
@@ -1042,7 +1042,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysHelp
 			test.Parallel()
 			inside := maps.Clone(files)
 			inside[marker] = contents
-			reported := testMaterialSupportFilesReportedOf(test, inside, "libraries/kit/source/money/Money.test.ts",
+			reported := testMaterialSupportFilesReportedOf(test, inside, "libraries/kit/source/money/Money.Test.ts",
 				testMaterialOptionsAtFixture)
 			if len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
@@ -1061,13 +1061,13 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFold
 		"libraries/kit/source/Kit.ts":          `export const kit = 1;`,
 		"libraries/kit/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
 		"modules/core/Core.ts":                 `export const core = 1;`,
-		"modules/core/Core.test.ts":            `import { check } from '../../libraries/kit/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
+		"modules/core/Core.Test.ts":            `import { check } from '../../libraries/kit/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
 	}
 	// A `.gitmodules` declaring other paths, one a prefix of the folder's, leaves the folder the project's.
 	undeclared := maps.Clone(files)
 	undeclared[".gitmodules"] = "[submodule \"ki\"]\n\tpath = libraries/ki\n\turl = ../ki.git\n" +
 		"[submodule \"vendor/kit\"]\n\tpath = vendor/kit\n\turl = ../kit.git\n"
-	reported := testMaterialReportedOf(test, undeclared, "modules/core/Core.test.ts")
+	reported := testMaterialReportedOf(test, undeclared, "modules/core/Core.Test.ts")
 	if !slices.Equal(reported, []string{"libraries/kit/source/testing"}) {
 		test.Fatalf("reported %v with no repository inside, want the testing folder", reported)
 	}
@@ -1080,10 +1080,10 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFold
 			test.Parallel()
 			inside := maps.Clone(files)
 			inside[marker[0]] = marker[1]
-			if reported := testMaterialReportedOf(test, inside, "modules/core/Core.test.ts"); len(reported) != 0 {
+			if reported := testMaterialReportedOf(test, inside, "modules/core/Core.Test.ts"); len(reported) != 0 {
 				test.Errorf("reported %v, want none", reported)
 			}
-			rule_testing.ExpectClean(test, runTestMaterial(test, inside, "modules/core/Core.test.ts"))
+			rule_testing.ExpectClean(test, runTestMaterial(test, inside, "modules/core/Core.Test.ts"))
 		})
 	}
 
@@ -1095,15 +1095,15 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesAnotherRepositorysFold
 		"libraries/structure/libraries/nexus/source/Nexus.ts":        `export const nexus = 1;`,
 		"libraries/structure/libraries/nexus/source/testing/Test.ts": `export function check(value: boolean): boolean { return value; }`,
 		"modules/core/Core.ts":                                       `export const core = 1;`,
-		"modules/core/Core.test.ts":                                  `import { check } from '../../libraries/structure/libraries/nexus/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
+		"modules/core/Core.Test.ts":                                  `import { check } from '../../libraries/structure/libraries/nexus/source/testing/Test'; import { core } from './Core'; export const ok = check(core === 1);`,
 	}
 	undeclaredStructure := maps.Clone(nested)
 	delete(undeclaredStructure, ".gitmodules")
-	reported = testMaterialReportedOf(test, undeclaredStructure, "modules/core/Core.test.ts")
+	reported = testMaterialReportedOf(test, undeclaredStructure, "modules/core/Core.Test.ts")
 	if !slices.Equal(reported, []string{"libraries/structure/libraries/nexus/source/testing"}) {
 		test.Errorf("reported %v with Structure undeclared, want Nexus's testing folder", reported)
 	}
-	if reported := testMaterialReportedOf(test, nested, "modules/core/Core.test.ts"); len(reported) != 0 {
+	if reported := testMaterialReportedOf(test, nested, "modules/core/Core.Test.ts"); len(reported) != 0 {
 		test.Errorf("a nested submodule's folder was reported: %v, want none", reported)
 	}
 }
@@ -1129,9 +1129,9 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 	"include": ["**/*.ts"]
 }`
 	jsonHelper["codec/vector.json"] = `{ "input": "a" }`
-	jsonHelper["codec/Codec.test.ts"] = `import vectorJson from './vector.json'; ` + jsonHelper["codec/Codec.test.ts"] +
+	jsonHelper["codec/Codec.Test.ts"] = `import vectorJson from './vector.json'; ` + jsonHelper["codec/Codec.Test.ts"] +
 		` export const json = vectorJson.input;`
-	reported := testMaterialSupportFilesReportedOf(test, jsonHelper, "codec/Codec.test.ts",
+	reported := testMaterialSupportFilesReportedOf(test, jsonHelper, "codec/Codec.Test.ts",
 		testMaterialOptionsAtFixture)
 	if !slices.Equal(reported, []string{"codec/Vectors.ts"}) {
 		test.Errorf("reported %v, want the script alone", reported)
@@ -1145,7 +1145,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 		".project/codec/Codec.ts":      `export function decode(text: string): string { return text; }`,
 		".project/Vectors.ts":          `export const vector = 'a';`,
 		"outside/Sample.ts":            `export const sample = 'b';`,
-		".project/codec/Codec.test.ts": `import { decode } from './Codec'; import { vector } from '../Vectors'; import { sample } from '../../outside/Sample'; export const decoded = decode(vector + sample);`,
+		".project/codec/Codec.Test.ts": `import { decode } from './Codec'; import { vector } from '../Vectors'; import { sample } from '../../outside/Sample'; export const decoded = decode(vector + sample);`,
 	}
 	atProject := func(directory string) TestMaterialOptions {
 		return TestMaterialOptions{
@@ -1153,7 +1153,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsOnlyScriptsInTheProje
 			ProjectKind: project_kind.Application,
 		}
 	}
-	reported = testMaterialSupportFilesReportedOf(test, rooted, ".project/codec/Codec.test.ts", atProject)
+	reported = testMaterialSupportFilesReportedOf(test, rooted, ".project/codec/Codec.Test.ts", atProject)
 	if !slices.Equal(reported, []string{"Vectors.ts"}) {
 		test.Errorf("reported %v, want the helper at the project's root alone", reported)
 	}
@@ -1166,23 +1166,23 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnAp
 
 	files := vectorsModule("Vectors.ts")
 	for name, contents := range codecModule("fixtures") {
-		if name != "codec/Codec.test.ts" {
+		if name != "codec/Codec.Test.ts" {
 			files[name] = contents
 		}
 	}
-	files["codec/Codec.read.test.ts"] = codecModule("fixtures")["codec/Codec.test.ts"]
+	files["codec/Codec.Read.Test.ts"] = codecModule("fixtures")["codec/Codec.Test.ts"]
 	asLibrary := func(directory string) TestMaterialOptions {
 		options := testMaterialOptionsAtFixture(directory)
 		options.ProjectKind = project_kind.Library
 		return options
 	}
 
-	applicationFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts",
+	applicationFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.Test.ts",
 		testMaterialOptionsAtFixture)
 	if !slices.Equal(applicationFiles, []string{"codec/Vectors.ts"}) {
 		test.Fatalf("an application reported %v, want the helper", applicationFiles)
 	}
-	if libraryFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.test.ts", asLibrary); len(
+	if libraryFiles := testMaterialSupportFilesReportedOf(test, files, "codec/Codec.Test.ts", asLibrary); len(
 		libraryFiles,
 	) != 0 {
 		test.Errorf("a library reported %v, want no single file", libraryFiles)
@@ -1191,7 +1191,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesSupportFilesOnlyInAnAp
 		"codec/Vectors.ts", asLibrary)
 	rule_testing.ExpectClean(test, library)
 	folders := rule_testing.RunTypedFilesWithOptionsFor(test, ConsistencyRequireTestMaterialInTestsFolder, files,
-		"codec/Codec.read.test.ts", asLibrary)
+		"codec/Codec.Read.Test.ts", asLibrary)
 	expectTestMaterialFindings(test, folders,
 		[2]string{"new URL('./fixtures/vector.json', import.meta.url)", "codec/fixtures"})
 }

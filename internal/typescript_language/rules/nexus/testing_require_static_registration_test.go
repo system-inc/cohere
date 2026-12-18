@@ -69,8 +69,8 @@ const staticRegistrationImport = "import { Test } from '@nexus/source/testing/Te
 func runStaticRegistration(test *testing.T, source string) rule_testing.Result {
 	test.Helper()
 	files := maps.Clone(staticRegistrationFixture)
-	files["source/Parse.test.ts"] = source
-	return rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.test.ts")
+	files["source/Parse.Test.ts"] = source
+	return rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.Test.ts")
 }
 
 // expectStaticRegistrationFinding holds a result to one finding with the id given, on the text given.
@@ -561,9 +561,9 @@ func TestTestingRequireStaticRegistrationReportsRowsFromAScript(test *testing.T)
 	files := maps.Clone(staticRegistrationFixture)
 	files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"moduleDetection": "force",`, "", 1)
 	files["source/Forms.ts"] = `const globalForms = [{ name: 'empty' }];`
-	files["source/Parse.test.ts"] = staticRegistrationImport +
+	files["source/Parse.Test.ts"] = staticRegistrationImport +
 		`Test.table('reads each form', globalForms, function() {});`
-	result := rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.test.ts")
+	result := rule_testing.RunTypedFiles(test, TestingRequireStaticRegistration, files, "source/Parse.Test.ts")
 	expectStaticRegistrationFinding(test, result, testingRequireStaticRegistrationRowsId, "globalForms")
 }
 

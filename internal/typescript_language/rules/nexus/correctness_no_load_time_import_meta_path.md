@@ -38,8 +38,8 @@ bundle. An import for types alone loads nothing, so it neither joins the closure
 loading it. Nexus's ESLint twin reads one file at a time, so it has no closure and still reports such a file;
 here the two linters differ.
 
-A test file is exempt, whole: a `.test` name before a script extension (`Dog.test.ts`, `Dog.test.tsx`,
-`Dog.test.a`), the notion every rule that exempts a test shares. Node or the test runner runs a test file
+A test file is exempt, whole: a `.Test` name before a script extension (`Dog.Test.ts`, `Dog.Test.tsx`,
+`Dog.Test.a`), the notion every rule that exempts a test shares. Node or the test runner runs a test file
 directly and no bundle ever includes it, so both names are defined there and a module-scope path is correct.
 
 ## Why it exists

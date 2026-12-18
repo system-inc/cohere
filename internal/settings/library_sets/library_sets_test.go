@@ -336,11 +336,11 @@ func TestAnAllowanceKeyWhoseAbsenceIsNotStrictFailsByName(test *testing.T) {
 func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
 	test.Parallel()
 	names := []string{
-		"source/Dog.test.ts", "source/Dog.test.tsx", "source/Dog.test.js", "source/Dog.test.jsx",
-		"source/Dog.test.mts", "source/Dog.test.cts", "source/Dog.test.a", "Dog.test.ts",
+		"source/Dog.Test.ts", "source/Dog.Test.tsx", "source/Dog.Test.js", "source/Dog.Test.jsx",
+		"source/Dog.Test.mts", "source/Dog.Test.cts", "source/Dog.Test.a", "Dog.Test.ts",
 		"tests/Helper.ts", "source/tests/recorded-streams/Stream.json", "source/module/tests/Fixture.ts",
 		"source/Dog.ts", "source/Dog.test.mjs", "source/Dog.spec.ts", "source/contests/Entry.ts",
-		"source/tests.ts", "source/Dog.test.ts.snap",
+		"source/tests.ts", "source/Dog.Test.ts.snap",
 	}
 	for _, exception := range Exceptions {
 		for _, name := range names {
@@ -363,9 +363,9 @@ func TestAnExceptionReachingEveryFileOrNoRuleFailsByName(test *testing.T) {
 		exception Exception
 		want      string
 	}{
-		{Exception{Rule: rule, Files: []string{"**/*.test.ts", "**"}, Options: `{}`}, `reaches every file with "**"`},
+		{Exception{Rule: rule, Files: []string{"**/*.Test.ts", "**"}, Options: `{}`}, `reaches every file with "**"`},
 		{Exception{Rule: rule, Files: []string{"**/*.ts"}, Options: `{}`}, `reaches every file with "**/*.ts"`},
-		{Exception{Rule: "no-debugger", Files: []string{"**/*.test.ts"}, Options: `{}`}, "does not turn on"},
+		{Exception{Rule: "no-debugger", Files: []string{"**/*.Test.ts"}, Options: `{}`}, "does not turn on"},
 	} {
 		_, exceptionsError := declaredExceptions(Libraries[0], union, []Exception{check.exception})
 		if exceptionsError == nil || !strings.Contains(exceptionsError.Error(), check.exception.Rule) ||

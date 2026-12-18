@@ -3,7 +3,7 @@
 // A linter that cannot be told "not here, and here is why" gets its rules turned off globally
 // instead of locally. That is the failure this whole tool exists to prevent: the pressure on a rule
 // is always toward disabling it, and a narrow, local escape hatch is exactly what keeps that rule
-// enabled everywhere else. Seven findings in EnumLike.test.ts are the visible case: every one of
+// enabled everywhere else. Seven findings in EnumLike.Test.ts are the visible case: every one of
 // those enums is deliberate, each carries a stated reason, and a tool that reports them anyway
 // teaches its reader to stop reading it.
 //

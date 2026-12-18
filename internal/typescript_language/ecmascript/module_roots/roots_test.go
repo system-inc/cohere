@@ -30,9 +30,9 @@ func TestSetSparesFrameworkFiles(test *testing.T) {
 		{"lint configuration loaded by eslint", "/repo/LintConfiguration.ts", ReasonBuildConfiguration},
 		{"declaration file", "/repo/next-env.d.ts", ReasonDeclaration},
 		{"global declarations", "/repo/libraries/structure/GlobalDeclarations.d.ts", ReasonDeclaration},
-		{"test file", "/repo/modules/Thing.test.ts", ReasonTest},
-		{"tsx test file", "/repo/modules/Thing.test.tsx", ReasonTest},
-		{"adamic test file", "/repo/modules/Thing.test.a", ReasonTest},
+		{"test file", "/repo/modules/Thing.Test.ts", ReasonTest},
+		{"tsx test file", "/repo/modules/Thing.Test.tsx", ReasonTest},
+		{"adamic test file", "/repo/modules/Thing.Test.a", ReasonTest},
 		{
 			"dynamically imported locale",
 			"/repo/libraries/structure/source/localization/translations/de.ts",

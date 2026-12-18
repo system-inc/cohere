@@ -53,7 +53,7 @@ func TestNoUnusedVariablesReportsAtTheBindingName(test *testing.T) {
 // Three things the message used to get wrong, each pinned: it did not name the binding, it said
 // "declared" whether or not a value was ever stored, and it told every finding to "prefix it with an
 // underscore" even under the ahra config's `^$` patterns, where an underscore silences nothing. That
-// advice reached `_nextContent` in `PensieveBootstrap.test.ts`, a binding already carrying the
+// advice reached `_nextContent` in `PensieveBootstrap.Test.ts`, a binding already carrying the
 // underscore and reported anyway. The escape is now offered only when the configured pattern for
 // that kind of binding accepts `_` plus the name.
 func TestNoUnusedVariablesMessageIdAndDescription(test *testing.T) {

@@ -12,7 +12,7 @@ import (
 const importTypeSideEffectsFile = "/repository/source/ImportTypeSideEffects.ts"
 
 // The corpus is typescript-eslint's own, extracted from
-// `packages/eslint-plugin/tests/rules/no-import-type-side-effects.test.ts` by a script rather than
+// `packages/eslint-plugin/tests/rules/no-import-type-side-effects.Test.ts` by a script rather than
 // retyped, and byte-compared against the file afterwards. It carries 11 valid cases and 4 invalid
 // ones, and every invalid case ships an `output`, so the repair below is asserted rather than
 // eyeballed. Cases added beyond the corpus are marked and say what they cover.

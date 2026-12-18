@@ -1,7 +1,7 @@
 {
     "rule": "nexus/testing-require-static-registration",
     "firing": {
-        "file": "source/Parse.test.ts",
+        "file": "source/Parse.Test.ts",
         "source": "import { Test } from '@nexus/source/testing/Test';\nconst name = 'reads'; Test.case(name, function() {});\n",
         "findings": [
             {
@@ -15,7 +15,7 @@
         ]
     },
     "clean": {
-        "file": "source/Parse.test.ts",
+        "file": "source/Parse.Test.ts",
         "source": "export function register(): void { for(const each of ['a']) { console.log(each); } }\n"
     },
     "assertedMessageIds": ["computedName", "computedRows", "registrationNested", "workInGroupBody"]

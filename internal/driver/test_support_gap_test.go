@@ -32,7 +32,7 @@ func testSupportProjectRuling(test *testing.T, kind string, severity string) str
 			"\"include\": [\"source\"] }\n",
 		"source/codec/Codec.ts":      "export function decode(text: string): string { return text; }\n",
 		"source/codec/Vectors.ts":    "export const vector = 'a';\n",
-		"source/codec/Codec.test.ts": "import { decode } from './Codec';\nimport { vector } from './Vectors';\n\nexport const decoded = decode(vector);\n",
+		"source/codec/Codec.Test.ts": "import { decode } from './Codec';\nimport { vector } from './Vectors';\n\nexport const decoded = decode(vector);\n",
 	})
 	return root
 }

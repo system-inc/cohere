@@ -63,7 +63,7 @@ func TestWords(test *testing.T) {
 		{"StringUtils.tsx", LanguageTypeScript, []string{"String", "Utils"}, true},
 		{"string-utils.ts", LanguageTypeScript, []string{"string", "utils"}, true},
 		{"_utils.ts", LanguageTypeScript, []string{"utils"}, true},
-		{"errorMsg.test.ts", LanguageTypeScript, []string{"error", "Msg"}, true},
+		{"errorMsg.test.ts", LanguageTypeScript, []string{"error", "Msg", "test"}, true},
 		{"errorMsg.Test.ts", LanguageTypeScript, []string{"error", "Msg"}, true},
 		{"Dialog.WebBrowser.Test.tsx", LanguageTypeScript, []string{"Dialog", "Web", "Browser"}, true},
 		// Only the role's own spellings are markers: a segment that holds Test in a word of its own is the author's.
@@ -79,7 +79,11 @@ func TestWords(test *testing.T) {
 		// A dot never hides a word: a part that is no tool's marker is the author's.
 		{"string.utils.ts", LanguageTypeScript, []string{"string", "utils"}, true},
 		{"icon2.tsx", LanguageTypeScript, []string{"icon"}, true},
-		{"GraphQlSchema.generated.ts", LanguageTypeScript, nil, false},
+		{"GraphQlSchema.generated.ts", LanguageTypeScript, []string{"Graph", "Ql", "Schema", "generated"}, true},
+		{"ApiWorkerSchema.Generated.ts", LanguageTypeScript, nil, false},
+		// Only the marker's own spelling marks a generated file: a word that holds it is the author's.
+		{"GeneratedReport.ts", LanguageTypeScript, []string{"Generated", "Report"}, true},
+		{"Report.GENERATED.ts", LanguageTypeScript, []string{"Report", "GENERATED"}, true},
 		// Swift: case and the plus separate, and a nested type's dot is a word boundary.
 		{"ViewUtil.swift", LanguageSwift, []string{"View", "Util"}, true},
 		{"Utils.swift", LanguageSwift, []string{"Utils"}, true},
@@ -180,7 +184,7 @@ func TestConstantsWord(test *testing.T) {
 		{"health-metric-constants.ts", "constants"},
 		{"health_constants.ts", "constants"},
 		{"HEALTH_CONSTANTS.ts", "CONSTANTS"},
-		{"Constants.test.ts", "Constants"},
+		{"Constants.Test.ts", "Constants"},
 	}
 	for _, testCase := range cases {
 		words, _ := Words(testCase.fileName, LanguageTypeScript)
@@ -226,7 +230,7 @@ func TestAbbreviated(test *testing.T) {
 		// The suffix form reads the last word, which is the name's own only once the tool's suffix is set aside.
 		{"error_msg_test.go", LanguageGo, "msg"},
 		{"error_msg_linux.go", LanguageGo, "msg"},
-		{"errorMsg.test.ts", LanguageTypeScript, "msg"},
+		{"errorMsg.Test.ts", LanguageTypeScript, "msg"},
 		{"timeout_ms.go", LanguageGo, "ms"},
 		{"output_dir.go", LanguageGo, "dir"},
 		// The words go/ast, go/types and go/ir taught, judged where the word ends (#r0fa8pa).

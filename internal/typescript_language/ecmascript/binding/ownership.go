@@ -84,7 +84,7 @@ func IsForeignName(node *ast.Node) bool {
 		// The key half of `{ params: parameters }` in a destructuring pattern: the object's spelling,
 		// renamed away on the spot, and the same ESTree `Property` key the originals skip. A
 		// shorthand `{ params }` has no property name and declares a binding, so it is still judged.
-		// Found on api's MappedJoins.test.ts and FileStorageVideoDerivativeService.ts (#dx1vrfm).
+		// Found on api's MappedJoins.Test.ts and FileStorageVideoDerivativeService.ts (#dx1vrfm).
 		element := parent.AsBindingElement()
 		return element != nil && element.PropertyName == node
 
