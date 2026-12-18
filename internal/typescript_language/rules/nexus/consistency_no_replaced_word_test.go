@@ -283,7 +283,7 @@ func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
 		// spelling.
 		"/project/source/network-no-direct-fetch.ts",
 		"/project/source/NetworkNoDirectFetch.ts",
-		"/project/source/FetchClient.generated.ts",
+		"/project/source/FetchClient.Generated.ts",
 		"/project/node_modules/library/FetchClient.ts",
 		"/project/source/testdata/FetchClient.ts",
 	} {
