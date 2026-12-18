@@ -158,15 +158,47 @@ func RunCacheKeyPartsOfRunning(
 	workingDirectory string,
 	facts ...string,
 ) (RunCacheKeyParts, error) {
+	return runCacheKeyParts(executable, running, arguments, workingDirectory, PathAnchor{}, facts...)
+}
+
+// RelocatableRunCacheKeyParts is RunCacheKeyPartsOfRunning for a key that holds wherever the project sits, so a
+// copy of a project taken with its cache, as a commit gate's extract is, reads what the original recorded
+// (#cqzwpnc). Its directory part is empty, and a binary under the project root, as one installed in the project's
+// node_modules is, is named by its path from the root (anchor.Stable): its size and modification time still say
+// which build it is, as they do for a binary anywhere, and a cloned file keeps both.
+//
+// Only a key whose every other part is already free of where the project sits may be built this way: one over the
+// bytes of the files it covers, named by their paths from the root, and over files outside the root by their whole
+// path and bytes, so a moved project whose outside input changed still misses. The findings cache's is such a key.
+// The whole-run record's is not: it signs each input by its inode and change time, which a copy never keeps.
+func RelocatableRunCacheKeyParts(
+	executable string,
+	running string,
+	anchor PathAnchor,
+	facts ...string,
+) (RunCacheKeyParts, error) {
+	return runCacheKeyParts(executable, running, nil, "", anchor, facts...)
+}
+
+// runCacheKeyParts is both constructors' parts, each binary named through anchor, which the zero anchor leaves
+// as it is.
+func runCacheKeyParts(
+	executable string,
+	running string,
+	arguments []string,
+	workingDirectory string,
+	anchor PathAnchor,
+	facts ...string,
+) (RunCacheKeyParts, error) {
 	if executable == "" {
 		return RunCacheKeyParts{}, errors.New("locating the running binary: the run was handed none")
 	}
-	binaryValues, binaryError := binaryIdentity(executable)
+	binaryValues, binaryError := binaryIdentity(executable, anchor)
 	if binaryError != nil {
 		return RunCacheKeyParts{}, binaryError
 	}
 	if running != "" {
-		runningValues, runningError := binaryIdentity(running)
+		runningValues, runningError := binaryIdentity(running, anchor)
 		if runningError != nil {
 			return RunCacheKeyParts{}, runningError
 		}
@@ -190,8 +222,9 @@ func RunCacheKeyPartsOfRunning(
 }
 
 // binaryIdentity is what a key holds of one binary: its path with links resolved, so a binary reached through a link
-// keys as itself (#547dhjz), its size and modification time, and the platform.
-func binaryIdentity(executable string) ([]string, error) {
+// keys as itself (#547dhjz), its size and modification time, and the platform. The path is named through anchor, so
+// under a relocatable key's root it is its path from there (RelocatableRunCacheKeyParts).
+func binaryIdentity(executable string, anchor PathAnchor) ([]string, error) {
 	binary := executable
 	if resolved, resolveSymlinksError := filepath.EvalSymlinks(executable); resolveSymlinksError == nil {
 		binary = resolved
@@ -200,7 +233,8 @@ func binaryIdentity(executable string) ([]string, error) {
 	if statError != nil {
 		return nil, fmt.Errorf("reading the running binary: %w", statError)
 	}
-	return []string{binary, fmt.Sprintf("%d", information.Size()), fmt.Sprintf("%d", information.ModTime().UnixNano()),
+	return []string{anchor.Stable(binary), fmt.Sprintf("%d", information.Size()),
+		fmt.Sprintf("%d", information.ModTime().UnixNano()),
 		runtime.GOOS, runtime.GOARCH}, nil
 }
 

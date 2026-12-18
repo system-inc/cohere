@@ -1531,10 +1531,18 @@ func anyRuleKeyedOnShapes(rules []rule.Entry) bool {
 }
 
 // findingsCacheKey covers everything a cacheable rule's answer depends on that every file reads alike, beyond its own
-// bytes and its own settings: the binary, the project root, the bytes of every file in the tsconfig's extends chain,
-// the rule set in order, and where the program's linted files have each rule off. Any change to one makes every entry
-// a miss at once. A file's own settings are its entry's (program.LintCacheEntry.Settings, settingsFingerprintOf), so
-// an edit to one repository's Cohere.ts re-judges that repository's files alone (#r1wsj43).
+// bytes and its own settings: the binary, the bytes of every file in the tsconfig's extends chain, the rule set in
+// order, and where the program's linted files have each rule off. Any change to one makes every entry a miss at once.
+// A file's own settings are its entry's (program.LintCacheEntry.Settings, settingsFingerprintOf), so an edit to one
+// repository's Cohere.ts re-judges that repository's files alone (#r1wsj43).
+//
+// Where the project sits is not in it, so a copy of the project taken with its cache replays what the original
+// recorded (program.RelocatableRunCacheKeyParts, #cqzwpnc): a commit gate's extract and a fresh lane are such copies.
+// Every path the key and the entries hold is named from the root (program.PathAnchor), and each path outside the
+// root by the whole path with its bytes, so a moved project whose tsconfig extends a file outside it that changed
+// still misses. No finding holds where the tree sits but by its file's path, which the table stores from the root and
+// a replay spells as this run does: a census of www, ahra and loom, each checked cold at two paths, found every
+// finding identical once the root was normalized.
 //
 // The tsconfig chain is in it because it decides how a file parses, and a cacheable rule walks the parse.
 //
@@ -1572,8 +1580,7 @@ func findingsCacheKey(
 	}
 	facts = append(facts, "rules="+strings.Join(names, "\x00"))
 	facts = append(facts, runtimeFacts...)
-	return program.RunCacheKeyPartsOfRunning(
-		invocation.executable, invocation.runningExecutable, nil, anchor.Resolved(), facts...)
+	return program.RelocatableRunCacheKeyParts(invocation.executable, invocation.runningExecutable, anchor, facts...)
 }
 
 // keepSettingsFingerprints computes the settings fingerprint of the run's configuration and of each nested
