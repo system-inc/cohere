@@ -288,7 +288,8 @@ func DetectionFor(settingsFile string, projectDirectory string, enclosingDirecto
 }
 
 // bySpecifier is what a Specifier row recognizes through mapping, nil when its module is not reached or does not
-// export the row's name as its kind.
+// export the row's name as its kind. A module file that can't be looked at is refused rather than read as absent
+// (statOrAbsent), as a tree row's marker is.
 func bySpecifier(recognition Recognition, mapping *tsconfig_paths.Mapping) (*Recognized, error) {
 	resolution, matched := mapping.Resolve(recognition.Specifier)
 	if !matched {
@@ -297,7 +298,12 @@ func bySpecifier(recognition Recognition, mapping *tsconfig_paths.Mapping) (*Rec
 	module := ""
 	for _, extension := range moduleExtensions {
 		candidate := resolution.Path + extension
-		if information, statError := os.Stat(candidate); statError == nil && information.Mode().IsRegular() {
+		information, statError := statOrAbsent(candidate,
+			"to find whether the project's `paths` reach "+recognition.Library)
+		if statError != nil {
+			return nil, statError
+		}
+		if information != nil && information.Mode().IsRegular() {
 			module = candidate
 			break
 		}
@@ -328,7 +334,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		directories = append(directories, filepath.Join(detection.ProjectDirectory, filepath.FromSlash(directory)))
 	}
 	detection.treeInputs = append(append(detection.treeInputs, marker), directories...)
-	information, statError := statOrAbsent(marker, recognition)
+	information, statError := statOrAbsent(marker, ownRepositoryPurpose(recognition))
 	if statError != nil || information == nil || !information.Mode().IsRegular() {
 		return nil, statError
 	}
@@ -337,7 +343,7 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 		return nil, exportsNameError
 	}
 	for _, directory := range directories {
-		directoryInformation, directoryStatError := statOrAbsent(directory, recognition)
+		directoryInformation, directoryStatError := statOrAbsent(directory, ownRepositoryPurpose(recognition))
 		if directoryStatError != nil || directoryInformation == nil || !directoryInformation.IsDir() {
 			return nil, directoryStatError
 		}
@@ -345,18 +351,22 @@ func (detection *Detection) byMarker(recognition Recognition) (*Recognized, erro
 	return &Recognized{Recognition: recognition, Module: marker}, nil
 }
 
+// ownRepositoryPurpose is why a tree row looks at a path, which its refusal says.
+func ownRepositoryPurpose(recognition Recognition) string {
+	return "to find whether this is " + recognition.Library + "'s own repository"
+}
+
 // statOrAbsent is what is at path, nil when nothing is: the path is missing, or a directory above it is a file. Any
-// other failure, a permission refused among them, is an error naming the path and the row, never an absence, since
-// reading a library's own marker as absent would drop its repository to the next row or the house stack, which holds
-// fewer of the library's rules, and the run would pass on what the library's set refuses.
-func statOrAbsent(path string, recognition Recognition) (fs.FileInfo, error) {
+// other failure, a permission refused among them, is an error naming the path and purpose, why the row looked, never
+// an absence, since reading a library's marker or module as absent would drop the project to the next row or the
+// house stack, which holds fewer of the library's rules, and the run would pass on what the library's set refuses.
+func statOrAbsent(path string, purpose string) (fs.FileInfo, error) {
 	information, statError := os.Stat(path)
 	if errors.Is(statError, fs.ErrNotExist) || errors.Is(statError, syscall.ENOTDIR) {
 		return nil, nil
 	}
 	if statError != nil {
-		return nil, fmt.Errorf("looking at %s to find whether this is %s's own repository: %w", path,
-			recognition.Library, statError)
+		return nil, fmt.Errorf("looking at %s %s: %w", path, purpose, statError)
 	}
 	return information, nil
 }
