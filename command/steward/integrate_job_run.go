@@ -438,6 +438,9 @@ type integrateJobRun struct {
 	// wholeTreeAskFailing is each red run of root's whole tree readers on the runner's verb road (wholeTreeAsked), as
 	// the report names a failing package run, nil when none was red or none was asked.
 	wholeTreeAskFailing []failingRun
+	// wholeTreeAskWait is how long the whole tree ask's runner is waited on, once it has exited, for its output to
+	// close (askWholeTree): zero is checkOutputWait, and a test sets its own.
+	wholeTreeAskWait time.Duration
 }
 
 // integrateJob judges --merge and returns its exit code: 0 when it would integrate, its last lines what Loom's finisher
