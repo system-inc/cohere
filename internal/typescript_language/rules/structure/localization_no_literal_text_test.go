@@ -307,6 +307,53 @@ func TestLocalizationNoLiteralTextStaysQuiet(test *testing.T) {
 	}
 }
 
+// literalTextFixture is a test's fixture component, rendered by the test runner and asserted on, holding English.
+const literalTextFixture = "export function CapturingButton() {\n" +
+	"    return <button type=\"button\">Captured</button>;\n}\n"
+
+// TestLocalizationNoLiteralTextLeavesTestsAlone: a test file, by source_name.IsTestFile, is left alone, under either
+// spelling of its marker and with a tier before it, while a product file and a file named like a test without being
+// one hold the same fixture reported.
+func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name    string
+		subject string
+		want    []string
+	}{
+		{"a test", "source/components/primitives/Slot.Test.tsx", nil},
+		{"a test under the lowercase marker", "source/components/primitives/Slot.test.tsx", nil},
+		{"a tier's test", "source/components/dialogs/Dialog.WebBrowser.Test.tsx", nil},
+		{"a product file", "source/components/primitives/Slot.tsx", []string{literalTextChildId}},
+		{"a name holding the marker in its middle", "source/components/orders/Order.Test.Helpers.tsx",
+			[]string{literalTextChildId}},
+		// A web browser test's scenes file renders only inside its test's page, but it is test support rather than a
+		// test, a notion this rule can't ask until it is lifted to a shared package (#bkzsp8p), so it is still
+		// reported. That change flips this row.
+		{"a web browser test's scenes file", "source/components/dialogs/Dialog.WebBrowser.Test.Scenes.tsx",
+			[]string{literalTextChildId}},
+	}
+	for _, fileCase := range cases {
+		test.Run(fileCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := literalTextFiles("    return null;")
+			delete(files, literalTextSubject)
+			files[fileCase.subject] = literalTextFixture
+			expectLocalizationProgramTypeChecks(test, files, fileCase.subject)
+			result := rule_testing.RunTypedFiles(test, LocalizationNoLiteralText, files, fileCase.subject)
+			if fileCase.want == nil {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, fileCase.want...)
+			reported := result.SourceFile.Text()[result.Diagnostics[0].Range.Pos():result.Diagnostics[0].Range.End()]
+			if reported != "Captured" {
+				test.Fatalf("the finding covers %q, want %q", reported, "Captured")
+			}
+		})
+	}
+}
+
 // TestLocalizationNoLiteralTextJudgesOnlyTsxOfAProgramReadingStructure: a page is judged where the program's `paths`
 // map Structure's useTranslations to a file, and nowhere else, and a `.ts` file holds no position.
 func TestLocalizationNoLiteralTextJudgesOnlyTsxOfAProgramReadingStructure(test *testing.T) {

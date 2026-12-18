@@ -15,6 +15,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -129,6 +130,11 @@ var (
 // `@structure/source/localization/hooks/useTranslations` to a file in the program. A project without it has no
 // translations to read a word from, and isn't judged. Only `.tsx` and `.jsx` files hold the positions.
 //
+// A test file, by source_name.IsTestFile, the one notion every rule asks (`Slot.Test.tsx`, `Slot.test.tsx`, a tier's
+// `Dialog.WebBrowser.Test.tsx`), isn't judged: its JSX is a fixture the test runner renders and the test asserts on,
+// and no person reads it. A web browser test's scenes file is still judged until the test-support notion is lifted
+// where this rule can ask it (#bkzsp8p).
+//
 // # Not a port of react/jsx-no-literals
 //
 // That rule reads JSX text and string literals in JSX, and has no attribute list, no notification position and no
@@ -157,6 +163,11 @@ var LocalizationNoLiteralText = rule.Rule[LocalizationNoLiteralTextOptions]{
 			names = append(names, settings.Names...)
 		}
 		if ruleContext.SourceFile == nil || ruleContext.Program == nil {
+			return nil
+		}
+		// A test's JSX is a fixture the runner renders and the test asserts on, and no person reads it, so a test file
+		// costs its name test and nothing more.
+		if source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString()).IsReactFile {
