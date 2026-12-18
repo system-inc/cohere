@@ -75,7 +75,7 @@ const reactComponentNoCompilerBailoutCoveredNotePrefix = "bailout covered by "
 // Where the project sits is read only when the plugin's `sources` name part of its path, an absolute source above
 // all: ReactCompilerFor matches each against a file's absolute name, as the plugin does. So the rule declares no
 // ReadsFileLocation, which would key every file on the root and walk a copied project again, and its fingerprint
-// folds in next_configuration.ReactCompilerLocation, the path the answers turn on, only when there is one (#5esed6j).
+// folds in next_configuration.ReactCompilerLocation, the project root, only when the answers turn on it (#5esed6j).
 //
 // # No fix
 //
@@ -241,7 +241,7 @@ func reactComponentNoCompilerBailoutReasons(
 // next.config turns the compiler on, which modules only the server holds. A file's verdict reads those two beyond
 // the file and its checker, so an edit to next.config or to what it spreads, or one that moves a module into a
 // browser bundle or out of one, moves this, and any other edit replays. Where `sources` name part of the project's
-// path, the path they name is in it too, so a copy of the project elsewhere walks again; otherwise a copy replays.
+// path, the root is in it too, so a copy of the project elsewhere walks again; otherwise a copy replays.
 func reactComponentNoCompilerBailoutFingerprint(
 	program rule.Program,
 	options rule.Given[rule.NoOptions],

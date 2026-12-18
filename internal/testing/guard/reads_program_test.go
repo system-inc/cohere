@@ -424,8 +424,8 @@ var fileLocationReaders = map[string]programRead{
 
 // locationKeys are the helpers whose answer a rule folds into its ProgramFingerprint to key its findings on where
 // the project sits exactly when its verdict reads it, each with the functions whose absolute-name reads that answer
-// models: next_configuration.ReactCompilerLocation is the path ReactCompilerFor's matches of the plugin's `sources`
-// and `node_modules` turn on, and its own scan of the files. A rule whose fingerprint calls one needs no
+// models: next_configuration.ReactCompilerLocation is the project root when ReactCompilerFor's matches of the plugin's
+// `sources` and `node_modules` turn on it, and its own scan of the files. A rule whose fingerprint calls one needs no
 // ReadsFileLocation for those functions, which would key every file on the root and walk a copied project again
 // (#5esed6j), and still needs it for any other location read it reaches, here and in the absolute-name scan. The call
 // is read in the fingerprint's own body, in the rule's file.

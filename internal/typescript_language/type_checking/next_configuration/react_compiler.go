@@ -181,13 +181,15 @@ func ReactCompilerFingerprint(program rule.Program) [sha256.Size]byte {
 	return fingerprint
 }
 
-// ReactCompilerLocation is the directory whose absolute path ReactCompilerFor's answers can turn on, or empty when
-// they read nothing of where the project sits. A file's answer matches its absolute name: against each of the
-// plugin's `sources` as a substring, as the plugin does, and against `node_modules`. A name that falls wholly within
-// a file's path from the deepest directory holding the project root and every file the compiler could be handed
-// reads the same wherever the tree is copied; one that overlaps that directory's own path, as an absolute source
-// does, reads where it sits. So a rule reading ReactCompilerFor keys on this path when it isn't empty, and only then.
-// It reads every source file's name, which is ReadsOtherFiles.
+// ReactCompilerLocation is the project root's absolute path when ReactCompilerFor's answers can turn on where the
+// project sits, or empty when they read nothing of it. A file's answer matches its absolute name: against each of the
+// plugin's `sources` as a substring, as the plugin does, and against `node_modules`. The findings key holds each file's
+// path from the root, so a name that falls wholly within that path reads the same wherever the tree is copied. One
+// that can take part of the path the key leaves out reads where the project sits: the root's own path, for a file
+// under it, and for a file above it, as a tsconfig including `../shared` puts there, the path of the deepest directory
+// holding the root and every file the compiler could be handed. Either is fixed by the root's absolute path and the
+// key's paths, so a rule reading ReactCompilerFor keys on the root when this returns it, and only then. It reads every
+// source file's name, which is ReadsOtherFiles, and compares paths as the program's file system does.
 func ReactCompilerLocation(program rule.Program) string {
 	reactCompilerCache.Lock()
 	reading := reactCompilerReadingFor(program)
@@ -195,27 +197,58 @@ func ReactCompilerLocation(program rule.Program) string {
 	if reading.answer.State != ReactCompilerOn {
 		return ""
 	}
-	location := rule.ProjectRoot(program)
+	root := rule.ProjectRoot(program)
+	caseSensitive := program.UseCaseSensitiveFileNames()
+	location := root
 	for _, file := range program.SourceFiles() {
 		fileName := file.FileName().AsString()
 		if file.IsDeclarationFile || nodeModulesDirectory.MatchString(fileName) {
 			continue
 		}
-		for !strings.HasPrefix(fileName, strings.TrimSuffix(location, "/")+"/") {
-			parent := tspath.GetDirectoryPath(location)
-			if parent == location {
-				break
-			}
-			location = parent
-		}
+		location = directoryHolding(location, fileName, caseSensitive)
 	}
-	prefix := strings.TrimSuffix(location, "/") + "/"
-	for _, name := range append([]string{"node_modules"}, reading.answer.Sources...) {
-		if nameOverlaps(prefix, name) {
-			return location
-		}
+	directories := []string{root}
+	if location != root {
+		directories = append(directories, location)
+	}
+	if namesOverlap(directories, append([]string{"node_modules"}, reading.answer.Sources...), caseSensitive) {
+		return root
 	}
 	return ""
+}
+
+// namesOverlap reports whether any of names can take part of any of directories' paths, matched as a substring of a
+// path under one (nameOverlaps). On a file system that ignores case, a file's name may spell a directory in other
+// letters than the path read here, so a name overlapping it in either spelling counts.
+func namesOverlap(directories []string, names []string, caseSensitive bool) bool {
+	for _, directory := range directories {
+		prefix := strings.TrimSuffix(directory, "/") + "/"
+		for _, name := range names {
+			if nameOverlaps(prefix, name) ||
+				(!caseSensitive && nameOverlaps(strings.ToLower(prefix), strings.ToLower(name))) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// directoryHolding is directory, or the nearest directory above it, that holds fileName, comparing paths as a file
+// system that is case sensitive or not does.
+func directoryHolding(directory string, fileName string, caseSensitive bool) string {
+	sensitivity := tspath.CaseInsensitive
+	if caseSensitive {
+		sensitivity = tspath.CaseSensitive
+	}
+	holding := directory
+	for !tspath.ContainsPath(holding, fileName, sensitivity) {
+		parent := tspath.GetDirectoryPath(holding)
+		if parent == holding {
+			break
+		}
+		holding = parent
+	}
+	return holding
 }
 
 // nameOverlaps reports whether name, matched as a substring of a path that starts with prefix, can take any of
