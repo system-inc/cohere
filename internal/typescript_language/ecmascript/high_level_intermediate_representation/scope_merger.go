@@ -86,12 +86,25 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				}
 				// Upstream allows a StoreLocal only while tracking it, recording the alias so a
 				// later dependency on the stored name still resolves to the earlier scope's output.
+				//
+				// Only a `const`: upstream resets on any other store, since a binding written again is a
+				// value the merged scope would have to recompute where it stands.
+				if !merger.storesAsConst(store) {
+					commit()
+					continue
+				}
 				target := declarationOf(merger.function, store.LValue.Identifier)
 				source := declarationOf(merger.function, store.Value.Identifier)
 				if aliased, found := merger.temporaries[source]; found {
 					source = aliased
 				}
 				merger.temporaries[target] = source
+				// Both of the store's lvalues, as upstream's `eachInstructionLValue` yields them: the
+				// instruction's own temporary and the binding it writes.
+				if shape.Instruction.LValue != nil {
+					candidate.lvalues = append(candidate.lvalues,
+						declarationOf(merger.function, shape.Instruction.LValue.Identifier))
+				}
 				candidate.lvalues = append(candidate.lvalues, target)
 				continue
 			}
@@ -100,8 +113,13 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				continue
 			}
 			if candidate != nil && shape.Instruction.LValue != nil {
-				candidate.lvalues = append(candidate.lvalues,
-					declarationOf(merger.function, shape.Instruction.LValue.Identifier))
+				lvalue := declarationOf(merger.function, shape.Instruction.LValue.Identifier)
+				candidate.lvalues = append(candidate.lvalues, lvalue)
+				// Upstream records a load's alias too, so a scope reading `const x = t` through
+				// `t = LoadLocal declared` still finds the earlier scope's output behind the store.
+				if load, isLoad := plain.Value.(*LoadLocal); isLoad {
+					merger.temporaries[lvalue] = declarationOf(merger.function, load.Place.Identifier)
+				}
 			}
 
 		case *ReactiveScopeBlock:
@@ -130,6 +148,10 @@ func (merger *scopeMerger) mergeBlock(block ReactiveBlock) ReactiveBlock {
 				// declaration set is conservative. That holds only where declarations are read to
 				// permit; `pruneAlwaysInvalidatingScopes` reads them to propagate, which prunes
 				// further scopes downstream, so the debt came due when that pass was written.
+				//
+				// Upstream first sets each of the absorbed scope's declarations on the survivor, so what
+				// the merged scope declares is both scopes' outputs that outlive it.
+				merger.dependencies.AbsorbDeclarations(candidate.scope.Scope, shape.Scope)
 				merger.declarationPruneCalls++
 				merger.declarationsPruned += merger.dependencies.PruneDeclarationsLastUsedBefore(
 					candidate.scope.Scope, candidate.scope.Range.End, merger.usage, merger.function)
@@ -229,4 +251,16 @@ func (merger *scopeMerger) mergeTerminalBlocks(statement *ReactiveTerminalStatem
 	case *ReactiveBreak, *ReactiveContinue, *ReactiveReturn, *ReactiveThrow:
 		// Break, continue, return and throw hold no block to descend into.
 	}
+}
+
+// storesAsConst reports whether upstream's merge lets store pass: a `const`, or the `let` that declares a
+// binding. Upstream rewrites instruction kinds before it builds scopes (`rewriteInstructionKindsBasedOnReassignment`):
+// a `let` nothing writes again becomes a `const` and passes, and one written again stays a `let` and stops the
+// merge. This port has no such pass, and needs none here: a later write is a use of the binding, so a `let`
+// written again after the next scope fails AreLValuesLastUsedByScope whatever its kind, and one written inside
+// the next scope makes that scope reassign it, which upstream's `canMergeScopes` refuses before the kind is
+// read. The rows "a let reassigned after the next scope" and "a let written once" pin both sides, each measured
+// on 1.0.0. A reassignment's own store, `steps = built`, never passes.
+func (merger *scopeMerger) storesAsConst(store *StoreLocal) bool {
+	return store.Kind == InstructionKindConst || store.Kind == InstructionKindLet
 }

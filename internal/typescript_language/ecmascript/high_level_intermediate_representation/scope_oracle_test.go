@@ -83,34 +83,17 @@ type scopeStageCounts struct {
 // One run, counted twice, so the only difference between the two numbers is the stage. Running the
 // pipeline twice would introduce every difference between two runs as noise in a comparison whose
 // entire subject is a difference of 46.
+//
+// The pipeline is the one the rule runs, runReactiveScopePipeline, in upstream's order. This counted through
+// its own copy once, with the merge ahead of the prune passes and no loop or hook flattening, and a count of a
+// pipeline nothing ships measures nothing that reaches a finding.
 func countScopeStages(function *Function, checker *shimchecker.Checker) scopeStageCounts {
-	OutlineFunctions(function)
-	InferReactive(function, checker)
-	DropManualMemoization(function)
-	if InlineImmediatelyInvokedFunctionExpressionsIncludingMemoCallbacks(function) > 0 {
-		MergeConsecutiveBlocks(function)
-	}
-	EliminateDeadCode(function)
-
-	ranges := InferMutableRanges(function)
-	set := FindDisjointMutableValuesWithRanges(function, ranges)
-	scopes := AssignReactiveScopesWithSets(function, ranges, set)
-	aligned, merged := AlignThenMergeReactiveScopes(function, scopes)
-	identity := MergedScopeIdentity{Aligned: aligned, Merged: merged}
-	BuildReactiveScopeTerminals(function, scopes, identity)
-	dependencies := CollectScopeDependenciesWithHoistable(function, scopes, identity, ranges)
-
-	counts := scopeStageCounts{assigned: scopes.Length()}
-
-	tree, _ := BuildReactiveFunction(function)
+	pipeline := runReactiveScopePipeline(function, checker)
+	counts := scopeStageCounts{assigned: pipeline.scopes.Length()}
+	tree := pipeline.tree
 	if tree == nil {
 		return counts
 	}
-	MergeReactiveScopesThatInvalidateTogether(tree, function, dependencies, checker)
-	PruneNonEscapingScopesWithScopes(tree, function, dependencies, scopes, checker)
-	PruneUnusedScopes(tree, dependencies)
-	PruneAlwaysInvalidatingScopes(tree, function, dependencies)
-	PruneNonReactiveDependencies(tree, function, dependencies)
 
 	// Counted by walking the tree rather than by subtracting a pruned count, because a scope block
 	// can appear in the tree more than once and the question is how many distinct scopes survive --
@@ -296,8 +279,8 @@ func TestScopeStructureAgainstUpstreamGuards(test *testing.T) {
 	// it reached is the floor it keeps.
 	const knownSurvivedUnder = 0
 	const knownSurvivedUnderScopes = 0
-	if survivedUnder > knownSurvivedUnder || survivedUnderScopes > knownSurvivedUnderScopes {
-		test.Errorf("under-production = %d fixtures / %d scopes, want at most %d / %d; we now produce "+
+	if survivedUnder != knownSurvivedUnder || survivedUnderScopes != knownSurvivedUnderScopes {
+		test.Errorf("under-production = %d fixtures / %d scopes, want %d / %d; we now produce "+
 			"FEWER scopes than upstream somewhere new, which drops a memoization the developer "+
 			"wrote rather than adding one they did not. This is a behaviour change, not a "+
 			"performance one, and it outranks any improvement in the two counts below.\n  %s",
@@ -339,10 +322,16 @@ func TestScopeStructureAgainstUpstreamGuards(test *testing.T) {
 	// memo-inclusive inline and block merge production runs. The aligned population is 26 exact, 22
 	// over and 0 under; the correctness ceiling above therefore remains at zero while the finer
 	// agreement floor becomes ten fixtures stronger.
-	const knownSurvivedExact = 26
-	if survivedExact < knownSurvivedExact {
-		test.Errorf("exact per-fixture agreement = %d of %d, want at least %d; fewer fixtures now "+
-			"match upstream's scope count exactly, which a stable total would hide", survivedExact,
+	//
+	// 29 once counted through the rule's own pipeline, runReactiveScopePipeline, and 34 with the merge pass
+	// at upstream's parity (#7c2y6ad): scope blocks carry their range, so a value declared between two scopes
+	// can be checked against the second, a load records its alias, only a `const` store lets a merge pass, the
+	// survivor takes the absorbed scope's declarations, and a value the checker types `any` is read from the
+	// instruction that built it. Pinned as an equality, so a move either way is read before it lands.
+	const knownSurvivedExact = 34
+	if survivedExact != knownSurvivedExact {
+		test.Errorf("exact per-fixture agreement = %d of %d, want %d; a different number of fixtures "+
+			"now match upstream's scope count exactly, which a stable total would hide", survivedExact,
 			scored, knownSurvivedExact)
 	}
 
@@ -381,11 +370,14 @@ func TestScopeStructureAgainstUpstreamGuards(test *testing.T) {
 	// Tightened to 133 by the same pipeline alignment recorded at `knownSurvivedExact`: 152 scopes
 	// are assigned, 133 survive, and none of the 48 fixtures under-produces against upstream. This
 	// is a stricter ceiling than the callback-counting approximation's 146, not a tolerance increase.
-	const knownSurvivedTotal = 142
-	if survivedTotal > knownSurvivedTotal {
-		test.Errorf("surviving scopes = %d against upstream's %d, want at most %d; we produce more "+
-			"scopes than before, so something split a scope upstream keeps whole or stopped a "+
-			"prune pass that used to fire", survivedTotal, upstreamTotal, knownSurvivedTotal)
+	//
+	// 129 through the rule's own pipeline, and 121 with the merge pass at upstream's parity, as recorded at
+	// `knownSurvivedExact`: scopes upstream merges now merge here too. An equality, like the two above.
+	const knownSurvivedTotal = 121
+	if survivedTotal != knownSurvivedTotal {
+		test.Errorf("surviving scopes = %d against upstream's %d, want %d; more means something split a "+
+			"scope upstream keeps whole or stopped a prune pass that used to fire, fewer that something "+
+			"merged or pruned one upstream keeps", survivedTotal, upstreamTotal, knownSurvivedTotal)
 	}
 
 	// The assigned stage is reported, deliberately not pinned. It is context for anyone reading a

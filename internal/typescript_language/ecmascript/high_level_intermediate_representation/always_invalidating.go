@@ -43,10 +43,11 @@ import (
 // allocates on every evaluation, so `Object.is` on two renders' values is always false and a scope
 // producing only such a value invalidates unconditionally.
 //
-// False when the checker is absent or the node is nil, which is the conservative direction: a false
-// answer means "do not treat this scope as always-invalidating", so a missing type declines to
-// merge rather than merging on a guess. That matters because the two upstream call sites both use a
-// true answer to permit a merge.
+// Where the checker has nothing to say, a value with no node, or one typed `any` or `unknown` as an untyped
+// import or a JavaScript file's are, the graph answers instead: a value the function builds as an array, an
+// object, a function or JSX is one, which is where upstream's own inference reads it. Anything else stays false,
+// so an unknown type declines to merge rather than merging on a guess, since the two upstream call sites both
+// use a true answer to permit a merge.
 func IsAlwaysInvalidatingType(function *Function, id static_single_assignment.IdentifierId,
 	typeChecker *shimchecker.Checker) bool {
 	if function == nil || typeChecker == nil {
@@ -61,11 +62,14 @@ func IsAlwaysInvalidatingType(function *Function, id static_single_assignment.Id
 		// by deleting this guard, which crashes the corpus test rather than returning a wrong
 		// answer. When measured, 645 of 40,241 corpus identifiers had no node -- the values
 		// `high_level_intermediate_representation.go` documents as having no direct syntactic source.
-		return false
+		return constructsAlwaysInvalidatingValue(function, id)
 	}
 	valueType := typeChecker.GetTypeAtLocation(identifier.Node)
 	if valueType == nil {
-		return false
+		return constructsAlwaysInvalidatingValue(function, id)
+	}
+	if shimchecker.FlagsOfType(valueType)&(shimchecker.TypeFlagsAny|shimchecker.TypeFlagsUnknown) != 0 {
+		return constructsAlwaysInvalidatingValue(function, id)
 	}
 
 	// # One flag answers all four shapes, and the function arm upstream needs is redundant here
@@ -81,12 +85,52 @@ func IsAlwaysInvalidatingType(function *Function, id static_single_assignment.Id
 	// callable form is ever found that lacks the Object flag, the arm comes back with that form as
 	// its fixture.
 	//
-	// Arrays, plain objects and JSX elements carry the same flag. A number, string, boolean, null
-	// and `any` do not, which is exactly the separation the predicate needs: those are comparable
-	// with `Object.is` across renders and the four invalidating shapes are not.
+	// Arrays, plain objects and JSX elements carry the same flag. A number, string, boolean and null
+	// do not, which is exactly the separation the predicate needs: those are comparable with
+	// `Object.is` across renders and the four invalidating shapes are not.
 	//
-	// `any` is worth naming because it is the one case where upstream and this could plausibly
-	// differ: it reports flags=Any, so this answers false, and upstream's registry has no entry for
-	// it either. Both decline, which is the conservative direction.
+	// `any` and `unknown` were read above, from the graph, because there the checker knows less than
+	// upstream does: upstream infers `[]`, `{}`, a lambda or JSX from the instruction that built it
+	// whatever the name's declared type, and reading `any` as false kept the corpus's untyped
+	// fixtures from merging scopes upstream merges.
 	return shimchecker.FlagsOfType(valueType)&shimchecker.TypeFlagsObject != 0
+}
+
+// constructsAlwaysInvalidatingValue reports whether the function builds id as an array, an object, a function or
+// JSX, following loads, stores and type casts back to what built it: upstream's own type inference for a value it
+// can see constructed, for an identifier the checker can't type.
+func constructsAlwaysInvalidatingValue(function *Function, id static_single_assignment.IdentifierId) bool {
+	// current is the value the walk has followed back to, id first.
+	current := id
+	seen := map[static_single_assignment.IdentifierId]bool{}
+	for !seen[current] {
+		seen[current] = true
+		var produced InstructionValue
+		for _, instruction := range function.Instructions {
+			if instruction == nil {
+				continue
+			}
+			if instruction.LValue.Identifier == current {
+				produced = instruction.Value
+				break
+			}
+			if store, isStore := instruction.Value.(*StoreLocal); isStore && store.LValue.Identifier == current {
+				produced = store
+				break
+			}
+		}
+		switch source := produced.(type) {
+		case *ArrayExpression, *ObjectExpression, *FunctionExpression, *ObjectMethod, *JsxExpression, *JsxFragment:
+			return true
+		case *LoadLocal:
+			current = source.Place.Identifier
+		case *StoreLocal:
+			current = source.Value.Identifier
+		case *TypeCastExpression:
+			current = source.Value.Identifier
+		default:
+			return false
+		}
+	}
+	return false
 }

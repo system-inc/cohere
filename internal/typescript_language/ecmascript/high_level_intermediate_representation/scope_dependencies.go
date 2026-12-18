@@ -1,6 +1,10 @@
 package high_level_intermediate_representation
 
-import "github.com/system-inc/cohere/modules/static_single_assignment"
+import (
+	"slices"
+
+	"github.com/system-inc/cohere/modules/static_single_assignment"
+)
 
 // ScopeDependencies is the table this pass produces: the three scope fields, keyed by scope.
 //
@@ -126,6 +130,21 @@ func (dependencies *ScopeDependencies) PruneDeclarationsLastUsedBefore(
 		dependencies.declarations[scope] = kept
 	}
 	return removed
+}
+
+// AbsorbDeclarations adds the declarations of the scope absorbed to the survivor's, as upstream's merge sets each
+// of `next.scope.declarations` on the survivor before it prunes the ones last used inside the merged range. An
+// identifier the survivor already declares is kept once. A mutator on the table, as
+// PruneDeclarationsLastUsedBefore is: the survivor's declarations grow by the absorbed scope's.
+func (dependencies *ScopeDependencies) AbsorbDeclarations(survivor ScopeId, absorbed ScopeId) {
+	if dependencies == nil || dependencies.declarations == nil {
+		return
+	}
+	for _, declared := range dependencies.declarations[absorbed] {
+		if !slices.Contains(dependencies.declarations[survivor], declared) {
+			dependencies.declarations[survivor] = append(dependencies.declarations[survivor], declared)
+		}
+	}
 }
 
 // PruneNonReactiveDependenciesOf drops a scope's dependencies whose root is not reactive.
