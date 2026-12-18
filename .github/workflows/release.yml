@@ -69,7 +69,17 @@ jobs:
             # The whole history and the tags, which the gate compares with, blobless. `binaries-changed` answers from
             # git alone, so this is all a kept steward needs.
             - uses: actions/checkout@v4
+              id: checkout
               if: vars.RELEASE_ON_MERGE == 'true'
+              continue-on-error: true
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   fetch-depth: 0
                   filter: blob:none
@@ -222,6 +232,15 @@ jobs:
         steps:
             # The whole first-parent history and the tags, which N and the last release are read from.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  fetch-depth: 0
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   fetch-depth: 0
 
@@ -293,6 +312,18 @@ jobs:
 
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   # The whole history, for the release's ancestry check, with no file contents but those checked
                   # out: blobless, so the history costs commits and trees alone (#x6p8g15).
@@ -621,6 +652,18 @@ jobs:
             contents: read
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  # The whole history, for the release's ancestry check, with no file contents but those checked
+                  # out: blobless, so the history costs commits and trees alone (#x6p8g15).
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   # The whole history, for the release's ancestry check, with no file contents but those checked
                   # out: blobless, so the history costs commits and trees alone (#x6p8g15).
@@ -735,6 +778,16 @@ jobs:
             # (`GOWORK` below), from go.mod alone, which links the same module versions as the workspace does
             # (#9e10pa8). A tool that came to import the compiler would fail to build here, by name.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  fetch-depth: 0
+                  filter: blob:none
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   fetch-depth: 0
                   filter: blob:none
@@ -936,6 +989,16 @@ jobs:
             attestations: read
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  # The script that flips a byte and nothing else: what is under test is the release's files.
+                  sparse-checkout: .github/scripts
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   # The script that flips a byte and nothing else: what is under test is the release's files.
                   sparse-checkout: .github/scripts
@@ -996,6 +1059,13 @@ jobs:
             contents: read
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
 
             - uses: actions/cache/restore@v4
               id: kept
@@ -1075,6 +1145,13 @@ jobs:
             # took 47 s here (0.2.646): the contract proof runs steward cross-built by steward-darwin-x64, so nothing
             # here compiles it.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
 
             - uses: actions/setup-node@v4
               with:
@@ -1227,6 +1304,15 @@ jobs:
         steps:
             # The scripts and nothing else: what is under test is the package, not the tree.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  sparse-checkout: .github/scripts
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   sparse-checkout: .github/scripts
 
@@ -1290,6 +1376,13 @@ jobs:
         steps:
             # The tests build against the compiler, which is the submodule: its pin alone, one commit deep.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
 
             - name: Check out the compiler at its pin
               run: git submodule update --init --depth 1 libraries/typescript_go
@@ -1369,6 +1462,16 @@ jobs:
 
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  # The scripts and nothing else: what is under test is the install, not the tree.
+                  sparse-checkout: .github/scripts
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   # The scripts and nothing else: what is under test is the install, not the tree.
                   sparse-checkout: .github/scripts
@@ -1454,6 +1557,15 @@ jobs:
             actions: write
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  sparse-checkout: .github/scripts
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   sparse-checkout: .github/scripts
 
@@ -1491,6 +1603,18 @@ jobs:
             # standard library and its own package, so with the workspace off (`GOWORK` below) it builds from these
             # two directories, with no compiler and no module to download.
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  sparse-checkout: |
+                      .github/scripts
+                      internal/release/npm_registry
+                      internal/release/tools/wait_for_npm
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   sparse-checkout: |
                       .github/scripts
@@ -1598,6 +1722,15 @@ jobs:
 
         steps:
             - uses: actions/checkout@v4
+              id: checkout
+              continue-on-error: true
+              with:
+                  sparse-checkout: .github/scripts
+
+            # A network blip on the runner fails a checkout now and then (three on Dec 18), so one more try.
+            - name: Check out again, since the first checkout failed
+              if: steps.checkout.outcome == 'failure'
+              uses: actions/checkout@v4
               with:
                   sparse-checkout: .github/scripts
 
