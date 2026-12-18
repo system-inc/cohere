@@ -241,7 +241,7 @@
     },
     "overrides": [
         {
-            "files": ["**/*.generated.*"],
+            "files": ["**/*.generated.*", "**/*.Generated.*"],
             "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
             "rules": {
                 "max-lines": "off"

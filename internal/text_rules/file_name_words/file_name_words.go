@@ -57,6 +57,8 @@ const generatedMarker = "generated"
 // and a tool configured by a file it finds by name, `next.config.ts` or `vitest.config.ts`, `.config`. Any other dotted
 // part is the author's, and is judged, so a dot never hides a word.
 var typeScriptRoleMarkers = map[string]bool{
+	// A role segment spelled as its kind, `Order.Test.ts` (#jgqqgmw), beside the lowercase every house wrote before it.
+	"Test":    true,
 	"test":    true,
 	"spec":    true,
 	"stories": true,

@@ -575,7 +575,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -1163,7 +1163,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -1416,7 +1416,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -2113,7 +2113,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -2136,9 +2136,16 @@
                     "**/*.test.jsx",
                     "**/*.test.mts",
                     "**/*.test.cts",
-                    "**/*.test.a"
+                    "**/*.test.a",
+                    "**/*.Test.ts",
+                    "**/*.Test.tsx",
+                    "**/*.Test.js",
+                    "**/*.Test.jsx",
+                    "**/*.Test.mts",
+                    "**/*.Test.cts",
+                    "**/*.Test.a"
                 ],
-                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test files, and agree (#yfkhkvy). A test file is a .test name before every script extension, the ones source_name.IsTestFile names, so this scope and the rules that exempt a test agree (#4b337jk).",
+                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test files, and agree (#yfkhkvy). A test file is a .test or .Test name before every script extension, the ones source_name.IsTestFile names, so this scope and the rules that exempt a test agree (#4b337jk, #jgqqgmw).",
                 "rules": {
                     "error": ["no-use-before-define"]
                 },
@@ -3089,7 +3096,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -3097,7 +3104,7 @@
             },
             {
                 "definedIn": "cohere:system-inc/structure",
-                "files": ["**/graphql/GraphQl*.generated.ts"],
+                "files": ["**/graphql/GraphQl*.generated.ts", "**/graphql/GraphQl*.Generated.ts"],
                 "reason": "Interim, until the last open decision on the generated-code ruling (#c076xbg) lands: the GraphQL schema itself names fields like min, max and idx, a wire change waiting on Kirk because the Phi mobile app may read them. When it lands, this override is deleted.",
                 "rules": {
                     "off": ["nexus/consistency-no-abbreviated-identifier"]
@@ -3677,7 +3684,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]
@@ -4174,7 +4181,7 @@
         "overrides": [
             {
                 "definedIn": "cohere:style",
-                "files": ["**/*.generated.*"],
+                "files": ["**/*.generated.*", "**/*.Generated.*"],
                 "reason": "A generator's output is as long as the schema it prints, so its length measures the schema rather than a seam anyone chose. Every other rule holds generated code to the house standard (#c076xbg); max-lines alone does not apply (#50tpzjq).",
                 "rules": {
                     "off": ["max-lines"]

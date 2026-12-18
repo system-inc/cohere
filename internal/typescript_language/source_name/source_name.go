@@ -38,16 +38,24 @@ func TreatedAs(fileName string) string {
 // override names the same extensions, so the configuration and this predicate agree on what a test is.
 var testFileExtensions = []string{".ts", ".tsx", ".js", ".jsx", ".mts", ".cts"}
 
-// IsTestFile reports whether a name is a test file by the house's notion: a `.test` suffix before a
-// script extension, `Dog.test.ts`, `Dog.test.tsx`, `Dog.test.js` and their kin. A `.spec` name and a name
-// holding `.test.` in its middle, `Dog.test.helpers.ts`, are not tests. It is the one notion every reader
-// of a test asks, the rules that exempt a test, TestFileStems, and module_roots's runner-loaded roots, so
-// they cannot drift apart on what a test is.
+// testMarkers are the spellings of a test file's role segment: the house's own, `Test`, a role segment spelled as its
+// kind (#jgqqgmw, #m0o), and the lowercase `test` every house wrote before it, read until no house holds one. Each is
+// matched exactly, so `TEST` and `tESt` are not tests.
+var testMarkers = []string{".Test", ".test"}
+
+// IsTestFile reports whether a name is a test file by the house's notion: a `.Test` or `.test` segment right before a
+// script extension, `Dog.Test.ts`, `Dog.test.tsx`, `Dog.Test.js` and their kin. A `.spec` name and a name holding the
+// marker in its middle, `Dog.Test.Helpers.ts` or `Dog.test.helpers.ts`, are not tests, and neither is
+// `Dog.TestHelpers.ts`, whose last segment is a word of its own. It is the one notion every reader of a test asks, the
+// rules that exempt a test, TestFileStems, and module_roots's runner-loaded roots, so they cannot drift apart on what a
+// test is.
 func IsTestFile(fileName string) bool {
 	treated := TreatedAs(fileName)
-	for _, extension := range testFileExtensions {
-		if strings.HasSuffix(treated, ".test"+extension) {
-			return true
+	for _, marker := range testMarkers {
+		for _, extension := range testFileExtensions {
+			if strings.HasSuffix(treated, marker+extension) {
+				return true
+			}
 		}
 	}
 	return false
@@ -73,7 +81,8 @@ func baseFileName(fileName string) string {
 }
 
 // TestFileStems are the stems a test file is named for, most specific first, and false when the file is not a test or
-// is named for nothing. A file is a test by IsTestFile alone, so a test is named `<stem>.test.<extension>`, with any
+// is named for nothing. A file is a test by IsTestFile alone, so a test is named `<stem>.Test.<extension>` or
+// `<stem>.test.<extension>`, with any
 // words between the stem and the marker: `Run.node.test.ts` is named for `Run.node`, then for `Run`, so it sits beside
 // `Run.ts` and beside a `Run.node.ts` alike. The marker is the `test` word right before the extension, and a test
 // holding nothing before its marker, `.test.ts`, is named for nothing. It is how a test is paired with its subject:
@@ -83,8 +92,8 @@ func TestFileStems(fileName string) ([]string, bool) {
 	if !IsTestFile(fileName) {
 		return nil, false
 	}
-	// IsTestFile holds the last two words as `test` and a script extension, read through TreatedAs, so `Dog.test.a`
-	// has the stem `Dog` as `Dog.test.ts` does.
+	// IsTestFile holds the last two words as `Test` or `test` and a script extension, read through TreatedAs, so
+	// `Dog.test.a` has the stem `Dog` as `Dog.test.ts` does.
 	words := strings.Split(baseFileName(TreatedAs(fileName)), ".")
 	marker := len(words) - 2
 	if words[0] == "" {

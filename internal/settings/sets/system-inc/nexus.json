@@ -301,6 +301,13 @@
                 "**/*.test.mts",
                 "**/*.test.cts",
                 "**/*.test.a",
+                "**/*.Test.ts",
+                "**/*.Test.tsx",
+                "**/*.Test.js",
+                "**/*.Test.jsx",
+                "**/*.Test.mts",
+                "**/*.Test.cts",
+                "**/*.Test.a",
                 "**/tests/**"
             ],
             "rules": {
