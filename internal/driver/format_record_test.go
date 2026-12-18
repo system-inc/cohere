@@ -459,3 +459,72 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 		test.Fatalf("a file the fixer rewrote was not fixed and formatted, it reads:\n%q\n%s", after, output)
 	}
 }
+
+// The record holds in a copy of the project taken with its cache, as a commit gate's extract is, and still follows the
+// formatter (#cqzwpnc). A release carries no formatter identity, so it keys on its version and commits: a copy at
+// another path read by the same release reads what the original recorded, and another release over the same bytes
+// and options starts over. A build that can name neither keys on its binary file, which under the project is named
+// from the root, so a copy with its installed binary reads the record too.
+func TestTheRecordHoldsInACopyAndFollowsTheRelease(test *testing.T) {
+	test.Parallel()
+	tree := map[string]string{
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		),
+		"NexusCohere.jsonc":                   "{ \"format\": { \"ignore\": [] } }\n",
+		".gitignore":                          ".cache/\nnode_modules/\n",
+		"Tidy.ts":                             "export const tidy = 1;\n",
+		"Ugly.ts":                             "export const ugly   =   1\n",
+		"node_modules/@system-inc/cohere/bin": "an installed build\n",
+	}
+	released := func(version string, commit string, root string) inProcessRun {
+		stamp := provenance.Current()
+		stamp.Version, stamp.SelfCommit, stamp.SourceTreeModified, stamp.FormatterIdentity = version, commit, false, ""
+		return inProcessRun{provenance: stamp, executable: filepath.Join(root, "node_modules/@system-inc/cohere/bin")}
+	}
+	unstamped := func(root string) inProcessRun {
+		stamp := provenance.Current()
+		stamp.Version, stamp.FormatterIdentity = "dev", ""
+		return inProcessRun{provenance: stamp, executable: filepath.Join(root, "node_modules/@system-inc/cohere/bin")}
+	}
+	run := func(build inProcessRun, root string, arguments ...string) string {
+		test.Helper()
+		output, _ := runInProcessAs(test, build, root, nil, verboseArguments(arguments)...)
+		return output
+	}
+	const onRecord = "0 of 5 files not on record as formatted"
+
+	for _, scenario := range []struct {
+		name  string
+		build func(root string) inProcessRun
+	}{
+		{"a release", func(root string) inProcessRun { return released("0.2.1298", strings.Repeat("1", 40), root) }},
+		{"an unstamped build keyed on its installed binary", unstamped},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			test.Parallel()
+			original := filepath.Join(test.TempDir(), "lane")
+			writeTree(test, original, tree)
+			run(scenario.build(original), original, "--fix", "--format")
+			copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
+			copyTree(test, original, copied)
+			output := run(scenario.build(copied), copied, "--no-fix", "--format")
+			if !strings.Contains(output, onRecord) {
+				test.Fatalf("a copy taken with its cache did not read the record:\n%s", output)
+			}
+		})
+	}
+
+	root := test.TempDir()
+	writeTree(test, root, tree)
+	run(released("0.2.1298", strings.Repeat("1", 40), root), root, "--fix", "--format")
+	if output := run(
+		released("0.2.1299", strings.Repeat("2", 40), root),
+		root,
+		"--no-fix",
+		"--format",
+	); !strings.Contains(output, "all 5 files, because the formatter changed since the last check") {
+		test.Fatalf("another release over the same bytes and options trusted the record:\n%s", output)
+	}
+}
