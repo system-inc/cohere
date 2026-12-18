@@ -69,7 +69,7 @@ func TestRulesDeclareExactlyWhatTheyReadOfTheProgram(test *testing.T) {
 			test.Errorf("%s hands its Program to %s, which this cannot read, so its reads cannot be counted",
 				path, unseen)
 		}
-		if missing := facts.reads &^ facts.declared; missing != 0 {
+		if missing := undeclaredReads(facts); missing != 0 {
 			test.Errorf("%s reads %s through ctx.Program and does not declare it (declares %s), so a findings "+
 				"cache would replay its findings after what it read had changed", path, missing, facts.declared)
 		}
@@ -199,6 +199,21 @@ var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, P
 			},
 		},
 		{
+			// A fingerprint that keys where the project sits whenever the verdict reads it stands in for
+			// ReadsFileLocation (#5esed6j).
+			name: "a location the program fingerprint keys",
+			source: `package probe
+func fingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [32]byte { return sha256.Sum256([]byte(next_configuration.ReactCompilerLocation(program))) }
+var Probe = rule.Rule[rule.NoOptions]{ProgramReads: rule.ReadsCompilerOptions, ProgramFingerprint: fingerprint, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { return nil }}`,
+			want: programFacts{
+				readsProgram: true,
+				definesRule:  true,
+				reads:        readsCompilerOptions,
+				declared:     readsCompilerOptions,
+				keysLocation: true,
+			},
+		},
+		{
 			name: "a program fingerprint this cannot see",
 			source: `package probe
 var Probe = rule.Rule[rule.NoOptions]{ProgramFingerprint: elsewhere, Run: func(ctx rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners { return nil }}`,
@@ -285,6 +300,7 @@ var Probe = rule.Rule[rule.NoOptions]{Run: func(ctx rule.Context, options rule.G
 				got.definesRule != testCase.want.definesRule ||
 				got.reads != testCase.want.reads || got.declared != testCase.want.declared ||
 				got.handsContextOn != testCase.want.handsContextOn ||
+				got.keysLocation != testCase.want.keysLocation ||
 				strings.Join(got.unseenCallees, ",") != strings.Join(testCase.want.unseenCallees, ",") {
 				test.Errorf("got %+v, want %+v", got, testCase.want)
 			}
@@ -351,6 +367,15 @@ var fileLocationReaders = map[string]programRead{
 	"next_configuration.ReactCompilerFor": readsFileLocation,
 }
 
+// locationKeys are the helpers whose answer a rule folds into its ProgramFingerprint to key its findings on where
+// the project sits exactly when its verdict reads it: the path a fileLocationReaders helper's answers turn on, or
+// nothing when they turn on none. A rule whose fingerprint calls one holds the location it reads in its fingerprint,
+// so it reads a fileLocationReaders helper without declaring ReadsFileLocation, which would key every file on the
+// root and walk a copied project again (#5esed6j). The call is read in the fingerprint's own body, in the rule's file.
+var locationKeys = map[string]bool{
+	"next_configuration.ReactCompilerLocation": true,
+}
+
 // contextProgramReads is what each rule.Context method that reads the program reads of it, by name: a rule calling
 // one reads the program as surely as a rule calling ctx.Program, without naming ctx.Program. FilePathFromRoot and
 // ProjectRoot read rule.ProjectRoot, the tsconfig's path and the run's directory.
@@ -399,6 +424,9 @@ type programFacts struct {
 	// handsContextOn is a call handed the rule.Context itself, which may read the program for the rule in ways this
 	// does not follow.
 	handsContextOn bool
+	// keysLocation is a ProgramFingerprint that calls a locationKeys helper, so it holds where the project sits
+	// whenever the rule's verdict reads it, and the rule need not declare ReadsFileLocation for it.
+	keysLocation bool
 }
 
 // programUse is one place a Program value is used: a method called on it, or a function it is passed
@@ -644,6 +672,7 @@ func readProgramFacts(
 	})
 
 	if fingerprint != "" {
+		facts.keysLocation = fingerprintCallsLocationKey(file, fingerprint)
 		read, known := helpers[file.Name.Name+"."+fingerprint]
 		if !known {
 			facts.unseenCallees = append(facts.unseenCallees, file.Name.Name+"."+fingerprint)
@@ -669,6 +698,41 @@ func readProgramFacts(
 		facts.reads |= read
 	}
 	return facts
+}
+
+// undeclaredReads is what a file reads and does not declare. A location its program fingerprint keys needs no
+// ReadsFileLocation (locationKeys).
+func undeclaredReads(facts programFacts) programRead {
+	missing := facts.reads &^ facts.declared
+	if facts.keysLocation {
+		missing &^= readsFileLocation
+	}
+	return missing
+}
+
+// fingerprintCallsLocationKey reports whether the function named fingerprint in file calls a locationKeys helper.
+func fingerprintCallsLocationKey(file *ast.File, fingerprint string) bool {
+	calls := false
+	for _, declaration := range file.Decls {
+		function, isFunction := declaration.(*ast.FuncDecl)
+		if !isFunction || function.Name.Name != fingerprint || function.Recv != nil || function.Body == nil {
+			continue
+		}
+		ast.Inspect(function.Body, func(node ast.Node) bool {
+			call, isCall := node.(*ast.CallExpr)
+			if !isCall {
+				return true
+			}
+			if selector, isSelector := call.Fun.(*ast.SelectorExpr); isSelector {
+				if packageName, isIdentifier := selector.X.(*ast.Ident); isIdentifier &&
+					locationKeys[packageName.Name+"."+selector.Sel.Name] {
+					calls = true
+				}
+			}
+			return true
+		})
+	}
+	return calls
 }
 
 // isRuleSelector reports whether an expression is `rule.<name>`.
@@ -731,7 +795,7 @@ func TestTheCompilationVerdictCarriesTheConfigurationReads(test *testing.T) {
 		test.Fatal("next_configuration.ReactCompilerFor reads nothing the guard can count, so this proves nothing")
 	}
 	// The plugin's `sources` match the file's absolute name, so every rule reaching the verdict declares the read the
-	// findings cache keys on the project's location (#cqzwpnc).
+	// findings cache keys on the project's location (#cqzwpnc), or keys it in its fingerprint (locationKeys).
 	if configuration&readsFileLocation == 0 {
 		test.Errorf("next_configuration.ReactCompilerFor reads %s, without ReadsFileLocation", configuration)
 	}

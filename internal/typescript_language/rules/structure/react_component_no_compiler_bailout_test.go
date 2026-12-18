@@ -597,13 +597,15 @@ func TestReactComponentNoCompilerBailoutFingerprint(test *testing.T) {
 	}
 }
 
-// The verdict reads the reactCompiler plugin's `sources`, which match the file's absolute name as Next matches them,
-// so the rule declares ReadsFileLocation and the findings cache keys it on where the project sits (#cqzwpnc).
-func TestReactComponentNoCompilerBailoutDeclaresItReadsTheFileLocation(test *testing.T) {
+// The verdict reads where the project sits only when the reactCompiler plugin's `sources` name part of its path, so
+// the rule declares no ReadsFileLocation, which would key every file on the root and walk a copied project again,
+// and its fingerprint holds the path the answers turn on when they turn on one (#5esed6j). The reuse rows in the
+// program package show a copy replaying and walking again.
+func TestReactComponentNoCompilerBailoutKeysItsLocationOnlyInItsFingerprint(test *testing.T) {
 	test.Parallel()
 
-	if ReactComponentNoCompilerBailout.ProgramReads&rule.ReadsFileLocation == 0 {
-		test.Errorf("%s declares %s, without ReadsFileLocation", ReactComponentNoCompilerBailout.Name,
+	if ReactComponentNoCompilerBailout.ProgramReads&rule.ReadsFileLocation != 0 {
+		test.Errorf("%s declares %s, with ReadsFileLocation", ReactComponentNoCompilerBailout.Name,
 			ReactComponentNoCompilerBailout.ProgramReads)
 	}
 }

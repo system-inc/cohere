@@ -173,9 +173,63 @@ func ReactCompilerFingerprint(program rule.Program) [sha256.Size]byte {
 		hash.Write([]byte(fact))
 		hash.Write([]byte{0})
 	}
+	// The reading itself, its state, mode, threshold and sources, beside the bytes it came from, so the fingerprint
+	// holds what a rule reads of next.config however the reader comes to it.
+	hash.Write([]byte(reading.answer.String()))
 	var fingerprint [sha256.Size]byte
 	copy(fingerprint[:], hash.Sum(nil))
 	return fingerprint
+}
+
+// ReactCompilerLocation is the directory whose absolute path ReactCompilerFor's answers can turn on, or empty when
+// they read nothing of where the project sits. A file's answer matches its absolute name: against each of the
+// plugin's `sources` as a substring, as the plugin does, and against `node_modules`. A name that falls wholly within
+// a file's path from the deepest directory holding the project root and every file the compiler could be handed
+// reads the same wherever the tree is copied; one that overlaps that directory's own path, as an absolute source
+// does, reads where it sits. So a rule reading ReactCompilerFor keys on this path when it isn't empty, and only then.
+// It reads every source file's name, which is ReadsOtherFiles.
+func ReactCompilerLocation(program rule.Program) string {
+	reactCompilerCache.Lock()
+	reading := reactCompilerReadingFor(program)
+	reactCompilerCache.Unlock()
+	if reading.answer.State != ReactCompilerOn {
+		return ""
+	}
+	location := rule.ProjectRoot(program)
+	for _, file := range program.SourceFiles() {
+		fileName := file.FileName().AsString()
+		if file.IsDeclarationFile || nodeModulesDirectory.MatchString(fileName) {
+			continue
+		}
+		for !strings.HasPrefix(fileName, strings.TrimSuffix(location, "/")+"/") {
+			parent := tspath.GetDirectoryPath(location)
+			if parent == location {
+				break
+			}
+			location = parent
+		}
+	}
+	prefix := strings.TrimSuffix(location, "/") + "/"
+	for _, name := range append([]string{"node_modules"}, reading.answer.Sources...) {
+		if nameOverlaps(prefix, name) {
+			return location
+		}
+	}
+	return ""
+}
+
+// nameOverlaps reports whether name, matched as a substring of a path that starts with prefix, can take any of
+// prefix's characters: it occurs in prefix, or begins with one of prefix's suffixes.
+func nameOverlaps(prefix string, name string) bool {
+	if strings.Contains(prefix, name) {
+		return true
+	}
+	for length := 1; length < len(name); length++ {
+		if strings.HasSuffix(prefix, name[:length]) {
+			return true
+		}
+	}
+	return false
 }
 
 // reactCompilerReadingFor returns the program's reading, reading it on the first ask. The caller holds the cache's
