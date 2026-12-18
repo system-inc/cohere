@@ -377,9 +377,14 @@ func (reader absoluteFileNameReader) callTaint(call *ast.CallExpr) pathTaint {
 func (reader absoluteFileNameReader) tests(file *ast.File) []string {
 	var sites []string
 	accepted := false
+	installedAfter := token.NoPos
 	report := func(at ast.Node, function string) {
 		if accepted {
 			// The rule reading here declares ReadsFileLocation (absoluteFileNameScan.readsLocation).
+			return
+		}
+		if installedAfter.IsValid() && at.Pos() > installedAfter {
+			// The program said the file is a package's before this reads its path (installedGate).
 			return
 		}
 		position := reader.scanned.fileSet.Position(at.Pos())
@@ -433,12 +438,54 @@ func (reader absoluteFileNameReader) tests(file *ast.File) []string {
 	}
 	for _, declaration := range file.Decls {
 		accepted = false
+		installedAfter = token.NoPos
 		if function, isFunction := declaration.(*ast.FuncDecl); isFunction {
 			accepted = reader.scan.readsLocation[reader.scanned.typeInformation.Defs[function.Name]]
+			installedAfter = reader.installedGate(function)
 		}
 		ast.Inspect(declaration, inspect)
 	}
 	return sites
+}
+
+// installedGate is where a function has returned unless the program said the file it reads is one the compiler found
+// by searching node_modules, and NoPos when it never does: a statement of its body, `if ... ||
+// !program.IsSourceFileFromExternalLibrary(file) || ... { ...; return }`, the call an operand of the condition's `||`
+// chain, so the body below runs only where the program answered yes. Below it, the path under the last node_modules
+// folder names the package the search found the file in wherever the checkout sits, since the folders above it are
+// where the search began, so a test there is not reported (#cqzwpnc). Whether a file is installed is never read from
+// its path: above the gate, and in any function without one, the test is reported.
+func (reader absoluteFileNameReader) installedGate(function *ast.FuncDecl) token.Pos {
+	if function.Body == nil {
+		return token.NoPos
+	}
+	var asksTheProgram func(condition ast.Expr) bool
+	asksTheProgram = func(condition ast.Expr) bool {
+		switch typed := ast.Unparen(condition).(type) {
+		case *ast.BinaryExpr:
+			return typed.Op == token.LOR && (asksTheProgram(typed.X) || asksTheProgram(typed.Y))
+		case *ast.UnaryExpr:
+			call, isCall := ast.Unparen(typed.X).(*ast.CallExpr)
+			if typed.Op != token.NOT || !isCall {
+				return false
+			}
+			callee := reader.calleeObject(call)
+			return callee != nil && callee.Name() == "IsSourceFileFromExternalLibrary" &&
+				strings.HasPrefix(calleeName(callee), "rule.")
+		}
+		return false
+	}
+	for _, statement := range function.Body.List {
+		gate, isIf := statement.(*ast.IfStmt)
+		if !isIf || gate.Init != nil || gate.Else != nil || len(gate.Body.List) == 0 {
+			continue
+		}
+		if _, returns := gate.Body.List[len(gate.Body.List)-1].(*ast.ReturnStmt); returns &&
+			asksTheProgram(gate.Cond) {
+			return gate.End()
+		}
+	}
+	return token.NoPos
 }
 
 // isFileNameRead is whether a call reads a source file's name itself, rather than passing one on.

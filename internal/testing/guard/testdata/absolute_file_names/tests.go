@@ -160,3 +160,25 @@ func locationTest(name string) bool {
 func undeclaredLocationTest(name string) bool {
 	return strings.Contains(name, "/sources/") // want: strings.Contains
 }
+
+// installedPackageName reads the package below the last node_modules folder only once the program has said the
+// compiler found the file by searching node_modules, so neither cut is named.
+func installedPackageName(program rule.Program, file *ast.SourceFile) string {
+	if program == nil || !program.IsSourceFileFromExternalLibrary(file) {
+		return ""
+	}
+	fileName := file.FileName().AsString()
+	return fileName[strings.LastIndex(fileName, "/node_modules/")+len("/node_modules/"):]
+}
+
+// guessedPackageName is the same cut with no answer from the program, and one taken before it asks, both named.
+func guessedPackageName(program rule.Program, file *ast.SourceFile) string {
+	fileName := file.FileName().AsString()
+	if !strings.Contains(fileName, "/node_modules/") { // want: strings.Contains
+		return ""
+	}
+	if program.IsSourceFileFromExternalLibrary(file) {
+		return ""
+	}
+	return fileName[strings.LastIndex(fileName, "/node_modules/")+len("/node_modules/"):] // want: strings.LastIndex
+}

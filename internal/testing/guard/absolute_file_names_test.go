@@ -36,15 +36,27 @@ import (
 // a slash or a dot, and the empty string. A path from the root, a base name, an extension, a path made relative to a
 // directory, a prefix cut that the code computed, and a slice starting at a computed position hold no absolute name.
 //
+// Two tests read the absolute name and are not reported, since each is sound for the cache. One is in code reached
+// only from rules declaring ReadsFileLocation, whose findings the cache keys on where the project sits. The other is
+// below a function's gate on the program's answer that the compiler found the file by searching node_modules
+// (installedGate), where the path below the last node_modules folder names the package wherever the checkout sits.
+//
 // Known limits: it is flow-insensitive, so a variable assigned an absolute name on any path holds one on all; it is
 // context-insensitive, so a helper's result holds a path for every caller once one caller hands it one, which clears
 // once that caller moves to a path from the root; a call through a function value handed in or an interface is not
 // followed into its body; and the project root's own text tested for a pattern is not reported, only a file's name.
+//
+// It cannot see a path test the compiler makes for a rule. tsgo decides a resolved module's IsExternalLibraryImport
+// from its absolute path (module/resolver.go:1379, and :1429 for a type reference), so under a folder named
+// node_modules above the root every relative import reads as a package's, and a rule reading the flag reads where
+// the checkout sits. Eight sites read it: nexus/consistency_require_test_beside_subject.go,
+// nexus/test_material_reach.go, nexus/boundary_no_worker_translations_import.go, boundaries/dependencies.go,
+// base/boundary_no_module_worker_import.go, nexus/next_configuration_closure.go,
+// nexus/concurrency_no_check_then_write.go and next_configuration/react_compiler.go. A follow-up task under
+// #cqzwpnc moves them to the program's answer for the resolved file, Program.IsSourceFileFromExternalLibrary, which
+// is never true of a file the tsconfig names and which the findings key carries for every other file.
 func TestRulesTestAFilesPathFromTheRootNeverItsAbsoluteName(test *testing.T) {
 	test.Parallel()
-	test.Skip("#cqzwpnc: rules still test absolute file names; the waves of #cqzwpnc migrate every offender this " +
-		"guard lists to rule.Context.FilePathFromRoot or a program question, then unskip it")
-
 	root, absolutePathError := filepath.Abs("../../..")
 	if absolutePathError != nil {
 		test.Fatal(absolutePathError)
