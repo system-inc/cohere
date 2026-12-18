@@ -50,6 +50,27 @@
         },
         "unknownExactParameter": {
             "text": "This `@exact` tag names none of its declaration's parameters, so it declares nothing. Write `@exact <parameter>` with the name of a plain parameter, never `this`, a rest parameter or a destructured one."
+        },
+        "inexactProperty": {
+            "text": "This value is put where `{{target}}` is wanted, whose `{{property}}` is `@exact`, but its `{{property}}` is none of the values the contract can see carry exactly the keys their type names: a property its own type tags `@exact`, a readonly field held exact, or in a literal a fresh object, an exact const, a member path into one or a value already held exact. A read of `{{property}}` through `{{target}}` counts as exact, so a key its type hides would be copied over whatever a spread of it follows. Build the value here with an exact `{{property}}`, or pass a value whose own type tags it."
+        },
+        "hiddenKeyProperty": {
+            "text": "This value's `{{property}}` is exact, but its type, `{{source}}`, names a key that `{{slot}}`, the type of `{{property}}` in `{{target}}`, does not, so a read of `{{property}}` through `{{target}}` would hold a key its type hides. Give `{{property}}` only the keys `{{target}}` declares."
+        },
+        "anyIntoExactProperty": {
+            "text": "This value is `any`, put where `{{target}}` is wanted, which holds a property declared `@exact`, and nothing shows what `any` holds there. A read of that property counts as exact, so check the value into a typed one first, or build it here."
+        },
+        "castIntoExactProperty": {
+            "text": "This assertion makes a value `{{target}}`, whose `{{property}}` is `@exact`, and an assertion checks nothing about what the value holds there, so a read of `{{property}}` through `{{target}}` would trust a value the contract never saw. Put the value where `{{target}}` is wanted without the assertion, so the contract checks its `{{property}}`."
+        },
+        "writableExactProperty": {
+            "text": "`{{name}}` is tagged `@exact` but isn't `readonly`, so a write through the type can replace its value with one the contract never checked, and the tag declares nothing. Make it `readonly`, or drop the tag."
+        },
+        "inexactImplementation": {
+            "text": "This class implements `{{target}}`, whose `{{property}}` is `@exact`, but its own `{{property}}` isn't a readonly field assigned only exact values, so an instance seen as `{{target}}` reads a `{{property}}` the contract never checked. Make it readonly and assign it only exact values, as from a constructor parameter tagged `@exact`."
+        },
+        "untaggedTypeArgument": {
+            "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `@exact`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that tags `{{property}}`, or bind a type that tags it."
         }
     }
 }

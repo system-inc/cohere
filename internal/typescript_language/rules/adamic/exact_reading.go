@@ -48,29 +48,39 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 		if isNamespaceImport(reading.typeChecker, access.Expression) {
 			return reading.binding(reading.typeChecker.GetSymbolAtLocation(access.Name()))
 		}
-		property := reading.typeChecker.GetSymbolAtLocation(access.Name())
-		if reading.held && reading.heldField(property) {
-			return true
-		}
-		if !reading.value(access.Expression) {
-			return false
-		}
-		if property == nil || !checker.CheckerIsReadonlySymbol(reading.typeChecker, property) {
-			return false
-		}
-		declaration := property.ValueDeclaration()
-		if declaration == nil || declaration.Kind != ast.KindPropertyAssignment || reading.judging[declaration] {
-			return false
-		}
-		reading.judging[declaration] = true
-		defer delete(reading.judging, declaration)
-		initializer := declaration.AsPropertyAssignment().Initializer
-		if literal := objectLiteralPastWrappers(initializer); literal != nil {
-			return reading.literal(literal)
-		}
-		return reading.value(initializer)
+		return reading.member(access.Expression, reading.typeChecker.GetSymbolAtLocation(access.Name()))
 	}
 	return false
+}
+
+// member is whether the value base holds under property is exact under the reading: under a held reading a readonly
+// field held exact, or a property base's type tags `@exact` (exactPropertyCarried), and under any reading a readonly
+// property of an exact value whose own value is exact.
+func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
+	if reading.held && reading.heldField(property) {
+		return true
+	}
+	if reading.held && property != nil &&
+		exactPropertyCarried(reading.typeChecker, reading.typeChecker.GetTypeAtLocation(base), property.Name()) {
+		return true
+	}
+	if !reading.value(base) {
+		return false
+	}
+	if property == nil || !checker.CheckerIsReadonlySymbol(reading.typeChecker, property) {
+		return false
+	}
+	declaration := property.ValueDeclaration()
+	if declaration == nil || declaration.Kind != ast.KindPropertyAssignment || reading.judging[declaration] {
+		return false
+	}
+	reading.judging[declaration] = true
+	defer delete(reading.judging, declaration)
+	initializer := declaration.AsPropertyAssignment().Initializer
+	if literal := objectLiteralPastWrappers(initializer); literal != nil {
+		return reading.literal(literal)
+	}
+	return reading.value(initializer)
 }
 
 // binding is whether a symbol, followed through any import or re-export, is an exact const, or under a held reading

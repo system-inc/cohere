@@ -140,6 +140,12 @@ var (
  * can call a tagged function with anything. The guards are asked only when a spread is of such a value, and a
  * withdrawn trust names its guard as the exact-const trust does.
  *
+ * A readonly property signature tagged `@exact` widens the contract to a type (exact_property.go, #thx4gr8): a read
+ * of the property through the type is held exact, and so every value that acquires the type, by a literal, a return,
+ * an argument, an initializer, an assignment, a widening or a type argument's binding, is held to give it an exact
+ * value, and an assertion into the type, a tag on a writable property and a class implementing the type without
+ * holding its field exact are refused here too.
+ *
  * Each of the contract's findings lands where the call, the use, the heritage clause or the override is written, in a
  * file whose import closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read
  * beyond it is whether the program holds a tag at all, which spares a program with none every check of the contract

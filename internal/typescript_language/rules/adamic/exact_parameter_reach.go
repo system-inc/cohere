@@ -25,6 +25,15 @@ var (
 	inexactFieldOverrideText   = policy.MessageOf(singleSpreadName, "inexactFieldOverride")
 	decoratedExactText         = policy.MessageOf(singleSpreadName, "decoratedExact")
 	unknownExactParameterText  = policy.MessageOf(singleSpreadName, "unknownExactParameter")
+
+	// The `@exact` property's (exact_property.go).
+	inexactPropertyText       = policy.MessageOf(singleSpreadName, "inexactProperty")
+	hiddenKeyPropertyText     = policy.MessageOf(singleSpreadName, "hiddenKeyProperty")
+	anyIntoExactPropertyText  = policy.MessageOf(singleSpreadName, "anyIntoExactProperty")
+	castIntoExactPropertyText = policy.MessageOf(singleSpreadName, "castIntoExactProperty")
+	writableExactPropertyText = policy.MessageOf(singleSpreadName, "writableExactProperty")
+	inexactImplementationText = policy.MessageOf(singleSpreadName, "inexactImplementation")
+	untaggedTypeArgumentText  = policy.MessageOf(singleSpreadName, "untaggedTypeArgument")
 )
 
 // functionMembers are lib's members of a function that call it with arguments of their own choosing.
@@ -40,7 +49,9 @@ type exactMember struct {
 
 // exactParameterListeners are what adamic/single-spread listens to for the `@exact` contract (exact_parameter.go):
 // each call's arguments, each name of a tagged declaration that isn't a call, each declaration in a chain, and every
-// slot the flow walker finds, for an instance seen as a type whose method isn't tagged. In a program holding no
+// slot the flow walker finds, for an instance seen as a type whose method isn't tagged and a value acquiring a tagged
+// property (exact_property.go), with each assertion, type argument, property signature and implementing class the
+// property's contract refuses. In a program holding no
 // `@exact` tag (tagged false, programHoldsExactTag) none of these can find anything, and only a field overriding one
 // held exact is judged.
 func exactParameterListeners(ruleContext rule.Context, program rule.Program, tagged bool) rule.Listeners {
@@ -410,23 +421,160 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		return rule.Listeners{ast.KindPropertyDeclaration: judgeField, ast.KindParameter: judgeField}
 	}
 	walker := flow.WalkerFor(ruleContext)
+	acquisition := newExactAcquisition(typeChecker, walker)
+	reportProperty := func(node *ast.Node, found exactPropertyFinding) {
+		values := map[string]string{"property": found.name, "target": typeChecker.TypeToString(found.target)}
+		switch found.id {
+		case "hiddenKeyProperty":
+			values["source"] = typeChecker.TypeToString(found.source)
+			values["slot"] = typeChecker.TypeToString(found.slot)
+			report(node, hiddenKeyPropertyText, values)
+		case "anyIntoExactProperty":
+			report(node, anyIntoExactPropertyText, map[string]string{"target": values["target"]})
+		default:
+			report(node, inexactPropertyText, values)
+		}
+	}
+	// One walk of each site judges both: a value acquiring a tagged property (acquiring, the site's own value, which
+	// shows a property exact at the top), and an instance seen as a type that sheds a method's tag. acquired is the
+	// acquisition's finding when it was that one.
+	var acquiring *ast.Node
+	var acquired exactPropertyFinding
+	judgeSite := func(pair flow.Pair) (bool, bool) {
+		if acquiring != nil {
+			if found, wrong := acquisition.judge(pair, acquiring); wrong {
+				acquired = found
+				return true, false
+			}
+		}
+		return judgeView(pair)
+	}
 	listening := flow.ListenOptions{AwaitedReturns: true, GeneratorReturns: true}
 	listeners := walker.ListenersWith(listening, func(site flow.Site) {
 		// A spread copies a class's fields and no method on its prototype, and a literal's method is the
-		// literal's own; neither is a tagged method seen anew.
+		// literal's own; neither is a tagged method seen anew. A spread's acquisition is its literal's, whose last
+		// write of a property is the spread's.
 		if site.Spread || site.Method {
 			return
 		}
 		skipSignatures = referencesTagged(site.Node)
-		if found, wrong := walker.Walk(site, judgeView); wrong {
-			reportView(site.Node, found)
+		// An assertion into a tagged type is judgeCast's, here only for what lies below the type.
+		acquiring, acquired = site.Node, exactPropertyFinding{}
+		if assertion := exactAssertion(site.Node); assertion != nil && len(acquisition.targetSlots(
+			checker.CheckerGetTypeFromTypeNode(typeChecker, assertion.Type()), nil)) > 0 {
+			acquiring = nil
 		}
+		found, wrong := walker.Walk(site, judgeSite)
+		acquiring = nil
+		if !wrong {
+			return
+		}
+		if acquired.id != "" {
+			reportProperty(site.Node, acquired)
+			return
+		}
+		reportView(site.Node, found)
 	})
+	// judgeTypeArgument reports a type argument bound to a type parameter whose constraint carries a tagged property,
+	// when the type argument's own property is no tagged one and no argument passed as the parameter shows it exact.
+	judgeTypeArgument := func(call *ast.Node, constraint constraintSite) {
+		site := constraint.site
+		for _, carried := range acquisition.targetSlots(site.Target, nil) {
+			name, slot := carried.name, carried.slot
+			if site.Source.Flags()&checker.TypeFlagsAny == 0 {
+				if held, _ := acquisition.typeHeld(site.Source, name, slot); held {
+					continue
+				}
+			}
+			passed := argumentsOfTypeParameter(typeChecker, call, constraint.typeParameter)
+			if len(passed) == 0 {
+				report(site.Node, untaggedTypeArgumentText, map[string]string{
+					"property": name, "target": typeChecker.TypeToString(site.Target),
+					"source": typeChecker.TypeToString(site.Source),
+				})
+				return
+			}
+			for _, argument := range passed {
+				held, hidden := acquisition.propertyHeld(argument, name, slot, 0)
+				if held {
+					continue
+				}
+				found := exactPropertyFinding{name: name, id: "inexactProperty", source: site.Source,
+					target: site.Target, slot: slot}
+				if hidden != nil {
+					found.id, found.source = "hiddenKeyProperty", hidden
+				}
+				reportProperty(argument, found)
+				return
+			}
+		}
+	}
 	judgeConstraints := func(call *ast.Node) {
 		skipSignatures = false
 		for _, constraint := range constraintSites(typeChecker, call) {
+			judgeTypeArgument(call, constraint)
 			if found, wrong := walker.Walk(constraint.site, judgeView); wrong {
 				reportView(constraint.site.Node, found)
+			}
+		}
+	}
+	// judgeCast reports an assertion into a type carrying a tagged property its operand's type doesn't carry exact.
+	judgeCast := func(node *ast.Node) {
+		typeNode := node.Type()
+		if typeNode == nil || ast.IsConstTypeReference(typeNode) {
+			return
+		}
+		target := checker.CheckerGetTypeFromTypeNode(typeChecker, typeNode)
+		source := typeChecker.GetTypeAtLocation(node.Expression())
+		if target == nil || source == nil {
+			return
+		}
+		for _, carried := range acquisition.targetSlots(target, nil) {
+			if source.Flags()&checker.TypeFlagsAny == 0 {
+				if held, _ := acquisition.typeHeld(source, carried.name, carried.slot); held {
+					continue
+				}
+			}
+			report(node, castIntoExactPropertyText, map[string]string{
+				"property": carried.name, "target": typeChecker.TypeToString(target),
+			})
+			return
+		}
+	}
+	// judgeExactProperty reports a tag on a property that isn't readonly, which carries nothing.
+	judgeExactProperty := func(node *ast.Node) {
+		if tag := exactPropertyTag(node); tag != nil && !ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly) {
+			report(tag, writableExactPropertyText, map[string]string{"name": exactName(node)})
+		}
+	}
+	// judgeImplementation reports a class implementing a type that carries a tagged property, whose own property isn't
+	// a readonly field held exact: at its declaration in the class, or at the clause for one it inherits.
+	judgeImplementation := func(class *ast.Node) {
+		symbol := class.Symbol()
+		if symbol == nil {
+			return
+		}
+		for _, element := range ast.GetImplementsHeritageClauseElements(class) {
+			viewType := typeChecker.GetTypeAtLocation(element)
+			if viewType == nil {
+				continue
+			}
+			instance := checker.CheckerGetDeclaredTypeOfSymbol(typeChecker, symbol)
+			for _, carried := range acquisition.targetSlots(viewType, nil) {
+				name := carried.name
+				member := checker.CheckerGetPropertyOfType(typeChecker, instance, name)
+				if member == nil || newExactReading(typeChecker, true).heldField(member) {
+					continue
+				}
+				at := element
+				if declaration := member.ValueDeclaration(); declaration != nil && declaration.Name() != nil &&
+					(declaration.Parent == class || declaration.Kind == ast.KindParameter &&
+						declaration.Parent != nil && declaration.Parent.Parent == class) {
+					at = declaration.Name()
+				}
+				report(at, inexactImplementationText, map[string]string{
+					"property": name, "target": typeChecker.TypeToString(viewType),
+				})
 			}
 		}
 	}
@@ -456,6 +604,11 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	}
 	add(ast.KindPropertyDeclaration, judgeField)
 	add(ast.KindParameter, judgeField)
+	add(ast.KindPropertySignature, judgeExactProperty)
+	add(ast.KindAsExpression, judgeCast)
+	add(ast.KindTypeAssertionExpression, judgeCast)
+	add(ast.KindClassDeclaration, judgeImplementation)
+	add(ast.KindClassExpression, judgeImplementation)
 	return listeners
 }
 

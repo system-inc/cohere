@@ -4343,12 +4343,14 @@
             "category": "adamic",
             "typeAware": true,
             "messageIds": [
+                "exactKeyWrite",
                 "hiddenKey",
                 "hiddenKeyOnArray",
                 "hiddenKeyOnFunction",
                 "hiddenKeyOnFunctionExpression",
                 "memberBeyondBase",
-                "unknownKey"
+                "unknownKey",
+                "unknownKeyOntoExact"
             ],
             "sets": [
                 {

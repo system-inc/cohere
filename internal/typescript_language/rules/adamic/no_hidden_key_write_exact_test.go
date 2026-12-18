@@ -1,0 +1,94 @@
+package adamic
+
+import (
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// exactTarget declares Facts, whose shape is tagged `@exact`, a value of it, a holder whose own keys are untagged
+// beside it, and a shape to write.
+const exactTarget = `type NameShape = { readonly name: string };
+export interface Facts {
+	/** @exact */
+	readonly shape: NameShape;
+	readonly exact: boolean;
+}
+declare const facts: Facts;
+declare const labeled: Facts & { label: string };
+declare const wide: NameShape;
+`
+
+// TestNoHiddenKeyWriteReportsATaggedKeyWritten: each of lib's five key-writing calls writing the tagged key onto a
+// target typed by the interface, through a generic constraint too, and a key the rule can't read onto one, is
+// reported: each passes `readonly`, and the key is declared, so no hidden key is what they write.
+func TestNoHiddenKeyWriteReportsATaggedKeyWritten(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		source string
+		id     string
+		span   string
+	}{
+		"Object.assign": {
+			source: "Object.assign(facts, { shape: wide });",
+			id:     "exactKeyWrite", span: "Object.assign(facts, { shape: wide })",
+		},
+		"Object.assign of a source of the interface": {
+			source: "declare const other: Facts;\nObject.assign(facts, other);",
+			id:     "exactKeyWrite", span: "Object.assign(facts, other)",
+		},
+		"Object.defineProperty": {
+			source: "Object.defineProperty(facts, 'shape', { value: wide });",
+			id:     "exactKeyWrite", span: "Object.defineProperty(facts, 'shape', { value: wide })",
+		},
+		"Object.defineProperties": {
+			source: "Object.defineProperties(facts, { shape: { value: wide } });",
+			id:     "exactKeyWrite", span: "Object.defineProperties(facts, { shape: { value: wide } })",
+		},
+		"Reflect.set": {
+			source: "Reflect.set(facts, 'shape', wide);",
+			id:     "exactKeyWrite", span: "Reflect.set(facts, 'shape', wide)",
+		},
+		"Reflect.defineProperty": {
+			source: "Reflect.defineProperty(facts, 'shape', { value: wide });",
+			id:     "exactKeyWrite", span: "Reflect.defineProperty(facts, 'shape', { value: wide })",
+		},
+		"onto an intersection holding it": {
+			source: "Reflect.set(labeled, 'shape', wide);",
+			id:     "exactKeyWrite", span: "Reflect.set(labeled, 'shape', wide)",
+		},
+		"onto a value of a type parameter constrained to it": {
+			source: "export function write<Written extends Facts>(value: Written): void {\n" +
+				"    Reflect.set(value, 'shape', wide);\n}",
+			id: "exactKeyWrite", span: "Reflect.set(value, 'shape', wide)",
+		},
+		"a key the rule can't read": {
+			source: "export function write(key: string): void {\n    Reflect.set(facts, key, wide);\n}",
+			id:     "unknownKeyOntoExact", span: "Reflect.set(facts, key, wide)",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			source := exactTarget + fixture.source
+			result := runAdamic(test, NoHiddenKeyWrite, source)
+			rule_testing.ExpectFindings(test, result, fixture.id)
+			expectSpans(test, source, result, fixture.span)
+		})
+	}
+}
+
+// TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType: a key the type declares and doesn't tag, onto a value of
+// the interface, writes no value the contract checked, and a fresh target is nobody's yet.
+func TestNoHiddenKeyWritePassesAnUntaggedKeyOntoATaggedType(test *testing.T) {
+	test.Parallel()
+	for name, source := range map[string]string{
+		"an untagged key":  "Reflect.set(labeled, 'label', 'x');",
+		"a fresh target":   "const made = Object.assign({}, facts, { shape: wide });",
+		"an untagged type": "declare const loose: { shape: NameShape };\nReflect.set(loose, 'shape', wide);",
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectClean(test, runAdamic(test, NoHiddenKeyWrite, exactTarget+source))
+		})
+	}
+}

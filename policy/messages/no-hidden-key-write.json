@@ -20,6 +20,12 @@
         },
         "memberBeyondBase": {
             "text": "`{{class}}` extends `{{base}}`, so each of its instances is {{carrier}}, and it declares `{{member}}`, which `{{base}}` does not. A test of a value's shape that finds `{{member}}` on an instance takes it for an object, since {{carrier}} never carries a member beyond its own. Keep {{carrier}} in a field of a class of your own instead of extending `{{base}}`."
+        },
+        "exactKeyWrite": {
+            "text": "This call writes `{{key}}` onto `{{target}}`, whose type declares `{{key}}` `@exact` and readonly, so it replaces a value the `@exact` contract checked with one it never saw, past the `readonly` that keeps it. Build a new object with the value you want, put where the type is wanted so the contract checks it."
+        },
+        "unknownKeyOntoExact": {
+            "text": "This call writes a key from `{{key}}` onto `{{target}}`, whose type declares a property `@exact`, and the key can be that property, so the call may replace a value the `@exact` contract checked with one it never saw. Write the key as a literal the type declares and isn't tagged, or build a new object."
         }
     }
 }
