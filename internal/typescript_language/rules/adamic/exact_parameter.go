@@ -35,7 +35,8 @@ const exactTag = "exact"
  *  - an exact const or a readonly member path into one (exactConst);
  *  - a value already held exact: another `@exact` parameter the function never writes, or a readonly field
  *    assigned only exact values (its initializer, a parameter property's `@exact` parameter, and every
- *    `this.field = value` in the class), or an unannotated const whose initializer is one;
+ *    `this.field = value` in the class), a read of a property its holder's type tags `@exact` (exact_property.go),
+ *    or an unannotated const whose initializer is one;
  *  - a conditional both of whose branches are.
  *
  * and its type names no key the parameter's type, as the call instantiates it, leaves out (exactKeysFit): `const
@@ -85,7 +86,8 @@ const exactTag = "exact"
  * What it doesn't see: a key computed at run time (`schema[key]`), reflection over a prototype
  * (`Object.getOwnPropertyDescriptor`), and a value seen as `any`, each the business of rules of their own; and a
  * readonly field written by lib's `Object.assign` or `Object.defineProperty`, which no-hidden-key-write passes since
- * the key is declared, the same hole an exact const's readonly member path has.
+ * the key is declared, the same hole an exact const's readonly member path has. A property a type tags `@exact` has
+ * that hole closed: no-hidden-key-write reports those writes of a tagged key.
  */
 
 // exactTagCarrier is the declaration whose doc declares a callable declaration's `@exact` parameters: a function

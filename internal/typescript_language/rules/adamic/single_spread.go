@@ -136,9 +136,16 @@ var (
  * reach a tagged body without one, each refused where the tag would be lost (exact_parameter.go says what each is,
  * and Adamic.md#shapes.exact-contract-views why). The contract lives here because this rule's trust is all it
  * serves, and Adamic's list of rule names is closed. The trust needs exactHeldGuards on for
- * every linted file: the exact-const trust's two, nominal-class, and this rule itself, since a file it is off for
- * can call a tagged function with anything. The guards are asked only when a spread is of such a value, and a
+ * every linted file: the exact-const trust's two, nominal-class, invariant-mutable, which refuses a writable view
+ * of a held field or a tagged property, and this rule itself, since a file it is off for can call a tagged function
+ * with anything. The guards are asked only when a spread is of such a value, and a
  * withdrawn trust names its guard as the exact-const trust does.
+ *
+ * A readonly property signature tagged `@exact` widens the contract to a type (exact_property.go, #thx4gr8): a read
+ * of the property through the type is held exact, and so every value that acquires the type, by a literal, a return,
+ * an argument, an initializer, an assignment, a widening or a type argument's binding, is held to give it an exact
+ * value, and an assertion into the type, a tag on a writable property and a class implementing the type without
+ * holding its field exact are refused here too.
  *
  * Each of the contract's findings lands where the call, the use, the heritage clause or the override is written, in a
  * file whose import closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read
@@ -174,7 +181,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 			ruleContext.Program.Options().ExactOptionalPropertyTypes.IsTrue()
 		// An exact const is trusted only while both rules that keep it exact are on for every linted file.
 		trust := trustsExactConsts(ruleContext)
-		// A value an `@exact` contract holds is trusted only while its four guards are. The guards are asked only
+		// A value an `@exact` contract holds is trusted only while its five guards are. The guards are asked only
 		// when a spread is of such a value, so a file spreading none asks nothing beyond the exact-const trust.
 		var heldTrust *exactConstTrust
 		heldTrusted := func() exactConstTrust {

@@ -18,8 +18,10 @@ var (
 	hiddenKeyOnFunctionText           = policy.MessageOf("adamic/no-hidden-key-write", "hiddenKeyOnFunction")
 	hiddenKeyOnFunctionExpressionText = policy.MessageOf("adamic/no-hidden-key-write",
 		"hiddenKeyOnFunctionExpression")
-	unknownKeyText       = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
-	memberBeyondBaseText = policy.MessageOf("adamic/no-hidden-key-write", "memberBeyondBase")
+	unknownKeyText          = policy.MessageOf("adamic/no-hidden-key-write", "unknownKey")
+	memberBeyondBaseText    = policy.MessageOf("adamic/no-hidden-key-write", "memberBeyondBase")
+	exactKeyWriteText       = policy.MessageOf("adamic/no-hidden-key-write", "exactKeyWrite")
+	unknownKeyOntoExactText = policy.MessageOf("adamic/no-hidden-key-write", "unknownKeyOntoExact")
 )
 
 // hiddenKeyWriteNames are the default library's functions that write keys the rule asks libraryFunction about, and
@@ -179,6 +181,17 @@ const (
  *     `Object.assign(...parts)` or `Reflect.set(First, 'b', ...rest)` with the receiver in rest, is one too, whatever
  *     the keys: the rule can't read which object the write lands on, so any key may be one its type hides.
  *
+ * # A key the type declares `@exact`
+ *
+ * A property signature tagged `@exact` is one whose value adamic/single-spread checks wherever a value acquires its
+ * type, and reads as exact through it (exact_property.go, #thx4gr8). A declared key is no hidden one, so the loop above
+ * passes it, yet each of the five calls writes it past `readonly` with a value nothing checked. So before any key is
+ * judged as hidden, a call onto a target whose type carries a tagged property (exactPropertyNames, through a union's
+ * members, an intersection and a type parameter's constraint) is reported (exactKeyWrite):
+ *   - `exactKeyWrite`: a key the rule can name that the target's type tags.
+ *   - `unknownKeyOntoExact`: a key it can't name, which can be the tagged one.
+ * A fresh target holds no checked value yet and stays unreported, as for any key.
+ *
  * # What it doesn't see
  *
  * A key carried by a source but hidden by its type: the rule reads a non-literal source by what its type
@@ -251,6 +264,9 @@ var NoHiddenKeyWrite = rule.Rule[rule.NoOptions]{
 					keys = writes.objectKeys(arguments[1])
 				case "ObjectConstructor.defineProperty", "Reflect.defineProperty", "Reflect.set":
 					keys = writes.keyArgument(arguments[1])
+				}
+				if writes.exactKeyWrite(node, target, targetType, keys) {
+					return
 				}
 				for _, key := range keys {
 					if writes.declares(targetType, key, carrier) {
@@ -331,6 +347,43 @@ type writtenKey struct {
 
 	// from is the expression the key is read from, which unknownKey quotes.
 	from *ast.Node
+}
+
+// exactKeyWrite reports a call writing a key onto a target whose type declares it `@exact` (exact_property.go), or a
+// key it can't name onto a target whose type declares any property so, and says whether it did. A declared key is no
+// hidden one, so the loop over keys would pass it, and the write replaces a value the contract checked.
+func (writes noHiddenKeyWrite) exactKeyWrite(call *ast.Node, target *ast.Node, targetType *checker.Type,
+	keys []writtenKey) bool {
+	if targetType == nil {
+		return false
+	}
+	names := exactPropertyNames(writes.ruleContext.TypeChecker, targetType)
+	if len(names) == 0 {
+		return false
+	}
+	for _, key := range keys {
+		if key.named && slices.Contains(names, key.name) {
+			writes.ruleContext.ReportNode(call, rule.Message{
+				Id: "exactKeyWrite",
+				Description: exactKeyWriteText.Render(map[string]string{
+					"key":    type_checking.StablePropertyName(key.name),
+					"target": writes.ruleContext.NodeText(target),
+				}),
+			})
+			return true
+		}
+		if !key.named {
+			writes.ruleContext.ReportNode(call, rule.Message{
+				Id: "unknownKeyOntoExact",
+				Description: unknownKeyOntoExactText.Render(map[string]string{
+					"key":    writes.ruleContext.NodeText(key.from),
+					"target": writes.ruleContext.NodeText(target),
+				}),
+			})
+			return true
+		}
+	}
+	return false
 }
 
 // spreadTarget is the spread argument a call's target can come from, and nil when none can: a spread first argument,

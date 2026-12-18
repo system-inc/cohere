@@ -19,11 +19,13 @@
         "source": "export class Bytes extends Uint8Array {}\n"
     },
     "assertedMessageIds": [
+        "exactKeyWrite",
         "hiddenKey",
         "hiddenKeyOnArray",
         "hiddenKeyOnFunction",
         "hiddenKeyOnFunctionExpression",
         "memberBeyondBase",
-        "unknownKey"
+        "unknownKey",
+        "unknownKeyOntoExact"
     ]
 }

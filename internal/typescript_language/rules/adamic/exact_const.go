@@ -47,8 +47,8 @@ func exactConst(typeChecker *checker.Checker, expression *ast.Node) bool {
 
 // exactHeld is exactConst widened by what an `@exact` contract holds exact (exactParameterHeld in
 // exact_parameter.go): a fresh object literal, a conditional whose branches are both exact, a parameter its
-// declaration tags `@exact`, a readonly field assigned only exact values, and an unannotated const whose
-// initializer is any of these.
+// declaration tags `@exact`, a readonly field assigned only exact values, a read of a property its holder's type
+// tags `@exact` (exact_property.go), and an unannotated const whose initializer is any of these.
 func exactHeld(typeChecker *checker.Checker, expression *ast.Node) bool {
 	return newExactReading(typeChecker, true).value(expression)
 }
