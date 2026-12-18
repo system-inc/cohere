@@ -13,6 +13,7 @@
 package high_level_intermediate_representation
 
 import (
+	"maps"
 	"slices"
 	"testing"
 
@@ -1406,6 +1407,81 @@ func TestCompilerBailouts(test *testing.T) {
 			slices.Sort(want)
 			if !slices.Equal(reasons, want) {
 				test.Errorf("reasons\n  got  %q\n  want %q", reasons, want)
+			}
+		})
+	}
+}
+
+// suppressionAcrossFunctionsRows are files of two functions, where a suppression's place decides which of them
+// it reaches. Each was run through 1.0.0 too: bails names, per function, whether upstream gives it the
+// Suppression.
+var suppressionAcrossFunctionsRows = []struct {
+	name   string
+	source string
+	bails  map[string]bool
+}{
+	{
+		// A next-line disable is its own end, so it reaches only a function holding it: one after a
+		// function's end leaves that function alone.
+		name: "a next-line disable inside the second function",
+		source: `export function Header(props) {
+  return <h1>{props.title}</h1>;
+}
+
+export function Footer(props) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const year = props.year;
+  return <p>{year}</p>;
+}
+`,
+		bails: map[string]bool{"Header": false, "Footer": true},
+	},
+	{
+		// A block disable never closes upstream, so one after the first function still reaches it.
+		name: "a block disable after the first function",
+		source: `export function Header(props) {
+  return <h1>{props.title}</h1>;
+}
+
+/* eslint-disable react-hooks/exhaustive-deps */
+export function Footer(props) {
+  const year = props.year;
+  return <p>{year}</p>;
+}
+`,
+		bails: map[string]bool{"Header": true, "Footer": true},
+	},
+}
+
+func TestCompilerBailoutsSuppressionAcrossFunctions(test *testing.T) {
+	test.Parallel()
+	for _, row := range suppressionAcrossFunctionsRows {
+		test.Run(row.name, func(test *testing.T) {
+			test.Parallel()
+			bailed := map[string]bool{}
+			probe := rule.Rule[rule.NoOptions]{
+				Name:             "compiler-bailouts-suppression-harness",
+				NeedsTypeChecker: true,
+				Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+					return rule.Listeners{
+						ast.KindSourceFile: func(node *ast.Node) {
+							forEachFunctionLike(node, func(function *ast.Node) {
+								bailouts := CompilerBailoutsFor(ruleContext, function)
+								bailed[functionName(function)] = len(bailouts) > 0
+								for _, bailout := range bailouts {
+									if bailout.Category != CompilerBailoutCategorySuppression {
+										test.Errorf("%s: %q is not a suppression",
+											functionName(function), bailout.Reason)
+									}
+								}
+							})
+						},
+					}
+				},
+			}
+			rule_testing.RunTyped(test, probe, "row.tsx", row.source)
+			if !maps.Equal(bailed, row.bails) {
+				test.Errorf("bailed %v, want %v", bailed, row.bails)
 			}
 		})
 	}
