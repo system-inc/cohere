@@ -19,9 +19,10 @@ import (
 // (loom-node job_wrapper/go_test_client.go). Root runs `go test -json` with the job kind's own flags and environment
 // in a fresh copy of the job's work, one verb at a time, and streams go's output and exit back. So when the job hands
 // steward that end, and only then, the gate's recorded runs, the module's, each shard's and the -race runs, go through
-// the verb, one after another (throughGoTestVerb); the shard listing, the whole tree readers, the test binaries'
-// builds, the checks' own go tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own
-// go.
+// the verb, one after another (throughGoTestVerb); the shard listing, the test binaries' builds, the checks' own go
+// tests and the tests the verb can't carry (goTestVerbUncarried) stay on the account's own go; and the keyed whole tree
+// readers are asked of root, which runs steward whole-tree for them as the job account, before any test
+// (wholeTreeAsked).
 // The verb tests a pristine tree root lays at a commit from the job's signed body, never the tree the job copies, and
 // names that commit in goTestTreeVariable, where the job can't set it (#stewverb, road (c) by commit). Steward runs its
 // tests through the verb only when that commit is the one it judges (treeHeldToMerge), so the verb's verdicts are that

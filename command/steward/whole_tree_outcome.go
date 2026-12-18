@@ -30,13 +30,14 @@ const (
 )
 
 // line is outcome's line of the command's output: `<said> <directory>[ -race]`, and `: <why>` after it when it has a
-// why.
+// why, each of the why's own line breaks said as `; `, so the line is one line, as the integrate job reads it
+// (readWholeTreeAnswer): a why is often an error's text, which errors.Join breaks over lines.
 func (outcome wholeTreeOutcome) line() string {
 	line := outcome.said + " " + outcome.directory + raceSaid(outcome.race)
 	if outcome.why == "" {
 		return line
 	}
-	return line + ": " + outcome.why
+	return line + ": " + strings.ReplaceAll(strings.TrimRight(outcome.why, "\n"), "\n", "; ")
 }
 
 // skippedOutcomes is each of skips, a run plan skipped, as its outcome.
@@ -104,7 +105,8 @@ func failuresOf(verdict boxVerdict, importPath string) string {
 
 // sayWholeTreeOutcomes writes the command's output after its binaries folder, which sayWholeTreeCommand says before any
 // reader runs, to output: each of outcomes' line by directory, a plain run before its -race run, each red's failures
-// after it, then each of notes as its own line (wholeTreeStage.wholeTreeNotes). It returns the exit code: 0 when no
+// after it, ending with a newline though the last output it holds has none, so the next line starts a line of its
+// own, then each of notes as its own line (wholeTreeStage.wholeTreeNotes). It returns the exit code: 0 when no
 // outcome was red, and 1 when any was or the output couldn't be written, since the runner reads it.
 func sayWholeTreeOutcomes(output io.Writer, outcomes []wholeTreeOutcome, notes []string) int {
 	said := strings.Builder{}
@@ -123,7 +125,11 @@ func sayWholeTreeOutcomes(output io.Writer, outcomes []wholeTreeOutcome, notes [
 	})
 	code := 0
 	for _, outcome := range sorted {
-		fmt.Fprintf(&said, "%s\n%s", outcome.line(), outcome.failures)
+		failures := outcome.failures
+		if failures != "" && !strings.HasSuffix(failures, "\n") {
+			failures += "\n"
+		}
+		fmt.Fprintf(&said, "%s\n%s", outcome.line(), failures)
 		if outcome.said == wholeTreeRed {
 			code = 1
 		}

@@ -245,8 +245,13 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	}
 	// Kept only now, once the landing's lines are made, so a job refused even there keeps no count.
 	job.keepPassedSkips()
-	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870).
-	job.readers.keepWholeTreePasses()
+	// Only now, every check passed, so a job that refuses keeps no whole tree reader's pass (#zwaj870). Under the
+	// runner's go-test verb root ran them and keeps their passes in the job account's store (wholeTreeAsked), so this
+	// account neither keeps nor sweeps anything of its own store: kept with no reader built, the sweep would take every
+	// verdict file past its age.
+	if job.goTestRunner == "" {
+		job.readers.keepWholeTreePasses()
+	}
 	// What was said first is delivered first, so the landing's lines are the last of everything printed.
 	streams.Show(job.errorStream)
 	fmt.Fprint(streams.Output, job.landing)

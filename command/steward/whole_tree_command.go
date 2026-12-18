@@ -318,7 +318,8 @@ func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git s
 // returning the exit code. That rest holds each run plan skipped, each it left to a module run, red, since none
 // stands behind the command (fallbackOutcomes), each due run's outcome, what keeping their passes couldn't keep
 // (notKept), read once runDue has kept them, and the stage's notes of the readers it judged nothing of
-// (wholeTreeNotes).
+// (wholeTreeNotes). The integrate job on the runner's go-test verb road reads that output back as root forwards it
+// (readWholeTreeAnswer).
 func sayWholeTreeCommand(output *bufio.Writer, errorOutput io.Writer, stage *wholeTreeStage,
 	due []dueWholeTreeReader, fallbacks []wholeTreeFallback,
 	runDue func(due []dueWholeTreeReader) []wholeTreeOutcome) int {

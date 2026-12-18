@@ -788,7 +788,9 @@ func (job *integrateJobRun) report(code int, schema int) integrateJobReport {
 	}
 	if schema >= 7 && code != 0 {
 		report.FailedStep = job.failedStepOf()
-		report.Failures, report.FailuresMore = job.reportFailures(append(partFailures, checks.failing...))
+		// Root's red whole tree readers on the runner's verb road come first, as their ask came before any test.
+		report.Failures, report.FailuresMore = job.reportFailures(slices.Concat(job.wholeTreeAskFailing, partFailures,
+			checks.failing))
 		// A package that failed where no part names it, the Swift tests, is counted rather than named: Loom's reader
 		// refuses the whole report for a part it has no word for.
 		if len(checks.unnamedPackages) > 0 {
