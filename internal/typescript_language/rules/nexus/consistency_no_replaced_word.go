@@ -51,7 +51,7 @@ var ConsistencyNoReplacedWord = rule.Rule[ProjectRootOptions]{
 	NeedsTypeChecker: true,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[ProjectRootOptions]) rule.Listeners {
-		ownership := newDeclaredNameOwnership(ruleContext)
+		ownership := newDeclaredNameOwnership(ruleContext, ruleContext.FilePathFromRoot())
 		judge := func(node *ast.Node) {
 			name := declaredNameText(node)
 			// The cheapest question first, and the one nearly every name answers no to: does it hold a replaced

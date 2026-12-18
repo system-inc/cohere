@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/scanner"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -210,6 +211,25 @@ func TestImportNoForbiddenSourceStaysSilent(test *testing.T) {
 			test.Parallel()
 			result := rule_testing.Run(test, ImportNoForbiddenSource, forbiddenSourceFile, testCase.sourceText)
 			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// An owner's folder is read from the project root (#cqzwpnc). Planted above the root it names only where the checkout
+// sits, and a page there that imports next/navigation reports as it does under a plain root; the wrapper inside the
+// root is still exempt wherever the root sits.
+func TestImportNoForbiddenSourceJudgesTheSameWhereverTheProjectSits(test *testing.T) {
+	test.Parallel()
+
+	sourceText := "import { usePathname } from 'next/navigation';\n"
+	for _, projectRoot := range []string{"/work/project", "/work/source/router/project"} {
+		test.Run(strings.ReplaceAll(strings.Trim(projectRoot, "/"), "/", "-"), func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, ImportNoForbiddenSource, projectRoot,
+				projectRoot+"/app/Page.tsx", sourceText, rule.Given[rule.NoOptions]{}), "forbiddenNavigationImport")
+			rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, ImportNoForbiddenSource, projectRoot,
+				projectRoot+"/libraries/structure/source/router/Navigation.ts", sourceText,
+				rule.Given[rule.NoOptions]{}))
 		})
 	}
 }

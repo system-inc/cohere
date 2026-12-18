@@ -75,6 +75,8 @@ var forbiddenSources = []forbiddenSource{
 // wraps Node.
 var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 	Name: "nexus/import-no-forbidden-source",
+	// An owner is matched against the file's path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// The finding is anchored on the specifier, which is both the thing that gets rewritten and
 		// the thing a reader has to change.
@@ -90,14 +92,16 @@ var ImportNoForbiddenSource = rule.Rule[rule.NoOptions]{
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
-		fileName := strings.ReplaceAll(ruleContext.SourceFile.FileName().AsString(), `\`, "/")
+		// From the project root, never the absolute name: an owner's folder above the root names only where the
+		// checkout sits, and a project checked out under one read every file as the wrapper's own (#cqzwpnc).
+		fromRoot := ruleContext.FilePathFromRoot()
 		report := func(specifierNode *ast.Node, source string) {
 			for _, forbidden := range forbiddenSources {
 				if source != forbidden.Specifier {
 					continue
 				}
 				for _, owner := range forbidden.Owners {
-					if strings.Contains(fileName, owner) {
+					if strings.Contains(fromRoot, owner) {
 						return
 					}
 				}
