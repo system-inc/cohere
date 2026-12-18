@@ -24,6 +24,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
 // suffix closes the name of every interface an adapter fills, after the capability's name: ClockAdapterInterface is
@@ -37,9 +38,10 @@ type Filled struct {
 	InterfaceName  string
 	CapabilityName string
 
-	// IsNexus is whether the interface is nexus's own: every declaration of it sits in nexus's source
-	// (source_name.IsNexusFile). An interface of the same shape of name declared anywhere else is some other
-	// family's adapter interface, MindRuntimeAdapterInterface or FinanceAdapterInterface, and no capability of nexus.
+	// IsNexus is whether the interface is nexus's own: every declaration of it sits in a file of nexus's, one the
+	// program imports by nexus's alias (isNexusFile). An interface of the same shape of name declared anywhere else
+	// is some other family's adapter interface, MindRuntimeAdapterInterface or FinanceAdapterInterface, and no
+	// capability of nexus.
 	IsNexus bool
 
 	// symbol is the interface's own symbol, which isCapabilityAdapterInterface asks about.
@@ -49,8 +51,9 @@ type Filled struct {
 // OfClass are the adapter interfaces a class declaration's `implements` clauses name, and those of each class its
 // `extends` clause resolves to, up the chain. An `extends` names a class to inherit, not a contract, so its own name
 // is never read as an interface; only the classes it resolves to are. Each declaration is read once, so a chain the
-// checker can't break, a class extending itself through an error, ends.
-func OfClass(typeChecker *checker.Checker, class *ast.Node) []Filled {
+// checker can't break, a class extending itself through an error, ends. program's `paths` say which interfaces are
+// nexus's (Filled.IsNexus), so a caller declares ReadsCompilerOptions.
+func OfClass(program rule.Program, typeChecker *checker.Checker, class *ast.Node) []Filled {
 	var filled []Filled
 	visited := map[*ast.Node]bool{}
 	var readClass func(declaration *ast.Node)
@@ -66,7 +69,7 @@ func OfClass(typeChecker *checker.Checker, class *ast.Node) []Filled {
 		for _, clause := range heritageClauses.Nodes {
 			for _, typeNode := range clause.AsHeritageClause().Types.Nodes {
 				if clause.AsHeritageClause().Token == ast.KindImplementsKeyword {
-					filled = appendNamed(filled, typeChecker, typeNode)
+					filled = appendNamed(filled, program, typeChecker, typeNode)
 					continue
 				}
 				base := typeChecker.GetSymbolAtLocation(typeNode.AsExpressionWithTypeArguments().Expression)
@@ -87,14 +90,14 @@ func OfClass(typeChecker *checker.Checker, class *ast.Node) []Filled {
 }
 
 // OfVariable are the adapter interfaces a variable declaration names: the one its annotation names, and the one its
-// initializer, inside any parentheses, `satisfies`.
-func OfVariable(typeChecker *checker.Checker, declarationNode *ast.Node) []Filled {
+// initializer, inside any parentheses, `satisfies`. It reads program as OfClass does.
+func OfVariable(program rule.Program, typeChecker *checker.Checker, declarationNode *ast.Node) []Filled {
 	declaration := declarationNode.AsVariableDeclaration()
-	filled := appendNamed(nil, typeChecker, declaration.Type)
+	filled := appendNamed(nil, program, typeChecker, declaration.Type)
 	if declaration.Initializer != nil {
 		initializer := ast.SkipParentheses(declaration.Initializer)
 		if initializer.Kind == ast.KindSatisfiesExpression {
-			filled = appendNamed(filled, typeChecker, initializer.AsSatisfiesExpression().Type)
+			filled = appendNamed(filled, program, typeChecker, initializer.AsSatisfiesExpression().Type)
 		}
 	}
 	return filled
@@ -108,8 +111,8 @@ func OfVariable(typeChecker *checker.Checker, declarationNode *ast.Node) []Fille
 // capability object declared with it is no adapter. A union, an array, or any type the node spells by its shape is no
 // one interface, so it is not one, and the checker is never asked about it, and neither is `typeof` a value, which
 // names the value rather than the interface it fills.
-func appendNamed(filled []Filled, typeChecker *checker.Checker, typeNode *ast.Node) []Filled {
-	if _, adapterInterface, isAdapterInterface := named(typeChecker, typeNode); isAdapterInterface {
+func appendNamed(filled []Filled, program rule.Program, typeChecker *checker.Checker, typeNode *ast.Node) []Filled {
+	if _, adapterInterface, isAdapterInterface := named(program, typeChecker, typeNode); isAdapterInterface {
 		return append(filled, adapterInterface)
 	}
 	return filled
@@ -117,7 +120,7 @@ func appendNamed(filled []Filled, typeChecker *checker.Checker, typeNode *ast.No
 
 // named is the adapter interface a type node names, read as appendNamed reads it, with the interface's symbol, and
 // false when the node names none or is nil.
-func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Filled, bool) {
+func named(program rule.Program, typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Filled, bool) {
 	if typeNode == nil {
 		return nil, Filled{}, false
 	}
@@ -132,7 +135,7 @@ func named(typeChecker *checker.Checker, typeNode *ast.Node) (*ast.Symbol, Fille
 	return symbol, Filled{
 		InterfaceName:  symbol.Name(),
 		CapabilityName: capabilityName,
-		IsNexus:        isDeclaredInNexus(symbol),
+		IsNexus:        isDeclaredInNexus(program, symbol),
 		symbol:         symbol,
 	}, true
 }
@@ -180,27 +183,46 @@ func resolvedSymbol(typeChecker *checker.Checker, name *ast.Node) *ast.Symbol {
 // its file is that interface's own module. nexus's `fileSystemFaultyAdapter(): FileSystemFaultyAdapterInterface`,
 // whose file declares FileSystemFaultyAdapterInterface, is read as no adapter that way, so it would be reported if it
 // ever called a primitive.
-func OfFactory(typeChecker *checker.Checker, function *ast.Node) []Filled {
-	symbol, adapterInterface, isAdapterInterface := named(typeChecker, function.AsFunctionDeclaration().Type)
+//
+// It reads program as OfClass does.
+func OfFactory(program rule.Program, typeChecker *checker.Checker, function *ast.Node) []Filled {
+	symbol, adapterInterface, isAdapterInterface := named(program, typeChecker, function.AsFunctionDeclaration().Type)
 	if !isAdapterInterface || rule.IsDeclaredInFile(ast.GetSourceFileOfNode(function), symbol) {
 		return nil
 	}
 	return []Filled{adapterInterface}
 }
 
-// isDeclaredInNexus says whether a symbol has declarations and every one sits in nexus's source. It reads only the
-// name of each declaration's file.
-func isDeclaredInNexus(symbol *ast.Symbol) bool {
+// isDeclaredInNexus says whether a symbol has declarations and every one sits in a file of nexus's (isNexusFile). It
+// reads only the name of each declaration's file.
+func isDeclaredInNexus(program rule.Program, symbol *ast.Symbol) bool {
 	if len(symbol.Declarations()) == 0 {
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
 		file := ast.GetSourceFileOfNode(declaration)
-		if file == nil || !source_name.IsNexusFile(file.FileName().AsString()) {
+		if file == nil || !isNexusFile(program, file.FileName().AsString()) {
 			return false
 		}
 	}
 	return true
+}
+
+// nexusModulePrefix begins the name every file imports one of nexus's modules by, `@nexus/source/time/Clock`.
+const nexusModulePrefix = "@nexus/"
+
+// isNexusFile says whether another file of the program is one of nexus's: a file the program's `paths` name under
+// nexus's alias (mapped_module.NameOf). So every copy of nexus the program imports by the alias counts, vendored or
+// installed, wherever the checkout sits, and a folder merely named libraries/nexus above the root or beside the
+// project does not (#cqzwpnc). It reads the compiler options; a nil program, one that could not be built, has no
+// nexus.
+func isNexusFile(program rule.Program, fileName string) bool {
+	if program == nil {
+		return false
+	}
+	_, inNexus := mapped_module.NameOf(program.Options(), program.GetCurrentDirectory(),
+		program.UseCaseSensitiveFileNames(), nexusModulePrefix, fileName)
+	return inNexus
 }
 
 // nexusAdapterFileKey is the file cache's key for IsNexusAdapterFile's answer, which every rule that asks it about one
@@ -223,9 +245,11 @@ const nexusAdapterFileKey = "adapter_interface.IsNexusAdapterFile"
 // what it declares it returns, never by its body, and a capability module's accessor, `currentClock():
 // ClockAdapterInterface` beside the interface it returns, is no factory, so the capability module is no adapter.
 //
-// The folder is the cheap first filter: a file outside nexus is never one of nexus's adapters, so its exports are
-// never read. A nexus file's answer is read once and shared by every rule that asks about the file. Each caller
-// declares NeedsTypeChecker; with no checker, a program that failed to build, no file is an adapter.
+// The folder, read from the project root, is the cheap first filter: a file outside nexus is never one of nexus's
+// adapters, so its exports are never read. The interfaces it fills are nexus's by the program's `paths`
+// (isNexusFile). A nexus file's answer is read once and shared by every rule that asks about the file. Each caller
+// declares NeedsTypeChecker and ReadsCompilerOptions; with no checker, a program that failed to build, no file is an
+// adapter.
 func IsNexusAdapterFile(ruleContext rule.Context) bool {
 	if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil ||
 		!source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
@@ -233,7 +257,7 @@ func IsNexusAdapterFile(ruleContext rule.Context) bool {
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterFileKey, func() bool {
 		module := ruleContext.TypeChecker.GetSymbolOfDeclaration(ruleContext.SourceFile.AsNode())
-		return exportsNexusAdapter(ruleContext.TypeChecker, module, ruleContext.SourceFile)
+		return exportsNexusAdapter(ruleContext.Program, ruleContext.TypeChecker, module, ruleContext.SourceFile)
 	})
 }
 
@@ -259,8 +283,9 @@ const nexusAdapterTestFileKey = "adapter_interface.IsNexusAdapterTestFile"
 //
 // It reads nothing of another file but what the test's own imports bring into the type graph: the module an import
 // resolves to, its exports, and the declarations of those that fill an interface, each in the shape a declaration
-// file would carry. The stem is compared first, so only the import of the test's own subject is judged. Each caller
-// declares NeedsTypeChecker; with no checker, no file is an adapter's test.
+// file would carry. The stem is compared first, so only the import of the test's own subject is judged, and the
+// subject is nexus's when the program imports it by nexus's alias (isNexusFile). Each caller declares
+// NeedsTypeChecker and ReadsCompilerOptions; with no checker, no file is an adapter's test.
 func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 	if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 		return false
@@ -272,7 +297,7 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterTestFileKey, func() bool {
 		for _, specifier := range ruleContext.SourceFile.Imports() {
-			if importsNexusAdapterSubject(ruleContext.TypeChecker, specifier, stems) {
+			if importsNexusAdapterSubject(ruleContext.Program, ruleContext.TypeChecker, specifier, stems) {
 				return true
 			}
 		}
@@ -281,8 +306,14 @@ func IsNexusAdapterTestFile(ruleContext rule.Context) bool {
 }
 
 // importsNexusAdapterSubject says whether a module specifier resolves, through the checker, to a nexus module whose
-// file has one of stems and which exports what fills one of nexus's adapter interfaces.
-func importsNexusAdapterSubject(typeChecker *checker.Checker, specifier *ast.Node, stems []string) bool {
+// file has one of stems and which exports what fills one of nexus's adapter interfaces. The module is nexus's when
+// the program imports its file by nexus's alias (isNexusFile).
+func importsNexusAdapterSubject(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	specifier *ast.Node,
+	stems []string,
+) bool {
 	if specifier == nil || !ast.IsStringLiteralLike(specifier) {
 		return false
 	}
@@ -294,16 +325,21 @@ func importsNexusAdapterSubject(typeChecker *checker.Checker, specifier *ast.Nod
 	}
 	subject := module.ValueDeclaration().AsSourceFile()
 	subjectName := subject.FileName().AsString()
-	if !slices.Contains(stems, source_name.SubjectFileStem(subjectName)) || !source_name.IsNexusFile(subjectName) {
+	if !slices.Contains(stems, source_name.SubjectFileStem(subjectName)) || !isNexusFile(program, subjectName) {
 		return false
 	}
-	return exportsNexusAdapter(typeChecker, module, subject)
+	return exportsNexusAdapter(program, typeChecker, module, subject)
 }
 
 // exportsNexusAdapter says whether one of a module's exports, through any alias, is declared in the module's own file
 // as a class or a variable filling one of nexus's capability adapter interfaces (isCapabilityAdapterInterface), or a
 // function declared as making one (OfFactory).
-func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file *ast.SourceFile) bool {
+func exportsNexusAdapter(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	module *ast.Symbol,
+	file *ast.SourceFile,
+) bool {
 	if module == nil {
 		// A script exports nothing.
 		return false
@@ -317,14 +353,15 @@ func exportsNexusAdapter(typeChecker *checker.Checker, module *ast.Symbol, file 
 			var filled []Filled
 			switch declaration.Kind {
 			case ast.KindClassDeclaration:
-				filled = OfClass(typeChecker, declaration)
+				filled = OfClass(program, typeChecker, declaration)
 			case ast.KindVariableDeclaration:
-				filled = OfVariable(typeChecker, declaration)
+				filled = OfVariable(program, typeChecker, declaration)
 			case ast.KindFunctionDeclaration:
-				filled = OfFactory(typeChecker, declaration)
+				filled = OfFactory(program, typeChecker, declaration)
 			}
 			for _, adapterInterface := range filled {
-				if adapterInterface.IsNexus && isCapabilityAdapterInterface(typeChecker, adapterInterface.symbol) {
+				if adapterInterface.IsNexus &&
+					isCapabilityAdapterInterface(program, typeChecker, adapterInterface.symbol) {
 					return true
 				}
 			}
@@ -351,7 +388,11 @@ const defineCapabilityName = "defineCapability"
 //
 // The suffix and the nexus folder stay as a cheap first filter, so only an interface that passes both is asked
 // about, but neither decides.
-func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface *ast.Symbol) bool {
+func isCapabilityAdapterInterface(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	adapterInterface *ast.Symbol,
+) bool {
 	if adapterInterface == nil {
 		return false
 	}
@@ -369,7 +410,7 @@ func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface
 			}
 			for _, variable := range rule.DeclarationsIn(module, declared) {
 				if variable.Kind == ast.KindVariableDeclaration &&
-					writesCapabilityDefinition(typeChecker, variable, adapterInterface) {
+					writesCapabilityDefinition(program, typeChecker, variable, adapterInterface) {
 					return true
 				}
 			}
@@ -393,12 +434,17 @@ func isCapabilityAdapterInterface(typeChecker *checker.Checker, adapterInterface
 // type comes from a function body, which the shape a shape-keyed rule's findings are keyed on cuts out, so a body
 // edit could change the verdict while the key stayed put and a stale finding replayed. What implements an interface
 // defined only that way reports. Every capability nexus defines writes its type argument.
-func writesCapabilityDefinition(typeChecker *checker.Checker, variable *ast.Node, adapterInterface *ast.Symbol) bool {
+func writesCapabilityDefinition(
+	program rule.Program,
+	typeChecker *checker.Checker,
+	variable *ast.Node,
+	adapterInterface *ast.Symbol,
+) bool {
 	declaration := variable.AsVariableDeclaration()
 	if declaration.Type != nil {
 		reference := ast.SkipTypeParentheses(declaration.Type)
 		if reference.Kind != ast.KindTypeReference ||
-			!isNexusDeclarationNamed(typeNameSymbol(typeChecker, reference), capabilityDefinitionName) {
+			!isNexusDeclarationNamed(program, typeNameSymbol(typeChecker, reference), capabilityDefinitionName) {
 			return false
 		}
 		return isOnlyTypeArgument(typeChecker, reference.AsTypeReferenceNode().TypeArguments, adapterInterface)
@@ -411,7 +457,7 @@ func writesCapabilityDefinition(typeChecker *checker.Checker, variable *ast.Node
 		return false
 	}
 	call := initializer.AsCallExpression()
-	if !isNexusDeclarationNamed(resolvedSymbol(typeChecker, call.Expression), defineCapabilityName) ||
+	if !isNexusDeclarationNamed(program, resolvedSymbol(typeChecker, call.Expression), defineCapabilityName) ||
 		call.TypeArguments == nil || len(call.TypeArguments.Nodes) == 0 {
 		return false
 	}
@@ -426,6 +472,6 @@ func isOnlyTypeArgument(typeChecker *checker.Checker, arguments *ast.NodeList, a
 
 // isNexusDeclarationNamed says whether a symbol is nexus's own declaration under a name: declared in nexus, and
 // named so where it is declared, which an import under another local name doesn't change.
-func isNexusDeclarationNamed(symbol *ast.Symbol, name string) bool {
-	return symbol != nil && symbol.Name() == name && isDeclaredInNexus(symbol)
+func isNexusDeclarationNamed(program rule.Program, symbol *ast.Symbol, name string) bool {
+	return symbol != nil && symbol.Name() == name && isDeclaredInNexus(program, symbol)
 }

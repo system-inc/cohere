@@ -115,12 +115,13 @@ func SubjectFileStem(fileName string) string {
 // inside another library, so its own source is told by this folder in the name.
 const nexusFolder = "/libraries/nexus/"
 
-// IsNexusFile reports whether a name is nexus's own source, under a folder named `libraries/nexus`. The rules that
-// hold nexus apart from the rest read a file this way: nexus/boundary-no-nexus-outside-import judges only nexus's
-// files, nexus/import-no-node-builtin never judges them, and adapter_interface looks for a nexus adapter, and for
-// nexus's own adapter interfaces, only among them.
-func IsNexusFile(fileName string) bool {
-	return strings.Contains(strings.ReplaceAll(fileName, "\\", "/"), nexusFolder)
+// IsNexusFile reports whether a rule's own file, by its path from the project root (rule.Context.FilePathFromRoot), is
+// nexus's own source, under a folder named `libraries/nexus`. The rules that hold nexus apart from the rest read their
+// file this way: nexus/boundary-no-nexus-outside-import judges only nexus's files, nexus/import-no-node-builtin never
+// judges them, and adapter_interface looks for a nexus adapter only among them. Another file the program holds is
+// nexus's by the program's `paths`, which adapter_interface reads for nexus's own adapter interfaces.
+func IsNexusFile(fromRoot string) bool {
+	return strings.Contains(strings.ReplaceAll(fromRoot, "\\", "/"), nexusFolder)
 }
 
 // IsAdamic reports whether a name is an Adamic `.a` source name.

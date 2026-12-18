@@ -92,6 +92,9 @@ var ConsistencyRequireAdapterName = rule.Rule[rule.NoOptions]{
 	// Reads other files only for the name of the interface a type resolves to, which a declaration's shape holds.
 	TypeReach: rule.TypeReachShapes,
 
+	// adapter_interface reads the program's `paths` to tell nexus's own adapter interfaces from look-alikes.
+	ProgramReads: rule.ReadsCompilerOptions,
+
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil || ruleContext.SourceFile == nil {
 			return nil
@@ -119,7 +122,7 @@ func consistencyRequireAdapterNameCheckClass(ruleContext rule.Context, node *ast
 		// A template its subclasses fill, not an adapter.
 		return
 	}
-	filled := adapter_interface.OfClass(ruleContext.TypeChecker, node)
+	filled := adapter_interface.OfClass(ruleContext.Program, ruleContext.TypeChecker, node)
 	consistencyRequireAdapterNameJudge(ruleContext, name, filled)
 }
 
@@ -141,7 +144,7 @@ func consistencyRequireAdapterNameCheckVariables(ruleContext rule.Context, node 
 			// A destructured binding takes members of an adapter, and is none.
 			continue
 		}
-		filled := adapter_interface.OfVariable(ruleContext.TypeChecker, declarationNode)
+		filled := adapter_interface.OfVariable(ruleContext.Program, ruleContext.TypeChecker, declarationNode)
 		consistencyRequireAdapterNameJudge(ruleContext, name, filled)
 	}
 }
