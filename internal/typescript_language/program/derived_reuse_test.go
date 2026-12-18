@@ -770,3 +770,47 @@ func TestTheBailoutRuleWalksAgainInACopyWhoseSourceIsAbsolute(test *testing.T) {
 			"the absolute source", runs, findings)
 	}
 }
+
+// A build holding a file above the project root, here a sibling folder the tsconfig includes, matches the sources
+// against paths that run through the project folder's own name, which the findings key, holding paths from the root,
+// never names. A source naming that folder, `project/widgets`, reads where the project sits, so a copy whose project
+// folder has another name walks again and reports nothing, being outside the source (#5esed6j).
+func TestTheBailoutRuleWalksAgainInACopyWhoseProjectFolderIsRenamed(test *testing.T) {
+	test.Parallel()
+	files := bailoutReuseFiles("{ sources: ['project/widgets'] }")
+	files["tsconfig.json"] = strings.Replace(files["tsconfig.json"], `"include": [`,
+		`"include": ["../shared/*.ts", `, 1)
+	write := func(project string) string {
+		test.Helper()
+		parent := test.TempDir()
+		root := filepath.Join(parent, project)
+		for name, contents := range files {
+			path := filepath.Join(root, name)
+			if makeError := os.MkdirAll(filepath.Dir(path), 0o755); makeError != nil {
+				test.Fatal(makeError)
+			}
+			if writeError := os.WriteFile(path, []byte(contents), 0o644); writeError != nil {
+				test.Fatal(writeError)
+			}
+		}
+		if makeError := os.MkdirAll(filepath.Join(parent, "shared"), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		helper := filepath.Join(parent, "shared", "helper.ts")
+		if writeError := os.WriteFile(helper, []byte("export const helper = 1;\n"), 0o644); writeError != nil {
+			test.Fatal(writeError)
+		}
+		return root
+	}
+	original := write("project")
+	copied := write("renamed")
+	recorded, runs, findings := bailoutReuseWalk(test, original, nil)
+	if runs == 0 || findings != 1 {
+		test.Fatalf("the first walk ran the rule on %d files and gave %d findings, want some and 1", runs, findings)
+	}
+	if _, runs, findings := bailoutReuseWalk(test, copied,
+		bailoutReuseCarry(test, recorded, original, copied)); runs == 0 || findings != 0 {
+		test.Errorf("in a copy named renamed the rule ran on %d files and gave %d findings, want some and 0: the "+
+			"copy is outside the source", runs, findings)
+	}
+}

@@ -167,7 +167,7 @@ var keyingRule = rule.Rule[rule.NoOptions]{
 	},
 }
 
-// keyingFingerprint is keyingRule's program fingerprint: the path ReactCompilerFor's answers turn on, if any.
+// keyingFingerprint is keyingRule's program fingerprint: the root, when ReactCompilerFor's answers turn on it.
 func keyingFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
 	return sha256.Sum256([]byte(next_configuration.ReactCompilerLocation(program)))
 }

@@ -488,3 +488,94 @@ func TestANameOverlapsThePathOnlyWhereItCanTakePartOfIt(test *testing.T) {
 		}
 	}
 }
+
+// ReactCompilerLocation is the root exactly when a name ReactCompilerFor matches can take part of a path the findings
+// key leaves out: the root's own path, or, with a file above the root in the build, the path of the directory holding
+// both. The project sits at work/project under the fixture's directory (#5esed6j).
+func TestReactCompilerLocationIsTheRootOnlyWhereTheAnswersReadIt(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		name          string
+		configuration string
+		// above is a file above the root the tsconfig includes, when not empty.
+		above    string
+		wantRoot bool
+	}{
+		{"the plugin's defaults", "export default { reactCompiler: true };\n", "", false},
+		{"a relative source", "export default { reactCompiler: { sources: ['app/'] } };\n", "", false},
+		{"the root folder's name", "export default { reactCompiler: { sources: ['project/app'] } };\n", "", true},
+		{"an absolute source", "export default { reactCompiler: { sources: ['/opt/elsewhere'] } };\n", "", true},
+		{"the compiler off", "export default { reactCompiler: false };\n", "", false},
+		{
+			"the folder above, with no file there",
+			"export default { reactCompiler: { sources: ['work/shared'] } };\n", "", false,
+		},
+		{
+			"the folder above, with a file there",
+			"export default { reactCompiler: { sources: ['work/shared'] } };\n", "../shared/helper.ts", true,
+		},
+	} {
+		files := compilerFiles(row.configuration, nil)
+		if row.above != "" {
+			files[row.above] = "export const helper = 1;\n"
+			files["tsconfig.json"] = strings.Replace(compilerTsconfig, `"include": [`,
+				`"include": ["`+row.above+`", `, 1)
+		}
+		var location string
+		var root string
+		probe := rule.Rule[rule.NoOptions]{
+			Name:         "probe/react-compiler-location",
+			ProgramReads: rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
+			Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
+				location = ReactCompilerLocation(ruleContext.Program)
+				root = rule.ProjectRoot(ruleContext.Program)
+				return nil
+			},
+		}
+		rule_testing.RunTypedFilesUnderFolder(test, probe, "work/project", files, compilerPage,
+			rule.Given[rule.NoOptions]{})
+		if root == "" {
+			test.Fatalf("%s: the probe never ran", row.name)
+		}
+		if (location == root) != row.wantRoot || (location != "" && location != root) {
+			test.Errorf("%s: location %q with root %q, want the root %t", row.name, location, root, row.wantRoot)
+		}
+	}
+}
+
+// A directory holds a file as the file system compares paths: on one that ignores case, a root spelled in other
+// letters than the file's name still holds it, so the location stays at the root rather than climbing to `/`.
+func TestDirectoryHoldingComparesAsTheFileSystemDoes(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		directory     string
+		fileName      string
+		caseSensitive bool
+		want          string
+	}{
+		{"/srv/Work/project", "/srv/Work/project/app/Page.tsx", true, "/srv/Work/project"},
+		{"/srv/Work/project", "/srv/work/project/app/Page.tsx", false, "/srv/Work/project"},
+		{"/srv/Work/project", "/srv/work/project/app/Page.tsx", true, "/srv"},
+		{"/srv/work/project", "/srv/work/shared/helper.ts", true, "/srv/work"},
+	} {
+		if got := directoryHolding(row.directory, row.fileName, row.caseSensitive); got != row.want {
+			test.Errorf("directoryHolding(%q, %q, %t) = %q, want %q", row.directory, row.fileName, row.caseSensitive,
+				got, row.want)
+		}
+	}
+}
+
+// On a file system that ignores case, a name overlapping a directory's path in other letters overlaps it.
+func TestNamesOverlapAsTheFileSystemCompares(test *testing.T) {
+	test.Parallel()
+	directories := []string{"/srv/Work/Project"}
+	if namesOverlap(directories, []string{"project/app"}, true) {
+		test.Error("on a case-sensitive file system, project/app overlaps /srv/Work/Project")
+	}
+	if !namesOverlap(directories, []string{"project/app"}, false) {
+		test.Error("on a file system that ignores case, project/app doesn't overlap /srv/Work/Project")
+	}
+	if namesOverlap(directories, []string{"app/"}, false) {
+		test.Error("app/ overlaps /srv/Work/Project")
+	}
+}
