@@ -34,6 +34,9 @@ export declare function fetchThing(): number;
 export declare abstract class Handler {
     abstract fetch(request: Request): Promise<Response>;
 }
+export interface RequestModeInterface {
+    mode?: string;
+}
 `,
 		"node_modules/workers-stand-in/index.d.ts": `export interface ExportedHandler {
     fetch?(request: Request): Promise<Response>;
@@ -56,7 +59,11 @@ func replacedWordReports(test *testing.T, subjectFileName string, source string)
 	)
 	reported := []string{}
 	for _, diagnostic := range result.Diagnostics {
-		reported = append(reported, result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()])
+		// A node's range may open on its leading space, so the text is trimmed to the node's own.
+		reported = append(
+			reported,
+			strings.TrimSpace(result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]),
+		)
 	}
 	return reported
 }
@@ -305,4 +312,103 @@ func TestConsistencyNoReplacedWordLeavesFileNamesAlone(test *testing.T) {
 			"export const Value = 1;\n")
 		rule_testing.ExpectClean(test, result)
 	})
+}
+
+// A string literal type we declare holding fetch, at each position nexus/consistency-require-pascal-case-string-literal
+// judges, is reported once, whatever its shape: the shape is that rule's question.
+func TestConsistencyNoReplacedWordReportsLiteralTypes(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name   string
+		source string
+		want   []string
+	}{
+		{"a type alias's union", `export type StatusType = 'Ready' | 'FetchError';`, []string{"'FetchError'"}},
+		{"an interface's member", `export interface JobInterface { kind: 'Refetch' }`, []string{"'Refetch'"}},
+		{"a class property", `export class Job { kind: 'Prefetched' = 'Prefetched'; }`, []string{"'Prefetched'"}},
+		{"a variable", `export const mode: 'Fetching' = 'Fetching';`, []string{"'Fetching'"}},
+		{
+			"a parameter and a return type",
+			`export function run(mode: 'FetchAll'): 'Fetched' | 'Done' { ` +
+				`return mode === 'FetchAll' ? 'Fetched' : 'Done'; }`,
+			[]string{"'FetchAll'", "'Fetched'"},
+		},
+		{"a readonly tuple", `export type StepsType = readonly ['Start', 'Refetch'];`, []string{"'Refetch'"}},
+		{"a template literal", "export type ModeType = `Fetch` | `Send`;", []string{"`Fetch`"}},
+		// Not PascalCase either, which is the other rule's finding: this one reports its word once.
+		{"a lowercase literal", `export type ModeType = 'fetch' | 'send';`, []string{"'fetch'"}},
+		// Beside literal types that hold no text: `null`, the booleans, a number and a negative one.
+		{
+			"beside literals that are no string",
+			`export type MaybeType = 'Fetched' | null | true | false | 1 | -1;`,
+			[]string{"'Fetched'"},
+		},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := replacedWordReports(test, "subject.ts", testCase.source); !slices.Equal(got, testCase.want) {
+				test.Errorf("reported %q, want %q", got, testCase.want)
+			}
+		})
+	}
+}
+
+// A literal at a position that names something declared elsewhere, one whose spelling someone outside the house
+// decides, text a person reads, a registered rule's name, and a constant in capitals are left alone.
+func TestConsistencyNoReplacedWordLeavesLiteralTypesAlone(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name   string
+		source string
+	}{
+		{"a type argument", `export type SentType = Extract<'Fetch' | 'Send', 'Send'>;`},
+		{"a call's type argument", `declare function hold<Value>(): Value; export const held = hold<'Fetching'>();`},
+		{
+			"an indexed access",
+			`import type { ClientOptionsInterface } from 'client-kit'; ` +
+				`export type SendType = ClientOptionsInterface['fetch'];`,
+		},
+		{"a mapped type's keys", `export type FlagsType = { [Key in 'fetch' | 'send']: boolean };`},
+		{"an External interface's literals", `export interface ModeExternalInterface { mode: 'Fetch' | 'refetch' }`},
+		// No property holds it, so only the type's name says the spelling is someone else's.
+		{"an External type alias's literals", `export type ModeExternalType = 'Fetch' | 'refetch';`},
+		{
+			"a property a dependency declares",
+			`import type { RequestModeInterface } from 'client-kit'; ` +
+				`export interface ModeInterface extends RequestModeInterface { mode: 'Fetch' }`,
+		},
+		{
+			"a registered rule's name",
+			`export type RuleNameType = 'structure/network-no-direct-fetch' | 'network-no-direct-fetch';`,
+		},
+		{"text a person reads", `export type ErrorTextType = 'Failed to fetch';`},
+		{"a constant in capitals", `export type HeadType = 'FETCH_HEAD';`},
+		{"no word of it", `export type ModeType = 'Send' | 'Request';`},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			if got := replacedWordReports(test, "subject.ts", testCase.source); len(got) != 0 {
+				test.Errorf("reported %q, want nothing", got)
+			}
+		})
+	}
+}
+
+// A literal's finding names its value and the word, and says the entry's message.
+func TestConsistencyNoReplacedWordLiteralMessageSaysWhatToWrite(test *testing.T) {
+	test.Parallel()
+	result := rule_testing.RunTypedFiles(
+		test,
+		ConsistencyNoReplacedWord,
+		replacedWordFixture("subject.ts", `export type StatusType = 'Ready' | 'FetchError';`),
+		"subject.ts",
+	)
+	rule_testing.ExpectFindings(test, result, "replacedWordInLiteral")
+	want := "The string literal type `'FetchError'` says \"fetch\", a word the house has replaced. " +
+		replacedWordMessage
+	if got := result.Diagnostics[0].Message.Description; got != want {
+		test.Errorf("message = %q, want %q", got, want)
+	}
 }

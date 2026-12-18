@@ -8,6 +8,9 @@
         },
         "replacedWordInFileName": {
             "text": "File name \"{{fileName}}\" says \"{{word}}\", a word the house has replaced. {{message}}"
+        },
+        "replacedWordInLiteral": {
+            "text": "The string literal type `'{{value}}'` says \"{{word}}\", a word the house has replaced. {{message}}"
         }
     }
 }
