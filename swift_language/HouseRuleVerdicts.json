@@ -702,6 +702,12 @@
         "reason": "This is a Next.js routing convention."
     },
     {
+        "typeScriptRule": "structure/react-component-no-compiler-bailout",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "React Compiler compiles React components and hooks; Swift has neither, and no compiler that skips a function it can't compile."
+    },
+    {
         "typeScriptRule": "structure/react-component-no-const-assignment",
         "verdict": "NotApplicable",
         "swiftRule": null,

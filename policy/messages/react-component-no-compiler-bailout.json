@@ -1,0 +1,19 @@
+{
+    "rules": {
+        "TypeScript": "structure/react-component-no-compiler-bailout"
+    },
+    "phrases": {
+        "skipped": "React Compiler leaves `{{name}}` uncompiled, so it runs without the memoization the compiler would add, and the build says nothing."
+    },
+    "messages": {
+        "compilerTodo": {
+            "text": "<<skipped>> It holds a construct the compiler hasn't implemented: {{reasons}}. Write that construct another way, or move it into a function outside the component or hook."
+        },
+        "compilerOptOut": {
+            "text": "<<skipped>> It opts out: {{reasons}}. Remove the directive, or keep it with a disable comment saying why this one stays uncompiled."
+        },
+        "compilerSuppression": {
+            "text": "<<skipped>> A comment turns off a React rule the compiler relies on: {{reasons}}. Fix what that rule reports and remove the comment."
+        }
+    }
+}

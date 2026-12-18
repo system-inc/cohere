@@ -1,6 +1,7 @@
 // Package next_configuration reads a project's next.config through its program: which file it is, and what it turns
 // on. nexus's rules ask File for the file Next loads its configuration through, and the React rules ask
-// ReactCompilerFor whether Next runs the React Compiler on a file, and how.
+// ReactCompilerFor whether Next runs the React Compiler on a file, and how, and ServerComponentsOnly whether only
+// Next's server compilation, where the compiler never runs, holds it.
 //
 // It sits on type_checking's shelf, beside mapped_module, because rule packages in two namespaces ask it and a rule
 // package imports only leaf packages (TestRulePackagesStayLeaves), and because the guard that counts what each rule
