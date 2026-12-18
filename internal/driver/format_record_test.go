@@ -459,3 +459,115 @@ func TestAPlainRunFormatsOnlyWhatIsNotOnRecord(test *testing.T) {
 		test.Fatalf("a file the fixer rewrote was not fixed and formatted, it reads:\n%q\n%s", after, output)
 	}
 }
+
+// The record holds in a copy of the project taken with its cache, as a commit gate's extract is, and still follows the
+// formatter (#cqzwpnc). A release carries no formatter identity, so it keys on its version and commits: a copy at
+// another path read by the same release reads what the original recorded, and another release over the same bytes
+// and options starts over. A build that can name neither keys on its binary file, which under the project is named
+// from the root, so a copy with its installed binary reads the record too.
+func TestTheRecordHoldsInACopyAndFollowsTheRelease(test *testing.T) {
+	test.Parallel()
+	tree := map[string]string{
+		"tsconfig.json": fixScopeTsconfig,
+		"Cohere.ts": settings_fixture.CohereTypeScript(
+			"{ \"extends\": \"./NexusCohere.jsonc\", \"rules\": {} }\n",
+		),
+		"NexusCohere.jsonc":                   "{ \"format\": { \"ignore\": [] } }\n",
+		".gitignore":                          ".cache/\nnode_modules/\n",
+		"Tidy.ts":                             "export const tidy = 1;\n",
+		"Ugly.ts":                             "export const ugly   =   1\n",
+		"node_modules/@system-inc/cohere/bin": "an installed build\n",
+	}
+	released := func(version string, commit string, root string) inProcessRun {
+		stamp := provenance.Current()
+		stamp.Version, stamp.SelfCommit, stamp.SourceTreeModified, stamp.FormatterIdentity = version, commit, false, ""
+		return inProcessRun{provenance: stamp, executable: filepath.Join(root, "node_modules/@system-inc/cohere/bin")}
+	}
+	unstamped := func(root string) inProcessRun {
+		stamp := provenance.Current()
+		stamp.Version, stamp.FormatterIdentity = "dev", ""
+		return inProcessRun{provenance: stamp, executable: filepath.Join(root, "node_modules/@system-inc/cohere/bin")}
+	}
+	run := func(build inProcessRun, root string, arguments ...string) string {
+		test.Helper()
+		output, _ := runInProcessAs(test, build, root, nil, verboseArguments(arguments)...)
+		return output
+	}
+	const onRecord = "0 of 5 files not on record as formatted"
+
+	for _, scenario := range []struct {
+		name  string
+		build func(root string) inProcessRun
+	}{
+		{"a release", func(root string) inProcessRun { return released("0.2.1298", strings.Repeat("1", 40), root) }},
+		{"an unstamped build keyed on its installed binary", unstamped},
+	} {
+		test.Run(scenario.name, func(test *testing.T) {
+			test.Parallel()
+			original := filepath.Join(test.TempDir(), "lane")
+			writeTree(test, original, tree)
+			run(scenario.build(original), original, "--fix", "--format")
+			copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
+			copyTree(test, original, copied)
+			output := run(scenario.build(copied), copied, "--no-fix", "--format")
+			if !strings.Contains(output, onRecord) {
+				test.Fatalf("a copy taken with its cache did not read the record:\n%s", output)
+			}
+		})
+	}
+
+	// Each pair is a build that records and another over the same bytes and options, which must format every file:
+	// either its formatter can differ from the first's, or it cannot say. Each part of a release's key is varied
+	// alone, and a build whose release fields cannot vouch for its formatter keys on its binary, which here differs
+	// only in its modification time. The compiler and toolchain are held twice: the cache table refuses a file
+	// another compiler or toolchain wrote before the key is read, so those two rows pass without the key's fields.
+	const base = "0.2.1298"
+	commit := strings.Repeat("1", 40)
+	stamped := func(root string, change func(*provenance.Provenance)) inProcessRun {
+		build := released(base, commit, root)
+		change(&build.provenance)
+		return build
+	}
+	// unchanged leaves a release as stamped: the first build of a pair that varies one field in the second.
+	unchanged := func(*provenance.Provenance) {
+		// Nothing to change: the release as released is the build being compared against.
+	}
+	dirty := func(stamp *provenance.Provenance) { stamp.SourceTreeModified = true }
+	embedded := func(stamp *provenance.Provenance) { stamp.Module = "example.com/host v1.0.0 h1:sum" }
+	for _, pair := range []struct {
+		name          string
+		first, second func(*provenance.Provenance)
+		touchBinary   bool
+	}{
+		{"another version", unchanged, func(stamp *provenance.Provenance) { stamp.Version = "0.2.1299" }, false},
+		{"another commit", unchanged, func(stamp *provenance.Provenance) {
+			stamp.SelfCommit = strings.Repeat("2", 40)
+		}, false},
+		{"another compiler", unchanged, func(stamp *provenance.Provenance) {
+			stamp.CompilerCommit = strings.Repeat("3", 40)
+		}, false},
+		{"another toolchain", unchanged, func(stamp *provenance.Provenance) { stamp.GoToolchain = "go0.0.0" }, false},
+		{"two builds from modified trees at one version and commit", dirty, dirty, true},
+		{"two builds of a host that embeds cohere at one version and commit", embedded, embedded, true},
+	} {
+		test.Run(pair.name, func(test *testing.T) {
+			test.Parallel()
+			root := test.TempDir()
+			writeTree(test, root, tree)
+			run(stamped(root, pair.first), root, "--fix", "--format")
+			if pair.touchBinary {
+				later := time.Now().Add(time.Hour)
+				binary := filepath.Join(root, "node_modules/@system-inc/cohere/bin")
+				if touchError := os.Chtimes(binary, later, later); touchError != nil {
+					test.Fatal(touchError)
+				}
+			}
+			if output := run(stamped(root, pair.second), root, "--no-fix", "--format"); !strings.Contains(
+				output,
+				"all 5 files, because",
+			) {
+				test.Fatalf("a build whose formatter can differ trusted the record:\n%s", output)
+			}
+		})
+	}
+}

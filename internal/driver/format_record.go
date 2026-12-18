@@ -84,7 +84,7 @@ type formatRecord struct {
 // be read is an empty one, and absent says why.
 func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	record := &formatRecord{invocation: invocation, root: root, entries: map[string]program.FormatEntry{}}
-	key, formatRecordKeyError := formatRecordKey(invocation, root)
+	key, keyedOnBinary, formatRecordKeyError := formatRecordKey(invocation, root)
 	if formatRecordKeyError != nil {
 		record.absent = fmt.Sprintf(
 			"cohere could not identify its own binary (%v)",
@@ -99,7 +99,7 @@ func loadFormatRecord(invocation *cohereInvocation, root string) *formatRecord {
 	switch {
 	case section == nil:
 		record.absent = "no earlier check is on record"
-	case section.Key != key && invocation.provenance.FormatterIdentity == "":
+	case section.Key != key && keyedOnBinary:
 		// A build nobody stamped keys its record on the binary file itself (see formatRecordKey), so a copy of the
 		// same build, or the same file rebuilt or touched, reads as another formatter. Said so, since a build that
 		// misses on every run would otherwise read as a formatter that changes every run (#9h6g0s3).
@@ -119,20 +119,37 @@ func formatRecordOff(invocation *cohereInvocation, reason string) *formatRecord 
 	return &formatRecord{invocation: invocation, absent: reason, entries: map[string]program.FormatEntry{}}
 }
 
-// formatRecordKey is what the record's section must have been written under to be read: the formatter's
-// identity, stamped by the launcher at build time (see dispatch.FormatterIdentity), so a cohere commit
-// that leaves the formatter alone leaves the record valid.
+// formatRecordKey is what the record's section must have been written under to be read, and whether it is the binary
+// file's own key. The cache table no longer guards this section against a cohere commit (it keeps the section across
+// one for this key to decide), so the key carries the whole claim, and it must change whenever the formatter can:
 //
-// The cache table no longer guards this section against a cohere commit (it keeps the section across one
-// for this key to decide), so the key carries the whole claim. A build nobody stamped, such as a `go
-// build` or a test binary, cannot say what its formatter is, so its key is the binary itself, which no
-// other build shares.
-func formatRecordKey(invocation *cohereInvocation, root string) (string, error) {
+//   - a build the launcher stamped with its formatter's identity (see dispatch.FormatterIdentity) keys on that, so a
+//     cohere commit that leaves the formatter alone leaves the record valid;
+//   - a release keys on its version and the commits and toolchain it was built from, which fix its formatter, when
+//     it was built from a clean tree as cohere itself: a modified tree or a host that embeds cohere and stamps its own
+//     version can hold another formatter under the same fields;
+//   - any other build, such as a `go build` or a test binary, cannot say what its formatter is, so its key is the
+//     binary file itself, which no other build shares.
+//
+// None of them holds where the project sits, so a copy of the project taken with its cache, as a commit gate's extract
+// is, reads the record its original wrote (#cqzwpnc): formatting is a function of a file's bytes and the options each
+// entry holds, and entries are named from the root. A binary installed under the project is named by its path from
+// the root, with its size and modification time (program.RelocatableRunCacheKeyParts).
+func formatRecordKey(invocation *cohereInvocation, root string) (string, bool, error) {
 	if identity := invocation.provenance.FormatterIdentity; identity != "" {
-		return "formatter " + identity, nil
+		return "formatter " + identity, false, nil
 	}
-	return program.RunCacheKeyRunning(invocation.executable, invocation.runningExecutable, nil,
-		program.NewPathAnchor(root).Resolved(), "format-record")
+	if released := invocation.provenance; !released.IsDevelopment() && released.SelfCommit != "" &&
+		!released.SourceTreeModified && released.Module == "" {
+		return strings.Join([]string{"release", released.Version, released.SelfCommit, released.CompilerCommit,
+			released.GoToolchain, released.Platform}, "\x00"), false, nil
+	}
+	parts, keyError := program.RelocatableRunCacheKeyParts(invocation.executable, invocation.runningExecutable,
+		program.NewPathAnchor(root), "format-record")
+	if keyError != nil {
+		return "", true, keyError
+	}
+	return parts.Key(), true, nil
 }
 
 // unformatted returns the files whose current bytes are not on record as formatted under the options
