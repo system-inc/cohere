@@ -634,6 +634,23 @@ func TestConsistencyRequireIdentifierCasingJudgesObjectTypeKeys(test *testing.T)
 			"export interface BaseAddress { country_code: string }\nexport interface Address extends BaseAddress { country_code: string; postal_code: string }\n",
 			[]string{"country_code", "postal_code"},
 		},
+		// A type made from an External schema writes no keys of its own, so it has nothing to judge, whatever its
+		// name. A key written by hand beside the schema is ours, even when its value reads the schema.
+		{
+			"a type inferred from an External schema",
+			"subject.ts",
+			"const AddressExternalSchema = { country_code: 'GB' } as const;\n" +
+				"export type AddressType = typeof AddressExternalSchema;\n" +
+				"export type AddressKeysType = { [Key in keyof typeof AddressExternalSchema]: string };\n",
+			nil,
+		},
+		{
+			"a key written by hand beside an External schema",
+			"subject.ts",
+			"const AddressExternalSchema = { country_code: 'GB' } as const;\n" +
+				"export type AddressType = { country_code: (typeof AddressExternalSchema)['country_code'] };\n",
+			[]string{"country_code"},
+		},
 		{
 			"a key an External base declares",
 			"subject.ts",
