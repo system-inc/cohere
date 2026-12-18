@@ -63,6 +63,25 @@ func TestNetworkNoForbiddenImportFires(test *testing.T) {
 			"import { useQuery } from '@tanstack/react-query';\nexport const Use = useQuery;\n",
 			[]string{"noDirectTanStackQuery"},
 		},
+		// NetworkService's module keeps its reads and writes on its own store, so TanStack has no
+		// home there either. The module spans internal/ and a vendored Structure folder too.
+		{
+			"tanstack inside NetworkService.ts", "/repository/source/services/network/NetworkService.ts",
+			"import { QueryClient } from '@tanstack/react-query';\nexport const Use = QueryClient;\n",
+			[]string{"noDirectTanStackQuery"},
+		},
+		{
+			"tanstack inside NetworkService's provider",
+			"/repository/source/services/network/NetworkServiceProvider.tsx",
+			"import { QueryClientProvider } from '@tanstack/react-query';\nexport const Use = QueryClientProvider;\n",
+			[]string{"noDirectTanStackQuery"},
+		},
+		{
+			"tanstack inside NetworkService's internal cache",
+			"/repository/libraries/structure/source/services/network/internal/NetworkServiceCache.ts",
+			"import { QueryClient } from '@tanstack/react-query';\nexport const Use = QueryClient;\n",
+			[]string{"noDirectTanStackQuery"},
+		},
 	}
 	for _, testCase := range cases {
 		test.Run(testCase.name, func(test *testing.T) {
@@ -84,22 +103,6 @@ func TestNetworkNoForbiddenImportStaysSilent(test *testing.T) {
 		{
 			"the wrapper being used as intended", forbiddenImportFile,
 			"import { useGraphQlQuery } from '@structure/source/services/network/NetworkService';\nexport const Use = useGraphQlQuery;\n",
-		},
-		// NetworkService's module, which is where TanStack is set up. A rule that forbade it here
-		// would forbid the thing it asks people to use. The module spans internal/ too.
-		{
-			"tanstack inside NetworkService.ts", "/repository/source/services/network/NetworkService.ts",
-			"import { QueryClient } from '@tanstack/react-query';\nexport const Use = QueryClient;\n",
-		},
-		{
-			"tanstack inside NetworkService's provider",
-			"/repository/source/services/network/NetworkServiceProvider.tsx",
-			"import { QueryClientProvider } from '@tanstack/react-query';\nexport const Use = QueryClientProvider;\n",
-		},
-		{
-			"tanstack inside NetworkService's internal cache",
-			"/repository/libraries/structure/source/services/network/internal/NetworkServiceCache.ts",
-			"import { QueryClient } from '@tanstack/react-query';\nexport const Use = QueryClient;\n",
 		},
 		// The apollo exemption is deliberately absent, so this is the boundary: the prefix must be
 		// the scope rather than any occurrence of the word.

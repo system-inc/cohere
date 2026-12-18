@@ -20,10 +20,12 @@
 //     twins skip an optional or literal flag. A companion is a field named error, errors, message, value, result,
 //     reason or data, the same way, of any type. The first flag in declaration order is the one reported.
 //   - The twins' exemptions are kept as they are, so the three languages decide the same field set the same way: a
-//     flag with no companion is ordinary state; a field set carrying any of TanStack Query's own fields (isLoading,
-//     isPending, isFetching, isRefetching, status) or every field of Cloudflare API v4's envelope (success, errors,
-//     messages, result) mirrors a third party's result, and a status beside ok mirrors an HTTP reply in Go as well;
-//     isSuccess beside isError is one settled state seen from two sides; a name ending Properties is display state.
+//     flag with no companion is ordinary state; a field set carrying any of TanStack Query's field names (isLoading,
+//     isPending, isFetching, isRefetching, status) is the shape Structure's older read and write hooks keep for their
+//     callers, whose naming is not decided here until those hooks leave, and a status beside ok mirrors an HTTP reply
+//     in Go as well; every field of Cloudflare API v4's envelope (success, errors, messages, result) mirrors a third
+//     party's result; isSuccess beside isError is one settled state seen from two sides; a name ending Properties is
+//     display state.
 //
 // What it leaves alone, and why: a function's (value, ok) or (value, error) results, which are Go's idiom for this and
 // not a field set; an interface's methods; and a struct type spelled inline, in a var, a composite literal, a slice's
@@ -84,8 +86,9 @@ var resultCompanionNames = map[string]bool{
 	"result": true, "reason": true, "data": true,
 }
 
-// thirdPartyRequestFieldNames are TanStack Query's own fields. A field set carrying one beside its flag mirrors a
-// third party's request result rather than declaring one, so the naming is not ours.
+// thirdPartyRequestFieldNames are TanStack Query's field names, which Structure's older read and write hooks keep for
+// their callers. A field set carrying one beside its flag is that request shape, whose naming is not decided here, and
+// the twins skip it the same way. The skip retires when those hooks leave.
 var thirdPartyRequestFieldNames = map[string]bool{
 	"isLoading": true, "isPending": true, "isFetching": true, "isRefetching": true, "status": true,
 }
@@ -222,7 +225,7 @@ func booleanOutcomeFlag(fields []field) *field {
 	if !hasCompanion {
 		return nil
 	}
-	// Mirroring a third party's request result rather than declaring our own.
+	// TanStack Query's field names, the shape Structure's older hooks keep, so the naming is not decided here.
 	for key := range thirdPartyRequestFieldNames {
 		if keys[key] {
 			return nil

@@ -50,39 +50,31 @@ func messageNoDirectGraphqlImport() rule.Message {
 	}
 }
 
-// NetworkNoForbiddenImport flags a direct import of a library NetworkService wraps or replaces.
+// NetworkNoForbiddenImport flags a direct import of a library NetworkService replaces.
 //
 //	valid:   import { useGraphQlQuery } from '@structure/source/services/network/NetworkService'
-//	valid:   import { QueryClient } from '@tanstack/react-query'   (inside source/services/network/ only)
-//	invalid: import { useQuery } from '@tanstack/react-query'
+//	invalid: import { useQuery } from '@tanstack/react-query'   (anywhere, NetworkService's module too)
 //	invalid: import { gql } from '@apollo/client'
 //	invalid: import { graphql } from '../generated/graphql'
 //
 // Three message ids because the three imports are forbidden for three different reasons, and a
-// reader who sees the wrong one goes looking for the wrong fix. TanStack is wrapped, Apollo is
-// replaced, and the generated `graphql` is a type-information problem rather than a client problem.
+// reader who sees the wrong one goes looking for the wrong fix. TanStack is a second cache beside
+// NetworkService's own store, Apollo is a second GraphQL client, and the generated `graphql` is a
+// type-information problem rather than a client problem.
 //
-// The three tests are deliberately different shapes, matching the original. TanStack is an exact
-// match with NetworkService's module exempt, Apollo is a prefix match so every package under the scope is caught,
-// and the generated import only reports when the `graphql` specifier is actually named, since a
-// generated path is a normal thing to import types from.
+// The three tests are deliberately different shapes. TanStack is an exact match that holds in every
+// file, so nothing quietly brings it back, Apollo is a prefix match so every package under the scope
+// is caught, and the generated import only reports when the `graphql` specifier is actually named,
+// since a generated path is a normal thing to import types from.
 //
 // No fix. Each of the three wants a different replacement, and choosing it means knowing what the
 // call site was doing with the import.
 var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 	Name: "structure/network-no-forbidden-import",
-	// FileContextFor reads the file's path from the project root, which reads where the tsconfig sits.
-	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
 		}
-
-		// TanStack is allowed where it is configured: NetworkService's module, by where it lives. It
-		// once also exempted any Providers.tsx, after Structure's providers stopped importing
-		// TanStack, which left a hole the ban was meant to close.
-		fileContext := FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot())
-		isTanStackExempt := fileContext.IsNetworkServiceFile
 
 		return rule.Listeners{
 			ast.KindImportDeclaration: func(node *ast.Node) {
@@ -92,7 +84,9 @@ var NetworkNoForbiddenImport = rule.Rule[rule.NoOptions]{
 				}
 				source := declaration.ModuleSpecifier.Text()
 
-				if source == "@tanstack/react-query" && !isTanStackExempt {
+				// No folder is exempt, NetworkService's module included: its reads and writes live on
+				// its own store, so a TanStack import anywhere is a second cache coming back.
+				if source == "@tanstack/react-query" {
 					ruleContext.ReportNode(node, messageNoDirectTanStackQuery())
 				}
 

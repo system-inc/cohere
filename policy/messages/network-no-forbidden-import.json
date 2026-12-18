@@ -4,7 +4,7 @@
     },
     "messages": {
         "noDirectTanStackQuery": {
-            "text": "This imports @tanstack/react-query directly. NetworkService wraps it, and the wrapper is where the query client, the cache keys, the retry policy and the error shaping live. A component holding its own useQuery gets a different client and a different cache, so its data goes stale independently of everything else on the page. NetworkService's own module, source/services/network/, is exempt, since that is where TanStack is configured."
+            "text": "This imports @tanstack/react-query. NetworkService keeps every read and write on its own store, which is where the cache keys, the retry policy and the error shaping live. A TanStack query brings a second client and a second cache, so its data goes stale independently of everything else on the page. Read through NetworkService instead."
         },
         "noDirectApollo": {
             "text": "This imports Apollo directly. NetworkService replaced it rather than wrapping it, so an Apollo import pulls a second GraphQL client into the bundle and gives this one call site a cache nothing else reads or invalidates."
