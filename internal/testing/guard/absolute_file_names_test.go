@@ -52,9 +52,9 @@ import (
 // the checkout sits. Eight sites read it: nexus/consistency_require_test_beside_subject.go,
 // nexus/test_material_reach.go, nexus/boundary_no_worker_translations_import.go, boundaries/dependencies.go,
 // base/boundary_no_module_worker_import.go, nexus/next_configuration_closure.go,
-// nexus/concurrency_no_check_then_write.go and next_configuration/react_compiler.go. A follow-up task under
-// #cqzwpnc moves them to the program's answer for the resolved file, Program.IsSourceFileFromExternalLibrary, which
-// is never true of a file the tsconfig names and which the findings key carries for every other file.
+// nexus/concurrency_no_check_then_write.go and next_configuration/react_compiler.go. #4xwym8y moves them to the
+// program's answer for the resolved file, Program.IsSourceFileFromExternalLibrary, which is never true of a file the
+// tsconfig names and which the findings key carries for every other file.
 func TestRulesTestAFilesPathFromTheRootNeverItsAbsoluteName(test *testing.T) {
 	test.Parallel()
 	root, absolutePathError := filepath.Abs("../../..")
