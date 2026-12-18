@@ -13,34 +13,39 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/streams"
 )
 
-// Lanes (#q4a1a3z): a run testing many packages holds its tokens in lanes, one go test at a time per token, each over a
-// small batch of the packages taken from one queue, so a token it borrowed goes back between two batches whenever
-// anyone waits in line, never by stopping a go process.
+// Lanes (#q4a1a3z): a run testing many packages holds each of its tokens as slots, the token's packages of them, each
+// slot one go test at a time over a small batch of the packages taken from one queue, so a token it borrowed goes back
+// between two batches whenever anyone waits in line, never by stopping a go process.
 //
 // Go's -p and `GOMAXPROCS` are fixed when a process starts, so a run's share can only change between its go commands
 // (tokenRun.step), and a run that is one go test over five hundred packages has no such moment: at an api landing on
 // 2026-12-17 a commit verify waited 392 s for a token while submit's tests for lint_rules held their own and two
-// borrowed, and its own tests then took 313 s. In lanes, a borrowed token's lane takes its next batch only while no one
-// waits, so a waiter's longest wait for it is one batch of one lane, and the waiter first in line, a commit gate ahead
-// of everyone, takes the token as the lane gives it back.
+// borrowed, and its own tests then took 313 s. In lanes, a borrowed token's slots take their next batch only while no
+// one waits, so a waiter's longest wait for it is one batch of each of the token's slots, and the waiter first in line,
+// a commit gate ahead of everyone, takes the token as its last slot gives it back.
 //
-// The token the run took in line is its own lane, which runs until the queue is empty. Before each of its batches it
-// borrows what the pool lets it (borrowTokens: all but one free token, none while anyone waits or a quiet window
-// holds), each borrowed token a lane of its own, so a run that started on a busy pool widens once the pool goes idle.
-// Every lane runs at one token's share, so the threads in use are the tokens' threads, as the pool holds them.
+// A slot runs its batch's packages one after another (-p=1) on the token's threads, so it never sits idle inside a
+// batch waiting on a long package beside it: a token's slots together are its -p, and each runs at its own pace. Lanes
+// of a token's whole share, one go test of 16 packages at -p=2, held one slot idle until the batch's slowest package
+// ended, and with command/steward among them that was most of twenty minutes of half the share (Dec 17).
 //
-// Each batch's output is held until the batch ends and then written whole, so two lanes' lines never interleave, and
+// The token the run took in line is its own, whose slots run until the queue is empty. Before each of their batches
+// they borrow what the pool lets the run (borrowTokens: all but one free token, none while anyone waits or a quiet
+// window holds), each borrowed token its slots, so a run that started on a busy pool widens once the pool goes idle.
+// The threads in use are the tokens' threads, as the pool holds them.
+//
+// Each batch's output is held until the batch ends and then written whole, so two slots' lines never interleave, and
 // the run's exit code is the highest any batch's go test exited with: go test exits 1 for a failed test or a package
 // that doesn't build, as it would have over every package at once.
 
-// laneBatchPackages is how many packages one lane's go test runs. A go test whose packages all replay cost about 1.6 s
-// for 8 packages and 4 s for 32 at a load of 55 (Dec 17), most of it the command's own start, so a batch of 16 costs a
-// few seconds when nothing reruns and bounds a waiter's wait to one batch of one lane, at one token's share, when
+// laneBatchPackages is how many packages one slot's go test runs. A go test whose packages all replay cost about 1.6 s
+// for 8 packages and 4 s for 32 at a load of 55 (Dec 17), most of it the command's own start, so a batch of 8 costs
+// under a second a package when nothing reruns and bounds a waiter's wait to one batch of each of a token's slots when
 // something does.
-const laneBatchPackages = 16
+const laneBatchPackages = 8
 
-// laneTest runs one batch's go test in environment, a token's share, writing what go test prints to output and errors,
-// and returns its exit code.
+// laneTest runs one batch's go test in environment, a slot's share, one package at a time on the token's threads,
+// writing what go test prints to output and errors, and returns its exit code.
 type laneTest func(environment []string, packages []string, output io.Writer, errors io.Writer) int
 
 // runHandback is a borrowed token a run's lane gave back because someone waited: when, which token, and how many waited
@@ -80,7 +85,19 @@ func batches(packages []string, size int) [][]string {
 	return cut
 }
 
-// lanes is one run's lanes over its queue of batches.
+// laneToken is one token a run in lanes holds, its own or borrowed, and its slots.
+type laneToken struct {
+	held *heldSlot
+	own  bool
+	// slots is how many of its slots still run.
+	slots int
+	// handingBack is whether the token goes back to someone waiting once its slots end their batches.
+	handingBack bool
+	// waiting is how many waited when it was set to go back.
+	waiting int
+}
+
+// lanes is one run's tokens and their slots over its queue of batches.
 type lanes struct {
 	run  *tokenRun
 	base []string
@@ -88,39 +105,73 @@ type lanes struct {
 	// output and errors are where every batch's output is written whole, and the lanes' own lines.
 	output, errors io.Writer
 
-	// mutex guards the queue, the code, the run's record fields and every write.
+	// mutex guards the queue, the code, the tokens' counts, the run's record fields and every write.
 	mutex sync.Mutex
 	queue [][]string
 	next  int
 	code  int
-	// borrowedLanes are the lanes running on borrowed tokens, which drive waits for before it returns.
-	borrowedLanes sync.WaitGroup
-	live          int
+	// borrowed is how many borrowed tokens the run holds, and pending how many of them are going back, their slots
+	// still ending their batches: a token going back is the waiter's, counted as free.
+	borrowed, pending int
+	// tokens are the tokens the run holds in lanes, its own and borrowed, by number.
+	tokens map[int]*laneToken
+	// borrowing makes one borrow at a time, since every slot of the own token borrows.
+	borrowing sync.Mutex
+	slots     sync.WaitGroup
 }
 
-// drive runs the run's own lane, borrowing lanes before each of its batches, waits for every borrowed lane to give its
-// token back, and returns the run's exit code.
+// drive starts the own token's slots, waits for every slot, its own and its borrowed tokens', to end, and returns the
+// run's exit code.
 func (lanes *lanes) drive() int {
-	own := budgetEnvironment(lanes.base, lanes.run.shape)
-	for {
-		lanes.borrow()
-		batch, found := lanes.take()
-		if !found {
-			break
-		}
-		lanes.runBatch(own, batch)
-	}
-	lanes.borrowedLanes.Wait()
+	lanes.start(lanes.run.held, true)
+	lanes.slots.Wait()
 	return lanes.code
 }
 
-// borrow takes what the pool lets the run borrow, a lane for each token, and says so.
+// start runs the slots of a token held, the pool's packages of them, own when it is the run's own token.
+func (lanes *lanes) start(held *heldSlot, own bool) {
+	slots := max(lanes.run.shape.packages, 1)
+	lanes.mutex.Lock()
+	if lanes.tokens == nil {
+		lanes.tokens = map[int]*laneToken{}
+	}
+	lanes.tokens[held.number] = &laneToken{held: held, own: own, slots: slots}
+	lanes.mutex.Unlock()
+	environment := budgetEnvironment(lanes.base, poolShape{tokens: lanes.run.shape.tokens, packages: 1,
+		threads: lanes.run.shape.threads})
+	for range slots {
+		lanes.slots.Go(func() { lanes.slot(held.number, own, environment) })
+	}
+}
+
+// slot runs batches for token number until the queue is empty or, for a borrowed token, someone waits in line. The own
+// token's slots borrow before each batch; a borrowed token's look at the line before each.
+func (lanes *lanes) slot(number int, own bool, environment []string) {
+	for {
+		if own {
+			lanes.borrow()
+		} else if lanes.goingBack(number) {
+			lanes.slotEnded(number)
+			return
+		}
+		batch, found := lanes.take()
+		if !found {
+			lanes.slotEnded(number)
+			return
+		}
+		lanes.runBatch(environment, batch)
+	}
+}
+
+// borrow takes what the pool lets the run borrow and starts each token's slots, and says so.
 func (lanes *lanes) borrow() {
+	lanes.borrowing.Lock()
+	defer lanes.borrowing.Unlock()
 	lanes.mutex.Lock()
 	remaining := len(lanes.queue) - lanes.next
 	lanes.mutex.Unlock()
 	if remaining < 2 {
-		// One batch left is the own lane's: a borrowed lane would have nothing to take.
+		// One batch left is a slot's of the own token: a borrowed token would have nothing to take.
 		return
 	}
 	borrowed := borrowTokens(lanes.run.directory, lanes.run.shape, lanes.run.held.number, lanes.run.what,
@@ -129,79 +180,65 @@ func (lanes *lanes) borrow() {
 		return
 	}
 	lanes.mutex.Lock()
-	lanes.live += len(borrowed)
-	lanes.run.mostTokens = max(lanes.run.mostTokens, 1+lanes.live)
+	lanes.borrowed += len(borrowed)
+	lanes.run.mostTokens = max(lanes.run.mostTokens, 1+lanes.borrowed)
 	// Ignored: a line to the terminal that fails to write has nowhere else to go, and the lanes go on either way.
-	_, _ = fmt.Fprintf(
-		lanes.errors,
-		"steward: the pool is idle, so %s borrows %s, a lane each of %d packages at a time on "+
-			"%d threads\n",
-		lanes.run.what,
-		tokenNumbers(borrowed),
-		lanes.run.shape.packages,
-		lanes.run.shape.threads,
-	)
+	_, _ = fmt.Fprintf(lanes.errors, "steward: the pool is idle, so %s borrows %s, %d slots each of one package at "+
+		"a time on %d threads\n", lanes.run.what, tokenNumbers(borrowed), max(lanes.run.shape.packages, 1),
+		lanes.run.shape.threads)
 	lanes.mutex.Unlock()
-	for _, token := range borrowed {
-		lanes.borrowedLanes.Go(func() { lanes.borrowedLane(token) })
+	for _, held := range borrowed {
+		lanes.start(held, false)
 	}
 }
 
-// borrowedLane runs batches on a borrowed token until the queue is empty or someone waits in line, then gives the
-// token back. It looks at the line before every batch, so a waiter takes the token one batch after it joined.
-func (lanes *lanes) borrowedLane(token *heldSlot) {
-	environment := budgetEnvironment(lanes.base, lanes.run.shape)
-	for {
-		if lanes.handedBackFor(token) {
-			return
-		}
-		batch, found := lanes.take()
-		if !found {
-			lanes.giveUp(token)
-			return
-		}
-		lanes.runBatch(environment, batch)
-	}
-}
-
-// handedBackFor gives token back, and says so, when more runs wait in line than there are free tokens, or a quiet
-// window opened, and reports whether it did. A token another lane just gave back is the waiter's to take, so two lanes
-// seeing one waiter give back one token between them: the look and the release are one step under the lanes' lock, so
-// the second lane looks after the first released. A handback to someone waiting goes in the run's record.
-func (lanes *lanes) handedBackFor(token *heldSlot) bool {
+// goingBack reports whether a slot of borrowed token number ends here because the token goes back: it already does, or
+// more runs wait in line than there are free tokens and tokens going back, or a quiet window opened. The look and the
+// mark are one step under the lanes' lock, so two tokens seeing one waiter send one back between them.
+func (lanes *lanes) goingBack(number int) bool {
 	lanes.mutex.Lock()
 	defer lanes.mutex.Unlock()
-	waiting := len(waiters(lanes.run.directory))
-	quiet, _ := quietHolds(lanes.run.directory, time.Now())
-	if waiting <= freeTokens(lanes.run.directory, lanes.run.shape.tokens) && !quiet {
-		return false
-	}
-	token.release()
-	lanes.live--
-	if waiting > 0 {
-		lanes.run.handedBack = append(lanes.run.handedBack, runHandback{At: time.Now(), Token: token.number,
-			Waiting: waiting})
-		// Ignored: a line to the terminal that fails to write has nowhere else to go, and the lanes go on either way.
-		_, _ = fmt.Fprintf(lanes.errors, "steward: %d %s in line, so %s gives back borrowed token %d after its batch\n",
-			waiting, plural(waiting, "run waits", "runs wait"), lanes.run.what, token.number)
+	token := lanes.tokens[number]
+	if token.handingBack {
 		return true
 	}
-	// Ignored: a line to the terminal that fails to write has nowhere else to go, and the lanes go on either way.
-	_, _ = fmt.Fprintf(
-		lanes.errors,
-		"steward: a quiet window opened, so %s gives back borrowed token %d after its batch\n",
-		lanes.run.what,
-		token.number,
-	)
+	waiting := len(waiters(lanes.run.directory))
+	quiet, _ := quietHolds(lanes.run.directory, time.Now())
+	if waiting <= freeTokens(lanes.run.directory, lanes.run.shape.tokens)+lanes.pending && !quiet {
+		return false
+	}
+	token.handingBack, token.waiting = true, waiting
+	lanes.pending++
 	return true
 }
 
-// giveUp gives a borrowed token back once the queue holds nothing more for its lane.
-func (lanes *lanes) giveUp(token *heldSlot) {
-	token.release()
+// slotEnded ends one of token number's slots, and with its last a borrowed token goes back: to whoever waits, in the
+// run's record and said, or to the pool once the queue is empty.
+func (lanes *lanes) slotEnded(number int) {
 	lanes.mutex.Lock()
-	lanes.live--
-	lanes.mutex.Unlock()
+	defer lanes.mutex.Unlock()
+	token := lanes.tokens[number]
+	token.slots--
+	if token.slots > 0 || token.own {
+		return
+	}
+	token.held.release()
+	lanes.borrowed--
+	if !token.handingBack {
+		return
+	}
+	lanes.pending--
+	if token.waiting == 0 {
+		// Ignored: a line to the terminal that fails to write has nowhere else to go, and the lanes go on either way.
+		_, _ = fmt.Fprintf(lanes.errors, "steward: a quiet window opened, so %s gives back borrowed token %d after "+
+			"its batches\n", lanes.run.what, token.held.number)
+		return
+	}
+	lanes.run.handedBack = append(lanes.run.handedBack, runHandback{At: time.Now(), Token: token.held.number,
+		Waiting: token.waiting})
+	// Ignored: a line to the terminal that fails to write has nowhere else to go, and the lanes go on either way.
+	_, _ = fmt.Fprintf(lanes.errors, "steward: %d %s in line, so %s gives back borrowed token %d after its batches\n",
+		token.waiting, plural(token.waiting, "run waits", "runs wait"), lanes.run.what, token.held.number)
 }
 
 // freeTokens is how many of the pool's tokens are free.

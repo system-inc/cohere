@@ -114,19 +114,22 @@ func waitInTheLine(test *testing.T, directory string, tokens int, took chan<- *h
 	}
 }
 
-// A run in lanes holding its own token and two it borrowed, with the pool's last token held by another run, gives one
-// borrowed token back as soon as the batch its lane was running ends, once a commit gate waits in line, and the gate
-// takes it then, while the run's other two lanes go on (#q4a1a3z). Before lanes the run was one go test holding three
-// tokens to its end, and a gate waited it out: 392 s at an api landing on 2026-12-17. The handback is in the run's
-// record, with the one who waited. Then the run ends with every batch run once.
-func TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch(test *testing.T) {
+// A run in lanes holding its own token and two it borrowed, two slots to a token, with the pool's last token held by
+// another run, gives one borrowed token back as soon as both its slots end the batches they were running, once a commit
+// gate waits in line, and the gate takes it then, while the run's other four slots go on (#q4a1a3z). Before lanes the
+// run was one go test holding three tokens to its end, and a gate waited it out: 392 s at an api landing on 2026-12-17.
+// The handback is in the run's record, with the one who waited. Then the run ends with every batch run once.
+func TestABorrowedTokenGoesToAWaitingGateAtItsSlotsNextBatch(test *testing.T) {
 	test.Parallel()
-	fixture, inLanes := newLaneFixture(test, 12)
+	fixture, inLanes := newLaneFixture(test, 16)
 	code := make(chan int, 1)
 	go func() { code <- inLanes.drive() }()
 
-	// The own lane and two borrowed, a token left free for whoever comes next.
-	running := []string{fixture.next(test), fixture.next(test), fixture.next(test)}
+	// The own token's two slots and two borrowed tokens' four, a token left free for whoever comes next.
+	running := []string{}
+	for range 6 {
+		running = append(running, fixture.next(test))
+	}
 	if free := freeTokens(fixture.directory, fixture.shape.tokens); free != 1 {
 		test.Fatalf("the run in lanes left %d tokens free, want 1 with its own and two borrowed held", free)
 	}
@@ -146,7 +149,7 @@ func TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch(test *testing.T)
 		}
 	}
 
-	// The three batches running end; each lane looks at the line before its next batch.
+	// The six batches running end; each borrowed token's slots look at the line before their next batch.
 	for _, name := range running {
 		close(fixture.releases[name])
 	}
@@ -157,10 +160,13 @@ func TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch(test *testing.T)
 		}
 		defer gate.release()
 	case <-time.After(30 * time.Second):
-		test.Fatal("the gate waited 30 s after every running batch ended: no borrowed lane gave its token back")
+		test.Fatal("the gate waited 30 s after every running batch ended: no borrowed token went back")
 	}
-	// Both lanes still running took their next batch: one borrowed lane gave its token back, not both.
-	still := []string{fixture.next(test), fixture.next(test)}
+	// The four slots still running took their next batch: one borrowed token went back, not both.
+	still := []string{}
+	for range 4 {
+		still = append(still, fixture.next(test))
+	}
 	inLanes.mutex.Lock()
 	handedBack := append([]runHandback(nil), fixture.run.handedBack...)
 	inLanes.mutex.Unlock()
@@ -168,11 +174,11 @@ func TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch(test *testing.T)
 		test.Errorf("the run recorded handbacks %+v, want one, with one waiting", handedBack)
 	}
 
-	// The rest run on the two lanes left, each batch once.
+	// The rest run on the four slots left, each batch once.
 	for _, name := range still {
 		close(fixture.releases[name])
 	}
-	for finished := 5; finished < 12; finished++ {
+	for finished := 10; finished < 16; finished++ {
 		close(fixture.releases[fixture.next(test)])
 	}
 	if got := <-code; got != 0 {
@@ -180,13 +186,14 @@ func TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch(test *testing.T)
 	}
 	fixture.mutex.Lock()
 	defer fixture.mutex.Unlock()
-	if len(fixture.ran) != 12 {
-		test.Errorf("the lanes ran %d batches, %v, want each of the 12 once", len(fixture.ran), fixture.ran)
+	if len(fixture.ran) != 16 {
+		test.Errorf("the lanes ran %d batches, %v, want each of the 16 once", len(fixture.ran), fixture.ran)
 	}
 }
 
 // A run in lanes keeps the highest exit code any batch's go test ended with, and runs every batch however one ends, as
-// one go test over every package would, its own lane and the two it borrows on an idle pool of four side by side.
+// one go test over every package would, its own token's slots and those of the two it borrows on an idle pool of four
+// side by side.
 func TestARunInLanesEndsWithItsWorstBatchsCode(test *testing.T) {
 	test.Parallel()
 	directory := test.TempDir()
