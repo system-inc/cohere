@@ -21,7 +21,7 @@ import (
 // and a Warm take it whole, and a Preview and a person's Local run never do.
 func TestTheRunsReasonDecidesWhetherItTakesTheWholeBox(test *testing.T) {
 	test.Parallel()
-	change := strings.Repeat("a", 40)
+	change, base := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	task := fixtureTask
 	for _, row := range []struct {
 		name   string
@@ -29,9 +29,10 @@ func TestTheRunsReasonDecidesWhetherItTakesTheWholeBox(test *testing.T) {
 		whole  bool
 	}{
 		{name: "an Integrate", inputs: stewardInputs{runReason: report.RunReasonIntegrate, change: &change,
-			task: &task}, whole: true},
+			base: &base, task: &task}, whole: true},
 		{name: "a Warm", inputs: stewardInputs{runReason: report.RunReasonWarm, task: &task}, whole: true},
-		{name: "a Preview", inputs: stewardInputs{runReason: report.RunReasonPreview, change: &change, task: &task}},
+		{name: "a Preview", inputs: stewardInputs{runReason: report.RunReasonPreview, change: &change, base: &base,
+			task: &task}},
 		{name: "a Local run", inputs: stewardInputs{runReason: report.RunReasonLocal}},
 	} {
 		options, parseError := parseIntegrateJobOptions(nil, row.inputs)
