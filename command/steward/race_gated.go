@@ -46,6 +46,10 @@ var raceGated = []raceEntry{
 					reason: "it starts goroutines itself (commit_gate_test.go)",
 				},
 				{
+					test:   "TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch",
+					reason: "it starts goroutines itself, and its lanes run side by side (lanes_test.go)",
+				},
+				{
 					test:   "TestALandAndAFillNeverWaitOnAFullPool",
 					reason: "it starts goroutines itself (integrate_job_run_whole_box_test.go)",
 				},
@@ -116,6 +120,11 @@ var raceGated = []raceEntry{
 					claims: []raceClaim{
 						{test: "TestEveryFileOfABulkCheckoutIsProvenInItsIndex", width: 8},
 						{test: "TestAChangedFileAmongABulkCheckoutsIsUnproven", width: 8},
+					}},
+				{site: "lanes.go:lanes.borrow#1", digest: "b4a04c3c",
+					claims: []raceClaim{
+						{test: "TestABorrowedLaneGivesItsTokenToAWaitingGateAtItsNextBatch", width: 2},
+						{test: "TestARunInLanesEndsWithItsWorstBatchsCode", width: 2},
 					}},
 				{site: "integrate_job_run_leftovers.go:integrateJobRun.setAsideLeftovers#1", digest: "0a185c82",
 					claims: []raceClaim{

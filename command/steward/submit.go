@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -467,23 +468,30 @@ func submitTests(worktree string, head string) (int, string) {
 	if standIn := os.Getenv(submitTestsVariable); standIn != "" {
 		return runAttached(nil, tree, append(os.Environ(), "PWD="+tree), standIn, nil), ""
 	}
-	note := ""
-	code := withToken("submit", "submit's tests at "+shortCommit(head), func(environment []string) int {
+	// Its tests run in lanes (lanes.go), so a token they borrowed goes back between two batches to anyone who
+	// waits: a commit gate waited 392 s behind one go test of every package holding three tokens (#q4a1a3z).
+	token, takeCode := takeSteppedToken("submit", "submit's tests at "+shortCommit(head), false)
+	if token == nil {
+		return takeCode, ""
+	}
+	listing := append(withoutVcsStamping(token.ownShare()), "PWD="+tree)
+	packages, listError := modulePackagesIn(tree, listing, []string{"./..."})
+	if listError != nil {
+		fmt.Fprintf(streams.Errors, "steward: %v\n", listError)
+		token.release(1)
+		return 1, ""
+	}
+	tested, left := submitTested(slices.Sorted(maps.Keys(packages)))
+	fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
+		"moved, and leaves %d to the job\n", len(tested), len(left))
+	code := testInLanes(token, tested, func(environment []string, batch []string, output io.Writer,
+		errorsOutput io.Writer) int {
 		base := append(withoutVcsStamping(environment), "PWD="+tree)
-		packages, listError := modulePackagesIn(tree, base, []string{"./..."})
-		if listError != nil {
-			fmt.Fprintf(streams.Errors, "steward: %v\n", listError)
-			return 1
-		}
-		tested, left := submitTested(slices.Sorted(maps.Keys(packages)))
-		note = "left to the job: " + strings.Join(left, ", ")
-		fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
-			"moved, and leaves %d to the job\n", len(tested), len(left))
-		streams.Show(streams.Errors)
-		return runAttached(nil, tree, submitTestsEnvironment(base), "go",
-			goShareArguments(base, fastTierArguments(nil, tested)))
+		return runCaptured(tree, submitTestsEnvironment(base), "go", goShareArguments(base,
+			fastTierArguments(nil, batch)), output, errorsOutput)
 	})
-	return code, note
+	token.release(code)
+	return code, "left to the job: " + strings.Join(left, ", ")
 }
 
 // submitBody is the pull request's body: what opened it, the head its checks read, and each check's verdict, so its
