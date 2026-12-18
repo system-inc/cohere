@@ -107,6 +107,10 @@ const documentationRecapture = "go run " + documentationGenerator + " -capture"
 // can find one stale. A repository without the generator has no documentation, and the gate says so. The
 // boolean reports whether the check ran. What it printed, its lint tests' go test among it, is kept in kept as well,
 // when it is not nil.
+//
+// cohere declares no generator, so this check is the one place the generator's output is held current: steward-go's
+// Generated step doesn't replay a generator whose inputs are unchanged, so declaring it would run its recapture of
+// every example on every verify (#x9j5htd).
 func checkDocumentation(worktree string, environment func() []string, kept *checkOutput) (int, bool) {
 	// The command writes to the terminal itself, so what this run said first is delivered first.
 	streams.Show(streams.Output)

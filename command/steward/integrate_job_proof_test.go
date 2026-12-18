@@ -16,39 +16,49 @@ import (
 // waiting in the queue as an integration judges a merge, and lands nothing (#chcdkq3), so its refusals, its one line
 // of output and its skipped measurement are pinned here.
 
-// A proof judges the merge it is handed, so it takes no --merge and no --message, and its merge is a whole sha: each
-// is refused at the option parse, in words, exiting 2, before anything is copied or run.
-func TestAProofRefusesAMergeAMessageOrAShortSha(test *testing.T) {
+// A proof, a Preview, judges the test merge it is handed as STEWARD_CHANGE_COMMIT, so it takes no --message, since
+// it integrates nothing, and its change is a whole sha, and there is one: each is refused as verify reads its options,
+// in words, exiting 2, before anything is copied or run.
+func TestAProofRefusesAMessageAShortChangeOrNone(test *testing.T) {
 	test.Parallel()
-	for _, row := range []struct{ name, flag, value, want string }{
-		{"a merge", "--merge", "", "verify --proof judges the merge it is handed and lands nothing, so it takes no " +
-			"--merge"},
-		{"a message", "--message", "a module proved", "verify --proof judges the merge it is handed and lands " +
-			"nothing, so it takes no --message"},
-		{"a short sha", "", "", "verify --proof, or STEWARD_EVENT=Proof, needs the test merge's whole sha"},
+	for _, row := range []struct {
+		name string
+		// handed is the proof's arguments and variables, from the fixture's merge.
+		handed func(fixture *integrateJobFixture, merge string) ([]string, []string)
+		want   func(merge string) string
+	}{
+		{name: "a message", handed: func(fixture *integrateJobFixture, merge string) ([]string, []string) {
+			return []string{"--message", "a module proved"}, fixture.judging(report.RunReasonPreview, merge)
+		}, want: func(string) string {
+			return "verify takes --message for an Integrate alone, what it integrates, and " +
+				steward.VariableRunReason + " is Preview"
+		}},
+		{name: "a short change", handed: func(fixture *integrateJobFixture, merge string) ([]string, []string) {
+			return nil, append(fixture.judging(report.RunReasonPreview, merge),
+				steward.VariableChangeCommit+"="+shortCommit(merge))
+		}, want: func(merge string) string {
+			return steward.VariableChangeCommit + ` is "` + shortCommit(merge) + `", and a commit is 40 lowercase ` +
+				"hex digits"
+		}},
+		{name: "no change", handed: func(*integrateJobFixture, string) ([]string, []string) {
+			return nil, []string{steward.VariableRunReason + "=" + string(report.RunReasonPreview)}
+		}, want: func(string) string {
+			return steward.VariableRunReason + " is Preview, and " + steward.VariableChangeCommit +
+				" names no change to judge"
+		}},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			merge := fixture.merged()
-			arguments := []string{"--proof", merge, "--task", fixtureTask}
-			switch row.flag {
-			case "":
-				arguments[1] = shortCommit(merge)
-			default:
-				value := row.value
-				if value == "" {
-					value = merge
-				}
-				arguments = append(arguments, row.flag, value)
-			}
-			ran := fixture.runJob(arguments)
-			if ran.exit != 2 || !strings.Contains(ran.errors, row.want) {
-				test.Fatalf("a proof handed %q exited %d, want 2 saying %q:\n%s", arguments, ran.exit, row.want,
+			arguments, variables := row.handed(fixture, merge)
+			ran := fixture.runJob(append(arguments, "--task", fixtureTask), variables...)
+			if want := row.want(merge); ran.exit != 2 || !strings.Contains(ran.errors, want) {
+				test.Fatalf("a proof handed %s exited %d, want 2 saying %q:\n%s", row.name, ran.exit, want,
 					ran.errors)
 			}
 			if _, statError := os.Stat(filepath.Join(fixture.home, integrateJobScratch)); statError == nil {
-				test.Errorf("a proof handed %q made its scratch before it refused", arguments)
+				test.Errorf("a proof handed %s made its scratch before it refused", row.name)
 			}
 		})
 	}
@@ -63,7 +73,10 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-	ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask}, integrateJobCommitVariable+"="+candidate)
+	ran := fixture.runJob(
+		[]string{"--task", fixtureTask},
+		append(fixture.judging(report.RunReasonPreview, merge), integrateJobCommitVariable+"="+candidate)...,
+	)
 	if ran.exit != 0 {
 		test.Fatalf("the proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
@@ -92,17 +105,15 @@ func TestAProofPassesItsMergeAndSaysProved(test *testing.T) {
 	}
 }
 
-// The contract's Proof, `STEWARD_EVENT=Proof` with the test merge as STEWARD_CANDIDATE and the task as STEWARD_TASK,
-// runs as --proof does, with no flag beside it: it proves the merge, says `proved <tree>` and measures nothing, its
-// report's Measure step Skipped.
-func TestAProofEventProvesItsCandidate(test *testing.T) {
+// A Preview handed only the runner's variables, its task as STEWARD_TASK and no argument at all, as Loom's door runs
+// it, proves the merge, says `proved <tree>` and measures nothing, its report's Measure step Skipped.
+func TestAProofHandedOnlyTheRunnersVariablesProvesItsChange(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
 	merge := fixture.merged()
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
-	ran := fixture.runJob(nil, integrateJobCommitVariable+"="+candidate,
-		steward.VariableEvent+"="+string(report.RunEventProof), steward.VariableCandidate+"="+merge,
-		steward.VariableTask+"="+fixtureTask)
+	ran := fixture.runJob(nil, append(fixture.judging(report.RunReasonPreview, merge),
+		integrateJobCommitVariable+"="+candidate, steward.VariableTask+"="+fixtureTask)...)
 	if ran.exit != 0 {
 		test.Fatalf("the Proof exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
@@ -127,7 +138,7 @@ func TestAProofRefusesACommitOfOneParent(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	candidate := fixture.git(fixture.worktree("a"), "rev-parse", "HEAD")
 	fixture.historyHolds(candidate)
-	ran := fixture.runJob([]string{"--proof", candidate, "--task", fixtureTask})
+	ran := fixture.runJob([]string{"--task", fixtureTask}, fixture.judging(report.RunReasonPreview, candidate)...)
 	if want := "holds no merge " + candidate + " of two parents"; ran.exit != 1 || !strings.Contains(ran.errors, want) {
 		test.Errorf("a proof of one parent exited %d, want 1 saying %q:\n%s", ran.exit, want, ran.errors)
 	}

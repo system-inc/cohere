@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/system-inc/steward-go/source/report"
@@ -12,32 +13,37 @@ import (
 )
 
 // The steward contract names the variables a runner hands every steward (nexus's contract/Commands.md, Inputs), and
-// verify reads them beside its own older names for the same facts (#qfykcda, the move Loom agreed on #mqnd074):
-// STEWARD_EVENT and STEWARD_CANDIDATE beside --merge and --fill, STEWARD_TASK beside --task, STEWARD_HISTORY beside
-// LOOM_JOB_HISTORY and STEWARD_BASELINE beside COHERE_PERFORMANCE_BASELINE. Each fact is one value read from either
-// name: one given alone is that value, both given and equal is that value, and both given and different is refused
-// (exit 2) naming both, never a silent pick, since whichever verify picked, it would judge what the other never said.
-// A name that isn't set is none, never empty.
+// verify reads them as its run's facts: STEWARD_RUN_REASON says which run it is, STEWARD_CHANGE_COMMIT the change it
+// judges, STEWARD_BASE_COMMIT the base it is judged against, STEWARD_GIT_REPOSITORY the history holding both, and
+// STEWARD_TASK the task it finishes. Loom's door hands verify those and its own older names for two of the facts beside
+// them (#2eac2mg): LOOM_JOB_HISTORY beside STEWARD_GIT_REPOSITORY, and COHERE_PERFORMANCE_BASELINE beside
+// STEWARD_PREVIOUS_BASELINE. Each such fact is one value read from either name: one given alone is that value, both
+// given and equal is that value, and both given and different is refused (exit 2) naming both, never a silent pick,
+// since whichever verify picked, it would judge what the other never said. A name that isn't set is none, never empty.
+// The names the standard retired, STEWARD_EVENT, STEWARD_CANDIDATE and the rest, are the library's to refuse, and it
+// does, exit 2, before any step (steward.Run).
 //
-// STEWARD_CACHE is no such fact (system_cohere's ruling (1) on #zw1p37e): it names the runner's shared Go cache, which
-// verify's tests read from `GOCACHE` and the runner's own variables, so verify holds it to that folder and never takes
-// a cache from it (stewardCacheRefusal). Verify's older COHERE_INTEGRATE_CACHE named a kept cache of the integrate
-// job's own, which nothing in production set, and is refused when set at all (integrateJobCacheVariable).
+// STEWARD_CACHE_DIRECTORY is no such fact (system_cohere's ruling (1) on #zw1p37e): it names the runner's shared Go
+// cache, which verify's tests read from `GOCACHE` and the runner's own variables, so verify holds it to that folder and
+// never takes a cache from it (stewardCacheRefusal). Verify's older COHERE_INTEGRATE_CACHE named a kept cache of the
+// integrate job's own, which nothing in production set, and is refused when set at all (integrateJobCacheVariable).
 
 // stewardInputs are the runner's variables verify reads, each read by the contract's grammar as verify starts, before
 // any step, and nil when the runner set none. The library reads them again by the same grammar as its run begins
 // (steward.Run), and they are read here as well since verify's options and its job are made before the library runs.
 type stewardInputs struct {
-	event     *report.RunEvent
-	candidate *string
-	// history is the repository STEWARD_HISTORY names, as a whole path: one given relative is read from the working
-	// directory, as the library reads it.
-	history *string
-	task    *string
-	// baseline is STEWARD_BASELINE as the runner set it, base64 of one JSON value, or empty for none.
+	// runReason is STEWARD_RUN_REASON, Local when it isn't set.
+	runReason report.RunReason
+	change    *string
+	base      *string
+	// gitRepository is the repository STEWARD_GIT_REPOSITORY names, as a whole path: one given relative is read from
+	// the working directory, as the library reads it.
+	gitRepository *string
+	task          *string
+	// baseline is STEWARD_PREVIOUS_BASELINE as the runner set it, base64 of one JSON value, or empty for none.
 	baseline *string
-	// cache is the directory STEWARD_CACHE names, as a whole path, read as history is, and only ever checked
-	// (stewardCacheRefusal).
+	// cache is the directory STEWARD_CACHE_DIRECTORY names, as a whole path, read as gitRepository is, and only ever
+	// checked (stewardCacheRefusal).
 	cache  *string
 	replay *steward.Replay
 }
@@ -53,29 +59,37 @@ func readStewardInputs(variables map[string]string, directory string) (stewardIn
 			"runner's shared Go cache, GOCACHE with %s naming the same folder, and what it keeps between jobs is "+
 			"kept in %s", integrateJobCacheVariable, runnerSharedCacheVariable, runnerStewardCacheVariable)
 	}
-	inputs := stewardInputs{}
-	if value, set := variables[steward.VariableEvent]; set {
-		switch event := report.RunEvent(value); event {
-		case report.RunEventLand, report.RunEventProof, report.RunEventFill, report.RunEventPush, report.RunEventAsk:
-			inputs.event = &event
-		default:
-			return stewardInputs{}, fmt.Errorf("%s is %q, and an event is Land, Proof, Fill, Push or Ask",
-				steward.VariableEvent, value)
+	inputs := stewardInputs{runReason: report.RunReasonLocal}
+	if value, set := variables[steward.VariableRunReason]; set {
+		if !slices.Contains(report.RunReasons, report.RunReason(value)) {
+			return stewardInputs{}, fmt.Errorf("%s is %q, and a run reason is %s", steward.VariableRunReason, value,
+				strings.Join(runReasonNames(), ", "))
 		}
+		inputs.runReason = report.RunReason(value)
 	}
-	if value, set := variables[steward.VariableCandidate]; set {
-		if !fullCommit.MatchString(value) {
-			return stewardInputs{}, fmt.Errorf("%s is %q, and a commit is 40 lowercase hex digits",
-				steward.VariableCandidate, value)
+	for _, commitInput := range []struct {
+		name  string
+		place **string
+	}{
+		{name: steward.VariableChangeCommit, place: &inputs.change},
+		{name: steward.VariableBaseCommit, place: &inputs.base},
+	} {
+		value, set := variables[commitInput.name]
+		if !set {
+			continue
 		}
-		inputs.candidate = &value
+		if !fullCommit.MatchString(value) {
+			return stewardInputs{}, fmt.Errorf("%s is %q, and a commit is 40 lowercase hex digits", commitInput.name,
+				value)
+		}
+		*commitInput.place = &value
 	}
 	for _, directoryInput := range []struct {
 		name  string
 		place **string
 	}{
-		{name: steward.VariableHistory, place: &inputs.history},
-		{name: steward.VariableCache, place: &inputs.cache},
+		{name: steward.VariableGitRepository, place: &inputs.gitRepository},
+		{name: steward.VariableCacheDirectory, place: &inputs.cache},
 	} {
 		value, set := variables[directoryInput.name]
 		if !set {
@@ -110,6 +124,15 @@ func readStewardInputs(variables map[string]string, directory string) (stewardIn
 	return inputs, nil
 }
 
+// runReasonNames are the run reasons as a refusal says them.
+func runReasonNames() []string {
+	names := make([]string, len(report.RunReasons))
+	for index, runReason := range report.RunReasons {
+		names[index] = string(runReason)
+	}
+	return names
+}
+
 // stewardDirectory is value, the directory the variable name holds, as a whole path, a relative one read from
 // directory, or the refusal of one that names no directory, which says the variable and not the path.
 func stewardDirectory(name string, value string, directory string) (string, error) {
@@ -130,23 +153,23 @@ func stewardDirectory(name string, value string, directory string) (string, erro
 	return filepath.Clean(path), nil
 }
 
-// stewardBaseline is STEWARD_BASELINE as variables hold it, nil when it isn't set, and empty when the runner set it
-// empty to say there is none. One that holds anything else must be base64 of one JSON value as the report's own
+// stewardBaseline is STEWARD_PREVIOUS_BASELINE as variables hold it, nil when it isn't set, and empty when the runner
+// set it empty to say there is none. One that holds anything else must be base64 of one JSON value as the report's own
 // reader reads it, or it is refused, naming it. It is read alone where a command reads no other runner's variable:
 // `steward measure` reads it and nothing else of the runner's.
 func stewardBaseline(variables map[string]string) (*string, error) {
-	value, set := variables[steward.VariableBaseline]
+	value, set := variables[steward.VariablePreviousBaseline]
 	if !set {
 		return nil, nil
 	}
 	if value != "" {
 		decoded, decodeError := base64.StdEncoding.Strict().DecodeString(value)
 		if decodeError != nil {
-			return nil, fmt.Errorf("%s isn't base64: %w", steward.VariableBaseline, decodeError)
+			return nil, fmt.Errorf("%s isn't base64: %w", steward.VariablePreviousBaseline, decodeError)
 		}
 		if !report.ValidJSON(decoded) {
 			return nil, fmt.Errorf("%s is base64, but what it holds isn't one JSON value as the report reads it",
-				steward.VariableBaseline)
+				steward.VariablePreviousBaseline)
 		}
 	}
 	return &value, nil
@@ -180,44 +203,48 @@ func onePath(stewardName string, stewardValue *string, olderName string, older s
 	return oneValue(stewardName, stewardCleaned, olderName, olderCleaned)
 }
 
-// stewardCacheRefusal is nil when cache, the folder STEWARD_CACHE names as stewardInputs read it, is the shared Go
-// cache folder the runner's verdict-cache program serves (runnerVerdictCacheFolder), which the tests read, and else the
-// refusal naming both (system_cohere's ruling (1) on #zw1p37e). A STEWARD_CACHE verify followed off that folder would
-// move its tests onto a cache that holds none of main's builds, minutes slower on every job, and one handed where no
-// such program serves a folder names a cache verify can't hold to the one its tests read.
+// stewardCacheRefusal is nil when cache, the folder STEWARD_CACHE_DIRECTORY names as stewardInputs read it, is the
+// shared Go cache folder the runner's verdict-cache program serves (runnerVerdictCacheFolder), which the tests read,
+// and else the refusal naming both (system_cohere's ruling (1) on #zw1p37e). A STEWARD_CACHE_DIRECTORY verify followed
+// off that folder would move its tests onto a cache that holds none of main's builds, minutes slower on every job, and
+// one handed where no such program serves a folder names a cache verify can't hold to the one its tests read.
 func stewardCacheRefusal(cache string) error {
 	served := runnerVerdictCacheFolder()
 	if served == "" {
-		return fmt.Errorf("%s is %s, and no verdict-cache program of the runner's serves a Go cache here (GOCACHEPROG "+
-			"is %q), so verify can't hold it to the folder its tests read, and refuses it", steward.VariableCache,
-			cache, strings.TrimSpace(os.Getenv("GOCACHEPROG")))
+		return fmt.Errorf(
+			"%s is %s, and no verdict-cache program of the runner's serves a Go cache here (GOCACHEPROG "+
+				"is %q), so verify can't hold it to the folder its tests read, and refuses it",
+			steward.VariableCacheDirectory,
+			cache,
+			strings.TrimSpace(os.Getenv("GOCACHEPROG")),
+		)
 	}
 	if filepath.Clean(served) != filepath.Clean(cache) {
 		return fmt.Errorf("%s is %s, and the runner's verdict-cache program serves %s: the tests read the folder the "+
-			"program serves, so verify refuses a %s that names another", steward.VariableCache, cache, served,
-			steward.VariableCache)
+			"program serves, so verify refuses a %s that names another", steward.VariableCacheDirectory, cache, served,
+			steward.VariableCacheDirectory)
 	}
 	return nil
 }
 
 // performanceBaselineSetting is the baseline a measurement reads, as base64 of its JSON, empty for none: stewardValue,
-// STEWARD_BASELINE as stewardBaseline read it, or performanceBaselineVariable, one value of the two (oneValue). Both
-// hold base64 of main's last landed record, the same shape, so either is read as readPerformanceBaseline reads it.
+// STEWARD_PREVIOUS_BASELINE as stewardBaseline read it, or performanceBaselineVariable, one value of the two
+// (oneValue). Both hold base64 of main's last landed record, the same shape, so either is read as
+// readPerformanceBaseline reads it.
 func performanceBaselineSetting(stewardValue *string) (string, error) {
-	return oneValue(steward.VariableBaseline, stewardValue, performanceBaselineVariable,
+	return oneValue(steward.VariablePreviousBaseline, stewardValue, performanceBaselineVariable,
 		strings.TrimSpace(os.Getenv(performanceBaselineVariable)))
 }
 
 // takeStewardInputs is options, verify's options as its command line gave them, with what the runner's variables say
-// verify judges read in, named the options the command line named: STEWARD_EVENT as the run --merge or --fill names,
-// STEWARD_CANDIDATE as the commit --merge or --proof names, and STEWARD_TASK as --task, each one value of the two, and
-// the run's Event. It refuses what verify can't run: a Push, a Proof, a STEWARD_REPLAY of None, and a candidate on a
-// run that judges none.
-func takeStewardInputs(
-	options integrateJobOptions,
-	named map[string]bool,
-	inputs stewardInputs,
-) (integrateJobOptions, error) {
+// verify judges read in: the run reason, the change it judges and the base, and STEWARD_TASK as --task, one value of
+// the two. An Integrate judges the merge Loom built, STEWARD_CHANGE_COMMIT, before it integrates; a Preview judges a
+// test merge and integrates nothing; a Warm judges the base itself, STEWARD_BASE_COMMIT with no change, to warm what is
+// kept; and a Local run, a person's, judges the checkout's own commit as a Warm does and keeps nothing a runner reads.
+// The library holds a change's first parent to STEWARD_BASE_COMMIT (its FirstParent step). It refuses what verify can't
+// run: an Integrated or ReleaseCandidate run, a STEWARD_REPLAY of None, a change on a run that judges none, and an
+// Integrate or Preview with none.
+func takeStewardInputs(options integrateJobOptions, inputs stewardInputs) (integrateJobOptions, error) {
 	taken := options
 	// A cold run reads nothing kept, and verify keeps verdicts in more places than it can turn off today: its replay
 	// store, the gate's passed skips, the whole tree readers' passes and Go's own test cache. Refused in words rather
@@ -227,66 +254,33 @@ func takeStewardInputs(
 			"its replay store, the gate's passed skips and Go's test cache kept, with no road yet that reads none of "+
 			"them, so it refuses rather than run warm", steward.VariableReplay)
 	}
-	// The run the command line names, as an event: --merge judges Loom's merge before it lands, a Land, and --fill
-	// judges main's tip to warm what is kept, a Fill.
-	olderEvent, olderName := report.RunEvent(""), ""
-	switch {
-	case options.Fill:
-		olderEvent, olderName = report.RunEventFill, "--fill"
-	case named["merge"]:
-		olderEvent, olderName = report.RunEventLand, "--merge"
+	taken.RunReason = inputs.runReason
+	switch inputs.runReason {
+	case report.RunReasonIntegrated, report.RunReasonReleaseCandidate:
+		return integrateJobOptions{}, fmt.Errorf("%s is %s, and verify judges Loom's merge before it is "+
+			"integrated (Integrate), a test merge (Preview), or a commit itself (Warm, Local): an %s run has none of "+
+			"those to judge, so it is refused", steward.VariableRunReason, inputs.runReason, inputs.runReason)
+	case report.RunReasonIntegrate, report.RunReasonPreview:
+		if inputs.change == nil {
+			return integrateJobOptions{}, fmt.Errorf("%s is %s, and %s names no change to judge",
+				steward.VariableRunReason, inputs.runReason, steward.VariableChangeCommit)
+		}
+		if inputs.runReason == report.RunReasonIntegrate {
+			taken.Merge = *inputs.change
+		} else {
+			taken.Proof = *inputs.change
+		}
+	default:
+		// A Warm or a Local run judges a commit itself, the one it runs at, which is read only once the job starts, so
+		// a base it was handed is held to that commit there (startIntegrateJob).
+		if inputs.change != nil {
+			return integrateJobOptions{}, fmt.Errorf("%s is %s, a run that judges the commit it runs at, and %s "+
+				"names a change beside it", steward.VariableRunReason, inputs.runReason, steward.VariableChangeCommit)
+		}
+		taken.Fill = true
 	}
-	event := report.RunEventAsk
-	if inputs.event != nil {
-		event = *inputs.event
-		switch {
-		case event == report.RunEventPush:
-			return integrateJobOptions{}, fmt.Errorf("%s is Push, a run after a change landed, and verify judges "+
-				"Loom's merge before it lands (Land) or main's tip to warm what is kept (Fill): a Push measures, as a "+
-				"fill doesn't, and has no merge to judge, as an integration does, so it is neither and is refused",
-				steward.VariableEvent)
-		case event == report.RunEventProof:
-			// The contract's Proof is what --proof runs: it judges a test merge, STEWARD_CANDIDATE or --proof, measures
-			// nothing and lands nothing. Beside --merge or --fill it names another run.
-			if olderName != "" {
-				return integrateJobOptions{}, fmt.Errorf("%s is Proof and %s is a %s: they name one fact and say "+
-					"different things, so verify refuses rather than pick one", steward.VariableEvent, olderName,
-					olderEvent)
-			}
-		case named["proof"]:
-			// A proof is verify's own: it judges a candidate as a Land does and lands nothing as an Ask does.
-			if event != report.RunEventLand && event != report.RunEventAsk {
-				return integrateJobOptions{}, fmt.Errorf("%s is %s, and --proof judges GitHub's test merge and "+
-					"lands nothing, which runs on a Land or an Ask alone", steward.VariableEvent, event)
-			}
-		case olderName != "" && event != olderEvent:
-			return integrateJobOptions{}, fmt.Errorf("%s is %s and %s is a %s: they name one fact and say "+
-				"different things, so verify refuses rather than pick one", steward.VariableEvent, event, olderName,
-				olderEvent)
-		case event == report.RunEventFill:
-			taken.Fill = true
-		}
-	}
-	if inputs.candidate != nil {
-		var candidateError error
-		switch {
-		case taken.Fill:
-			// A fill judges the commit it runs at, which is read only once the job starts, so the candidate is kept
-			// and held to that commit there (startIntegrateJob).
-			taken.FillCandidate = *inputs.candidate
-		case named["proof"] || event == report.RunEventProof:
-			taken.Proof, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--proof",
-				options.Proof)
-		case named["merge"] || event == report.RunEventLand:
-			taken.Merge, candidateError = oneValue(steward.VariableCandidate, inputs.candidate, "--merge",
-				options.Merge)
-		default:
-			return integrateJobOptions{}, fmt.Errorf("%s names the merge to judge on a Land alone, and %s is %s",
-				steward.VariableCandidate, steward.VariableEvent, event)
-		}
-		if candidateError != nil {
-			return integrateJobOptions{}, candidateError
-		}
+	if inputs.base != nil {
+		taken.Base = *inputs.base
 	}
 	if inputs.task != nil {
 		// Read as --task is, so `#abc` and `abc` name one task.
@@ -295,16 +289,6 @@ func takeStewardInputs(
 		if taken.Task, taskError = oneValue(steward.VariableTask, &task, "--task", options.Task); taskError != nil {
 			return integrateJobOptions{}, taskError
 		}
-	}
-	// The run's event, read here once so nothing after reads it from the flags again: a fill's Fill, a proof's Proof,
-	// Land or Ask as STEWARD_EVENT said it, and an integration's Land.
-	switch {
-	case taken.Fill:
-		taken.Event = report.RunEventFill
-	case named["proof"] || event == report.RunEventProof:
-		taken.Event = event
-	default:
-		taken.Event = report.RunEventLand
 	}
 	return taken, nil
 }

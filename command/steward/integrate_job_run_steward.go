@@ -77,8 +77,9 @@ var verifyMetrics = []report.DeclaredMetric{
 	{Name: "timeline.root.run", Unit: "ms", Better: report.BetterLower},
 }
 
-// cohereProject is cohere's steward: its verify, the integrate job's steps run on job, its release (release.go), its
-// generate (generate.go), and what explain says of it. A
+// cohereProject is cohere's steward: its verify, the integrate job's steps run on job, its release (release.go), and
+// what explain says of it. It declares no generator, so verify has no Generated step: each generated file is held
+// current by its own test in Tests until steward-go's Generated step replays and reads a Warm's base (#x9j5htd). A
 // nil job declares the steps without running any, for --help and explain.
 func cohereProject(job *integrateJobRun) steward.Project {
 	return steward.Project{
@@ -87,15 +88,14 @@ func cohereProject(job *integrateJobRun) steward.Project {
 		Inputs:     verifyInputs,
 		Metrics:    verifyMetrics,
 		Release:    releaseCommand(),
-		Generate:   generateCommand(),
 		Verify: &steward.Command{
 			Steps: []steward.Step{
 				{
 					Name:  "Preflight",
 					Phase: report.PhasePreflight,
 					Description: "the job's mirrors made from the history, and in seconds, before any gate, a " +
-						"merge refused whose first parent isn't main, which main holds, or whose subjects, task " +
-						"or gitlinks break the house's",
+						"merge refused whose candidate main already holds, or whose subjects, task or gitlinks " +
+						"break the house's",
 					Run: func(*steward.Context) error { return job.preflightStep() },
 				},
 				{
@@ -165,7 +165,7 @@ func cohereProject(job *integrateJobRun) steward.Project {
 					Phase: report.PhaseMeasure,
 					Description: "cohere measured on Shackler against main's last landed record, last, so a red pays " +
 						"nothing for a number, and the landing's lines made",
-					Run: func(*steward.Context) error { return job.measureStep() },
+					Run: job.measureStep,
 				},
 			},
 			Flags: verifyFlags,
@@ -235,9 +235,8 @@ func (job *integrateJobRun) runVerify(arguments []string) int {
 	}
 	// A pass whose measure step made no lines has nothing to land, and a green exit with no landing's lines would read
 	// to Loom as an integration. The measure step makes them whatever its measurement did (landUnmeasured), so only
-	// the library skipping the step itself leaves none, which a Fill would, though a STEWARD_EVENT of Fill is read as
-	// --fill (takeStewardInputs) and ends above, so this guard holds the road closed should another way to skip it
-	// come.
+	// the library skipping the step itself leaves none, which a Warm would, though a Warm is a fill (takeStewardInputs)
+	// and ends above, so this guard holds the road closed should another way to skip it come.
 	if job.landing == "" {
 		fmt.Fprintf(job.errorStream, "steward: verify passed, but its measure step made no landing's lines, so "+
 			"nothing integrates\n")
@@ -363,14 +362,14 @@ func (job *integrateJobRun) checkStep(name string) error {
 	return verifyOutcome(name, code)
 }
 
-// boxIsTheRuns reports whether the job's runner gave it the whole box, so its checks and tests take no pool token: a
-// Land, Loom's judge of the merge it made, and a Fill, which warms main's caches, as the event takeStewardInputs read
-// says (#38xq1ba: the pool is dropped on Land and Fill, kept for Ask). Loom's runner runs one at a time on the box it
-// gives them, so the pool would only cost a wait and a quarter of the cores. A proof shares the pool whatever its
-// event: Loom runs it on the pool Macs, beside other work, and nothing says its box is its own.
+// boxIsTheRuns reports whether the job's runner gave it the whole box, so its checks and tests take no pool token: an
+// Integrate, Loom's judge of the merge it made, and a Warm, which warms main's caches, as the run reason
+// takeStewardInputs read says (#38xq1ba: the pool is dropped on those, kept for a Local run). Loom's runner runs one at
+// a time on the box it gives them, so the pool would only cost a wait and a quarter of the cores. A Preview shares the
+// pool: Loom runs it on the pool Macs, beside other work, and nothing says its box is its own.
 func (job *integrateJobRun) boxIsTheRuns() bool {
 	return job.options.Proof == "" &&
-		(job.options.Event == report.RunEventLand || job.options.Event == report.RunEventFill)
+		(job.options.RunReason == report.RunReasonIntegrate || job.options.RunReason == report.RunReasonWarm)
 }
 
 // testsStep starts the checks that run beside the tests (startBesideChecks), then runs the tests on the box the checks
@@ -434,7 +433,7 @@ func (job *integrateJobRun) releaseToken(code int) {
 // the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines,
 // and a merge that builds main's binary, or a tree with no cohere to measure, is Skipped saying so, its landing's lines
 // made as a measured merge's are. A fill and a proof measure nothing, and the step is Skipped saying so.
-func (job *integrateJobRun) measureStep() error {
+func (job *integrateJobRun) measureStep(stepContext *steward.Context) error {
 	skipped := ""
 	switch {
 	case job.options.Fill:
@@ -455,6 +454,9 @@ func (job *integrateJobRun) measureStep() error {
 			break
 		}
 		job.landing = lines
+		if integrateError := job.integrate(stepContext); integrateError != nil {
+			return integrateError
+		}
 		// A box that wasn't quiet took no numbers, so the step is Skipped saying why, as the contract's busy box is,
 		// while the landing's lines carry the record that says so and the report line its NotQuiet, as Loom reads
 		// them today: what Loom keeps after such a record is Loom's to settle (#pxdcbdv). A merge that builds main's
@@ -472,19 +474,31 @@ func (job *integrateJobRun) measureStep() error {
 	default:
 		measurementError = verifyOutcome("measure", code)
 	}
-	return job.landUnmeasured(measurementError)
+	return job.landUnmeasured(stepContext, measurementError)
 }
 
 // landUnmeasured makes the landing's lines of a merge whose measurement took no numbers it carries, why its error,
 // the measure step's, which it returns for the library to record: the record left out, and with it the landing's
 // performance line, which Loom reads a missing one of as no record to keep (#pxdcbdv), its report line saying no
 // measured, and the landing's body saying why and that a later landing measures.
-func (job *integrateJobRun) landUnmeasured(why error) error {
+func (job *integrateJobRun) landUnmeasured(stepContext *steward.Context, why error) error {
 	job.notMeasured = report.OneLine(why.Error())
 	job.record, job.measuredAs = nil, ""
 	job.measured = "Not measured: " + job.notMeasured + ", so this landing carries no record, and a later landing " +
 		"measures."
 	// Ignored: with no record there is nothing to render, which is the lines' one error.
 	job.landing, _ = job.landingLines()
+	if integrateError := job.integrate(stepContext); integrateError != nil {
+		return integrateError
+	}
 	return why
+}
+
+// integrate hands the library the tree and message the merge integrates with, the report's Integration, on an
+// Integrate alone: a Local run judges a checkout that nothing integrates.
+func (job *integrateJobRun) integrate(stepContext *steward.Context) error {
+	if job.options.RunReason != report.RunReasonIntegrate {
+		return nil
+	}
+	return stepContext.Integration(job.mergeTree, job.landingMessageOf())
 }

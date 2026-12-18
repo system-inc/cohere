@@ -27,6 +27,10 @@ import (
 var verifySteps = []string{"Preflight", "Copy", "Build", "Vet", "RuleCpu", "Isolation", "SelfCheck", "Tests",
 	"Documentation", "SwiftTests", "Measure"}
 
+// integrationSteps are the steps an Integrate or a Preview with a base runs: the library's FirstParent, then
+// cohere's verify's own.
+var integrationSteps = slices.Concat([]string{steward.FirstParentStepName}, verifySteps)
+
 // readReport reads the report an integrate job framed on its standard output, handed the job's exit, failing the test
 // when it doesn't read whole.
 func (fixture *integrateJobFixture) readReport(ran integrateJobRan) report.Result {
@@ -185,8 +189,13 @@ func TestAPassingIntegrateJobFramesItsReport(test *testing.T) {
 	noReportFrames(test, ran.errors)
 	fixture.checkMergesOwnTree(merge, readLanding(test, ran.output))
 	outcome, ends := fixture.stepEnds(ran)
-	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), integrationSteps) {
+		test.Fatalf(
+			"the report reads %s with the steps %q, want Passed with %q",
+			outcome,
+			stepNames(ends),
+			integrationSteps,
+		)
 	}
 	for _, ended := range ends {
 		if ended.Outcome != report.StepPassed {
@@ -212,6 +221,7 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 	}
 	noReportFrames(test, ran.errors)
 	noDroppedLines(test, ran.errors)
+	// A Warm judges no change, so the library runs no FirstParent before verify's own steps.
 	outcome, ends := fixture.stepEnds(ran)
 	if outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", outcome, stepNames(ends), verifySteps)
@@ -220,7 +230,8 @@ func TestAFillsReportSkipsItsMeasurement(test *testing.T) {
 		want, reason := report.StepPassed, ""
 		switch ended.Name {
 		case "Measure":
-			want, reason = report.StepSkipped, "a fill measures nothing"
+			// The library skips a Warm's measurement itself, before the step runs, and gives no reason.
+			want, reason = report.StepSkipped, ""
 		case "Isolation":
 			want, reason = report.StepSkipped, fillIsolatesNothing
 		case "SelfCheck", "Documentation", "SwiftTests":
@@ -289,8 +300,13 @@ func TestAnIntegrateJobWhoseTestsFailSaysWhatItDid(test *testing.T) {
 		test.Errorf("a red job printed a landing's line:\n%s", ran.output)
 	}
 	outcome, ends := fixture.stepEnds(ran)
-	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), integrationSteps) {
+		test.Fatalf(
+			"the report reads %s with the steps %q, want Failed with %q",
+			outcome,
+			stepNames(ends),
+			integrationSteps,
+		)
 	}
 	for _, ended := range ends {
 		want := map[string]report.StepOutcome{"Tests": report.StepFailed, "Documentation": report.StepSkipped,
@@ -339,28 +355,28 @@ func outsideTheRunner(environment []string) []string {
 	})
 }
 
-// steward explain says what cohere checks and needs: verify's steps in order, after the library's own FirstParent, then
-// release's four (release.go) and generate's generators, run and skipped, and its Coverage (generate.go), the Go of
-// cohere's go.mod, and its report holds the same declaration.
-func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
+// steward describe says what cohere checks and needs: verify's steps in order, after the library's own FirstParent,
+// then release's four (release.go), no generator, and the Go of cohere's go.mod, and its report holds the same
+// declaration.
+func TestStewardDescribeSaysCoheresVerifyAndRelease(test *testing.T) {
 	test.Parallel()
-	reported := filepath.Join(test.TempDir(), "explain.jsonl")
-	explain := exec.Command(cohereDevBinary(test), "explain", "--report", reported)
-	explain.Dir = test.TempDir()
-	explain.Env = outsideTheRunner(outsideThePool(os.Environ()))
-	output, runError := explain.CombinedOutput()
+	reported := filepath.Join(test.TempDir(), "describe.jsonl")
+	describing := exec.Command(cohereDevBinary(test), "describe", "--report", reported)
+	describing.Dir = test.TempDir()
+	describing.Env = outsideTheRunner(outsideThePool(os.Environ()))
+	output, runError := describing.CombinedOutput()
 	if runError != nil {
-		test.Fatalf("steward explain failed: %v\n%s", runError, output)
+		test.Fatalf("steward describe failed: %v\n%s", runError, output)
 	}
 	said := string(output)
-	if !strings.HasPrefix(said, "cohere holds verify, release, generate, explain.\n") {
-		test.Errorf("steward explain doesn't open naming what cohere holds:\n%s", said)
+	if !strings.HasPrefix(said, "cohere holds verify, release, describe, explain.\n") {
+		test.Errorf("steward describe doesn't open naming what cohere holds:\n%s", said)
 	}
 	at := strings.Index(said, "verify runs, in order:\n")
-	for _, step := range append([]string{"FirstParent"}, verifySteps...) {
+	for _, step := range integrationSteps {
 		found := strings.Index(said[max(at, 0):], " "+step+" ")
 		if at < 0 || found < 0 {
-			test.Fatalf("steward explain doesn't say verify's %s step after the ones before it:\n%s", step, said)
+			test.Fatalf("steward describe doesn't say verify's %s step after the ones before it:\n%s", step, said)
 		}
 		at += found + len(step)
 	}
@@ -373,7 +389,7 @@ func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 		test.Fatalf("cohere's go.mod names no Go: %v", parseError)
 	}
 	if want := "  go " + parsed.Go.Version + "\n"; !strings.Contains(said, want) {
-		test.Errorf("steward explain doesn't say the Go cohere's go.mod names, %q:\n%s", want, said)
+		test.Errorf("steward describe doesn't say the Go cohere's go.mod names, %q:\n%s", want, said)
 	}
 	contents, reportError := os.ReadFile(reported)
 	if reportError != nil {
@@ -382,9 +398,10 @@ func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 	exit := 0
 	result, readFileError := report.ReadFile(bytes.NewReader(contents), report.ReadOptions{Exit: &exit})
 	if readFileError != nil || result.Answer != report.AnswerRead || result.Outcome != report.OutcomePassed {
-		test.Fatalf("explain's report doesn't read Passed (%v, %v):\n%s", readFileError, result.Refusal, contents)
+		test.Fatalf("describe's report doesn't read Passed (%v, %v):\n%s", readFileError, result.Refusal, contents)
 	}
 	declared := []string{}
+	generators := []string{}
 	for _, object := range result.Objects {
 		if declaration, isDeclaration := object.Object.(report.Declaration); isDeclaration {
 			for _, command := range declaration.Commands {
@@ -392,16 +409,21 @@ func TestStewardExplainSaysCoheresVerifyAndRelease(test *testing.T) {
 					declared = append(declared, step.Name)
 				}
 			}
+			for _, generator := range declaration.Generators {
+				generators = append(generators, generator.Name)
+			}
 		}
 	}
-	want := slices.Concat([]string{"FirstParent"}, verifySteps, []string{"FirstParent", releaseStepVersion,
-		releaseStepPlatforms, releaseStepAssemble, releaseStepSwiftContract}, []string{"FirstParent"})
-	for _, generator := range slices.Concat(generateSteps, skippedGenerateSteps) {
-		want = append(want, generator.name)
-	}
-	want = append(want, generateStepCoverage)
+	want := slices.Concat(integrationSteps, []string{
+		steward.FirstParentStepName, releaseStepVersion, releaseStepPlatforms, releaseStepAssemble,
+		releaseStepSwiftContract,
+	})
 	if !slices.Equal(declared, want) {
-		test.Errorf("explain's report declares the steps %q, want %q", declared, want)
+		test.Errorf("describe's report declares the steps %q, want %q", declared, want)
+	}
+	// cohere declares no generator, so verify holds no Generated step (#x9j5htd).
+	if len(generators) > 0 {
+		test.Errorf("describe's report declares the generators %q, want none", generators)
 	}
 }
 
@@ -431,7 +453,7 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 		}
 		test.Fatalf("steward verify --help exited %d:\n%s%s", exited.ExitCode(), output.String(), errorOutput.String())
 	}
-	for _, want := range []string{"Steps, in order:\n", " SelfCheck ", "--merge <value>", "--fill "} {
+	for _, want := range []string{"Steps, in order:\n", " SelfCheck ", "--task <value>", "--message <value>"} {
 		if !strings.Contains(output.String(), want) {
 			test.Errorf("steward verify --help doesn't say %q:\n%s", want, output.String())
 		}
@@ -446,11 +468,12 @@ func TestStewardVerifyHelpRunsNothing(test *testing.T) {
 }
 
 // steward verify takes --help only as its one argument (#dpv4qx5). `--message --help` is a message, which verify's
-// parser reads and refuses for the merge and task it lacks, never help and never a run of the steps on no job, and a
-// --help beside any other argument is refused, saying it stands alone. Each exits 2, prints no help and copies nothing.
+// parser reads and refuses on a Local run, which integrates nothing, never help and never a run of the steps on no
+// job, and a --help beside any other argument is refused, saying it stands alone. Each exits 2, prints no help and
+// copies nothing.
 func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 	test.Parallel()
-	needsMergeAndTask := "verify needs --merge <the merge's whole sha> and --task <id>"
+	needsMergeAndTask := "verify takes --message for an Integrate alone"
 	standsAlone := "verify takes --help only as its one argument"
 	for _, row := range []struct {
 		arguments []string
@@ -458,11 +481,8 @@ func TestStewardVerifyTakesHelpOnlyAlone(test *testing.T) {
 	}{
 		{arguments: []string{"--message", "--help"}, refusal: needsMergeAndTask},
 		{arguments: []string{"--message=--help"}, refusal: needsMergeAndTask},
-		{
-			arguments: []string{"--merge", strings.Repeat("a", 40), "--task", fixtureTask, "--help"},
-			refusal:   standsAlone,
-		},
-		{arguments: []string{"--help", "--fill"}, refusal: standsAlone},
+		{arguments: []string{"--task", fixtureTask, "--help"}, refusal: standsAlone},
+		{arguments: []string{"--help", "--task", fixtureTask}, refusal: standsAlone},
 	} {
 		test.Run(strings.Join(row.arguments, " "), func(test *testing.T) {
 			test.Parallel()
@@ -516,8 +536,8 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
 			fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
-			ran := fixture.runJob(append([]string{"--merge", fixture.merged(), "--task", fixtureTask},
-				row.arguments...))
+			ran := fixture.runJob(append([]string{"--task", fixtureTask}, row.arguments...),
+				fixture.judging(report.RunReasonIntegrate, fixture.merged())...)
 			if ran.exit != 2 || ran.integrated != "" {
 				test.Fatalf("the integrate job exited %d, its last line %q, want 2 and no landing:\n%s%s", ran.exit,
 					ran.lastLine, ran.output, ran.errors)
@@ -547,7 +567,7 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 //
 // Not parallel: it sets the variable in the process's own environment, which the fixture reads.
 func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
-	test.Setenv(steward.VariableBaseline, "not base64")
+	test.Setenv(steward.VariablePreviousBaseline, "not base64")
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	ran := fixture.integrateJob(fixture.merged())
@@ -578,12 +598,19 @@ func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 		test.Errorf("the integrate job doesn't say %q:\n%s", said, ran.errors)
 	}
 	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
-	for _, want := range []string{integrateJobMarker + "tree " + tree + "\n",
-		"Not measured: " + reason + ", so this landing carries no record, and a later landing measures.",
-		integrateJobMarker + "message end\nintegrated " + tree + "\n"} {
-		if !strings.Contains(ran.output, want) {
-			test.Errorf("the landing's lines don't say %q:\n%s", want, ran.output)
-		}
+	integration := fixture.integrationOf(ran)
+	if want := "Not measured: " +
+		reason +
+		", so this landing carries no record, and a later landing measures."; integration.Tree != tree ||
+		!strings.Contains(integration.Message, want) || !strings.HasSuffix(ran.output, "integrated "+tree+"\n") {
+		test.Errorf(
+			"the report integrates %s with %q, want the merge's %s saying %q, and the last line integrated:\n%s",
+			integration.Tree,
+			integration.Message,
+			tree,
+			want,
+			ran.output,
+		)
 	}
 	if strings.Contains(ran.output, integrateJobMarker+"performance ") {
 		test.Errorf("a landing whose measurement failed says a performance line:\n%s", ran.output)
@@ -602,9 +629,9 @@ func TestAFailedMeasurementStillIntegrates(test *testing.T) {
 			findings = append(findings, read)
 		}
 	}
-	if result.Outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), verifySteps) {
+	if result.Outcome != report.OutcomePassed || !slices.Equal(stepNames(ends), integrationSteps) {
 		test.Fatalf("the report reads %s with the steps %q, want Passed with %q", result.Outcome, stepNames(ends),
-			verifySteps)
+			integrationSteps)
 	}
 	for _, ended := range ends {
 		want, because := report.StepPassed, ""
@@ -648,12 +675,19 @@ func TestAMeasurementWhoseRecordWontRenderLandsWithNoRecord(test *testing.T) {
 			ran.lastLine, ran.output, ran.errors)
 	}
 	tree := fixture.git(fixture.repository, "rev-parse", merge+"^{tree}")
-	for _, want := range []string{integrateJobMarker + "tree " + tree + "\n",
-		"Not measured: the measurement's record couldn't be written: rendering the measurement's record: ",
-		integrateJobMarker + "message end\nintegrated " + tree + "\n"} {
-		if !strings.Contains(ran.output, want) {
-			test.Errorf("the landing's lines don't say %q:\n%s", want, ran.output)
-		}
+	integration := fixture.integrationOf(ran)
+	want := "Not measured: the measurement's record couldn't be written: rendering the measurement's record: "
+	if integration.Tree != tree ||
+		!strings.Contains(integration.Message, want) ||
+		!strings.HasSuffix(ran.output, "integrated "+tree+"\n") {
+		test.Errorf(
+			"the report integrates %s with %q, want the merge's %s saying %q, and the last line integrated:\n%s",
+			integration.Tree,
+			integration.Message,
+			tree,
+			want,
+			ran.output,
+		)
 	}
 	if strings.Contains(ran.output, integrateJobMarker+"performance ") {
 		test.Errorf("a landing whose record couldn't be written says a performance line:\n%s", ran.output)
@@ -677,8 +711,13 @@ func TestAJobWhoseChecksBeforeTheTestsRefuseGivesItsTokenBack(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, want 1:\n%s", ran.exit, ran.errors)
 	}
 	outcome, ends := fixture.stepEnds(ran)
-	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the report reads %s with the steps %q, want Failed with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeFailed || !slices.Equal(stepNames(ends), integrationSteps) {
+		test.Fatalf(
+			"the report reads %s with the steps %q, want Failed with %q",
+			outcome,
+			stepNames(ends),
+			integrationSteps,
+		)
 	}
 	for _, ended := range ends {
 		want := map[string]report.StepOutcome{"SelfCheck": report.StepFailed, "Tests": report.StepSkipped,
@@ -729,8 +768,8 @@ func TestAStepThatPanicsLeavesTheTokenGivenBack(test *testing.T) {
 }
 
 // A quiet window the job meets where its checks take their pool token ends it NotNow, and its 75, try again later,
-// reaches Loom through the library: the report reads NotNow, Vet, the first check, Skipped and every step after it, the
-// tests never run, and the pool names no holder.
+// reaches Loom through the library: the report reads NotNow, the steps before Vet, the first check, Passed, Vet Skipped
+// and every step after it, the tests never run, and the pool names no holder.
 func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 	test.Parallel()
 	fixture := newIntegrateJobFixture(test)
@@ -742,12 +781,17 @@ func TestAnIntegrateJobInAQuietWindowExitsNotNow(test *testing.T) {
 		test.Fatalf("the integrate job exited %d, want %d:\n%s", ran.exit, quietRefusedExitCode, ran.errors)
 	}
 	outcome, ends := fixture.stepEnds(ran)
-	if outcome != report.OutcomeNotNow || !slices.Equal(stepNames(ends), verifySteps) {
-		test.Fatalf("the report reads %s with the steps %q, want NotNow with %q", outcome, stepNames(ends), verifySteps)
+	if outcome != report.OutcomeNotNow || !slices.Equal(stepNames(ends), integrationSteps) {
+		test.Fatalf(
+			"the report reads %s with the steps %q, want NotNow with %q",
+			outcome,
+			stepNames(ends),
+			integrationSteps,
+		)
 	}
 	for _, ended := range ends {
 		want := report.StepSkipped
-		if slices.Contains([]string{"Preflight", "Copy", "Build"}, ended.Name) {
+		if slices.Contains([]string{steward.FirstParentStepName, "Preflight", "Copy", "Build"}, ended.Name) {
 			want = report.StepPassed
 		}
 		if ended.Outcome != want {
@@ -798,19 +842,20 @@ func TestAnIntegrateJobExitsWithTheLibrarysRefusal(test *testing.T) {
 		refusal     string
 	}{
 		{name: "report twice", report: true, refusal: "steward verify: refused: --report was given twice\n"},
-		{name: "a base that is no commit", environment: []string{steward.VariableBase + "=main"},
-			refusal: "steward verify: refused: " + steward.VariableBase + ` is "main", and a commit is 40 lowercase ` +
-				"hex digits\n"},
+		{name: "a retired name", environment: []string{"STEWARD_EVENT=Land"},
+			refusal: "steward verify: refused: STEWARD_EVENT is set, a name the contract retired for " +
+				steward.VariableRunReason},
 	} {
 		test.Run(row.name, func(test *testing.T) {
 			test.Parallel()
 			fixture := newIntegrateJobFixture(test)
-			arguments := []string{"--merge", fixture.merged(), "--task", fixtureTask, "--message", "a refused run"}
+			arguments := []string{"--task", fixtureTask, "--message", "a refused run"}
 			if row.report {
 				arguments = append(arguments, "--report", filepath.Join(test.TempDir(), "first.jsonl"),
 					"--report="+filepath.Join(test.TempDir(), "second.jsonl"))
 			}
-			ran := fixture.runJob(arguments, row.environment...)
+			ran := fixture.runJob(arguments, append(fixture.judging(report.RunReasonIntegrate, fixture.merged()),
+				row.environment...)...)
 			if ran.exit != 2 {
 				test.Fatalf("the integrate job exited %d, want 2:\n%s", ran.exit, ran.errors)
 			}
@@ -865,7 +910,7 @@ func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 		{name: "green", exit: 0, outcome: report.OutcomePassed},
 		{name: "red", replies: map[string]string{"tests.fails": "example.com/fixture/alpha"}, exit: 1,
 			outcome: report.OutcomeFailed},
-		{name: "refused", environment: []string{steward.VariableBase + "=main"}, exit: 2,
+		{name: "refused", environment: []string{"STEWARD_EVENT=Land"}, exit: 2,
 			outcome: report.OutcomeRefused},
 	} {
 		test.Run(row.name, func(test *testing.T) {
@@ -875,8 +920,10 @@ func TestAnIntegrateJobsLogHoldsItsReportBesideItsMarkers(test *testing.T) {
 			for file, contents := range row.replies {
 				fixture.reply(file, contents)
 			}
-			exit, log := fixture.runJobInOneLog([]string{"--merge", fixture.merged(), "--task", fixtureTask,
-				"--message", "a module measured and gated"}, row.environment...)
+			exit, log := fixture.runJobInOneLog(
+				[]string{"--task", fixtureTask, "--message", "a module measured and gated"},
+				append(fixture.judging(report.RunReasonIntegrate, fixture.merged()), row.environment...)...,
+			)
 			if exit != row.exit {
 				test.Fatalf("the integrate job exited %d, want %d:\n%s", exit, row.exit, log)
 			}
@@ -972,8 +1019,10 @@ func TestAnIntegrateJobHandedAReportPathWritesItThere(test *testing.T) {
 	fixture := newIntegrateJobFixture(test)
 	fixture.reply("measure.run", shacklerSays([]int64{9900, 9700, 9800}))
 	reported := filepath.Join(test.TempDir(), "verify.jsonl")
-	ran := fixture.runJob([]string{"--merge", fixture.merged(), "--task", fixtureTask, "--message",
-		"a module measured and gated", "--report", reported})
+	ran := fixture.runJob(
+		[]string{"--task", fixtureTask, "--message", "a module measured and gated", "--report", reported},
+		fixture.judging(report.RunReasonIntegrate, fixture.merged())...,
+	)
 	if ran.exit != 0 || ran.integrated == "" {
 		test.Fatalf("the integrate job exited %d, its last line %q:\n%s", ran.exit, ran.lastLine, ran.errors)
 	}
@@ -1003,14 +1052,27 @@ func TestWithoutReportFlagTakesOutTheLibrarysReport(test *testing.T) {
 		kept      []string
 		named     bool
 	}{
-		{arguments: []string{"--merge", "m", "--report", "x", "--task", "t"}, kept: []string{"--merge", "m", "--task",
-			"t"}, named: true},
-		{arguments: []string{"--report=x", "--fill", "--task", "t"}, kept: []string{"--fill", "--task", "t"},
-			named: true},
-		{arguments: []string{"--fill", "--task", "t", "--report"}, kept: []string{"--fill", "--task", "t"},
-			named: true},
-		{arguments: []string{"--merge", "m", "--task", "t", "--message", "--reported"}, kept: []string{"--merge", "m",
-			"--task", "t", "--message", "--reported"}},
+		{
+			arguments: []string{"--message", "m", "--report", "x", "--task", "t"},
+			kept: []string{"--message", "m", "--task",
+				"t"},
+			named: true,
+		},
+		{
+			arguments: []string{"--report=x", "--message", "f", "--task", "t"},
+			kept:      []string{"--message", "f", "--task", "t"},
+			named:     true,
+		},
+		{
+			arguments: []string{"--message", "f", "--task", "t", "--report"},
+			kept:      []string{"--message", "f", "--task", "t"},
+			named:     true,
+		},
+		{
+			arguments: []string{"--message", "m", "--task", "t", "--message", "--reported"},
+			kept: []string{"--message", "m",
+				"--task", "t", "--message", "--reported"},
+		},
 		{arguments: []string{}, kept: []string{}},
 	} {
 		kept, named := withoutReportFlag(row.arguments)
@@ -1025,16 +1087,16 @@ func TestWithoutReportFlagTakesOutTheLibrarysReport(test *testing.T) {
 // library's own rule and never has frames on their screen; a --report they named is theirs either way.
 func TestVerifyFramesItsReportOnlyOffATerminal(test *testing.T) {
 	test.Parallel()
-	given := []string{"--merge", "m", "--task", "t"}
+	given := []string{"--message", "m", "--task", "t"}
 	for _, row := range []struct {
 		reportNamed bool
 		terminal    bool
 		want        []string
 	}{
-		{want: []string{"verify", "--report", verifyReportFramed, "--merge", "m", "--task", "t"}},
-		{terminal: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
-		{reportNamed: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
-		{reportNamed: true, terminal: true, want: []string{"verify", "--merge", "m", "--task", "t"}},
+		{want: []string{"verify", "--report", verifyReportFramed, "--message", "m", "--task", "t"}},
+		{terminal: true, want: []string{"verify", "--message", "m", "--task", "t"}},
+		{reportNamed: true, want: []string{"verify", "--message", "m", "--task", "t"}},
+		{reportNamed: true, terminal: true, want: []string{"verify", "--message", "m", "--task", "t"}},
 	} {
 		if got := verifyArguments(given, row.reportNamed, row.terminal); !slices.Equal(got, row.want) {
 			test.Errorf("verifyArguments(%q, %t, %t) is %q, want %q", given, row.reportNamed, row.terminal, got,

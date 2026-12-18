@@ -18,6 +18,7 @@ import (
 	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 	"github.com/system-inc/cohere/internal/testing/needs"
+	"github.com/system-inc/steward-go/source/report"
 )
 
 // The verb road's checks from #854's review (#stewverb): the whole tree readers it refuses, the end each process may
@@ -378,9 +379,13 @@ func TestAProofHandedTheVerbHoldsItsTreeToItsMergeBeforeAnyTest(test *testing.T)
 			defer end.Close() // Ignored: the job wrote nothing to it, and the test reads nothing of it
 			fixture.handed = []*os.File{end}
 			base := fixture.git(fixture.worktree("a"), "rev-parse", merge+"^1")
-			ran := fixture.runJob([]string{"--proof", merge, "--task", fixtureTask},
-				integrateJobCommitVariable+"="+row.work(merge, base), goTestFileVariable+"=3",
-				goTestTreeVariable+"="+row.tree(merge, base), goTestRunnerVariable+"="+runner)
+			ran := fixture.runJob([]string{"--task", fixtureTask}, append(
+				fixture.judging(report.RunReasonPreview, merge),
+				integrateJobCommitVariable+"="+row.work(merge, base),
+				goTestFileVariable+"=3",
+				goTestTreeVariable+"="+row.tree(merge, base),
+				goTestRunnerVariable+"="+runner,
+			)...)
 			if _, statError := os.Lstat(filepath.Join(fixture.job, ".git")); !errors.Is(statError, fs.ErrNotExist) {
 				test.Fatalf("the job's work holds a `.git` (%v), and the runner copies none", statError)
 			}

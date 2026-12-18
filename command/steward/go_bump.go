@@ -55,7 +55,6 @@ const (
 // The files go-bump moves a pin in, by their paths in the repository, and goBumpCopiedSourcesFile, which it only reads.
 const (
 	goBumpChangelogFile     = "CHANGELOG.md"
-	goBumpIntegrateFile     = ".loom/workflows/Integrate.jsonc"
 	goBumpGateFile          = "command/steward/shared_box_gate.go"
 	goBumpMacGateTestFile   = "command/steward/mac_box_gate_test.go"
 	goBumpGateTestFile      = "command/steward/shared_box_gate_test.go"
@@ -199,17 +198,14 @@ type goBumpReplacement struct {
 }
 
 // goBumpReplacements are the pins that name the Go cohere builds with, moved from the old Go and its tree's digest to
-// the new: the changelog's `Built with` line, release.yml's Go; the toolchain the integrate job's judge, fill and
-// proof build steward with, twice in each; the house Macs' goroot and digest, which the gate checks a box's toolchain
-// against; and the tests that hold the gate's script and the proof row's path to them. Each is spelled with the
-// characters around it, so another version that merely starts with the old one never matches.
+// the new: the changelog's `Built with` line, release.yml's Go; the house Macs' goroot and digest, which the gate
+// checks a box's toolchain against; and the tests that hold the gate's script and the proof row's path to them. Each
+// is spelled with the characters around it, so another version that merely starts with the old one never matches.
 func goBumpReplacements(fromGo string, toGo string, fromDigest string, toDigest string) []goBumpReplacement {
 	tools := path.Dir(macBoxGoroot) + "/"
 	return []goBumpReplacement{
 		{file: goBumpChangelogFile, what: "the `Built with` line release.yml installs its Go by",
 			from: "\nBuilt with " + fromGo + ".", to: "\nBuilt with " + toGo + ".", count: 1},
-		{file: goBumpIntegrateFile, what: "the toolchain the judge, fill and proof jobs build and run steward with",
-			from: tools + fromGo + "/bin:", to: tools + toGo + "/bin:", count: 6},
 		{file: goBumpGateFile, what: "macBoxGoroot",
 			from: `"` + tools + fromGo + `"`, to: `"` + tools + toGo + `"`, count: 1},
 		{file: goBumpGateFile, what: "macBoxToolchainDigest",

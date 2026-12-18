@@ -70,11 +70,10 @@ func TestARedStepThatNamesNoFailureSaysItsLastLines(test *testing.T) {
 			wantMessage: "panic: test timed out after 30s",
 			wantLine:    "TestRegisteredRuleCpuBudget (30s)"},
 		{name: "a preflight refusal", failedStep: reportFailedStep{Step: "preflight"},
-			steps: map[string][]byte{"preflight": []byte("steward: the merge 1234abcd is onto 5678ef01, and " +
-				"this job runs at 9abc2345, so its code wouldn't be the main it judges\n")},
-			wantMessage: "the merge 1234abcd is onto 5678ef01",
-			wantLine: "steward: the merge 1234abcd is onto 5678ef01, and this job runs at 9abc2345, so its code " +
-				"wouldn't be the main it judges"},
+			steps: map[string][]byte{"preflight": []byte("steward: main already holds 1234abcd, landed by " +
+				"5678ef01\n")},
+			wantMessage: "main already holds 1234abcd",
+			wantLine:    "steward: main already holds 1234abcd, landed by 5678ef01"},
 	} {
 		var account bytes.Buffer
 		failedStep := row.failedStep
