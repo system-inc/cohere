@@ -265,6 +265,13 @@ func takeStewardInputs(options integrateJobOptions, inputs stewardInputs) (integ
 			return integrateJobOptions{}, fmt.Errorf("%s is %s, and %s names no change to judge",
 				steward.VariableRunReason, inputs.runReason, steward.VariableChangeCommit)
 		}
+		// The library holds the change's first parent to the base only when one is named, so a change judged against
+		// no base would be integrated with nothing having checked what it was merged onto. Refused rather than
+		// guessed, as the contract says.
+		if inputs.base == nil {
+			return integrateJobOptions{}, fmt.Errorf("%s is %s, and %s names no base to judge the change against",
+				steward.VariableRunReason, inputs.runReason, steward.VariableBaseCommit)
+		}
 		if inputs.runReason == report.RunReasonIntegrate {
 			taken.Merge = *inputs.change
 		} else {
