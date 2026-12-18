@@ -168,12 +168,23 @@ var NoUnsafeMemberAccess = rule.Rule[NoUnsafeMemberAccessOptions]{
 			// It is descended for order rather than for the verdict: the call's own state does not
 			// propagate, since calling an `any` yields an `any` and the object test below decides
 			// this access on its own.
-			if objectExpression.Kind == ast.KindCallExpression {
-				checkMemberAccessInside(objectExpression)
+			//
+			// Both tests read the object through its parentheses, because ESTree has no node for them:
+			// upstream's `node.object` for `(x.a).b` is the access `x.a` itself, so it recurses and
+			// reports once, where reading the wrapper reported `.a` and `.b` both (#w5dgeae). The
+			// exception is an optional chain, which the parentheses end: ESTree wraps `(x?.a)` in a
+			// `ChainExpression`, which is not a member expression, so upstream does not recurse and
+			// `(x?.a).b` reports twice there and here. That chain is still descended, for order alone
+			// as the call is, so `a` comes out before `b` as upstream's source order has it.
+			unwrappedObject := ast.SkipParentheses(objectExpression)
+			endsOptionalChain := unwrappedObject != objectExpression && ast.IsOptionalChain(unwrappedObject)
+
+			if endsOptionalChain || unwrappedObject.Kind == ast.KindCallExpression {
+				checkMemberAccessInside(unwrappedObject)
 			}
 
-			if objectExpression.Kind == ast.KindPropertyAccessExpression ||
-				objectExpression.Kind == ast.KindElementAccessExpression {
+			if !endsOptionalChain && (unwrappedObject.Kind == ast.KindPropertyAccessExpression ||
+				unwrappedObject.Kind == ast.KindElementAccessExpression) {
 				// Recursing first is what puts the findings in source order, and it is not merely
 				// tidier. Upstream's visitor reaches the outermost access first too, and its
 				// recursion descends before it reports, so an inner finding is emitted before an
@@ -181,7 +192,7 @@ var NoUnsafeMemberAccess = rule.Rule[NoUnsafeMemberAccessOptions]{
 				// on the way in emits `value.outer?.middle.inner` as inner-then-outer while
 				// upstream emits outer-then-inner. Measured against the installed 8.67.0 build,
 				// whose findings are in source order on all nineteen reporting cases.
-				if checkMemberAccess(objectExpression) == noUnsafeMemberAccessUnsafe {
+				if checkMemberAccess(unwrappedObject) == noUnsafeMemberAccessUnsafe {
 					// The object is already unsafe and has already been reported on, so this access
 					// is unsafe only as a consequence. Recording and returning without reporting is
 					// what keeps `x.a.b.c` to one finding.

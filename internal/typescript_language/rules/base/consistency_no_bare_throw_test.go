@@ -162,6 +162,39 @@ func TestNoBareThrowFires(test *testing.T) {
 			wantNames:  []string{"Error", "TypeError"},
 			reason:     "two sites report twice",
 		},
+
+		// The parenthesized rows are ours rather than measured on the original, and they follow from
+		// its parser: ESTree has no parenthesis node, so the original reads `thrown.type` and
+		// `thrown.callee.type` through any wrapper and reports the new expression without it
+		// (#w5dgeae).
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(): void { throw (new Error('x')); }",
+			wantSpans:  []string{"new Error('x')"},
+			wantNames:  []string{"Error"},
+			reason:     "a parenthesized construction reads as its bare form, and the span leaves the parentheses out",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(): void { throw ((new TypeError('x'))); }",
+			wantSpans:  []string{"new TypeError('x')"},
+			wantNames:  []string{"TypeError"},
+			reason:     "nested parentheses read as their bare form",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(): void { throw new (Error)('x'); }",
+			wantSpans:  []string{"new (Error)('x')"},
+			wantNames:  []string{"Error"},
+			reason:     "a parenthesized callee is still the bare identifier",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(): void { throw (new ((RangeError))('x')); }",
+			wantSpans:  []string{"new ((RangeError))('x')"},
+			wantNames:  []string{"RangeError"},
+			reason:     "parentheses around both the construction and its callee",
+		},
 	}
 	for index, testCase := range cases {
 		test.Run(consistencyNoBareThrowCaseName(index), func(test *testing.T) {
@@ -398,6 +431,21 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 			fileName:   "/repository/libraries/base/source/nexus/source/Thing.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			reason:     "a nested nexus source path still matches",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(e: Error | undefined): void { throw e ?? new Error('x'); }",
+			reason:     "a nullish fallback throws whichever side wins, which is not a construction",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(e: Error | undefined): void { throw (e ?? new Error('x')); }",
+			reason:     "the same fallback parenthesized, as the formatter writes it past its width (#w5dgeae)",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Service.ts",
+			sourceText: "export function f(): void { throw (new Errors.Validation('x')); }",
+			reason:     "a parenthesized qualified callee is still not a bare identifier",
 		},
 	}
 	for index, testCase := range cases {

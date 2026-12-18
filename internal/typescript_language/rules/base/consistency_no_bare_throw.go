@@ -220,14 +220,22 @@ func reportNoBareThrow(ruleContext rule.Context, node *ast.Node) {
 		return
 	}
 
+	// The original runs on ESTree, which has no parenthesis node, so `throw (new Error('x'))` and
+	// `throw new (Error)('x')` reach it as the bare `throw new Error('x')` and report. Our tree keeps
+	// the wrapper, and without these two skips both spellings went silent (#w5dgeae).
+	thrown = ast.SkipParentheses(thrown)
+
 	// Only a `new` expression whose callee is a bare identifier. The original tests
 	// `thrown.type !== 'NewExpression' || thrown.callee.type !== 'Identifier'`, which declines a
 	// rethrow, a call, a property access and a qualified constructor in one condition.
 	if thrown.Kind != ast.KindNewExpression {
 		return
 	}
-	callee := thrown.AsNewExpression().Expression
-	if callee == nil || callee.Kind != ast.KindIdentifier {
+	if thrown.AsNewExpression().Expression == nil {
+		return
+	}
+	callee := ast.SkipParentheses(thrown.AsNewExpression().Expression)
+	if callee.Kind != ast.KindIdentifier {
 		return
 	}
 

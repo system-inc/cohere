@@ -72,6 +72,18 @@ var messageNoThrowLiteralUndef = rule.Message{
 // `obj?.foo()` as a plain call, so both are already answered by the accessor arms and upstream's
 // dedicated case has nothing to map onto. Measured rather than assumed.
 //
+// # Parentheses are looked through, at every level
+//
+// ESTree has no parenthesis node, so upstream never sees one: `throw (e ?? new Error('x'))` reaches
+// its `couldBeError` as the same `LogicalExpression` that `throw e ?? new Error('x')` does. Our tree
+// keeps `KindParenthesizedExpression`, which no arm below names, so without the skip the wrapped
+// form fell to `return false` and reported. The formatter writes exactly that wrapper once a throw
+// passes its line width, so the two tools disagreed on one value.
+//
+// The skip is `ast.SkipParentheses`, applied in the listener for the `undefined` test and again at
+// the top of `couldBeError`, so a parenthesis anywhere the recursion reaches, `throw e ?? (new
+// Error())` or `throw ((undefined))`, reads as its bare form. The span stays the whole statement.
+//
 // # `undefined` gets its own message, and only as a bare global identifier
 //
 // An identifier is "could be an Error", so `throw undefined` reaches the second test rather than the
@@ -96,15 +108,21 @@ var NoThrowLiteral = rule.Rule[rule.NoOptions]{
 					return
 				}
 
-				if !couldBeError(argument) {
+				// ESTree has no parenthesis node, so upstream judges `throw ('x')` as `throw 'x'`
+				// and `throw (undefined)` as `throw undefined`. See the rule's doc comment.
+				// `couldBeError` skips again at each level it recurses into; this skip is for the
+				// `undefined` test below, which reads the argument directly.
+				thrown := ast.SkipParentheses(argument)
+
+				if !couldBeError(thrown) {
 					ruleContext.ReportNode(node, messageNoThrowLiteralObject)
 					return
 				}
 
 				// Reached only for an argument that could be an Error, which an identifier always
 				// is. Upstream orders these the same way, so `throw undefined` never produces both.
-				if argument.Kind == ast.KindIdentifier && argument.Text() == "undefined" &&
-					!undefinedIsShadowed(ruleContext, argument) {
+				if thrown.Kind == ast.KindIdentifier && thrown.Text() == "undefined" &&
+					!undefinedIsShadowed(ruleContext, thrown) {
 					ruleContext.ReportNode(node, messageNoThrowLiteralUndef)
 				}
 			},
@@ -124,7 +142,11 @@ func couldBeError(node *ast.Node) bool {
 		return false
 	}
 
-	switch node.Kind {
+	// Parentheses are skipped at every level the recursion reaches, not only at the top, so
+	// `throw e ?? (new Error())` reads as its bare form as surely as `throw (e ?? new Error())`.
+	unwrapped := ast.SkipParentheses(node)
+
+	switch unwrapped.Kind {
 	// The eight kinds upstream answers true for outright, because none of them has a value the
 	// syntax can rule out. Our `PropertyAccessExpression` and `ElementAccessExpression` are one
 	// `MemberExpression` upstream, and both spellings of an optional chain land here too, which is
@@ -142,7 +164,7 @@ func couldBeError(node *ast.Node) bool {
 	case ast.KindBinaryExpression:
 		// One kind here carries three of upstream's node types, separated by operator token rather
 		// than by kind. Measured on the parse of every corpus case; see the rule's doc comment.
-		binaryExpression := node.AsBinaryExpression()
+		binaryExpression := unwrapped.AsBinaryExpression()
 		if binaryExpression == nil || binaryExpression.OperatorToken == nil {
 			return false
 		}
@@ -180,7 +202,7 @@ func couldBeError(node *ast.Node) bool {
 		return false
 
 	case ast.KindConditionalExpression:
-		conditional := node.AsConditionalExpression()
+		conditional := unwrapped.AsConditionalExpression()
 		if conditional == nil {
 			return false
 		}

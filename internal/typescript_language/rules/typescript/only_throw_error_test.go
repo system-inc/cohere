@@ -737,6 +737,29 @@ func TestOnlyThrowErrorParenthesizedRethrow(test *testing.T) {
 	})), "object")
 }
 
+// TestOnlyThrowErrorNullishFallbackInParentheses pins the shape the formatter writes past its line
+// width, beside its bare form (#w5dgeae).
+//
+// The rule asks the checker for the thrown value's type, which parentheses do not change, so both
+// spellings of the fallback are clean and both spellings of a literal report. no-throw-literal judged
+// the same pair by shape and disagreed with itself; this rule never did, and these rows hold it there.
+func TestOnlyThrowErrorNullishFallbackInParentheses(test *testing.T) {
+	test.Parallel()
+
+	const nullishFallback = "function f(e: Error | undefined) { "
+	for _, source := range []string{
+		nullishFallback + "throw e ?? new Error('x'); }",
+		nullishFallback + "throw (e ?? new Error('x')); }",
+		nullishFallback + "throw ((e ?? new Error('x'))); }",
+	} {
+		rule_testing.ExpectClean(test, runOnlyThrowError(test, source, rule.Given[OnlyThrowErrorOptions]{}))
+	}
+	for _, source := range []string{"throw 'x';", "throw ('x');"} {
+		rule_testing.ExpectFindings(test, runOnlyThrowError(test, source, rule.Given[OnlyThrowErrorOptions]{}),
+			"object")
+	}
+}
+
 // TestOnlyThrowErrorRethrowShape pins the four conditions the promise arm requires.
 //
 // Upstream states them as one conjunction, and reading a conjunction tells you nothing about which

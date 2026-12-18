@@ -371,12 +371,7 @@ func isUnsafeAssignmentWorker(
 			return nil, nil, false
 		}
 
-		if senderNode != nil &&
-			ast.IsNewExpression(senderNode) &&
-			ast.IsIdentifier(senderNode.Expression()) &&
-			senderNode.Expression().Text() == "Map" &&
-			len(senderNode.Arguments()) == 0 &&
-			senderNode.TypeArguments() == nil {
+		if isEmptyMapConstruction(senderNode) {
 			// special case to handle `new Map()`
 			// unfortunately Map's default empty constructor is typed to return `Map<any, any>` :(
 			// https://github.com/typescript-eslint/typescript-eslint/issues/2109#issuecomment-634144396
@@ -405,6 +400,27 @@ func isUnsafeAssignmentWorker(
 	}
 
 	return nil, nil, false
+}
+
+// isEmptyMapConstruction answers whether a sender is `new Map()` with no arguments and no type arguments.
+//
+// Parentheses are looked through, around the construction and around its callee, because upstream
+// reads this shape off ESTree, which has no parenthesis node: `(new Map())` and `new (Map)()` are
+// `new Map()` there. Without the skips the wrapped spellings fell past this case and reported as
+// unsafe in every rule that shares the predicate, `return (new Map())` among them (#w5dgeae).
+func isEmptyMapConstruction(senderNode *ast.Node) bool {
+	if senderNode == nil {
+		return false
+	}
+	construction := ast.SkipParentheses(senderNode)
+	if !ast.IsNewExpression(construction) || construction.Expression() == nil {
+		return false
+	}
+	callee := ast.SkipParentheses(construction.Expression())
+	return ast.IsIdentifier(callee) &&
+		callee.Text() == "Map" &&
+		len(construction.Arguments()) == 0 &&
+		construction.TypeArguments() == nil
 }
 
 /**
