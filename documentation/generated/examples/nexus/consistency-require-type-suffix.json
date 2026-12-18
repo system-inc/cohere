@@ -16,7 +16,13 @@
     },
     "clean": {
         "file": "/repository/source/Thing.ts",
-        "source": "export class Implementation {}\n"
+        "source": "export const External = 1;\n"
     },
-    "assertedMessageIds": ["noConstEnumSuffix", "noImplementationSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"]
+    "assertedMessageIds": [
+        "externalAfterRoleWord",
+        "noConstEnumSuffix",
+        "noImplementationSuffix",
+        "noInterfaceSuffix",
+        "noTypeAliasSuffix"
+    ]
 }

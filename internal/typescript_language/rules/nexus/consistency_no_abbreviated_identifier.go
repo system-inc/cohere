@@ -82,13 +82,14 @@ var (
 // Property declarations in our source and literals defining their own shape are judged. A contextual
 // property already declared elsewhere is judged at its declaration, and dependency contracts and
 // augmentations are silent. So are the members of an External type, one whose name ends in
-// `ExternalType` or `ExternalInterface`, at any depth of its declared shape, along with a member another
-// type restates from one by extending or intersecting it: the type writes down a spelling someone outside
-// the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
+// `ExternalType`, `ExternalInterface` or `ExternalKindType`, at any depth of its declared shape, along with a
+// member another type restates from one by extending or intersecting it: the type writes down a spelling someone
+// outside the house decides, while its own name is judged as any other (#84dm6sr). A key of an object literal in
 // the initializer of a const whose name ends in `ExternalSchema` is the same, at any depth of the schema
-// it builds (#y6z69s2). A key of a schema's object literal is silent where the interface the schema's check is
-// annotated to declares it, `const isEntry: GuardType<EntryInterface> = entrySchema.check`, since the name was chosen
-// and is judged at that declaration (#502an5t, abbreviated_guard_mirror.go). A key of an object literal typed by an
+// it builds (#y6z69s2), and so is a key of an External kind, `HttpMethodExternalKind = { ... } as const`. A key of
+// a schema's object literal is silent where the interface the schema's check is annotated to declares it,
+// `const isEntry: GuardType<EntryInterface> = entrySchema.check`, since the name was chosen and is judged at that
+// declaration (#502an5t, abbreviated_guard_mirror.go). A key of an object literal typed by an
 // External alias of a Record, or given by an index signature an External type declares, is the contract's too
 // (#8q4bfg9). Ownership comes from the
 // checker and from where a member is declared, never from a property-name list. An interface that

@@ -10176,7 +10176,13 @@
             "origin": "house",
             "category": "consistency",
             "typeAware": true,
-            "messageIds": ["noConstEnumSuffix", "noImplementationSuffix", "noInterfaceSuffix", "noTypeAliasSuffix"],
+            "messageIds": [
+                "externalAfterRoleWord",
+                "noConstEnumSuffix",
+                "noImplementationSuffix",
+                "noInterfaceSuffix",
+                "noTypeAliasSuffix"
+            ],
             "sets": [
                 {
                     "set": "cohere:next",

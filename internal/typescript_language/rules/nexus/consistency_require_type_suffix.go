@@ -22,6 +22,18 @@ var (
 // kindSuffix is the role suffix of an enum-shaped const, `OperatorKind`, paired with its `OperatorKindType` alias.
 const kindSuffix = "Kind"
 
+// kindAliasSuffix ends the alias a kind is paired with, `OperatorKindType`.
+const kindAliasSuffix = "Type"
+
+// externalWord says a declaration's spelling is another system's. It goes right before the role word it describes:
+// `ShopifyAddressExternalType`, `ShopifyAddressExternalInterface`, `SearchResponseExternalSchema` and
+// `HttpMethodExternalKind`.
+const externalWord = "External"
+
+// externalRoleWords are the role words External goes right before, so a name ending in one of them and then External,
+// `HttpMethodKindExternal`, has the two in the wrong order.
+var externalRoleWords = []string{kindSuffix, "Type", "Interface", "Schema"}
+
 // implementationSuffix is the last word a class may not end in. The interface carries the `Interface` suffix so that
 // the class implementing it can take the plain name: `OrmDatabase` implements `OrmDatabaseInterface`, and
 // `OrmDatabaseImplementation` spends a word saying what the suffix convention already says (#ftpcgxt).
@@ -46,6 +58,10 @@ var (
 		"nexus/consistency-require-type-suffix",
 		"noImplementationSuffix",
 	)
+	consistencyRequireTypeSuffixExternalAfterRoleWordText = policy.MessageOf(
+		"nexus/consistency-require-type-suffix",
+		"externalAfterRoleWord",
+	)
 )
 
 func messageNoTypeAliasSuffix(name string) rule.Message {
@@ -62,11 +78,11 @@ func messageNoInterfaceSuffix(name string) rule.Message {
 	}
 }
 
-func messageNoConstEnumSuffix(name string, suggestedName string) rule.Message {
+func messageNoConstEnumSuffix(name string) rule.Message {
 	return rule.Message{
 		Id: "noConstEnumSuffix",
 		Description: consistencyRequireTypeSuffixNoConstEnumSuffixText.Render(
-			map[string]string{"name": name, "suggestedName": suggestedName},
+			map[string]string{"name": name, "suggestedName": name + kindSuffix},
 		),
 	}
 }
@@ -80,22 +96,44 @@ func messageNoImplementationSuffix(name string, plainName string) rule.Message {
 	}
 }
 
+func messageExternalAfterRoleWord(name string, order externalOrder) rule.Message {
+	return rule.Message{
+		Id: "externalAfterRoleWord",
+		Description: consistencyRequireTypeSuffixExternalAfterRoleWordText.Render(
+			map[string]string{"name": name, "roleWord": order.roleWord, "suggestedName": order.suggestedName},
+		),
+	}
+}
+
 // ConsistencyRequireTypeSuffix enforces the role-suffix convention on declarations.
 //
 //	valid:   type OrderType = { id: string }
 //	valid:   interface OrderProperties { id: string }
 //	valid:   const OperatorKind = { Add: 'Add' } as const
-//	valid:   const HttpMethodKindExternal = { GET: 'GET' } as const
+//	valid:   const HttpMethodExternalKind = { GET: 'GET' } as const
 //	invalid: type Order = { id: string }
 //	invalid: interface Order { id: string }
 //	invalid: const Operator = { Add: 'Add' } as const
 //	invalid: class OrderImplementation implements OrderInterface {}
+//	invalid: const HttpMethodKindExternal = { GET: 'GET' } as const
 //
-// A kind whose keys and values are another system's spellings ends in `External` after its `Kind`,
-// `HttpMethodKindExternal` with `HttpMethodKindExternalType`, the name nexus/consistency-no-uppercase-initialism asks
-// for. That rule owns the ending and this one the role suffix before it, and both read the ending through
-// rule.IsExternalKindName, so a const named `HttpMethodExternal` is told `HttpMethodKindExternal`, never a name the
-// other rule refuses.
+// A kind whose keys and values are another system's spellings puts External right before its `Kind`,
+// `HttpMethodExternalKind` with `HttpMethodExternalKindType`, the name nexus/consistency-no-uppercase-initialism reads
+// as External (rule.IsExternalKindName). It ends in `Kind`, so this rule passes it, and a const named
+// `HttpMethodExternal` is told `HttpMethodExternalKind`, a name both rules accept.
+//
+// External goes right before the role word it describes, as `ShopifyAddressExternalType`,
+// `ShopifyAddressExternalInterface` and `SearchResponseExternalSchema` read, so a type alias, interface, class or
+// variable whose name ends in a role word and then External, `HttpMethodKindExternal`, `ShopifyAddressTypeExternal`,
+// `ShopifyAddressInterfaceExternal` or `SearchResponseSchemaExternal`, is told the name with the two swapped, and so
+// is a kind's paired alias, `HttpMethodKindExternalType` (externalAfterRoleWord). That finding stands in for the
+// suffix finding the same name would draw, since the swapped name ends in the role word. The check lives here,
+// where every declaration's role suffix is judged, and reads the name: a role word starts a word, so
+// `PrototypeExternal` holds none, and `HttpMethodExternal`, External after no role word, is left to the suffix check.
+// A name is read past External only for a kind's alias, a type alias reading a constant as a value union,
+// `(typeof HttpMethodKindExternal)[keyof typeof HttpMethodKindExternal]` (isKindAlias). Any other name ending in
+// ExternalType is an External type whose thing ends in a role word: `BaseRpcCallKindExternalType = 'request'` is
+// the wire's spelling of a call's kind, and `NetworkInterfaceExternalType` the External type of a network interface.
 //
 // No fix. The new name is a judgment about what the value represents, and the rule offers four
 // suffixes precisely because it cannot tell which one is right.
@@ -136,40 +174,82 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 	TypeReach:        rule.TypeReachShapes,
 	ProgramReads:     rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
-		judgeClass := func(node *ast.Node) {
-			name := node.Name()
-			if name == nil || name.Text() == implementationSuffix ||
-				!strings.HasSuffix(name.Text(), implementationSuffix) ||
-				rule.MergesWithLibrary(ruleContext, node) ||
-				rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
+		// judgeName reports name when it puts External after its role word, and otherwise when it breaks its form's
+		// suffix convention, which followsSuffix answers. Whether the name is someone else's, which isSomeoneElses
+		// answers through the checker, is asked only of a name it would report, so a tree that follows the
+		// convention asks it nothing. A kind's paired alias, which isKindAlias says the name is, is read past its
+		// alias suffix too.
+		judgeName := func(
+			name *ast.Node,
+			isKindAlias bool,
+			followsSuffix bool,
+			isSomeoneElses func() bool,
+			messageBrokenSuffix func() rule.Message,
+		) {
+			order, isExternalAfterRole := externalAfterRoleWord(name.Text(), isKindAlias)
+			if (followsSuffix && !isExternalAfterRole) || isSomeoneElses() {
 				return
 			}
-			ruleContext.ReportNode(name, messageNoImplementationSuffix(
-				name.Text(),
-				strings.TrimSuffix(name.Text(), implementationSuffix),
-			))
+			if isExternalAfterRole {
+				ruleContext.ReportNode(name, messageExternalAfterRoleWord(name.Text(), order))
+				return
+			}
+			ruleContext.ReportNode(name, messageBrokenSuffix())
+		}
+		judgeClass := func(node *ast.Node) {
+			name := node.Name()
+			if name == nil {
+				return
+			}
+			judgeName(
+				name,
+				false,
+				name.Text() == implementationSuffix || !strings.HasSuffix(name.Text(), implementationSuffix),
+				func() bool {
+					return rule.MergesWithLibrary(ruleContext, node) ||
+						rule.IsExportOfModuleImplementedElsewhere(ruleContext, node)
+				},
+				func() rule.Message {
+					return messageNoImplementationSuffix(
+						name.Text(),
+						strings.TrimSuffix(name.Text(), implementationSuffix),
+					)
+				},
+			)
 		}
 		return rule.Listeners{
 			ast.KindClassDeclaration: judgeClass,
 			ast.KindClassExpression:  judgeClass,
 			ast.KindTypeAliasDeclaration: func(node *ast.Node) {
 				name := node.AsTypeAliasDeclaration().Name()
-				if name == nil || hasAnySuffix(name.Text(), typeAliasSuffixes) ||
-					rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
+				if name == nil {
 					return
 				}
-				ruleContext.ReportNode(name, messageNoTypeAliasSuffix(name.Text()))
+				judgeName(
+					name,
+					isKindAlias(node.Type()),
+					hasAnySuffix(name.Text(), typeAliasSuffixes),
+					func() bool { return rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) },
+					func() rule.Message { return messageNoTypeAliasSuffix(name.Text()) },
+				)
 			},
 
 			ast.KindInterfaceDeclaration: func(node *ast.Node) {
 				name := node.AsInterfaceDeclaration().Name()
-				if name == nil || hasAnySuffix(name.Text(), interfaceSuffixes) ||
-					rule.MergesWithLibrary(ruleContext, node) ||
-					rule.RestatesBundledLibraryInterface(node) ||
-					rule.IsExportOfModuleImplementedElsewhere(ruleContext, node) {
+				if name == nil {
 					return
 				}
-				ruleContext.ReportNode(name, messageNoInterfaceSuffix(name.Text()))
+				judgeName(
+					name,
+					false,
+					hasAnySuffix(name.Text(), interfaceSuffixes),
+					func() bool {
+						return rule.MergesWithLibrary(ruleContext, node) ||
+							rule.RestatesBundledLibraryInterface(node) ||
+							rule.IsExportOfModuleImplementedElsewhere(ruleContext, node)
+					},
+					func() rule.Message { return messageNoInterfaceSuffix(name.Text()) },
+				)
 			},
 
 			ast.KindVariableDeclaration: func(node *ast.Node) {
@@ -181,37 +261,64 @@ var ConsistencyRequireTypeSuffix = rule.Rule[rule.NoOptions]{
 				if name.Kind != ast.KindIdentifier {
 					return
 				}
-				if !isConstEnumShape(declaration.Initializer) {
-					return
-				}
-				if isKindName(name.Text()) {
-					return
-				}
-				ruleContext.ReportNode(name, messageNoConstEnumSuffix(name.Text(), suggestedKindName(name.Text())))
+				// No variable's name is someone else's here: a module implemented elsewhere exports a variable
+				// through its statement, which rule.IsExportOfModuleImplementedElsewhere answers false for.
+				judgeName(
+					name,
+					false,
+					!isConstEnumShape(declaration.Initializer) || strings.HasSuffix(name.Text(), kindSuffix),
+					func() bool { return false },
+					func() rule.Message { return messageNoConstEnumSuffix(name.Text()) },
+				)
 			},
 		}
 	},
 }
 
-// isKindName reports whether name ends in the role suffix of an enum-shaped const, `OperatorKind`, or in it and then
-// the External ending, `HttpMethodKindExternal` (rule.IsExternalKindName). The role suffix is this rule's, and the
-// ending is nexus/consistency-no-uppercase-initialism's, which leaves the keys and values of a kind so named as
-// another system's spellings. Reading `Kind` before the ending is what lets one name satisfy both rules.
-func isKindName(name string) bool {
-	roleName := name
-	if rule.IsExternalKindName(name) {
-		roleName = strings.TrimSuffix(name, rule.ExternalKindSuffix)
-	}
-	return strings.HasSuffix(roleName, kindSuffix)
+// externalOrder is what a name that puts External after its role word is told: the role word, and the name with
+// External moved right before it.
+type externalOrder struct {
+	roleWord      string
+	suggestedName string
 }
 
-// suggestedKindName is the name an enum-shaped const is told to take: `Kind` appended, or put before an External
-// ending, so `HttpMethodExternal` keeps the ending the initialism rule reads and becomes `HttpMethodKindExternal`.
-func suggestedKindName(name string) string {
-	if rule.IsExternalKindName(name) {
-		return strings.TrimSuffix(name, rule.ExternalKindSuffix) + kindSuffix + rule.ExternalKindSuffix
+// externalAfterRoleWord reads a name that ends in one of externalRoleWords and then External, `HttpMethodKindExternal`
+// or `SearchResponseSchemaExternal`, or, when isKindAlias, a kind's paired alias so spelled,
+// `HttpMethodKindExternalType`, and gives the role word and the name with External right before it,
+// `HttpMethodExternalKind`. Any other name answers false: External after no role word, `HttpMethodExternal`, External
+// in its place, `ShopifyAddressExternalType`, and a look-alike, `HttpMethodKindExternalish`. A role word is matched
+// with its capital, so it always starts a word, and a role word alone before External, `KindExternal`, is told
+// `ExternalKind`.
+func externalAfterRoleWord(name string, isKindAlias bool) (externalOrder, bool) {
+	stem, aliasSuffix := name, ""
+	if isKindAlias && strings.HasSuffix(name, kindSuffix+externalWord+kindAliasSuffix) {
+		stem, aliasSuffix = strings.TrimSuffix(name, kindAliasSuffix), kindAliasSuffix
 	}
-	return name + kindSuffix
+	roleName, isExternal := strings.CutSuffix(stem, externalWord)
+	if !isExternal {
+		return externalOrder{}, false
+	}
+	for _, roleWord := range externalRoleWords {
+		if thing, isRole := strings.CutSuffix(roleName, roleWord); isRole {
+			return externalOrder{roleWord: roleWord, suggestedName: thing + externalWord + roleWord + aliasSuffix}, true
+		}
+	}
+	return externalOrder{}, false
+}
+
+// isKindAlias reports whether typeNode, a type alias's type, reads one constant as a value union,
+// `(typeof HttpMethodKind)[keyof typeof HttpMethodKind]`, the alias a kind is paired with. It reads the names'
+// spelling alone, as the alias's own name is read, so it asks the checker nothing.
+func isKindAlias(typeNode *ast.Node) bool {
+	if typeNode == nil {
+		return false
+	}
+	access := ast.SkipTypeParentheses(typeNode)
+	if access.Kind != ast.KindIndexedAccessType {
+		return false
+	}
+	objectName, keyedName := valueUnionReadNames(access)
+	return objectName != nil && objectName.Text() == keyedName.Text()
 }
 
 // hasAnySuffix reports whether a name ends in any of the allowed suffixes.

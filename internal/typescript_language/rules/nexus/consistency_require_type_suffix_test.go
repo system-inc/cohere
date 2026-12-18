@@ -26,17 +26,53 @@ func TestConsistencyRequireTypeSuffixFires(test *testing.T) {
 		// purpose, so a rule that shared one list would let this through.
 		{"interface ending in Type", "export interface OrderType {\n    id: string;\n}\n", "noInterfaceSuffix"},
 		{"single-property const enum", "export const Operator = { Add: 'Add' } as const;\n", "noConstEnumSuffix"},
-		// The External ending counts only after Kind, and only as the name's whole last word.
+		// A kind ends in Kind whether or not External comes right before it.
 		{
 			"External ending without Kind",
 			"export const HttpMethodExternal = { GET: 'GET' } as const;\n",
 			"noConstEnumSuffix",
 		},
 		{
-			"look-alike of the External ending",
-			"export const HttpMethodKindExternalish = { GET: 'GET' } as const;\n",
+			"look-alike of the ExternalKind ending",
+			"export const HttpMethodExternalKindish = { GET: 'GET' } as const;\n",
 			"noConstEnumSuffix",
 		},
+		// External goes right before the role word it describes, so a name with the two the other way round is told
+		// the swap, in place of the suffix finding the same name would draw.
+		{
+			"const enum with External after its Kind",
+			"export const HttpMethodKindExternal = { GET: 'GET' } as const;\n",
+			"externalAfterRoleWord",
+		},
+		{
+			"a kind's paired alias with External after its Kind",
+			"declare const Methods: { Get: 'Get' };\n" +
+				"export type HttpMethodKindExternalType = (typeof Methods)[keyof typeof Methods];\n",
+			"externalAfterRoleWord",
+		},
+		{
+			"type alias with External after its Type",
+			"export type ShopifyAddressTypeExternal = { city: string };\n",
+			"externalAfterRoleWord",
+		},
+		{
+			"interface with External after its Interface",
+			"export interface ShopifyAddressInterfaceExternal {\n    city: string;\n}\n",
+			"externalAfterRoleWord",
+		},
+		{
+			"schema with External after its Schema",
+			"declare const Schema: { object(shape: object): object };\n" +
+				"export const SearchResponseSchemaExternal = Schema.object({});\n",
+			"externalAfterRoleWord",
+		},
+		{
+			"class with External after its Type",
+			"export class ShippingTypeExternal {}\n",
+			"externalAfterRoleWord",
+		},
+		{"a role word alone before External", "export const KindExternal = { GET: 'GET' } as const;\n",
+			"externalAfterRoleWord"},
 		// A class takes the plain name, since its interface carries the Interface suffix (#ftpcgxt).
 		{
 			"class ending in Implementation",
@@ -73,8 +109,37 @@ func TestConsistencyRequireTypeSuffixStaysSilent(test *testing.T) {
 		{"interface with Properties", "export interface OrderProperties {\n    id: string;\n}\n"},
 		{"interface with Options", "export interface OrderOptions {\n    id: string;\n}\n"},
 		{"const enum with Kind", "export const OperatorKind = { Add: 'Add' } as const;\n"},
-		// Another system's spellings, named as nexus/consistency-no-uppercase-initialism asks.
-		{"const enum with KindExternal", "export const HttpMethodKindExternal = { GET: 'GET' } as const;\n"},
+		// Another system's spellings, named as nexus/consistency-no-uppercase-initialism asks, with External right
+		// before each role word, and the names External merely ends.
+		{
+			"const enum with ExternalKind and its paired alias",
+			"export const HttpMethodExternalKind = { GET: 'GET', POST: 'POST' } as const;\n" +
+				"export type HttpMethodExternalKindType = (typeof HttpMethodExternalKind)[keyof typeof " +
+				"HttpMethodExternalKind];\n",
+		},
+		{"const enum named ExternalKind alone", "export const ExternalKind = { Add: 'Add' } as const;\n"},
+		{"type alias with ExternalType", "export type ShopifyAddressExternalType = { city: string };\n"},
+		{
+			"interface with ExternalInterface",
+			"export interface ShopifyAddressExternalInterface {\n    city: string;\n}\n",
+		},
+		{"const with ExternalSchema", "export const SearchResponseExternalSchema = { city: 'string' };\n"},
+		{"External after no role word", "export const HttpMethodExternal = 1;\n"},
+		{"External after a word ending in a role word's letters", "export const PrototypeExternal = 1;\n"},
+		{"External alone", "export const External = 1;\n"},
+		{"look-alike of External after a role word", "export const HttpMethodKindExternalish = 1;\n"},
+		// Only a kind's alias, a type reading a constant as a value union, is read past External: these are the
+		// External types of a network interface and of the wire's kind of call, and the last reads two constants.
+		{
+			"External type of a thing ending in a role word",
+			"export type NetworkInterfaceExternalType = { name: string };\n",
+		},
+		{"External type of a thing ending in Kind", "export type BaseRpcCallKindExternalType = 'request';\n"},
+		{
+			"External type of a thing ending in Kind, read through two constants",
+			"declare const Calls: { Get: 'Get' };\ndeclare const Keys: { Get: 1 };\n" +
+				"export type BaseRpcCallKindExternalType = (typeof Calls)[keyof typeof Keys];\n",
+		},
 
 		// These are the discriminating cases for the const-enum detector. Each is structurally
 		// `{ ... } as const` and none is an enum, so a detector that keyed on the wrapper alone
@@ -134,8 +199,8 @@ func TestConsistencyRequireTypeSuffixNamesThePlainName(test *testing.T) {
 	}
 }
 
-// The message names the kind's new name and its paired alias, and keeps an External ending last, after the Kind it
-// puts before it, so the name it asks for is one nexus/consistency-no-uppercase-initialism accepts.
+// The message names the kind's new name and its paired alias. An External ending takes Kind after it, so the name it
+// asks for is one nexus/consistency-no-uppercase-initialism reads as External.
 func TestConsistencyRequireTypeSuffixNamesTheKindName(test *testing.T) {
 	test.Parallel()
 
@@ -148,7 +213,7 @@ func TestConsistencyRequireTypeSuffixNamesTheKindName(test *testing.T) {
 		{
 			"External ending",
 			"export const HttpMethodExternal = { GET: 'GET' } as const;\n",
-			"HttpMethodKindExternal",
+			"HttpMethodExternalKind",
 		},
 	}
 	for _, testCase := range cases {
@@ -160,6 +225,65 @@ func TestConsistencyRequireTypeSuffixNamesTheKindName(test *testing.T) {
 				testCase.suggestedName + `Type" alias`
 			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, want) {
 				test.Errorf("message = %q, want it to contain %q", got, want)
+			}
+		})
+	}
+}
+
+// A name with External after its role word is told that role word and the name with the two swapped, a kind's paired
+// alias keeping its Type last, so each name it asks for has External right before the role word.
+func TestConsistencyRequireTypeSuffixNamesTheExternalOrder(test *testing.T) {
+	test.Parallel()
+
+	cases := []struct {
+		name          string
+		sourceText    string
+		roleWord      string
+		suggestedName string
+	}{
+		{
+			"a kind",
+			"export const HttpMethodKindExternal = { GET: 'GET' } as const;\n",
+			"Kind",
+			"HttpMethodExternalKind",
+		},
+		{
+			"a kind's alias",
+			"declare const Methods: { Get: 'Get' };\n" +
+				"export type HttpMethodKindExternalType = (((typeof Methods))[keyof (typeof Methods)]);\n",
+			"Kind",
+			"HttpMethodExternalKindType",
+		},
+		{
+			"a type",
+			"export type ShopifyAddressTypeExternal = { city: string };\n",
+			"Type",
+			"ShopifyAddressExternalType",
+		},
+		{
+			"an interface",
+			"export interface ShopifyAddressInterfaceExternal {\n    city: string;\n}\n",
+			"Interface",
+			"ShopifyAddressExternalInterface",
+		},
+		{
+			"a schema",
+			"export const SearchResponseSchemaExternal = { city: 'string' };\n",
+			"Schema",
+			"SearchResponseExternalSchema",
+		},
+		{"a role word alone", "export const KindExternal = { GET: 'GET' } as const;\n", "Kind", "ExternalKind"},
+	}
+	for _, testCase := range cases {
+		test.Run(testCase.name, func(test *testing.T) {
+			test.Parallel()
+			result := rule_testing.Run(test, ConsistencyRequireTypeSuffix, suffixFile, testCase.sourceText)
+			rule_testing.ExpectFindings(test, result, "externalAfterRoleWord")
+			want := `puts External after its role word "` + testCase.roleWord + `".`
+			wantName := `so spell it "` + testCase.suggestedName + `".`
+			if got := result.Diagnostics[0].Message.Description; !strings.Contains(got, want) ||
+				!strings.HasSuffix(got, wantName) {
+				test.Errorf("message = %q, want it to contain %q and end %q", got, want, wantName)
 			}
 		})
 	}
@@ -419,6 +543,19 @@ func TestConsistencyRequireTypeSuffixLeavesAModuleImplementedElsewhereAlone(test
 			"source/Augment.ts",
 			"export {};\n\ndeclare module './Store' {\n    export interface Shelf {\n        readonly id: string;\n    }\n}\n",
 			[]string{"noInterfaceSuffix"},
+		},
+		{
+			"an interface with External after its role word a runtime-provided module exports",
+			"source/Shop.d.ts",
+			"declare module 'shop/http' {\n    export interface HttpRequestInterfaceExternal {\n" +
+				"        readonly url: string;\n    }\n}\n",
+			nil,
+		},
+		{
+			"an ordinary module's interface with External after its role word",
+			"source/Shop.ts",
+			"export interface HttpRequestInterfaceExternal {\n    readonly url: string;\n}\n",
+			[]string{"externalAfterRoleWord"},
 		},
 		{
 			"a class a runtime-provided module exports",

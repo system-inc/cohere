@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -548,10 +549,34 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 		},
 		{
 			"an External kind by its name",
-			"export const DeliveryServiceExternal = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
-				"export type DeliveryService = (typeof DeliveryServiceExternal)[keyof typeof DeliveryServiceExternal];\n",
+			"export const DeliveryServiceExternalKind = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
+				uppercaseInitialismKindRead("DeliveryServiceExternalKind"),
 			"",
 			nil,
+		},
+		// External goes right before Kind, so a name with External after it, or with External and no Kind, is the
+		// house's kind, and so is ExternalKind alone, which names no outside system's thing. The first two are read
+		// by a type of the house's, since a paired alias, `DeliveryServiceKindExternalType`, ends in ExternalType.
+		{
+			"a kind named with External after its Kind",
+			"export const DeliveryServiceKindExternal = { UPS: 'UPS', USPS: 'USPS' } as const;\n" +
+				"export type DeliveryService = " +
+				"(typeof DeliveryServiceKindExternal)[keyof typeof DeliveryServiceKindExternal];\n",
+			"",
+			[]string{"UPS", "'UPS'", "USPS", "'USPS'"},
+		},
+		{
+			"a kind named External without Kind",
+			"export const DeliveryServiceExternal = { UPS: 'UPS' } as const;\n" +
+				"export type DeliveryService = (typeof DeliveryServiceExternal)[keyof typeof DeliveryServiceExternal];\n",
+			"",
+			[]string{"UPS", "'UPS'"},
+		},
+		{
+			"a kind named ExternalKind alone",
+			"export const ExternalKind = { UPS: 'UPS' } as const;\n" + uppercaseInitialismKindRead("ExternalKind"),
+			"",
+			[]string{"UPS", "'UPS'"},
 		},
 		{
 			"an External kind by a read in an External type, after a read of the house's",
@@ -633,7 +658,7 @@ func TestConsistencyNoUppercaseInitialismJudgesKinds(test *testing.T) {
 }
 
 // A kind's finding names the kind, the member and the spelling word casing gives it, and names none where the split
-// is a guess. Both name the External suffix as the remedy for another system's values.
+// is a guess. Both name the kind's External name as the remedy for another system's values.
 func TestConsistencyNoUppercaseInitialismNamesAKindsSpelling(test *testing.T) {
 	test.Parallel()
 
@@ -658,8 +683,27 @@ func TestConsistencyNoUppercaseInitialismNamesAKindsSpelling(test *testing.T) {
 	// An outside system's values, Shippo's `TRANSIT` among them, are kept by naming the kind External, and both
 	// findings say so, since respelling them would break the parsing of what that system sends.
 	for _, description := range []string{spelled, unspelled} {
-		if !strings.Contains(description, "end the kind's name with External, as in ImageKindExternal") {
+		if !strings.Contains(description, "name the kind ImageExternalKind, External right before Kind") {
 			test.Errorf("the message names no External remedy: %q", description)
+		}
+	}
+}
+
+// The External name a kind's finding offers puts External right before Kind, whatever order the kind's own name has,
+// and is a name rule.IsExternalKindName accepts, even for a kind with no word but its role.
+func TestConsistencyNoUppercaseInitialismOffersTheExternalKindName(test *testing.T) {
+	test.Parallel()
+
+	for kind, want := range map[string]string{
+		"ImageKind":              "ImageExternalKind",
+		"HttpMethodKindExternal": "HttpMethodExternalKind",
+		"HttpMethodExternal":     "HttpMethodExternalKind",
+		"Operator":               "OperatorExternalKind",
+		"ExternalKind":           "ExternalExternalKind",
+		"Kind":                   "KindExternalKind",
+	} {
+		if got := externalKindNameOf(kind); got != want || !rule.IsExternalKindName(got) {
+			test.Errorf("externalKindNameOf(%q) = %q, want %q, a name IsExternalKindName accepts", kind, got, want)
 		}
 	}
 }

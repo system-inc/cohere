@@ -67,8 +67,9 @@ func messageNotPascalCaseStringLiteral(value string) rule.Message {
 // type argument fills and judge it when the parameter is not constrained by `keyof`.
 //
 // Two spellings are someone else's, so they are left alone:
-//   - a literal anywhere in a type alias or interface named `...ExternalType` or `...ExternalInterface`
-//     (rule.IsInExternalContractType), whose spelling an API, a protocol or a file format decides;
+//   - a literal anywhere in a type alias or interface named `...ExternalType`, `...ExternalInterface` or
+//     `...ExternalKindType` (rule.IsInExternalContractType), whose spelling an API, a protocol or a file format
+//     decides, as `BaseRpcCallExternalKindType = 'request'` is the wire's;
 //   - a literal that is the type of a property a dependency or an External type declares too, read through
 //     the checker on the property's containing type (rule.IsDeclaredByAContract): an interface or class
 //     restating a member it inherits from one, an interface merging with one, or a type literal intersected

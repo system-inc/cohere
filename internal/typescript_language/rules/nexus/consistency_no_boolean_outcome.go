@@ -75,10 +75,10 @@ func messageBooleanOutcome(flagName string, declaration string, suggested string
 // generator.
 //
 // A shape someone outside the house decides is declared under a name that says so, and that name is
-// the escape: a type named `...ExternalType` or `...ExternalInterface` (rule.IsInExternalContractType)
-// is left alone. The rule keeps no list of third-party shapes of its own, so a house type that happens
-// to carry a wire envelope's fields is still reported, and is renamed External when it really is that
-// envelope:
+// the escape: a type named `...ExternalType`, `...ExternalInterface` or `...ExternalKindType`
+// (rule.IsInExternalContractType) is left alone. The rule keeps no list of third-party shapes of its own, so a
+// house type that happens to carry a wire envelope's fields is still reported, and is renamed External when it
+// really is that envelope:
 //
 //	valid:   interface CloudflareEnvelopeExternalInterface { success: boolean; errors: unknown[]; result: unknown }
 //	invalid: interface CloudflareEnvelope { success: boolean; errors: unknown[]; result: unknown }
