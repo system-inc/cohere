@@ -1,8 +1,6 @@
 package typescript
 
 import (
-	"strings"
-
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/checker"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -115,8 +113,9 @@ var NoMisusedSpread = rule.Rule[NoMisusedSpreadOptions]{
 	NeedsTypeChecker: true,
 	TypeReach:        rule.TypeReachShapes,
 
-	// Compiler options and the default library, through type_checking's builtin and specifier helpers.
-	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary,
+	// Compiler options and the default library, through type_checking's builtin and specifier helpers, and whether
+	// a declaration's file is a package's (noMisusedSpreadIsOwnSource).
+	ProgramReads: rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsModuleResolution,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoMisusedSpreadOptions]) rule.Listeners {
 		if ruleContext.TypeChecker == nil {
@@ -410,7 +409,7 @@ func noMisusedSpreadClassLosesNothing(ruleContext rule.Context, symbol *ast.Symb
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		if !ast.IsClassLike(declaration) || !noMisusedSpreadIsOwnSource(declaration) {
+		if !ast.IsClassLike(declaration) || !noMisusedSpreadIsOwnSource(ruleContext.Program, declaration) {
 			return false
 		}
 		for _, member := range declaration.Members() {
@@ -479,7 +478,7 @@ func noMisusedSpreadDecoratorIsOwnSource(ruleContext rule.Context, expression *a
 		return false
 	}
 	for _, declaration := range symbol.Declarations() {
-		if !noMisusedSpreadIsOwnSource(declaration) {
+		if !noMisusedSpreadIsOwnSource(ruleContext.Program, declaration) {
 			return false
 		}
 	}
@@ -488,11 +487,12 @@ func noMisusedSpreadDecoratorIsOwnSource(ruleContext rule.Context, expression *a
 
 // noMisusedSpreadIsOwnSource is a declaration whose implementation the program's own source holds:
 // not ambient (`declare class`, `declare function`, anything in a declaration file or a `declare`
-// block), and not inside a package.
-func noMisusedSpreadIsOwnSource(declaration *ast.Node) bool {
+// block), and not in a package's file, one the compiler found by searching node_modules, by the program's answer
+// rather than the file's path (#cqzwpnc).
+func noMisusedSpreadIsOwnSource(program rule.Program, declaration *ast.Node) bool {
 	sourceFile := ast.GetSourceFileOfNode(declaration)
 	return sourceFile != nil && !sourceFile.IsDeclarationFile && declaration.Flags&ast.NodeFlagsAmbient == 0 &&
-		!strings.Contains(sourceFile.FileName().AsString(), "/node_modules/")
+		program != nil && !program.IsSourceFileFromExternalLibrary(sourceFile)
 }
 
 // noMisusedSpreadAwaitSuggestion offers `await` before the spread argument.

@@ -199,8 +199,7 @@ func nextConfigurationLoadedOnlyFor(program rule.Program) map[tspath.PathKey]boo
 			}
 		}
 		for _, file := range program.SourceFiles() {
-			if file == nil || file.IsDeclarationFile ||
-				strings.Contains(file.FileName().AsString(), "/node_modules/") {
+			if file == nil || file.IsDeclarationFile || program.IsSourceFileFromExternalLibrary(file) {
 				continue
 			}
 			if _, member := closure.files[file.PathKey()]; !member {

@@ -99,8 +99,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	survey.submodules = testMaterialSubmodulesOf(survey.fileSystem, survey.projectRoot)
 	for _, sourceFile := range program.SourceFiles() {
-		if sourceFile == nil || sourceFile.IsDeclarationFile ||
-			strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") {
+		if sourceFile == nil || sourceFile.IsDeclarationFile || program.IsSourceFileFromExternalLibrary(sourceFile) {
 			continue
 		}
 		fileName := sourceFile.FileName().AsString()

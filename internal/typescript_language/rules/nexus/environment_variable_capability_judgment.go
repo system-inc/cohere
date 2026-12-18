@@ -233,12 +233,12 @@ func (judgment *environmentVariableCapabilityJudgment) isBuildInlined(name strin
 	return judgment.isNext
 }
 
-// environmentVariableProgramIsNext says whether a program is a Next program: one of its own files, outside
-// `node_modules`, imports `next` or a path into it, as the house's `cohere:next` is detected. A package's
-// declarations that mention `next` say nothing of how this program is built.
+// environmentVariableProgramIsNext says whether a program is a Next program: one of its own files, none the compiler
+// found by searching node_modules, imports `next` or a path into it, as the house's `cohere:next` is detected. A
+// package's declarations that mention `next` say nothing of how this program is built.
 func environmentVariableProgramIsNext(program rule.Program) bool {
 	for _, sourceFile := range program.SourceFiles() {
-		if !strings.Contains(sourceFile.FileName().AsString(), "/node_modules/") && next_js.ImportsNext(sourceFile) {
+		if !program.IsSourceFileFromExternalLibrary(sourceFile) && next_js.ImportsNext(sourceFile) {
 			return true
 		}
 	}

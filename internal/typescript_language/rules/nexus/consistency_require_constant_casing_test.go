@@ -1267,3 +1267,18 @@ func TestConsistencyRequireConstantCasingJudgesTheSameWhereverTheProjectSits(tes
 		map[string]string{"app/blog/page.tsx": "export const revalidate = 60;\n"}, "app/blog/page.tsx",
 		rule.Given[ConsistencyRequireConstantCasingOptions]{}, false)
 }
+
+// The importer index reads the project's own files, none the compiler found by searching node_modules, by the
+// program's answer (#cqzwpnc): under a root planted in a folder named node_modules, a computed `import()` in the
+// project still roots the folder it loads from, so an export there keeps the PascalCase advice, as under a plain root.
+func TestConsistencyRequireConstantCasingReadsTheProjectsImportsWhereverItSits(test *testing.T) {
+	test.Parallel()
+
+	rule_testing.ExpectTheSameWhereverTheTypedProjectSits(test, ConsistencyRequireConstantCasing,
+		[]string{"work/node_modules/project"},
+		map[string]string{
+			"source/Loader.ts": "export async function load(name: string): Promise<unknown> {\n" +
+				"    return import(`./plugins/${name}`);\n}\n",
+			"source/plugins/Medium.ts": "export const defaultMediumArchiveDirectory = '/archive';\n",
+		}, "source/plugins/Medium.ts", rule.Given[ConsistencyRequireConstantCasingOptions]{}, true)
+}

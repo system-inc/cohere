@@ -74,8 +74,7 @@ func testMaterialImportReachesOf(program rule.Program, sourceFile *ast.SourceFil
 			continue
 		}
 		resolved := program.ResolveModule(sourceFile, specifier)
-		if !resolved.IsResolved() || resolved.IsExternalLibraryImport ||
-			strings.Contains(resolved.ResolvedFileName, "/node_modules/") {
+		if !resolved.IsResolved() || resolved.IsExternalLibraryImport {
 			continue
 		}
 		reaches = append(reaches, testMaterialReach{
