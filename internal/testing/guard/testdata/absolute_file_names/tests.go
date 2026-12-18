@@ -36,7 +36,22 @@ func absoluteTests(ruleContext rule.Context, other *ast.SourceFile, resolved rul
 		strings.Contains(resolved.ResolvedFileName, "/node_modules/") || // want: strings.Contains
 		hasFolder(fileName, "/tests/") ||
 		slices.Contains(strings.Split(fileName, "/"), "tests") || // want: slices.Contains
-		segmentNamed(fileName)
+		segmentNamed(fileName) ||
+		splitByHand(fileName)
+}
+
+// splitByHand cuts the name's folders out between separators, as next_js's splitSegments does, and compares each.
+func splitByHand(name string) bool {
+	start := 0
+	for index := 0; index <= len(name); index++ {
+		if index == len(name) || name[index] == '/' {
+			if name[start:index] == "app" { // want: ==
+				return true
+			}
+			start = index + 1
+		}
+	}
+	return false
 }
 
 // holder keeps a file name in a field, as a rule's walker does.

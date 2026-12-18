@@ -280,10 +280,17 @@ func (reader absoluteFileNameReader) taint(expression ast.Expr) pathTaint {
 		}
 		return reader.taint(typed.X)
 	case *ast.SliceExpr:
-		if reader.cutsAtAPosition(typed) {
+		taint := reader.taint(typed.X)
+		if typed.Low != nil && typed.High != nil && taint&holdsFileName != 0 &&
+			(reader.isComputed(typed.Low) || reader.isComputed(typed.High)) {
+			// A piece between two positions is a folder's name, as a hand-written splitter cuts one. A piece from
+			// the start is the path's directories, absolute still, and keeps what it held.
+			return taint | holdsSegment
+		}
+		if reader.isComputed(typed.Low) {
 			return 0
 		}
-		return reader.taint(typed.X)
+		return taint
 	case *ast.TypeAssertExpr:
 		return reader.taint(typed.X)
 	case *ast.KeyValueExpr:
@@ -298,11 +305,12 @@ func (reader absoluteFileNameReader) taint(expression ast.Expr) pathTaint {
 	return 0
 }
 
-// cutsAtAPosition is whether a slice starts at a position the code computed, not a constant: past the last slash,
-// past a root's length, or past where a pattern matched. What is left is the base name or a path below a directory,
-// and a position found by testing the name for text is that test, which the scan names where it is made.
-func (reader absoluteFileNameReader) cutsAtAPosition(slice *ast.SliceExpr) bool {
-	return slice.Low != nil && reader.scanned.typeInformation.Types[slice.Low].Value == nil
+// isComputed is whether a slice bound is a position the code computed, not a constant. A slice from a computed
+// position to the end starts past the last slash, past a root's length, or past where a pattern matched, so what is
+// left is the base name or a path below a directory, and a position found by testing the name for text is that test,
+// which the scan names where it is made.
+func (reader absoluteFileNameReader) isComputed(bound ast.Expr) bool {
+	return bound != nil && reader.scanned.typeInformation.Types[bound].Value == nil
 }
 
 // callTaint is what a call's result holds of an absolute path.
