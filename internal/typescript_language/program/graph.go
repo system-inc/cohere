@@ -103,9 +103,12 @@ type Graph struct {
 	// allocates no accumulators. The instrument should cost nothing when nobody asked for it.
 	CollectTimings bool
 
-	// DirectiveShare says which part of a directive's verdicts this graph's walks make, when the walks of several
-	// programs each run a share of the rules and their findings are merged. The zero value is every verdict.
-	DirectiveShare DirectiveShare
+	// DirectiveVerdictsElsewhere, when set, says for a file name whether another walk, over another program that runs
+	// the rules this graph's walk leaves out, holds the file's verdicts that depend on every rule: a blanket
+	// directive, a name the config turns off, a name no rule answers to, a range written as a line comment. This
+	// walk then reports only the names of rules it ran and found dead. Nil, or false, leaves every verdict to this
+	// walk, as a file the other walk never dispatches (no rule of its applies) needs.
+	DirectiveVerdictsElsewhere func(fileName string) bool
 
 	// FindingsReuse, when set, lets Walk serve unchanged files' cacheable findings from the last run
 	// and records this run's for the next. Nil walks everything, exactly as before it existed.
@@ -1441,4 +1444,36 @@ func (graph *Graph) programFingerprints(
 	}
 	selection.programFingerprints = fingerprints
 	return fingerprints
+}
+
+// RulesApplyTo is a function that says whether a walk of rules over a file by its name would dispatch the file, which
+// Walk does only when the configuration leaves the file in lint and some rule applies to it (rulesFor). A selection
+// is made once per distinct resolution and the function is safe for concurrent use. A configuration that fails to
+// decode a rule's options answers true, since Walk then fails for the run and the file is not skipped.
+func (graph *Graph) RulesApplyTo(rules []rule.Entry) func(fileName string) bool {
+	var mutex sync.Mutex
+	selections := map[*settings.ResolutionIdentity]*ruleSelection{}
+	return func(fileName string) bool {
+		if len(rules) == 0 {
+			return false
+		}
+		if graph.LintConfiguration == nil {
+			return true
+		}
+		resolution := graph.LintConfiguration.Resolve(fileName)
+		if resolution.Ignored {
+			return false
+		}
+		mutex.Lock()
+		defer mutex.Unlock()
+		identity := resolution.Identity()
+		selection, made := selections[identity]
+		if identity == nil || !made {
+			selection = graph.selectRules(rules, resolution)
+			if identity != nil {
+				selections[identity] = selection
+			}
+		}
+		return selection.decodeError != nil || len(selection.applicable) > 0
+	}
 }

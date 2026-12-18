@@ -115,7 +115,9 @@ func baseLintFiles(
 
 // lintBaseShare walks files, which some runtime lints, in graph, the project's own program, with the rules that read
 // other files (runtimeLintRequest), since a runtime's program holds only what its roots load and judges them wrongly.
-// Nil when there is no file or no such rule, and a nil result is nothing walked.
+// A file no such rule applies to is not walked, as Walk would skip it, and the runtimes judge its directives whole
+// (Graph.DirectiveVerdictsElsewhere), so only files this walk dispatches count as walked by it. Nil when there is no
+// such file or rule, and a nil result is nothing walked.
 //
 // reuse is the walk's own findings section (attachBaseShareFindingsCache), nil to walk every file: the base program's
 // section holds one entry per file, and this walk's rule list differs from the fix phase's over the same files, so
@@ -130,13 +132,23 @@ func lintBaseShare(
 	request *runtimeLintRequest,
 	reuse *program.FindingsReuse,
 ) (*runtimeLint, error) {
-	if len(files) == 0 || len(request.baseShare) == 0 {
+	if len(request.baseShare) == 0 {
+		return nil, nil
+	}
+	applies := graph.RulesApplyTo(request.baseShare)
+	var dispatched []*ast.SourceFile
+	for _, sourceFile := range files {
+		if applies(sourceFile.FileName().AsString()) {
+			dispatched = append(dispatched, sourceFile)
+		}
+	}
+	if len(dispatched) == 0 {
 		return nil, nil
 	}
 	walkStart := time.Now()
 	baseReuse, timings := graph.FindingsReuse, graph.CollectTimings
 	graph.FindingsReuse, graph.CollectTimings = reuse, false
-	result, walkError := graph.Walk(callerContext, files, request.baseShare)
+	result, walkError := graph.Walk(callerContext, dispatched, request.baseShare)
 	graph.FindingsReuse, graph.CollectTimings = baseReuse, timings
 	if walkError != nil {
 		return nil, fmt.Errorf("running the rules that read other files over the files runtimes lint: %w", walkError)
@@ -149,7 +161,7 @@ func lintBaseShare(
 		options: graph.Program.Options(),
 		elapsed: time.Since(walkStart),
 	}
-	for _, sourceFile := range files {
+	for _, sourceFile := range dispatched {
 		walked.files[sourceFile.FileName().AsString()] = true
 	}
 	return walked, nil
@@ -164,6 +176,7 @@ type runtimeLint struct {
 	spoken        string
 	files         map[string]bool
 	pathKeys      map[tspath.PathKey]bool
+	namesByKey    map[tspath.PathKey]string
 	result        program.Result
 	options       *core.CompilerOptions
 	elapsed       time.Duration
@@ -196,11 +209,12 @@ func lintRuntime(
 		return runtimeLint{}, fmt.Errorf("reading what the %s runtime loads: %w", runtime.label(), reachError)
 	}
 	walked := runtimeLint{
-		name:     runtime.label(),
-		spoken:   runtime.spoken(),
-		files:    map[string]bool{},
-		pathKeys: map[tspath.PathKey]bool{},
-		options:  runtimeGraph.Program.Options(),
+		name:       runtime.label(),
+		spoken:     runtime.spoken(),
+		files:      map[string]bool{},
+		pathKeys:   map[tspath.PathKey]bool{},
+		namesByKey: map[tspath.PathKey]string{},
+		options:    runtimeGraph.Program.Options(),
 	}
 	var files []*ast.SourceFile
 	for _, sourceFile := range runtimeLintable(runtimeGraph, reach, configuration, runtime) {
@@ -210,6 +224,7 @@ func lintRuntime(
 		files = append(files, sourceFile)
 		walked.files[sourceFile.FileName().AsString()] = true
 		walked.pathKeys[sourceFile.PathKey()] = true
+		walked.namesByKey[sourceFile.PathKey()] = sourceFile.FileName().AsString()
 	}
 	for _, unread := range reach.UnresolvedDynamicImports {
 		if walked.files[unread.File] {
@@ -219,9 +234,10 @@ func lintRuntime(
 	if len(files) > 0 && len(request.rules) > 0 {
 		configureLintFrom(runtimeGraph, configuration, location.Root, invocation)
 		runtimeGraph.RuleSettingsFrom = graph
-		// This walk runs a share of the rules, so it judges a directive's names for the rules it ran and no more
-		// (program.DirectiveShare).
-		runtimeGraph.DirectiveShare = program.DirectiveShareRuntime
+		// This walk leaves out the rules that read other files, so in a file the project's own program walks with them
+		// (lintBaseShare) it judges a directive's names for the rules it ran and no more, and that walk judges the
+		// rest. In a file that walk never dispatches, no rule of its applying, this walk judges every verdict.
+		runtimeGraph.DirectiveVerdictsElsewhere = graph.RulesApplyTo(request.baseShare)
 		runtimeGraph.CollectTimings = request.timings
 		// After the settings and RuleSettingsFrom, which the findings key reads.
 		attachRuntimeFindingsCache(invocation, runtimeGraph, location, runtime, slot)
@@ -476,11 +492,14 @@ func unusedBlanketSomeRuntimeUsed(diagnostic rule.Diagnostic, lints []runtimeLin
 		diagnostic.Message.Description != program.UnusedBlanketDisableDescription {
 		return false
 	}
-	fileName := diagnostic.SourceFile.FileName().AsString()
+	pathKey := diagnostic.SourceFile.PathKey()
 	// The zero-based line the directive's comment starts on, which is how a walk's dead sites name it.
 	line := strings.Count(diagnostic.SourceFile.Text()[:diagnostic.Range.Pos()], "\n")
 	for _, walked := range lints {
-		if !walked.files[fileName] {
+		// By PathKey, since a runtime may spell the file as an import of it does. A runtime lists a blanket dead only
+		// where every rule it ran on the file completed, so one whose rule crashed there leaves it live.
+		fileName, linted := walked.namesByKey[pathKey]
+		if !linted {
 			continue
 		}
 		if !slices.ContainsFunc(walked.result.Coverage.DeadSuppressions, func(dead program.DeadSuppression) bool {

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/registry"
 )
 
 // A rule that reads other files judges a fact about the project, a file's importers, whether a module is reachable,
@@ -234,5 +236,43 @@ func TestTheRulesThatReadOtherFilesAnswerTheSameOnAWarmRun(test *testing.T) {
 		if len(found) != 1 || found[0].Path != "app/Adapter.ts" || fmt.Sprint(found) != fmt.Sprint(seen[0]) {
 			test.Errorf("run %d found %+v, want the first run's one finding at app/Adapter.ts", run+1, found)
 		}
+	}
+}
+
+// A runtime keeps every directive verdict in a file the project's own program never walks for lack of a rule that
+// reads other files to apply: with those rules off, the blanket, the dead name and the unknown name are each reported,
+// and the file counts toward the footer's dead suppressions, as with no runtimes.
+func TestARuntimeJudgesAFilesDirectivesWholeWhereNoRuleThatReadsOtherFilesApplies(test *testing.T) {
+	test.Parallel()
+	off := ""
+	for _, registered := range registry.All() {
+		if registered.ReadsOtherFiles() {
+			off += `,"` + registered.Name + `":"off"`
+		}
+	}
+	files := map[string]string{
+		"source/tools/Blanket.ts": "// eslint-disable-next-line\nexport const blanket = 1;\n",
+		"source/tools/Named.ts":   "// eslint-disable-next-line no-debugger\nexport const named = 1;\n",
+		"source/tools/Unknown.ts": "// eslint-disable-next-line nexus/no-such-rule-anywhere\nexport const unknown = 1;\n",
+	}
+	run := func(runtimes string) (map[string]int, string) {
+		test.Helper()
+		root := writeRuntimesProject(test, `{"rules":{"no-debugger":"error"`+off+`}`+runtimes+`}`, files)
+		output, _ := runInProcess(test, root, nil, "--no-fix", "--no-format", "--json", "--no-cache")
+		found := map[string]int{}
+		for _, ruleName := range []string{"unused-disable", "nexus/no-such-rule-anywhere"} {
+			for _, finding := range ruleFindingsIn(test, root, output, ruleName) {
+				found[finding.Path]++
+			}
+		}
+		return found, output
+	}
+	want, _ := run("")
+	if len(want) != 3 {
+		test.Fatalf("with no runtimes the directive findings are %v, want one in each of the three files", want)
+	}
+	got, output := run(`,"runtimes":{"Node":{"configuration":"tsconfig.node.json","roots":["source/tools/**"]}}`)
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		test.Errorf("under a runtime the directive findings are %v, want %v\n%s", got, want, output)
 	}
 }

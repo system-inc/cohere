@@ -1747,10 +1747,11 @@ func attachRuntimeFindingsCache(
 
 // attachBaseShareFindingsCache gives the project's own program's walk of the rules that read other files, over the
 // files runtimes lint, a findings section of its own, in the directory cache_directory.BaseShare names, keyed as the
-// base program's is with a fact naming the share. The base program's own section holds one entry per file, and the fix
-// phase's walk of every rule would replace this walk's entry for a file as this walk replaced that one, so neither
-// would ever replay. Nil, so that walk is not cached, for a run the run cache does not record and whenever the base
-// program has no findings cache or the key or the directory can't be had, which is noted as a runtime's is.
+// base program's is, since no program reads another's directory. The base program's own section holds one entry per
+// file, and the fix phase's walk of every rule would replace this walk's entry for a file as this walk replaced that
+// one, so neither would ever replay. Nil, so that walk is not cached, for a run the run cache does not record and
+// whenever the base program has no findings cache or the key or the directory can't be had, which is noted as a
+// runtime's is.
 //
 // Mutates: invocation the slot is among the run's slots, which finishRunCache writes after the verdict
 func attachBaseShareFindingsCache(
@@ -1763,8 +1764,8 @@ func attachBaseShareFindingsCache(
 		return nil
 	}
 	projectDirectory := invocation.cacheDirectory(location.Root)
-	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName,
-		"share=BaseShare")
+	// No fact names the share: the section lives in a directory of its own, which no other program reads.
+	parts, findingsCacheKeyError := findingsCacheKey(invocation, graph, location.Root, location.ConfigurationFileName)
 	if findingsCacheKeyError != nil {
 		cacheNote(invocation, projectDirectory, fmt.Sprintf(
 			"the rules that read other files keep no findings cache this run, so every file runtimes lint is walked "+
