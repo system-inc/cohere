@@ -229,8 +229,9 @@ func (acquisition *exactAcquisition) propertyHeld(expression *ast.Node, name str
 }
 
 // literalHeld is propertyHeld for an object literal: its last write of name. A field's or a shorthand's value is held
-// to exactHeld, a spread whose type names the property to what it holds there, and a getter, a method, a computed
-// key that may be name and a setter are none the contract can read.
+// to exactHeld, as is a field whose computed key names name alone (singleKeyName), a spread whose type names the
+// property to what it holds there, and a getter, a method, any other computed key that may be name and a setter are
+// none the contract can read.
 func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string, slot *checker.Type, depth int) (
 	bool,
 	*checker.Type,
@@ -254,9 +255,16 @@ func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string,
 			}
 			continue
 		}
-		// A computed key writes name when its type is that literal, and may when it is no literal at all.
+		// A computed key writes name when it names that one key (singleKeyName), or a `unique symbol` of that name,
+		// and may when it is no literal at all.
 		keyType := typeChecker.GetTypeAtLocation(key.Expression())
-		if keyType == nil || keyType.Flags()&checker.TypeFlagsStringOrNumberLiteralOrUnique == 0 ||
+		if keyName, named := singleKeyName(keyType); named {
+			if keyName == name {
+				written = member
+			}
+			continue
+		}
+		if keyType == nil || keyType.Flags()&checker.TypeFlagsUniqueESSymbol == 0 ||
 			checker.GetPropertyNameFromType(keyType) == name {
 			written = member
 		}
@@ -269,7 +277,10 @@ func (acquisition *exactAcquisition) literalHeld(literal *ast.Node, name string,
 	case ast.KindSpreadAssignment:
 		return acquisition.propertyHeld(written.Expression(), name, slot, depth+1)
 	case ast.KindPropertyAssignment:
-		if written.Name().Kind == ast.KindComputedPropertyName {
+		// A computed key that names name is the same write as the key written out; any other is none the contract
+		// can read.
+		if written.Name().Kind == ast.KindComputedPropertyName &&
+			!namesOneKey(typeChecker, written.Name()) {
 			return false, nil
 		}
 		value = written.AsPropertyAssignment().Initializer

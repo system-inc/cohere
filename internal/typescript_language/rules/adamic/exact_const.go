@@ -19,7 +19,10 @@ import (
  *  - whose members are each a field, a getter or a method with an identifier, string or number key, a
  *    shorthand, or a spread of a fresh object literal or of another exact value, recursively. A getter keeps
  *    the key set exact, since a spread reads it into a data property under its declared type. A computed
- *    key, a setter and a `__proto__` field make it inexact: the field sets the prototype and writes no key.
+ *    key counts as the key it names when the checker types its expression as exactly one string or number
+ *    literal (singleKeyName), the same fact as writing the key out. Any other computed key, a setter and a
+ *    `__proto__` field make it inexact: the field sets the prototype and writes no key, where a computed
+ *    `['__proto__']` writes an own key of that name.
  *
  * The const is named directly, through parentheses, through an import or a re-export followed to its
  * declaration in the other file, or as `NS.First` through a namespace import, since a module namespace
@@ -53,11 +56,34 @@ func exactHeld(typeChecker *checker.Checker, expression *ast.Node) bool {
 	return newExactReading(typeChecker, true).value(expression)
 }
 
-// isLiteralKey is a member's key written as an identifier, a string literal or a number literal, so the
-// key it writes is the one its type names.
-func isLiteralKey(key *ast.Node) bool {
-	return key != nil &&
-		(key.Kind == ast.KindIdentifier || key.Kind == ast.KindStringLiteral || key.Kind == ast.KindNumericLiteral)
+// namesOneKey is whether a member's key is one known key, so the key it writes is the one its type names: an
+// identifier, a string literal or a number literal, or a computed name whose expression the checker types as
+// exactly one key (singleKeyName).
+func namesOneKey(typeChecker *checker.Checker, key *ast.Node) bool {
+	if key == nil {
+		return false
+	}
+	switch key.Kind {
+	case ast.KindIdentifier, ast.KindStringLiteral, ast.KindNumericLiteral:
+		return true
+	case ast.KindComputedPropertyName:
+		_, named := singleKeyName(typeChecker.GetTypeAtLocation(key.Expression()))
+		return named
+	}
+	return false
+}
+
+// singleKeyName is the one key a computed name of keyType names, and whether it names one (Adamic's ruling on
+// #08f9hp2, amending Adamic.md#shapes.exact-contract-views): a single string or number literal type, keyed by the
+// checker's own property name for it, so `[-0]`, `[1e21]` and `[0x10]` name "0", "1e+21" and "16" as the
+// language does. `string`, a union, a template literal type and a `unique symbol` name no one key: stage 0's keying
+// of a symbol member isn't settled. The checker's type is trusted, as everywhere in the contract; a literal type
+// reached through a cast is no-unchecked-cast's to judge.
+func singleKeyName(keyType *checker.Type) (string, bool) {
+	if keyType == nil || keyType.Flags()&checker.TypeFlagsStringOrNumberLiteral == 0 {
+		return "", false
+	}
+	return checker.GetPropertyNameFromType(keyType), true
 }
 
 // objectLiteralPastWrappers is the object literal an expression is past parentheses, `as const` and
