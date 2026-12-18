@@ -2,6 +2,7 @@ package rule_testing
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/shim/core"
@@ -65,5 +66,99 @@ func (program rootedProgram) require(method string) {
 		// Invariant: a rule declares the program reads it makes, which a run's view enforces the same way.
 		panic(fmt.Sprintf("rule %s called Program.%s, which is ReadsCompilerOptions, and declares ProgramReads %s",
 			program.ruleName, method, program.reads))
+	}
+}
+
+// PlainProjectRoot is the root ExpectTheSameWhereverTheProjectSits holds every planted root to: one under no folder a
+// rule tests.
+const PlainProjectRoot = "/work/project"
+
+// ExpectTheSameWhereverTheProjectSits runs one fixture with its file at fileFromRoot below PlainProjectRoot and below
+// each of plantedRoots, and fails unless each planted root reports the findings the plain root reports, and the plain
+// root reports some exactly when reports says. A planted root sits under a folder the rule tests, `/work/app/project`
+// say, where a rule that read the absolute file name would answer by where the checkout sits (#cqzwpnc).
+func ExpectTheSameWhereverTheProjectSits[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	plantedRoots []string,
+	fileFromRoot string,
+	sourceText string,
+	options rule.Given[Options],
+	reports bool,
+) {
+	test.Helper()
+	plain := RunUnderRoot(test, subject, PlainProjectRoot, PlainProjectRoot+fileFromRoot, sourceText, options)
+	plainIds := plain.MessageIds()
+	if (len(plainIds) > 0) != reports {
+		test.Fatalf("%s under %s reported %v, want findings %t, so the fixture proves nothing", fileFromRoot,
+			PlainProjectRoot, plainIds, reports)
+	}
+	for _, plantedRoot := range plantedRoots {
+		planted := RunUnderRoot(test, subject, plantedRoot, plantedRoot+fileFromRoot, sourceText, options)
+		if !slices.Equal(planted.MessageIds(), plainIds) {
+			test.Errorf("%s under %s reported %v, and under %s %v: the verdict read where the checkout sits",
+				fileFromRoot, plantedRoot, planted.MessageIds(), PlainProjectRoot, plainIds)
+		}
+	}
+}
+
+// RunTypedFilesUnderFolder is RunTypedFilesGiven with the project, its tsconfig and so its root, written into
+// projectFolder below the fixture's temporary directory, so a type-aware rule, or one reading more of the program than
+// the root, is proven with the root under a folder it tests: `work/app/project` (#cqzwpnc). files are named from the
+// root, and a tsconfig.json among them is the project's. It is built the setup way, uncached, since the folder is no
+// part of the cached program's key, and not captured for the docs, for RunUnderRoot's reason.
+func RunTypedFilesUnderFolder[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	projectFolder string,
+	files map[string]string,
+	subjectFileName string,
+	options rule.Given[Options],
+) Result {
+	test.Helper()
+	bindAt := func(directory string) (rule.Bound, *capturedRun) { return rule.Bind(subject, options), nil }
+	// The setup hook has nothing to add: it only routes the build through the setup way, where the project folder
+	// is written.
+	writeNothing := func(string) { /* The files are written before the hook runs, and nothing else belongs. */ }
+	return runTypedFiles(test, bindAt, files, subjectFileName, writeNothing, fixtureForm{projectFolder: projectFolder},
+		nil)
+}
+
+// PlainProjectFolder is the folder ExpectTheSameWhereverTheTypedProjectSits holds every planted folder to.
+const PlainProjectFolder = "work/project"
+
+// ExpectTheSameWhereverTheTypedProjectSits is ExpectTheSameWhereverTheProjectSits for a rule that needs a real
+// program: the project's files are written into PlainProjectFolder and into each of plantedFolders below the
+// fixture's temporary directory (RunTypedFilesUnderFolder), and each planted folder must report what the plain one
+// reports, which is some findings exactly when reports says.
+func ExpectTheSameWhereverTheTypedProjectSits[Options any](
+	test *testing.T,
+	subject rule.Rule[Options],
+	plantedFolders []string,
+	files map[string]string,
+	subjectFileName string,
+	options rule.Given[Options],
+	reports bool,
+) {
+	test.Helper()
+	plainIds := RunTypedFilesUnderFolder(
+		test,
+		subject,
+		PlainProjectFolder,
+		files,
+		subjectFileName,
+		options,
+	).MessageIds()
+	if (len(plainIds) > 0) != reports {
+		test.Fatalf("%s under %s reported %v, want findings %t, so the fixture proves nothing", subjectFileName,
+			PlainProjectFolder, plainIds, reports)
+	}
+	for _, plantedFolder := range plantedFolders {
+		plantedIds := RunTypedFilesUnderFolder(test, subject, plantedFolder, files, subjectFileName, options).
+			MessageIds()
+		if !slices.Equal(plantedIds, plainIds) {
+			test.Errorf("%s under %s reported %v, and under %s %v: the verdict read where the checkout sits",
+				subjectFileName, plantedFolder, plantedIds, PlainProjectFolder, plainIds)
+		}
 	}
 }

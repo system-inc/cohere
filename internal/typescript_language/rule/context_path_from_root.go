@@ -25,12 +25,14 @@ func (ruleContext Context) FilePathFromRoot() string {
 }
 
 // ProjectRoot is the project root a rule measures paths from: rule.ProjectRoot's, so a rule calling this declares
-// ReadsCompilerOptions, and "/" for a context with no Program, a syntax-only fixture harness's, which names a
-// fixture's file as already rooted at the project (rule_testing.Run). A rule that measures another path from the root,
-// an import's target say, reads it here and hands it to PathFromRoot or RelativePathFromRoot, never tests its text.
+// ReadsCompilerOptions. A context with no Program, a syntax-only fixture harness's, names a fixture's file as already
+// rooted at the project (rule_testing.Run), so its root is the root of the file's own name, "/" or a drive's `C:/`. A
+// rule that measures another path from the root, an import's target say, reads it here and hands it to PathFromRoot
+// or RelativePathFromRoot, never tests its text.
 func (ruleContext Context) ProjectRoot() string {
 	if ruleContext.Program == nil {
-		return "/"
+		fileName := tspath.NormalizeSlashes(ruleContext.SourceFile.FileName().AsString())
+		return fileName[:tspath.GetRootLength(fileName)]
 	}
 	return ProjectRoot(ruleContext.Program)
 }

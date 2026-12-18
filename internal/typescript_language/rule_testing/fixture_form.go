@@ -5,6 +5,10 @@ package rule_testing
 type fixtureForm struct {
 	verbatim bool
 	script   bool
+
+	// projectFolder, when set, is the folder below the fixture's temporary directory the project is written into,
+	// tsconfig and all, so the project's root sits under folders a test chooses (RunTypedUnderFolder).
+	projectFolder string
 }
 
 // tsConfiguration is the tsconfig a fixture of this form is built under when it brings none.

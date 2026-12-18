@@ -92,6 +92,22 @@ func TestFilePathFromRootReadsFromTheConfigsDirectory(test *testing.T) {
 			test.Errorf("%s: FilePathFromRoot() = %q, want %q", row.name, got, row.want)
 		}
 	}
+
+	// With no program a fixture named on a drive is rooted at the drive, as a fixture named from "/" is at "/".
+	driveName := tspath.NormalizePath(`C:\work\app\layout.tsx`)
+	driveFile := parser.ParseSourceFile(ast.SourceFileParseOptions{
+		FileName: tspath.RootedFilePath(driveName), PathKey: tspath.PathKey(driveName),
+	}, "export {};", core.ScriptKindTS)
+	if driveFile == nil {
+		test.Fatalf("could not parse %s", driveName)
+	}
+	driveContext := Context{SourceFile: driveFile}
+	if got := driveContext.FilePathFromRoot(); got != "/work/app/layout.tsx" {
+		test.Errorf("no program, a drive: FilePathFromRoot() = %q, want /work/app/layout.tsx", got)
+	}
+	if got := driveContext.ProjectRoot(); got != "C:/" {
+		test.Errorf("no program, a drive: ProjectRoot() = %q, want C:/", got)
+	}
 }
 
 // A relative path from the root keeps a climb out of it, and names no folder above the root but the ones the path
