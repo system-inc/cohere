@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -186,10 +187,14 @@ func TestARecordedEntryKeepsOnlyTheCacheableRulesReadiness(test *testing.T) {
 
 // A finding whose words name a path under the project root is never recorded: an entry holds nothing of where the
 // tree sits, so its words would replay in a copy naming the original's files (#cqzwpnc). The root is matched by its
-// spelling and by its target, and a finding that names neither is kept beside it.
+// spelling, by its target, and lowercased as the compiler keys a path on a case-insensitive file system, and a finding
+// that names none of them is kept beside it.
 func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	test.Parallel()
-	root := test.TempDir()
+	root := filepath.Join(test.TempDir(), "Project")
+	if makeError := os.Mkdir(root, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
 	anchor := NewPathAnchor(root)
 	reuse := NewFindingsReuse([sha256.Size]byte{1}, nil, anchor)
 	entryNaming := func(path string, words string) LintCacheEntry {
@@ -200,6 +205,7 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 	}
 	reuse.keep(entryNaming(root+"/spelled.ts", "imports "+root+"/source/other.ts"))
 	reuse.keep(entryNaming(root+"/resolved.ts", "imports "+anchor.Resolved()+"/source/other.ts"))
+	reuse.keep(entryNaming(root+"/keyed.ts", "imports "+strings.ToLower(root)+"/source/other.ts"))
 	reuse.keep(entryNaming(root+"/plain.ts", "imports ./source/other.ts"))
 	recorded := []string{}
 	for _, entry := range reuse.Recorded().Entries {

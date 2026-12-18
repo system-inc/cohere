@@ -411,6 +411,10 @@ func (cache *LintCache) Store(entry LintCacheEntry) {
 // observed rather than listed (#pyhm2t2, #35nqkwc). A rule reading the design system and also the types is
 // excluded rather than given a fifth class: none does, and a key over both would need both to hold.
 //
+// A rule that declares a program fingerprint without reading other files is derived as well: the fingerprint is
+// what it says its verdict reads beyond its file, such as a setting whose meaning depends on where the tree sits
+// (nexus/import-require-path-alias's repositoryRoot), so it is keyed rather than ignored.
+//
 // ReadsFileLocation is derived too, keyed on the project root's resolved path folded into its fingerprint
 // (programFingerprintMemo), whether or not the rule declares a fingerprint of its own: its verdict reads where the
 // file sits, which no other part of the key holds (#cqzwpnc). With the design system it is excluded, as types are.
@@ -426,7 +430,7 @@ func CacheClasses(rules []rule.Entry) (pure []rule.Entry, typeAware []rule.Entry
 		readsOtherFiles := subject.ProgramReads&rule.ReadsOtherFiles != 0
 		readsLocation := subject.ProgramReads&rule.ReadsFileLocation != 0
 		switch {
-		case readsOtherFiles && subject.HasProgramFingerprint && !readsDesignSystem:
+		case subject.HasProgramFingerprint && !readsDesignSystem:
 			derived = append(derived, subject)
 		case readsLocation && !readsOtherFiles && !readsDesignSystem:
 			derived = append(derived, subject)

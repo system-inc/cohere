@@ -132,3 +132,46 @@ func TestDesignSystemKeyHoldsInACopyReadThroughItsOwnLink(test *testing.T) {
 		test.Error("a key holds in a copy whose link now leads to another package, with the same listing")
 	}
 }
+
+// A key recorded through a link that leads outside the project holds in a copy at another depth, whose link leads to
+// the same place: a target outside the root is named by its whole path, never by its steps from the root, which a
+// copy deeper or shallower than the original would count differently (#cqzwpnc).
+func TestDesignSystemKeyHoldsInACopyReadThroughALinkOutsideTheRoot(test *testing.T) {
+	test.Parallel()
+	store := filepath.Join(test.TempDir(), "store", "theme")
+	if makeError := os.MkdirAll(store, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	if writeError := os.WriteFile(filepath.Join(store, "theme.css"), []byte("@theme {}\n"), 0o644); writeError != nil {
+		test.Fatal(writeError)
+	}
+	linkInto := func(root string) string {
+		test.Helper()
+		if makeError := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); makeError != nil {
+			test.Fatal(makeError)
+		}
+		link := filepath.Join(root, "node_modules", "theme")
+		if linkError := os.Symlink(store, link); linkError != nil {
+			test.Skipf("this file system cannot make symbolic links: %v", linkError)
+		}
+		return link
+	}
+	original := filepath.Join(test.TempDir(), "lane")
+	copied := filepath.Join(test.TempDir(), "extract", "deeper", "tree")
+	link := linkInto(original)
+	linkInto(copied)
+
+	information, statError := os.Stat(link)
+	if statError != nil {
+		test.Fatal(statError)
+	}
+	read := rule.FileRead{Path: link, Present: true, Size: information.Size(),
+		ModifiedNanoseconds: information.ModTime().UnixNano()}
+	key, made := designSystemKeyFromReads([]rule.FileRead{read}, NewPathAnchor(original))
+	if !made {
+		test.Fatal("a key over an unmoved link was not made")
+	}
+	if !key.stillHolds(NewPathAnchor(copied)) {
+		test.Error("a key recorded through a link outside the project does not hold in a copy at another depth")
+	}
+}

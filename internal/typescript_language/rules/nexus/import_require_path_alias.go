@@ -1,6 +1,7 @@
 package nexus
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -192,6 +193,23 @@ func messageUseAliasInStrictRoot(importPath string, root string, suggestion stri
 	}
 }
 
+// importRequirePathAliasFingerprint is the rule's program fingerprint: its repositoryRoot, named as FingerprintPath
+// names a path from the program's directory. The rule measures every path from that root, and the findings key holds
+// no project root (#cqzwpnc), so a root above the project, written absolute or as `..`, would measure a copy of the
+// project at another path through folders the original never had, while every byte the key holds stays the same.
+// Named this way, a root at or under the project reads the same wherever the tree sits, and one above it names its
+// whole path and the project's, so a copy walks the rule again.
+func importRequirePathAliasFingerprint(
+	program rule.Program,
+	options rule.Given[ImportRequirePathAliasOptions],
+) [sha256.Size]byte {
+	settings, hasSettings := options.Read()
+	if !hasSettings {
+		return sha256.Sum256(nil)
+	}
+	return sha256.Sum256([]byte("root\x00" + rule.FingerprintPath(program, settings.RepositoryRoot)))
+}
+
 // ImportRequirePathAlias requires an alias for imports that leave their own neighbourhood.
 //
 //	valid:   import { Sibling } from './Sibling'
@@ -220,6 +238,8 @@ var ImportRequirePathAlias = rule.Rule[ImportRequirePathAliasOptions]{
 	// The tsconfig's `paths` and the directory they resolve against, read only when
 	// aliasesFromTsconfigPaths asks for them.
 	ProgramReads: rule.ReadsCompilerOptions,
+	// A file's verdict measures paths from repositoryRoot, which no other part of the key holds.
+	ProgramFingerprint: importRequirePathAliasFingerprint,
 	Run: func(ruleContext rule.Context, options rule.Given[ImportRequirePathAliasOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil

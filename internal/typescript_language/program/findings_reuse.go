@@ -318,10 +318,13 @@ func (reuse *FindingsReuse) keep(entry LintCacheEntry) {
 	reuse.mutex.Unlock()
 }
 
-// namesRoot reports whether text holds the project root, by its spelling or its target. The zero anchor names none.
+// namesRoot reports whether text holds the project root in any spelling the anchor knows: as given or resolved, with
+// either separator, and lowercased as the compiler keys paths on a case-insensitive file system. The zero anchor names
+// none, and neither does a root of one character, which every path would hold.
 func namesRoot(text string, anchor PathAnchor) bool {
-	for _, root := range []string{anchor.Root(), anchor.Resolved()} {
-		if root != "" && root != "." && strings.Contains(text, root) {
+	for _, prefix := range anchor.prefixes {
+		root := strings.TrimRight(prefix, `/\`)
+		if len(root) > 1 && strings.Contains(text, root) {
 			return true
 		}
 	}
