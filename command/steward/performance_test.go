@@ -144,7 +144,8 @@ const performanceCleanSummary = `{"kind":"summary","schemaVersion":1,"label":"."
 const performanceMainBinary = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
 // noBaselineNote is the note of a measurement handed no baseline.
-const noBaselineNote = "no baseline was handed (COHERE_PERFORMANCE_BASELINE unset), so nothing is compared"
+const noBaselineNote = "no baseline was handed (STEWARD_PREVIOUS_BASELINE and COHERE_PERFORMANCE_BASELINE unset), " +
+	"so nothing is compared"
 
 // performanceFixtureBinary is the digest the stand-in Shackler says her binary has.
 const performanceFixtureBinary = "5f0c3a9e1d2b4c6a8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d"

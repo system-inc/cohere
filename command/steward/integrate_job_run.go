@@ -55,7 +55,9 @@ import (
 //     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes
 //     measuring and then went red in their tests). Its record is printed on the job's last lines, where Loom reads it
 //     and keeps it by main's commit, and its baseline is main's last landed record, which Loom hands it in
-//     STEWARD_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
+//     STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting). Until Loom
+//     hands one (#bf88kr1), a landing handed none measures one time in performanceUnbaselinedEvery and skips its timed
+//     runs otherwise (measuresUnbaselined), saying so, its landing carrying no record.
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -353,8 +355,9 @@ type integrateJobRun struct {
 	passedSkips *gateSkips
 	// steward is the folder runnerStewardCacheVariable names, empty when the runner declares none.
 	steward string
-	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_BASELINE or performanceBaselineVariable
-	// (performanceBaselineSetting), read as the job starts and empty when neither holds one.
+	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_PREVIOUS_BASELINE or
+	// performanceBaselineVariable (performanceBaselineSetting), read as the job starts and empty when neither holds
+	// one.
 	baseline string
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
@@ -374,6 +377,8 @@ type integrateJobRun struct {
 	// when there was nothing to measure.
 	testOutput []byte
 	measuredAs string
+	// unbaselined is whether the measure step, handed no baseline, skipped its timed runs (measuresUnbaselined).
+	unbaselined bool
 	// libraryRun is what the library's test run ran (testsOnLibrary), read for the report, nil when the tests ran on
 	// the script's road or never ran (testsRead).
 	libraryRun *testsRun
@@ -1328,6 +1333,21 @@ func (job *integrateJobRun) measure() (string, int) {
 		said := "Not measured: " + record.Skipped + ", so it is main's binary."
 		job.record, job.measured, job.measuredAs = &record, said, "MainsBinary"
 		return said, 0
+	}
+	// With no baseline, nothing a measurement takes is compared, so one landing in every measures, its record kept by
+	// Loom for the first baseline it hands, and the rest skip the timed runs (Loom's ask on #cmt0ks3, until #bf88kr1).
+	if !baseline.found {
+		every, everyError := performanceUnbaselinedEvery(os.Getenv(performanceUnbaselinedEveryVariable))
+		if everyError != nil {
+			fmt.Fprintf(job.errorStream, "steward: %v\n", everyError)
+			return "", 1
+		}
+		if !measuresUnbaselined(job.merge, every) {
+			job.measured = fmt.Sprintf("%s, and until Loom hands one a landing in %d measures, which this one isn't",
+				noBaselineHanded, every)
+			job.unbaselined = true
+			return job.measured, 0
+		}
 	}
 	// The reference's tag is read in the history alone, where Loom's runner copies it, held to the tag object's sha
 	// (#kc2fw7y), and the commit it peels to in the job's own cohere.git, which borrows the history. A history without

@@ -186,13 +186,16 @@ nothing, was taken on a box that wasn't quiet, or on another box is never compar
 The record is awareness, never a gate on speed: a landing that makes cohere slower lands with its note saying so
 (Kirk, Nov 21).
 The record lives beside main, never in its tree, so the tree that lands is the gated tree (#6v8r4nn; until then it was
-spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `STEWARD_BASELINE` or
+spliced in as `Performance.jsonc`): Loom hands the integrate job its baseline in `STEWARD_PREVIOUS_BASELINE` or
 `COHERE_PERFORMANCE_BASELINE`, the record's JSON in base64, and the job prints its own record the same way on its last
 lines once its checks pass, `integrate-job: performance <base64>`, which Loom reads from the job's log and keeps by
-main's commit. There is no kept file, and a job that refuses, or a fill, prints no record. A tree with no
+main's commit. There is no kept file, and a job that refuses, or a fill, prints no record. Until Loom hands the
+baseline (#bf88kr1), a landing handed none measures one time in four, by its commit, and the rest skip the timed runs
+and carry no record, so the records keep coming without paying for numbers nothing compares (#cmt0ks3);
+`COHERE_DEV_MEASURE_UNBASELINED_EVERY` sets how many. A landing handed a baseline always measures. A tree with no
 `command/cohere` has nothing to measure, and the job's report says so. Each step's seconds are in that report.
 `steward measure [<commit>]` runs the measurement alone, from any worktree: it pushes the commit to Loom's feed, runs
-the script in Shackler's gap, and prints its record, landing nothing. With no baseline in `STEWARD_BASELINE` or
+the script in Shackler's gap, and prints its record, landing nothing. With no baseline in `STEWARD_PREVIOUS_BASELINE` or
 `COHERE_PERFORMANCE_BASELINE` its note says none was handed and compares with nothing. While another holds Shackler,
 it waits, saying whose claim and since when, and after `COHERE_DEV_PERFORMANCE_WAIT` (2h unless it says) refuses,
 naming the holder; a measurement that fails is refused in her words.

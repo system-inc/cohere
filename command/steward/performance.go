@@ -50,11 +50,22 @@ import (
 // cohere's own tree always has it.
 
 // performanceBaselineVariable holds the baseline a measurement is read against, main's last landed record, as its JSON
-// bytes in base64's standard encoding, which Loom hands the integrate job. Unset or empty, there is no baseline, and
-// the note says none was handed: Loom's series is seeded, so for the integrate job that means the hand-off broke, and
-// `steward measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note
-// and never refuses.
+// bytes in base64's standard encoding, verify's older name beside the contract's STEWARD_PREVIOUS_BASELINE. Unset or
+// empty, with the contract's unset too, there is no baseline, and the note says none was handed: for the integrate job
+// that means Loom's hand-off isn't on (#bf88kr1), and an integration measures one landing in
+// performanceUnbaselinedEvery (measuresUnbaselined), and `steward measure`, which nothing hands one, compares with
+// nothing. A value that doesn't read is said in the note and never refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
+
+// performanceUnbaselinedEveryVariable is how many landings an integration handed no baseline measures one of, a
+// positive whole number, performanceUnbaselinedEveryDefault unless it says: a measurement nothing is compared with
+// costs Shackler about 107 s, yet each one measured is a record Loom keeps, so the first baseline it hands is a few
+// landings old at most (Loom's ask on #cmt0ks3). The integrate job's tests set 1, so every one of their landings
+// measures. A landing handed a baseline always measures.
+const (
+	performanceUnbaselinedEveryVariable = "COHERE_DEV_MEASURE_UNBASELINED_EVERY"
+	performanceUnbaselinedEveryDefault  = 4
+)
 
 // performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record (#rr818c8).
 const performanceBox = "Shackler"
@@ -902,7 +913,8 @@ func performanceOthersCores(measurement performanceMeasurement) *float64 {
 // measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless
 // one is given), and prints the record it would write with what each phase cost, landing nothing: for reading what the
 // measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler
-// as a landing does, and reads its note against the baseline STEWARD_BASELINE or performanceBaselineVariable holds,
+// as a landing does, and reads its note against the baseline STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable
+// holds,
 // read as it starts (performanceBaselineSetting), as a landing does.
 func measure(arguments []string) int {
 	stewardSetting, stewardError := stewardBaseline(steward.FromProcess().Variables)
@@ -1542,6 +1554,36 @@ func baselineBinary(baseline performanceBaseline) string {
 	return record.Tools.Binary
 }
 
+// noBaselineHanded says that neither variable a baseline arrives in held one.
+const noBaselineHanded = "no baseline was handed (" + steward.VariablePreviousBaseline + " and " +
+	performanceBaselineVariable + " unset)"
+
+// performanceUnbaselinedEvery is how many landings an integration handed no baseline measures one of, as value, the
+// setting of performanceUnbaselinedEveryVariable, says it: performanceUnbaselinedEveryDefault when it is empty, or why
+// it isn't a positive whole number.
+func performanceUnbaselinedEvery(value string) (uint64, error) {
+	if value == "" {
+		return performanceUnbaselinedEveryDefault, nil
+	}
+	every, parseError := strconv.ParseUint(value, 10, 64)
+	if parseError != nil || every == 0 {
+		return 0, fmt.Errorf("%s is %q, not a positive whole number of landings", performanceUnbaselinedEveryVariable,
+			value)
+	}
+	return every, nil
+}
+
+// measuresUnbaselined is whether an integration of change, handed no baseline, measures it: when change's first 15
+// hex digits, read as a number, are a multiple of every. It reads the commit alone, so a job run again for the same
+// change decides the same, and over many changes one in every measures. A change that isn't hex measures.
+func measuresUnbaselined(change string, every uint64) bool {
+	if len(change) < 15 {
+		return true
+	}
+	number, parseError := strconv.ParseUint(change[:15], 16, 64)
+	return parseError != nil || number%every == 0
+}
+
 // baselineAgainst is the commit of baseline's record, which a record read against it names as against, empty when
 // there was no baseline or it didn't read.
 func baselineAgainst(baseline performanceBaseline) string {
@@ -1564,7 +1606,7 @@ func performanceNote(current performanceFile, baseline performanceBaseline) stri
 	previous := baseline.record
 	switch {
 	case !baseline.found:
-		return "no baseline was handed (" + performanceBaselineVariable + " unset), so nothing is compared"
+		return noBaselineHanded + ", so nothing is compared"
 	case baseline.unread != "":
 		return "the baseline record didn't read (" + baseline.unread + "), so nothing is compared"
 	case current.Checks == nil:

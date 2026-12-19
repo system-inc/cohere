@@ -429,7 +429,9 @@ func (job *integrateJobRun) releaseToken(code int) {
 // (notMeasured), so the merge integrates and a later landing measures; a quiet window over it is Skipped saying so,
 // the same way. A box that wasn't quiet is Skipped with its reason, its NotQuiet record still on the landing's lines,
 // and a merge that builds main's binary, or a tree with no cohere to measure, is Skipped saying so, its landing's lines
-// made as a measured merge's are. A fill and a proof measure nothing, and the step is Skipped saying so.
+// made as a measured merge's are. A merge handed no baseline that isn't one in performanceUnbaselinedEvery is
+// Skipped the same way, landing without a record. A fill and a proof measure nothing, and the step is Skipped saying
+// so.
 func (job *integrateJobRun) measureStep(stepContext *steward.Context) error {
 	skipped := ""
 	switch {
@@ -444,6 +446,11 @@ func (job *integrateJobRun) measureStep(stepContext *steward.Context) error {
 	var measurementError error
 	switch code := job.step("measure", job.measure); code {
 	case 0:
+		// A landing handed no baseline that measures nothing (measuresUnbaselined) lands as a quiet window's does,
+		// carrying no record, so the record Loom hands as the next baseline is the last one measured.
+		if job.unbaselined {
+			return job.landUnmeasured(stepContext, steward.Skip(job.measured))
+		}
 		lines, linesError := job.landingLines()
 		if linesError != nil {
 			fmt.Fprintf(job.errorStream, "steward: %v\n", linesError)

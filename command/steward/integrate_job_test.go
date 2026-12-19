@@ -246,7 +246,10 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	fixture.git(fixture.historyRepository(), "symbolic-ref", "HEAD", "refs/heads/merge")
 	fixture.reference = fixture.git(fixture.repository, "rev-parse", "main")
 	fixture.tagReference(fixture.historyRepository(), fixture.reference)
-	fixture.environment = append(fixture.environment, performanceReferenceVariable+"="+fixture.reference)
+	// Every landing of the fixture's measures, handed a baseline or not, so a test of what a measurement says needs no
+	// merge whose turn it is (measuresUnbaselined).
+	fixture.environment = append(fixture.environment, performanceReferenceVariable+"="+fixture.reference,
+		performanceUnbaselinedEveryVariable+"=1")
 	return fixture
 }
 
