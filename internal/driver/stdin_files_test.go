@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -575,7 +576,9 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 		return 0
 	}
 
-	test.Cleanup(func() { runtime.GOMAXPROCS(runtime.GOMAXPROCS(0)) })
+	// The machine's own count, read now: read inside the cleanup it would be the last case's.
+	previous := runtime.GOMAXPROCS(0)
+	test.Cleanup(func() { runtime.GOMAXPROCS(previous) })
 	for _, testCase := range []struct {
 		cores     int
 		arguments []string
@@ -601,5 +604,73 @@ func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
 			test.Errorf("%d cores and %v ran %d records at once, want %d", testCase.cores, testCase.arguments, widest,
 				testCase.want)
 		}
+	}
+}
+
+// TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten: when the reader of a batch's output goes away, the
+// batch stops taking records, so it does not run the rest of a long input for nobody. The output is a pipe whose
+// reading end this test closes after the header and the first answer, so every later write fails, which
+// runRequestForTest takes as the run's output file (runInProcessApartAs makes its own files, which cannot fail). Each
+// record sleeps in the seam, so the failure lands while the input still has records to run.
+//
+// Not parallel: it swaps runStdinFilesInvocation, which every batch in the package reads.
+func TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten(test *testing.T) {
+	root := test.TempDir()
+	fixScopeProject(test, root, nil)
+	const given = 60
+	records := make([]stdinFilesRecord, given)
+	for index := range records {
+		records[index] = stdinFilesRecord{root, "Data.txt", []byte("x\n")}
+	}
+
+	var ran atomic.Int64
+	test.Cleanup(func() { runStdinFilesInvocation = nil })
+	runStdinFilesInvocation = func(*cohereInvocation) int {
+		ran.Add(1)
+		time.Sleep(30 * time.Millisecond)
+		return 0
+	}
+
+	reading, writing, pipeError := os.Pipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	// Ignored: closing the reading end is how this test ends the batch's output, so a second close loses nothing.
+	test.Cleanup(func() { _ = reading.Close() })
+	skip := func(count uint64) bool {
+		_, readError := io.ReadFull(reading, make([]byte, count))
+		return readError == nil
+	}
+	go func() {
+		// The header, then one whole answer (its status, then three fields), and then nobody reads.
+		if skip(uint64(len(stdinFilesMagic))) && skip(4) {
+			for range 3 {
+				var length [8]byte
+				if _, readError := io.ReadFull(reading, length[:]); readError != nil ||
+					!skip(binary.BigEndian.Uint64(length[:])) {
+					break
+				}
+			}
+		}
+		// Ignored: this is the close the test is about, and a failed one leaves the writer succeeding, which the
+		// test's own assertion on how many records ran reports.
+		_ = reading.Close()
+	}()
+	errorsFile, createError := os.CreateTemp(test.TempDir(), "errors")
+	if createError != nil {
+		test.Fatal(createError)
+	}
+
+	code := runRequestForTest(test, inProcessRun{input: stdinFilesInput(records...)}, root, nil, writing, errorsFile,
+		[]string{"--fix", "--format", "--stdin-files", "--jobs=1"})
+	if code == 0 {
+		test.Errorf("the batch exited 0 though its answers could not be written")
+	}
+	if said := readForTest(test, errorsFile.Name()); !strings.Contains(said, "riting an answer") {
+		test.Errorf("the failed write was not said: %q", said)
+	}
+	if ran.Load() == 0 || ran.Load() >= given/3 {
+		test.Errorf("the batch ran %d of %d records after its output failed, want a few and well under all", ran.Load(),
+			given)
 	}
 }

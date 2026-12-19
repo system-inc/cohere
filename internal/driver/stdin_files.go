@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
@@ -56,12 +57,13 @@ var errorStdinFilesNeedsFix = errors.New(
 // Each record is that single run, in this process: a fresh invocation over files of its own, started with the batch's
 // flags and the record's path, so the project it is judged in, its settings, its ignores and its engine are the single
 // run's, and an answer is the one a process started for the record would have given. Records run at most Jobs at once,
-// and a batch holds only the records in flight, so its memory is bounded by Jobs however long the input is.
+// and their own programs are held only while they run, but the batch keeps every file any record read, and each such
+// file's parse, until it ends (stdinFilesShared), so its memory grows with the project files its records reach.
 //
 // A record that fails is answered as failed and the rest go on: a frame the batch cannot run, or a panic in the
-// record's own goroutine, is answered status 2. What no answer can survive is the process dying, and a stream that is
-// truncated or declares a field past the limit ends the batch with exit 2 after every complete record before it is
-// answered.
+// record's own goroutine, is answered status 2. A panic on a goroutine the compiler starts can't be caught there, and
+// ends the process with exit 2, as one ends a single run. A stream that is truncated or declares a field past the limit
+// ends the batch with exit 2 after every complete record before it is answered.
 func runStdinFiles(
 	invocation *cohereInvocation,
 	commandLine *flag.FlagSet,
@@ -79,7 +81,8 @@ func runStdinFiles(
 	case len(commandLine.Args()) > 0:
 		return runEnd{}, errors.New("--stdin-files takes its files from standard input, so no path may be named")
 	case jobsError != nil || jobCount < 0:
-		return runEnd{}, fmt.Errorf("--jobs is %s, and it is a count of records, so it is 1 or more", flagValue("jobs"))
+		return runEnd{}, fmt.Errorf("--jobs is %s, and it is a count of records, 1 or more, or 0 for the default",
+			flagValue("jobs"))
 	}
 	named := map[string]bool{}
 	commandLine.Visit(func(set *flag.Flag) { named[set.Name] = true })
@@ -126,10 +129,13 @@ func runStdinFiles(
 	order := make(chan *pending, 2*workers)
 	jobs := make(chan *pending, 2*workers)
 	var readError error
+	// stopped is set by the writer on its first failed write: nobody can read an answer now, so no more records are
+	// taken or run. The writer goes on draining order, so nothing waits on it.
+	var stopped atomic.Bool
 	go func() {
 		defer close(order)
 		defer close(jobs)
-		for {
+		for !stopped.Load() {
 			record, recordError := readStdinFilesRecord(reader)
 			if recordError != nil {
 				if !errors.Is(recordError, io.EOF) {
@@ -147,7 +153,9 @@ func runStdinFiles(
 	for range workers {
 		workersDone.Go(func() {
 			for next := range jobs {
-				next.answer = answerStdinFilesRecord(invocation, recordFlags, workers, shared, next.record)
+				if !stopped.Load() {
+					next.answer = answerStdinFilesRecord(invocation, recordFlags, workers, shared, next.record)
+				}
 				close(next.done)
 			}
 		})
@@ -158,6 +166,9 @@ func runStdinFiles(
 		<-next.done
 		if writeError == nil {
 			writeError = writeStdinFilesAnswer(writer, next.answer)
+			if writeError != nil {
+				stopped.Store(true)
+			}
 		}
 	}
 	workersDone.Wait()

@@ -24,7 +24,8 @@ a version byte, then records of the working directory, the path and the text of 
 a length of 8 bytes, big endian, and its bytes, and standard output is the same header and one answer per record, in
 order: a status that is the exit the save would have given, the path, the text it would have printed and what it would
 have said on stderr. Each record is judged by the project its directory is in, exactly as a process started there for
-that one save would judge it, and a record that fails, or panics, is answered failed while the rest go on. A length over
+that one save would judge it, and a record that fails, or panics on its own goroutine, is answered failed while the
+rest go on; a panic on a goroutine the compiler starts ends the process with exit 2. A length over
 1 GiB, a header that is not this protocol's or a stream that ends inside a record ends the batch with exit 2 after the
 records before it are answered. `--jobs N` is how many records run at once, 4 or one per core if fewer unless given, and
 each builds its graph with one checker while several run. The records share one read of the disk and one parse of each
