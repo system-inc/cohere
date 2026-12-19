@@ -375,9 +375,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	// are part of the project (keptFolders).
 	var folders []folderFinding
 	covered := map[string]bool{}
-	// testsFileFindings are the files directly in a `tests` folder whose names are not PascalCase, each its own
-	// finding.
-	var testsFileFindings []folderFinding
+	// testsFolders are the files each folder named `tests` holds directly, by the folder relative to root, judged once
+	// the walk ends (testsFileFindingsOf).
+	testsFolders := map[string][]string{}
 	// plainFolderSettings are the settings files the walk found below the root, absolute: each is refused.
 	var plainFolderSettings []string
 	fail := func(sourceError error) {
@@ -449,10 +449,11 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			}
 		}
 		// The folder check's second judgment, every file directly in a `tests` folder named in PascalCase
-		// (judgeTestsFile), read from this listing: a file .gitignore or the root's ignorePatterns leave out is no more
-		// judged than one in an ignored folder is. A `tests` folder Go's build reads as a package is Go's to name,
-		// whole (isGoPackageFolder).
-		var testsFiles []folderFinding
+		// (judgeTestsFile), read from this listing once the walk knows which `tests` folders Next serves as routes
+		// (discoveryTestsRoutes): a file .gitignore or the root's ignorePatterns leave out is no more judged than one
+		// in an ignored folder is. A `tests` folder Go's build reads as a package is Go's to name, whole
+		// (isGoPackageFolder).
+		var testsFolderNames []string
 		if path.Base(relative) == source_name.TestsFolder && !isGoPackageFolder(filepath.Join(root, relative)) {
 			for _, entry := range entries {
 				filePath := path.Join(relative, entry.Name())
@@ -460,9 +461,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 					settings_file.MatchAny(ignorePatterns, filePath) {
 					continue
 				}
-				if finding, offending := judgeTestsFile(relative, entry.Name(), ignoreTally.TakesWhole); offending {
-					testsFiles = append(testsFiles, finding)
-				}
+				testsFolderNames = append(testsFolderNames, entry.Name())
 			}
 		}
 		// A settings file below the root is in a plain folder, since a directory holding a `.git` returned above, and
@@ -562,7 +561,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		if offending {
 			folders = append(folders, folder)
 		}
-		testsFileFindings = append(testsFileFindings, testsFiles...)
+		if len(testsFolderNames) > 0 {
+			testsFolders[relative] = testsFolderNames
+		}
 		if holdsCoveredFile {
 			covered[relative] = true
 		}
@@ -640,7 +641,11 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		return discovery{}, countNamedPathsError
 	}
 	found.IgnoreMatched = ignoreTally.Matched
-	found.Folders = append(outermostFolders(keptFolders(folders, covered)), testsFileFindings...)
+	found.Folders = append(
+		outermostFolders(keptFolders(folders, covered)),
+		testsFileFindingsOf(testsFolders, discoveryTestsRoutes(root, found.Projects, typeScriptFiles, testsFolders),
+			ignoreTally.TakesWhole)...,
+	)
 	slices.SortFunc(found.Folders, func(left folderFinding, right folderFinding) int {
 		return strings.Compare(left.Directory, right.Directory)
 	})

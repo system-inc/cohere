@@ -158,10 +158,11 @@ const testsFileNameMessageId = "testsFileNotPascalCase"
 // judgeTestsFile is the finding for one file the walk listed in a directory, relative to the root, and false when the
 // directory is no `tests` folder, the file is not the project's to judge, or its name passes. The second judgment of
 // the folder check (Kirk, Dec 18): every file directly in a `tests` folder, a folder named exactly `tests` on the path
-// from the root, is named in PascalCase, whatever its extension, by the test
-// nexus/consistency-require-pascal-case-file-name asks of a TypeScript file (file_name_words.ReadPascalCaseFileName),
-// so `VerdictCases.json` and `WebBrowserPage.html` pass and `verdict-cases.json` and `stack_gift.golden` do not. A
-// file in a subfolder of `tests`, named for its contents in kebab-case, is that subfolder's, and not judged here.
+// from the root that Next does not serve as a route (source_name.IsTestsFolder over routes), is named in PascalCase,
+// whatever its extension, by the test nexus/consistency-require-pascal-case-file-name asks of a TypeScript file
+// (file_name_words.ReadPascalCaseFileName), so `VerdictCases.json` and `WebBrowserPage.html` pass and
+// `verdict-cases.json` and `stack_gift.golden` do not. A file in a subfolder of `tests`, named for its contents in
+// kebab-case, is that subfolder's, and not judged here.
 //
 // There is no exemption, the rule's framework and tool names among them: what sits in a `tests` folder is the house's
 // own material. A name another system dictates may keep its spelling once it carries an External marker, which does
@@ -169,9 +170,14 @@ const testsFileNameMessageId = "testsFileNotPascalCase"
 // files are listed is the walk's to say, as for the folders: nothing .gitignore ignores, nothing the root's
 // ignorePatterns take, and nothing at or below a folder whose files are someone else's. It reads only the listing the
 // walk already took.
-func judgeTestsFile(relative string, name string, takenWhole func(string) bool) (folderFinding, bool) {
+func judgeTestsFile(
+	relative string,
+	name string,
+	takenWhole func(string) bool,
+	routes source_name.TestsRoutes,
+) (folderFinding, bool) {
 	segments := strings.Split(relative, "/")
-	if segments[len(segments)-1] != source_name.TestsFolder || takenWhole(relative) ||
+	if !source_name.IsTestsFolder("/"+relative, routes) || takenWhole(relative) ||
 		slices.ContainsFunc(segments, isForeignToFolders) || strings.HasPrefix(name, ".") {
 		return folderFinding{}, false
 	}
@@ -197,6 +203,72 @@ func judgeTestsFile(relative string, name string, takenWhole func(string) bool) 
 // the structural tell the TypeScript folder rules read, never a list of names.
 func isGoPackageFolder(directory string) bool {
 	return go_directories.IsPackageFolder(operatingSystemTree{}, filepath.ToSlash(directory))
+}
+
+// testsFileFindingsOf are the findings on the files each folder named `tests` holds directly (judgeTestsFile), by the
+// folder relative to the root, in the folders' and then the names' order, and none for a folder Next serves as a route
+// (routes).
+func testsFileFindingsOf(
+	testsFolders map[string][]string,
+	routes source_name.TestsRoutes,
+	takenWhole func(string) bool,
+) []folderFinding {
+	var findings []folderFinding
+	for _, folder := range slices.Sorted(maps.Keys(testsFolders)) {
+		for _, name := range testsFolders[folder] {
+			if finding, offending := judgeTestsFile(folder, name, takenWhole, routes); offending {
+				findings = append(findings, finding)
+			}
+		}
+	}
+	return findings
+}
+
+// discoveryTestsRoutes are the folders named `tests` that Next serves as routes, each by its path from the walk's root,
+// as next_js.TestsRoutes reads them for a program, here from the listing: for each TypeScript project, the `tests`
+// folders below it whose files hold a `page` or a `route`, below its app directory, which is `app` when a TypeScript
+// file of the project lies under it and `src/app` otherwise. A project nested in another owns its own folders, as its
+// tsconfig does.
+func discoveryTestsRoutes(
+	root string,
+	projects []discoveredProject,
+	typeScriptFiles map[string]int,
+	testsFolders map[string][]string,
+) source_name.TestsRoutes {
+	var routes source_name.TestsRoutes
+	for folder, names := range testsFolders {
+		owner, owned := "", false
+		for _, project := range projects {
+			if project.Kind == projectKindTypeScriptProgram && isBelow(folder, project.Directory) &&
+				(!owned || isBelow(project.Directory, owner)) {
+				owner, owned = project.Directory, true
+			}
+		}
+		if !owned {
+			continue
+		}
+		projectRoot := filepath.ToSlash(filepath.Join(root, owner))
+		fileNames := make([]string, len(names))
+		for index, name := range names {
+			fileNames[index] = filepath.ToSlash(filepath.Join(root, folder, name))
+		}
+		hasFileUnder := func(directory string) bool {
+			for typeScriptFolder := range typeScriptFiles {
+				absolute := filepath.ToSlash(filepath.Join(root, typeScriptFolder)) + "/"
+				if strings.HasPrefix(absolute, directory) {
+					return true
+				}
+			}
+			return false
+		}
+		for projectFolder := range next_js.TestsRoutes(projectRoot, fileNames, hasFileUnder) {
+			if routes == nil {
+				routes = source_name.TestsRoutes{}
+			}
+			routes["/"+path.Join(owner, strings.TrimPrefix(projectFolder, "/"))] = true
+		}
+	}
+	return routes
 }
 
 // withSeverities are the findings whose check the settings turn on, each with its severity, in order; a run that does
