@@ -760,6 +760,31 @@ while read -r sharded shardsAsked shardPins; do
   besideJob "$!" "sharded-$shardJob"
   shardJobs="$shardJobs $shardJob:$sharded"
 done < <(printf '%s\n' "$shardTable")
+# Each tagged package's tests run in a go test of their own with the tag (taggedTests): its tagged binary, whose -run
+# is exactly the tests only the tag builds, beside the package's plain run, which never holds them. A job's number, a
+# colon, the directory, a colon and the tag are kept for printing, and the package is the argument that is the
+# directory, in the plain run's own spelling.
+taggedJobList=""; taggedJob=0
+while read -r taggedDirectory taggedTag taggedRun; do
+  [ -z "${wholeTreeOnly:-}" ] || continue
+  [ -n "$taggedDirectory" ] || continue
+  taggedPackage=""
+  for package in "$@"; do
+    case "$package" in "./$taggedDirectory" | */"$taggedDirectory") taggedPackage="$package" ;; esac
+  done
+  [ -n "$taggedPackage" ] || continue
+  taggedJob=$((taggedJob + 1))
+  (
+    ! stoppedBefore "tagged-$taggedJob" || exit 0
+    started=$(date +%s); failed=0
+    [ -z "${testsGates:-}" ] || export ${testsGates}
+    go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -tags "$taggedTag" -run "$taggedRun" \
+      "$taggedPackage" | besideFiltered "tagged-$taggedJob" || failed=1
+    ended "$failed" "$started" "tagged-$taggedJob"
+  ) < /dev/null > "$beside/tagged-$taggedJob" 2>&1 &
+  besideJob "$!" "tagged-$taggedJob"
+  taggedJobList="$taggedJobList $taggedJob:$taggedDirectory:$taggedTag"
+done < <(printf '%s\n' "${taggedJobs:-}")
 # In the whole tree readers' run alone no race token runs: its -race runs are the due readers' own, after the marker.
 [ -z "${wholeTreeOnly:-}" ] || races=""
 if [ -n "$races" ]; then
@@ -818,6 +843,27 @@ if [ -n "$races" ]; then
     ended "$failed" "$started" race-runs
   ) > "$beside/race-runs" 2>&1 &
   besideJob "$!" race-runs
+  # A tagged package's -race run, when its plain race token is among them: its tagged binary under -race, its own job.
+  raceTaggedJobList=""; raceTaggedJob=0
+  while read -r taggedDirectory taggedTag taggedRun; do
+    [ -n "$taggedDirectory" ] || continue
+    taggedPackage=""
+    for race in "${raceTokens[@]}"; do
+      case "$race" in *` + raceRunSeparator + `*) continue ;; esac
+      case "$race" in "./$taggedDirectory" | */"$taggedDirectory") taggedPackage="$race" ;; esac
+    done
+    [ -n "$taggedPackage" ] || continue
+    raceTaggedJob=$((raceTaggedJob + 1))
+    (
+      ! stoppedBefore "race-tagged-$raceTaggedJob" || exit 0
+      started=$(date +%s); failed=0
+      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -tags "$taggedTag" -run "$taggedRun" \
+        "$taggedPackage" | besideFiltered "race-tagged-$raceTaggedJob" || failed=1
+      ended "$failed" "$started" "race-tagged-$raceTaggedJob"
+    ) < /dev/null > "$beside/race-tagged-$raceTaggedJob" 2>&1 &
+    besideJob "$!" "race-tagged-$raceTaggedJob"
+    raceTaggedJobList="$raceTaggedJobList $raceTaggedJob:$taggedDirectory:$taggedTag"
+  done < <(printf '%s\n' "${taggedJobs:-}")
   # Printed as it is said, before any job's output, so it names no job's (testParts).
   echo "` + boxStepMarker + `race-shard-rows $raceShardRows"
 fi
@@ -911,6 +957,9 @@ fi
 for shardJob in $shardJobs; do
   printJob "sharded-${shardJob%%:*}" "sharded:${shardJob#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
 done
+for taggedJobEntry in $taggedJobList; do
+  printJob "tagged-${taggedJobEntry%%:*}" "tagged:${taggedJobEntry#*:}"; [ "$jobFailed" = 0 ] || testsFailed=1
+done
 # The readers' own run follows boxApartMarker, so none of its events reads as a shard's.
 if [ -n "$wholeTreeJob" ]; then
   echo "` + boxApartMarker + `"; printJob whole-tree; [ "$jobFailed" = 0 ] || testsFailed=1
@@ -929,6 +978,10 @@ if [ -n "$races" ] || [ -n "$wholeTreeRaceJob" ]; then
       [ "$jobFailed" = 0 ] || raceFailed=1
     done
     printJob race-runs; [ "$jobFailed" = 0 ] || raceFailed=1
+    for raceTaggedJobEntry in $raceTaggedJobList; do
+      printJob "race-tagged-${raceTaggedJobEntry%%:*}" "race-tagged:${raceTaggedJobEntry#*:}"
+      [ "$jobFailed" = 0 ] || raceFailed=1
+    done
   fi
   if [ -n "$wholeTreeRaceJob" ]; then printJob whole-tree-race; [ "$jobFailed" = 0 ] || raceFailed=1; fi
   [ -z "$unspoken" ] || refuse "the $unspoken run ended before it said how it ended"

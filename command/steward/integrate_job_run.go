@@ -1668,6 +1668,12 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	// The forecast's way for the parts, the tests' alone: the build ends before the parts run.
 	script, scriptError = replacedOnce(script, macBoxBesideLine, forecast.setting())
 	if scriptError == nil {
+		var taggedLine string
+		if taggedLine, scriptError = taggedJobsLine(job.tree); scriptError == nil {
+			script, scriptError = replacedOnce(script, macBoxTaggedLine, taggedLine)
+		}
+	}
+	if scriptError == nil {
 		// The box's cores, which a sharded package's shards share while the parts run in series (#8p2wqhg).
 		script, scriptError = replacedOnce(script, macBoxCoresLine, macBoxCoresSetting())
 	}

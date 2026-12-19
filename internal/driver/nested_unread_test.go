@@ -1,4 +1,4 @@
-//go:build unix
+//go:build cohere_rules && unix
 
 // Run through runForJson, which unloaded_project_test.go defines for Unix alone.
 
