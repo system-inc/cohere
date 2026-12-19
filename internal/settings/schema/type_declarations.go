@@ -31,7 +31,11 @@ const typeScriptRuleKeyType = "CohereRuleKey"
 
 // linterCheckNames are the names configured under the TypeScript rules that no registered rule has: the checks the
 // linter itself makes, which the loader accepts there (settings.IsLinterCheck).
-var linterCheckNames = []string{settings.UnusedDisable, settings.AbbreviatedFolderName}
+var linterCheckNames = []string{
+	settings.UnusedDisable,
+	settings.AbbreviatedFolderName,
+	settings.PascalCaseTestsFileName,
+}
 
 // ruleNamedKeys are the keys whose objects hold one value per rule. The declaration closes them over the language's
 // rule names, so a misspelled rule is a type error where it is written.

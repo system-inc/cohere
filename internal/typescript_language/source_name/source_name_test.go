@@ -89,6 +89,161 @@ func TestATestFileIsADotTestScriptName(test *testing.T) {
 	}
 }
 
+// A scenes file is a `.Scene` or `.Scenes` name before a script extension, either spelling (Kirk, Dec 18), and
+// nothing that only resembles one: a lowercase marker, one in the name's middle, a word of its own, a declaration file
+// and a non-script extension are not.
+func TestAScenesFileIsADotScenesScriptName(test *testing.T) {
+	test.Parallel()
+	for name, want := range map[string]bool{
+		"/repo/source/tests/ChatPage.WebBrowser.Scenes.tsx": true,
+		"/repo/source/Page.WebBrowser.Scenes.tsx":           true,
+		"/repo/Page.Scene.tsx":                              true,
+		"/repo/Page.Scenes.ts":                              true,
+		"/repo/Page.Scenes.js":                              true,
+		"/repo/Page.Scenes.a":                               true,
+		"/repo/Page.scenes.tsx":                             false,
+		"/repo/Page.scene.tsx":                              false,
+		"/repo/Page.SCENES.tsx":                             false,
+		"/repo/Page.Scenes.Helpers.ts":                      false,
+		"/repo/Page.SceneGraph.ts":                          false,
+		"/repo/PageScenes.tsx":                              false,
+		"/repo/Page.Scenes.d.ts":                            false,
+		"/repo/Page.Scenes.json":                            false,
+		"/repo/Page.Test.tsx":                               false,
+		"/repo/scenes/Page.tsx":                             false,
+	} {
+		if got := source_name.IsScenesFile(name); got != want {
+			test.Errorf("IsScenesFile(%q) = %t, want %t", name, got, want)
+		}
+	}
+}
+
+// A file is in a tests folder when a folder of its path from the root is named exactly `tests`, and only then: the
+// file's own name, a folder only holding the word, and the other spellings of a test folder are not one. A path from
+// the root names no folder above the root, so a project whose root sits under `tests` holds product.
+func TestAFileIsInATestsFolderByItsPathFromTheRoot(test *testing.T) {
+	test.Parallel()
+	for pathFromRoot, want := range map[string]bool{
+		"/source/tests/Run.Test.ts":                  true,
+		"/tests/Helper.ts":                           true,
+		"/source/tests/recorded-streams/Stream.json": true,
+		"/source/tests/":                             true,
+		"\\source\\tests\\Run.ts":                    true,
+		"/source/Run.ts":                             false,
+		"/source/tests":                              false,
+		"/source/tests.ts":                           false,
+		"/source/contests/Entry.ts":                  false,
+		"/source/test/Run.ts":                        false,
+		"/source/__tests__/Run.ts":                   false,
+		"/source/Tests/Run.ts":                       false,
+		"/source/testing/Run.ts":                     false,
+		"":                                           false,
+		"/":                                          false,
+	} {
+		if got := source_name.IsInTestsFolder(pathFromRoot, nil); got != want {
+			test.Errorf("IsInTestsFolder(%q) = %t, want %t", pathFromRoot, got, want)
+		}
+	}
+}
+
+// A `tests` folder Next serves as a route is no tests folder: its page and every other file in it are product, a
+// `tests` folder below it is a tests folder again, and a `tests` folder the set does not name is one as ever.
+func TestATestsFolderNextServesIsNoTestsFolder(test *testing.T) {
+	test.Parallel()
+	routes := source_name.TestsRoutes{"/app/(main-layout)/tests": true}
+	for pathFromRoot, want := range map[string]bool{
+		"/app/(main-layout)/tests/page.tsx":                   false,
+		"/app/(main-layout)/tests/TestsPage.tsx":              false,
+		"/app/(main-layout)/tests/tests/Fixture.ts":           true,
+		"/app/(main-layout)/checkout/tests/Checkout.Test.tsx": true,
+		"/app/(app-layout)/chat/tests/ChatPage.Test.tsx":      true,
+		"/source/tests/Fixture.ts":                            true,
+	} {
+		if got := source_name.IsInTestsFolder(pathFromRoot, routes); got != want {
+			test.Errorf("IsInTestsFolder(%q) = %t, want %t", pathFromRoot, got, want)
+		}
+	}
+	if source_name.IsTestMaterial("/repo/app/(main-layout)/tests/TestsPage.tsx",
+		"/app/(main-layout)/tests/TestsPage.tsx", routes) {
+		test.Error("a route's page component is test material, want product")
+	}
+}
+
+// The key fact names the set's paths sorted, each closed apart, and names the set even when it is empty, so an empty
+// set and a key that left the set out never read alike.
+func TestTheTestsRoutesKeyFactIsSortedAndAlwaysPresent(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		routes source_name.TestsRoutes
+		want   string
+	}{
+		{nil, "tests-routes="},
+		{source_name.TestsRoutes{}, "tests-routes="},
+		{source_name.TestsRoutes{"/b/tests": true, "/a/tests": true}, "tests-routes=/a/tests\x00/b/tests\x00"},
+	} {
+		if got := row.routes.KeyFact(); got != row.want {
+			test.Errorf("KeyFact() of %v = %q, want %q", row.routes, got, row.want)
+		}
+	}
+}
+
+// Test material is a test, a scenes file, or any file in a tests folder, and nothing else: a helper, a fixture or a
+// recording in a tests folder is material, the same file beside the product is not, and a project whose root sits
+// under a folder named `tests` judges its files by their path from the root, so they are product. A test outside the
+// root, whose path from the root is empty, is still a test by its name.
+func TestTestMaterialIsATestAScenesFileOrAFileInATestsFolder(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		fileName     string
+		pathFromRoot string
+		want         bool
+	}{
+		{"/repo/source/Run.Test.ts", "/source/Run.Test.ts", true},
+		{"/repo/source/tests/Run.Test.ts", "/source/tests/Run.Test.ts", true},
+		{"/repo/source/tests/Page.WebBrowser.Scenes.tsx", "/source/tests/Page.WebBrowser.Scenes.tsx", true},
+		{"/repo/source/Page.Scene.tsx", "/source/Page.Scene.tsx", true},
+		{"/repo/source/tests/Fixture.ts", "/source/tests/Fixture.ts", true},
+		{"/repo/source/tests/helpers/Seed.ts", "/source/tests/helpers/Seed.ts", true},
+		{"/repo/source/tests/Stream.json", "/source/tests/Stream.json", true},
+		{"/outside/Run.Test.ts", "", true},
+		{"/repo/source/Fixture.ts", "/source/Fixture.ts", false},
+		{"/repo/source/contests/Fixture.ts", "/source/contests/Fixture.ts", false},
+		{"/repo/source/Run.spec.ts", "/source/Run.spec.ts", false},
+		{"/work/tests/project/source/Fixture.ts", "/source/Fixture.ts", false},
+		{"/work/tests/project/source/Run.ts", "/source/Run.ts", false},
+		{"/outside/tests/Fixture.ts", "", false},
+	} {
+		if got := source_name.IsTestMaterial(row.fileName, row.pathFromRoot, nil); got != row.want {
+			test.Errorf("IsTestMaterial(%q, %q) = %t, want %t", row.fileName, row.pathFromRoot, got, row.want)
+		}
+	}
+}
+
+// A test's subject sits in the parent of the nearest tests folder holding it, and a test in no tests folder is asked
+// about its own folder. The root reads as "/", and a path outside the root as empty.
+func TestATestsSubjectFolderIsTheParentOfItsTestsFolder(test *testing.T) {
+	test.Parallel()
+	for pathFromRoot, want := range map[string]string{
+		"/source/time/tests/Duration.Test.ts":      "/source/time",
+		"/source/tests/Run.Test.ts":                "/source",
+		"/source/tests/recorded/Run.Test.ts":       "/source",
+		"/source/tests/a/tests/Run.Test.ts":        "/source/tests/a",
+		"/tests/Run.Test.ts":                       "/",
+		"/Run.Test.ts":                             "/",
+		"/source/Run.Test.ts":                      "/source",
+		"/test/Run.Test.ts":                        "/test",
+		"/source/__tests__/Run.Test.ts":            "/source/__tests__",
+		"":                                         "",
+		"\\source\\tests\\Run.Test.ts":             "/source",
+		"/source/contests/Run.Test.ts":             "/source/contests",
+		"/source/tests/WebBrowser/Page.Scenes.tsx": "/source",
+	} {
+		if got := source_name.TestSubjectFolder(pathFromRoot); got != want {
+			test.Errorf("TestSubjectFolder(%q) = %q, want %q", pathFromRoot, got, want)
+		}
+	}
+}
+
 // A nexus file is one under a folder named `libraries/nexus`, at a project's root or vendored inside another library.
 // The near misses: a file outside nexus, and folders that only resemble nexus's.
 func TestANexusFileIsUnderNexus(test *testing.T) {

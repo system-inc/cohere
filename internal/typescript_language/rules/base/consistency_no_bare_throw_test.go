@@ -389,6 +389,17 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 				"`.test.ts` widened to (Kirk, 2026-11-06, #4b337jk)",
 		},
 		{
+			fileName:   "/repository/source/modules/thing/Page.WebBrowser.Scenes.tsx",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			reason: "a web browser test's scenes file, test material by source_name.IsTestMaterial (Kirk, Dec 18), " +
+				"which no folder of the original's test paths holds",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Page.Scene.tsx",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			reason:     "a scenes file by the role's other spelling",
+		},
+		{
 			fileName:   "/repository/source/test/Helper.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			reason:     "a test directory",
@@ -509,17 +520,17 @@ func TestNoBareThrowNormalizesThePathSeparator(test *testing.T) {
 	// run produces and is covered by the silent corpus above; this asserts the gate itself rather
 	// than the harness.
 	capturePath := "/repository/libraries/base/source/foundation/errors/BaseError.ts"
-	if !consistencyNoBareThrowFileIsExempt(capturePath, capturePath) {
+	if !consistencyNoBareThrowFileIsExempt(capturePath, capturePath, nil) {
 		test.Error("the capture path is not exempt with forward slashes")
 	}
 	ordinaryPath := "/repository/source/modules/thing/Service.ts"
-	if consistencyNoBareThrowFileIsExempt(ordinaryPath, ordinaryPath) {
+	if consistencyNoBareThrowFileIsExempt(ordinaryPath, ordinaryPath, nil) {
 		test.Error("an ordinary path is exempt when it should not be")
 	}
 	// The control that gives the row above meaning: a backslash spelling of the same capture-path
 	// file is not exempt, which is exactly why the rule normalizes before asking.
 	backslashPath := `\repository\libraries\base\source\foundation\errors\BaseError.ts`
-	if consistencyNoBareThrowFileIsExempt(backslashPath, backslashPath) {
+	if consistencyNoBareThrowFileIsExempt(backslashPath, backslashPath, nil) {
 		test.Error("a backslash path matched a gate, so normalization would be unnecessary")
 	}
 }

@@ -474,10 +474,12 @@ type overallFacts struct {
 	// ProgramBuilds are the programs this run built before its projects ran, as a coverage query does: their
 	// time is in Total, and said apart from it.
 	ProgramBuilds []programBuild
-	// FolderFindings is the folders discovery's folder check reported, and FolderWarnings how many of them are
-	// warnings, which never fail the run (see folder_names.go).
-	FolderFindings int
-	FolderWarnings int
+	// FolderFindings is every finding discovery's folder check reported, and FolderWarnings how many of them are
+	// warnings, which never fail the run (see folder_names.go). TestsFileNameFindings is how many of them are files
+	// directly in a `tests` folder rather than folders, counted apart on the line.
+	FolderFindings        int
+	FolderWarnings        int
+	TestsFileNameFindings int
 	// LeftOut are the languages here that the two flags did not name, named on the line so a run that checked some
 	// languages never reads as a green over all of them (#s7gt4bj).
 	LeftOut []string
@@ -532,8 +534,12 @@ func overallFooter(facts overallFacts, style textStyle) string {
 	if facts.UnusedIgnores > 0 {
 		line += " • " + style.red(counted(facts.UnusedIgnores, "unused ignore pattern", "unused ignore patterns"))
 	}
-	if facts.FolderFindings > 0 {
-		line += " • " + style.red(counted(facts.FolderFindings, "folder finding", "folder findings"))
+	if folders := facts.FolderFindings - facts.TestsFileNameFindings; folders > 0 {
+		line += " • " + style.red(counted(folders, "folder finding", "folder findings"))
+	}
+	if facts.TestsFileNameFindings > 0 {
+		line += " • " + style.red(counted(facts.TestsFileNameFindings, "tests file name finding",
+			"tests file name findings"))
 	}
 	if len(facts.Failed) > 0 {
 		line += " → " + style.red("☠️ "+strings.Join(facts.Failed, ", "))

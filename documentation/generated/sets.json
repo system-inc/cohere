@@ -66,7 +66,7 @@
         "name": "cohere:next",
         "extends": ["cohere:typescript"],
         "plugins": ["@next"],
-        "rulesOn": 321,
+        "rulesOn": 322,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -202,6 +202,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",
@@ -587,7 +588,7 @@
         "name": "cohere:react",
         "extends": ["cohere:typescript"],
         "plugins": ["react", "react-hooks"],
-        "rulesOn": 387,
+        "rulesOn": 388,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -701,6 +702,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",
@@ -1174,7 +1176,7 @@
     },
     {
         "name": "cohere:style",
-        "rulesOn": 153,
+        "rulesOn": 154,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1226,6 +1228,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "default-case-last",
                 "default-param-last",
@@ -1428,7 +1431,7 @@
     {
         "name": "cohere:system-inc/base",
         "extends": ["cohere:typescript"],
-        "rulesOn": 348,
+        "rulesOn": 349,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -1556,6 +1559,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",
@@ -2138,9 +2142,10 @@
                     "**/*.Test.jsx",
                     "**/*.Test.mts",
                     "**/*.Test.cts",
-                    "**/*.Test.a"
+                    "**/*.Test.a",
+                    "**/tests/**"
                 ],
-                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test files, and agree (#yfkhkvy). A test file is a .Test name before every script extension, the ones source_name.IsTestFile names, so this scope and the rules that exempt a test agree (#4b337jk, #jgqqgmw).",
+                "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test material, and agree (#yfkhkvy). Test material is a .Test name before every script extension, the ones source_name.IsTestFile names, and any file in a tests folder, where a test's fixtures and helpers sit (Kirk, Dec 18), so this scope and the rules that exempt test material agree (#4b337jk, #jgqqgmw).",
                 "rules": {
                     "error": ["no-use-before-define"]
                 },
@@ -2157,7 +2162,7 @@
     {
         "name": "cohere:system-inc/base-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 437,
+        "rulesOn": 438,
         "generated": {
             "file": "internal/settings/sets/system-inc/base-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2220,7 +2225,7 @@
     {
         "name": "cohere:system-inc/nexus",
         "extends": ["cohere:typescript"],
-        "rulesOn": 490,
+        "rulesOn": 491,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2326,7 +2331,7 @@
     {
         "name": "cohere:system-inc/nexus-project",
         "extends": ["cohere:typescript"],
-        "rulesOn": 490,
+        "rulesOn": 491,
         "generated": {
             "file": "internal/settings/sets/system-inc/nexus-project.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -2429,7 +2434,7 @@
         "name": "cohere:system-inc/structure",
         "extends": ["cohere:typescript"],
         "plugins": ["@typescript-eslint"],
-        "rulesOn": 351,
+        "rulesOn": 352,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -2543,6 +2548,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",
@@ -3121,7 +3127,7 @@
     {
         "name": "cohere:system-inc/structure-library",
         "extends": ["cohere:typescript"],
-        "rulesOn": 475,
+        "rulesOn": 476,
         "generated": {
             "file": "internal/settings/sets/system-inc/structure-library.json",
             "generator": "internal/settings/sets/tools/generate_libraries",
@@ -3182,7 +3188,7 @@
     {
         "name": "cohere:tailwind",
         "extends": ["cohere:typescript"],
-        "rulesOn": 310,
+        "rulesOn": 311,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3308,6 +3314,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",
@@ -3691,7 +3698,7 @@
     {
         "name": "cohere:typescript",
         "extends": ["cohere:adamic", "cohere:style"],
-        "rulesOn": 298,
+        "rulesOn": 299,
         "rules": {
             "error": [
                 "@eslint-community/eslint-comments/require-description",
@@ -3805,6 +3812,7 @@
                 "block-scoped-var",
                 "class-methods-use-this",
                 "consistency-no-abbreviated-folder-name",
+                "consistency-require-pascal-case-tests-file-name",
                 "consistent-this",
                 "constructor-super",
                 "default-case-last",

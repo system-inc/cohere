@@ -402,6 +402,7 @@ var programReadsByMethod = map[string]programRead{
 	programMethodName(rule.Program.Options):                         readsCompilerOptions,
 	programMethodName(rule.Program.GetCurrentDirectory):             readsCompilerOptions,
 	programMethodName(rule.Program.UseCaseSensitiveFileNames):       readsCompilerOptions,
+	programMethodName(rule.Program.TestsRoutes):                     readsCompilerOptions,
 	programMethodName(rule.Program.IsSourceFileDefaultLibrary):      readsDefaultLibrary,
 	programMethodName(rule.Program.DefaultLibraryPath):              readsDefaultLibrary,
 	programMethodName(rule.Program.ResolveModule):                   readsModuleResolution,

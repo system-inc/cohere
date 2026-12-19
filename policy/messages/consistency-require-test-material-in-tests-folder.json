@@ -8,6 +8,12 @@
         },
         "testSupportOutsideTestsFolder": {
             "text": "This file holds only what tests use, so it is test support and moves into the module's `tests/` folder. A reader looks for a test's fixtures and helpers in one place, under one name, and a file kept beside the product reads as part of it."
+        },
+        "testsFolderMisnamed": {
+            "text": "Folder \"{{folder}}\" holds tests and nothing but test material, so it is a `tests/` folder by another name: rename it to `{{replacement}}/` where it sits, rather than nesting a `tests/` inside it. A folder holding a `.Test.` file is named `tests`, so a reader finds every test and its material under one name."
+        },
+        "testOutsideTestsFolder": {
+            "text": "This file is a test or a web browser test's scenes, so it moves into `{{folder}}`, the `tests/` folder beside the code it tests, as `source/time/tests/Duration.Test.ts` tests `source/time/Duration.ts`. A folder then lists only the product, and all of a module's test material has one home."
         }
     }
 }

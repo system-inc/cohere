@@ -2,11 +2,9 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -73,12 +71,11 @@ const consistencyRequireAssertReasonParameter = "reason"
 // exist where the variable was given them. A call spreading an argument at or before the reason's place is left
 // alone, since which argument lands there is not known.
 //
-// # A test file
+// # Test material
 //
-// A `.test` name before a script extension (source_name.IsTestFile), or one under a folder named `tests` below the
-// project root
-// (isInTestsFolder), the same readings the test-folder rules use. A folder whose name only holds the word,
-// `contests`, is not one.
+// Test material (source_name.IsTestMaterial): a `.Test` name before a script extension, a scenes file, or any file
+// under a folder named `tests` below the project root, fixtures and helpers alike, the same readings the test-folder
+// rules use. A folder whose name only holds the word, `contests`, is not one.
 //
 // # No fix
 //
@@ -87,6 +84,9 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-require-assert-reason",
 	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
 	NeedsTypeChecker: true,
+	// Whether the file is test material reads its path from the project root and the `tests` folders Next serves as
+	// routes, both the program's compiler options (rule.Context.IsTestMaterial).
+	ProgramReads: rule.ReadsCompilerOptions,
 	// Reads other files only through shape readers: rule.ExportNameIn, and the parameter names of a resolved
 	// signature, which a declaration's shape holds.
 	TypeReach: rule.TypeReachShapes,
@@ -94,14 +94,11 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 			return nil
 		}
-		settings, configured := options.Read()
-		if !configured {
+		if _, configured := options.Read(); !configured {
 			// No root was handed in, so a `tests` folder of the project cannot be told from one above it.
 			return nil
 		}
-		fileName := ruleContext.SourceFile.FileName().AsString()
-		if source_name.IsTestFile(fileName) ||
-			isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
+		if ruleContext.IsTestMaterial() {
 			return nil
 		}
 		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")

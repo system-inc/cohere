@@ -128,11 +128,12 @@ func TestConsistencyNoRepeatedModulePathNameStaysSilent(test *testing.T) {
 		"/project/source/system/Machine.ts",
 		"/project/source/system/machine/NativeMachine.ts",
 		"/project/source/serialization/json/JsonParser.ts",
-		// A test, by its name or its folder.
+		// Test material, by its name or its folder: a test, a scenes file, and a fixture in a `tests` folder.
 		"/project/source/serialization/json/Json.Test.ts",
 		"/project/source/serialization/json/Json.Test.tsx",
 		"/project/source/serialization/json/Json.Node.Test.ts",
 		"/project/source/serialization/tests/json/Json.ts",
+		"/project/source/serialization/json/Json.WebBrowser.Scenes.tsx",
 		// A declaration file.
 		"/project/source/serialization/json/Json.d.ts",
 		// No TypeScript.

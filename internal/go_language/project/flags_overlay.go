@@ -102,7 +102,7 @@ func ReadFlagsOverlay(
 		if replacement == "" {
 			continue
 		}
-		directives, directivesError := readIgnoreDirectives(module)
+		directives, directivesError := ReadIgnoreDirectives(module)
 		if directivesError != nil {
 			return Census{}, FlagsOverlay{}, directivesError
 		}

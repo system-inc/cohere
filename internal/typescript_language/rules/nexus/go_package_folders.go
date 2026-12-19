@@ -54,11 +54,8 @@ func goPackageFoldersOf(program rule.Program) *goPackageFolders {
 	return goPackageFoldersByProgram.folders
 }
 
-// isPackage reports whether directory, absolute and slash-separated, is a Go package's folder, as the Go side's census
-// finds one: it holds a file go reads as source (go_directories.ReadsSource), and it is in the module of the nearest
-// go.mod at or above it, through no directory that module's walk leaves out (go_directories.RoleOf). The nearest
-// go.mod is the module's, as go decides which module a directory is in, so a module nested inside another owns its own
-// folders. A folder whose Go files sit in no module is no package of any.
+// isPackage reports whether directory, absolute and slash-separated, is a Go package's folder
+// (go_directories.IsPackageFolder), read through the program's file system and remembered for the run.
 func (folders *goPackageFolders) isPackage(directory string) bool {
 	folders.mutex.Lock()
 	decided, known := folders.packages[directory]
@@ -66,70 +63,28 @@ func (folders *goPackageFolders) isPackage(directory string) bool {
 	if known {
 		return decided
 	}
-	decided = folders.decide(directory)
+	decided = go_directories.IsPackageFolder(folders, directory)
 	folders.mutex.Lock()
 	folders.packages[directory] = decided
 	folders.mutex.Unlock()
 	return decided
 }
 
-// decide is isPackage's reading of the tree, unremembered.
-func (folders *goPackageFolders) decide(directory string) bool {
-	entries := folders.fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(directory))
-	if !slices.ContainsFunc(entries.Files, go_directories.ReadsSource) {
-		return false
-	}
-	moduleRoot, inModule := folders.moduleRoot(directory)
-	if !inModule {
-		return false
-	}
-	if moduleRoot == directory {
-		return true
-	}
-	directives := folders.ignoreDirectives(moduleRoot)
-	moduleRelative := strings.TrimPrefix(directory, strings.TrimSuffix(moduleRoot, "/")+"/")
-	// Each directory from the module's root down to this one, as the census's walk enters them: one the walk never
-	// enters holds no package of the module, nor does anything below it.
-	for end := 0; end >= 0; {
-		next := strings.IndexByte(moduleRelative[end:], '/')
-		entered := moduleRelative
-		if next >= 0 {
-			entered = moduleRelative[:end+next]
-			end += next + 1
-		} else {
-			end = -1
-		}
-		role := go_directories.RoleOf(entered, directives, func(name string) bool {
-			held := path.Join(moduleRoot, entered, name)
-			return folders.fileSystem.FileExists(tspath.RootedFilePath(held)) ||
-				folders.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(held))
-		})
-		if role == go_directories.NotPartOfModule {
-			return false
-		}
-	}
-	return true
+// Files are the names of the files directly in directory, as the program's file system lists them.
+func (folders *goPackageFolders) Files(directory string) []string {
+	return folders.fileSystem.GetAccessibleEntries(tspath.RootedDirectoryPath(directory)).Files
 }
 
-// moduleRoot is the nearest directory at or above directory that holds a go.mod, and false when none does.
-func (folders *goPackageFolders) moduleRoot(directory string) (string, bool) {
-	for current := directory; ; {
-		if folders.fileSystem.FileExists(tspath.RootedFilePath(path.Join(current, goModuleFile))) {
-			return current, true
-		}
-		// The file system's root is its own parent, and a drive's letter alone has a parent of ".".
-		parent := path.Dir(current)
-		if parent == current || parent == "." {
-			return "", false
-		}
-		current = parent
-	}
+// Holds reports whether a file or a directory sits at held in the program's file system.
+func (folders *goPackageFolders) Holds(held string) bool {
+	return folders.fileSystem.FileExists(tspath.RootedFilePath(held)) ||
+		folders.fileSystem.DirectoryExists(tspath.RootedDirectoryPath(held))
 }
 
-// ignoreDirectives is the paths the go.mod at moduleRoot names in `ignore` directives, read leniently as go reads a
+// IgnoreDirectives is the paths the go.mod at moduleRoot names in `ignore` directives, read leniently as go reads a
 // go.mod's other directives for the module's path, as the census reads them. A go.mod that does not parse names none
 // here: the Go side's run reads the same file, and fails on it by name.
-func (folders *goPackageFolders) ignoreDirectives(moduleRoot string) []string {
+func (folders *goPackageFolders) IgnoreDirectives(moduleRoot string) []string {
 	folders.mutex.Lock()
 	directives, read := folders.directives[moduleRoot]
 	folders.mutex.Unlock()

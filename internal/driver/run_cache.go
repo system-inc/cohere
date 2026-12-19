@@ -1596,6 +1596,8 @@ func findingsCacheKey(
 		return program.RunCacheKeyParts{}, compilerOptionsFactsError
 	}
 	facts = append(facts, "rules-off-somewhere="+strings.Join(graph.RulesOffSomewhere(), "\x00"))
+	// The `tests` folders Next serves as routes, which the rules read through rule.TestsRoutesOf, the same function.
+	facts = append(facts, rule.TestsRoutesOf(graph.Program).KeyFact())
 	names := make([]string, 0, len(registry.All()))
 	for _, registered := range registry.All() {
 		names = append(names, registered.Name)

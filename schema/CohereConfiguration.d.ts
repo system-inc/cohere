@@ -319,6 +319,7 @@ export type CohereRuleName =
     | 'class-methods-use-this'
     | 'complexity'
     | 'consistency-no-abbreviated-folder-name'
+    | 'consistency-require-pascal-case-tests-file-name'
     | 'consistent-return'
     | 'consistent-this'
     | 'constructor-super'

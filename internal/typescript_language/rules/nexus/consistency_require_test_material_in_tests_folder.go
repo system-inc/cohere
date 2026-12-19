@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"strings"
 
+	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
@@ -23,13 +24,28 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 	"testSupportOutsideTestsFolder",
 )
 
+// consistencyRequireTestsFolderNameText is the rule's message for a folder of test material holding a test or a
+// scenes file, which is renamed `tests` rather than moved into one, in the same catalog.
+var consistencyRequireTestsFolderNameText = policy.MessageOf(
+	"nexus/consistency-require-test-material-in-tests-folder",
+	"testsFolderMisnamed",
+)
+
+// consistencyRequireTestInTestsFolderText is the rule's message for a test or a scenes file, in the same catalog.
+var consistencyRequireTestInTestsFolderText = policy.MessageOf(
+	"nexus/consistency-require-test-material-in-tests-folder",
+	"testOutsideTestsFolder",
+)
+
 // ConsistencyRequireTestMaterialInTestsFolder reports a folder that holds only what tests read and is not named
-// `tests`, and a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5). A test sits beside the
-// file it tests, and everything else tests need, fixtures and helpers alike, sits in a `tests/` folder beside the
-// module, so a mind looking for a test's material never has to guess between `fixtures/`, `testdata/`, `data/` and
-// `samples/`. A crowded `tests/` takes a subfolder named for its contents in kebab-case, `tests/recorded-streams/`,
-// which this rule leaves alone. Go keeps `testdata/`, since its toolchain skips that name, so a `testdata` beside a
-// Go package's files is never judged.
+// `tests`, a file of test support kept outside one (#8ky1g33, Kirk's ruling of Dec 5), and a test or a scenes file
+// kept outside one (Kirk's ruling of Dec 18). Every test sits in the `tests/` folder beside the code it tests,
+// `source/time/tests/Duration.Test.ts` for `source/time/Duration.ts`, and everything else tests need, fixtures,
+// helpers and what a web browser test shows alike, sits there with it, so a folder lists only the product and a mind
+// looking for a test's material never has to guess between `fixtures/`, `testdata/`, `data/` and `samples/`. A
+// crowded `tests/` takes a subfolder named for its contents in kebab-case, `tests/recorded-streams/`, which this rule
+// leaves alone. Go keeps `testdata/`, since its toolchain skips that name, so a `testdata` beside a Go package's files
+// is never judged.
 //
 // A folder is test material by what reads it, never by its name: a product's `data/` is silent, and so is a `test/`
 // holding a page the product routes to. A folder F is reported when all of these hold:
@@ -44,11 +60,13 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //     folder holds the reader, or the path sits in a `const` the file only builds longer paths on, which are then
 //     the reaches: `const text = join(__dirname, 'text')` read as `join(text, 'a.md')` reads `a.md` alone.
 //   - F holds a file, and every file in F, at any depth, is test material: a test or test support reaches it, by
-//     name or by reading a folder holding it, or it is a test with no file of its stem beside it, one kept away from
-//     its subject or of no single file (an integration test), which moves with its helpers. A test beside its
-//     subject is the module's, so a folder holding one stays silent. A folder holding such tests is a candidate
-//     as a folder a test reaches is. A folder a test names that holds nothing is one it writes as it runs. Test
-//     support is a file only tests and other test support import, with no test of its own, and never a module root,
+//     name or by reading a folder holding it, or it is a test with no file of its stem where its subject sits, one
+//     kept away from its subject or of no single file (an integration test), which moves with its helpers. A test's
+//     subject sits beside the `tests` folder holding the test, or beside the test when it is in none
+//     (testSubjectDirectory), and a test with its subject there is the module's, so a folder holding one stays
+//     silent. A folder holding such tests is a candidate as a folder a test reaches is. A folder a test names that
+//     holds nothing is one it writes as it runs. Test support is a file only tests and other test support import,
+//     with no test of its own, and never a module root,
 //     a file a framework or a tool loads by its name (`app/health/route.ts`, `instrumentation.ts`), which is the
 //     product's with the folder holding it. A tool's configuration
 //     (`vitest.config.ts`) need not be reached, and its own reaches count for nothing. A name starting with a dot,
@@ -60,8 +78,9 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 //     a product path built through a call whose name holds none of those words is not seen, so the folder can report.
 //     A command a dispatcher runs by its path, which only its load test imports, is the product's, and so is all it
 //     imports, so a `database/` its session cache imports is the product's though only that test imports the cache.
-//   - No file in F is a test's subject: one with a test of its stem beside it, or one a test of its stem imports. A
-//     module whose `Run.ts` is imported by a `Run.Test.ts` elsewhere is a module, whatever else reads it.
+//   - No file in F is a test's subject: one with a test of its stem in the `tests` folder beside it, or beside it, or
+//     one a test of its stem imports. A module whose `Run.ts` is imported by a `Run.Test.ts` elsewhere is a module,
+//     whatever else reads it.
 //
 // Only the outermost such folder is reported. The finding sits on each test's first reach into F, once per test
 // per folder, since moving F is what clears them all, and each test names it where it reads it. A test inside F that
@@ -74,6 +93,20 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 // its path is the product's here as it is for the folders. Files are judged only in
 // an application: a project whose own settings declare `"project": "Library"` has its files imported by projects its
 // program never holds, so its run judges its folders alone and says it left the files to the cross-repository census.
+//
+// A test or a scenes file, `Page.WebBrowser.Scenes.tsx` (source_name.IsScenesFile), kept outside a `tests` folder is
+// reported once, at its start, by its name alone (testMaterialMisplacedOf), in a library as in an application. One
+// in another repository kept in the project is that repository's.
+//
+// The same ruling read from the folder's side: a folder holding a `.Test.` file is named `tests`. So which of two
+// messages a misplaced test reads turns on whether its folder holds product. A folder holding product keeps it, and
+// the test moves into the `tests/` folder beside it, `source/Run.Test.ts` to `source/tests/`. A folder holding
+// nothing but test material is one the folder judgment above reports, and when it holds a test or a scenes file at
+// any depth, its finding asks to rename it `tests` where it sits rather than nest one inside it:
+// `image-processing/test/Thing.Test.ts` is told to rename `image-processing/test/` to `image-processing/tests/`. A
+// test inside it reads that finding alone. A folder named `test` holding no test is judged as any folder is, and
+// one holding product, Nexus's `source/test/` say, is product. cohere's fixes edit text and never rename a folder,
+// so neither message carries a fix.
 //
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
 // are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
@@ -121,10 +154,32 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 				Description: consistencyRequireTestSupportInTestsFolderText.Render(nil),
 			})
 		}
+		// A test or a scenes file kept outside a `tests` folder is reported at its start too.
+		if folders.misplacedSet[fileName] {
+			start := ruleContext.SourceFile.AsNode().Loc
+			ruleContext.ReportRange(start.WithEnd(start.Pos()), rule.Message{
+				Id: consistencyRequireTestInTestsFolderText.Id,
+				Description: consistencyRequireTestInTestsFolderText.Render(map[string]string{
+					"folder": strings.TrimPrefix(tspath.GetDirectoryPath(fileName)+"/", projectRoot) +
+						source_name.TestsFolder + "/",
+				}),
+			})
+		}
 		if !source_name.IsTestFile(fileName) || len(folders.reported) == 0 {
 			return nil
 		}
 		message := func(folder string) rule.Message {
+			// A folder holding a test is a `tests` folder by another name, renamed in place rather than nested.
+			if folders.renamed[folder] {
+				return rule.Message{
+					Id: consistencyRequireTestsFolderNameText.Id,
+					Description: consistencyRequireTestsFolderNameText.Render(map[string]string{
+						"folder": strings.TrimPrefix(folder, projectRoot),
+						"replacement": strings.TrimPrefix(tspath.GetDirectoryPath(folder)+"/", projectRoot) +
+							source_name.TestsFolder,
+					}),
+				}
+			}
 			return rule.Message{
 				Id: consistencyRequireTestMaterialInTestsFolderText.Id,
 				Description: consistencyRequireTestMaterialInTestsFolderText.Render(map[string]string{
@@ -151,11 +206,13 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 	},
 }
 
-// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, then the reported
-// files, each named relative to the run's directory, in order. A test's verdict reads its own reaches, which its
-// bytes and its own resolution key, and whether each lands in a reported folder, which this holds; any other file's
-// is whether it is a reported file, which this holds too. A file added to a reported folder that no test reaches, an
-// import of one from the product, or a new test's reach that completes a folder moves the set, and so this.
+// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, each marked when it
+// holds a test and so takes the rename message, then the reported files of test support, then the reported tests and
+// scenes files, each named relative to the run's directory, in order. A test's verdict reads its own reaches, which
+// its bytes and its own resolution key, and whether each lands in a reported folder, which this holds; any file's is
+// whether it is a reported file, which this holds too. A file
+// added to a reported folder that no test reaches, an import of one from the product, a new test's reach that
+// completes a folder, or a test moved into a `tests` folder moves the set, and so this.
 func testMaterialInTestsFolderFingerprint(
 	program rule.Program,
 	options rule.Given[TestMaterialOptions],
@@ -165,11 +222,20 @@ func testMaterialInTestsFolderFingerprint(
 		folders := testMaterialFoldersOf(program, settings)
 		for _, folder := range folders.reported {
 			hash.Write([]byte(rule.FingerprintPath(program, folder)))
+			// Whether the folder holds a test, which turns its message from a move into a rename.
+			if folders.renamed[folder] {
+				hash.Write([]byte{3})
+			}
 			hash.Write([]byte{0})
 		}
 		// A separator no path holds, so a folder and a file of one name never hash alike.
 		hash.Write([]byte{1})
 		for _, fileName := range folders.files {
+			hash.Write([]byte(rule.FingerprintPath(program, fileName)))
+			hash.Write([]byte{0})
+		}
+		hash.Write([]byte{2})
+		for _, fileName := range folders.misplaced {
 			hash.Write([]byte(rule.FingerprintPath(program, fileName)))
 			hash.Write([]byte{0})
 		}

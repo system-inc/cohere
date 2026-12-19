@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -415,6 +416,80 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 				"consistencyNoConsole",
 			)
 		})
+	}
+}
+
+// Every file of test material is exempt (Kirk, Dec 18): a fixture or a helper in a `tests` folder, at any depth, and a
+// web browser test's scenes file, whichever spelling of its role. The same fixture beside the product, or in a folder
+// only resembling `tests`, reports.
+func TestNoConsoleExemptsTestMaterial(test *testing.T) {
+	test.Parallel()
+
+	const sourceText = "console.log('x');"
+	for _, fileName := range []string{
+		"/repository/source/tests/Fixture.ts",
+		"/repository/source/tests/helpers/Seed.ts",
+		"/repository/source/tests/Page.WebBrowser.Scenes.tsx",
+		"/repository/source/tests/Page.Scene.tsx",
+	} {
+		rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText))
+	}
+	for _, fileName := range []string{
+		"/repository/source/Fixture.ts",
+		"/repository/source/helpers/Seed.ts",
+		"/repository/source/contests/Fixture.ts",
+		"/repository/source/__tests__/Fixture.ts",
+		"/repository/source/Tests/Fixture.ts",
+	} {
+		rule_testing.ExpectFindings(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText),
+			"consistencyNoConsole")
+	}
+}
+
+// A `tests` folder Next serves as a route is product: www-connected-app's `app/(main-layout)/tests/`, holding a
+// `page.tsx`, holds a page component whose console call reports, and so does the page. The same component in a
+// `tests` folder holding no page is test material, silent, as is one in a tests folder inside a route folder and one
+// in a tests folder under a private folder, whatever it holds.
+func TestNoConsoleJudgesATestsFolderNextServesAsARoute(test *testing.T) {
+	test.Parallel()
+
+	const logs = "export function TestsPage(): string { console.log('shown'); return 'tests'; }\n"
+	route := map[string]string{
+		"app/(main-layout)/tests/page.tsx":                     "export default function Page(): string { console.log('page'); return 'tests'; }\n",
+		"app/(main-layout)/tests/TestsPage.tsx":                logs,
+		"app/(main-layout)/checkout/page.tsx":                  "export default function Page(): string { return 'checkout'; }\n",
+		"app/(main-layout)/checkout/tests/CheckoutFixture.tsx": logs,
+		"app/(app-layout)/chat/tests/ChatFixture.tsx":          logs,
+		"app/_components/media/tests/page.tsx":                 logs,
+	}
+	for _, reported := range []string{"app/(main-layout)/tests/TestsPage.tsx", "app/(main-layout)/tests/page.tsx"} {
+		rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, ConsistencyNoConsole, route, reported),
+			"consistencyNoConsole")
+	}
+	for _, silent := range []string{
+		"app/(main-layout)/checkout/tests/CheckoutFixture.tsx",
+		"app/(app-layout)/chat/tests/ChatFixture.tsx",
+		"app/_components/media/tests/page.tsx",
+	} {
+		rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, ConsistencyNoConsole, route, silent))
+	}
+
+	delete(route, "app/(main-layout)/tests/page.tsx")
+	rule_testing.ExpectClean(test,
+		rule_testing.RunTypedFiles(test, ConsistencyNoConsole, route, "app/(main-layout)/tests/TestsPage.tsx"))
+}
+
+// A `tests` folder is read from the project root (#cqzwpnc): a project whose root sits under a folder named `tests`
+// reports a console call in its product, and leaves the one in its own `tests` folder.
+func TestNoConsoleReadsTheTestsFolderFromTheRoot(test *testing.T) {
+	test.Parallel()
+
+	const sourceText = "console.log('x');"
+	for _, projectRoot := range []string{rule_testing.PlainProjectRoot, "/work/tests/project"} {
+		rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, ConsistencyNoConsole, projectRoot,
+			projectRoot+"/source/Fixture.ts", sourceText, rule.Given[rule.NoOptions]{}), "consistencyNoConsole")
+		rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, ConsistencyNoConsole, projectRoot,
+			projectRoot+"/source/tests/Fixture.ts", sourceText, rule.Given[rule.NoOptions]{}))
 	}
 }
 

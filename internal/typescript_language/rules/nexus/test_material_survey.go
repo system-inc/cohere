@@ -34,6 +34,8 @@ type testMaterialSurvey struct {
 	otherRepositories map[string]bool
 	// submodules are the folders the project's `.gitmodules` declares, absolute (testMaterialSubmodulesOf).
 	submodules map[string]bool
+	// routes are the `tests` folders Next serves as routes (rule.TestsRoutesOf), which are product, not tests folders.
+	routes source_name.TestsRoutes
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.
@@ -46,12 +48,12 @@ func (survey *testMaterialSurvey) contains(folder string, path string) bool {
 	return path == folder || strings.HasPrefix(path, folder+"/")
 }
 
-// hasSubjectBeside reports whether a file of one of a test's stems sits in the test's folder: `Run.ts` beside
-// `Run.Test.ts`, whatever its extension, a program file or not. A test's stems end before its marker, so another test
-// is never one: `Run.Node.Test.ts` has the stem `Run.node.test`. Each folder's stems are read once, since a folder of
-// tests is asked once for each of them.
+// hasSubjectBeside reports whether a file of one of a test's stems sits where the test's subject does
+// (testSubjectDirectory): `Run.ts` beside the `tests/` holding `tests/Run.Test.ts`, whatever its extension, a program
+// file or not. A test's stems end before its marker, so another test is never one: `Run.Node.Test.ts` has the stem
+// `Run.node.test`. Each folder's stems are read once, since a folder of tests is asked once for each of them.
 func (survey *testMaterialSurvey) hasSubjectBeside(testFile string, stems []string) bool {
-	directory := tspath.GetDirectoryPath(testFile)
+	directory := testSubjectDirectory(survey.projectRoot, testFile)
 	besideStems, read := survey.stemsByFolder[directory]
 	if !read {
 		besideStems = map[string]bool{}
@@ -129,7 +131,7 @@ func (survey *testMaterialSurvey) reached(fileName string) bool {
 // which a tool names (`.github`, `.next`), and not Go's: a `testdata` beside a Go package's files, and everything
 // below one, is the go tool's fixture folder, which Go keeps.
 func (survey *testMaterialSurvey) isTestMaterialName(folder string) bool {
-	if isInTestsFolder(survey.projectRoot, folder) {
+	if isInTestsFolder(survey.projectRoot, folder, survey.routes) {
 		return false
 	}
 	relative := strings.TrimPrefix(folder, survey.projectRoot+"/")

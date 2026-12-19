@@ -1,8 +1,9 @@
 // Package go_directories is what a directory below a Go module's own is to that module, and which of its files go
 // reads as source, as go's walk of ./... decides them (#4ppk9h8). It imports only the standard library and reads no
-// disk itself: a caller hands it the one fact it needs from the tree, whether a directory holds an entry, so the Go
-// side's census asks the operating system and a TypeScript rule asks its program's file system, and the two read one
-// decision rather than two copies of it.
+// disk itself: a caller hands it the facts it needs from the tree, whether a directory holds an entry, and for
+// IsPackageFolder a directory's files and a module's `ignore` directives, so the Go side's census and the driver ask
+// the operating system and a TypeScript rule asks its program's file system, and they read one decision rather than
+// copies of it.
 package go_directories
 
 import (

@@ -52,18 +52,19 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 	}
 }
 
-// storiesFileSuffixes mark a stories file, which with a test is a companion file: one about a
+// storiesFileSuffixes mark a stories file, which with test material is a companion file: one about a
 // component rather than the component's home.
 //
 // `Button.Test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
 // declared inside them are fixtures and harnesses for that one. Requiring a harness to be named
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
-// for its scaffolding. A test is the house's one notion, source_name.IsTestFile, so a `.spec` name
-// is compared whole like any other. Measured: the ahra tree holds no file with a stories suffix
-// today, so that half is a decision for the day one appears rather than an exemption anything is
-// relying on.
+// for its scaffolding. Test material is the house's one notion, source_name.IsTestMaterial, a test,
+// a scenes file, or any file in a `tests` folder, whose fixtures and harnesses are the same kind of
+// scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other.
+// Measured: the ahra tree holds no file with a stories suffix today, so that half is a decision for
+// the day one appears rather than an exemption anything is relying on.
 //
-// Only a test and these two. Any other dotted name, `Button.client.tsx` say, is compared whole and
+// Only test material and these two. Any other dotted name, `Button.client.tsx` say, is compared whole and
 // reports, because an exact match is the rule and a role suffix this rule does not name is a name
 // that does not match.
 var storiesFileSuffixes = []string{".stories", ".story"}
@@ -128,7 +129,7 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 //	                              rule waits until the split makes the question answerable
 //	an anonymous component        react/display-name reports it; once named, this rule compares
 //	a Next.js convention file     the framework owns the name; see next_js.IsConventionFile
-//	a test or stories file        see storiesFileSuffixes
+//	test material or stories      see storiesFileSuffixes
 //	a .ts or .js file             a component file is a .tsx or .jsx file
 //
 // `index.tsx` is not exempt. The house bans barrel files, so an `index.tsx` that declares a component
@@ -144,6 +145,8 @@ var storiesFileSuffixes = []string{".stories", ".story"}
 var ConsistencyRequireMatchingFileName = rule.Rule[rule.NoOptions]{
 	Name:       "structure/consistency-require-matching-file-name",
 	NoListener: rule.NoListenerAnswersInRun,
+	// A file in a `tests` folder is a companion by its path from the project root, which reads where the tsconfig sits.
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		if ruleContext.SourceFile == nil {
 			return nil
@@ -156,7 +159,8 @@ var ConsistencyRequireMatchingFileName = rule.Rule[rule.NoOptions]{
 		// and a mutation deleting the fold survived a fixture written to catch it.
 		fileName := path.Base(ruleContext.SourceFile.FileName().AsString())
 		fileBaseName, isComponentFile := componentFileBaseName(fileName)
-		if !isComponentFile || next_js.IsConventionFile(fileBaseName) || isCompanionFile(fileName, fileBaseName) {
+		if !isComponentFile || next_js.IsConventionFile(fileBaseName) ||
+			isCompanionFile(fileName, fileBaseName, ruleContext.FilePathFromRoot(), ruleContext.TestsRoutes()) {
 			return nil
 		}
 
@@ -189,10 +193,15 @@ func componentFileBaseName(fileName string) (string, bool) {
 	return "", false
 }
 
-// isCompanionFile reports a test (source_name.IsTestFile, read on the whole name) or a stories file
-// (storiesFileSuffixes, read on the name without its extension).
-func isCompanionFile(fileName string, fileBaseName string) bool {
-	if source_name.IsTestFile(fileName) {
+// isCompanionFile reports test material (source_name.IsTestMaterial, read on the whole name and the path from the
+// project root) or a stories file (storiesFileSuffixes, read on the name without its extension).
+func isCompanionFile(
+	fileName string,
+	fileBaseName string,
+	pathFromRoot string,
+	routes source_name.TestsRoutes,
+) bool {
+	if source_name.IsTestMaterial(fileName, pathFromRoot, routes) {
 		return true
 	}
 	for _, suffix := range storiesFileSuffixes {

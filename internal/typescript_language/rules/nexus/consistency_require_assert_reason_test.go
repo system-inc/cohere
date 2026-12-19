@@ -220,9 +220,10 @@ func TestConsistencyRequireAssertReasonLeavesAReExport(test *testing.T) {
 export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`))
 }
 
-// A test may leave its reasons out: a `.test` name before a script extension (source_name.IsTestFile), or a file under
-// a `tests` folder at any depth. A folder whose name only holds the word is not one, and neither is a `.spec` name or
-// a test's helper, `.test.` in the middle of its name.
+// Test material may leave its reasons out (source_name.IsTestMaterial): a `.Test` name before a script extension, a
+// scenes file, or a fixture or helper under a `tests` folder at any depth. A folder whose name only holds the word is
+// not one, and neither is a `.spec` name, a test's helper with `.test.` in the middle of its name, or the same helper
+// kept beside the product.
 func TestConsistencyRequireAssertReasonLeavesATestFile(test *testing.T) {
 	test.Parallel()
 
@@ -233,6 +234,9 @@ export function first(text: string): string { return Assert.exists(text.split('-
 		"source/Split.Node.Test.ts",
 		"source/tests/Split.ts",
 		"source/tests/recorded-streams/Split.ts",
+		"source/tests/helpers/Split.ts",
+		"source/tests/Split.WebBrowser.Scenes.ts",
+		"source/Split.Scene.ts",
 	} {
 		test.Run(path, func(test *testing.T) {
 			test.Parallel()
@@ -245,10 +249,37 @@ export function first(text: string): string { return Assert.exists(text.split('-
 		"source/Split.tests.ts",
 		"source/Split.spec.ts",
 		"source/Split.test.helpers.ts",
+		"source/helpers/Split.ts",
+		"source/__tests__/Split.ts",
 	} {
 		test.Run(path, func(test *testing.T) {
 			test.Parallel()
 			expectAssertWithoutReason(test, runAssertReason(test, path, source), "Assert.exists", "exists")
+		})
+	}
+}
+
+// A `tests` folder is read from the project root (#cqzwpnc): a project whose root sits under a folder named `tests`
+// judges its product's Assert calls as under a plain root, and leaves its own `tests` folder's.
+func TestConsistencyRequireAssertReasonReadsTheTestsFolderFromTheRoot(test *testing.T) {
+	test.Parallel()
+
+	source := `import { Assert } from '@nexus/source/errors/Assert';
+export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`
+	optionsFor := func(directory string) rule.Given[ProjectRootOptions] {
+		return rule.Configured(testMaterialAtFixture(directory))
+	}
+	for _, folder := range []string{rule_testing.PlainProjectFolder, "work/tests/project"} {
+		test.Run(folder, func(test *testing.T) {
+			test.Parallel()
+			files := maps.Clone(assertReasonFixture)
+			files["source/Split.ts"] = source
+			files["source/tests/Split.ts"] = source
+			expectAssertWithoutReason(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				ConsistencyRequireAssertReason, folder, files, "source/Split.ts", optionsFor), "Assert.exists",
+				"exists")
+			rule_testing.ExpectClean(test, rule_testing.RunTypedFilesUnderFolderGivenFor(test,
+				ConsistencyRequireAssertReason, folder, files, "source/tests/Split.ts", optionsFor))
 		})
 	}
 }

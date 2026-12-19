@@ -9,7 +9,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -103,14 +102,18 @@ func decodeConsistencyNoRepeatedModulePathNameOptions(
 // a domain root passes for the same reason, the root being the first word of every path in it.
 //
 // Only a production module is judged: the files the other file-name rules judge (typeScriptFileNameWords), written in
-// TypeScript, under a domain root, and none of a test file (source_name.IsTestFile), a file inside a `tests` folder,
-// or a declaration file, since no caller imports those by a path a person chose.
+// TypeScript, under a domain root, and none of test material (source_name.IsTestMaterial), a test, a
+// scenes file or a file inside a `tests` folder, nor a declaration file, since no caller imports those by a path a
+// person chose.
 //
 // The rule decides on the path before any node is visited, and reports once, at the file's start. No fix: moving a
 // module moves every import of it, which is a change for its author.
 var ConsistencyNoRepeatedModulePathName = rule.Rule[ConsistencyNoRepeatedModulePathNameOptions]{
 	Name:       "nexus/consistency-no-repeated-module-path-name",
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
+	// Whether the file is test material reads its path from the project root and the `tests` folders Next serves as
+	// routes, both the program's compiler options (rule.Context.IsTestMaterial).
+	ProgramReads: rule.ReadsCompilerOptions,
 	Run: func(
 		ruleContext rule.Context,
 		options rule.Given[ConsistencyNoRepeatedModulePathNameOptions],
@@ -122,6 +125,10 @@ var ConsistencyNoRepeatedModulePathName = rule.Rule[ConsistencyNoRepeatedModuleP
 		if !configured {
 			// No root was handed in, so a folder of someone else's inside the project cannot be told from the
 			// checkout's own folders, as the file-name rules decline then too.
+			return nil
+		}
+		// Test material is no production module, read before the path, since it reads the program's routes.
+		if ruleContext.IsTestMaterial() {
 			return nil
 		}
 		values, repeated := repeatedModulePathName(settings, ruleContext.SourceFile.FileName().AsString())
@@ -149,8 +156,7 @@ func repeatedModulePathName(
 	filePath string,
 ) (map[string]string, bool) {
 	fileName, _, judged := typeScriptFileNameWords(settings.ProjectRoot, filePath)
-	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) || source_name.IsTestFile(fileName) ||
-		isInTestsFolder(settings.ProjectRoot, path.Dir(filePath)) {
+	if !judged || !slices.Contains(pascalCaseFileExtensions, path.Ext(fileName)) {
 		return nil, false
 	}
 	folders, _ := foldersInProject(settings.ProjectRoot, filePath)

@@ -67,11 +67,11 @@ func TestDiscoveryAndTheFolderCheckReadTheRepositorysRootSettings(test *testing.
 		test.Errorf("--lint at app/: exit %d, want 0 and app/vendor/Cohere.ts left out, as the root's settings "+
 			"say:\n%s", code, output)
 	}
-	severity, folderCheckSeverityError := folderCheckSeverity(app, "")
-	if folderCheckSeverityError != nil {
-		test.Fatal(folderCheckSeverityError)
+	severities, folderCheckSeveritiesError := folderCheckSeverities(app, "")
+	if folderCheckSeveritiesError != nil {
+		test.Fatal(folderCheckSeveritiesError)
 	}
-	if severity != settings.SeverityWarn {
+	if severity := severities[settings.AbbreviatedFolderName]; severity != settings.SeverityWarn {
 		test.Errorf("the folder check read %v at app/, want the repository root's warn", severity)
 	}
 }
