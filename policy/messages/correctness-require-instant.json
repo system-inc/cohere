@@ -4,10 +4,10 @@
     },
     "messages": {
         "instant": {
-            "text": "A Date is made in one place, Instant ('{{module}}'): `Instant.of(...)` for a fixed instant or milliseconds, `Instant.parse(...)` for a value off the wire or out of a row, `Instant.onWallClock(..., { timeZone })` for a wall-clock time in a named zone."
+            "text": "A Date is made in one place, Instant ('{{module}}'): `Instant.fromRfc3339DateTime(...)` for a fixed instant written in code, `Instant.fromMillisecondsSinceUnixEpoch(...)` for milliseconds, `Instant.parse(...)` for a value off the wire or out of a row, `Instant.fromZonedDateTime({ ..., timeZone })` for a date and time in a named zone."
         },
         "wallClock": {
-            "text": "A wall-clock time names its zone: `Instant.onWallClock({ year, month, day, ... }, { timeZone: 'UTC' })` from '{{module}}'."
+            "text": "A wall-clock time names its zone: `Instant.fromZonedDateTime({ year, month, day, ..., timeZone: 'UTC' })` from '{{module}}'."
         }
     }
 }
