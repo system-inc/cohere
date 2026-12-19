@@ -65,29 +65,105 @@ func TestFindReadsTheWordInsideEveryWordButCapitals(test *testing.T) {
 	}
 }
 
+// orm, a whole-word entry, is found only as a word of the name in any case, and never inside the house's ordinary
+// words that hold its letters; drizzle, read as fetch is, is found inside any word.
+func TestFindReadsOrmWholeAndDrizzleInsideWords(test *testing.T) {
+	test.Parallel()
+	cases := []struct {
+		name  string
+		entry string
+		word  string
+	}{
+		{"orm", "orm", "orm"},
+		{"Orm", "orm", "Orm"},
+		{"ormAdapter", "orm", "orm"},
+		{"OrmAdapter", "orm", "Orm"},
+		{"userOrm", "orm", "Orm"},
+		{"orm_rows", "orm", "orm"},
+		{"orm-schema", "orm", "orm"},
+		{"ORM_orm", "orm", "orm"},
+		{"drizzle", "drizzle", "drizzle"},
+		{"drizzleClient", "drizzle", "drizzle"},
+		{"DrizzleSchema", "drizzle", "Drizzle"},
+		{"isDrizzled", "drizzle", "Drizzled"},
+		{"__drizzle_migrations", "drizzle", "drizzle"},
+	}
+	for _, testCase := range cases {
+		finding, found := Policy.Find(testCase.name)
+		if !found {
+			test.Errorf("Find(%q) found nothing, want the word %q for %s", testCase.name, testCase.word,
+				testCase.entry)
+			continue
+		}
+		if finding.Word != testCase.word || finding.Entry.Word != testCase.entry {
+			test.Errorf("Find(%q) = %q for %q, want %q for %s", testCase.name, finding.Word, finding.Entry.Word,
+				testCase.word, testCase.entry)
+		}
+	}
+
+	for _, name := range []string{
+		// orm's letters inside ordinary words.
+		"form",
+		"format",
+		"formatDate",
+		"platform",
+		"normal",
+		"normalize",
+		"transformer",
+		"performance",
+		"uniform",
+		"storm",
+		"inform",
+		"Orms",
+		// Capitals spell another system's constant or an initialism.
+		"ORM_VERSION",
+		"ORM",
+		"DRIZZLE_KIT",
+	} {
+		if finding, found := Policy.Find(name); found {
+			test.Errorf("Find(%q) found %q for %q, want nothing", name, finding.Word, finding.Entry.Word)
+		}
+	}
+}
+
 // Holds admits every name Find reports, so a rule may ask it first and pass over the rest.
 func TestHoldsAdmitsEveryNameFindReports(test *testing.T) {
 	test.Parallel()
-	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED"} {
+	for _, name := range []string{"fetch", "isRefetching", "FETCH_HEAD", "chiefEtcher", "PREFETCHED", "orm",
+		"OrmAdapter", "userOrm", "orm_rows", "ORMAdapter", "ORM_VERSION", "isDrizzled"} {
 		if !Policy.Holds(name) {
 			test.Errorf("Holds(%q) is false, though the name holds the letters", name)
 		}
 	}
-	for _, name := range []string{"request", "fetc", "etch", ""} {
+	// orm's letters inside a word are not orm, so the ordinary words holding them cost a rule no more than a name
+	// without them.
+	for _, name := range []string{"request", "fetc", "etch", "", "format", "platform", "normalize", "transformer",
+		"performance", "Orms"} {
 		if Policy.Holds(name) {
 			test.Errorf("Holds(%q) is true, though the name lacks the letters", name)
 		}
 	}
 }
 
-// policy/ReplacedWords.json loads, its one word is fetch, and its message never calls the word an abbreviation.
-func TestThePolicyFileHoldsFetch(test *testing.T) {
+// policy/ReplacedWords.json loads with fetch, orm and drizzle, orm alone read whole, and no message calls its word an
+// abbreviation.
+func TestThePolicyFileHoldsItsWords(test *testing.T) {
 	test.Parallel()
-	if len(Policy.Entries) != 1 || Policy.Entries[0].Word != "fetch" {
-		test.Fatalf("the policy holds %v, want the one word fetch", Policy.Entries)
+	want := []struct {
+		word      string
+		wholeWord bool
+	}{{"fetch", false}, {"orm", true}, {"drizzle", false}}
+	if len(Policy.Entries) != len(want) {
+		test.Fatalf("the policy holds %d entries, want %d", len(Policy.Entries), len(want))
 	}
-	if strings.Contains(strings.ToLower(Policy.Entries[0].Message), "abbreviat") {
-		test.Errorf("fetch's message %q calls it an abbreviation", Policy.Entries[0].Message)
+	for index, entry := range Policy.Entries {
+		if entry.Word != want[index].word || entry.WholeWord != want[index].wholeWord {
+			test.Errorf("entry %d is %q, whole word %v, want %q, whole word %v", index, entry.Word, entry.WholeWord,
+				want[index].word, want[index].wholeWord)
+		}
+		if strings.Contains(strings.ToLower(entry.Message), "abbreviat") {
+			test.Errorf("%s's message %q calls it an abbreviation", entry.Word, entry.Message)
+		}
 	}
 }
 
