@@ -58,7 +58,7 @@ func TestTheParsedRaceListIsTheOneTheGateRuns(test *testing.T) {
 		test.Errorf("race_gated.go's raceGated parses as %q, and the gate runs %q", parsed, running)
 	}
 	tokens := []string{}
-	for _, token := range racePatterns(filepath.Join("..", "..")) {
+	for _, token := range racePatterns(filepath.Join("..", ".."), raceChange{}) {
 		directory, _, _ := strings.Cut(strings.TrimPrefix(token, "./"), raceRunSeparator)
 		tokens = append(tokens, directory)
 	}
@@ -102,7 +102,7 @@ func TestRacePatternsCarryEachNarrowedEntrysRun(test *testing.T) {
 		"./internal/go_language@" + goLanguage.run,
 		"./internal/go_language/check@" + check.keptRun(),
 	}
-	if got := racePatterns(root); !slices.Equal(got, want) {
+	if got := racePatterns(root, raceChange{}); !slices.Equal(got, want) {
 		test.Errorf("racePatterns writes %q, want %q", got, want)
 	}
 }
@@ -196,6 +196,43 @@ func TestEveryRaceRunSelectsItsPackagesConcurrencyTests(test *testing.T) {
 		if refusal := raceRunRefusal(entry.run, append(tests, byBody...)); refusal != "" {
 			test.Errorf("%s is on the -race list, and %s", entry.directory, refusal)
 		}
+	}
+}
+
+// An entry of the -race list that narrows to ruleOnly tests when only rules and sets changed runs every test the guard
+// calls concurrent in its package, by its name, its file or its own body, and each test it names is a top-level test
+// the gate's -race run compiles, so a test renamed or taken out can't leave the narrowed run selecting nothing of it
+// (#ed15d0h). The run it makes is one the gate's scripts carry whole.
+func TestEveryRuleOnlyRunKeepsItsPackagesConcurrencyTests(test *testing.T) {
+	test.Parallel()
+	root := filepath.Join("..", "..")
+	narrowed := 0
+	for _, entry := range raceGated {
+		if len(entry.ruleOnly) == 0 {
+			continue
+		}
+		narrowed++
+		directory := filepath.Join(root, entry.directory)
+		tests := concurrencyTestsInDirectory(test, directory)
+		byBody, bodyError := bodyConcurrentTests(directory)
+		if bodyError != nil {
+			test.Fatal(bodyError)
+		}
+		if refusal := raceRunRefusal(ruleOnlyRun(entry.ruleOnly), append(tests, byBody...)); refusal != "" {
+			test.Errorf("%s narrows to its ruleOnly tests, and %s", entry.directory, refusal)
+		}
+		held := testsOfDirectory(test, directory)
+		for _, name := range entry.ruleOnly {
+			if !slices.Contains(held, name) {
+				test.Errorf("%s narrows to %s, which is no top-level test of the package", entry.directory, name)
+			}
+		}
+		if len(slices.Compact(slices.Sorted(slices.Values(entry.ruleOnly)))) != len(entry.ruleOnly) {
+			test.Errorf("%s names a ruleOnly test twice, so the count the race step says is wrong", entry.directory)
+		}
+	}
+	if narrowed == 0 {
+		test.Fatal("no entry of the -race list narrows to ruleOnly tests, so nothing was checked")
 	}
 }
 
