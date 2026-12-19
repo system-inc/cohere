@@ -49,8 +49,7 @@ jobs:
             run:
                 shell: bash
         steps:
-            # The whole history, which submit's preflight merges the head onto main and the queue's groups with, and
-            # main checked out as a branch, since submit tests in a tree it makes beside the checkout of main.
+            # The whole history, which submit's preflight merges the head onto main and the queue's groups with.
             - uses: actions/checkout@v4
               with:
                   fetch-depth: 0
@@ -293,8 +292,8 @@ jobs:
                   git commit --quiet --file "$RUNNER_TEMP/message"
                   git log -1 --stat
 
-            # The green road. submit runs the house preflight, cohere and the fast tests on the head, then pushes it to
-            # the branch and opens the pull request with gh, which reads the workflow's token.
+            # The green road. submit runs the house preflight and cohere on the head, then pushes it to the branch and
+            # opens the pull request with gh, which reads the workflow's token.
             - name: Open the pull request through steward submit
               id: submit
               if: steps.tools.outputs.listed == 'true' && steps.suite.outputs.passed == 'true'

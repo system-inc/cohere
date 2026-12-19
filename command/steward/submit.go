@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,27 +17,29 @@ import (
 
 // steward submit: the one way a cohere pull request opens (#xg8w9hk). Every change reaches main through GitHub's
 // merge queue, and each queue cycle is judged on Shackler in 10 to 40 minutes, so a red a few seconds here could have
-// said costs a whole cycle. Its job is to refuse in seconds what would waste one, never to be a second gate: the
-// integrate job runs every package and the full self-check on Shackler's warm cache (#3ckdkby, Kirk). It runs from the
+// said costs a whole cycle. Its job is to refuse in seconds what would waste one, never to be a second gate, so it runs
+// only the two cheap checks, whether the change merges onto the queue and whether cohere passes on what it touches, and
+// no test (#jtrxy7x, Kirk). Every test runs on a box: Loom's proof of the pull request's head is the early answer, and
+// the integrate job runs every package and the full self-check on Shackler's warm cache. A go test of every package
+// takes 12 to 27 minutes on the author's machine and proves nothing the job doesn't run again. It runs from the
 // author's own worktree, the pull request's head being its `HEAD`:
 //
 //  1. Clean: a worktree with a change, staged or not, or a file git doesn't ignore and the head doesn't track, is
 //     refused naming its paths (submitDirtyPaths). A pull request carries commits, never the working tree, while
-//     cohere's check and the tests read the working tree: a file left out of the commit would pass them here and
-//     fail the job.
+//     cohere's check reads the working tree: a file left out of the commit would pass it here and fail the job.
 //  2. Fetch: what the preflight merges onto, origin's main and the queue's merge groups (submitFetchArguments), and a
 //     fetch git refuses is refused in git's words. Then the branch is read on origin, and one origin already has is
 //     refused naming it, before any check runs, since a push never overwrites one.
 //  3. Checks, cheapest first, stopping at the first that fails, each said on a line of its own with its seconds, and
 //     the whole run's seconds last; one that failed exits 1 with nothing pushed (submitChecks): the preflight on the
 //     merge it makes onto the queue (integrateJobPreflightOnly), which itself stops at its first refusal, so a bad
-//     subject answers in seconds with nothing else run; cohere on the packages and files the change touches
-//     (submitCohere); and go test of every package but the job's own (submitTests), which Go's cache replays where
-//     nothing they read moved (submit_selection.go), run in one kept tree every member's submit shares, so one
-//     member's run is what the next one replays (submit_tree.go).
+//     subject answers in seconds with nothing else run, then cohere on the packages and files the change touches
+//     (submitCohere, submit_selection.go). Once both pass, a line says no test has run yet and where they run
+//     (submitNoTestsSaid), so nothing submit says reads as a green test.
 //  4. Green: the head the checks read is pushed to the branch on origin, never forced, and the pull request opened onto
-//     main with gh, its body each check's line, so its reviewer reads what was checked. Its address is the last line
-//     said. With --dry-run it says what it would push and open, and pushes and opens nothing.
+//     main with gh, its body each check's line and the line saying no test has run, so its reviewer reads what was
+//     checked and what wasn't. Its address is the last line said. With --dry-run it says what it would push and open,
+//     and pushes and opens nothing.
 //  5. Proof: the proof Loom keeps for the pull request at its head is read and said on a line before the address
 //     (submit_proof.go), and only a Red naming a failing package refuses, exit 1, the pull request open and its
 //     address said, since queueing it would spend a queue cycle on a test already known to fail.
@@ -72,10 +72,6 @@ var submitBranchUnworded = regexp.MustCompile(`[^a-z0-9]+`)
 // submitTask is a task as a title's `(#<task>)` names it (pullRequestTaskSuffix).
 var submitTask = regexp.MustCompile(`^[0-9a-z]+$`)
 
-// submitTestsVariable names a command run in place of the tests check's listing and go test, for a test: it runs at
-// the worktree's root, and its exit is the check's. Unset, the module's packages are tested (submitTests).
-const submitTestsVariable = "COHERE_DEV_SUBMIT_TESTS"
-
 // submitCohereSaid names the cohere check on its verdict line: it reads the head's packages and files the change
 // touches, which the author's warm cache answers in seconds, and the integrate job's own cohere reads the whole merge.
 const submitCohereSaid = "cohere on the packages and files the change touches, on the head; the job checks the " +
@@ -85,8 +81,10 @@ const submitCohereSaid = "cohere on the packages and files the change touches, o
 const submitPreflightSaid = "the preflight: the merge onto the queue, the title, subjects and task, the commit " +
 	"messages, module sums, go vet and the documentation"
 
-// submitTestsSaid names the tests check on its verdict line.
-const submitTestsSaid = "go test of every package but the job's own, Go's cache replaying what didn't move"
+// submitNoTestsSaid is said once the checks pass, on a line of its own and in the pull request's body: submit runs no
+// test, and this says where they run, so nothing it says reads as a green test.
+const submitNoTestsSaid = "no test has run yet: Loom's proof of the pull request's head runs them on a box, and the " +
+	"integrate job runs every package on Shackler"
 
 // submitOptions are what submit is told: the task the pull request finishes, its title, the branch it is pushed to,
 // empty for the one submitBranch makes of the title, and whether it is a dry run, pushing and opening nothing.
@@ -165,7 +163,7 @@ func submitBranch(title string, task string) string {
 	return branch
 }
 
-// submit runs the quick checks on the worktree's head and, only when every one passes, pushes it and opens its pull
+// submit runs the cheap checks on the worktree's head and, only when every one passes, pushes it and opens its pull
 // request, returning its exit code: 2 for a command line it refused, 1 for a refusal, a check that failed, or a pull
 // request opened whose proof is red at its head naming a failing package, and 0 once the pull request is open, or a
 // dry run's checks all passed.
@@ -213,9 +211,9 @@ func submit(arguments []string) int {
 	}
 	if len(dirty) > 0 {
 		fmt.Fprintf(streams.Errors, "steward: submit refuses a worktree whose files aren't its head's, since a "+
-			"pull request carries commits, never the working tree, and cohere's check and the tests read the "+
-			"working tree, so a file left out of the commit would pass here and fail the job: commit, ignore or set "+
-			"aside %s\n", strings.Join(dirty, ", "))
+			"pull request carries commits, never the working tree, and cohere's check reads the working tree, so a "+
+			"file left out of the commit would pass here and fail the job: commit, ignore or set aside %s\n",
+			strings.Join(dirty, ", "))
 		return 1
 	}
 	head, headError := gitOutput(worktree, "rev-parse", "--verify", "HEAD^{commit}")
@@ -257,6 +255,7 @@ func submit(arguments []string) int {
 			"nothing was pushed and no pull request opened\n", failed)
 		return 1
 	}
+	fmt.Fprintf(streams.Output, "submit: %s\n", submitNoTestsSaid)
 	if options.DryRun {
 		fmt.Fprintf(streams.Output, "submit: a dry run, so nothing pushed: it would push %s to origin's %s and open "+
 			"a pull request onto %s titled %q\n", shortCommit(head), branch, submitBase, title)
@@ -358,9 +357,6 @@ func submitChecks(worktree string, head string, task string, title string, chang
 		{submitCohereSaid, func() (int, string) {
 			return submitCohere(worktree, head, changed)
 		}},
-		{submitTestsSaid, func() (int, string) {
-			return submitTests(worktree, head)
-		}},
 	}
 	verdicts := []string{}
 	failed := ""
@@ -453,52 +449,11 @@ func submitCohere(worktree string, head string, changed []string) (int, string) 
 	return code, note
 }
 
-// submitTests runs go test of the module's packages but those it leaves to the job (submitTested), in submit's kept
-// tree checked out at head from worktree's repository (holdSubmitTree), through a pool token, as the fast tier runs
-// them, and returns its exit code and its note, what it left to the job; or the command submitTestsVariable names in
-// their place, run in the same tree. go is handed the tree as its `PWD`, which every test that asks for its directory
-// reads and Go keys it on, since a command handed an environment keeps the caller's `PWD` and every author's differs.
-func submitTests(worktree string, head string) (int, string) {
-	tree, held, holdError := holdSubmitTree(worktree, head)
-	if holdError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", holdError)
-		return 1, ""
-	}
-	defer held.release()
-	if standIn := os.Getenv(submitTestsVariable); standIn != "" {
-		return runAttached(nil, tree, append(os.Environ(), "PWD="+tree), standIn, nil), ""
-	}
-	// Its tests run in lanes (lanes.go), so a token they borrowed goes back between two batches to anyone who
-	// waits: a commit gate waited 392 s behind one go test of every package holding three tokens (#q4a1a3z).
-	token, takeCode := takeSteppedToken("submit", "submit's tests at "+shortCommit(head), false)
-	if token == nil {
-		return takeCode, ""
-	}
-	listing := append(withoutVcsStamping(token.ownShare()), "PWD="+tree)
-	packages, listError := modulePackagesIn(tree, listing, []string{"./..."})
-	if listError != nil {
-		fmt.Fprintf(streams.Errors, "steward: %v\n", listError)
-		token.release(1)
-		return 1, ""
-	}
-	tested, left := submitTested(slices.Sorted(maps.Keys(packages)))
-	fmt.Fprintf(streams.Errors, "steward: submit tests %d packages, Go's cache replaying what nothing they read "+
-		"moved, and leaves %d to the job\n", len(tested), len(left))
-	code := testInLanes(token, tested, func(environment []string, batch []string, output io.Writer,
-		errorsOutput io.Writer) int {
-		base := append(withoutVcsStamping(environment), "PWD="+tree)
-		return runCaptured(tree, submitTestsEnvironment(base), "go", goShareArguments(base,
-			fastTierArguments(nil, batch)), output, errorsOutput)
-	})
-	token.release(code)
-	return code, "left to the job: " + strings.Join(left, ", ")
-}
-
-// submitBody is the pull request's body: what opened it, the head its checks read, and each check's verdict, so its
-// reviewer reads what was checked.
+// submitBody is the pull request's body: what opened it, the head its checks read, each check's verdict, and that no
+// test has run yet, so its reviewer reads what was checked and what wasn't.
 func submitBody(head string, verdicts []string) string {
 	return "Opened by `steward submit`, which ran each check below on " + shortCommit(head) + " and pushed it " +
-		"only once every one passed.\n\n- " + strings.Join(verdicts, "\n- ") + "\n"
+		"only once every one passed.\n\n- " + strings.Join(verdicts, "\n- ") + "\n- " + submitNoTestsSaid + "\n"
 }
 
 // submitOpen opens the pull request of branch onto submitBase with gh, titled title with body, from worktree, and
