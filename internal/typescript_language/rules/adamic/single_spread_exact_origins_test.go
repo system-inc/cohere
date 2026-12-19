@@ -12,9 +12,9 @@ declare function use(value: unknown): void;
 function tagged<Shape extends object>(shape: Shape): Shape { return { ...base, ...shape }; }
 `
 
-// TestExactRecordBuiltKeyByKeyIsExactByOrigin (#3b0v08n, form 1): a const initialized with a fresh `{}`, written only by
-// indexed assignment under a string or number key before the read, is exact at the read, passed to the marker or the
-// tag and spread. A record typed the same but made any other way, or touched any other way before the read, is not:
+// TestExactRecordBuiltKeyByKeyIsExactByOrigin (#3b0v08n, form 1): a const initialized with a fresh `{}`, written only
+// by indexed assignment under a string or number key before the read, is exact at the read, passed to the marker or
+// the tag and spread. A record typed the same but made any other way, or touched any other way before the read, is not:
 // the pin is a `Record<string, number>` assigned from an object holding a symbol key, which a spread copies.
 func TestExactRecordBuiltKeyByKeyIsExactByOrigin(test *testing.T) {
 	test.Parallel()
@@ -104,7 +104,8 @@ const copy = { ...base, ...make() };`},
 	return { ...first, ...second };
 }
 merged(both({ a: 1 }, { b: 2 }));`},
-		"the function's own type parameters": {source: `function mergedShapeOf<Shape extends object, Added extends object>(
+		"the function's own type parameters": {source: `
+function mergedShapeOf<Shape extends object, Added extends object>(
 	shape: ExactType<Shape>,
 	added: ExactType<Added>,
 ): ExactType<Shape & Added> {
@@ -124,7 +125,8 @@ function over(flag?: boolean): ExactType<{ a: number }> { return { a: flag ? 1 :
 merged(over());`},
 		"an override marked": {source: `class Base { make(): ExactType<{ a: number }> { return { a: 1 }; } }
 class Child extends Base { override make(): ExactType<{ a: number }> { return { a: 2 }; } }`},
-		"undefined returned where the result admits it": {source: `function maybe(flag: boolean): ExactType<{ a: number }> | undefined {
+		"undefined returned where the result admits it": {source: `
+function maybe(flag: boolean): ExactType<{ a: number }> | undefined {
 	if (flag) { return undefined; }
 	return { a: 1 };
 }`},
