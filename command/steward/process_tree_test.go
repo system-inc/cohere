@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -356,11 +357,17 @@ func swiftTreeRowPids(text string) []string {
 // When a run passes its bound, the sampler reads the stacks of each test runner alive at the end before the run is
 // stopped (#3spjc4q): here this binary hangs, waiting on a copy of itself named as SwiftPM's testing helper, blocked on
 // a pipe only the hung process holds, after three short-lived copies have come and gone. The table lists the hung
-// process and the blocked copy alive at the end, though a cut to one row of the rest leaves the earliest out, and on
-// macOS the copy's stacks, read by /usr/bin/sample while it still blocks, show the read it blocks in. Elsewhere the
-// table says why no stacks were read.
+// process and the blocked copy alive at the end, though a cut to one row of the rest leaves the earliest out, and the
+// stack reader is asked for the blocked copy alone, while the hung process still runs, its stacks printed after the
+// table. The reader here is a stand-in answering a recorded call graph, testdata/blocked_read_stacks.txt, which
+// /usr/bin/sample wrote of a Go program blocked in a read; TestTheRealStackSamplerReadsABlockedRead proves the real
+// one.
 func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 	test.Parallel()
+	recorded, recordedError := os.ReadFile(filepath.Join("testdata", "blocked_read_stacks.txt"))
+	if recordedError != nil {
+		test.Fatal(recordedError)
+	}
 	runner := filepath.Join(test.TempDir(), "swiftpm-testing-helper")
 	own, readError := os.ReadFile(os.Args[0])
 	if readError != nil {
@@ -375,10 +382,27 @@ func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 	defer cancel()
 	hung := exec.CommandContext(bounded, os.Args[0], "-test.run=^TestProcessTreeHelper$")
 	hung.Env = append(os.Environ(), processTreeHungVariable+"="+runner)
-	sampler := newProcessSampler(20*time.Millisecond, swiftTreeKept,
-		&stackSampling{programs: []string{"swiftpm-testing-helper"}, read: sampleStacks})
+	asked, stoppedFirst := []int{}, false
+	var stopped atomic.Bool
+	sampler := newProcessSampler(20*time.Millisecond, swiftTreeKept, &stackSampling{
+		programs: []string{"swiftpm-testing-helper"},
+		read: func(pid int) (string, error) {
+			asked = append(asked, pid)
+			// Timing: the stop is asked for the moment the bound passes, so a stop that doesn't wait for the stacks
+			// is seen within half a second, and one that waits is never seen at all, so a loaded box can only miss
+			// the fault, never invent one.
+			for watched := time.Now(); time.Since(watched) < 500*time.Millisecond && !stoppedFirst; {
+				stoppedFirst = stopped.Load()
+				time.Sleep(10 * time.Millisecond)
+			}
+			return string(recorded), nil
+		},
+	})
 	// Stopped by the pid this started, once the sampler has read the stacks.
-	hung.Cancel = sampler.afterStacks(func() error { return hung.Process.Kill() })
+	hung.Cancel = sampler.afterStacks(func() error {
+		stopped.Store(true)
+		return hung.Process.Kill()
+	})
 	// Ignored: the hung process is stopped at the bound, so its end is always that stop.
 	sampled, _ := sampler.run(bounded, hung)
 	table := sampled.table(1)
@@ -395,23 +419,58 @@ func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
 	if blocked == "" || !strings.Contains(table[aliveAt:endedAt], fmt.Sprintf("  pid %d, ", hung.Process.Pid)) {
 		test.Fatalf("the table doesn't list the hung process and its blocked copy alive at the end:\n%s", table)
 	}
-	if len(sampled.stacks) != 1 || strconv.Itoa(sampled.stacks[0].pid) != blocked {
-		test.Fatalf("the sampler read the stacks of %+v, want the blocked copy's, pid %s, alone:\n%s",
-			sampled.stacks, blocked, table)
+	if len(asked) != 1 || strconv.Itoa(asked[0]) != blocked {
+		test.Fatalf("the stack reader was asked for %v, want the blocked copy's pid %s alone:\n%s", asked, blocked,
+			table)
 	}
-	read := sampled.stacks[0]
+	if stoppedFirst {
+		test.Errorf("the hung process was stopped while its stacks were read, so they are of a stop")
+	}
+	heading := "steward: the stacks of pid " + blocked + ", sampled for 3 s as swift test passed its bound: " + runner +
+		" "
+	if at := strings.Index(table, heading); at < 0 || !strings.Contains(table[at:],
+		"read  (in libsystem_kernel.dylib)") {
+		test.Errorf("the table doesn't print the blocked copy's stacks under %q:\n%s", heading, table)
+	}
+}
+
+// realStackSamplerVariable, set to 1, runs TestTheRealStackSamplerReadsABlockedRead, which runs /usr/bin/sample, a
+// program this test binary isn't, so it is left out of every package run and proven by a Loom proof job at a pull
+// request's head on a pool Mac instead.
+const realStackSamplerVariable = "COHERE_DEV_REAL_STACK_SAMPLER"
+
+// The real stack reader, /usr/bin/sample, reads the stacks of a copy of this binary blocked in a read on its standard
+// input, and they show that read (#3spjc4q). It runs only with realStackSamplerVariable set to 1, on macOS.
+func TestTheRealStackSamplerReadsABlockedRead(test *testing.T) {
+	test.Parallel()
+	if os.Getenv(realStackSamplerVariable) != "1" {
+		test.Skip("runs /usr/bin/sample, a program other than this test binary; set " + realStackSamplerVariable +
+			"=1 to run it, as a Loom proof job at a pull request's head does")
+	}
 	if runtime.GOOS != "darwin" {
-		if read.unread == "" {
-			test.Errorf("the sampler says it read stacks on %s, where none can be read:\n%s", runtime.GOOS, table)
-		}
-		return
+		test.Skip("/usr/bin/sample is macOS's, and no stack reader is written for " + runtime.GOOS)
 	}
-	if read.unread != "" || !strings.Contains(read.stacks, "Call graph:") || !regexp.MustCompile(
-		`\bread\s+\(in libsystem_kernel\.dylib\)`).MatchString(read.stacks) {
-		test.Errorf("the blocked copy's stacks don't show the read it blocks in (%q):\n%s", read.unread, table)
+	blocked := processTreeHelper(append(os.Environ(), processTreeBlockedVariable+"=1"))
+	input, pipeError := blocked.StdinPipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
 	}
-	if !strings.Contains(table, "steward: the stacks of pid "+blocked+", sampled for 3 s as swift test passed its "+
-		"bound: "+runner+" ") {
-		test.Errorf("the table doesn't head the blocked copy's stacks:\n%s", table)
+	if startError := blocked.Start(); startError != nil {
+		test.Fatal(startError)
 	}
+	stacks, sampleError := sampleStacks(blocked.Process.Pid)
+	if closeError := input.Close(); closeError != nil {
+		test.Error(closeError)
+	}
+	if waitError := blocked.Wait(); waitError != nil {
+		test.Error(waitError)
+	}
+	if sampleError != nil {
+		test.Fatal(sampleError)
+	}
+	if !strings.Contains(stacks, "Call graph:") || !regexp.MustCompile(
+		`\bread\s+\(in libsystem_kernel\.dylib\)`).MatchString(stacks) {
+		test.Errorf("the stacks of a copy blocked in a read don't show it:\n%s", stacks)
+	}
+	test.Logf("the real sampler's stacks of pid %d:\n%s", blocked.Process.Pid, stacks)
 }
