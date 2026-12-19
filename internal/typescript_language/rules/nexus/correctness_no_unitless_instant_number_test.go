@@ -138,13 +138,13 @@ func TestCorrectnessNoUnitlessInstantNumberNamesTheDoors(test *testing.T) {
 	}
 }
 
-// TestCorrectnessNoUnitlessInstantNumberJudgesOnlyAProgramWithTheDoors: a program whose Instant lacks either door has
-// none to send a read through, so none of its files is judged.
-func TestCorrectnessNoUnitlessInstantNumberJudgesOnlyAProgramWithTheDoors(test *testing.T) {
+// TestCorrectnessNoUnitlessInstantNumberJudgesAnyProgramWithInstant: a program whose Instant module exports `Instant`
+// and `InstantType` is judged whatever Instant's members are named, and one that exports either alone is not.
+func TestCorrectnessNoUnitlessInstantNumberJudgesAnyProgramWithInstant(test *testing.T) {
 	test.Parallel()
 	source := "export const read = (date: Date): number[] => [date.getTime(), date.valueOf(), +date, Number(date)];\n"
-	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber,
-		instantGateCases(source, unitlessInstantNumberDoors))
+	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber, instantGateCases(source, []string{
+		unitlessInstantNumberId, unitlessInstantNumberId, unitlessInstantNumberId, unitlessInstantNumberId}))
 }
 
 // TestCorrectnessNoUnitlessInstantNumberFindsItsHomeByModuleName: Instant's own module is told by the name the
@@ -227,5 +227,6 @@ func TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber(test 
 	}
 
 	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber,
-		instantGateCases(instantArithmeticSource("    total = held / count + -held;\n"), unitlessInstantNumberDoors))
+		instantGateCases(instantArithmeticSource("    total = held / count + -held;\n"),
+			[]string{unitlessInstantArithmeticId, unitlessInstantArithmeticId}))
 }

@@ -116,12 +116,13 @@ func TestCorrectnessNoInstantOperatorNamesTheDoors(test *testing.T) {
 	}
 }
 
-// TestCorrectnessNoInstantOperatorJudgesOnlyAProgramWithTheDoors: a program whose Instant lacks compare, isBefore or
-// isAfter has no door to send an operator through, so none of its files is judged.
-func TestCorrectnessNoInstantOperatorJudgesOnlyAProgramWithTheDoors(test *testing.T) {
+// TestCorrectnessNoInstantOperatorJudgesAnyProgramWithInstant: a program whose Instant module exports `Instant` and
+// `InstantType` is judged whatever Instant's members are named, and one that exports either alone is not.
+func TestCorrectnessNoInstantOperatorJudgesAnyProgramWithInstant(test *testing.T) {
 	test.Parallel()
 	source := instantOperatorSource("Date", "[left < right, left - right, left === right]")
-	runInstantValueCases(test, CorrectnessNoInstantOperator, instantGateCases(source, instantOperatorDoors))
+	runInstantValueCases(test, CorrectnessNoInstantOperator, instantGateCases(source,
+		[]string{instantOrderId, instantDifferenceId, instantIdentityId}))
 }
 
 // TestCorrectnessNoInstantOperatorFindsItsHomeByModuleName: Instant's own module is told by the name the program's

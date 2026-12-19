@@ -7,14 +7,18 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 )
 
-// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant module files, the global
-// Date, read once for the file, and the interfaces the global Date's own signatures are declared in.
+// noDateJudgment is one file's state for nexus/correctness-no-date: the program's Instant module files and the type of
+// its Instant, the global Date, read once for the file, and the interfaces the global Date's own signatures are
+// declared in.
 type noDateJudgment struct {
 	ruleContext rule.Context
 	program     rule.Program
 	// instantFiles are the program's files `@nexus/source/time/Instant` maps to, whose exports say whether the program
-	// has the doors, and whose declarations are the doors.
+	// has Instant, and whose declarations are the doors.
 	instantFiles []*ast.SourceFile
+	// instantType is the type of the value the module exports as `Instant`, read by programHasInstant, whose members
+	// say which doors, and so which edges, the program has.
+	instantType *checker.Type
 	// globals are the global symbols asked about so far, Date's among them.
 	globals *globalSymbols
 	// dateRead, date and dateConstructor are whether the global Date was read yet, its symbol, and the symbol of the
@@ -38,33 +42,17 @@ func newNoDateJudgment(ruleContext rule.Context, program rule.Program) *noDateJu
 	}
 }
 
-// programHasDoors says whether the program's Instant module exports `Instant` as a value whose type has `fromDate`
-// and `toDate`, and exports `InstantType` as a type, each read through the checker by name, through any alias.
-func (judgment *noDateJudgment) programHasDoors() bool {
+// programHasInstant says whether the program's Instant module exports `Instant` as a value and `InstantType` as a
+// type, each read through the checker by name, through any alias, whatever Instant's members are. The value's type is
+// kept, which each edge asks after its door.
+func (judgment *noDateJudgment) programHasInstant() bool {
 	typeChecker := judgment.ruleContext.TypeChecker
-	if moduleFilesExportType(typeChecker, judgment.instantFiles, instantCapabilityName, noDateInstantMembers) == nil {
+	judgment.instantType = moduleFilesExportType(typeChecker, judgment.instantFiles, instantCapabilityName, nil)
+	if judgment.instantType == nil {
 		return false
 	}
-	for _, instantFile := range judgment.instantFiles {
-		module := typeChecker.GetSymbolOfDeclaration(instantFile.AsNode())
-		if module == nil {
-			// A file that isn't a module exports nothing.
-			continue
-		}
-		for _, exported := range typeChecker.GetExportsOfModule(module) {
-			if exported.Name() != noDateInstantType {
-				continue
-			}
-			declared := exported
-			if exported.Flags()&ast.SymbolFlagsAlias != 0 {
-				declared = checker.SkipAlias(exported, typeChecker)
-			}
-			if declared != nil && declared.Flags()&ast.SymbolFlagsType != 0 {
-				return true
-			}
-		}
-	}
-	return false
+	return mapped_module.Export(judgment.program, typeChecker, instantCapabilityModule, instantTypeName,
+		instantTypeKinds) != nil
 }
 
 // dateSymbol is the global Date's symbol, nil where the program has none of the machine's, read once for the file
@@ -284,9 +272,11 @@ func (judgment *noDateJudgment) isDoorArgument(node *ast.Node, member string) bo
 	return len(arguments) > 0 && arguments[0] == outer && judgment.isDoorCall(call, member)
 }
 
-// isDoorCall says whether a node is a call of Instant's door named member: its callee, a name or a member read inside
-// any parentheses, resolves to a declaration of that name in Instant's module. A door taken out of Instant under
-// another name, or into a local, resolves to that local, and is no door.
+// isDoorCall says whether a node is a call of Instant's door named member: the program's Instant has a member of that
+// name, and the call's callee, a name or a member read inside any parentheses, resolves to a declaration of that name
+// in Instant's module. A door taken out of Instant under another name, or into a local, resolves to that local, and is
+// no door. Where Instant has no such member there is no door to call, and the call is noted under the missing door's
+// name.
 func (judgment *noDateJudgment) isDoorCall(node *ast.Node, member string) bool {
 	if node.Kind != ast.KindCallExpression {
 		return false
@@ -297,6 +287,10 @@ func (judgment *noDateJudgment) isDoorCall(node *ast.Node, member string) bool {
 		name = callee.Name()
 	}
 	if name.Kind != ast.KindIdentifier || name.Text() != member {
+		return false
+	}
+	if judgment.ruleContext.TypeChecker.GetPropertyOfType(judgment.instantType, member) == nil {
+		judgment.ruleContext.Note("no edge: Instant has no " + member)
 		return false
 	}
 	symbol := judgment.ruleContext.TypeChecker.GetSymbolAtLocation(name)

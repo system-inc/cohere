@@ -457,30 +457,34 @@ func TestCorrectnessNoDateLeavesTheClocksWallClockRead(test *testing.T) {
 	}
 }
 
-// TestCorrectnessNoDateJudgesOnlyAProgramWithTheDoors: a program whose nexus has no Instant module, an Instant without
-// fromDate or toDate, a module that exports no InstantType or exports it as a value alone, an Instant that is a type
-// alone, or today's Instant with of, parse and onWallClock has no doors to send a Date through, so none of its files
-// is judged.
-func TestCorrectnessNoDateJudgesOnlyAProgramWithTheDoors(test *testing.T) {
+// TestCorrectnessNoDateJudgesAnyProgramWithInstant: a program whose Instant module exports `Instant` as a value and
+// `InstantType` as a type is judged whatever Instant's members are named, an Instant without fromDate, without toDate
+// or with only a member named somethingElse among them. One with no Instant module, a module that exports no
+// InstantType or exports it as a value alone, an Instant that is a type alone, or an Instant from before the redo,
+// which exports no InstantType, reads nothing.
+func TestCorrectnessNoDateJudgesAnyProgramWithInstant(test *testing.T) {
 	test.Parallel()
 	source := "export const made = new Date(0);\nexport type Stamp = Date;\n"
 	cases := []struct {
 		name    string
 		instant string
+		wantIds []string
 	}{
-		{"no Instant mapped", ""},
+		{"today's Instant", noDateInstantFixture, []string{noDateValue, noDateType}},
 		{"an Instant without fromDate", strings.Replace(noDateInstantFixture,
-			"readonly fromDate: (date: Date) => InstantType;", "", 1)},
+			"readonly fromDate: (date: Date) => InstantType;", "", 1), []string{noDateValue, noDateType}},
 		{"an Instant without toDate", strings.Replace(noDateInstantFixture,
-			"readonly toDate: (instant: InstantType) => Date;", "", 1)},
+			"readonly toDate: (instant: InstantType) => Date;", "", 1), []string{noDateValue, noDateType}},
+		{"an Instant whose one member is somethingElse", instantElsewhereFixture, []string{noDateValue, noDateType}},
+		{"no Instant mapped", "", nil},
 		{"no InstantType", strings.ReplaceAll(strings.Replace(noDateInstantFixture,
-			"export type InstantType", "type InstantType", 1), "InstantType", "HeldType")},
+			"export type InstantType", "type InstantType", 1), "InstantType", "HeldType"), nil},
 		{"InstantType as a value alone", strings.ReplaceAll(strings.Replace(noDateInstantFixture,
 			"export type InstantType", "type HeldType", 1), "InstantType", "HeldType") +
-			"export const InstantType = 1;\n"},
+			"export const InstantType = 1;\n", nil},
 		{"an Instant that is a type alone", strings.Replace(noDateInstantFixture,
-			"export declare const Instant: InstantInterface;", "export type Instant = InstantInterface;", 1)},
-		{"today's Instant", instantCapabilityFixture},
+			"export declare const Instant: InstantInterface;", "export type Instant = InstantInterface;", 1), nil},
+		{"an Instant from before the redo", instantCapabilityFixture, nil},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {
@@ -492,11 +496,68 @@ func TestCorrectnessNoDateJudgesOnlyAProgramWithTheDoors(test *testing.T) {
 				files[instantCapabilityFile] = programCase.instant
 			}
 			result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
-			rule_testing.ExpectClean(test, result)
+			if len(programCase.wantIds) == 0 {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, programCase.wantIds...)
 		})
 	}
+}
 
-	files := noDateFiles(noDateSubject, source, nil)
-	result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
-	rule_testing.ExpectFindings(test, result, noDateValue, noDateType)
+// noDateDoorsElsewhereFixture is an Instant module whose `InstantDates` carries both doors, with Instant's type
+// written in as instantType, so a call of InstantDates' door resolves into Instant's module whether Instant has that
+// door or not.
+func noDateDoorsElsewhereFixture(instantType string) string {
+	return "declare const instantBrand: unique symbol;\n" +
+		"export type InstantType = bigint & { readonly [instantBrand]: true };\n" +
+		"export interface InstantDatesInterface {\n    readonly fromDate: (date: Date) => InstantType;\n" +
+		"    readonly toDate: (instant: InstantType) => Date;\n}\n" +
+		"export declare const InstantDates: InstantDatesInterface;\n" +
+		"export declare const Instant: " + instantType + ";\n"
+}
+
+// TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsDoor: an edge is Instant's door, so where the program's Instant
+// has no fromDate, a library's Date given to a fromDate declared elsewhere in Instant's module is held, and where it
+// has no toDate, a toDate's Date given to a library is held, each counted under a note naming the missing door. The
+// same calls in a program whose Instant has the door are edges, and read nothing.
+func TestCorrectnessNoDateHasNoEdgeWhereInstantLacksItsDoor(test *testing.T) {
+	test.Parallel()
+	importDates := "import { InstantDates } from '@nexus/source/time/Instant';\n"
+	cases := []struct {
+		name     string
+		source   string
+		instant  string
+		wantNote string
+	}{
+		{"a library's Date into a fromDate Instant lacks",
+			importDates + "export const uploadedAt = InstantDates.fromDate(readUpload().uploaded);\n",
+			"{ readonly toDate: (instant: InstantType) => Date }", "no edge: Instant has no fromDate"},
+		{"a library's Date into a fromDate Instant has",
+			importDates + "export const uploadedAt = InstantDates.fromDate(readUpload().uploaded);\n",
+			"InstantDatesInterface", ""},
+		{"a toDate Instant lacks given to a library",
+			importDates + "export const label = formatDay(InstantDates.toDate(at));\n",
+			"{ readonly fromDate: (date: Date) => InstantType }", "no edge: Instant has no toDate"},
+		{"a toDate Instant has given to a library",
+			importDates + "export const label = formatDay(InstantDates.toDate(at));\n",
+			"InstantDatesInterface", ""},
+	}
+	for _, edgeCase := range cases {
+		test.Run(edgeCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := noDateFiles(noDateSubject, noDateHeader+edgeCase.source, map[string]string{
+				instantCapabilityFile: noDateDoorsElsewhereFixture(edgeCase.instant),
+			})
+			result := rule_testing.RunTypedFiles(test, CorrectnessNoDate, files, noDateSubject)
+			if edgeCase.wantNote == "" {
+				rule_testing.ExpectClean(test, result)
+				return
+			}
+			rule_testing.ExpectFindings(test, result, noDateHeld)
+			if result.Notes[edgeCase.wantNote] != 1 {
+				test.Fatalf("want the note %q once, got notes %v", edgeCase.wantNote, result.Notes)
+			}
+		})
+	}
 }

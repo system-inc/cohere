@@ -99,23 +99,31 @@ func runInstantValueCases(test *testing.T, subject rule.Rule[rule.NoOptions], ca
 	}
 }
 
-// instantGateCases are the programs whose Instant lacks a door one of the rules is gated on, each judging source,
-// for the rule gated on members: no Instant mapped, an Instant module exporting no Instant, an Instant that is a type
-// alone, and an Instant without each member.
-func instantGateCases(source string, members []string) []instantValueCase {
-	cases := []instantValueCase{
+// instantElsewhereFixture is an Instant whose one member is named like none of the doors, as a nexus mid-rename may
+// have it, with `InstantType` exported.
+const instantElsewhereFixture = `
+declare const instantBrand: unique symbol;
+export type InstantType = bigint & { readonly [instantBrand]: true };
+export const Instant = { somethingElse: (instant: InstantType): InstantType => instant };
+`
+
+// instantGateCases are the programs the two rules' gate decides, each judging source: an Instant whose one member is
+// somethingElse, judged and reporting judgedIds, and four that read nothing, no Instant mapped, an Instant module
+// exporting no Instant, an Instant that is a type alone, and an Instant with every door whose module exports no
+// `InstantType`.
+func instantGateCases(source string, judgedIds []string) []instantValueCase {
+	return []instantValueCase{
+		{name: "an Instant whose one member is somethingElse", source: source, instant: instantElsewhereFixture,
+			wantIds: judgedIds},
 		{name: "no Instant mapped", source: source, instant: "none"},
 		{name: "an Instant module that exports no Instant", source: source,
 			instant: "export type InstantType = bigint & { readonly brand: true };\n"},
 		{name: "an Instant that is a type alone", source: source,
-			instant: "export type InstantType = bigint & { readonly brand: true };\nexport interface Instant {\n" +
-				"    readonly " + strings.Join(members, ": () => number;\n    readonly ") + ": () => number;\n}\n"},
+			instant: "export type InstantType = bigint & { readonly brand: true };\n" +
+				"export interface Instant {\n    readonly somethingElse: () => number;\n}\n"},
+		{name: "an Instant module that exports no InstantType", source: source,
+			instant: strings.Replace(instantDoorsFixture, "export type InstantType", "type InstantType", 1)},
 	}
-	for _, member := range members {
-		cases = append(cases, instantValueCase{name: "an Instant without " + member, source: source,
-			instant: instantDoorsWithout(member)})
-	}
-	return cases
 }
 
 // instantSelfMappedFiles is nexus's own checkout, whose `paths` map its alias to its own root, with source at subject.

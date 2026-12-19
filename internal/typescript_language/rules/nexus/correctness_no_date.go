@@ -15,19 +15,12 @@ import (
 const noDateHomeTestModule = "@nexus/source/time/tests/Instant.Test"
 
 // The members of nexus's Instant the rule's edges are, and its messages name: the door a library's Date comes in by,
-// and the one a Date leaves by for a library that demands one.
+// and the one a Date leaves by for a library that demands one. Each is an edge only where the program's Instant has
+// it.
 const (
 	noDateFromDate = "fromDate"
 	noDateToDate   = "toDate"
 )
-
-// noDateInstantMembers are the members a program's Instant must have to be judged, so a project on an older nexus is
-// never told to call what its nexus doesn't have.
-var noDateInstantMembers = []string{noDateFromDate, noDateToDate}
-
-// noDateInstantType is the type nexus's Instant module exports for an instant held, which the messages name in place
-// of Date, and which a program's Instant module must export to be judged.
-const noDateInstantType = "InstantType"
 
 // noDateClockCapability is the capability whose adapters read the platform's wall clock, so that read there is the
 // clock's own edge.
@@ -91,7 +84,8 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 // A Date-typed value is left alone in exactly two places:
 //
 //   - In: the direct argument of `Instant.fromDate`, inside parentheses or a non-null assertion at most. The call is
-//     known by the symbol its callee resolves to, a member named fromDate declared in Instant's module.
+//     known by the symbol its callee resolves to, a member named fromDate declared in Instant's module, where the
+//     program's Instant has a member named fromDate.
 //   - Out: an `Instant.toDate(...)` call, known the same way, given straight to a library: an argument of a call or
 //     `new` whose resolved parameter, a rest one among them, an object literal's property whose contextual property,
 //     or a JSX attribute whose prop, is declared in a library's declaration file, the default library or a file the
@@ -101,15 +95,19 @@ var noDateTexts = func() map[string]policy.MessageHandle {
 //     A `toDate` anywhere else, returned from our function or bound to our variable, is reported as kept
 //     (toDateKept).
 //
+// Each edge is a door of Instant's, asked of the checker by name off the type of the value Instant's module exports,
+// at the call. Where the program's Instant has no fromDate, or no toDate, that edge doesn't exist: a Date there is
+// reported as any other use is, never left alone, and a note names the missing door.
+//
 // # Which programs
 //
-// Only one whose nexus has the doors: its `paths` map `@nexus/source/time/Instant` to a file in the program that
-// exports `Instant`, a value whose type has `fromDate` and `toDate`, and the type `InstantType`, each read through the
-// checker by name, so a project on an older nexus is never told to call what its nexus doesn't have. Those files,
-// with Clock's module, whose capability says which adapters are the clock's, each by its path and its text, are the
-// rule's program fingerprint.
+// Only one whose nexus has Instant: its `paths` map `@nexus/source/time/Instant` to a file in the program that exports
+// a value named `Instant` and a type named `InstantType`, each read through the checker by name. The gate asks nothing
+// of Instant's members, so a program is judged on every nexus whose Instant module exports the two, whatever its doors
+// are named. Those files, with Clock's module, whose capability says which adapters are the clock's, each by its path
+// and its text, are the rule's program fingerprint.
 //
-// So a program on a nexus without the doors reads 0, and that 0 says nothing about its Dates. A house turns the rule
+// So a program on a nexus without InstantType reads 0, and that 0 says nothing about its Dates. A house turns the rule
 // on only once its nexus has InstantType, `Instant.fromDate` and `Instant.toDate`, and its count under the rule then
 // reads 0. Until then it lands off for Kirk's time redo (#7hzpn92), whose waves bring every house's Dates to
 // InstantType: cohere:system-inc/base and cohere:system-inc/structure turn it off, with that reason under `reasons`.
@@ -145,7 +143,7 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 		rule.ReadsModuleResolution,
 	ProgramFingerprint: noDateFingerprint,
 
-	// The homes are declined by the names their files are imported by, and a program without the doors whole.
+	// The homes are declined by the names their files are imported by, and a program without Instant whole.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
@@ -161,7 +159,7 @@ var CorrectnessNoDate = rule.Rule[rule.NoOptions]{
 			}
 		}
 		judgment := newNoDateJudgment(ruleContext, program)
-		if !judgment.programHasDoors() {
+		if !judgment.programHasInstant() {
 			return nil
 		}
 		judgment.readsWallClock = adapter_interface.IsNexusCapabilityAdapterFile(ruleContext, noDateClockCapability)

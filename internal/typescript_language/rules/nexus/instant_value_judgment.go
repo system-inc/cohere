@@ -41,9 +41,9 @@ func isInstantHome(program rule.Program, fileName string) bool {
 	return mapped && name == instantCapabilityModule
 }
 
-// instantValueJudgment is one file's state for telling an instant: whether the program's Instant has the members the
-// rule's messages name, the capability read on the first shape the rule reports, and the two types that are instants,
-// each resolved once for the file on the first type asked about.
+// instantValueJudgment is one file's state for telling an instant: whether the program's Instant module exports
+// `Instant`, the capability read on the first shape the rule reports, and the two types that are instants, each
+// resolved once for the file on the first type asked about.
 type instantValueJudgment struct {
 	capability *capabilityJudgment
 	// program is the rule's own, handed in by name so each rule declares what this reads of it: the files the
@@ -57,37 +57,50 @@ type instantValueJudgment struct {
 	dateSymbol  *ast.Symbol
 }
 
-// newInstantValueJudgment is a file's judgment, judged only where the program's Instant has every one of members.
-func newInstantValueJudgment(ruleContext rule.Context, program rule.Program, members []string) *instantValueJudgment {
+// newInstantValueJudgment is a file's judgment, judged only where the program's Instant module exports the value
+// `Instant` and the type `InstantType` (programJudged).
+func newInstantValueJudgment(ruleContext rule.Context, program rule.Program) *instantValueJudgment {
 	return &instantValueJudgment{
 		program: program,
+		// No members: the program is judged on the two exports alone, whatever Instant's doors are named, and a
+		// message asks after a door where it names one (instantHasMember).
 		capability: newCapabilityJudgment(
 			ruleContext,
 			program,
 			instantCapabilityModule,
 			instantCapabilityName,
-			members,
+			nil,
 		),
 	}
 }
 
+// programJudged says whether the program is judged: its `paths` map Instant's module to files that export `Instant`
+// as a value, and `InstantType` as a type, each read through the checker by name, whatever Instant's members are.
+func (judgment *instantValueJudgment) programJudged() bool {
+	if !judgment.capability.programHasCapability() {
+		return false
+	}
+	judgment.readTypes()
+	return judgment.instantType != nil
+}
+
 // isInstant says whether an expression is an instant by its type: `InstantType` or the global `Date`, judged only in a
-// program whose Instant has the rule's members. The program is read first, so a program without them asks the checker
-// about no expression's type.
+// program programJudged takes. The program is read first, so a program it refuses asks the checker about no
+// expression's type.
 func (judgment *instantValueJudgment) isInstant(expression *ast.Node) bool {
 	return judgment.isInstantOf(expression, instantDateCounts)
 }
 
 // isInstantTypeValue says whether an expression is nexus's `InstantType` by its type, a Date aside: the instant held as
 // the number only Instant reads, which an operator can take as a raw number where it would refuse a Date. Judged only
-// in a program whose Instant has the rule's members, read first.
+// in a program programJudged takes, read first.
 func (judgment *instantValueJudgment) isInstantTypeValue(expression *ast.Node) bool {
 	return judgment.isInstantOf(expression, instantDateAside)
 }
 
 // isInstantOf says whether an expression is an instant by its type, a Date counting where dateCounts says so.
 func (judgment *instantValueJudgment) isInstantOf(expression *ast.Node, dateCounts bool) bool {
-	if !judgment.capability.programHasCapability() {
+	if !judgment.programJudged() {
 		return false
 	}
 	typeChecker := judgment.capability.ruleContext.TypeChecker
@@ -168,11 +181,11 @@ func (judgment *instantValueJudgment) readTypes() {
 	}
 }
 
-// instantHasMember says whether the program's Instant has member besides the ones the rule is gated on, read through
-// the checker by name, so a message names a door only where the program's nexus has it.
+// instantHasMember says whether the program's Instant has member, read through the checker by name, so a message
+// names a door only where the program's nexus has it.
 func (judgment *instantValueJudgment) instantHasMember(member string) bool {
 	capability := judgment.capability
 	instantType := moduleFilesExportType(capability.ruleContext.TypeChecker, capability.moduleFiles, capability.name,
-		capability.members)
+		nil)
 	return instantType != nil && capability.ruleContext.TypeChecker.GetPropertyOfType(instantType, member) != nil
 }
