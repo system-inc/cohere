@@ -50,10 +50,11 @@ import (
 // cohere's own tree always has it.
 
 // performanceBaselineVariable holds the baseline a measurement is read against, main's last landed record, as its JSON
-// bytes in base64's standard encoding, which Loom hands the integrate job. Unset or empty, there is no baseline, and
-// the note says none was handed: Loom's series is seeded, so for the integrate job that means the hand-off broke, and
-// `steward measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note
-// and never refuses.
+// bytes in base64's standard encoding, which Loom hands the integrate job, verify's older name beside the contract's
+// STEWARD_PREVIOUS_BASELINE. Unset or empty, with the contract's unset too, there is no baseline, and the note says
+// none was handed: Loom's series is seeded, so for the integrate job that means the hand-off broke, and `steward
+// measure`, which nothing hands one, compares with nothing. A value that doesn't read is said in the note and never
+// refuses.
 const performanceBaselineVariable = "COHERE_PERFORMANCE_BASELINE"
 
 // performanceBox is the Mac the measurement runs on: Shackler, who holds numbers of record (#rr818c8).
@@ -902,7 +903,8 @@ func performanceOthersCores(measurement performanceMeasurement) *float64 {
 // measure runs the measurement a landing makes, alone, at the commit its arguments name (the worktree's head unless
 // one is given), and prints the record it would write with what each phase cost, landing nothing: for reading what the
 // measurement costs, and for proving a change to it on the real box before it gates a landing. It waits for Shackler
-// as a landing does, and reads its note against the baseline STEWARD_BASELINE or performanceBaselineVariable holds,
+// as a landing does, and reads its note against the baseline STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable
+// holds,
 // read as it starts (performanceBaselineSetting), as a landing does.
 func measure(arguments []string) int {
 	stewardSetting, stewardError := stewardBaseline(steward.FromProcess().Variables)
@@ -1564,7 +1566,8 @@ func performanceNote(current performanceFile, baseline performanceBaseline) stri
 	previous := baseline.record
 	switch {
 	case !baseline.found:
-		return "no baseline was handed (" + performanceBaselineVariable + " unset), so nothing is compared"
+		return "no baseline was handed (" + steward.VariablePreviousBaseline + " and " + performanceBaselineVariable +
+			" unset), so nothing is compared"
 	case baseline.unread != "":
 		return "the baseline record didn't read (" + baseline.unread + "), so nothing is compared"
 	case current.Checks == nil:

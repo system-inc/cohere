@@ -562,8 +562,9 @@ func TestAnIntegrateJobRefusesTheLibrarysStepFlag(test *testing.T) {
 }
 
 // A STEWARD_ variable the tests themselves run under, as a runner hands its steward, never reaches a job the
-// integrate-job fixture runs (#dpv4qx5): the library reads each strictly before any step, so a STEWARD_BASELINE that
-// isn't base64 would refuse every fixture's job, and the fixture's job passes beneath one.
+// integrate-job fixture runs (#dpv4qx5): the library reads each strictly before any step, so a
+// STEWARD_PREVIOUS_BASELINE that isn't base64 would refuse every fixture's job, and the fixture's job passes beneath
+// one.
 //
 // Not parallel: it sets the variable in the process's own environment, which the fixture reads.
 func TestTheIntegrateJobFixtureHandsItsJobNoStewardVariable(test *testing.T) {
