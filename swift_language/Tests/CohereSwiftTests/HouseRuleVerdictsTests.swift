@@ -8,8 +8,9 @@ import Testing
  and the rule catalog (#gawdsvx) is generated from it, so the file must not drift from either registry.
  Its match to the TypeScript registry, a row for every house rule cohere-go registers and none for a rule it
  doesn't, is held by Go's TestEveryHouseRuleHasOneSwiftVerdict in internal/documentation_data, which reads the
- live registry. These tests hold what Swift alone can judge: the rows decode, none is named twice, they are
- sorted, and each Swift rule a row names is one cohere-swift registers.
+ live registry, so a `Name:` in a rule file the registry never registers needs no row. These tests hold what
+ Swift alone can judge: the rows decode, none is named twice, they are sorted, and each Swift rule a row names is
+ one cohere-swift registers.
  */
 struct HouseRuleVerdictsTests {
     enum Verdict: String, Decodable {
