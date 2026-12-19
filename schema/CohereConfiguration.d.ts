@@ -391,6 +391,7 @@ export type CohereRuleName =
     | 'nexus/correctness-no-callback-in-parse-try'
     | 'nexus/correctness-no-caller-data-mutation'
     | 'nexus/correctness-no-collection-misuse'
+    | 'nexus/correctness-no-date'
     | 'nexus/correctness-no-discarded-pure-result'
     | 'nexus/correctness-no-global-listener-target-assertion'
     | 'nexus/correctness-no-identical-branches'

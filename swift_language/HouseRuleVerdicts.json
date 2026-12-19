@@ -384,6 +384,12 @@
         "reason": "Swift has no `in` operator, a Dictionary subscript is its real API, a Set has no key subscript and there is no `Object.keys`; the one shape that still compiles, `count < 0`, has 0 sites, which is the case for a small port."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-date",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Instant and its InstantType are TypeScript, and Swift code has no nexus to hold its instants in, so Foundation's Date has no InstantType to give way to."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-discarded-pure-result",
         "verdict": "Compiler",
         "swiftRule": null,

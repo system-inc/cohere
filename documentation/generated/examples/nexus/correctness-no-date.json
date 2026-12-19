@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/correctness-no-date",
+    "firing": {
+        "file": "libraries/nexus/source/time/Cron.ts",
+        "source": "export const invalid = new Date(Number.NaN);\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 28,
+                "endLine": 1,
+                "endColumn": 32,
+                "messageId": "dateValue",
+                "message": "Date is used only inside Instant ('@nexus/source/time/Instant'). Make and read instants through Instant's doors, which answer an `InstantType`; a library's Date comes in through `Instant.fromDate(...)`, and one goes out through `Instant.toDate(...)`."
+            }
+        ]
+    },
+    "clean": {
+        "file": "libraries/nexus/source/time/tests/Instant.Test.ts",
+        "source": "export const invalid = new Date(Number.NaN);\n"
+    },
+    "assertedMessageIds": ["dateHeld", "dateType", "dateValue", "toDateKept"]
+}

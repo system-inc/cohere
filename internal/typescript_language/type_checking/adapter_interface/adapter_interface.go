@@ -12,7 +12,8 @@
 //
 // nexus/consistency-require-adapter-name judges an adapter's name by the interfaces read here, named so, and the
 // rules that leave an adapter's platform calls alone, base/consistency-no-console and nexus's capability rules, tell
-// an adapter file by IsNexusAdapterFile, which asks for a capability's. It sits on type_checking's shelf because rule
+// an adapter file by IsNexusAdapterFile, which asks for a capability's, and nexus/correctness-no-date by
+// IsNexusCapabilityAdapterFile, which asks for the clock's alone. It sits on type_checking's shelf because rule
 // packages in two namespaces ask it, and a rule package imports only leaf packages (TestRulePackagesStayLeaves).
 package adapter_interface
 
@@ -258,7 +259,24 @@ func IsNexusAdapterFile(ruleContext rule.Context) bool {
 	}
 	return rule.Cached(ruleContext.FileCache, nexusAdapterFileKey, func() bool {
 		module := ruleContext.TypeChecker.GetSymbolOfDeclaration(ruleContext.SourceFile.AsNode())
-		return exportsNexusAdapter(ruleContext.Program, ruleContext.TypeChecker, module, ruleContext.SourceFile)
+		return exportsNexusAdapter(ruleContext.Program, ruleContext.TypeChecker, module, ruleContext.SourceFile, "")
+	})
+}
+
+// IsNexusCapabilityAdapterFile says whether the rule's file is one of nexus's adapters of one capability, named as its
+// adapter interface names it, `Clock` for ClockAdapterInterface: IsNexusAdapterFile's reading, kept to the interfaces
+// of that capability. nexus/correctness-no-date asks it for Clock's, since the clock's adapter is where the
+// platform's wall clock is read, and a file filling another capability's interface, Random's or FileSystem's, is
+// judged. Each caller declares what IsNexusAdapterFile's callers declare.
+func IsNexusCapabilityAdapterFile(ruleContext rule.Context, capabilityName string) bool {
+	if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil ||
+		!source_name.IsNexusFile(ruleContext.FilePathFromRoot()) {
+		return false
+	}
+	return rule.Cached(ruleContext.FileCache, nexusAdapterFileKey+"."+capabilityName, func() bool {
+		module := ruleContext.TypeChecker.GetSymbolOfDeclaration(ruleContext.SourceFile.AsNode())
+		return exportsNexusAdapter(ruleContext.Program, ruleContext.TypeChecker, module, ruleContext.SourceFile,
+			capabilityName)
 	})
 }
 
@@ -329,17 +347,19 @@ func importsNexusAdapterSubject(
 	if !slices.Contains(stems, test_material.SubjectFileStem(subjectName)) || !isNexusFile(program, subjectName) {
 		return false
 	}
-	return exportsNexusAdapter(program, typeChecker, module, subject)
+	return exportsNexusAdapter(program, typeChecker, module, subject, "")
 }
 
 // exportsNexusAdapter says whether one of a module's exports, through any alias, is declared in the module's own file
 // as a class or a variable filling one of nexus's capability adapter interfaces (isCapabilityAdapterInterface), or a
-// function declared as making one (OfFactory).
+// function declared as making one (OfFactory). A capabilityName keeps it to that capability's interfaces, and empty
+// takes any capability's.
 func exportsNexusAdapter(
 	program rule.Program,
 	typeChecker *checker.Checker,
 	module *ast.Symbol,
 	file *ast.SourceFile,
+	capabilityName string,
 ) bool {
 	if module == nil {
 		// A script exports nothing.
@@ -362,6 +382,7 @@ func exportsNexusAdapter(
 			}
 			for _, adapterInterface := range filled {
 				if adapterInterface.IsNexus &&
+					(capabilityName == "" || adapterInterface.CapabilityName == capabilityName) &&
 					isCapabilityAdapterInterface(program, typeChecker, adapterInterface.symbol) {
 					return true
 				}
