@@ -103,6 +103,10 @@ func instantFixedCases() []instantFixedCase {
 		{"a project's own time folder", "source/time/Times.ts", "new Date(0)", "Instant.of(0)"},
 		{"nexus's source outside its time folder", "libraries/nexus/source/schema/DateSchema.ts", "new Date(0)",
 			"Instant.of(0)"},
+		{"a nexus folder whose name begins with time", "libraries/nexus/source/timer/Stopwatch.ts", "new Date(1)",
+			"Instant.of(1)"},
+		{"a nexus folder named time and more", "libraries/nexus/source/time-zone/Zones.ts", "new Date(1)",
+			"Instant.of(1)"},
 	}
 }
 

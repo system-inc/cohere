@@ -23,7 +23,9 @@ const instantCapabilityOf = "of"
 var instantCapabilityMembers = []string{instantCapabilityOf, "parse", "onWallClock"}
 
 // instantHomeModules begins the name of every module of nexus's time folder, Instant's own among them: the one place a
-// Date is made from a value, found by the name the program's `paths` give the file.
+// Date is made from a value, found by the name the program's `paths` give the file. NameOf compares names by their
+// beginning, so the closing slash is what keeps a sibling folder whose name begins with time, `@nexus/source/timer/`,
+// judged.
 const instantHomeModules = "@nexus/source/time/"
 
 // instantMaking is one way code makes a Date outside Instant, as the rule reports it, by its message.
