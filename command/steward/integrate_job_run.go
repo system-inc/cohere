@@ -1380,14 +1380,17 @@ func (job *integrateJobRun) measure() (string, int) {
 type gatedPackages struct {
 	covered project.Workspace
 	races   []string
-	listing gateListing
+	// narrowings are the lines saying which way each -race run that may narrow went, and why (raceNarrowingsSaid).
+	narrowings []string
+	listing    gateListing
 }
 
 // gatePackages reads gatedPackages of the copied tree, go listing them in environment (gatePackagesOf). The build and
 // the tests each read them from the one tree the copy wrote, so the build compiles the packages the tests run. When it
 // can't, it says why, ending on nothing, what its refusal leaves undone, and returns a refusal's exit code.
 func (job *integrateJobRun) gatePackages(environment []string, nothing string) (gatedPackages, int) {
-	gated, gatedError := gatePackagesOf(job.tree, environment, nothing)
+	gated, gatedError := gatePackagesOf(job.tree, environment, nothing,
+		readRaceChange(job.repository, job.base, job.merge))
 	if gatedError != nil {
 		fmt.Fprintf(job.errorStream, "steward: %v\n", gatedError)
 		return gatedPackages{}, 1
@@ -1397,12 +1400,14 @@ func (job *integrateJobRun) gatePackages(environment []string, nothing string) (
 
 // gatePackagesOf is gatedPackages of tree, go listing them in environment, or why they can't be read, ending on
 // nothing, what that leaves undone: the integrate job's and steward whole-tree's one reading of what the gate tests.
-func gatePackagesOf(tree string, environment []string, nothing string) (gatedPackages, error) {
+// change is the files the judged change touches, which decides whether an entry's -race run narrows (racePatterns);
+// steward whole-tree judges no change, so it hands one whose files are unread, and every -race run is whole.
+func gatePackagesOf(tree string, environment []string, nothing string, change raceChange) (gatedPackages, error) {
 	covered, readGatedWorkspaceError := readGatedWorkspace(tree)
 	if readGatedWorkspaceError != nil {
 		return gatedPackages{}, fmt.Errorf("reading the modules to gate: %w", readGatedWorkspaceError)
 	}
-	races := racePatterns(tree)
+	races := racePatterns(tree, change)
 	listing, listError := listGatePackages(tree, covered.Patterns(), races, environment)
 	if listError != nil {
 		return gatedPackages{}, fmt.Errorf("the gate's packages couldn't be listed, %s: %w", nothing, listError)
@@ -1410,7 +1415,7 @@ func gatePackagesOf(tree string, environment []string, nothing string) (gatedPac
 	if len(listing.packages) == 0 {
 		return gatedPackages{}, fmt.Errorf("the gate's patterns list no package, %s", nothing)
 	}
-	return gatedPackages{covered: covered, races: races, listing: listing}, nil
+	return gatedPackages{covered: covered, races: races, narrowings: raceNarrowingsSaid(change), listing: listing}, nil
 }
 
 // testWork is the folder each go test of the tests' script keeps its work directory in, its test log among it, emptied
@@ -1573,6 +1578,9 @@ func (job *integrateJobRun) tests(stepContext *steward.Context, share func(strin
 	}
 	phases.enter(testsRestPhase)
 	reportWorkspace(gated.covered, job.errorStream)
+	for _, narrowing := range gated.narrowings {
+		job.say("%s", narrowing)
+	}
 	// Each go test's work directory, its test log among it, kept in one folder emptied before and set aside after
 	// (gotest.TestReads, setAsideLeftovers), and what a job killed before its end left aside removed first.
 	testWork := job.testWork()
