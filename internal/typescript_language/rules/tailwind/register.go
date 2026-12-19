@@ -32,8 +32,12 @@ func init() {
 		tailwindRegistration[NoUnnecessaryWhitespaceOptions](NoUnnecessaryWhitespace),
 		tailwindRegistration[NoPhysicalDirectionOptions](NoPhysicalDirection),
 	)
+	keysByRule := func() map[string]map[string]bool { return tailwindOptionKeys }
+	plugin := tailwind_entry_point.SettingsNamespaces[0]
 	rule.RegisterSettings(rule.SettingsRegistration{
 		Namespaces: tailwind_entry_point.SettingsNamespaces,
-		Split:      splitTailwindSettings,
+		Split:      rule.SplitSettingsByRule(plugin, keysByRule),
+		Plugin:     plugin,
+		RuleKeys:   keysByRule,
 	})
 }

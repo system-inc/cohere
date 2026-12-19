@@ -399,8 +399,7 @@ func TestABoxsVerdictIsReadWholeAndSaid(test *testing.T) {
 			output := []byte(strings.ReplaceAll(testCase.box("COMMIT"), "COMMIT", commit))
 			code, where := 1, ""
 			said := capturedErrors(func() {
-				verdict, unavailable := readBoxRun(output, runError, "the stand-in", commit,
-					racePatterns(worktreeA, raceChange{}))
+				verdict, unavailable := readBoxRun(output, runError, "the stand-in", commit, racePatterns(worktreeA))
 				if unavailable == "" {
 					unavailable = verdict.shardRefusal()
 				}

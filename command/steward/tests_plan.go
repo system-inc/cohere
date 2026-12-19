@@ -3,12 +3,15 @@ package main
 import (
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/system-inc/cohere/internal/testing/own_go_cache"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 	"github.com/system-inc/steward-go/source/gotest"
 )
 
@@ -106,7 +109,10 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 	if environmentError != nil {
 		return gotest.Plan{}, environmentError
 	}
-	packages, jobs := testsPlanJobs(inputs)
+	packages, jobs, jobsError := testsPlanJobs(inputs, variables["GOFLAGS"])
+	if jobsError != nil {
+		return gotest.Plan{}, jobsError
+	}
 	plan := gotest.Plan{
 		Packages:  packages,
 		Races:     races,
@@ -174,7 +180,7 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 // wrapper runs is the one buildWholeTreeReaders built and keyed, and its key holds the script's lines and the wrapper,
 // exec prefix and all, as the stage's runner says (wholeTreeStage.wholeTreeRunner): each job runs the wrapper the
 // stage wrote by that runner's text, named by the stage itself, so the run and the key can't name two wrappers.
-func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
+func testsPlanJobs(inputs testsPlanInputs, goFlags string) ([]string, []gotest.TestJob, error) {
 	packages := slices.DeleteFunc(slices.Clone(inputs.packages), func(importPath string) bool {
 		_, gated := inputs.gatesOpened[importPath]
 		return gated
@@ -203,7 +209,56 @@ func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
 		jobs = append(jobs, gotest.TestJob{Name: wholeTreeJobStep, Packages: plain,
 			Flags: []string{"-exec", inputs.readers.wholeTreeWrapperPath(false)}, Unsharded: true})
 	}
-	return packages, append(jobs, races...)
+	tagged, taggedError := taggedPlanJobs(inputs, goFlags)
+	if taggedError != nil {
+		return nil, nil, taggedError
+	}
+	return packages, append(append(tagged, jobs...), races...), nil
+}
+
+// taggedPlanJobs are the jobs of each tagged package (tagged_tests.Rows) the run tests: its plain job, named
+// tagged_tests.JobStep, when its package is among the run's, and its -race job, named tagged_tests.RaceJobStep, when
+// the row has one and its plain race token is among the races, each unsharded and run with the tag
+// (taggedVariables) and the run tagged_tests.Run gives that job, as the script's tagged jobs run them. A row
+// whose tag selects no test is an error naming it.
+func taggedPlanJobs(inputs testsPlanInputs, goFlags string) ([]gotest.TestJob, error) {
+	jobs := []gotest.TestJob{}
+	for _, row := range tagged_tests.Rows {
+		if _, statError := os.Stat(filepath.Join(inputs.tree, filepath.FromSlash(row.Directory))); statError != nil {
+			continue
+		}
+		run, runError := tagged_tests.Run(inputs.tree, row, false)
+		if runError != nil {
+			return nil, runError
+		}
+		for _, importPath := range inputs.packages {
+			if strings.HasSuffix(importPath, "/"+row.Directory) {
+				jobs = append(jobs, gotest.TestJob{Name: tagged_tests.JobStep(row), Packages: []string{importPath},
+					Variables: taggedVariables(goFlags, row), Run: run, Unsharded: true})
+			}
+		}
+		if !row.Race {
+			continue
+		}
+		raceRun, raceRunError := tagged_tests.Run(inputs.tree, row, true)
+		if raceRunError != nil {
+			return nil, raceRunError
+		}
+		if importPath, raced := inputs.raceImportPaths["./"+row.Directory]; raced &&
+			slices.Contains(inputs.races, "./"+row.Directory) {
+			jobs = append(jobs, gotest.TestJob{Name: tagged_tests.RaceJobStep(row), Packages: []string{importPath},
+				Race: true, Variables: taggedVariables(goFlags, row), Run: raceRun, Unsharded: true})
+		}
+	}
+	return jobs, nil
+}
+
+// taggedVariables is the environment a tagged job's go test adds to the plan's own: its `GOFLAGS` with the row's tag
+// appended, `-tags=<tag>`. The library refuses a -tags among a job's flags, and its plan-wide Tags would build every
+// test with the tag, so the one go test that wants it is handed it through `GOFLAGS`, which go reads for every command
+// the test starts.
+func taggedVariables(goFlags string, row tagged_tests.Row) map[string]string {
+	return map[string]string{"GOFLAGS": strings.TrimSpace(goFlags + " -tags=" + row.Tag)}
 }
 
 // raceTokenOf is token, `./<directory>` or `./<directory>@<run>`, as the library's race token: the import path

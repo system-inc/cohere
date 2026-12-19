@@ -41,6 +41,11 @@ func TestAnIntegrateJobsBuildRunsTheTestsOwnScript(test *testing.T) {
 	for _, setting := range []testsForecast{{beside: true}, {beside: false}} {
 		script = strings.Replace(script, "\n"+setting.setting()+"\n", "\n"+macBoxBesideLine+"\n", 1)
 	}
+	// The tagged jobs' rows, which the tests read from the tree and the build never reads.
+	if start := strings.Index(script, "\ntaggedJobs='"); start >= 0 {
+		end := strings.Index(script[start+1:], "'\n") + start + 2
+		script = script[:start+1] + macBoxTaggedLine + script[end:]
+	}
 	// The box's cores, which the tests' shards share in series (#8p2wqhg), and the build never reads.
 	if !strings.Contains(script, "\n"+macBoxCoresSetting()+"\n") {
 		test.Errorf("the tests' script isn't handed the box's cores, %q", macBoxCoresSetting())
