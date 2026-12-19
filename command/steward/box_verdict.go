@@ -121,6 +121,9 @@ type boxVerdict struct {
 	// stopped is each job the run stopped at its first red rather than print (boxStoppedMarker), its name and the
 	// package whose red stopped it: their packages ran in part or not at all, so none is counted (#1j7qd09).
 	stopped []string
+	// taggedRuns is what the run said of each tagged job (tagged_run.go), in order, held to the tests it selected and
+	// apart from the shards of the package it runs in.
+	taggedRuns []*taggedRun
 }
 
 // timeoutPanic opens what a test binary prints when go test's -timeout ends it (testing's own words).
@@ -163,6 +166,9 @@ func readTestJson(output []byte) boxVerdict {
 	// apart is whether the stream is inside the whole tree readers' own run, from boxApartMarker to the step line that
 	// ends it, where no event is a shard's.
 	apart := false
+	// tagged is the tagged job whose output the stream is in, from its marker to the next marker or step line, nil
+	// before any: its events are its own, never a shard's.
+	var tagged *taggedRun
 	for scanner.Scan() {
 		line := scanner.Text()
 		if why, isRefusal := strings.CutPrefix(line, sharedBoxRefusedMarker); isRefusal {
@@ -187,10 +193,12 @@ func readTestJson(output []byte) boxVerdict {
 		}
 		if line == boxApartMarker {
 			apart = true
+			tagged = nil
 			continue
 		}
 		if step, isStep := strings.CutPrefix(line, boxStepMarker); isStep {
 			apart = false
+			tagged = nil
 			name, rest, _ := strings.Cut(strings.TrimSpace(step), " ")
 			seconds, mark, _ := strings.Cut(rest, " ")
 			// Ignored: a step whose seconds don't read is said as 0s, since steps only say where the time went and no
@@ -207,10 +215,18 @@ func readTestJson(output []byte) boxVerdict {
 		}
 		if listing, isListing := strings.CutPrefix(line, boxShardListingMarker); isListing {
 			verdict.readShardListing(listing)
+			tagged = nil
 			continue
 		}
 		if shard, isShard := strings.CutPrefix(line, boxShardMarker); isShard {
 			shardPackage, shardIndex = verdict.readShardMarker(shard)
+			tagged = nil
+			continue
+		}
+		if marker, isTagged := strings.CutPrefix(line, boxTaggedMarker); isTagged {
+			if tagged = readTaggedMarker(marker); tagged != nil {
+				verdict.taggedRuns = append(verdict.taggedRuns, tagged)
+			}
 			continue
 		}
 		if rest, isMarker := strings.CutPrefix(line, boxMarker); isMarker {
@@ -226,7 +242,15 @@ func readTestJson(output []byte) boxVerdict {
 		key := event.Package + " " + event.Test
 		// A sharded package's test binary ends once a shard, so its one result is read from them all once the stream
 		// ends (finishShardedRuns), and every top-level test's end is kept for the shards' coverage.
-		if run := verdict.shardedRuns[event.Package]; run != nil && !apart {
+		if tagged != nil {
+			// A tagged job's events are held to its own selection. Its test binary ending is never a shard's, but a
+			// failing one still fails the package its shards report as one.
+			if run := verdict.shardedRuns[event.Package]; tagged.readEvent(event) && run != nil {
+				run.failed = run.failed || event.Action == "fail"
+				timedOut[event.Package] = false
+				continue
+			}
+		} else if run := verdict.shardedRuns[event.Package]; run != nil && !apart {
 			index := 0
 			if event.Package == shardPackage {
 				index = shardIndex
@@ -286,6 +310,10 @@ func readTestJson(output []byte) boxVerdict {
 	}
 	verdict.unread = scanner.Err()
 	verdict.finishShardedRuns()
+	// Each tagged job's gaps join the shards', after them.
+	for _, run := range verdict.taggedRuns {
+		verdict.shardGaps = append(verdict.shardGaps, run.coverageGaps(verdict.shardedPackages, verdict.shardedRuns)...)
+	}
 	return verdict
 }
 

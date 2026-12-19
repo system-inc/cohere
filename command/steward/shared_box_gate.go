@@ -687,6 +687,7 @@ redSeen() { for red in "$beside"/red-*; do [ ! -s "$red" ] || return 0; done; re
 # stoppedBefore is each job's first line: run one after another, a job that would start after a red writes its end as
 # stopped and starts nothing.
 stoppedBefore() { [ -e "$beside/stop" ] || return 1; echo "stopped 0" > "$beside/$1.end"; }
+` + taggedMarkerFunction + `
 # In the whole tree readers' run alone (macBoxWholeTreeOnlyLine) the module's run never starts, and is never printed.
 if [ -z "${wholeTreeOnly:-}" ]; then
   (
@@ -778,6 +779,7 @@ while read -r taggedDirectory taggedTag taggedRun taggedRaceRun; do
     ! stoppedBefore "tagged-$taggedJob" || exit 0
     started=$(date +%s); failed=0
     [ -z "${testsGates:-}" ] || export ${testsGates}
+    taggedMarker plain "" "$taggedTag" "$taggedRun" "$taggedPackage" "$taggedDirectory"
     go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -tags "$taggedTag" -run "$taggedRun" \
       "$taggedPackage" | besideFiltered "tagged-$taggedJob" || failed=1
     ended "$failed" "$started" "tagged-$taggedJob"
@@ -858,6 +860,7 @@ if [ -n "$races" ]; then
     (
       ! stoppedBefore "race-tagged-$raceTaggedJob" || exit 0
       started=$(date +%s); failed=0
+      taggedMarker race -race "$taggedTag" "$taggedRaceRun" "$taggedPackage" "$taggedDirectory"
       go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -tags "$taggedTag" -run "$taggedRaceRun" \
         "$taggedPackage" | besideFiltered "race-tagged-$raceTaggedJob" || failed=1
       ended "$failed" "$started" "race-tagged-$raceTaggedJob"
