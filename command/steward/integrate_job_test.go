@@ -240,6 +240,9 @@ func newIntegrateJobFixture(test *testing.T) *integrateJobFixture {
 	writeFixtureFile(test, filepath.Join(worktree, "command", "cohere", "main.go"), "package main\n\nfunc main() {}\n")
 	// The run's own package, which the -race gate lists (raceGated), so the fixture's parts have one to run.
 	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "driver.go"), "package driver\n")
+	// Its tagged tests, which the tagged table's row for the driver selects, since a row selecting none is refused.
+	writeFixtureFile(test, filepath.Join(worktree, "internal", "driver", "driver_rules_test.go"),
+		"//go:build cohere_rules\n\npackage driver\n\nimport \"testing\"\n\nfunc TestDriverRules(test *testing.T) {}\n")
 	fixture.git(worktree, "add", ".")
 	fixture.git(worktree, "commit", "-q", "-m", fixtureSubject("a module with a cohere"))
 	fixture.git(fixture.repository, "init", "-q", "--bare", fixture.historyRepository())

@@ -3,6 +3,8 @@ package tailwind
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // settingsSamples is two values for every key a better-tailwindcss rule declares: one written in
@@ -532,4 +535,14 @@ func TestCalleeNameAndPathIsUpstreamsGetEsCalleeName(test *testing.T) {
 			test.Errorf("super.cn: name %q path %q, want neither", name, path)
 		}
 	}
+}
+
+// splitTailwindSettings is the Split this package registered for the better-tailwindcss settings.
+func splitTailwindSettings(raw []byte) (map[string]json.RawMessage, error) {
+	for _, registration := range rule.RegisteredSettings() {
+		if slices.Contains(registration.Namespaces, tailwind_entry_point.SettingsNamespaces[0]) {
+			return registration.Split(raw)
+		}
+	}
+	return nil, errors.New("no better-tailwindcss settings are registered")
 }
