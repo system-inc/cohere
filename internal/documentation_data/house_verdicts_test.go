@@ -15,8 +15,7 @@ import (
 // swiftVerdictNames are the verdicts swift_language/HouseRuleVerdicts.json may give, the five Swift's decoding accepts.
 var swiftVerdictNames = []string{"Ported", "Port", "Compiler", "Formatter", "NotApplicable"}
 
-// houseRuleNamespaces are the namespaces whose rules each take one Swift verdict, the ones Swift's
-// HouseRuleVerdictsTests reads from internal/typescript_language/rules.
+// houseRuleNamespaces are the namespaces whose rules each take one Swift verdict.
 var houseRuleNamespaces = []string{"nexus/", "structure/", "base/"}
 
 // isHouseRule reports whether a registered rule takes a Swift verdict.
@@ -26,10 +25,9 @@ func isHouseRule(name string) bool {
 	})
 }
 
-// houseVerdictProblems holds swift_language/HouseRuleVerdicts.json to the registered house rules, the invariant Swift's
-// HouseRuleVerdictsTests.everyHouseRuleHasExactlyOneVerdictAndNothingElse holds: every house rule has exactly
-// one row, every row names a registered house rule, the rows are sorted, and each verdict is one of the five.
-// It returns each problem as a sentence naming its rule, none when the catalog holds.
+// houseVerdictProblems holds swift_language/HouseRuleVerdicts.json to the registered house rules: every house rule
+// has exactly one row, every row names a registered house rule, the rows are sorted, and each verdict is one of the
+// five. It returns each problem as a sentence naming its rule, none when the catalog holds.
 func houseVerdictProblems(registered []string, catalog []byte) ([]string, error) {
 	var rows []struct {
 		TypeScriptRule string `json:"typeScriptRule"`
@@ -76,9 +74,9 @@ func houseVerdictProblems(registered []string, catalog []byte) ([]string, error)
 }
 
 // TestEveryHouseRuleHasOneSwiftVerdict holds the committed swift_language/HouseRuleVerdicts.json to the live registry
-// in the Go gate every landing passes (#c1x3xrp). The invariant is Swift's own test's, and the land gate runs
-// none of Swift's tests: lint landed a house rule at ab511a115 with no row, and Swift's suite was red on main
-// for about five hours until Swift added it.
+// in the Go gate every landing passes (#c1x3xrp), and it is the one test that does: Swift's HouseRuleVerdictsTests
+// holds only what Swift alone can judge, so the Swift tests read nothing of internal/typescript_language/rules and a
+// TypeScript rule's change never runs them again (#ycqg4sc).
 func TestEveryHouseRuleHasOneSwiftVerdict(test *testing.T) {
 	test.Parallel()
 	catalog, readError := os.ReadFile(filepath.Join(moduleRoot, "swift_language", "HouseRuleVerdicts.json"))

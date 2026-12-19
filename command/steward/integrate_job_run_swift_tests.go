@@ -54,11 +54,11 @@ func (job *integrateJobRun) testsSwiftPath() string {
 
 // swiftTestsKey keys the Swift tests for the replay store by what they read, from the tree's `HEAD` in git alone: the
 // whole of swift_tests_read_paths.Package, its Package.resolved and so the installed set among it, each of
-// swift_tests_read_paths.Files, the rule names and policy files they read (swiftTestsReads), the toolchain the job's
-// tests are handed, the one the tools on toolchainPath name (testsSwiftPath), so an Xcode update runs them again
-// (#z31hzmy), and the xcodegen they find. A tree with no swift_tests_read_paths.Package gives no key, and the check
-// runs, finding nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from
-// another toolchain's.
+// swift_tests_read_paths.Files, the policy files they read (swiftTestsReads), the toolchain the job's tests are
+// handed, the one the tools on toolchainPath name (testsSwiftPath), so an Xcode update runs them again (#z31hzmy), and
+// the xcodegen they find. A tree with no swift_tests_read_paths.Package gives no key, and the check runs, finding
+// nothing to test; a toolchain that doesn't answer gives none either, since a pass couldn't be told from another
+// toolchain's.
 func swiftTestsKey(toolchainPath string) func(root string) (string, []string, error) {
 	return func(root string) (string, []string, error) {
 		return swiftTestsKeyWith(root, func() string { return swiftToolchainOn(toolchainPath) })
