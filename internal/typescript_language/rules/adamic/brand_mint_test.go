@@ -23,6 +23,24 @@ export function emailAddressFrom(text: string): EmailAddressType | undefined {
 // emailAddressMint is emailAddressModule's one mint, the span the account names.
 const emailAddressMint = "text as unknown as EmailAddressType"
 
+// instantModule is a brand over bigint in its own module, the instant Adamic ruled brandable on #c16zyyt. Each
+// refused bigint row is this module with one thing changed.
+const instantModule = `
+interface InstantBrandInterface { readonly instantBrand: undefined; }
+export type InstantType = bigint & InstantBrandInterface;
+export function instantOfNanoseconds(nanoseconds: bigint): InstantType {
+	return nanoseconds as unknown as InstantType;
+}
+`
+
+// instantMint is instantModule's one mint, the span the account names.
+const instantMint = "nanoseconds as unknown as InstantType"
+
+// instantModuleWith is instantModule with its phantom key, or its base, written as replacement.
+func instantModuleWith(original string, replacement string) string {
+	return strings.ReplaceAll(instantModule, original, replacement)
+}
+
 // runAdamicIn runs one rule over the file named under, beside the other files, under Adamic's options.
 func runAdamicIn[Options any](
 	test *testing.T,
@@ -76,6 +94,7 @@ func TestBrandMintInItsOwnModuleIsAdmitted(test *testing.T) {
 		brand  string
 	}{
 		"a string's brand": {emailAddressModule, emailAddressMint, "EmailAddressType"},
+		"a bigint's brand": {instantModule, instantMint, "InstantType"},
 		"a number's brand": {
 			`export type CentsType = number & { readonly __cents: undefined };
 export function centsFrom(count: number): CentsType { return count as unknown as CentsType; }`,
@@ -147,6 +166,53 @@ export const forged = 'someone' as unknown as EmailAddressType;`
 	own := runAdamicIn(test, NoUncheckedCast, files, "EmailAddress.ts")
 	rule_testing.ExpectClean(test, own)
 	expectMintNotes(test, own, mintNote(test, emailAddressModule, emailAddressMint, "EmailAddressType"))
+}
+
+// TestABigintBrandIsSealedToItsModuleAsAStringsIs: a bigint's brand minted in another file is a forgery, and its
+// phantom key declared in a second module mints it in neither, each refused for the reason a string's brand is.
+func TestABigintBrandIsSealedToItsModuleAsAStringsIs(test *testing.T) {
+	test.Parallel()
+	for name, fixture := range map[string]struct {
+		forger      string
+		span        string
+		finding     string
+		ownAdmitted bool
+	}{
+		"minted outside its module": {
+			`import type { InstantType } from './Instant.ts';
+export const forged = (nanoseconds: bigint): InstantType => nanoseconds as unknown as InstantType;`,
+			instantMint,
+			"brandMintOutsideItsModule",
+			true,
+		},
+		"its phantom key declared in a second module": {
+			`type ForgedType = bigint & { readonly instantBrand: undefined };
+export const forged = (nanoseconds: bigint): ForgedType => nanoseconds as unknown as ForgedType;`,
+			"nanoseconds as unknown as ForgedType",
+			"brandKeyDeclaredInManyModules",
+			false,
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			files := map[string]string{"Instant.ts": instantModule, "Case.ts": fixture.forger}
+
+			forged := runAdamicIn(test, NoUncheckedCast, files, "Case.ts")
+			rule_testing.ExpectFindings(test, forged, fixture.finding)
+			expectSpans(test, fixture.forger, forged, fixture.span)
+			expectMintNotes(test, forged)
+
+			own := runAdamicIn(test, NoUncheckedCast, files, "Instant.ts")
+			if fixture.ownAdmitted {
+				rule_testing.ExpectClean(test, own)
+				expectMintNotes(test, own, mintNote(test, instantModule, instantMint, "InstantType"))
+				return
+			}
+			rule_testing.ExpectFindings(test, own, fixture.finding)
+			expectSpans(test, instantModule, own, instantMint)
+			expectMintNotes(test, own)
+		})
+	}
 }
 
 // TestAPhantomKeyTwoModulesDeclareIsMintedInNeither: a brand is structural, so a second module's own type with the
@@ -396,6 +462,15 @@ export const mint = (text: string): EmailAddressType => text as unknown as Email
 export const mint = (text: string): EmailAddressType => text as EmailAddressType;`,
 			"text as EmailAddressType",
 		},
+		// A bigint's brand is minted (#c16zyyt), so these are instantModule with only its phantom key renamed to a
+		// name every bigint has, Object.prototype's, or with only its base made a symbol, which isn't brandable.
+		"a bigint's brand member named toString": {instantModuleWith("instantBrand", "toString"), instantMint},
+		"a bigint's brand member named valueOf":  {instantModuleWith("instantBrand", "valueOf"), instantMint},
+		"a bigint's brand member named toLocaleString": {
+			instantModuleWith("instantBrand", "toLocaleString"),
+			instantMint,
+		},
+		"a symbol's brand": {instantModuleWith("bigint", "symbol"), instantMint},
 	} {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
