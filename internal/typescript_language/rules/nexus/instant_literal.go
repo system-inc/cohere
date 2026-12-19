@@ -11,22 +11,23 @@ import (
 )
 
 // What nexus/correctness-require-instant reads of a literal to know its fix is exact: whether text names an instant the
-// way Instant.of and the Date constructor read it alike, what number a numeric literal holds, and the text of the
-// instant `Date.UTC` makes of literal parts.
+// way Instant.fromRfc3339DateTime and the Date constructor read it alike, what number a numeric literal holds, and the
+// text of the instant `Date.UTC` makes of literal parts.
 
-// zonedDateTimePattern is an RFC 3339 date-time with its zone, as Instant.of holds one: `YYYY-MM-DDThh:mm:ss`, an
-// optional fraction, then `Z` or an offset of hours and minutes, each field held to its range but the day to its
-// month, which zonedDateTimeText checks with the year in hand. Instant.of takes a lowercase `t` or `z` too and
-// uppercases it, but the Date constructor's own format is written uppercase and an engine may read the lowercase
-// another way, so only the uppercase spelling is fixed. A leap second, `60`, is no instant to either.
+// zonedDateTimePattern is an RFC 3339 date-time with its zone, as Instant.fromRfc3339DateTime holds one:
+// `YYYY-MM-DDThh:mm:ss`, an optional fraction, then `Z` or an offset of hours and minutes, each field held to its range
+// but the day to its month, which isZonedDateTimeText checks with the year in hand. Instant.fromRfc3339DateTime takes a
+// lowercase `t` or `z` too and uppercases it, but the Date constructor's own format is written uppercase and an engine
+// may read the lowercase another way, so only the uppercase spelling is fixed. A leap second, `60`, is no instant to
+// either.
 var zonedDateTimePattern = regexp.MustCompile(
 	`^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?` +
 		`(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$`,
 )
 
 // isZonedDateTimeText says whether text is an RFC 3339 date-time that names its zone and a day its month has, so
-// `new Date(text)` and `Instant.of(text)` make the same instant of it. Text with no zone means the host's wall clock to
-// the Date constructor, and Instant.of refuses it.
+// `new Date(text)` and `Instant.fromRfc3339DateTime(text)` make the same instant of it. Text with no zone means the
+// host's wall clock to the Date constructor, and Instant.fromRfc3339DateTime refuses it.
 func isZonedDateTimeText(text string) bool {
 	match := zonedDateTimePattern.FindStringSubmatch(text)
 	if match == nil {
@@ -75,10 +76,10 @@ var utcPartsLimits = []struct {
 }
 
 // utcInstantText is the instant `Date.UTC(parts...)` makes, written as the Date's own `toISOString` writes it,
-// `2025-01-16T09:00:00.000Z`, which Instant.of reads back as the same instant, and why there is none where there
-// isn't: two to seven parts, the most Date.UTC reads and the fewest this fix takes, every one an integer in its range,
-// and a year from 100 to 9999. Date.UTC reads a year from 0 to 99 as one in the 1900s, rolls a part out of range into
-// the next, and a year past 9999 is written with six digits RFC 3339 has no room for.
+// `2025-01-16T09:00:00.000Z`, which Instant.fromRfc3339DateTime reads back as the same instant, and why there is none
+// where there isn't: two to seven parts, the most Date.UTC reads and the fewest this fix takes, every one an integer in
+// its range, and a year from 100 to 9999. Date.UTC reads a year from 0 to 99 as one in the 1900s, rolls a part out of
+// range into the next, and a year past 9999 is written with six digits RFC 3339 has no room for.
 func utcInstantText(parts []float64) (string, string) {
 	if len(parts) < 2 || len(parts) > 7 {
 		return "", "no fix: Date.UTC given other than two to seven parts"

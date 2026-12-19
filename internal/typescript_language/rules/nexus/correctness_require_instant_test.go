@@ -26,25 +26,61 @@ const instantTsconfig = `{
 	"include": ["**/*.ts"]
 }`
 
-// instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with every member the rule
-// names, each answering a Date as nexus's does.
-const instantCapabilityFixture = `
-export interface WallClockInterface {
+// instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with each of its doors,
+// each typed as nexus's is, text as RFC 3339 date-time text the compiler can see, so a fixed program type-checks
+// against the shapes it would in nexus. Each door is one line of the interface and one of the object, so
+// instantFixtureWithout can take one away.
+const instantCapabilityFixture = "type Rfc3339TimeOffsetType =\n" +
+	"    'Z' | 'z' | `+${number}:${number}` | `-${number}:${number}`;\n" +
+	"type Rfc3339DateTimeType =\n" +
+	"    `${number}-${number}-${number}${'T' | 't'}${number}:${number}:${number}${Rfc3339TimeOffsetType}`;\n" + `
+export interface ZonedDateTimeInterface {
     readonly year: number;
     readonly month: number;
     readonly day: number;
+    readonly hour?: number;
+    readonly timeZone: string;
 }
 export interface InstantInterface {
-    readonly of: (value: string | number) => Date;
+    readonly fromRfc3339DateTime: (rfc3339DateTime: Rfc3339DateTimeType) => Date;
+    readonly fromMillisecondsSinceUnixEpoch: (milliseconds: number) => Date;
+    readonly fromSecondsSinceUnixEpoch: (seconds: number | null | undefined) => Date | null;
+    readonly toRfc3339DateTime: (date: Date) => Rfc3339DateTimeType;
+    readonly toMillisecondsSinceUnixEpoch: (date: Date) => number;
+    readonly toSecondsSinceUnixEpoch: (date: Date) => number;
+    readonly fromZonedDateTime: (fields: ZonedDateTimeInterface) => Date;
     readonly parse: (value: string | number | null | undefined) => Date | null;
-    readonly onWallClock: (wall: WallClockInterface, options: { readonly timeZone: string }) => Date;
+    readonly isRfc3339DateTime: (text: string) => boolean;
+    readonly rfc3339DateTimeFrom: (text: string) => Rfc3339DateTimeType | undefined;
+    readonly requireRfc3339DateTime: (text: string) => Rfc3339DateTimeType;
+    readonly isIso8601DateText: (text: string) => boolean;
 }
 export const Instant: InstantInterface = {
-    of: (value) => new Date(value),
+    fromRfc3339DateTime: (rfc3339DateTime) => new Date(rfc3339DateTime),
+    fromMillisecondsSinceUnixEpoch: (milliseconds) => new Date(milliseconds),
+    fromSecondsSinceUnixEpoch: (seconds) => (seconds === null || seconds === undefined ? null : new Date(seconds)),
+    toRfc3339DateTime: (date) => date.toISOString() as Rfc3339DateTimeType,
+    toMillisecondsSinceUnixEpoch: (date) => date.getTime(),
+    toSecondsSinceUnixEpoch: (date) => Math.floor(date.getTime() / 1000),
+    fromZonedDateTime: (fields) => new Date(Date.UTC(fields.year, fields.month - 1, fields.day)),
     parse: (value) => (value === null || value === undefined ? null : new Date(value)),
-    onWallClock: (wall) => new Date(Date.UTC(wall.year, wall.month - 1, wall.day)),
+    isRfc3339DateTime: (text) => text.length > 0,
+    rfc3339DateTimeFrom: (text) => (text.length > 0 ? (text as Rfc3339DateTimeType) : undefined),
+    requireRfc3339DateTime: (text) => text as Rfc3339DateTimeType,
+    isIso8601DateText: (text) => text.length > 0,
 };
 `
+
+// instantFixtureWithout is the fixture's Instant with door taken away, from its interface and its object alike.
+func instantFixtureWithout(door string) string {
+	kept := []string{}
+	for _, line := range strings.Split(instantCapabilityFixture, "\n") {
+		if !strings.Contains(line, " "+door+":") {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "\n")
+}
 
 // instantFiles is the fixture's program with source as the subject at subject, and any other files a case adds.
 func instantFiles(subject string, source string, others map[string]string) map[string]string {
@@ -75,38 +111,44 @@ type instantFixedCase struct {
 // the product, a test, a project's own `time` folder, and nexus's source outside its time folder.
 func instantFixedCases() []instantFixedCase {
 	return []instantFixedCase{
-		{"text naming Z", instantSubject, "new Date('2026-01-16T09:00:00Z')", "Instant.of('2026-01-16T09:00:00Z')"},
+		{"text naming Z", instantSubject, "new Date('2026-01-16T09:00:00Z')",
+			"Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')"},
 		{"text naming an offset with a fraction", instantSubject, "new Date(\"2026-01-16T09:00:00.250-07:00\")",
-			"Instant.of(\"2026-01-16T09:00:00.250-07:00\")"},
-		{"a leap day", instantSubject, "new Date('2024-02-29T12:00:00Z')", "Instant.of('2024-02-29T12:00:00Z')"},
-		{"milliseconds", instantSubject, "new Date(1736985600000)", "Instant.of(1736985600000)"},
+			"Instant.fromRfc3339DateTime(\"2026-01-16T09:00:00.250-07:00\")"},
+		{"a leap day", instantSubject, "new Date('2024-02-29T12:00:00Z')",
+			"Instant.fromRfc3339DateTime('2024-02-29T12:00:00Z')"},
+		{"milliseconds", instantSubject, "new Date(1736985600000)",
+			"Instant.fromMillisecondsSinceUnixEpoch(1736985600000)"},
 		{"milliseconds written with separators", instantSubject, "new Date(1_736_985_600_000)",
-			"Instant.of(1_736_985_600_000)"},
-		{"zero", instantSubject, "new Date(0)", "Instant.of(0)"},
+			"Instant.fromMillisecondsSinceUnixEpoch(1_736_985_600_000)"},
+		{"zero", instantSubject, "new Date(0)", "Instant.fromMillisecondsSinceUnixEpoch(0)"},
 		{"Date.UTC of four parts", instantSubject, "new Date(Date.UTC(2026, 0, 16, 9))",
-			"Instant.of('2026-01-16T09:00:00.000Z')"},
+			"Instant.fromRfc3339DateTime('2026-01-16T09:00:00.000Z')"},
 		{"Date.UTC of two parts", instantSubject, "new Date(Date.UTC(2026, 11))",
-			"Instant.of('2026-12-01T00:00:00.000Z')"},
+			"Instant.fromRfc3339DateTime('2026-12-01T00:00:00.000Z')"},
 		{"Date.UTC of seven parts on a leap day", instantSubject, "new Date(Date.UTC(2024, 1, 29, 23, 59, 59, 999))",
-			"Instant.of('2024-02-29T23:59:59.999Z')"},
+			"Instant.fromRfc3339DateTime('2024-02-29T23:59:59.999Z')"},
 		{"Date.UTC in the year 100", instantSubject, "new Date(Date.UTC(100, 0, 1))",
-			"Instant.of('0100-01-01T00:00:00.000Z')"},
+			"Instant.fromRfc3339DateTime('0100-01-01T00:00:00.000Z')"},
 		{"Date.UTC in parentheses", instantSubject, "new Date((Date.UTC(2026, 6, 4, 12, 30)))",
-			"Instant.of('2026-07-04T12:30:00.000Z')"},
+			"Instant.fromRfc3339DateTime('2026-07-04T12:30:00.000Z')"},
 		{"Date.parse", instantSubject, "Date.parse('2026-01-16T09:00:00Z')",
-			"Instant.of('2026-01-16T09:00:00Z').getTime()"},
+			"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'))"},
+		{"Date.parse of text in parentheses", instantSubject, "Date.parse(('2026-01-16T09:00:00Z'))",
+			"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime(('2026-01-16T09:00:00Z')))"},
 		{"globalThis.Date", instantSubject, "new globalThis.Date('2026-01-16T09:00:00Z')",
-			"Instant.of('2026-01-16T09:00:00Z')"},
+			"Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')"},
 		{"globalThis.Date.parse", instantSubject, "globalThis.Date.parse('2026-01-16T09:00:00+05:30')",
-			"Instant.of('2026-01-16T09:00:00+05:30').getTime()"},
-		{"a test", "source/orders/Orders.Test.ts", "new Date(0)", "Instant.of(0)"},
-		{"a project's own time folder", "source/time/Times.ts", "new Date(0)", "Instant.of(0)"},
+			"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00+05:30'))"},
+		{"a test", "source/orders/Orders.Test.ts", "new Date(0)", "Instant.fromMillisecondsSinceUnixEpoch(0)"},
+		{"a project's own time folder", "source/time/Times.ts", "new Date(0)",
+			"Instant.fromMillisecondsSinceUnixEpoch(0)"},
 		{"nexus's source outside its time folder", "libraries/nexus/source/schema/DateSchema.ts", "new Date(0)",
-			"Instant.of(0)"},
+			"Instant.fromMillisecondsSinceUnixEpoch(0)"},
 		{"a nexus folder whose name begins with time", "libraries/nexus/source/timer/Stopwatch.ts", "new Date(1)",
-			"Instant.of(1)"},
+			"Instant.fromMillisecondsSinceUnixEpoch(1)"},
 		{"a nexus folder named time and more", "libraries/nexus/source/time-zone/Zones.ts", "new Date(1)",
-			"Instant.of(1)"},
+			"Instant.fromMillisecondsSinceUnixEpoch(1)"},
 	}
 }
 
@@ -136,19 +178,21 @@ func TestCorrectnessRequireInstantWritesTheImportOnce(test *testing.T) {
 	source := "export const made = [new Date(0), Date.parse('2026-01-16T09:00:00Z'), " +
 		"new Date(Date.UTC(2026, 0, 16))];\n"
 	files := instantFiles(instantSubject, source, nil)
-	want := instantImport + "export const made = [Instant.of(0), Instant.of('2026-01-16T09:00:00Z').getTime(), " +
-		"Instant.of('2026-01-16T00:00:00.000Z')];\n"
+	want := instantImport + "export const made = [Instant.fromMillisecondsSinceUnixEpoch(0), " +
+		"Instant.toMillisecondsSinceUnixEpoch(Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z')), " +
+		"Instant.fromRfc3339DateTime('2026-01-16T00:00:00.000Z')];\n"
 	fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, instantSubject)
 	if fixed != want {
 		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
 	}
 	expectFixedProgramTypeChecks(test, files, instantSubject, want)
 
-	inScope := instantImport + "export const made = [Instant.of(0), new Date(1)];\n"
+	inScope := instantImport + "export const made = [Instant.fromMillisecondsSinceUnixEpoch(0), new Date(1)];\n"
 	inScopeFiles := instantFiles(instantSubject, inScope, nil)
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, inScopeFiles, instantSubject)
 	rule_testing.ExpectFindings(test, result, "instant")
-	rule_testing.ExpectFixedSource(test, result, instantImport+"export const made = [Instant.of(0), Instant.of(1)];\n")
+	rule_testing.ExpectFixedSource(test, result, instantImport+"export const made = "+
+		"[Instant.fromMillisecondsSinceUnixEpoch(0), Instant.fromMillisecondsSinceUnixEpoch(1)];\n")
 }
 
 // instantUnfixedCase is one making the rule reports with no fix, in a file at subject, under the note that says why
@@ -160,12 +204,6 @@ type instantUnfixedCase struct {
 	wantIds  []string
 	wantNote string
 }
-
-// instantWithoutGetTime is the fixture's Instant whose `of` answers milliseconds, a type with no `getTime`.
-var instantWithoutGetTime = strings.NewReplacer(
-	"readonly of: (value: string | number) => Date;", "readonly of: (value: string | number) => number;",
-	"of: (value) => new Date(value),", "of: (value) => new Date(value).getTime(),",
-).Replace(instantCapabilityFixture)
 
 // instantUnfixedCases are the makings the rule reports with no fix: a value computed at run time or the parts of a
 // wall-clock time, which are the caller's choice, and each literal whose rewrite would not be the same instant.
@@ -198,10 +236,40 @@ func instantUnfixedCases() []instantUnfixedCase {
 			"    return Date.parse(text);\n}\n", wantIds: []string{"instant"}},
 		{name: "Date.parse of text with no zone", source: "export const read = Date.parse('2026-01-16');\n",
 			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
-		{name: "Date.parse where Instant.of answers no getTime",
+		{name: "text where Instant has no fromRfc3339DateTime",
+			source:  "export const made = new Date('2026-01-16T09:00:00Z');\n",
+			others:  map[string]string{instantCapabilityFile: instantFixtureWithout("fromRfc3339DateTime")},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no fromRfc3339DateTime"},
+		{name: "milliseconds where Instant has no fromMillisecondsSinceUnixEpoch",
+			source: "export const made = new Date(0);\n",
+			others: map[string]string{
+				instantCapabilityFile: instantFixtureWithout("fromMillisecondsSinceUnixEpoch"),
+			},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no fromMillisecondsSinceUnixEpoch"},
+		{name: "Date.UTC where Instant has no fromRfc3339DateTime",
+			source:  "export const made = new Date(Date.UTC(2026, 0, 16));\n",
+			others:  map[string]string{instantCapabilityFile: instantFixtureWithout("fromRfc3339DateTime")},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no fromRfc3339DateTime"},
+		{name: "Date.parse where Instant has no toMillisecondsSinceUnixEpoch",
+			source: "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
+			others: map[string]string{
+				instantCapabilityFile: instantFixtureWithout("toMillisecondsSinceUnixEpoch"),
+			},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no toMillisecondsSinceUnixEpoch"},
+		{name: "Date.parse where Instant has no fromRfc3339DateTime",
 			source:  "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
-			others:  map[string]string{instantCapabilityFile: instantWithoutGetTime},
-			wantIds: []string{"instant"}, wantNote: "no fix: what Instant.of answers has no getTime"},
+			others:  map[string]string{instantCapabilityFile: instantFixtureWithout("fromRfc3339DateTime")},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no fromRfc3339DateTime"},
+		{name: "Date.parse where Instant has fromRfc3339DateTime alone",
+			source: "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
+			others: map[string]string{instantCapabilityFile: "export const Instant = {\n" +
+				"    fromRfc3339DateTime: (text: string): Date => new Date(text),\n};\n"},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no toMillisecondsSinceUnixEpoch"},
+		{name: "Date.parse where Instant has toMillisecondsSinceUnixEpoch alone",
+			source: "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
+			others: map[string]string{instantCapabilityFile: "export const Instant = {\n" +
+				"    toMillisecondsSinceUnixEpoch: (date: Date): number => date.getTime(),\n};\n"},
+			wantIds: []string{"instant"}, wantNote: "no fix: Instant has no fromRfc3339DateTime"},
 		{name: "Date.UTC of computed parts", source: "export function start(year: number): Date {\n" +
 			"    return new Date(Date.UTC(year, 0, 1));\n}\n", wantIds: []string{"wallClock"}},
 		{name: "Date.UTC alone", source: "export const start = Date.UTC(2026, 0, 1);\n",
@@ -263,8 +331,8 @@ func TestCorrectnessRequireInstantReportsWithNoFix(test *testing.T) {
 	}
 }
 
-// TestCorrectnessRequireInstantNamesInstantsWays: the general message names Instant's three ways and its module, and
-// the wall-clock message names onWallClock with its zone.
+// TestCorrectnessRequireInstantNamesInstantsWays: the general message names Instant's doors for making a Date and its
+// module, and the wall-clock message names fromZonedDateTime with its zone.
 func TestCorrectnessRequireInstantNamesInstantsWays(test *testing.T) {
 	test.Parallel()
 	source := "export function made(text: string, year: number): [Date, number] {\n" +
@@ -273,9 +341,9 @@ func TestCorrectnessRequireInstantNamesInstantsWays(test *testing.T) {
 	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 	rule_testing.ExpectFindings(test, result, "instant", "wallClock")
 	wants := [][]string{
-		{"`Instant.of(...)`", "`Instant.parse(...)`", "`Instant.onWallClock(..., { timeZone })`",
-			instantCapabilityModule},
-		{"`Instant.onWallClock({ year, month, day, ... }, { timeZone: 'UTC' })`", instantCapabilityModule},
+		{"`Instant.fromRfc3339DateTime(...)`", "`Instant.fromMillisecondsSinceUnixEpoch(...)`",
+			"`Instant.parse(...)`", "`Instant.fromZonedDateTime({ ..., timeZone })`", instantCapabilityModule},
+		{"`Instant.fromZonedDateTime({ year, month, day, ..., timeZone: 'UTC' })`", instantCapabilityModule},
 	}
 	for index, parts := range wants {
 		description := result.Diagnostics[index].Message.Description
@@ -307,8 +375,9 @@ func instantSilentCases() []instantSilentCase {
 			"export function stamp(date: Date): string {\n    date.setUTCHours(0);\n" +
 				"    return date.toISOString() + String(date.getTime());\n}\n"},
 		{"Instant itself", instantSubject, instantImport +
-			"export const made = [Instant.of(0), Instant.parse('2026-01-16'), " +
-			"Instant.onWallClock({ year: 2026, month: 1, day: 16 }, { timeZone: 'UTC' })];\n"},
+			"export const made = [Instant.fromMillisecondsSinceUnixEpoch(0), " +
+			"Instant.fromRfc3339DateTime('2026-01-16T09:00:00Z'), Instant.parse('2026-01-16'), " +
+			"Instant.fromZonedDateTime({ year: 2026, month: 1, day: 16, timeZone: 'UTC' })];\n"},
 		{"a local class named Date", instantSubject,
 			"class Date {\n    constructor(readonly text: string) {}\n" +
 				"    static parse(text: string): number {\n        return text.length;\n    }\n" +
@@ -368,33 +437,20 @@ func TestCorrectnessRequireInstantFindsTheTimeFolderByItsModuleName(test *testin
 }
 
 // TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant: a program whose nexus has no Instant module, an Instant
-// module that exports no `Instant`, an `Instant` missing one member the messages name, or an `Instant` that is a type
-// alone has no Instant to send a making through, so none of its files is judged.
+// module that exports no `Instant`, or an `Instant` that is a type alone has no Instant to send a making through, so
+// none of its files is judged.
 func TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant(test *testing.T) {
 	test.Parallel()
 	source := "export const made = [new Date(0), Date.parse('2026-01-16T09:00:00Z'), Date.UTC(2026, 0)];\n"
-	without := func(member string) string {
-		lines := strings.Split(instantCapabilityFixture, "\n")
-		kept := []string{}
-		for _, line := range lines {
-			if !strings.Contains(line, member+":") {
-				kept = append(kept, line)
-			}
-		}
-		return strings.Join(kept, "\n")
-	}
 	cases := []struct {
 		name    string
 		instant string
 	}{
 		{"no Instant mapped", ""},
 		{"an Instant module that exports no Instant", "export const instantVersion = 1;\n"},
-		{"an Instant without onWallClock", without("onWallClock")},
-		{"an Instant without parse", without("parse")},
-		{"an Instant without of", without("of")},
 		{"an Instant that is a type alone",
-			"export interface Instant {\n    readonly of: (value: number) => Date;\n" +
-				"    readonly parse: (value: string) => Date | null;\n    readonly onWallClock: () => Date;\n}\n"},
+			"export interface Instant {\n    readonly fromMillisecondsSinceUnixEpoch: (value: number) => Date;\n" +
+				"    readonly parse: (value: string) => Date | null;\n}\n"},
 	}
 	for _, programCase := range cases {
 		test.Run(programCase.name, func(test *testing.T) {
@@ -408,6 +464,34 @@ func TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant(test *testing.T)
 			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
 			rule_testing.ExpectClean(test, result)
 		})
+	}
+}
+
+// TestCorrectnessRequireInstantJudgesWhateverInstantsDoorsAreNamed: the module and its `Instant` export are the whole
+// gate, so an `Instant` whose members share no name with nexus's doors still has every making reported, each with no
+// fix, counted under the note naming the door it lacks. A nexus that renames its doors keeps the rule judging.
+func TestCorrectnessRequireInstantJudgesWhateverInstantsDoorsAreNamed(test *testing.T) {
+	test.Parallel()
+	source := "export const made = [new Date('2026-01-16T09:00:00Z'), new Date(0), " +
+		"Date.parse('2026-01-16T09:00:00Z'), new Date(Date.UTC(2026, 0, 16)), Date.UTC(2026, 0)];\n"
+	files := instantFiles(instantSubject, source, map[string]string{
+		instantCapabilityFile: "export const Instant = {\n    somethingElse: (): number => 0,\n};\n",
+	})
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
+	rule_testing.ExpectFindings(test, result, "instant", "instant", "instant", "instant", "wallClock")
+	for index, diagnostic := range result.Diagnostics {
+		if len(diagnostic.Fixes) != 0 {
+			test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
+		}
+	}
+	for _, note := range []string{
+		"no fix: Instant has no fromRfc3339DateTime",
+		"no fix: Instant has no fromMillisecondsSinceUnixEpoch",
+		"no fix: Instant has no toMillisecondsSinceUnixEpoch",
+	} {
+		if result.Notes[note] == 0 {
+			test.Fatalf("want the note %q, got notes %v", note, result.Notes)
+		}
 	}
 }
 
