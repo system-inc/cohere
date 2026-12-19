@@ -4,5 +4,10 @@
         "file": "source/tests/Run.Test.ts",
         "source": "import { doubled } from '../Run'; export const doublesTwo = doubled(2) === 4;\n"
     },
-    "assertedMessageIds": ["testMaterialOutsideTestsFolder", "testOutsideTestsFolder", "testSupportOutsideTestsFolder"]
+    "assertedMessageIds": [
+        "testMaterialOutsideTestsFolder",
+        "testOutsideTestsFolder",
+        "testSupportOutsideTestsFolder",
+        "testsFolderMisnamed"
+    ]
 }

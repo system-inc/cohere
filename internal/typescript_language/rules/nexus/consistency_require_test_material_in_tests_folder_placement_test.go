@@ -101,14 +101,62 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesALibrarysTests(test *t
 	expectTestPlacementFinding(test, result, "source/tests/")
 }
 
-// A test inside a folder the rule reports moves with the folder, so it reads the folder's finding alone.
+// A test inside a folder the rule reports is renamed with the folder, so it reads the folder's finding alone, which
+// asks to rename the folder `tests`, since it holds a test.
 func TestConsistencyRequireTestMaterialInTestsFolderReportsATestInAReportedFolderOnce(test *testing.T) {
 	test.Parallel()
 
 	files := placementModule()
 	files["integration/Flow.Test.ts"] = `export const flows = 1;`
-	result := runTestPlacement(test, files, "integration/Flow.Test.ts")
-	rule_testing.ExpectFindings(test, result, "testMaterialOutsideTestsFolder")
+	expectTestsFolderRenames(test, runTestPlacement(test, files, "integration/Flow.Test.ts"),
+		[3]string{"", "integration", "tests"})
+}
+
+// Rule 1 read from the folder's side (Kirk, Dec 18): a folder holding a `.Test.` file is named `tests`. A folder of
+// tests and nothing else is told to rename itself `tests` where it sits, never to nest one inside it, and a folder
+// holding product keeps it while its test moves into the `tests/` folder beside it.
+func TestConsistencyRequireTestMaterialInTestsFolderRenamesAFolderOfTestsAndMovesATestBesideProduct(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"image-processing/Thing.ts":           `export const thing = 1;`,
+		"image-processing/test/Thing.Test.ts": `import { thing } from '../Thing'; export const read = thing;`,
+		"source/Run.ts":                       `export const run = 1;`,
+		"source/Run.Test.ts":                  `import { run } from './Run'; export const ran = run;`,
+	}
+	expectTestsFolderRenames(test, runTestPlacement(test, files, "image-processing/test/Thing.Test.ts"),
+		[3]string{"", "image-processing/test", "image-processing/tests"})
+	expectTestPlacementFinding(test, runTestPlacement(test, files, "source/Run.Test.ts"), "source/tests/")
+}
+
+// A test in its `tests/` folder reading fixtures kept in another folder beside the module is told that folder holds
+// only test material and moves into `tests/`: the folder holds no test, so it is moved, never renamed.
+func TestConsistencyRequireTestMaterialInTestsFolderMovesAFixturesFolderOfATestInItsTestsFolder(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"codec/Codec.ts":             `export function decode(text: string): string { return text; }`,
+		"codec/fixtures/vector.json": `{ "input": "a" }`,
+		"codec/tests/Codec.Test.ts": `import { readFileSync } from 'node:fs'; import { decode } from '../Codec';
+export const decoded = decode(readFileSync('../fixtures/vector.json', 'utf8'));`,
+	}
+	expectTestMaterialFindings(test, runTestPlacement(test, files, "codec/tests/Codec.Test.ts"),
+		[2]string{"'../fixtures/vector.json'", "codec/fixtures"})
+}
+
+// A folder named `test` holding no test is product, never judged by its name: Nexus's `source/test/Test.ts`, with its
+// own test in `source/test/tests/Test.Test.ts`, is silent, and so is that test.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductFolderNamedTest(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"source/test/Test.ts":            `export function check(): boolean { return true; }`,
+		"source/test/tests/Test.Test.ts": `import { check } from '../Test'; export const checked = check();`,
+		"source/Main.ts":                 `import { check } from './test/Test'; export const main = check();`,
+	}
+	rule_testing.ExpectClean(test, runTestPlacement(test, files, "source/test/Test.ts"))
+	rule_testing.ExpectClean(test, runTestPlacement(test, files, "source/test/tests/Test.Test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/test/tests/Test.Test.ts"))
 }
 
 // A `tests` folder is read from the project root (#cqzwpnc): a project whose root sits under a folder named `tests`

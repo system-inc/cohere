@@ -24,6 +24,13 @@ var consistencyRequireTestSupportInTestsFolderText = policy.MessageOf(
 	"testSupportOutsideTestsFolder",
 )
 
+// consistencyRequireTestsFolderNameText is the rule's message for a folder of test material holding a test or a
+// scenes file, which is renamed `tests` rather than moved into one, in the same catalog.
+var consistencyRequireTestsFolderNameText = policy.MessageOf(
+	"nexus/consistency-require-test-material-in-tests-folder",
+	"testsFolderMisnamed",
+)
+
 // consistencyRequireTestInTestsFolderText is the rule's message for a test or a scenes file, in the same catalog.
 var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 	"nexus/consistency-require-test-material-in-tests-folder",
@@ -89,7 +96,17 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 //
 // A test or a scenes file, `Page.WebBrowser.Scenes.tsx` (source_name.IsScenesFile), kept outside a `tests` folder is
 // reported once, at its start, by its name alone (testMaterialMisplacedOf), in a library as in an application. One
-// inside a reported folder moves with it, and one in another repository kept in the project is that repository's.
+// in another repository kept in the project is that repository's.
+//
+// The same ruling read from the folder's side: a folder holding a `.Test.` file is named `tests`. So which of two
+// messages a misplaced test reads turns on whether its folder holds product. A folder holding product keeps it, and
+// the test moves into the `tests/` folder beside it, `source/Run.Test.ts` to `source/tests/`. A folder holding
+// nothing but test material is one the folder judgment above reports, and when it holds a test or a scenes file at
+// any depth, its finding asks to rename it `tests` where it sits rather than nest one inside it:
+// `image-processing/test/Thing.Test.ts` is told to rename `image-processing/test/` to `image-processing/tests/`. A
+// test inside it reads that finding alone. A folder named `test` holding no test is judged as any folder is, and
+// one holding product, Nexus's `source/test/` say, is product. cohere's fixes edit text and never rename a folder,
+// so neither message carries a fix.
 //
 // The verdict is a fact about the whole program, built once per run (test_material_folders.go), and each test's reaches
 // are kept from it, so a test's walk only looks them up. It reads every file's imports and their resolutions, this
@@ -152,6 +169,17 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 			return nil
 		}
 		message := func(folder string) rule.Message {
+			// A folder holding a test is a `tests` folder by another name, renamed in place rather than nested.
+			if folders.renamed[folder] {
+				return rule.Message{
+					Id: consistencyRequireTestsFolderNameText.Id,
+					Description: consistencyRequireTestsFolderNameText.Render(map[string]string{
+						"folder": strings.TrimPrefix(folder, projectRoot),
+						"replacement": strings.TrimPrefix(tspath.GetDirectoryPath(folder)+"/", projectRoot) +
+							source_name.TestsFolder,
+					}),
+				}
+			}
 			return rule.Message{
 				Id: consistencyRequireTestMaterialInTestsFolderText.Id,
 				Description: consistencyRequireTestMaterialInTestsFolderText.Render(map[string]string{
@@ -178,10 +206,11 @@ var ConsistencyRequireTestMaterialInTestsFolder = rule.Rule[TestMaterialOptions]
 	},
 }
 
-// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, then the reported
-// files of test support, then the reported tests and scenes files, each named relative to the run's directory, in
-// order. A test's verdict reads its own reaches, which its bytes and its own resolution key, and whether each lands
-// in a reported folder, which this holds; any file's is whether it is a reported file, which this holds too. A file
+// testMaterialInTestsFolderFingerprint is the rule's program fingerprint: the reported folders, each marked when it
+// holds a test and so takes the rename message, then the reported files of test support, then the reported tests and
+// scenes files, each named relative to the run's directory, in order. A test's verdict reads its own reaches, which
+// its bytes and its own resolution key, and whether each lands in a reported folder, which this holds; any file's is
+// whether it is a reported file, which this holds too. A file
 // added to a reported folder that no test reaches, an import of one from the product, a new test's reach that
 // completes a folder, or a test moved into a `tests` folder moves the set, and so this.
 func testMaterialInTestsFolderFingerprint(
@@ -193,6 +222,10 @@ func testMaterialInTestsFolderFingerprint(
 		folders := testMaterialFoldersOf(program, settings)
 		for _, folder := range folders.reported {
 			hash.Write([]byte(rule.FingerprintPath(program, folder)))
+			// Whether the folder holds a test, which turns its message from a move into a rename.
+			if folders.renamed[folder] {
+				hash.Write([]byte{3})
+			}
 			hash.Write([]byte{0})
 		}
 		// A separator no path holds, so a folder and a file of one name never hash alike.

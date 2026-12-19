@@ -152,6 +152,30 @@ func expectTestMaterialFindings(test *testing.T, result rule_testing.Result, wan
 	}
 }
 
+// expectTestsFolderRenames holds a result to one finding per folder, in order, each a folder of test material holding a
+// test, on the reach whose source text is given, naming the folder and the `tests` it is renamed to where it sits.
+func expectTestsFolderRenames(test *testing.T, result rule_testing.Result, want ...[3]string) {
+	test.Helper()
+	ids := make([]string, len(want))
+	for index := range want {
+		ids[index] = "testsFolderMisnamed"
+	}
+	rule_testing.ExpectFindings(test, result, ids...)
+	text := result.SourceFile.Text()
+	for index, diagnostic := range result.Diagnostics {
+		if got := text[diagnostic.Range.Pos():diagnostic.Range.End()]; got != want[index][0] {
+			test.Errorf("finding %d sits on %q, want %q", index, got, want[index][0])
+		}
+		wantMessage := `Folder "` + want[index][1] + "\" holds tests and nothing but test material, so it is a " +
+			"`tests/` folder by another name: rename it to `" + want[index][2] + "/` where it sits, rather than " +
+			"nesting a `tests/` inside it. A folder holding a `.Test.` file is named `tests`, so a reader finds every " +
+			"test and its material under one name."
+		if got := diagnostic.Message.Description; got != wantMessage {
+			test.Errorf("finding %d reads %q, want %q", index, got, wantMessage)
+		}
+	}
+}
+
 // codecModule is a module whose test reads two fixtures, by a URL and by a relative literal, the shapes Nexus's
 // `encoding/fixtures` is read by.
 func codecModule(folder string) map[string]string {
@@ -461,7 +485,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesASubjectsFolderAlone(t
 		"cli/commands/Run.ts": `export function run(): number { return 1; }`,
 		"spec/Run.Test.ts":    `import { run } from '../cli/commands/Run'; export const ran = run();`,
 	}
-	expectTestMaterialFindings(test, runTestMaterial(test, subject, "spec/Run.Test.ts"), [2]string{"", "spec"})
+	expectTestsFolderRenames(test, runTestMaterial(test, subject, "spec/Run.Test.ts"), [3]string{"", "spec", "tests"})
 	reported := testMaterialReportedOf(test, subject, "spec/Run.Test.ts")
 	if !slices.Equal(reported, []string{"spec"}) {
 		test.Errorf("reported %v, want only spec", reported)
@@ -561,7 +585,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderReadsTheReadersFolderAsWhere
 		"module/Main.ts":             `export const main = 1;`,
 	}
 	result := runTestMaterial(test, files, "module/suite/Suite.Test.ts")
-	expectTestMaterialFindings(test, result, [2]string{"'./case.txt'", "module/suite"})
+	expectTestsFolderRenames(test, result, [3]string{"'./case.txt'", "module/suite", "module/tests"})
 }
 
 // A folder of tests kept away from their subjects, or of no single file, with the helpers they import, is test
@@ -577,10 +601,10 @@ func TestConsistencyRequireTestMaterialInTestsFolderReportsAFolderOfTestsAwayFro
 		"test/Startup.Integration.Test.ts": `import { thing } from '../module/Thing'; export const started = thing;`,
 	}
 	// One finding per test: on its first reach into the folder, or at its start when it reaches nothing there.
-	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Flow.Integration.Test.ts"),
-		[2]string{"'./Helper'", "test"})
-	expectTestMaterialFindings(test, runTestMaterial(test, files, "test/Startup.Integration.Test.ts"),
-		[2]string{"", "test"})
+	expectTestsFolderRenames(test, runTestMaterial(test, files, "test/Flow.Integration.Test.ts"),
+		[3]string{"'./Helper'", "test", "tests"})
+	expectTestsFolderRenames(test, runTestMaterial(test, files, "test/Startup.Integration.Test.ts"),
+		[3]string{"", "test", "tests"})
 
 	// The same files in `tests/` are where they belong.
 	moved := map[string]string{}

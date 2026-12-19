@@ -38,6 +38,8 @@ type testMaterialFolders struct {
 	// (testMaterialMisplacedOf).
 	misplaced    []string
 	misplacedSet map[string]bool
+	// renamed are the reported folders holding a test or a scenes file, at any depth, which take the rename message.
+	renamed map[string]bool
 	// reaches are each test's reaches, kept from the build so a test's walk reads them rather than finding them
 	// again: the build read every test's whole tree for them.
 	reaches map[string][]testMaterialReach
@@ -344,6 +346,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		set:          map[string]bool{},
 		fileSet:      map[string]bool{},
 		misplacedSet: map[string]bool{},
+		renamed:      map[string]bool{},
 		reaches:      testReaches,
 	}
 	for _, candidate := range slices.Sorted(maps.Keys(candidates)) {
@@ -352,6 +355,17 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		}
 		folders.reported = append(folders.reported, candidate)
 		folders.set[candidate] = true
+	}
+	// A reported folder holding a test or a scenes file is a `tests` folder by another name, so it is renamed `tests`
+	// where it sits rather than moved into one, `image-processing/test/` to `image-processing/tests/`.
+	for _, sourceFile := range survey.files {
+		fileName := sourceFile.FileName().AsString()
+		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) {
+			continue
+		}
+		if folder, inside := folders.folderOf(fileName); inside {
+			folders.renamed[folder] = true
+		}
 	}
 	folders.misplaced = testMaterialMisplacedOf(survey, folders)
 	for _, fileName := range folders.misplaced {
