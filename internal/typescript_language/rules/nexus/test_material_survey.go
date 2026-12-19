@@ -34,6 +34,8 @@ type testMaterialSurvey struct {
 	otherRepositories map[string]bool
 	// submodules are the folders the project's `.gitmodules` declares, absolute (testMaterialSubmodulesOf).
 	submodules map[string]bool
+	// routes are the `tests` folders Next serves as routes (rule.TestsRoutesOf), which are product, not tests folders.
+	routes source_name.TestsRoutes
 }
 
 // isInsideProject reports whether a directory is strictly below the project root.
@@ -129,7 +131,7 @@ func (survey *testMaterialSurvey) reached(fileName string) bool {
 // which a tool names (`.github`, `.next`), and not Go's: a `testdata` beside a Go package's files, and everything
 // below one, is the go tool's fixture folder, which Go keeps.
 func (survey *testMaterialSurvey) isTestMaterialName(folder string) bool {
-	if isInTestsFolder(survey.projectRoot, folder) {
+	if isInTestsFolder(survey.projectRoot, folder, survey.routes) {
 		return false
 	}
 	relative := strings.TrimPrefix(folder, survey.projectRoot+"/")

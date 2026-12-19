@@ -5,7 +5,6 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -201,13 +200,11 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 		if ruleContext.TypeChecker == nil || ruleContext.Program == nil {
 			return nil
 		}
-		settings, configured := options.Read()
-		if !configured {
+		if _, configured := options.Read(); !configured {
 			// No root was handed in, so a `tests` folder of the project cannot be told from one above it.
 			return nil
 		}
-		fileName := ruleContext.SourceFile.FileName().AsString()
-		if source_name.IsTestMaterial(fileName, rule.PathFromRoot(settings.ProjectRoot, fileName)) {
+		if ruleContext.IsTestMaterial() {
 			return nil
 		}
 		judgment := &narrowCatchJudgment{

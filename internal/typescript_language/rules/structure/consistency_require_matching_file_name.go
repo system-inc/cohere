@@ -160,7 +160,7 @@ var ConsistencyRequireMatchingFileName = rule.Rule[rule.NoOptions]{
 		fileName := path.Base(ruleContext.SourceFile.FileName().AsString())
 		fileBaseName, isComponentFile := componentFileBaseName(fileName)
 		if !isComponentFile || next_js.IsConventionFile(fileBaseName) ||
-			isCompanionFile(fileName, fileBaseName, ruleContext.FilePathFromRoot()) {
+			isCompanionFile(fileName, fileBaseName, ruleContext.FilePathFromRoot(), ruleContext.TestsRoutes()) {
 			return nil
 		}
 
@@ -195,8 +195,13 @@ func componentFileBaseName(fileName string) (string, bool) {
 
 // isCompanionFile reports test material (source_name.IsTestMaterial, read on the whole name and the path from the
 // project root) or a stories file (storiesFileSuffixes, read on the name without its extension).
-func isCompanionFile(fileName string, fileBaseName string, pathFromRoot string) bool {
-	if source_name.IsTestMaterial(fileName, pathFromRoot) {
+func isCompanionFile(
+	fileName string,
+	fileBaseName string,
+	pathFromRoot string,
+	routes source_name.TestsRoutes,
+) bool {
+	if source_name.IsTestMaterial(fileName, pathFromRoot, routes) {
 		return true
 	}
 	for _, suffix := range storiesFileSuffixes {

@@ -81,9 +81,11 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 			if target == fileName || !slices.Contains(stems, source_name.SubjectFileStem(target)) {
 				continue
 			}
-			// A file in a `tests` folder, the test's own or any other, is test material, a fixture named like the test,
-			// and never its subject.
-			if source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, target)) {
+			// A file in a `tests` folder, the test's own or any other, is test material, a fixture named like the
+			// test, and never its subject. The rule reads only module resolution, so it does not ask which `tests`
+			// folders Next serves as routes: a test importing a file of its stem from a route named `tests` is left
+			// alone, the one way this can err, toward silence.
+			if source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, target), nil) {
 				continue
 			}
 			if tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, target)) == subjectFolder {

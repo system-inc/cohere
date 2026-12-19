@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 const (
@@ -42,6 +43,9 @@ type Program interface {
 	Options() *core.CompilerOptions
 	GetCurrentDirectory() string
 	UseCaseSensitiveFileNames() bool
+	// ReadsCompilerOptions too: the `tests` folders Next serves as routes in the program (TestsRoutesOf), which the
+	// findings key holds as a fact of its own (source_name.TestsRoutes.KeyFact).
+	TestsRoutes() source_name.TestsRoutes
 
 	// ReadsDefaultLibrary.
 	IsSourceFileDefaultLibrary(path tspath.PathKey) bool

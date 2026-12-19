@@ -10,9 +10,10 @@ import (
 
 // isInTestsFolder reports whether a directory is a folder named `tests` or sits inside one, read below the project
 // root, where a module keeps what its tests read. A root inside a `tests` folder makes nothing below it one, and a
-// folder whose name only holds the word, `contests`, is not one.
-func isInTestsFolder(projectRoot string, directory string) bool {
-	return source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, directory) + "/")
+// folder whose name only holds the word, `contests`, is not one. A `tests` folder Next serves as a route is none
+// (routes).
+func isInTestsFolder(projectRoot string, directory string, routes source_name.TestsRoutes) bool {
+	return source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, directory)+"/", routes)
 }
 
 // testSubjectDirectory is the absolute folder holding the file a test is named for, the parent of the `tests` folder

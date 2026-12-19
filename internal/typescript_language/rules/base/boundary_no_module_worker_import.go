@@ -8,7 +8,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -126,7 +125,7 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
 		if !strings.HasPrefix(fileName, settings.ModulesFolder+"/") ||
-			source_name.IsTestMaterial(fileName, ruleContext.FilePathFromRoot()) ||
+			ruleContext.IsTestMaterial() ||
 			baseFoldersNest(settings.ModulesFolder, settings.WorkersFolder) {
 			return nil
 		}

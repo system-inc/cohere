@@ -1940,24 +1940,25 @@ func TestCorrectnessRequireNarrowCatchJudgesNothingWithoutARoot(test *testing.T)
 	}
 }
 
-// A `tests` folder is read below the project root, so a project kept inside a folder of that name is still
-// judged.
+// A `tests` folder is read below the project root, so a project kept inside a folder of that name, its tsconfig and
+// so its root there, is still judged.
 func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testing.T) {
 	test.Parallel()
-	subject := "tests/app/source/orders/Orders.ts"
+	subject := "source/orders/Orders.ts"
 	files := map[string]string{
-		"tsconfig.json":                   narrowCatchTsconfig,
-		narrowCatchBugFile:                narrowCatchBug,
-		"tests/app/source/world/World.ts": narrowCatchWorld,
-		subject:                           narrowCatchSwallowing,
+		"tsconfig.json":         narrowCatchTsconfig,
+		narrowCatchBugFile:      narrowCatchBug,
+		"source/world/World.ts": narrowCatchWorld,
+		subject:                 narrowCatchSwallowing,
 	}
-	result := rule_testing.RunTypedFilesWithOptionsFor(
+	result := rule_testing.RunTypedFilesUnderFolderGivenFor(
 		test,
 		CorrectnessRequireNarrowCatch,
+		"work/tests/app",
 		files,
 		subject,
-		func(directory string) ProjectRootOptions {
-			return ProjectRootOptions{ProjectRoot: testMaterialAtFixture(directory).ProjectRoot + "/tests/app"}
+		func(directory string) rule.Given[ProjectRootOptions] {
+			return rule.Configured(testMaterialAtFixture(directory))
 		},
 	)
 	rule_testing.ExpectFindings(test, result, "catchTakesAll")

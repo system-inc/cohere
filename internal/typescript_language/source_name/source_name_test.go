@@ -140,8 +140,49 @@ func TestAFileIsInATestsFolderByItsPathFromTheRoot(test *testing.T) {
 		"":                                           false,
 		"/":                                          false,
 	} {
-		if got := source_name.IsInTestsFolder(pathFromRoot); got != want {
+		if got := source_name.IsInTestsFolder(pathFromRoot, nil); got != want {
 			test.Errorf("IsInTestsFolder(%q) = %t, want %t", pathFromRoot, got, want)
+		}
+	}
+}
+
+// A `tests` folder Next serves as a route is no tests folder: its page and every other file in it are product, a
+// `tests` folder below it is a tests folder again, and a `tests` folder the set does not name is one as ever.
+func TestATestsFolderNextServesIsNoTestsFolder(test *testing.T) {
+	test.Parallel()
+	routes := source_name.TestsRoutes{"/app/(main-layout)/tests": true}
+	for pathFromRoot, want := range map[string]bool{
+		"/app/(main-layout)/tests/page.tsx":                   false,
+		"/app/(main-layout)/tests/TestsPage.tsx":              false,
+		"/app/(main-layout)/tests/tests/Fixture.ts":           true,
+		"/app/(main-layout)/checkout/tests/Checkout.Test.tsx": true,
+		"/app/(app-layout)/chat/tests/ChatPage.Test.tsx":      true,
+		"/source/tests/Fixture.ts":                            true,
+	} {
+		if got := source_name.IsInTestsFolder(pathFromRoot, routes); got != want {
+			test.Errorf("IsInTestsFolder(%q) = %t, want %t", pathFromRoot, got, want)
+		}
+	}
+	if source_name.IsTestMaterial("/repo/app/(main-layout)/tests/TestsPage.tsx",
+		"/app/(main-layout)/tests/TestsPage.tsx", routes) {
+		test.Error("a route's page component is test material, want product")
+	}
+}
+
+// The key fact names the set's paths sorted, each closed apart, and names the set even when it is empty, so an empty
+// set and a key that left the set out never read alike.
+func TestTheTestsRoutesKeyFactIsSortedAndAlwaysPresent(test *testing.T) {
+	test.Parallel()
+	for _, row := range []struct {
+		routes source_name.TestsRoutes
+		want   string
+	}{
+		{nil, "tests-routes="},
+		{source_name.TestsRoutes{}, "tests-routes="},
+		{source_name.TestsRoutes{"/b/tests": true, "/a/tests": true}, "tests-routes=/a/tests\x00/b/tests\x00"},
+	} {
+		if got := row.routes.KeyFact(); got != row.want {
+			test.Errorf("KeyFact() of %v = %q, want %q", row.routes, got, row.want)
 		}
 	}
 }
@@ -172,7 +213,7 @@ func TestTestMaterialIsATestAScenesFileOrAFileInATestsFolder(test *testing.T) {
 		{"/work/tests/project/source/Run.ts", "/source/Run.ts", false},
 		{"/outside/tests/Fixture.ts", "", false},
 	} {
-		if got := source_name.IsTestMaterial(row.fileName, row.pathFromRoot); got != row.want {
+		if got := source_name.IsTestMaterial(row.fileName, row.pathFromRoot, nil); got != row.want {
 			test.Errorf("IsTestMaterial(%q, %q) = %t, want %t", row.fileName, row.pathFromRoot, got, row.want)
 		}
 	}

@@ -100,6 +100,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		materialTests:     map[string]bool{},
 		stemsByFolder:     map[string]map[string]bool{},
 		otherRepositories: map[string]bool{},
+		routes:            program.TestsRoutes(),
 	}
 	survey.submodules = testMaterialSubmodulesOf(survey.fileSystem, survey.projectRoot)
 	for _, sourceFile := range program.SourceFiles() {
@@ -363,7 +364,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
 		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) ||
-			source_name.IsInTestsFolder(rule.PathFromRoot(survey.projectRoot, fileName)) {
+			source_name.IsInTestsFolder(rule.PathFromRoot(survey.projectRoot, fileName), survey.routes) {
 			continue
 		}
 		if folder, inside := folders.folderOf(fileName); inside {

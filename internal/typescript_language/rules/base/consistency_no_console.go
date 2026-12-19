@@ -3,7 +3,6 @@ package base
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/policy"
 )
@@ -120,8 +119,7 @@ var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// No listeners for test material, so it costs its path test and nothing more.
-		if ruleContext.SourceFile == nil ||
-			source_name.IsTestMaterial(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()) {
+		if ruleContext.SourceFile == nil || ruleContext.IsTestMaterial() {
 			return nil
 		}
 

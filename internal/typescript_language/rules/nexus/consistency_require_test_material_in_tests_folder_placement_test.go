@@ -179,6 +179,40 @@ func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsGroupedBelowATest
 		[2]string{"'../../../modules/commerce/Orders'", "workers"})
 }
 
+// A `tests` folder Next serves as a route, www-connected-app's `app/(main-layout)/tests/` holding `page.tsx`, is
+// product, and the rule says nothing of its page or its page component. A tests folder inside a route folder, one
+// holding web browser tests and no page, and one under a private folder holding a `page.tsx` are tests folders still,
+// so the tests in them are where they belong; and a test kept in the route itself is outside any tests folder.
+func TestConsistencyRequireTestMaterialInTestsFolderReadsATestsFolderNextServesAsAProduct(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"app/(main-layout)/tests/page.tsx":                         `import { TestsPage } from './TestsPage'; export default function Page(): string { return TestsPage(); }`,
+		"app/(main-layout)/tests/TestsPage.tsx":                    `export function TestsPage(): string { return 'tests'; }`,
+		"app/(main-layout)/checkout/page.tsx":                      `export default function Page(): string { return 'checkout'; }`,
+		"app/(main-layout)/checkout/tests/Checkout.Test.tsx":       `import Page from '../page'; export const shown = Page();`,
+		"app/(app-layout)/chat/page.tsx":                           `export default function Page(): string { return 'chat'; }`,
+		"app/(app-layout)/chat/tests/ChatPage.WebBrowser.Test.tsx": `import Page from '../page'; export const shown = Page();`,
+		"app/_components/media/Magnifier.tsx":                      `export function Magnifier(): string { return 'magnifier'; }`,
+		"app/_components/media/tests/page.tsx":                     `export const fixturePage = 1;`,
+		"app/_components/media/tests/Magnifier.Test.tsx":           `import { Magnifier } from '../Magnifier'; export const shown = Magnifier();`,
+	}
+	for _, silent := range []string{
+		"app/(main-layout)/tests/page.tsx",
+		"app/(main-layout)/tests/TestsPage.tsx",
+		"app/(main-layout)/checkout/tests/Checkout.Test.tsx",
+		"app/(app-layout)/chat/tests/ChatPage.WebBrowser.Test.tsx",
+		"app/_components/media/tests/Magnifier.Test.tsx",
+	} {
+		rule_testing.ExpectClean(test, runTestPlacement(test, files, silent))
+	}
+
+	files["app/(main-layout)/tests/Tests.Test.tsx"] = "import { TestsPage } from './TestsPage';\n" +
+		"export const shown = TestsPage();"
+	expectTestPlacementFinding(test, runTestPlacement(test, files, "app/(main-layout)/tests/Tests.Test.tsx"),
+		"app/(main-layout)/tests/tests/")
+}
+
 // A folder named `test` holding no test is product, never judged by its name: Nexus's `source/test/Test.ts`, with its
 // own test in `source/test/tests/Test.Test.ts`, is silent, and so is that test.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductFolderNamedTest(test *testing.T) {

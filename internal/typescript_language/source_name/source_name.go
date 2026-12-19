@@ -91,14 +91,25 @@ const TestsFolder = "tests"
 // asked with a trailing slash, `/source/tests/`. It reads the path from the root and never an absolute name, so a
 // project whose root sits under a folder named `tests` holds product like any other, and the findings cache replays
 // the verdict wherever the checkout sits (#cqzwpnc).
-func IsInTestsFolder(pathFromRoot string) bool {
+//
+// A `tests` folder Next serves as a route is no tests folder (routes, TestsRoutes): `/app/(main-layout)/tests/`
+// holding a `page.tsx` is a page of the product, so `/app/(main-layout)/tests/TestsPage.tsx` is not in a tests
+// folder, while a `tests` folder below it is one again.
+func IsInTestsFolder(pathFromRoot string, routes TestsRoutes) bool {
 	folders := strings.Split(strings.ReplaceAll(pathFromRoot, "\\", "/"), "/")
-	for _, folder := range folders[:len(folders)-1] {
-		if folder == TestsFolder {
+	for index := range folders[:len(folders)-1] {
+		if IsTestsFolder(strings.Join(folders[:index+1], "/"), routes) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsTestsFolder reports whether a folder, by its path from the project root, is a tests folder: named exactly `tests`,
+// and no route Next serves (routes). It is the one notion IsInTestsFolder asks of each folder of a path, and the
+// driver's folder check asks of the folder whose files it judges.
+func IsTestsFolder(folderFromRoot string, routes TestsRoutes) bool {
+	return folderFromRoot[strings.LastIndexByte(folderFromRoot, '/')+1:] == TestsFolder && !routes[folderFromRoot]
 }
 
 // IsTestMaterial reports whether a file is test material, and so takes a test's allowances (Kirk, Dec 18): a test
@@ -106,9 +117,10 @@ func IsInTestsFolder(pathFromRoot string) bool {
 // alike. fileName is the file's name, read for its last segment alone, so a test outside the project root, whose
 // pathFromRoot is empty, is still a test; pathFromRoot is its path from the project root, read for its folders. A
 // rule exempting a test asks this, unless its allowance is one only a running test file has, a root the test runner
-// loads by its name, or a file Node runs unbundled, which ask IsTestFile.
-func IsTestMaterial(fileName string, pathFromRoot string) bool {
-	return IsTestFile(fileName) || IsScenesFile(fileName) || IsInTestsFolder(pathFromRoot)
+// loads by its name, or a file Node runs unbundled, which ask IsTestFile. routes are the `tests` folders Next serves as
+// routes (TestsRoutes), whose files are product.
+func IsTestMaterial(fileName string, pathFromRoot string, routes TestsRoutes) bool {
+	return IsTestFile(fileName) || IsScenesFile(fileName) || IsInTestsFolder(pathFromRoot, routes)
 }
 
 // TestSubjectFolder is the folder, read from the project root, holding the file a test at pathFromRoot is named for:

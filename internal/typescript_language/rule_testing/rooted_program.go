@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // RunUnderRoot is Run with the fixture's file in a project whose root is projectRoot, so a rule reading the file's
@@ -58,6 +59,12 @@ func (program rootedProgram) GetCurrentDirectory() string {
 func (program rootedProgram) UseCaseSensitiveFileNames() bool {
 	program.require("UseCaseSensitiveFileNames")
 	return true
+}
+
+// TestsRoutes are none: the rooted program holds no file a route could be.
+func (program rootedProgram) TestsRoutes() source_name.TestsRoutes {
+	program.require("TestsRoutes")
+	return nil
 }
 
 // require panics, as the run's view does, unless the rule declared ReadsCompilerOptions.

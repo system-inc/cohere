@@ -162,7 +162,11 @@ var ConsistencyNoBareThrow = rule.Rule[rule.NoOptions]{
 		// report inside the capture path.
 		fileName := imports.NormalizedFileName(ruleContext.SourceFile)
 
-		if consistencyNoBareThrowFileIsExempt(fileName, ruleContext.FilePathFromRoot()) {
+		if consistencyNoBareThrowFileIsExempt(
+			fileName,
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			// Returning no listeners rather than guarding at each report, matching the original's
 			// early `return {}`. It also means an exempt file costs nothing beyond four substring
 			// scans, which is the cheapest a rule can decline.
@@ -188,7 +192,7 @@ var ConsistencyNoBareThrow = rule.Rule[rule.NoOptions]{
 // folder named tests, and the findings cache replayed that silence at the project's other locations
 // (#cqzwpnc). The capture-path and test-file gates read the base name alone, which reads the same at any
 // location, so they keep the whole name and still judge a file outside the root, whose fromRoot is empty.
-func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string) bool {
+func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string, routes source_name.TestsRoutes) bool {
 	for _, capturePathFile := range consistencyNoBareThrowCapturePathFiles {
 		if strings.HasSuffix(fileName, capturePathFile) {
 			return true
@@ -208,7 +212,7 @@ func consistencyNoBareThrowFileIsExempt(fileName string, fromRoot string) bool {
 	// any script extension, `.tsx` and `.js` included, and Adamic's `Dog.Test.a` (#kwt1htp), a scenes file, and any
 	// file in a `tests` folder, fixtures and helpers alike (Kirk, Dec 18), so this rule and base/consistency-no-console
 	// agree on what a test is (Kirk, 2026-11-06, #4b337jk).
-	if source_name.IsTestMaterial(fileName, fromRoot) {
+	if source_name.IsTestMaterial(fileName, fromRoot, routes) {
 		return true
 	}
 	for _, testPath := range consistencyNoBareThrowTestPaths {

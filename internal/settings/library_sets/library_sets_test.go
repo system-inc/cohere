@@ -342,7 +342,7 @@ func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
 	}
 	for _, exception := range Exceptions {
 		for _, name := range names {
-			want := source_name.IsTestMaterial(name, "/"+name)
+			want := source_name.IsTestMaterial(name, "/"+name, nil)
 			if got := settings_file.MatchAny(exception.Files, name); got != want {
 				test.Errorf("the exception for %s matches %s: %v, and a test file or one under tests is %v",
 					exception.Rule, name, got, want)

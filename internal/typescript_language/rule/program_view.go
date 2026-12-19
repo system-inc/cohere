@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/core"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/microsoft/TypeScript/tsc/shim/vfs"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 type programView struct {
@@ -62,6 +63,11 @@ func (view *programView) GetCurrentDirectory() string {
 func (view *programView) UseCaseSensitiveFileNames() bool {
 	view.require(ReadsCompilerOptions, "UseCaseSensitiveFileNames")
 	return view.program.UseCaseSensitiveFileNames()
+}
+
+func (view *programView) TestsRoutes() source_name.TestsRoutes {
+	view.require(ReadsCompilerOptions, "TestsRoutes")
+	return TestsRoutesOf(view.program)
 }
 
 func (view *programView) IsSourceFileDefaultLibrary(path tspath.PathKey) bool {

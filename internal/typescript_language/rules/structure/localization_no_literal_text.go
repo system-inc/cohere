@@ -15,7 +15,6 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/jsx"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -167,7 +166,7 @@ var LocalizationNoLiteralText = rule.Rule[LocalizationNoLiteralTextOptions]{
 		}
 		// Test material's JSX is a fixture the runner renders and the test asserts on, and no person reads it, so it
 		// costs its path test and nothing more.
-		if source_name.IsTestMaterial(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()) {
+		if ruleContext.IsTestMaterial() {
 			return nil
 		}
 		if !FileContextFor(ruleContext.SourceFile.FileName().AsString(), ruleContext.FilePathFromRoot()).IsReactFile {

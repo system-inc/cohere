@@ -160,6 +160,13 @@ func IsRouteHandlerFile(appDirectory string, filePath string, pageExtensions []s
 	return isRoutingFile(appDirectory, filePath, pageExtensions, []string{"route"})
 }
 
+// IsPageOrRouteFile reports whether filePath is a `page` or a `route` of the app directory appDirectory
+// (AppDirectoryOf), with one of pageExtensions, anywhere beneath it but in a private folder: the two files that make
+// the folder holding them a route Next serves, every other folder of the app directory being only a segment of one.
+func IsPageOrRouteFile(appDirectory string, filePath string, pageExtensions []string) bool {
+	return isRoutingFile(appDirectory, filePath, pageExtensions, []string{"page", "route"})
+}
+
 // renderedFileStems are the App Router files Next renders as part of a page, by the stem of their name.
 var renderedFileStems = []string{
 	"page", "layout", "template", "loading", "error", "global-error", "not-found", "global-not-found", "forbidden",

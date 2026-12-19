@@ -5,7 +5,6 @@ import (
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -85,6 +84,9 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 	Name:             "nexus/consistency-require-assert-reason",
 	NoListener:       rule.NoListenerDeclinesIrrelevantFiles,
 	NeedsTypeChecker: true,
+	// Whether the file is test material reads its path from the project root and the `tests` folders Next serves as
+	// routes, both the program's compiler options (rule.Context.IsTestMaterial).
+	ProgramReads: rule.ReadsCompilerOptions,
 	// Reads other files only through shape readers: rule.ExportNameIn, and the parameter names of a resolved
 	// signature, which a declaration's shape holds.
 	TypeReach: rule.TypeReachShapes,
@@ -92,13 +94,11 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 		if ruleContext.SourceFile == nil || ruleContext.TypeChecker == nil {
 			return nil
 		}
-		settings, configured := options.Read()
-		if !configured {
+		if _, configured := options.Read(); !configured {
 			// No root was handed in, so a `tests` folder of the project cannot be told from one above it.
 			return nil
 		}
-		fileName := ruleContext.SourceFile.FileName().AsString()
-		if source_name.IsTestMaterial(fileName, rule.PathFromRoot(settings.ProjectRoot, fileName)) {
+		if ruleContext.IsTestMaterial() {
 			return nil
 		}
 		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")
