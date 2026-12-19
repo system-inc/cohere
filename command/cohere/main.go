@@ -12,6 +12,8 @@ import (
 	"github.com/system-inc/cohere/internal/driver"
 	"github.com/system-inc/cohere/internal/release/provenance"
 	"github.com/system-inc/cohere/internal/settings/carried_sets"
+	// Links cohere's TypeScript rules, which the driver reads from the catalog they register in.
+	_ "github.com/system-inc/cohere/internal/typescript_language/every_rule"
 )
 
 // main is the one place the process exits, and the one place a run reads the process: it hands driver.RunRequest

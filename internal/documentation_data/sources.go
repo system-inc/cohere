@@ -10,6 +10,8 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/library_sets"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
+	// Links cohere's TypeScript rules, which register themselves in the catalog this reads.
+	_ "github.com/system-inc/cohere/internal/typescript_language/every_rule"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )

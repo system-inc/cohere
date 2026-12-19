@@ -13,7 +13,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/house_sets"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // Zero config is the house stack (Kirk, 2026-10-04, #bfxz13m): a project with no Cohere.ts,
@@ -72,7 +72,7 @@ func loadLintConfigurationOver(
 	)
 	// Settings for rules the house does not apply would be read by nothing, which is the silent drop
 	// reading them exists to end (#gj5nm6e). The run says so instead, with the way out.
-	if detection.TailwindEntryPoint == "" && tailwind.WritesSettings(ownSettings) {
+	if detection.TailwindEntryPoint == "" && tailwind_entry_point.WritesSettings(ownSettings) {
 		return nil, fmt.Errorf("%s writes settings[\"better-tailwindcss\"], and zero config does not apply %s: %s. "+
 			"Nothing would read those settings, so name its stylesheet in them as entryPoint, name %q in "+
 			"\"extends\", or remove them", location.LintConfigFileName, settings.TailwindSetName,

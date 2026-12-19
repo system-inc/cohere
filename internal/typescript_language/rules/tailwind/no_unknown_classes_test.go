@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	tailwindcollapse "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // Expectations measured against the real plugin, and against the real corpus for the silent half.
@@ -32,7 +33,7 @@ import (
 
 // unknownFixtureStylesheetPath is where the fixture writes its root stylesheet.
 //
-// The first entry in `tailwindEntryPointCandidates`, so the rule's own entry-point search finds it
+// The first entry in `tailwind_entry_point's entryPointCandidates`, so the rule's own entry-point search finds it
 // by the same path it uses on a real repository.
 const unknownFixtureStylesheetPath = "app/_theme/styles/theme.css"
 
@@ -599,7 +600,7 @@ func independentLiveSystem(test *testing.T) *tailwindcollapse.LoadedDesignSystem
 
 	system, loadDesignSystemError := tailwindcollapse.LoadDesignSystem(tailwindcollapse.LoadOptions{
 		EntryPoint:          entryPoint,
-		TailwindPackageRoot: findTailwindPackageRoot(staging, diskFileExists),
+		TailwindPackageRoot: tailwind_entry_point.FindPackageRoot(staging, diskFileExists),
 	})
 	if loadDesignSystemError != nil {
 		test.Fatalf("loading the independent design system: %v", loadDesignSystemError)

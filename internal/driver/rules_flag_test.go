@@ -57,12 +57,13 @@ func TestRulesFlagListsEveryRegisteredRule(test *testing.T) {
 	}
 }
 
-// testOnlyRegistrants is each package this command's test binary links that its binary does not and that registers
-// rules (rule.Register in a file of its own), by import path, from go list over this package with and without its
-// tests, its inputs recorded so Go's test cache keys the result on every file the listing reads.
+// testOnlyRegistrants is each package this package's test binary links that the cohere binary (command/cohere, which
+// imports every_rule for the driver) does not and that registers rules (rule.Register in a file of its own), by import
+// path, from go list over this package with its tests and over the binary, its inputs recorded so Go's test cache keys
+// the result on every file the listing reads.
 func testOnlyRegistrants(test *testing.T) []string {
 	test.Helper()
-	build_inputs.Record(test, ".", ".")
+	build_inputs.Record(test, ".", ".", "../../command/cohere")
 	list := func(arguments ...string) map[string]string {
 		test.Helper()
 		// A worktree's VCS state can't be read in every checkout, and listing what links needs none of it.
@@ -86,7 +87,7 @@ func testOnlyRegistrants(test *testing.T) []string {
 		}
 		return packages
 	}
-	binary := list(".")
+	binary := list("../../command/cohere")
 	registrants := []string{}
 	for importPath, files := range list("-test", ".") {
 		directory, names, _ := strings.Cut(files, "\t")

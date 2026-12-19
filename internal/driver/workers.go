@@ -9,13 +9,13 @@ import (
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/nexus"
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 )
 
 // workerRuleNames are the rules that judge a file by the workers that run it, the only readers of the run's workers.
 var workerRuleNames = []string{
-	nexus.CorrectnessNoNodeGlobalOnWorkerd.Name,
-	nexus.BoundaryNoWorkerTranslationsImport.Name,
+	rule_names.CorrectnessNoNodeGlobalOnWorkerd,
+	rule_names.BoundaryNoWorkerTranslationsImport,
 }
 
 // attachWorkers finds the wrangler configs in the project's directories and what each runs on workerd
