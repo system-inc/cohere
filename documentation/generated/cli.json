@@ -63,6 +63,11 @@
             "usage": "in a Go project, check only this machine's build, not every build its files name (another GOOS, cgo, a build tag), and name each file only another build compiles as not checked"
         },
         {
+            "name": "jobs",
+            "argument": "int",
+            "usage": "with --stdin-files, how many records run at once (default: one per core)"
+        },
+        {
             "name": "json",
             "usage": "print newline-delimited JSON for a program to read, described by schema/CohereOutput.schema.json"
         },
@@ -130,6 +135,10 @@
             "name": "stdin-filepath",
             "argument": "string",
             "usage": "with --fix, read one file's text from stdin and print what --fix (and --format, if named) would write for the file at this path, writing nothing to disk"
+        },
+        {
+            "name": "stdin-files",
+            "usage": "with --fix, read framed records of working directory, path and text from stdin and answer each, in order, with what --stdin-filepath would print and exit with for it, writing nothing to disk"
         },
         {
             "name": "timeline",

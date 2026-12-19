@@ -388,6 +388,8 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 | `--formats LIST`            | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
 | `--host-build-only`         | in a Go project, check this machine's build alone, not every build its files name       |
 | `--stdin-filepath PATH`     | with `--fix`, read one file from stdin and print the fixed text, writing nothing        |
+| `--stdin-files`             | with `--fix`, answer many `--stdin-filepath` saves from one framed stdin stream         |
+| `--jobs N`                  | with `--stdin-files`, how many records run at once (default: one per core)              |
 
 ### Reports and Output
 

@@ -81,6 +81,10 @@ type cohereInvocation struct {
 	// formatIgnores gathers the format transform's findings about format-ignore directives, nil until the run
 	// decides whether it writes (see format_ignores.go).
 	formatIgnores *formatIgnores
+	// stdinCheckers is how many checkers the graph of an editor's save is built with, zero for the build's default of
+	// one per core. A batch of saves (stdin_files.go) sets it to one while several records run at once, so the records
+	// share the cores rather than each asking for all of them.
+	stdinCheckers int
 	// programBuilds are this invocation's builds, in the order they ran.
 	programBuilds struct {
 		lock   sync.Mutex

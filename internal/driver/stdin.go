@@ -152,6 +152,7 @@ func stdinProposals(
 		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      request.Location.Root,
 		SingleThreaded:        request.SingleThreaded,
+		Checkers:              invocation.stdinCheckers,
 		Overlay:               map[string]string{path: text},
 	})
 	if buildError != nil {

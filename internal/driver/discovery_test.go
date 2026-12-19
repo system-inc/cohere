@@ -362,6 +362,7 @@ func TestDiscoveryAppliesOnlyToARunThatNamesNoProject(test *testing.T) {
 		"print-configuration",
 		"explain",
 		"stdin-filepath",
+		"stdin-files",
 		"version",
 	} {
 		if discoveryApplies(map[string]bool{named: true}, nil) {

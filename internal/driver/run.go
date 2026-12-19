@@ -260,6 +260,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		return ending, nil
 	}
 	flagValue := flagValueOf(commandLine)
+	if flagValue("stdin-files") == "true" || flagValue("jobs") != "0" {
+		return runStdinFiles(invocation, commandLine)
+	}
 	if *openFiles {
 		invocation.open = &openReport{}
 		dropVerdict(invocation)
@@ -1991,8 +1994,7 @@ func registeredRuleNames() []string {
 	return names
 }
 
-// round trims a duration to milliseconds, which is the resolution any of these numbers means
-// anything at.
+// round trims a duration to milliseconds, the resolution any of these numbers means anything at.
 func round(duration time.Duration) time.Duration {
 	return duration.Round(time.Millisecond)
 }

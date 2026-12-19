@@ -51,7 +51,7 @@ const startedInVariable = "COHERE_STARTED_IN"
 // any of them never discovers (discoveryApplies).
 var narrowingFlags = []string{
 	"tsconfig", "rules", "rules-enabled", "print-configuration", "version", "cache-dump", "explain", "stdin-filepath",
-	"profile",
+	"stdin-files", "profile",
 }
 
 // discoveryApplies reports whether a run discovers its projects. Anything that names one project, a
