@@ -144,6 +144,41 @@ export const decoded = decode(readFileSync('../fixtures/vector.json', 'utf8'));`
 		[2]string{"'../fixtures/vector.json'", "codec/fixtures"})
 }
 
+// Tests grouped anywhere below a `tests` segment are in a tests folder, as api's integration tests are under
+// `workers/api/tests/modules/commerce/` and `workers/api/tests/command-line/`: no test there is misplaced, and no folder
+// below a `tests` segment is told to rename itself `tests`, the grouping folders holding only tests among them.
+func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsGroupedBelowATestsTree(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"workers/api/modules/commerce/Orders.ts":                 `export const orders = 1;`,
+		"workers/api/command-line/Run.ts":                        `export const run = 1;`,
+		"workers/api/Main.ts":                                    `import { orders } from './modules/commerce/Orders'; import { run } from './command-line/Run'; export const main = orders + run;`,
+		"workers/api/tests/modules/commerce/Checkout.Test.ts":    `import { orders } from '../../../modules/commerce/Orders'; import { cart } from './Cart'; export const checkedOut = orders + cart;`,
+		"workers/api/tests/modules/commerce/Cart.ts":             `export const cart = 1;`,
+		"workers/api/tests/command-line/CommandLineFlow.Test.ts": `import { run } from '../../command-line/Run'; export const flowed = run;`,
+	}
+	for _, name := range []string{
+		"workers/api/tests/modules/commerce/Checkout.Test.ts",
+		"workers/api/tests/modules/commerce/Cart.ts",
+		"workers/api/tests/command-line/CommandLineFlow.Test.ts",
+	} {
+		rule_testing.ExpectClean(test, runTestPlacement(test, files, name))
+	}
+	if reported := testMaterialReportedOf(test, files, "workers/api/tests/command-line/CommandLineFlow.Test.ts"); len(
+		reported,
+	) != 0 {
+		test.Errorf("reported %v, want no folder below a tests segment", reported)
+	}
+
+	// With nothing of the product importing them, the whole of `workers/` holds only what tests read, and is moved as
+	// material: its tests already sit in a `tests` folder, so they name no rename.
+	delete(files, "workers/api/Main.ts")
+	expectTestMaterialFindings(test,
+		runTestPlacement(test, files, "workers/api/tests/modules/commerce/Checkout.Test.ts"),
+		[2]string{"'../../../modules/commerce/Orders'", "workers"})
+}
+
 // A folder named `test` holding no test is product, never judged by its name: Nexus's `source/test/Test.ts`, with its
 // own test in `source/test/tests/Test.Test.ts`, is silent, and so is that test.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesAProductFolderNamedTest(test *testing.T) {

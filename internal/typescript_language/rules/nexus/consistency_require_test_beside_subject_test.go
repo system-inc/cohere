@@ -138,6 +138,65 @@ func TestConsistencyRequireTestBesideSubjectLeavesAFixtureInATestsFolder(test *t
 		"testApartFromSubject")
 }
 
+// A test whose import resolves to a file of its stem in the folder holding its `tests` folder is beside its subject,
+// however many other files of that stem it imports: Base's `source/foundation/graphql/tests/Decimal.Test.ts` imports
+// its `../Decimal` and Nexus's `Decimal` through a mapped path, in either order, and is silent. The same test without
+// its own `../Decimal` is apart from Nexus's, and reported.
+func TestConsistencyRequireTestBesideSubjectFindsItsSubjectAmongFilesOfItsStem(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"tsconfig.json": `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"types": [],
+		"paths": { "@nexus/source/*": ["./libraries/nexus/source/*"] }
+	},
+	"include": ["**/*.ts"]
+}`,
+		"libraries/nexus/source/numbers/Decimal.ts": `export class NexusDecimal { readonly value = 0; }`,
+		"source/foundation/graphql/Decimal.ts":      `export class GraphQlDecimal { readonly value = 0; }`,
+		"source/foundation/graphql/tests/Decimal.Test.ts": `import { NexusDecimal } from '@nexus/source/numbers/Decimal';
+import { GraphQlDecimal } from '../Decimal';
+export const both = [new NexusDecimal(), new GraphQlDecimal()];`,
+		"source/foundation/graphql/tests/Decimal.Node.Test.ts": `import { GraphQlDecimal } from '../Decimal';
+import { NexusDecimal } from '@nexus/source/numbers/Decimal';
+export const both = [new GraphQlDecimal(), new NexusDecimal()];`,
+		"source/foundation/money/tests/Decimal.Test.ts": `import { NexusDecimal } from '@nexus/source/numbers/Decimal';
+export const nexus = new NexusDecimal();`,
+	}
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/foundation/graphql/tests/Decimal.Test.ts"))
+	rule_testing.ExpectClean(test,
+		runTestBesideSubject(test, files, "source/foundation/graphql/tests/Decimal.Node.Test.ts"))
+	rule_testing.ExpectFindings(test,
+		runTestBesideSubject(test, files, "source/foundation/money/tests/Decimal.Test.ts"),
+		"testApartFromSubject")
+}
+
+// Integration tests grouped below a `tests` tree that holds no product, as api's `workers/api/tests/modules/commerce/`
+// keeps them, are named for no file they import, so each is silent.
+func TestConsistencyRequireTestBesideSubjectLeavesTestsGroupedBelowATestsTree(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"workers/api/modules/commerce/Orders.ts":                     `export const orders = 1;`,
+		"workers/api/command-line/Run.ts":                            `export const run = 1;`,
+		"workers/api/tests/modules/commerce/Checkout.Test.ts":        `import { orders } from '../../../modules/commerce/Orders'; export const checkedOut = orders;`,
+		"workers/api/tests/command-line/CommandLineFlow.Test.ts":     `import { run } from '../../command-line/Run'; export const flowed = run;`,
+		"workers/api/tests/modules/commerce/CheckoutFixture.ts":      `export const fixture = 1;`,
+		"workers/api/tests/modules/commerce/CheckoutFixture.Test.ts": `import { fixture } from './CheckoutFixture'; export const read = fixture;`,
+	}
+	for _, name := range []string{
+		"workers/api/tests/modules/commerce/Checkout.Test.ts",
+		"workers/api/tests/command-line/CommandLineFlow.Test.ts",
+		"workers/api/tests/modules/commerce/CheckoutFixture.Test.ts",
+	} {
+		rule_testing.ExpectClean(test, runTestBesideSubject(test, files, name))
+	}
+}
+
 // A test in a `tests` folder importing a file of its stem from anywhere but the folder holding that `tests` is
 // reported, and told the `tests/` folder beside its subject.
 func TestConsistencyRequireTestBesideSubjectReportsATestsFolderApartFromItsSubject(test *testing.T) {

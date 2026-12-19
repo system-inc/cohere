@@ -357,10 +357,13 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		folders.set[candidate] = true
 	}
 	// A reported folder holding a test or a scenes file is a `tests` folder by another name, so it is renamed `tests`
-	// where it sits rather than moved into one, `image-processing/test/` to `image-processing/tests/`.
+	// where it sits rather than moved into one, `image-processing/test/` to `image-processing/tests/`. A test already
+	// in a `tests` folder inside it is where it belongs, so it names no rename: the folder holding it moves as material
+	// does.
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) {
+		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) ||
+			source_name.IsInTestsFolder(rule.PathFromRoot(survey.projectRoot, fileName)) {
 			continue
 		}
 		if folder, inside := folders.folderOf(fileName); inside {
