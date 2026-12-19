@@ -436,6 +436,20 @@ struct CheckProofTests {
     }
 
     /*
+     Runs each job on a thread of its own, never on the cooperative pool. The two-runs test blocks threads by design (run
+     A on its pause, run B on A's lock), and its own steps, starting B and releasing A, must not wait behind the rest of
+     the suite: on a machine with fewer cores, the other tests kept the pool full for minutes and A was never released.
+     */
+    final class OwnThreadExecutor: TaskExecutor {
+        /* Unsafe only in that an unowned job must run exactly once: each is handed to one new thread, which runs it. */
+        func enqueue(_ job: consuming ExecutorJob) {
+            let unownedJob = UnownedJob(job)
+            let executor = unsafe asUnownedTaskExecutor()
+            Thread { unsafe unownedJob.runSynchronously(on: executor) }.start()
+        }
+    }
+
+    /*
      Two runs on one scratch at once: the second waits for the first (cache's review of 04d698c1f, hole 2). Core's
      `newer()` was checked, and the ledger holds Core, since Uses imports it. Run A, after another interface edit to
      Core, is paused by the test seam right after it clears Core's folder and before it emits. Meanwhile Core goes back
@@ -498,39 +512,38 @@ struct CheckProofTests {
             to: "Sources/Core/Core.swift",
             in: root,
         )
-        let first = Task { try await Self.types(root).compilerFindings }
-        var waited = 0
-        while !pause.paused.withLock({ $0 }), waited < 600 {
-            try await Task.sleep(for: .milliseconds(100))
-            waited += 1
-        }
-        try #require(pause.paused.withLock { $0 }, "run A never reached the seam")
+        let ownThreads = OwnThreadExecutor()
+        try await withTaskExecutorPreference(ownThreads) {
+            let first = Task(executorPreference: ownThreads) { try await Self.types(root).compilerFindings }
+            var waited = 0
+            while !pause.paused.withLock({ $0 }), waited < 600 {
+                try await Task.sleep(for: .milliseconds(100))
+                waited += 1
+            }
+            try #require(pause.paused.withLock { $0 }, "run A never reached the seam")
 
-        try CheckFixture.write(newer, to: "Sources/Core/Core.swift", in: root)
-        try CheckFixture.write(
-            "public func zed() -> Int { 1 }\n\npublic func zed2() -> Int { 4 }\n",
-            to: "Sources/Zed/Zed.swift",
-            in: root,
-        )
-        try CheckFixture.write(
-            "import Core\nimport Zed\n\nfunc uses() -> Int {\n    newer() + zed2()\n}\n",
-            to: "Sources/Uses/Uses.swift",
-            in: root,
-        )
-        let second = Task { try await Self.types(root).compilerFindings }
-        /*
-         Released from a queue of its own, never after a sleep on the cooperative pool: runs A and B each hold one of
-         its threads while they wait, and on a machine whose pool other tests fill, a sleep there may never resume, so
-         A would never be released and every test waiting behind it would stop.
-         */
-        DispatchQueue(label: "cohere-swift.tests.two-runs-release").asyncAfter(deadline: .now() + .seconds(10)) {
-            pause.release.signal()
+            try CheckFixture.write(newer, to: "Sources/Core/Core.swift", in: root)
+            try CheckFixture.write(
+                "public func zed() -> Int { 1 }\n\npublic func zed2() -> Int { 4 }\n",
+                to: "Sources/Zed/Zed.swift",
+                in: root,
+            )
+            try CheckFixture.write(
+                "import Core\nimport Zed\n\nfunc uses() -> Int {\n    newer() + zed2()\n}\n",
+                to: "Sources/Uses/Uses.swift",
+                in: root,
+            )
+            let second = Task(executorPreference: ownThreads) { try await Self.types(root).compilerFindings }
+            /* Released from a queue of its own ten seconds on, once B has had time to reach A's lock and wait there. */
+            DispatchQueue(label: "cohere-swift.tests.two-runs-release").asyncAfter(deadline: .now() + .seconds(10)) {
+                pause.release.signal()
+            }
+            _ = try await first.value
+            #expect(!pause.outlived.withLock { $0 }, "run A was never released, so it went on past its bound")
+            let findings = try await second.value
+            #expect(findings.isEmpty, "run B read Core's emptied folder: \(findings)")
+            #expect(InterfaceEmit.Ledger.stored(scratchPath: scratch)?.targets.contains("Core") == true)
         }
-        _ = try await first.value
-        #expect(!pause.outlived.withLock { $0 }, "run A was never released, so it went on past its bound")
-        let findings = try await second.value
-        #expect(findings.isEmpty, "run B read Core's emptied folder: \(findings)")
-        #expect(InterfaceEmit.Ledger.stored(scratchPath: scratch)?.targets.contains("Core") == true)
     }
 
     /*
