@@ -10134,7 +10134,7 @@
                 "elements": "one",
                 "anchorsPaths": true
             },
-            "messageIds": ["testMaterialOutsideTestsFolder", "testSupportOutsideTestsFolder"],
+            "messageIds": ["testMaterialOutsideTestsFolder", "testOutsideTestsFolder", "testSupportOutsideTestsFolder"],
             "sets": [
                 {
                     "set": "cohere:next",

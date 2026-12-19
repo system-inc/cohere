@@ -211,4 +211,16 @@ func TestConsistencyRequireTestBesideSubjectJudgesNothingWithoutARoot(test *test
 		func(string) rule.Given[ProjectRootOptions] { return rule.Given[ProjectRootOptions]{} },
 	)
 	rule_testing.ExpectClean(test, result)
+
+	// A test in the `tests/` folder beside its subject is silent without a root as with one. Shorter than the mirrored
+	// test, it is the clean case the docs show, since a case run with a root is never shown, so a reader sees the
+	// layout the rule asks for rather than a mirrored test a run with a root reports.
+	files["source/tests/Run.Test.ts"] = `import { run } from '../Run'; export const ran = run();`
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesGivenFor(
+		test,
+		ConsistencyRequireTestBesideSubject,
+		files,
+		"source/tests/Run.Test.ts",
+		func(string) rule.Given[ProjectRootOptions] { return rule.Given[ProjectRootOptions]{} },
+	))
 }

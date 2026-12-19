@@ -634,6 +634,18 @@ func TestConsistencyRequireTestMaterialInTestsFolderJudgesOnlyTestsWithARoot(tes
 		func(string) rule.Given[TestMaterialOptions] { return rule.Given[TestMaterialOptions]{} },
 	)
 	rule_testing.ExpectClean(test, unconfigured)
+
+	// A test in its module's `tests/` folder is silent without a root as with one
+	// (TestConsistencyRequireTestMaterialInTestsFolderLeavesATestInItsTestsFolder). Shorter than the codec's, it is
+	// the clean case the docs show, since a case run with a root is never shown, so a reader sees the layout the rule
+	// asks for rather than a test beside its subject that a run with a root reports.
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesGivenFor(
+		test,
+		ConsistencyRequireTestMaterialInTestsFolder,
+		placementModule(),
+		"source/tests/Run.Test.ts",
+		func(string) rule.Given[TestMaterialOptions] { return rule.Given[TestMaterialOptions]{} },
+	))
 }
 
 // A reach lands in a reported folder when it is the folder or sits anywhere below it, and a sibling whose name starts
