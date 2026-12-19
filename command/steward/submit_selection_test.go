@@ -9,59 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
-	estree_tree_tests "github.com/system-inc/cohere/internal/format/estree/tree_tests"
-	native_tree_tests "github.com/system-inc/cohere/internal/format/native/tree_tests"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/testing/settings_fixture"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
-
-// submit tests every package of the module but the fast tier's integrate-only packages and the heavy whole-tree
-// readers, which it leaves to the job, saying them, and runs the light whole-tree readers among the rest: a package no
-// import of the change reaches, as one whose test reads a changed file by path, is still tested, and Go's cache replays
-// it when nothing it reads moved (the Go Square's cure on #3ckdkby).
-func TestSubmitTestsEveryPackageButTheJobsOwn(test *testing.T) {
-	test.Parallel()
-	tested, left := submitTested([]string{".", "./internal/edit", "./internal/driver",
-		"./internal/go_language/load", "./internal/release/changelog", "./internal/testing/guard",
-		"./internal/testing/guard/file_size"})
-	want := []string{".", "./internal/edit", "./internal/release/changelog", "./internal/testing/guard",
-		"./internal/testing/guard/file_size"}
-	if !slices.Equal(tested, want) {
-		test.Errorf("submit tests %q, want %q", tested, want)
-	}
-	if want := []string{"./internal/driver", "./internal/go_language/load"}; !slices.Equal(left, want) {
-		test.Errorf("submit left %q to the job, want %q", left, want)
-	}
-}
-
-// submit's tests run with the fast tier's variable and the gates of estree and native open, the two gated readers of
-// submitLightReaders, so their proofs over every TypeScript fixture run before a change queues, and with every other
-// reader's gate shut, since submit leaves those readers to the job. What the caller's environment holds stands before
-// them.
-func TestSubmitsTestsOpenTheGatesOfItsLightReadersAlone(test *testing.T) {
-	test.Parallel()
-	environment := submitTestsEnvironment([]string{"HOME=/home", "PWD=/tree"})
-	want := []string{"HOME=/home", "PWD=/tree", fastTierVariable + "=1", estree_tree_tests.Gate + "=1",
-		native_tree_tests.Gate + "=1"}
-	if !slices.Equal(environment, want) {
-		test.Errorf("submit's tests run in %q, want %q", environment, want)
-	}
-	shut := 0
-	for _, reader := range whole_tree_readers.Readers {
-		if reader.Gate == "" || slices.Contains(submitLightReaders, reader.Directory) {
-			continue
-		}
-		shut++
-		if slices.Contains(environment, reader.Gate+"=1") {
-			test.Errorf("submit opens %s, the gate of %s, which it leaves to the job", reader.Gate, reader.Directory)
-		}
-	}
-	if shut == 0 {
-		test.Error("no reader left to the job has a gate, so nothing shows submit keeps one shut")
-	}
-}
 
 // submit's cohere checks the package of each Go file the change touches, a deleted one's included, so a sibling the
 // change never touched is judged too, and each other file still in the tree that cohere formats: TypeScript, Adamic's

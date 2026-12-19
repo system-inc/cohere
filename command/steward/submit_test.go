@@ -16,20 +16,18 @@ import (
 	"github.com/system-inc/cohere/internal/testing/executable_testing"
 )
 
-// steward submit (submit.go, #xg8w9hk): every quick check on the author's worktree's head, each said, and only when
-// all pass the push and the pull request, so a red the checks could have said never costs a queue cycle.
+// steward submit (submit.go, #xg8w9hk): the preflight and cohere on the author's worktree's head, each said, and only
+// when both pass the push and the pull request, so a red the checks could have said never costs a queue cycle. It runs
+// no test (#jtrxy7x), and says so.
 
 // submitFixture is an integrate job's fixture as an author submits from it: worktree a is the author's, origin a bare
-// repository of the test's own holding main, gh a stand-in on the path that keeps its arguments and prints
-// submitAddress, and the tests check a stand-in (submitTestsVariable) that keeps where it ran.
+// repository of the test's own holding main, and gh a stand-in on the path that keeps its arguments and prints
+// submitAddress.
 type submitFixture struct {
 	*integrateJobFixture
 	origin string
-	// ghArguments is what gh was handed, each argument ended by a zero byte, missing when gh never ran; testsRuns each
-	// directory the tests check ran in, one a line, missing when it never ran.
+	// ghArguments is what gh was handed, each argument ended by a zero byte, missing when gh never ran.
 	ghArguments string
-	testsRuns   string
-	tests       string
 	path        string
 }
 
@@ -42,6 +40,12 @@ const (
 	submitFixtureBranch = "integrate/" + fixtureTask + "-a-module-measured-and"
 )
 
+// submitNoTestsLine is the line submit says once its checks pass, and the pull request's body says, written out here
+// rather than read from submitNoTestsSaid, so a change to its words is a change to this test too: it must say plainly
+// that no test has run, that every test runs in CI, and that Loom's proof is where the first test verdict appears.
+const submitNoTestsLine = "no test has run yet: every test runs in CI on a box, and Loom's proof of the pull request " +
+	"is where the first test verdict appears"
+
 // newSubmitFixture is a submitFixture with origin holding main as it is now.
 func newSubmitFixture(test *testing.T) *submitFixture {
 	test.Helper()
@@ -49,7 +53,6 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 		origin: filepath.Join(test.TempDir(), "origin.git")}
 	stand := test.TempDir()
 	fixture.ghArguments = filepath.Join(stand, "gh-arguments")
-	fixture.testsRuns = filepath.Join(stand, "tests-runs")
 	ghDirectory := filepath.Join(stand, "bin")
 	if makeError := os.MkdirAll(ghDirectory, 0o755); makeError != nil {
 		test.Fatal(makeError)
@@ -57,11 +60,6 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 	if writeError := executable_testing.WriteFile(filepath.Join(ghDirectory, "gh"), []byte("#!/bin/sh\n"+
 		"printf '%s\\0' \"$@\" > "+shellQuoted(fixture.ghArguments)+"\necho "+submitAddress+"\n"),
 		0o755); writeError != nil {
-		test.Fatal(writeError)
-	}
-	fixture.tests = filepath.Join(stand, "tests")
-	if writeError := executable_testing.WriteFile(fixture.tests, []byte("#!/bin/sh\npwd -P >> "+
-		shellQuoted(fixture.testsRuns)+"\n"), 0o755); writeError != nil {
 		test.Fatal(writeError)
 	}
 	// The fixture's own path, its stand-in go first, the last of the name being the one a child reads.
@@ -79,8 +77,8 @@ func newSubmitFixture(test *testing.T) *submitFixture {
 }
 
 // submit runs steward submit with arguments in worktree a, as its author runs it, environment added to the
-// fixture's: the documentation's replay store under the fixture's home, a land scan passing every text, the
-// tests check and gh the fixture's stand-ins, and no proof reader.
+// fixture's: the documentation's replay store under the fixture's home, a land scan passing every text, gh the
+// fixture's stand-in, and no proof reader.
 func (fixture *submitFixture) submit(environment []string, arguments ...string) preflightOnlyRan {
 	fixture.test.Helper()
 	return fixture.submitFrom(fixture.worktree("a"), environment, arguments...)
@@ -95,7 +93,7 @@ func (fixture *submitFixture) submitFrom(worktree string, environment []string, 
 	run.Dir, run.Env = worktree, append(append(release.WithoutVariable(fixture.environment, submitProofReaderVariable),
 		"XDG_CACHE_HOME="+filepath.Join(fixture.home, ".cache"),
 		preflightOnlyLandScanVariable+"="+writeLandScanStandIn(fixture.test, preflightOnlyLandScanPasses),
-		submitTestsVariable+"="+fixture.tests, "PATH="+fixture.path), environment...)
+		"PATH="+fixture.path), environment...)
 	var output bytes.Buffer
 	var errorOutput bytes.Buffer
 	run.Stdout, run.Stderr = &output, &errorOutput
@@ -127,15 +125,9 @@ func (fixture *submitFixture) ghCalled() []string {
 	return strings.Split(strings.TrimSuffix(called, "\x00"), "\x00")
 }
 
-// testsRan is each directory the tests check ran in.
-func (fixture *submitFixture) testsRan() []string {
-	fixture.test.Helper()
-	return strings.Fields(string(readMaybeMissing(fixture.test, fixture.testsRuns)))
-}
-
 // A worktree with a change, staged or not, or a file the head doesn't track and git doesn't ignore, is refused naming
-// its path, before anything is fetched, checked or pushed: a pull request carries commits, while cohere's check and
-// the tests read the working tree, so a file left out of the commit would pass here and fail the job.
+// its path, before anything is fetched, checked or pushed: a pull request carries commits, while cohere's check reads
+// the working tree, so a file left out of the commit would pass here and fail the job.
 func TestSubmitRefusesADirtyWorktree(test *testing.T) {
 	test.Parallel()
 	for _, dirtied := range []struct {
@@ -169,8 +161,8 @@ func TestSubmitRefusesADirtyWorktree(test *testing.T) {
 			if after := fixture.originBranches(); after != before {
 				test.Errorf("a refused submit pushed:\n%s\nfrom\n%s", after, before)
 			}
-			if called, tiers := fixture.ghCalled(), fixture.testsRan(); called != nil || len(tiers) != 0 {
-				test.Errorf("a refused submit ran gh %q and the tests in %q", called, tiers)
+			if called := fixture.ghCalled(); called != nil {
+				test.Errorf("a refused submit ran gh %q", called)
 			}
 		})
 	}
@@ -178,9 +170,8 @@ func TestSubmitRefusesADirtyWorktree(test *testing.T) {
 
 // The checks run cheapest first and stop at the first that fails, so a refusal a check says in seconds never waits on
 // the ones after it (#3ckdkby): the preflight refusing the merge's stale documentation, which main holds and the head
-// never saw, runs neither cohere nor the tests; cohere refusing its finding on a file the change touches runs no tests.
-// Each says its words and its verdict line, the checks not run say so, and the run's seconds come last. It exits 1,
-// nothing pushed and no pull request opened.
+// never saw, never runs cohere. Each says its words and its verdict line, a check not run says so, and the run's
+// seconds come last. It exits 1, nothing pushed and no pull request opened.
 func TestSubmitStopsAtTheFirstFailure(test *testing.T) {
 	test.Parallel()
 	for _, failing := range []struct {
@@ -191,11 +182,9 @@ func TestSubmitStopsAtTheFirstFailure(test *testing.T) {
 	}{
 		{"the preflight", submitPreflightSaid,
 			"steward: the integrate job would refuse the merge at its documentation check, which exited 1 ",
-			[]string{submitPreflightSaid + ": failed (exit 1) in ", submitCohereSaid + ": not run",
-				submitTestsSaid + ": not run"}},
+			[]string{submitPreflightSaid + ": failed (exit 1) in ", submitCohereSaid + ": not run"}},
 		{"cohere", submitCohereSaid, "alpha/alpha.go:3:1 planted-rule a planted finding",
-			[]string{submitPreflightSaid + ": passed in ", submitCohereSaid + ": failed (exit 1) in ",
-				submitTestsSaid + ": not run"}},
+			[]string{submitPreflightSaid + ": passed in ", submitCohereSaid + ": failed (exit 1) in "}},
 	} {
 		test.Run(failing.name, func(test *testing.T) {
 			test.Parallel()
@@ -246,9 +235,6 @@ func TestSubmitStopsAtTheFirstFailure(test *testing.T) {
 				(failing.said == submitCohereSaid) {
 				test.Errorf("cohere ran is %v with %s failing", ranCohere, failing.name)
 			}
-			if tests := fixture.testsRan(); len(tests) != 0 {
-				test.Errorf("the tests ran in %q after %s failed", tests, failing.name)
-			}
 			if after := fixture.originBranches(); after != before {
 				test.Errorf("a failed submit pushed:\n%s\nfrom\n%s", after, before)
 			}
@@ -272,9 +258,8 @@ func submitVerdicts(output string) []string {
 
 // Every check passing, the head is pushed to the branch made of the title on origin and the pull request opened onto
 // main with gh, titled with its task, a title that lacks one having ` (#<task>)` added and one that has it kept as it
-// is, its body each check's verdict; cohere ran on the packages the change touches and the tests check in the worktree,
-// and the pull request's
-// address is the last line.
+// is, its body each check's verdict and that no test has run yet; cohere ran on the packages the change touches, and
+// the pull request's address is the last line.
 func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 	test.Parallel()
 	for _, titled := range []struct{ name, title string }{
@@ -307,7 +292,7 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 				test.Fatalf("gh was handed %q, want %q and a body", called, want)
 			}
 			for _, said := range []string{shortCommit(head), "- " + submitPreflightSaid + ": passed in ",
-				"- " + submitCohereSaid + ": passed in ", "- " + submitTestsSaid + ": passed in "} {
+				"- " + submitCohereSaid + ": passed in ", "- " + submitNoTestsLine + "\n"} {
 				if !strings.Contains(called[len(want)], said) {
 					test.Errorf("the pull request's body doesn't say %q:\n%s", said, called[len(want)])
 				}
@@ -317,10 +302,6 @@ func TestSubmitPushesAndOpensWhenEveryCheckPasses(test *testing.T) {
 			if arguments, want := string(readMaybeMissing(test, fixture.cohereArguments)),
 				"--no-fix\n--json\nalpha\ncommand/cohere\ninternal/driver\n"; arguments != want {
 				test.Errorf("cohere on the head was handed %q, want %q", arguments, want)
-			}
-			if tiers, tree := fixture.testsRan(), fixture.resolvedSubmitTree(); !slices.Equal(tiers,
-				[]string{tree}) {
-				test.Errorf("the tests check ran in %q, want once in submit's tree %s", tiers, tree)
 			}
 		})
 	}
@@ -346,7 +327,8 @@ func TestSubmitRunsCohereOnAMarkdownOnlyChange(test *testing.T) {
 	}
 }
 
-// --dry-run runs every check and says what it would push and open, and pushes nothing and runs no gh.
+// --dry-run runs the preflight and cohere alone, says no test has run yet and where the first test verdict appears,
+// and says what it would push and open, pushing nothing and running no gh.
 func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	test.Parallel()
 	fixture := newSubmitFixture(test)
@@ -358,14 +340,25 @@ func TestSubmitsDryRunPushesAndOpensNothing(test *testing.T) {
 	if ran.exit != 0 || !strings.HasSuffix(ran.output, want) {
 		test.Fatalf("submit exited %d and said %q, want 0 ending %q:\n%s", ran.exit, ran.output, want, ran.errors)
 	}
+	verdicts := submitVerdicts(ran.output)
+	wants := []string{submitPreflightSaid + ": passed in ", submitCohereSaid + ": passed", "the checks took ",
+		submitNoTestsLine, "a dry run, so nothing pushed: "}
+	if len(verdicts) != len(wants) {
+		test.Fatalf("submit's lines read %q, want %d beginning %q", verdicts, len(wants), wants)
+	}
+	for index, want := range wants {
+		if !strings.HasPrefix(verdicts[index], want) {
+			test.Errorf("line %d reads %q, want it to begin %q", index, verdicts[index], want)
+		}
+	}
+	if verdicts[3] != submitNoTestsLine {
+		test.Errorf("the line after the checks reads %q, want exactly %q", verdicts[3], submitNoTestsLine)
+	}
 	if after := fixture.originBranches(); after != before {
 		test.Errorf("a dry run pushed:\n%s\nfrom\n%s", after, before)
 	}
 	if called := fixture.ghCalled(); called != nil {
 		test.Errorf("a dry run ran gh %q", called)
-	}
-	if tiers := fixture.testsRan(); len(tiers) != 1 {
-		test.Errorf("a dry run ran the tests check in %q, want once", tiers)
 	}
 }
 
@@ -384,8 +377,8 @@ func TestSubmitRefusesABranchOriginHas(test *testing.T) {
 	if after := fixture.originBranches(); after != before {
 		test.Errorf("submit moved origin's branches:\n%s\nfrom\n%s", after, before)
 	}
-	if called, tiers := fixture.ghCalled(), fixture.testsRan(); called != nil || len(tiers) != 0 {
-		test.Errorf("a refused submit ran gh %q and the tests in %q", called, tiers)
+	if called := fixture.ghCalled(); called != nil {
+		test.Errorf("a refused submit ran gh %q", called)
 	}
 }
 

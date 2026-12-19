@@ -9,38 +9,19 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/system-inc/cohere/command/steward/internal/whole_tree_readers"
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_submodule"
 )
 
-// What submit checks (#3ckdkby, Kirk, with the Go Square's two cures): enough to refuse in seconds what would waste an
-// integration cycle, and no second gate, since the integrate job runs every package and the full self-check on
-// Shackler's warm cache.
+// What submit's cohere checks (#3ckdkby, Kirk): enough to refuse in seconds what would waste an integration cycle, and
+// no second gate, since the integrate job runs cohere over the whole merge on Shackler's warm cache.
 //
 // cohere checks the packages that hold a changed Go file, whole, the changed TypeScript files with their program's
 // type-check, and every other changed file cohere formats, Markdown, JSON, YAML, CSS and GraphQL: a finding can land
 // in a file the change never touched, as a declaration whose last use was deleted or a file whose name a renamed type
 // no longer matches, and a package is the grain Go's findings are made at. A finding across packages stays the job's.
-//
-// The tests are every package of the module but the ones left to the job, and Go's test cache, which knows each test's
-// imports and every file it reads, reruns only what the change moved. A reach of our own by imports would miss a test
-// that reads another package's file by path, a golden file or the changelog, and is ours to get wrong.
-
-// submitLightReaders are the whole-tree readers submit runs, each seconds on a warm cache: the guards a change most
-// often trips, the source guards, the size guard and the environment variables' guard, and the formatter's estree and
-// native, gated readers whose gates submit opens (submitTestsEnvironment), so their tree tests, the formatter's proofs
-// over every TypeScript fixture, run too and a change to the formatter is checked before it queues. Every other
-// whole-tree reader is left to the job (submitLeftToTheJob).
-var submitLightReaders = []string{
-	"internal/testing/guard",
-	"internal/testing/guard/file_size",
-	"internal/testing/guard/environment_variables",
-	"internal/format/estree",
-	"internal/format/native",
-}
 
 // submitChangedFiles are the files head changes against where it leaves origin's main, which submit fetched, as
 // `git diff --name-only` names them, deleted ones among them.
@@ -54,55 +35,6 @@ func submitChangedFiles(worktree string, head string) ([]string, error) {
 		return nil, fmt.Errorf("reading what %s changes: %w", shortCommit(head), diffError)
 	}
 	return strings.FieldsFunc(names, func(character rune) bool { return character == '\n' }), nil
-}
-
-// submitLeftToTheJob is what submit leaves of the module's packages to the integrate job, by pattern: the fast tier's
-// integrate-only packages, and every whole-tree reader but submitLightReaders.
-func submitLeftToTheJob() []string {
-	left := []string{}
-	for _, entry := range integrateJobOnly {
-		left = append(left, entry.pattern)
-	}
-	for _, reader := range whole_tree_readers.Readers {
-		if !slices.Contains(submitLightReaders, reader.Directory) {
-			left = append(left, "./"+reader.Directory)
-		}
-	}
-	return left
-}
-
-// submitTestsEnvironment is the environment submit's tests run in: base, the fast tier's variable, and the gate of
-// each of submitLightReaders that is gated (whole_tree_readers.Reader.Gate) at 1, in the list's order, so those
-// readers' tree tests run in submit as the comment on submitLightReaders says. Go's own key then holds every
-// directory their walks list in submit's tree, so they rerun there on most changes, seconds each. A gate is read only
-// by its own package's tests (tree_gate.SkipUnlessOpen), so opening it moves no other package's key, and every other
-// reader's gate stays shut, since submit leaves that reader to the job.
-func submitTestsEnvironment(base []string) []string {
-	environment := append(slices.Clone(base), fastTierVariable+"=1")
-	for _, directory := range submitLightReaders {
-		for _, reader := range whole_tree_readers.Readers {
-			if reader.Directory == directory && reader.Gate != "" {
-				environment = append(environment, reader.Gate+"=1")
-			}
-		}
-	}
-	return environment
-}
-
-// submitTested splits the module's packages into what submit tests and what it leaves to the job, each in order.
-func submitTested(packages []string) ([]string, []string) {
-	left := submitLeftToTheJob()
-	tested, leftOut := []string{}, []string{}
-	for _, pattern := range packages {
-		if slices.Contains(left, pattern) {
-			leftOut = append(leftOut, pattern)
-			continue
-		}
-		tested = append(tested, pattern)
-	}
-	slices.Sort(tested)
-	slices.Sort(leftOut)
-	return tested, leftOut
 }
 
 // submitCohereTargets are what submit's cohere checks of changed, in order: the folder of each changed Go file, its
