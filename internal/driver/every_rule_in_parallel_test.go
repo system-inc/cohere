@@ -11,6 +11,8 @@ import (
 
 	"github.com/system-inc/cohere/internal/typescript_language/program"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
 )
 
 // mixedTreeFiles is a tree of several kinds of file, each shaped to give a different set of rules something to say:
@@ -20,7 +22,7 @@ import (
 func mixedTreeFiles() map[string]string {
 	files := map[string]string{
 		"tsconfig.json": `{"compilerOptions":{"strict":true,"noEmit":true,"target":"es2022","module":"esnext",` +
-			`"moduleResolution":"bundler","jsx":"react-jsx","allowJs":true,"checkJs":false},"include":["source","app"]}`,
+			`"moduleResolution":"bundler","jsx":"react-jsx","allowJs":true,"checkJs":false},"include":["source","app","pages"]}`,
 		"package.json": `{"name":"mixed","private":true,"type":"module"}`,
 		"source/shared.ts": "export async function load(): Promise<number> {\n    return 1;\n}\n" +
 			"export type Either = string | 'literal';\n",
@@ -35,6 +37,39 @@ func mixedTreeFiles() map[string]string {
 		"app/page.tsx": "export default function Page() {\n    return <main className=\"mx-auto p-8\">home</main>;\n}\n",
 		"app/api/route.ts": "export async function GET() {\n    return new Response('ok');\n}\n" +
 			"export const dynamic = 'force-dynamic';\n",
+		// A stylesheet the default entry point search finds, which builds the Tailwind design system.
+		"app/globals.css": "@import \"tailwindcss\";\n",
+		// A pages route and a plain anchor to it, for @next/next/no-html-link-for-pages and its route model.
+		"pages/about.tsx": "export default function About() {\n    return <p>about</p>;\n}\n",
+		"app/Links.tsx":   "export function Links() {\n    return <a href=\"/about\">about</a>;\n}\n",
+		// A route handler in a folder that is not kebab-case, for nexus/consistency-require-kebab-case-folder-name
+		// and the route folders it keeps per program.
+		"app/api/userAccounts/route.ts": "export async function GET() {\n    return new Response('ok');\n}\n",
+		// A brand minted outside its own module, for adamic/no-unchecked-cast and the phantom key index it keeps per
+		// program, with a file whose tag holds the exact contract open for adamic/single-spread.
+		"source/EmailAddress.ts": "export type EmailAddressType = string & { readonly __emailAddress: undefined };\n",
+		"source/Forged.ts": "import type { EmailAddressType } from './EmailAddress';\n" +
+			"export const forged = 'someone' as unknown as EmailAddressType;\n",
+		"source/Exact.ts": "/** @exact */\nexport type Shape = { readonly name: string };\n",
+		// A component defined while another renders, for react/no-unstable-nested-components and the matchers it
+		// keeps for its prop name pattern.
+		"app/Nested.tsx": "export function Parent() {\n    function Child() {\n        return <div />;\n    }\n" +
+			"    return <Child />;\n}\n",
+	}
+	// Class lists that break Tailwind rules: unsorted, repeated, conflicting, not canonical, and a size pair that
+	// size-4 states in one class.
+	for index, classes := range []string{
+		"p-4 flex m-2 p-4",
+		"p-[16px] flex",
+		"w-4 h-4 flex",
+		"p-2 p-4 flex",
+		"flex  block mt-[0.5rem]",
+		"text-sm hover:underline flex underline",
+		"h-4 w-4 rounded-[4px]",
+		"grid flex",
+	} {
+		files[fmt.Sprintf("app/Styled%02d.tsx", index)] = "export function Styled" + fmt.Sprint(index) +
+			"() {\n    return <div className=\"" + classes + "\">styled</div>;\n}\n"
 	}
 	for index := range 24 {
 		files[fmt.Sprintf("source/Task%02d.ts", index)] = "import { load } from './shared';\n" +
@@ -67,7 +102,7 @@ func walkMixedTree(test *testing.T, directory string, checkers int, singleThread
 		test.Fatalf("asked for %d checkers (single threaded %v) and the walk has %d workers", checkers,
 			singleThreaded, got)
 	}
-	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), registry.All())
+	result, walkError := graph.Walk(context.Background(), graph.ProjectFiles(), rulesAtTree(test, directory))
 	if walkError != nil {
 		test.Fatalf("walking the mixed tree: %v", walkError)
 	}
@@ -79,6 +114,27 @@ func walkMixedTree(test *testing.T, directory string, checkers int, singleThread
 	}
 	slices.Sort(lines)
 	return lines, result
+}
+
+// rulesAtTree is every registered rule as the walk runs it over the mixed tree. A rule whose options name a place on
+// disk (rule.OptionArityAt) is bound with a bare severity at the tree's root, as a project's settings bind it, since
+// unconfigured it returns before reading a file and the state it keeps (nexus's route folders) would sit idle. A rule
+// that requires options a bare severity can't give (RequiresOptions) stays unconfigured, as a project's settings leave
+// it until they write them.
+func rulesAtTree(test *testing.T, directory string) []rule.Entry {
+	test.Helper()
+	entries := registry.All()
+	for index, entry := range entries {
+		if entry.Arity != rule.OptionArityAt || entry.Bind == nil || entry.RequiresOptions {
+			continue
+		}
+		bound, bindError := entry.Bind(nil, rule.OptionsBase{ConfigurationDirectory: directory, ProjectRoot: directory})
+		if bindError != nil {
+			test.Fatalf("binding %s at the mixed tree's root: %v", entry.Name, bindError)
+		}
+		entries[index].Unconfigured = bound
+	}
+	return entries
 }
 
 // Every registered rule lints a tree of several file kinds on many workers at once, and finds what it finds on one.
@@ -99,11 +155,34 @@ func TestEveryRegisteredRuleLintsAMixedTreeInParallel(test *testing.T) {
 		}
 	}
 
+	// tailwindcss linked into the tree's node_modules from the vendored snapshot, as the zero-config Tailwind tests do.
+	if createError := os.MkdirAll(filepath.Join(directory, "node_modules"), 0o755); createError != nil {
+		test.Fatal(createError)
+	}
+	if linkError := os.Symlink(
+		vendored.TailwindPackageRootForTest(test),
+		filepath.Join(directory, "node_modules", "tailwindcss"),
+	); linkError != nil {
+		test.Fatal(linkError)
+	}
+
 	serial, _ := walkMixedTree(test, directory, 1, true)
 	if len(serial) == 0 {
 		test.Fatal("the serial walk found nothing, so a parallel walk that found nothing too proves nothing")
 	}
 	test.Logf("one worker: %d findings", len(serial))
+	requireStatefulRulesReported(test, serial)
+	requireRulesReported(test, serial,
+		// The Tailwind design system and the canonicalizer it feeds, kept in package variables.
+		"better-tailwindcss/enforce-canonical-classes",
+		// The route models, one for each program.
+		"@next/next/no-html-link-for-pages",
+		// The folders that hold a route handler, decided once for each program.
+		"nexus/consistency-require-kebab-case-folder-name",
+		// The phantom key index and the matchers for a prop name pattern, each kept for the walk's program.
+		"adamic/no-unchecked-cast",
+		"react/no-unstable-nested-components",
+	)
 	for _, checkers := range []int{4, 8, 16} {
 		parallel, result := walkMixedTree(test, directory, checkers, false)
 		if want := len(registry.All()); result.Coverage.RulesRun != want {

@@ -83,7 +83,9 @@ func raceNarrowingsSaid(change raceChange) []string {
 // readRaceChange reads the files merge changes against base, its first parent, in repository, each as git names it,
 // slash-separated from the root, with renames taken apart so a file moved out of a rules directory is named at both
 // ends. A base the job doesn't have (a fill judges the commit it runs at) or a diff git can't read is a change whose
-// files are unread, and says why.
+// files are unread, and says why. The first parent is the whole change only because main's merge queue merges one pull
+// request at a time (ruleset 28179520: ALLGREEN, max_entries_to_merge 1); if it ever groups several, the change must
+// become the group's diff against main, or a group's earlier pull requests would go unread.
 func readRaceChange(repository string, base string, merge string) raceChange {
 	if base == "" {
 		return raceChange{unread: "this job judges a commit itself, with no merge to read a change from"}
