@@ -1964,7 +1964,7 @@ func TestCorrectnessRequireNarrowCatchReadsTestsFoldersBelowTheRoot(test *testin
 	rule_testing.ExpectFindings(test, result, "catchTakesAll")
 }
 
-// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
+// A test is test_material.IsTestFile's, a `.test` name right before the extension, so a `.spec` name and a test's
 // helper, `.test.` in the middle of its name, are judged as any module is.
 func TestCorrectnessRequireNarrowCatchJudgesASpecAndATestHelper(test *testing.T) {
 	test.Parallel()

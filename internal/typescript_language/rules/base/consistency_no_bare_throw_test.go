@@ -385,13 +385,13 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 		{
 			fileName:   "/repository/source/modules/thing/Service.Test.tsx",
 			sourceText: "export function f(): void { throw new Error('x'); }",
-			reason: "a test file before any script extension, source_name.IsTestFile's notion, which the original's " +
-				"`.test.ts` widened to (Kirk, 2026-11-06, #4b337jk)",
+			reason: "a test file before any script extension, test_material.IsTestFile's notion, which the " +
+				"original's `.test.ts` widened to (Kirk, 2026-11-06, #4b337jk)",
 		},
 		{
 			fileName:   "/repository/source/modules/thing/Page.WebBrowser.Scenes.tsx",
 			sourceText: "export function f(): void { throw new Error('x'); }",
-			reason: "a web browser test's scenes file, test material by source_name.IsTestMaterial (Kirk, Dec 18), " +
+			reason: "a web browser test's scenes file, test material by test_material.IsTestMaterial (Kirk, Dec 18), " +
 				"which no folder of the original's test paths holds",
 		},
 		{

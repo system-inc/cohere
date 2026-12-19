@@ -123,7 +123,7 @@ func TestReactComponentRequireMatchingFileNameFires(test *testing.T) {
 			"Button.client.tsx",
 			"export function Button() {\n    return <div />;\n}\n",
 		},
-		// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec`
+		// A test is test_material.IsTestFile's, a `.test` name right before the extension, so a `.spec`
 		// name and a test's helper are dotted names like any other.
 		{
 			"a spec file",
@@ -366,7 +366,7 @@ func TestReactComponentRequireMatchingFileNameStaysSilent(test *testing.T) {
 			"Button.story.tsx",
 			"export function Primary() {\n    return <div />;\n}\n",
 		},
-		// Test material is about a component too (source_name.IsTestMaterial): a web browser test's scenes file, and
+		// Test material is about a component too (test_material.IsTestMaterial): a web browser test's scenes file, and
 		// a fixture or harness in a `tests` folder.
 		{
 			"a scenes file",

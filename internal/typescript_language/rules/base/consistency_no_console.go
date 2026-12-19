@@ -3,6 +3,7 @@ package base
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/adapter_interface"
 	"github.com/system-inc/cohere/policy"
 )
@@ -73,7 +74,7 @@ import (
 //
 // Console calls are exempt in tests, in every language (Kirk, 2026-11-06, #4b337jk): a test's output
 // is read by the person running it and never ingested, so none of the trace budget above is spent. Test
-// material is the house's notion, `source_name.IsTestMaterial`: a `.Test` name before any TypeScript or
+// material is the house's notion, `test_material.IsTestMaterial`: a `.Test` name before any TypeScript or
 // JavaScript script extension (`Thing.Test.ts`, `Thing.Test.tsx`, `Thing.Test.js`) or Adamic's
 // `Thing.Test.a`, a scenes file, and any file in a `tests` folder below the project root, fixtures and
 // helpers alike (Kirk, Dec 18), the same one `base/consistency-no-bare-throw` exempts by. Go's twin
@@ -110,7 +111,7 @@ var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 
 	// Whether a nexus file is an adapter is what its exports fill, read through the checker.
 	NeedsTypeChecker: true,
-	// adapter_interface.IsNexusAdapterFile tells nexus's files, and source_name.IsTestMaterial a `tests` folder, by
+	// adapter_interface.IsNexusAdapterFile tells nexus's files, and test_material.IsTestMaterial a `tests` folder, by
 	// their path from the project root, which reads where the tsconfig sits.
 	ProgramReads: rule.ReadsCompilerOptions,
 
@@ -119,7 +120,11 @@ var ConsistencyNoConsole = rule.Rule[rule.NoOptions]{
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// No listeners for test material, so it costs its path test and nothing more.
-		if ruleContext.SourceFile == nil || ruleContext.IsTestMaterial() {
+		if ruleContext.SourceFile == nil || test_material.IsTestMaterial(
+			ruleContext.SourceFile.FileName().AsString(),
+			ruleContext.FilePathFromRoot(),
+			ruleContext.TestsRoutes(),
+		) {
 			return nil
 		}
 

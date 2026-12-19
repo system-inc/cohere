@@ -28,6 +28,13 @@ var allowedRuleImports = map[string]bool{
 	// Every rule that decides on a name's `.ts` ending asks it (#kwt1htp), and a guard of its own holds
 	// them to it. It imports only `strings`, so it is a leaf itself and costs a rule edit nothing.
 	"github.com/system-inc/cohere/internal/typescript_language/source_name": true,
+	// What a test is: a `.Test` file, a scenes file, a file in a `tests` folder, and the stems that pair a test with
+	// its subject (#9hrmtjk). It imports only `strings` and source_name, on this list, so it is a leaf by its imports,
+	// and it changes only when what a test is does. Only its readers import it, never rule or the settings readers,
+	// so its edit reruns the test binaries that ask what a test is and no others. Measured on 2026-12-19 with `go
+	// list -test -deps`: 19 of 495 test binaries link it, where the same notions in source_name were linked by 354 of
+	// 494.
+	"github.com/system-inc/cohere/internal/typescript_language/test_material": true,
 	// The string measurements no language owns: JavaScript's whitespace, graphemes and edit distance. They sat under
 	// the shelf's prefix, as ecmascript/text, until the 0.2.0 layout gave them a shelf of their own, and they move no
 	// more often there: the package imports only the standard library.

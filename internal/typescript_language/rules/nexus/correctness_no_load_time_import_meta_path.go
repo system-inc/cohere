@@ -6,7 +6,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/property"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -61,11 +61,11 @@ func messageLoadTimeImportMetaValue() rule.Message {
 // Next's config loader runs it in Node, never in a server bundle, so both names are defined there. A file of that
 // closure that another file loads too is judged, since that file can put it in a bundle.
 //
-// A test file is exempt, whole: a `.test` name before a script extension, source_name.IsTestFile's notion. Node or the
-// test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
-// module-scope path is correct. The rest of test material (source_name.IsTestMaterial) is judged: a web browser test's
-// scenes file is bundled for the page that shows it, and a helper in a `tests` folder can be loaded by a tool, as jiti
-// loaded Nexus's TestReads.ts below.
+// A test file is exempt, whole: a `.test` name before a script extension, test_material.IsTestFile's notion. Node or
+// the test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
+// module-scope path is correct. The rest of test material (test_material.IsTestMaterial) is judged: a web browser
+// test's scenes file is bundled for the page that shows it, and a helper in a `tests` folder can be loaded by a tool,
+// as jiti loaded Nexus's TestReads.ts below.
 //
 // # import.meta read whole (#0ewm51j)
 //
@@ -92,7 +92,7 @@ var CorrectnessNoLoadTimeImportMetaPath = rule.Rule[rule.NoOptions]{
 
 	Run: func(ruleContext rule.Context, options rule.Given[rule.NoOptions]) rule.Listeners {
 		// No listeners for a test file, which Node runs unbundled, so it costs its name test and nothing more.
-		if ruleContext.SourceFile == nil || source_name.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
+		if ruleContext.SourceFile == nil || test_material.IsTestFile(ruleContext.SourceFile.FileName().AsString()) {
 			return nil
 		}
 		// Whether only next.config loads this file, read once and only for a file with a read to report, since most

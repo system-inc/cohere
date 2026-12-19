@@ -140,7 +140,7 @@ func TestCorrectnessNoLoadTimeImportMetaPathStaysSilent(test *testing.T) {
 	}
 }
 
-// TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile pins that a test file, `source_name.IsTestFile`'s `.test`
+// TestCorrectnessNoLoadTimeImportMetaPathLeavesATestFile pins that a test file, `test_material.IsTestFile`'s `.test`
 // name before a script extension or Adamic's `.test.a`, is silent with no set turning the rule off: Node or the test
 // runner runs it directly and no bundle includes it (#6vmna5w). The reporting rows come first, the same line in a
 // source file and in names that only resemble a test, so the silent rows measure the exemption rather than a rule

@@ -220,7 +220,7 @@ func TestConsistencyRequireAssertReasonLeavesAReExport(test *testing.T) {
 export function first(text: string): string { return Assert.exists(text.split('-')[0]); }`))
 }
 
-// Test material may leave its reasons out (source_name.IsTestMaterial): a `.Test` name before a script extension, a
+// Test material may leave its reasons out (test_material.IsTestMaterial): a `.Test` name before a script extension, a
 // scenes file, or a fixture or helper under a `tests` folder at any depth. A folder whose name only holds the word is
 // not one, and neither is a `.spec` name, a test's helper with `.test.` in the middle of its name, or the same helper
 // kept beside the product.

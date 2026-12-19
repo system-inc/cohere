@@ -9,6 +9,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/react"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -58,7 +59,7 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 // `Button.Test.tsx` and `Button.stories.tsx` exist because `Button.tsx` does, and the components
 // declared inside them are fixtures and harnesses for that one. Requiring a harness to be named
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
-// for its scaffolding. Test material is the house's one notion, source_name.IsTestMaterial, a test,
+// for its scaffolding. Test material is the house's one notion, test_material.IsTestMaterial, a test,
 // a scenes file, or any file in a `tests` folder, whose fixtures and harnesses are the same kind of
 // scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other.
 // Measured: the ahra tree holds no file with a stories suffix today, so that half is a decision for
@@ -193,7 +194,7 @@ func componentFileBaseName(fileName string) (string, bool) {
 	return "", false
 }
 
-// isCompanionFile reports test material (source_name.IsTestMaterial, read on the whole name and the path from the
+// isCompanionFile reports test material (test_material.IsTestMaterial, read on the whole name and the path from the
 // project root) or a stories file (storiesFileSuffixes, read on the name without its extension).
 func isCompanionFile(
 	fileName string,
@@ -201,7 +202,7 @@ func isCompanionFile(
 	pathFromRoot string,
 	routes source_name.TestsRoutes,
 ) bool {
-	if source_name.IsTestMaterial(fileName, pathFromRoot, routes) {
+	if test_material.IsTestMaterial(fileName, pathFromRoot, routes) {
 		return true
 	}
 	for _, suffix := range storiesFileSuffixes {

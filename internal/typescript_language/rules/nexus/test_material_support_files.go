@@ -6,7 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // testMaterialSupportFilesOf is the test support kept beside the product, each file reported alone: a helper or a
@@ -34,7 +34,7 @@ func testMaterialSupportFilesOf(survey *testMaterialSurvey, folders *testMateria
 		fileName := sourceFile.FileName().AsString()
 		base := tspath.GetBaseFileName(fileName)
 		if survey.kinds[fileName] != testMaterialTestSupport ||
-			!source_name.IsTestScriptExtension(base[strings.LastIndexByte(base, '.')+1:]) ||
+			!test_material.IsTestScriptExtension(base[strings.LastIndexByte(base, '.')+1:]) ||
 			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
 			continue
 		}

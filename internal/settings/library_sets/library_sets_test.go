@@ -10,7 +10,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings/sets"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/registry"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // regenerate is the command that writes the library sets again, for a failure to name.
@@ -328,7 +328,7 @@ func TestAnAllowanceKeyWhoseAbsenceIsNotStrictFailsByName(test *testing.T) {
 	}
 }
 
-// The test files the declared exceptions name are test material by source_name.IsTestMaterial, a test and every file
+// The test files the declared exceptions name are test material by test_material.IsTestMaterial, a test and every file
 // under a folder named `tests`, and nothing else: a `.mjs` test, a `.spec` file and a folder whose name only holds the
 // word are not among them.
 func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
@@ -342,7 +342,7 @@ func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
 	}
 	for _, exception := range Exceptions {
 		for _, name := range names {
-			want := source_name.IsTestMaterial(name, "/"+name, nil)
+			want := test_material.IsTestMaterial(name, "/"+name, nil)
 			if got := settings_file.MatchAny(exception.Files, name); got != want {
 				test.Errorf("the exception for %s matches %s: %v, and a test file or one under tests is %v",
 					exception.Rule, name, got, want)

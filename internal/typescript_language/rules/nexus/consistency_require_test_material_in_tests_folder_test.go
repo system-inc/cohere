@@ -524,7 +524,7 @@ func TestConsistencyRequireTestMaterialInTestsFolderNeedsATestToReachTheFolder(t
 	}
 }
 
-// A test is source_name.IsTestFile's, a `.test` name right before the extension, so a `.spec` name or a test's helper
+// A test is test_material.IsTestFile's, a `.test` name right before the extension, so a `.spec` name or a test's helper
 // reading the fixtures is the product's, and the folder it reads is the product's too.
 func TestConsistencyRequireTestMaterialInTestsFolderReadsATestAsIsTestFileDoes(test *testing.T) {
 	test.Parallel()

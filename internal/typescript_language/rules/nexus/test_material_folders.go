@@ -11,7 +11,7 @@ import (
 	"github.com/system-inc/cohere/internal/settings/project_kind"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/module_roots"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/source_name"
+	"github.com/system-inc/cohere/internal/typescript_language/test_material"
 )
 
 // testMaterialFileKind is what a file of the program is to the rule: a test, a file only tests import, a tool's
@@ -110,7 +110,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 		fileName := sourceFile.FileName().AsString()
 		survey.files = append(survey.files, sourceFile)
 		switch {
-		case source_name.IsTestFile(fileName):
+		case test_material.IsTestFile(fileName):
 			survey.kinds[fileName] = testMaterialTest
 		case isToolConfigurationFileName(fileName):
 			survey.kinds[fileName] = testMaterialConfiguration
@@ -138,13 +138,13 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 			survey.imports[fileName] = append(survey.imports[fileName], reach.target)
 			importers[reach.target] = append(importers[reach.target], fileName)
 		}
-		if stems, isTest := source_name.TestFileStems(fileName); isTest {
+		if stems, isTest := test_material.TestFileStems(fileName); isTest {
 			// A test's subject sits where its `tests` folder does, `Run.ts` beside the `tests/` holding `Run.Test.ts`.
 			for _, stem := range stems {
 				besideStems[tspath.CombinePaths(testSubjectDirectory(survey.projectRoot, fileName), stem)] = true
 			}
 			for _, target := range survey.imports[fileName] {
-				if slices.Contains(stems, source_name.SubjectFileStem(target)) {
+				if slices.Contains(stems, test_material.SubjectFileStem(target)) {
 					survey.ownTested[target] = true
 				}
 			}
@@ -152,7 +152,10 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if besideStems[tspath.CombinePaths(tspath.GetDirectoryPath(fileName), source_name.SubjectFileStem(fileName))] {
+		if besideStems[tspath.CombinePaths(
+			tspath.GetDirectoryPath(fileName),
+			test_material.SubjectFileStem(fileName),
+		)] {
 			survey.ownTested[fileName] = true
 		}
 	}
@@ -197,7 +200,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	testReaches := map[string][]testMaterialReach{}
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		stems, isTest := source_name.TestFileStems(fileName)
+		stems, isTest := test_material.TestFileStems(fileName)
 		if !isTest || survey.hasSubjectBeside(fileName, stems) {
 			continue
 		}
@@ -363,8 +366,8 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 	// does.
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) ||
-			source_name.IsInTestsFolder(rule.PathFromRoot(survey.projectRoot, fileName), survey.routes) {
+		if !test_material.IsTestFile(fileName) && !test_material.IsScenesFile(fileName) ||
+			test_material.IsInTestsFolder(rule.PathFromRoot(survey.projectRoot, fileName), survey.routes) {
 			continue
 		}
 		if folder, inside := folders.folderOf(fileName); inside {
@@ -392,7 +395,7 @@ func buildTestMaterialFolders(program rule.Program, options TestMaterialOptions)
 // testMaterialMisplacedOf is the tests and scenes files kept outside a `tests` folder (Kirk's ruling of Dec 18), each
 // reported alone, at its start. A file is reported when all of these hold:
 //
-//   - It is a test (source_name.IsTestFile) or a scenes file (source_name.IsScenesFile), by its name alone: unlike
+//   - It is a test (test_material.IsTestFile) or a scenes file (test_material.IsScenesFile), by its name alone: unlike
 //     test support, nothing about who imports it decides, so a library's are judged as an application's are.
 //   - It sits in the project, in no `tests` folder, and outside the folders the rule never judges
 //     (isTestMaterialName): node_modules, a folder a tool names with a dot, and Go's `testdata`.
@@ -403,7 +406,7 @@ func testMaterialMisplacedOf(survey *testMaterialSurvey, folders *testMaterialFo
 	var misplaced []string
 	for _, sourceFile := range survey.files {
 		fileName := sourceFile.FileName().AsString()
-		if !source_name.IsTestFile(fileName) && !source_name.IsScenesFile(fileName) ||
+		if !test_material.IsTestFile(fileName) && !test_material.IsScenesFile(fileName) ||
 			!strings.HasPrefix(fileName, survey.projectRoot+"/") {
 			continue
 		}
