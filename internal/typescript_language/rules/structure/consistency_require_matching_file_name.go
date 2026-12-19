@@ -60,9 +60,9 @@ func messageRequireMatchingFileName(componentName string, fileName string, fileB
 // `Button.test` is impossible, and requiring it to be named `Button` would claim the subject's name
 // for its scaffolding. Test material is the house's one notion, source_name.IsTestMaterial, a test,
 // a scenes file, or any file in a `tests` folder, whose fixtures and harnesses are the same kind of
-// scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other. Measured: the ahra tree holds no file with a stories suffix
-// today, so that half is a decision for the day one appears rather than an exemption anything is
-// relying on.
+// scaffolding (Kirk, Dec 18), so a `.spec` name beside the product is compared whole like any other.
+// Measured: the ahra tree holds no file with a stories suffix today, so that half is a decision for
+// the day one appears rather than an exemption anything is relying on.
 //
 // Only test material and these two. Any other dotted name, `Button.client.tsx` say, is compared whole and
 // reports, because an exact match is the rule and a role suffix this rule does not name is a name

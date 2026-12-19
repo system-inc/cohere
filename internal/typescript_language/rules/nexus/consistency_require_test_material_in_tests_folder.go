@@ -57,8 +57,9 @@ var consistencyRequireTestInTestsFolderText = policy.MessageOf(
 //     kept away from its subject or of no single file (an integration test), which moves with its helpers. A test's
 //     subject sits beside the `tests` folder holding the test, or beside the test when it is in none
 //     (testSubjectDirectory), and a test with its subject there is the module's, so a folder holding one stays
-//     silent. A folder holding such tests is a candidate as a folder a test reaches is. A folder a test names that holds nothing is one it writes as it runs. Test
-//     support is a file only tests and other test support import, with no test of its own, and never a module root,
+//     silent. A folder holding such tests is a candidate as a folder a test reaches is. A folder a test names that
+//     holds nothing is one it writes as it runs. Test support is a file only tests and other test support import,
+//     with no test of its own, and never a module root,
 //     a file a framework or a tool loads by its name (`app/health/route.ts`, `instrumentation.ts`), which is the
 //     product's with the folder holding it. A tool's configuration
 //     (`vitest.config.ts`) need not be reached, and its own reaches count for nothing. A name starting with a dot,

@@ -28,8 +28,8 @@ func expectTestApart(test *testing.T, result rule_testing.Result, specifier stri
 	if got := result.SourceFile.Text()[diagnostic.Range.Pos():diagnostic.Range.End()]; got != specifier {
 		test.Errorf("finding sits on %q, want %q", got, specifier)
 	}
-	want := message + " A test sits in the `tests/` folder beside the file it tests, `Run.ts` then `tests/Run.Test.ts`, so " +
-		"a reader of one finds the other without a search, and a move of one carries the other."
+	want := message + " A test sits in the `tests/` folder beside the file it tests, `Run.ts` then " +
+		"`tests/Run.Test.ts`, so a reader of one finds the other without a search, and a move of one carries the other."
 	if got := diagnostic.Message.Description; got != want {
 		test.Errorf("message = %q, want %q", got, want)
 	}

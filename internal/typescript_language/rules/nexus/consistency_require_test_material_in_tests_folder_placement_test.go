@@ -19,8 +19,9 @@ func expectTestPlacementFinding(test *testing.T, result rule_testing.Result, fol
 			test.Errorf("the finding spans %d to %d, want the file's start", diagnostic.Range.Pos(),
 				diagnostic.Range.End())
 		}
-		want := "This file is a test or a web browser test's scenes, so it moves into `" + folder + "`, the `tests/` " +
-			"folder beside the code it tests, as `source/time/tests/Duration.Test.ts` tests `source/time/Duration.ts`. " +
+		want := "This file is a test or a web browser test's scenes, so it moves into `" + folder + "`, the " +
+			"`tests/` folder beside the code it tests, as `source/time/tests/Duration.Test.ts` tests " +
+			"`source/time/Duration.ts`. " +
 			"A folder then lists only the product, and all of a module's test material has one home."
 		if got := diagnostic.Message.Description; got != want {
 			test.Errorf("the finding reads %q, want %q", got, want)
