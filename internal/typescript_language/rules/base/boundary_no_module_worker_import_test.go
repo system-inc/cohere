@@ -157,6 +157,21 @@ func TestBoundaryNoModuleWorkerImportLeavesATest(test *testing.T) {
 	rule_testing.ExpectClean(test, moduleWorkerRun(test, files, "source/modules/ApiDispatchOrder.Test.ts", "workers"))
 }
 
+// A fixture or helper in a module's `tests` folder is test material (source_name.IsTestMaterial), in no worker's bundle
+// as a test is not, so its import of a worker is silent, where the same helper beside the module's product reports.
+func TestBoundaryNoModuleWorkerImportLeavesTestMaterial(test *testing.T) {
+	test.Parallel()
+	source := "import { ApiWorker } from '@project/workers/api/ApiWorker';\nexport const worker = new ApiWorker();\n"
+	files := moduleWorkerFiles("export const nothing = 0;\n", map[string]string{
+		"source/modules/account/tests/AccountWorkerFixture.ts": source,
+		"source/modules/account/AccountWorkerFixture.ts":       source,
+	})
+	rule_testing.ExpectClean(test, moduleWorkerRun(test, files, "source/modules/account/tests/AccountWorkerFixture.ts",
+		"workers"))
+	rule_testing.ExpectFindings(test, moduleWorkerRun(test, files, "source/modules/account/AccountWorkerFixture.ts",
+		"workers"), "moduleImportsWorker")
+}
+
 // A file sitting directly in the modules folder is under it, so its import of a worker is reported.
 func TestBoundaryNoModuleWorkerImportJudgesAFileDirectlyInTheModulesFolder(test *testing.T) {
 	test.Parallel()

@@ -389,6 +389,17 @@ func TestNoBareThrowStaysSilent(test *testing.T) {
 				"`.test.ts` widened to (Kirk, 2026-11-06, #4b337jk)",
 		},
 		{
+			fileName:   "/repository/source/modules/thing/Page.WebBrowser.Scenes.tsx",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			reason: "a web browser test's scenes file, test material by source_name.IsTestMaterial (Kirk, Dec 18), " +
+				"which no folder of the original's test paths holds",
+		},
+		{
+			fileName:   "/repository/source/modules/thing/Page.Scene.tsx",
+			sourceText: "export function f(): void { throw new Error('x'); }",
+			reason:     "a scenes file by the role's other spelling",
+		},
+		{
 			fileName:   "/repository/source/test/Helper.ts",
 			sourceText: "export function f(): void { throw new Error('x'); }",
 			reason:     "a test directory",

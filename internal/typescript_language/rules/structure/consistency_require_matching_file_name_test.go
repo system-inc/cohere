@@ -135,6 +135,12 @@ func TestReactComponentRequireMatchingFileNameFires(test *testing.T) {
 			"Button.test.helpers.tsx",
 			"function Harness() {\n    return <div />;\n}\n",
 		},
+		// The fixture a `tests` folder leaves alone, kept beside the product, is a component file like any other.
+		{
+			"a fixture beside the product",
+			"ButtonFixture.tsx",
+			"export function Harness() {\n    return <div />;\n}\n",
+		},
 		// The three detection arms, one each. The first is IsLikelyReactComponent's parameter arm,
 		// with no JSX at all. The second is JSX that only HasJsxOrReactHookCalls reaches, since
 		// IsLikelyReactComponent looks at top-level returns only. The third is a hook call alone.
@@ -359,6 +365,18 @@ func TestReactComponentRequireMatchingFileNameStaysSilent(test *testing.T) {
 			"a story file",
 			"Button.story.tsx",
 			"export function Primary() {\n    return <div />;\n}\n",
+		},
+		// Test material is about a component too (source_name.IsTestMaterial): a web browser test's scenes file, and
+		// a fixture or harness in a `tests` folder.
+		{
+			"a scenes file",
+			"Button.WebBrowser.Scenes.tsx",
+			"export function Primary() {\n    return <div />;\n}\n",
+		},
+		{
+			"a fixture in a tests folder",
+			"tests/ButtonFixture.tsx",
+			"export function Harness() {\n    return <div />;\n}\n",
 		},
 		// A .ts file is not a component file. The component is detected by a hook call rather than
 		// JSX, because JSX does not parse in .ts and a fixture relying on it would be silent with or
