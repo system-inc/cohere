@@ -126,7 +126,7 @@ func TakeCensus(workspace Workspace, ignores settings_file.IgnoreScope) (Census,
 
 	for _, module := range workspace.Modules {
 		moduleDirectory := filepath.Join(workspace.Root, filepath.FromSlash(module.Directory))
-		directives, directivesError := readIgnoreDirectives(moduleDirectory)
+		directives, directivesError := ReadIgnoreDirectives(moduleDirectory)
 		if directivesError != nil {
 			return Census{}, directivesError
 		}
@@ -251,10 +251,10 @@ type repositoryScopes struct {
 	entered map[string]*gitignore.Matcher
 }
 
-// readIgnoreDirectives is the paths a module's go.mod names in `ignore` directives, read leniently as go
+// ReadIgnoreDirectives is the paths a module's go.mod names in `ignore` directives, read leniently as go
 // reads a go.mod's other directives for the module's path. A module directory with no go.mod ignores
 // nothing.
-func readIgnoreDirectives(moduleDirectory string) ([]string, error) {
+func ReadIgnoreDirectives(moduleDirectory string) ([]string, error) {
 	goModPath := filepath.Join(moduleDirectory, "go.mod")
 	contents, readError := os.ReadFile(goModPath)
 	if errors.Is(readError, fs.ErrNotExist) {

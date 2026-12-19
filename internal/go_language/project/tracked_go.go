@@ -54,7 +54,7 @@ func TrackedGoFile(workspace Workspace, ignores settings_file.IgnoreScope) (stri
 			}
 			trackedByRepository[repositoryRoot] = tracked
 		}
-		directives, directivesError := readIgnoreDirectives(moduleDirectory)
+		directives, directivesError := ReadIgnoreDirectives(moduleDirectory)
 		if directivesError != nil {
 			return "", directivesError
 		}
