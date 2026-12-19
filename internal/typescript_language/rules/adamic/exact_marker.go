@@ -14,6 +14,7 @@ var (
 	misplacedExactMarkerText = policy.MessageOf(singleSpreadName, "misplacedExactMarker")
 	genericExactMarkerText   = policy.MessageOf(singleSpreadName, "genericExactMarker")
 	untrustedExactMarkerText = policy.MessageOf(singleSpreadName, "untrustedExactMarker")
+	declaredExactMarkerText  = policy.MessageOf(singleSpreadName, "declaredExactMarker")
 )
 
 /*
@@ -51,7 +52,8 @@ var (
  *    type: not reported, and never trusted. By (e) a copy gains no trust without the checks.
  *  - (e) Trust and the checks travel together, as above.
  *
- * A marker in a declaration file is read as a tag there is: not at all, so no body cohere can't see is trusted.
+ * A marker in a declaration file is read as a tag there is: not at all, so no body cohere can't see is trusted. It is
+ * reported there (declaredExactMarker), so a reader sees why it grants nothing.
  */
 
 // exactMarkerReference is the type reference an annotation's outermost type is, past parentheses, or the one member
@@ -226,6 +228,12 @@ func exactMarkerJudge(typeChecker *checker.Checker, report func(*ast.Node, polic
 					"file": path.Base(ast.GetSourceFileOfNode(alias).FileName().AsString()),
 				})
 			}
+			return
+		}
+		// A declaration file's marker is never read, so no body cohere can't see is trusted; said here so a reader sees
+		// why it grants nothing.
+		if file := ast.GetSourceFileOfNode(reference); file != nil && file.IsDeclarationFile {
+			report(reference, declaredExactMarkerText, nil)
 			return
 		}
 		holder := exactMarkerPlacement(reference)

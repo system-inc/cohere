@@ -78,6 +78,9 @@
         "untrustedExactMarker": {
             "text": "This `ExactType` resolves to an alias in `{{file}}` that looks like the marker but isn't written as it, exactly `export type ExactType<T> = T` with nothing else declared under that name, so cohere can't trust it: it declares nothing, and the value it marks is not held exact. Import ExactType from Nexus, or from Adamic's standard library in `.a` code, or write the alias exactly so."
         },
+        "declaredExactMarker": {
+            "text": "This `ExactType` sits in a declaration file, where the exact contract reads no marker, as it reads no `@exact` tag there: the body behind a declaration is none cohere checks, so a marker here would trust what nothing held to the contract. It declares nothing. Mark the source the declaration is built from instead."
+        },
         "untaggedTypeArgument": {
             "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `@exact`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that tags `{{property}}`, or bind a type that tags it."
         }
