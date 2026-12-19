@@ -98,6 +98,8 @@
             { "buildInlinedEnvironmentVariables": ["STRUCTURE_ENV", "NEXT_PHASE", "CLOUDFLARE_ACCESS_AUTHORIZATION"] }
         ],
         "nexus/correctness-require-instant": "error",
+        "nexus/correctness-no-instant-operator": "off",
+        "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
@@ -268,6 +270,8 @@
         "boundaries/dependencies": "off"
     },
     "reasons": {
+        "nexus/correctness-no-instant-operator": "Lands off for the time redo (#7hzpn92): two instants are compared through Instant's doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
+        "nexus/correctness-no-unitless-instant-number": "Lands off for the time redo (#7hzpn92): a number leaves an instant through Instant's unit-named doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
         "base/security-require-context-access": "A Structure project has no Base request contexts, so there are no context keys to require access for (#e4cn6wq Block 4).",
         "base/correctness-require-graphql-nullable-parity": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",
         "base/correctness-require-matching-operation-context": "Base's GraphQL only, and a Structure project has none (#e4cn6wq Block 4).",

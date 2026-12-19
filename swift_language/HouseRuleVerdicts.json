@@ -414,6 +414,12 @@
         "reason": "Swift modules cannot import each other cyclically, and globals and statics initialize lazily on first access, so there is no load order to get wrong."
     },
     {
+        "typeScriptRule": "nexus/correctness-no-instant-operator",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Instant is a TypeScript module whose doors compare two instants, and Swift code has no nexus to call them from, while Foundation's Date is Comparable and Equatable by its moment, so `<` and `==` between two Dates already ask what Instant's doors ask."
+    },
+    {
         "typeScriptRule": "nexus/correctness-no-leaked-number-render",
         "verdict": "NotApplicable",
         "swiftRule": null,
@@ -460,6 +466,12 @@
         "verdict": "Ported",
         "swiftRule": "cohere-swift/correctness-no-uncleared-race-timeout",
         "reason": null
+    },
+    {
+        "typeScriptRule": "nexus/correctness-no-unitless-instant-number",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Instant is a TypeScript module whose doors name the unit a number leaves an instant in, and Swift code has no nexus to call them from, while Foundation's Date already names its unit in `timeIntervalSince1970`."
     },
     {
         "typeScriptRule": "nexus/correctness-no-write-only-collection",

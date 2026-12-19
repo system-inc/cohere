@@ -87,6 +87,8 @@
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
         "nexus/correctness-require-instant": "error",
+        "nexus/correctness-no-instant-operator": "off",
+        "nexus/correctness-no-unitless-instant-number": "off",
         "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",
@@ -286,6 +288,8 @@
         "structure/react-element-no-horizontal-rule": "off"
     },
     "reasons": {
+        "nexus/correctness-no-instant-operator": "Lands off for the time redo (#7hzpn92): two instants are compared through Instant's doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
+        "nexus/correctness-no-unitless-instant-number": "Lands off for the time redo (#7hzpn92): a number leaves an instant through Instant's unit-named doors once each house's wave moves its callers, and a house turns this on in its own settings when its census reads 0 (#c16zyyt).",
         "@next/next/google-font-display": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/google-font-preconnect": "api has no Next.js (#e4cn6wq Block 4).",
         "@next/next/inline-script-id": "api has no Next.js (#e4cn6wq Block 4).",

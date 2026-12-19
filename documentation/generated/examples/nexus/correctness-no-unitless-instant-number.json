@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/correctness-no-unitless-instant-number",
+    "firing": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const read = (date: Date): number => +date;\n",
+        "findings": [
+            {
+                "line": 1,
+                "column": 45,
+                "endLine": 1,
+                "endColumn": 50,
+                "messageId": "unitlessNumber",
+                "message": "Unary `+` reads a number off an instant in a unit nothing at this line names, so the reader has to know which unit it is. A number leaves an instant through a door that names its unit: `Instant.toMillisecondsSinceUnixEpoch(instant)` or `Instant.toSecondsSinceUnixEpoch(instant)` from '@nexus/source/time/Instant'."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/orders/Orders.ts",
+        "source": "export const read = (date: Date): number => -date;\n"
+    },
+    "assertedMessageIds": ["unitlessNumber"]
+}
