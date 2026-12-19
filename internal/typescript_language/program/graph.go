@@ -539,7 +539,12 @@ func (graph *Graph) CheckReusing(
 	semantic := replayed
 	for index, sourceFile := range toCheck {
 		semantic = append(semantic, checked[index]...)
-		if entry, keepable := typesEntryFor(sourceFile, fingerprints[sourceFile.PathKey()], checked[index]); keepable {
+		if entry, keepable := typesEntryFor(
+			sourceFile,
+			fingerprints[sourceFile.PathKey()],
+			checked[index],
+			graph.Anchor,
+		); keepable {
 			entries[sourceFile.FileName().AsString()] = entry
 		}
 	}
@@ -581,6 +586,7 @@ func (graph *Graph) RecordFull(callerContext context.Context, reuse *TypeDiagnos
 			sourceFile,
 			fingerprints[sourceFile.PathKey()],
 			byFile[sourceFile],
+			graph.Anchor,
 		); keepable {
 			entries[sourceFile.FileName().AsString()] = entry
 		}

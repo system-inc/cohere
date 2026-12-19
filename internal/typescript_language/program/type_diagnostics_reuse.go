@@ -36,6 +36,10 @@ import (
 // The compiler options. Turning on strict moves no file's text, shape or resolutions, and every file it
 // newly fails would replay as clean (#hfv0ae3, proven against 3bef97f). So the section carries a key over
 // what the caller knows the options come from, and a section under another key replays nothing.
+//
+// Nor does it see where the project sits, and the key holds no root either, so a copy of the project taken with its
+// cache replays (#8c76y6j). A diagnostic's words can name a path, its file's or another's, and those replay as written,
+// so a file with a diagnostic whose text or arguments name the root, in any spelling, is not recorded.
 
 // Version 2 added the key; a version 1 section, which has none, is never replayed.
 const typesSectionVersion = 2
@@ -140,16 +144,38 @@ func typesEntryFor(
 	sourceFile *ast.SourceFile,
 	fingerprint [sha256.Size]byte,
 	diagnostics []*ast.Diagnostic,
+	anchor PathAnchor,
 ) (TypesEntry, bool) {
 	entry := TypesEntry{Fingerprint: fingerprint, Diagnostics: make([]StoredDiagnostic, 0, len(diagnostics))}
 	for _, diagnostic := range diagnostics {
 		stored, keepable := storeDiagnostic(diagnostic, sourceFile)
-		if !keepable {
+		if !keepable || storedNamesRoot(stored, anchor) {
 			return TypesEntry{}, false
 		}
 		entry.Diagnostics = append(entry.Diagnostics, stored)
 	}
 	return entry, true
+}
+
+// storedNamesRoot reports whether a stored diagnostic's words, or any in its chain or related information, name the
+// project root in a spelling anchor knows (namesRoot).
+func storedNamesRoot(stored StoredDiagnostic, anchor PathAnchor) bool {
+	if namesRoot(stored.MessageText, anchor) {
+		return true
+	}
+	for _, argument := range stored.MessageArguments {
+		if namesRoot(argument, anchor) {
+			return true
+		}
+	}
+	for _, parts := range [][]StoredDiagnostic{stored.Chain, stored.Related} {
+		for _, part := range parts {
+			if storedNamesRoot(part, anchor) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func storeDiagnostic(diagnostic *ast.Diagnostic, sourceFile *ast.SourceFile) (StoredDiagnostic, bool) {

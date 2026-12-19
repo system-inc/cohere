@@ -1676,11 +1676,17 @@ func settingsFingerprintOf(
 	return fingerprint, nil
 }
 
-// typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the
-// binary, the project root, and the compiler options, as the bytes of graph's tsconfig, configurationFileName, and
-// every file it extends. The lint config and the rules are left out, since the compiler reads neither. facts are what
-// else tells this program's section from another's, none for the project's own program, whose key is these alone, and
-// a runtime's name and roots for a runtime's (runtimeTypesCacheKey).
+// typesCacheKey covers what a file's semantic diagnostics depend on that no shape fingerprint sees: the binary and the
+// compiler options, as the bytes of graph's tsconfig, configurationFileName, and every file it extends, each named from
+// the root or, outside it, by its whole path. The lint config and the rules are left out, since the compiler reads
+// neither. facts are what else tells this program's section from another's, none for the project's own program, whose
+// key is these alone, and a runtime's name and roots for a runtime's (runtimeTypesCacheKey).
+//
+// Where the project sits is not in it, so a copy of the project taken with its cache replays its type checks, as its
+// findings do (#8c76y6j): each file's entry is keyed on its shape fingerprint, which names every file it reaches from
+// the root, or by its whole path and bytes outside it, so a copy whose files outside the root differ, or that its
+// tsconfig's paths or typeRoots reach somewhere else from, misses. A diagnostic whose words name the root is never
+// recorded (program.TypeDiagnosticsReuse).
 func typesCacheKey(
 	invocation *cohereInvocation,
 	graph *program.Graph,
@@ -1692,17 +1698,16 @@ func typesCacheKey(
 	if compilerOptionsFactsError != nil {
 		return [sha256.Size]byte{}, compilerOptionsFactsError
 	}
-	key, runCacheKeyError := program.RunCacheKeyRunning(
+	parts, runCacheKeyError := program.RelocatableRunCacheKeyParts(
 		invocation.executable,
 		invocation.runningExecutable,
-		nil,
-		program.NewPathAnchor(root).Resolved(),
+		program.NewPathAnchor(root),
 		append(keyFacts, facts...)...,
 	)
 	if runCacheKeyError != nil {
 		return [sha256.Size]byte{}, runCacheKeyError
 	}
-	return sha256.Sum256([]byte(key)), nil
+	return sha256.Sum256([]byte(parts.Key())), nil
 }
 
 // runtimeTypesCacheKey is typesCacheKey for runtime's program, graph: its own tsconfig chain, and the runtime's name,
