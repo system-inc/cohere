@@ -116,3 +116,74 @@ class Loose extends Holder { override readonly shape: { a: number } = wide; }
 	rule_testing.ExpectFindings(test, result, "inexactFieldOverride")
 	expectSpans(test, source, result, "shape")
 }
+
+// TestExactContractFingerprintMovesWithTheFirstMarker: a program whose only contract is an ExactType marker is one
+// whose contract is checked, so the marker's home moves the fingerprint as a tag does, and a misplaced marker in a
+// program with no tag is still reported (#6bjfem3).
+func TestExactContractFingerprintMovesWithTheFirstMarker(test *testing.T) {
+	test.Parallel()
+	const caseSource = "export const value = { a: 1 };\n"
+	unmarked := exactTagFingerprintOver(test, map[string]string{
+		"Case.ts": caseSource, "Other.ts": "export function other(shape: { a: number }): number { return 1; }\n",
+	})
+	marked := exactTagFingerprintOver(test, map[string]string{
+		"Case.ts": caseSource, "Markers.ts": exactMarkerHome,
+	})
+	if marked == unmarked {
+		test.Error("a program holding the ExactType marker left the fingerprint where it was, so its first marker " +
+			"would replay findings judged with the contract's checks off")
+	}
+	const misplaced = "import type { ExactType } from './Markers.ts';\n" +
+		"export const made: ExactType<{ a: number }> = { a: 1 };\n"
+	result := runGuarded(test, map[string]string{"Case.ts": misplaced, "Markers.ts": exactMarkerHome}, heldGuardsOn)
+	rule_testing.ExpectFindings(test, result, "misplacedExactMarker")
+}
+
+// TestTheExactGateOpensWhereverTheMarkerCanGrantTrust: the gate and the marker's trust share one switch, so the gate
+// opens on a program whose only markers reach a body through a name no file's text spells: a declaration file
+// re-exporting the marker under another name, and a marker and home spelled with a unicode escape. In both the body's
+// spread is trusted, so each call passing a value the contract can't see is exact is reported. With the gate closed
+// while the trust stands, both would pass in silence.
+func TestTheExactGateOpensWhereverTheMarkerCanGrantTrust(test *testing.T) {
+	test.Parallel()
+	const caller = `declare const base: { z: number };
+declare const wide: { a: number };
+export function marked(shape: Exact<{ a: number }>): object {
+	return { ...base, ...shape };
+}
+marked(wide);
+`
+	for name, files := range map[string]map[string]string{
+		"a declaration file's renamed re-export": {
+			"Case.ts":      "import type { Exact } from './Renamed.js';\n" + caller,
+			"Home.d.ts":    "export type ExactType<T> = T;\n",
+			"Renamed.d.ts": "export type { ExactType as Exact } from './Home.js';\n",
+		},
+		"a unicode escape": {
+			"Case.ts": "import type { Exact\\u0054ype as Exact } from './Home.ts';\n" + caller,
+			"Home.ts": "export type Exact\\u0054ype<T> = T;\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runGuarded(test, files, heldGuardsOn)
+			rule_testing.ExpectFindings(test, result, "inexactArgument")
+			expectSpans(test, files["Case.ts"], result, "wide")
+		})
+	}
+}
+
+// TestExactMarkerInADeclarationFileIsReported: a declaration file's marker is never read, and it is reported where it
+// is written, so a reader sees why it grants nothing.
+func TestExactMarkerInADeclarationFileIsReported(test *testing.T) {
+	test.Parallel()
+	const declarations = `import type { ExactType } from './Markers.ts';
+export declare function declared(shape: ExactType<{ a: number }>): object;
+`
+	result := rule_testing.RunTypedFilesGuarded(test, SingleSpread, map[string]string{
+		"Declared.d.ts": declarations, "Markers.ts": exactMarkerHome, "tsconfig.json": adamicConfiguration,
+		"package.json": `{ "type": "module" }`,
+	}, "Declared.d.ts", rule.Given[rule.NoOptions]{}, heldGuardsOn)
+	rule_testing.ExpectFindings(test, result, "declaredExactMarker")
+	expectSpans(test, declarations, result, "ExactType<{ a: number }>")
+}

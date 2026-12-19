@@ -34,11 +34,21 @@ const keeper = `function keep<Kept extends Facts>(value: Kept): Kept { return va
 // runPropertyRows runs each row as Case.ts after propertyPrelude, with every guard of the held trust on.
 func runPropertyRows(test *testing.T, rows map[string]exactRow) {
 	test.Helper()
+	runPropertyRowsAfter(test, propertyPrelude, nil, rows)
+}
+
+// runPropertyRowsAfter runs each row as Case.ts after prelude, beside files, with every guard of the held trust on.
+func runPropertyRowsAfter(test *testing.T, prelude string, files map[string]string, rows map[string]exactRow) {
+	test.Helper()
 	for name, row := range rows {
 		test.Run(name, func(test *testing.T) {
 			test.Parallel()
-			source := propertyPrelude + row.source
-			result := runGuarded(test, map[string]string{"Case.ts": source}, heldGuardsOn)
+			source := prelude + row.source
+			program := map[string]string{"Case.ts": source}
+			for file, contents := range files {
+				program[file] = contents
+			}
+			result := runGuarded(test, program, heldGuardsOn)
 			if len(row.ids) == 0 {
 				rule_testing.ExpectClean(test, result)
 				return
@@ -53,7 +63,12 @@ func runPropertyRows(test *testing.T, rows map[string]exactRow) {
 // read of shape through Facts is exact wherever the type carries the tag.
 func TestExactPropertyAcceptsEveryExactAcquisition(test *testing.T) {
 	test.Parallel()
-	runPropertyRows(test, map[string]exactRow{
+	runPropertyRows(test, exactPropertyAcceptedRows())
+}
+
+// exactPropertyAcceptedRows are the ways a value acquires Facts with an exact shape, each of which passes.
+func exactPropertyAcceptedRows() map[string]exactRow {
+	return map[string]exactRow{
 		"a literal typed by it": {source: `const made: Facts = { shape: { name: isString }, exact: false };`},
 		"a literal holding a const": {source: `const Shape = { name: isString };
 const made: Facts = { shape: Shape, exact: false };`},
@@ -108,14 +123,19 @@ spread(frozen.shape);
 spread(picked.shape);`},
 		"an assertion from a value of it": {source: `declare const wider: Facts | undefined;
 const seen = wider as Facts;`},
-	})
+	}
 }
 
 // TestExactPropertyReportsEveryInexactAcquisition: a value acquiring Facts by any road with a shape it can't show is
 // exact, a shape naming a key the slot hides, `any`, an assertion, and the refusals of the declaration itself.
 func TestExactPropertyReportsEveryInexactAcquisition(test *testing.T) {
 	test.Parallel()
-	runPropertyRows(test, map[string]exactRow{
+	runPropertyRows(test, exactPropertyReportedRows())
+}
+
+// exactPropertyReportedRows are the inexact acquisitions of Facts and the refusals of the declaration, each reported.
+func exactPropertyReportedRows() map[string]exactRow {
+	return map[string]exactRow{
 		"a widening": {`const seen: Facts = loose;`, []string{"inexactProperty"}, []string{"loose"}},
 		"a return":   {`function make(): Facts { return loose; }`, []string{"inexactProperty"}, []string{"loose"}},
 		"an argument": {`declare function use(value: Facts): void; use(loose);`, []string{"inexactProperty"},
@@ -189,7 +209,7 @@ made<typeof loose>();`, []string{"untaggedTypeArgument"}, []string{"typeof loose
 	box: { readonly value: Boxed },
 ): Boxed;
 boxed({ value: loose });`, []string{"untaggedTypeArgument"}, []string{"boxed"}},
-	})
+	}
 }
 
 // TestSingleSpreadTrustsAnExactPropertyOnlyWithInvariantMutableOnEverywhere: invariant-mutable refuses a writable view

@@ -5,12 +5,17 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/type_checking"
 )
 
-// exactTagScans holds whether one program holds an `@exact` tag. Every file's walk asks, and the scan reads every
-// file the program holds, so it is made once per program.
-var exactTagScans struct {
+// exactMarkerName is the ExactType marker's declared name (type_checking.ExactMarker).
+var exactMarkerName = type_checking.ExactMarker.Name
+
+// exactContractScans holds whether one program holds an `@exact` tag or an ExactType marker. Every file's walk asks,
+// and the scan reads every file the program holds, so it is made once per program.
+var exactContractScans struct {
 	sync.Mutex
 	program rule.ProgramIdentity
 	held    bool
@@ -18,18 +23,24 @@ var exactTagScans struct {
 }
 
 /*
- * programHoldsExactTag is whether any file the program holds, outside declaration files, whose tags exactTagsOf never
- * reads, may hold an `@exact` tag (textMayHoldExactTag). adamic/single-spread checks the contract only in a program
- * that does: in one that doesn't, no call, name, chain or slot can reach a tagged declaration, and no tag can name an
- * unknown parameter, so every check would find nothing. The slot judgment walks every site the flow walker finds, most
- * of what the contract costs (#tyf8b6f).
+ * programHoldsExactContract is whether the program may hold the exact contract at all: a file outside declaration
+ * files, whose tags exactTagsOf never reads, may hold an `@exact` tag (textMayHoldExactTag), or any file, declaration
+ * files included, declares an alias named ExactType (exactMarkerHomeDeclared). adamic/single-spread checks the
+ * contract only in a program that does: in one that doesn't, no call, name, chain or slot can reach a declaration held
+ * exact, and no tag or marker can be misplaced, so every check would find nothing. The slot judgment walks every site
+ * the flow walker finds, most of what the contract costs (#tyf8b6f).
  *
- * It decides no verdict: a finding needs a tagged declaration in its file's import closure, which the program then
- * holds. So the gate saves work and never changes what is reported, and exactTagFingerprint keys the cache on it
- * only because reading every file is a read beyond the closure.
+ * The gate and the trust have to share one switch, or a held value would be trusted with every check off. A marker
+ * grants trust only by resolving, through the checker, to an alias named ExactType that some file of the program
+ * declares, so the gate looks for that declaration by the name the checker reads, never for the text a file spells
+ * it with: a marker renamed in a declaration file's re-export, or spelled with a unicode escape, still opens it.
+ *
+ * It decides no verdict: a finding needs a tagged or marked declaration in its file's import closure, which the
+ * program then holds. So the gate saves work and never changes what is reported, and exactContractFingerprint keys the
+ * cache on it only because reading every file is a read beyond the closure.
  */
-func programHoldsExactTag(program rule.Program) bool {
-	cache := &exactTagScans
+func programHoldsExactContract(program rule.Program) bool {
+	cache := &exactContractScans
 	cache.Lock()
 	defer cache.Unlock()
 	if cache.made && cache.program == program.Identity() {
@@ -37,7 +48,8 @@ func programHoldsExactTag(program rule.Program) bool {
 	}
 	held := false
 	for _, sourceFile := range program.SourceFiles() {
-		if !sourceFile.IsDeclarationFile && textMayHoldExactTag(sourceFile.Text()) {
+		if (!sourceFile.IsDeclarationFile && textMayHoldExactTag(sourceFile.Text())) ||
+			exactMarkerHomeDeclared(sourceFile.Statements.Nodes) {
 			held = true
 			break
 		}
@@ -75,6 +87,30 @@ func textMayHoldExactTag(text string) bool {
 	}
 }
 
+// exactMarkerHomeDeclared is whether statements declare a type alias named ExactType, by the name the checker reads
+// with any escape decoded, at their top level or in a namespace or `declare module` block among them, the only places
+// the marker's home, which is exported, can be.
+func exactMarkerHomeDeclared(statements []*ast.Node) bool {
+	for _, statement := range statements {
+		switch statement.Kind {
+		case ast.KindTypeAliasDeclaration:
+			if name := statement.Name(); name != nil && name.Text() == exactMarkerName {
+				return true
+			}
+		case ast.KindModuleDeclaration:
+			body := statement.Body()
+			for body != nil && body.Kind == ast.KindModuleDeclaration {
+				body = body.Body()
+			}
+			if body != nil && body.Kind == ast.KindModuleBlock &&
+				exactMarkerHomeDeclared(body.AsModuleBlock().Statements.Nodes) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // isIdentifierPartByte is an ASCII letter, digit, `_` or `$`, which would continue a tag's name. Any other byte, one
 // of a multibyte character included, ends it, which keeps textMayHoldExactTag a superset.
 func isIdentifierPartByte(character byte) bool {
@@ -82,11 +118,11 @@ func isIdentifierPartByte(character byte) bool {
 		('a' <= character && character <= 'z') || ('A' <= character && character <= 'Z')
 }
 
-// exactTagFingerprint is adamic/single-spread's ProgramFingerprint: whether the program holds an `@exact` tag
-// (programHoldsExactTag), the one thing it reads beyond a file's import closure.
-func exactTagFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
-	if programHoldsExactTag(program) {
-		return sha256.Sum256([]byte("an @exact tag"))
+// exactContractFingerprint is adamic/single-spread's ProgramFingerprint: whether the program holds an `@exact` tag or
+// an ExactType marker (programHoldsExactContract), the one thing it reads beyond a file's import closure.
+func exactContractFingerprint(program rule.Program, options rule.Given[rule.NoOptions]) [sha256.Size]byte {
+	if programHoldsExactContract(program) {
+		return sha256.Sum256([]byte("an @exact tag or an ExactType marker"))
 	}
-	return sha256.Sum256([]byte("no @exact tag"))
+	return sha256.Sum256([]byte("no @exact tag and no ExactType marker"))
 }

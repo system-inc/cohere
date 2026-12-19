@@ -127,9 +127,11 @@ var (
  * exactConst reads an imported const's initializer in the file that declares it, so the rule stays on
  * TypeReachContents, which keys its findings on the bytes of the file's whole import closure.
  *
- * # A spread of a value an `@exact` contract holds (#tyf8b6f, Adamic's ruling on #xvatt4g)
+ * # A spread of a value an exact contract holds (#tyf8b6f, Adamic's ruling on #xvatt4g)
  *
- * A parameter its own declaration tags `@exact`, a readonly field assigned only exact values, a const holding one,
+ * A parameter whose own annotation is the ExactType marker, `shape: ExactType<Shape>`, or that its declaration tags
+ * `@exact`, the same contract said in a doc tag and read beside the marker until each house has moved to it
+ * (exact_marker.go, #6bjfem3), a readonly field assigned only exact values, a const holding one,
  * and a conditional of them carry exactly the keys their type names too (exactHeld), so their spread is exempt the
  * same way: mergedShapeOf's `{ ...shape, ...additional }`, both parameters tagged, passes. That holds only if every
  * way into the body passes an exact value, so this rule checks the contract too, at every call and at every way to
@@ -149,9 +151,9 @@ var (
  *
  * Each of the contract's findings lands where the call, the use, the heritage clause or the override is written, in a
  * file whose import closure holds the tagged declaration, so no verdict reads a file outside its closure. The one read
- * beyond it is whether the program holds a tag at all, which spares a program with none every check of the contract
- * but a field's override (programHoldsExactTag); it is ReadsOtherFiles, keyed by exactTagFingerprint. A field's writes
- * are read in its class's constructor, another reason for TypeReachContents.
+ * beyond it is whether the program holds a tag or a marker at all, which spares a program with neither every check
+ * of the contract but a field's override (programHoldsExactContract); it is ReadsOtherFiles, keyed by
+ * exactContractFingerprint. A field's writes are read in its class's constructor, another reason for TypeReachContents.
  *
  * JSX spread attributes have the same hole and are left out: JSX is no part of Adamic 0.1.
  *
@@ -163,10 +165,10 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 	Name:             "adamic/single-spread",
 	NeedsTypeChecker: true,
 	// The default library answers whether a member of a tagged function is lib's `call`, `apply` or `bind`, and every
-	// file's text whether the program holds an `@exact` tag at all (programHoldsExactTag), which the fingerprint
-	// carries.
+	// file's text whether the program holds an `@exact` tag or an ExactType marker at all (programHoldsExactContract),
+	// which the fingerprint carries.
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsDefaultLibrary | rule.ReadsOtherFiles,
-	ProgramFingerprint: exactTagFingerprint,
+	ProgramFingerprint: exactContractFingerprint,
 	// Contents, the default, said here because exactConst reads an imported const's initializer in the file
 	// that declares it, and exactHeld a field's writes in its class's constructor: an edit there alone can turn a
 	// verdict here.
@@ -211,7 +213,7 @@ var SingleSpread = rule.Rule[rule.NoOptions]{
 		listeners := rule.Listeners{}
 		if typeChecker != nil {
 			listeners = exactParameterListeners(ruleContext, ruleContext.Program,
-				ruleContext.Program != nil && programHoldsExactTag(ruleContext.Program))
+				ruleContext.Program != nil && programHoldsExactContract(ruleContext.Program))
 		}
 		listeners[ast.KindObjectLiteralExpression] = func(node *ast.Node) {
 			// `({ x, ...rest } = point)` is a pattern: its rest collects, it copies over nothing.

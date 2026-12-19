@@ -51,9 +51,9 @@ type exactMember struct {
 // each call's arguments, each name of a tagged declaration that isn't a call, each declaration in a chain, and every
 // slot the flow walker finds, for an instance seen as a type whose method isn't tagged and a value acquiring a tagged
 // property (exact_property.go), with each assertion, type argument, property signature and implementing class the
-// property's contract refuses. In a program holding no
-// `@exact` tag (tagged false, programHoldsExactTag) none of these can find anything, and only a field overriding one
-// held exact is judged.
+// property's contract refuses, and each ExactType marker no condition lets count (exactMarkerJudge). In a program
+// holding no `@exact` tag and no marker (tagged false, programHoldsExactContract) none of these can find anything, and
+// only a field overriding one held exact is judged.
 func exactParameterListeners(ruleContext rule.Context, program rule.Program, tagged bool) rule.Listeners {
 	typeChecker := ruleContext.TypeChecker
 	report := func(node *ast.Node, handle policy.MessageHandle, values map[string]string) {
@@ -96,7 +96,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		})
 		parameters := signature.Parameters()
 		for _, carrier := range carriers {
-			tagging := exactTagsOf(carrier)
+			tagging := exactTagsOf(typeChecker, carrier)
 			for _, position := range taggedPositions(tagging.tagged) {
 				if spread >= 0 && position >= spread {
 					report(arguments[spread], spreadArgumentText, map[string]string{"callee": exactName(carrier)})
@@ -234,7 +234,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		if carrier == nil || carrier != declaration {
 			return
 		}
-		tagging := exactTagsOf(carrier)
+		tagging := exactTagsOf(typeChecker, carrier)
 		for _, tag := range tagging.unknown {
 			report(tag, unknownExactParameterText, nil)
 		}
@@ -258,7 +258,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				if other == carrier || exactTagCarrier(other) != other {
 					continue
 				}
-				for _, position := range taggedPositions(exactTagsOf(other).tagged) {
+				for _, position := range taggedPositions(exactTagsOf(typeChecker, other).tagged) {
 					if _, tagged := tagging.tagged[position]; tagged {
 						continue
 					}
@@ -289,7 +289,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				continue
 			}
 			for _, base := range viewMember.Declarations() {
-				position, lacks := exactTagLacked(tagging, base)
+				position, lacks := exactTagLacked(typeChecker, tagging, base)
 				if !lacks {
 					continue
 				}
@@ -344,7 +344,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 				if property.Flags()&(ast.SymbolFlagsMethod|ast.SymbolFlagsProperty) == 0 {
 					continue
 				}
-				if positions := exactPositionsOf(property); len(positions) > 0 {
+				if positions := exactPositionsOf(typeChecker, property); len(positions) > 0 {
 					members = append(members, exactMember{
 						name: property.Name(), symbol: property, positions: positions,
 					})
@@ -362,7 +362,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		}
 		var positions map[int]bool
 		for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, subject, checker.SignatureKindCall) {
-			for position := range exactTagsOf(exactTagCarrier(signature.Declaration())).tagged {
+			for position := range exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged {
 				if positions == nil {
 					positions = map[int]bool{}
 				}
@@ -400,7 +400,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 		if positions := signaturePositions(source); len(positions) > 0 && !skipSignatures {
 			for _, signature := range checker.CheckerGetSignaturesOfType(typeChecker, pair.Target,
 				checker.SignatureKindCall) {
-				if !exactKeepsPositions(exactTagsOf(exactTagCarrier(signature.Declaration())).tagged, positions) {
+				kept := exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged
+				if !exactKeepsPositions(kept, positions) {
 					untagged = exactMember{}
 					return true, false
 				}
@@ -543,7 +544,8 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	}
 	// judgeExactProperty reports a tag on a property that isn't readonly, which carries nothing.
 	judgeExactProperty := func(node *ast.Node) {
-		if tag := exactPropertyTag(node); tag != nil && !ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly) {
+		if tag := exactPropertyTag(typeChecker, node); tag != nil &&
+			!ast.HasSyntacticModifier(node, ast.ModifierFlagsReadonly) {
 			report(tag, writableExactPropertyText, map[string]string{"name": exactName(node)})
 		}
 	}
@@ -609,14 +611,15 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindTypeAssertionExpression, judgeCast)
 	add(ast.KindClassDeclaration, judgeImplementation)
 	add(ast.KindClassExpression, judgeImplementation)
+	add(ast.KindTypeReference, exactMarkerJudge(typeChecker, report))
 	return listeners
 }
 
 // exactPositionsOfNamed is every position a tagged declaration a name resolves to tags: a function's or a member's,
 // or for a class (class true) its constructor's.
-func exactPositionsOfNamed(symbol *ast.Symbol, class bool) map[int]bool {
+func exactPositionsOfNamed(typeChecker *checker.Checker, symbol *ast.Symbol, class bool) map[int]bool {
 	if !class {
-		return exactPositionsOf(symbol)
+		return exactPositionsOf(typeChecker, symbol)
 	}
 	positions := map[int]bool{}
 	for _, declaration := range symbol.Declarations() {
@@ -625,7 +628,7 @@ func exactPositionsOfNamed(symbol *ast.Symbol, class bool) map[int]bool {
 		}
 		for _, member := range declaration.Members() {
 			if member.Kind == ast.KindConstructor {
-				for position := range exactTagsOf(member).tagged {
+				for position := range exactTagsOf(typeChecker, member).tagged {
 					positions[position] = true
 				}
 			}
@@ -649,7 +652,7 @@ func exactKeepsPositions(tagged map[int]*ast.Node, positions map[int]bool) bool 
 // tags every position the name's declaration does, as a property signature carrying `@exact` can. A name in no typed
 // slot, `const run = schema.merge`, has no such type and keeps nothing.
 func exactSlotKeepsTags(typeChecker *checker.Checker, reference *ast.Node, symbol *ast.Symbol, class bool) bool {
-	positions := exactPositionsOfNamed(symbol, class)
+	positions := exactPositionsOfNamed(typeChecker, symbol, class)
 	slotType := checker.CheckerGetContextualType(typeChecker, exactUseOuter(reference), checker.ContextFlagsNone)
 	if slotType == nil || len(positions) == 0 {
 		return false
@@ -663,7 +666,7 @@ func exactSlotKeepsTags(typeChecker *checker.Checker, reference *ast.Node, symbo
 		return false
 	}
 	for _, signature := range signatures {
-		if !exactKeepsPositions(exactTagsOf(exactTagCarrier(signature.Declaration())).tagged, positions) {
+		if !exactKeepsPositions(exactTagsOf(typeChecker, exactTagCarrier(signature.Declaration())).tagged, positions) {
 			return false
 		}
 	}
@@ -682,9 +685,9 @@ func exactHeritageElements(container *ast.Node) []*ast.Node {
 // exactTagLacked is the first position tagging tags that base, a declaration a view of the member holds, does not,
 // when there is one. A base declaring no parameter there passes nothing there; one that is no carrier, a property
 // holding a function, can pass anything, so it lacks every tag.
-func exactTagLacked(tagging exactTagging, base *ast.Node) (int, bool) {
+func exactTagLacked(typeChecker *checker.Checker, tagging exactTagging, base *ast.Node) (int, bool) {
 	baseCarrier := exactTagCarrier(base)
-	baseTagging := exactTagsOf(baseCarrier)
+	baseTagging := exactTagsOf(typeChecker, baseCarrier)
 	for _, position := range taggedPositions(tagging.tagged) {
 		if _, tagged := baseTagging.tagged[position]; tagged {
 			continue
@@ -711,7 +714,7 @@ func exactCarriersOfCall(typeChecker *checker.Checker, call *ast.Node, signature
 	var carriers []*ast.Node
 	add := func(declaration *ast.Node) {
 		if carrier := exactTagCarrier(declaration); carrier != nil && !slices.Contains(carriers, carrier) &&
-			len(exactTagsOf(carrier).tagged) > 0 {
+			len(exactTagsOf(typeChecker, carrier).tagged) > 0 {
 			carriers = append(carriers, carrier)
 		}
 	}
@@ -737,10 +740,10 @@ func exactCarriersOfCall(typeChecker *checker.Checker, call *ast.Node, signature
 }
 
 // exactPositionsOf is every position some declaration of a member symbol tags `@exact`.
-func exactPositionsOf(symbol *ast.Symbol) map[int]bool {
+func exactPositionsOf(typeChecker *checker.Checker, symbol *ast.Symbol) map[int]bool {
 	var positions map[int]bool
 	for _, declaration := range symbol.Declarations() {
-		for position := range exactTagsOf(exactTagCarrier(declaration)).tagged {
+		for position := range exactTagsOf(typeChecker, exactTagCarrier(declaration)).tagged {
 			if positions == nil {
 				positions = map[int]bool{}
 			}
@@ -771,7 +774,7 @@ func exactViewKeepsTags(typeChecker *checker.Checker, member exactMember, target
 		if slices.Contains(overridden, declaration) {
 			continue
 		}
-		tagged := exactTagsOf(exactTagCarrier(declaration)).tagged
+		tagged := exactTagsOf(typeChecker, exactTagCarrier(declaration)).tagged
 		for position := range member.positions {
 			if _, kept := tagged[position]; !kept {
 				return false
@@ -794,10 +797,10 @@ func exactTaggedSymbol(typeChecker *checker.Checker, symbol *ast.Symbol) (tagged
 	}
 	flags := resolved.Flags()
 	if flags&(ast.SymbolFlagsFunction|ast.SymbolFlagsMethod|ast.SymbolFlagsProperty) != 0 &&
-		len(exactPositionsOf(resolved)) > 0 {
+		len(exactPositionsOf(typeChecker, resolved)) > 0 {
 		return true, false
 	}
-	if flags&ast.SymbolFlagsClass != 0 && len(exactPositionsOfNamed(resolved, true)) > 0 {
+	if flags&ast.SymbolFlagsClass != 0 && len(exactPositionsOfNamed(typeChecker, resolved, true)) > 0 {
 		return true, true
 	}
 	return false, false

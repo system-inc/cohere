@@ -15,11 +15,13 @@ import (
 const exactTag = "exact"
 
 /*
- * # An `@exact` parameter (#tyf8b6f, Adamic's ruling on #xvatt4g)
+ * # An exact parameter (#tyf8b6f, Adamic's ruling on #xvatt4g)
  *
  * Exactness is a contract checked at every call, told by a declaration rather than a name. A function, method or
- * constructor whose own doc says `@exact <parameter>` promises its body that the parameter's value carries exactly
- * the keys the parameter's type names, and asks every call to keep the promise. With `@exact shape` and `@exact
+ * constructor whose parameter is annotated `ExactType<Shape>` (exact_marker.go, which says where the marker counts),
+ * or whose own doc says `@exact <parameter>`, the same contract in a doc tag, promises its body that the parameter's
+ * value carries exactly the keys the parameter's type names, and asks every call to keep the promise. Everything
+ * below holds for the marker as for the tag, read by the one reader, exactTagsOf. With `@exact shape` and `@exact
  * additional` in its doc,
  *
  *     function mergedShapeOf<Shape, Additional>(shape: Shape, additional: Additional) {
@@ -144,8 +146,10 @@ func taggedPositions(tagged map[int]*ast.Node) []int {
 	return positions
 }
 
-// exactTagsOf reads a carrier's `@exact` tags. A carrier in a declaration file declares nothing.
-func exactTagsOf(carrier *ast.Node) exactTagging {
+// exactTagsOf reads what a carrier declares exact: each parameter its `@exact` tags name, and each parameter whose own
+// annotation is the ExactType marker (exactMarkerOf), on a type parameter only where (c) admits it. A carrier in a
+// declaration file declares nothing.
+func exactTagsOf(typeChecker *checker.Checker, carrier *ast.Node) exactTagging {
 	var tagging exactTagging
 	if carrier == nil {
 		return tagging
@@ -165,6 +169,24 @@ func exactTagsOf(carrier *ast.Node) exactTagging {
 			tagging.tagged = map[int]*ast.Node{}
 		}
 		tagging.tagged[position] = parameter
+	}
+	position := 0
+	for _, parameter := range exactParameterList(carrier) {
+		if ast.IsThisParameter(parameter) {
+			continue
+		}
+		if !exactParameterNameable(parameter) {
+			position++
+			continue
+		}
+		if reference, typeParameter := exactMarkerOf(typeChecker, parameter); reference != nil &&
+			(typeParameter == nil || exactTypeParameterBound(typeChecker, typeParameter, reference, parameter)) {
+			if tagging.tagged == nil {
+				tagging.tagged = map[int]*ast.Node{}
+			}
+			tagging.tagged[position] = parameter
+		}
+		position++
 	}
 	return tagging
 }
@@ -220,7 +242,7 @@ func exactParameterHeld(typeChecker *checker.Checker, symbol *ast.Symbol) bool {
 	if exactTagCarrier(function) != function || function.Body() == nil {
 		return false
 	}
-	for _, parameter := range exactTagsOf(function).tagged {
+	for _, parameter := range exactTagsOf(typeChecker, function).tagged {
 		if parameter == declaration {
 			return !type_checking.SymbolWrittenUnder(typeChecker, function, symbol)
 		}
