@@ -191,6 +191,8 @@ var raceGated = []raceEntry{
 			"TestProjectChildrenAtOnceShareTheRunsHalf",
 			"TestRunContractBinaryEndings",
 			"TestRunsInProcessAtOnceShareNothing",
+			"TestStdinFilesRunsFewRecordsAtOnceByDefault",
+			"TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten",
 			"TestTheEarlyPassFormatsFromTheProgramsBoundTreeAndNeverDuringBinding",
 			"TestTheParallelFormatPassMatchesTheSerialOne",
 			"TestTwoRunsSayingWarningsAtOnceShareNoStream",
