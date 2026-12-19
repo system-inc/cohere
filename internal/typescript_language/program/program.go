@@ -119,6 +119,18 @@ type Options struct {
 	// LibraryParses.
 	LibraryParses *LibraryParses
 
+	// Batch, when set, is the disk a whole batch of builds reads, one memoized read-only snapshot taken at each
+	// path's first touch, in place of the real disk (NewBatchFiles takes the base, so a test hands it a MemoryFS
+	// and leaves FileSystem nil). The record's own Overlay still sits above it. It is refused beside FileSystem,
+	// ContentPack or CheckedStats, which each stand for a different disk. Without a stat per read the program
+	// keeps no read identities, so ReadUnchanged answers false. See BatchFiles.
+	Batch *BatchFiles
+
+	// BatchParses, when set, serves the project files read from Batch from one parse shared by every program built
+	// with it. Refused without Batch, whose text and hash it keys by. Nil parses every file per program. See
+	// BatchParses.
+	BatchParses *BatchParses
+
 	// Timing, when set, is filled with what the build cost by part. Nil reads no clocks and wraps
 	// nothing, so a build nobody is timing costs what it did before this existed. See GraphTiming.
 	Timing *GraphTiming
@@ -374,6 +386,14 @@ func describeRoots(fileNames []string) string {
 // buildOnce resolves the config and builds the program from it, once, without checking that every
 // named file was loaded. Build does that, because only it can decide to build again.
 func buildOnce(options Options) (*Graph, error) {
+	if options.BatchParses != nil && options.Batch == nil {
+		return nil, errors.New("a batch parse cache was given with no batch files, and it takes its text from them")
+	}
+	if options.Batch != nil &&
+		(options.FileSystem != nil || options.ContentPack != nil || options.CheckedStats != nil) {
+		return nil, errors.New("batch files were given beside a file system, content pack or checked stats, " +
+			"each of which is a different disk: give the batch its base instead")
+	}
 	currentDirectory := options.CurrentDirectory
 	if currentDirectory == "" {
 		workingDirectory, workingDirectoryError := os.Getwd()
@@ -407,6 +427,9 @@ func buildOnce(options Options) (*Graph, error) {
 	if options.FileSystem != nil {
 		disk = options.FileSystem
 	}
+	if options.Batch != nil {
+		disk = options.Batch
+	}
 	if options.Listings != nil {
 		disk = &listingFileSystem{FS: disk, listings: options.Listings}
 	}
@@ -414,7 +437,7 @@ func buildOnce(options Options) (*Graph, error) {
 	var identities *readIdentities
 	if options.ContentPack != nil {
 		disk = options.ContentPack.wrap(disk)
-	} else {
+	} else if options.Batch == nil {
 		identities = &readIdentities{byPath: map[string]fileIdentity{}}
 		disk = &identityFileSystem{FS: disk, identities: identities}
 	}
@@ -567,6 +590,17 @@ func buildOnce(options Options) (*Graph, error) {
 	// that loads a file later shares as the build did.
 	if options.LibraryParses != nil {
 		compilerHost = &libraryParsesHost{CompilerHost: compilerHost, parses: options.LibraryParses}
+	}
+
+	// Beyond the lib files' host, so a bundled file still reaches it and the batch serves the rest.
+	if options.BatchParses != nil {
+		compilerHost = newBatchParsesHost(
+			compilerHost,
+			options.Batch,
+			options.BatchParses,
+			options.Overlay,
+			extraRootNames,
+		)
 	}
 
 	// The program is built through a timing host when the build is timed, and the graph keeps the plain
