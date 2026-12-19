@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
@@ -154,9 +153,9 @@ func correctnessRequireNarrowCatchMessage() rule.Message {
 //
 // # Which files
 //
-// Every file that isn't test code, read by the shared helpers: a test's name, or a `tests` folder below the
-// project root, which the run hands in as the folder rules take it. A test's catch is the test's own business,
-// and collectAssertionFailures hears an assertion that fails inside its work even when code swallows it.
+// Every file that isn't test material (source_name.IsTestMaterial): a test, a scenes file, or a file in a `tests`
+// folder below the project root, which the run hands in as the folder rules take it. A test's catch is the test's own
+// business, and collectAssertionFailures hears an assertion that fails inside its work even when code swallows it.
 //
 // And only in a program that has the bug check: one whose `paths` map `@nexus/source/errors/Bug` to a file in
 // the program that exports `rethrowIfBug`, read through the checker, the file's module symbol and its exports,
@@ -208,8 +207,7 @@ var CorrectnessRequireNarrowCatch = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		if source_name.IsTestFile(fileName) ||
-			isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
+		if source_name.IsTestMaterial(fileName, rule.PathFromRoot(settings.ProjectRoot, fileName)) {
 			return nil
 		}
 		judgment := &narrowCatchJudgment{

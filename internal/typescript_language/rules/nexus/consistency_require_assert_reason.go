@@ -2,7 +2,6 @@ package nexus
 
 import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
-	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -73,12 +72,11 @@ const consistencyRequireAssertReasonParameter = "reason"
 // exist where the variable was given them. A call spreading an argument at or before the reason's place is left
 // alone, since which argument lands there is not known.
 //
-// # A test file
+// # Test material
 //
-// A `.test` name before a script extension (source_name.IsTestFile), or one under a folder named `tests` below the
-// project root
-// (isInTestsFolder), the same readings the test-folder rules use. A folder whose name only holds the word,
-// `contests`, is not one.
+// Test material (source_name.IsTestMaterial): a `.Test` name before a script extension, a scenes file, or any file
+// under a folder named `tests` below the project root, fixtures and helpers alike, the same readings the test-folder
+// rules use. A folder whose name only holds the word, `contests`, is not one.
 //
 // # No fix
 //
@@ -100,8 +98,7 @@ var ConsistencyRequireAssertReason = rule.Rule[ProjectRootOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		if source_name.IsTestFile(fileName) ||
-			isInTestsFolder(settings.ProjectRoot, tspath.GetDirectoryPath(fileName)) {
+		if source_name.IsTestMaterial(fileName, rule.PathFromRoot(settings.ProjectRoot, fileName)) {
 			return nil
 		}
 		names := imports.ExportBindingsOf(ruleContext.SourceFile, consistencyRequireAssertReasonModule, "Assert")

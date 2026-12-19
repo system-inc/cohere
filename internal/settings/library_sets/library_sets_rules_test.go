@@ -85,6 +85,53 @@ func TestBanTsCommentAllowsADescribedExpectErrorOnlyInTests(test *testing.T) {
 	}
 }
 
+// The Base set carries the Base chain's test override of no-use-before-define to test material (Kirk, Dec 18): a test
+// and a fixture in a `tests` folder take `classes: false`, so a class a function names before it is declared is
+// quiet there, and the same fixture beside the product reads the rule's own options and reports. Read from the set
+// cohere carries.
+func TestNoUseBeforeDefineLetsTestMaterialNameAClassDeclaredLater(test *testing.T) {
+	test.Parallel()
+	index := slices.IndexFunc(Libraries, func(library Library) bool { return library.Name == "Base" })
+	if index < 0 {
+		test.Fatal("no library set is Base's, so nothing was read")
+	}
+	set := loadSet(test, Libraries[index])
+	// make runs before Order is declared, so the rule's own options report its read, and `classes: false` leaves a read
+	// in another function to the test.
+	const source = "export function make(): object { return new Order(); }\nexport const early = make();\n" +
+		"export class Order {}\n"
+	for _, row := range []struct {
+		file  string
+		quiet bool
+	}{
+		{"source/modules/orders/Order.Test.ts", true},
+		{"source/modules/orders/tests/Entities.ts", true},
+		{"source/modules/orders/tests/fixtures/Entities.ts", true},
+		{"source/modules/orders/Entities.ts", false},
+		{"source/modules/orders/contests/Entities.ts", false},
+	} {
+		resolved := set.configuration.Resolve(filepath.Join(set.directory, filepath.FromSlash(row.file)))
+		if !resolved.Enabled(core.NoUseBeforeDefine.Name) {
+			test.Fatalf("the set leaves %s off on %s, so nothing was measured", core.NoUseBeforeDefine.Name, row.file)
+		}
+		// The rule's own options where the set gives none, its one element where the override gives it.
+		var raw []byte
+		if elements := resolved.RawOptionsFor(core.NoUseBeforeDefine.Name); len(elements) > 0 {
+			raw = elements[len(elements)-1]
+		}
+		options, decodeError := core.DecodeNoUseBeforeDefineOptions(raw)
+		if decodeError != nil {
+			test.Fatalf("the set's options on %s do not decode as the rule reads them: %v", row.file, decodeError)
+		}
+		result := rule_testing.RunTypedWithOptions(test, core.NoUseBeforeDefine, row.file, source, options)
+		if row.quiet {
+			rule_testing.ExpectClean(test, result)
+			continue
+		}
+		rule_testing.ExpectFindings(test, result, "usedBeforeDefined")
+	}
+}
+
 // Every library set keeps the chains' allowance of the escape and bell bytes for no-control-regex, read from the set
 // cohere carries: a pattern matching escape is quiet, and any other control character still reports.
 func TestNoControlRegexAllowsOnlyEscapeAndBell(test *testing.T) {

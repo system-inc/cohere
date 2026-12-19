@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/system-inc/cohere/internal/typescript_language/rule"
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 )
 
@@ -415,6 +416,47 @@ func TestNoConsoleExemptsATestFile(test *testing.T) {
 				"consistencyNoConsole",
 			)
 		})
+	}
+}
+
+// Every file of test material is exempt (Kirk, Dec 18): a fixture or a helper in a `tests` folder, at any depth, and a
+// web browser test's scenes file, whichever spelling of its role. The same fixture beside the product, or in a folder
+// only resembling `tests`, reports.
+func TestNoConsoleExemptsTestMaterial(test *testing.T) {
+	test.Parallel()
+
+	const sourceText = "console.log('x');"
+	for _, fileName := range []string{
+		"/repository/source/tests/Fixture.ts",
+		"/repository/source/tests/helpers/Seed.ts",
+		"/repository/source/tests/Page.WebBrowser.Scenes.tsx",
+		"/repository/source/tests/Page.Scene.tsx",
+	} {
+		rule_testing.ExpectClean(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText))
+	}
+	for _, fileName := range []string{
+		"/repository/source/Fixture.ts",
+		"/repository/source/helpers/Seed.ts",
+		"/repository/source/contests/Fixture.ts",
+		"/repository/source/__tests__/Fixture.ts",
+		"/repository/source/Tests/Fixture.ts",
+	} {
+		rule_testing.ExpectFindings(test, rule_testing.Run(test, ConsistencyNoConsole, fileName, sourceText),
+			"consistencyNoConsole")
+	}
+}
+
+// A `tests` folder is read from the project root (#cqzwpnc): a project whose root sits under a folder named `tests`
+// reports a console call in its product, and leaves the one in its own `tests` folder.
+func TestNoConsoleReadsTheTestsFolderFromTheRoot(test *testing.T) {
+	test.Parallel()
+
+	const sourceText = "console.log('x');"
+	for _, projectRoot := range []string{rule_testing.PlainProjectRoot, "/work/tests/project"} {
+		rule_testing.ExpectFindings(test, rule_testing.RunUnderRoot(test, ConsistencyNoConsole, projectRoot,
+			projectRoot+"/source/Fixture.ts", sourceText, rule.Given[rule.NoOptions]{}), "consistencyNoConsole")
+		rule_testing.ExpectClean(test, rule_testing.RunUnderRoot(test, ConsistencyNoConsole, projectRoot,
+			projectRoot+"/source/tests/Fixture.ts", sourceText, rule.Given[rule.NoOptions]{}))
 	}
 }
 

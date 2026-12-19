@@ -2,9 +2,7 @@ package library_sets
 
 import (
 	"encoding/json"
-	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -330,8 +328,8 @@ func TestAnAllowanceKeyWhoseAbsenceIsNotStrictFailsByName(test *testing.T) {
 	}
 }
 
-// The test files the declared exceptions name are the ones source_name.IsTestFile calls tests, and every file under
-// a folder named `tests`, and nothing else: a `.mjs` test, a `.spec` file and a folder whose name only holds the
+// The test files the declared exceptions name are test material by source_name.IsTestMaterial, a test and every file
+// under a folder named `tests`, and nothing else: a `.mjs` test, a `.spec` file and a folder whose name only holds the
 // word are not among them.
 func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
 	test.Parallel()
@@ -340,11 +338,11 @@ func TestTheExceptionsNameEveryTestFileAndNothingElse(test *testing.T) {
 		"source/Dog.Test.mts", "source/Dog.Test.cts", "source/Dog.Test.a", "Dog.Test.ts",
 		"tests/Helper.ts", "source/tests/recorded-streams/Stream.json", "source/module/tests/Fixture.ts",
 		"source/Dog.ts", "source/Dog.test.mjs", "source/Dog.spec.ts", "source/contests/Entry.ts",
-		"source/tests.ts", "source/Dog.Test.ts.snap",
+		"source/tests.ts", "source/Dog.Test.ts.snap", "source/tests/Page.WebBrowser.Scenes.tsx",
 	}
 	for _, exception := range Exceptions {
 		for _, name := range names {
-			want := source_name.IsTestFile(name) || slices.Contains(strings.Split(path.Dir(name), "/"), "tests")
+			want := source_name.IsTestMaterial(name, "/"+name)
 			if got := settings_file.MatchAny(exception.Files, name); got != want {
 				test.Errorf("the exception for %s matches %s: %v, and a test file or one under tests is %v",
 					exception.Rule, name, got, want)

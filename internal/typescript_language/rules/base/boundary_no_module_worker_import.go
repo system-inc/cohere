@@ -95,8 +95,9 @@ func baseFoldersNest(modulesFolder string, workersFolder string) bool {
 //
 // Only an import the bundle keeps, as wrangler's esbuild decides it (imports.EsbuildKeeps): a value import, a
 // side-effect import, a re-export not written `type`, and `import()`. An `import type`, an `export type`, and an
-// import whose bindings are used only as types are erased from the bundle and drag nothing. A test is in no worker's
-// bundle, so it is never judged.
+// import whose bindings are used only as types are erased from the bundle and drag nothing. Test material, a
+// test, a scenes file or a file in a `tests` folder (source_name.IsTestMaterial), is in no worker's bundle, so it is
+// never judged.
 //
 // # Which programs
 //
@@ -114,7 +115,7 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 	ProgramReads:       rule.ReadsCompilerOptions | rule.ReadsModuleResolution | rule.ReadsOtherFiles,
 	ProgramFingerprint: boundaryNoModuleWorkerImportFingerprint,
 
-	// A program that isn't Base's, a file outside the modules folder, and a test are declined.
+	// A program that isn't Base's, a file outside the modules folder, and test material are declined.
 	NoListener: rule.NoListenerDeclinesIrrelevantFiles,
 
 	Run: func(ruleContext rule.Context, options rule.Given[BaseFoldersOptions]) rule.Listeners {
@@ -124,7 +125,8 @@ var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
 			return nil
 		}
 		fileName := ruleContext.SourceFile.FileName().AsString()
-		if !strings.HasPrefix(fileName, settings.ModulesFolder+"/") || source_name.IsTestFile(fileName) ||
+		if !strings.HasPrefix(fileName, settings.ModulesFolder+"/") ||
+			source_name.IsTestMaterial(fileName, ruleContext.FilePathFromRoot()) ||
 			baseFoldersNest(settings.ModulesFolder, settings.WorkersFolder) {
 			return nil
 		}

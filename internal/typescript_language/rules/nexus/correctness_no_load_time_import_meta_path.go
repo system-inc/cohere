@@ -63,7 +63,9 @@ func messageLoadTimeImportMetaValue() rule.Message {
 //
 // A test file is exempt, whole: a `.test` name before a script extension, source_name.IsTestFile's notion. Node or the
 // test runner runs a test file directly and no bundle ever includes it, so both names are defined there and a
-// module-scope path is correct.
+// module-scope path is correct. The rest of test material (source_name.IsTestMaterial) is judged: a web browser test's
+// scenes file is bundled for the page that shows it, and a helper in a `tests` folder can be loaded by a tool, as jiti
+// loaded Nexus's TestReads.ts below.
 //
 // # import.meta read whole (#0ewm51j)
 //

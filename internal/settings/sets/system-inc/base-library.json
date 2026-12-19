@@ -274,7 +274,8 @@
                 "**/*.Test.jsx",
                 "**/*.Test.mts",
                 "**/*.Test.cts",
-                "**/*.Test.a"
+                "**/*.Test.a",
+                "**/tests/**"
             ],
             "rules": {
                 "no-use-before-define": [
@@ -284,7 +285,7 @@
                     }
                 ]
             },
-            "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test files, and agree (#yfkhkvy). A test file is a .Test name before every script extension, the ones source_name.IsTestFile names, so this scope and the rules that exempt a test agree (#4b337jk, #jgqqgmw)."
+            "reason": "A test declares ORM entities that relate to each other through relation thunks (() => OtherEntity), so each names a class the other declares later and no order removes the cycle. A thunk runs only after both classes exist. ESLint reports these and cohere does not, so both linters take classes: false here, scoped to test material, and agree (#yfkhkvy). Test material is a .Test name before every script extension, the ones source_name.IsTestFile names, and any file in a tests folder, where a test's fixtures and helpers sit (Kirk, Dec 18), so this scope and the rules that exempt test material agree (#4b337jk, #jgqqgmw)."
         },
         {
             "files": [

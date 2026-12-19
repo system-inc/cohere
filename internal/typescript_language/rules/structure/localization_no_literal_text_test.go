@@ -311,9 +311,10 @@ func TestLocalizationNoLiteralTextStaysQuiet(test *testing.T) {
 const literalTextFixture = "export function CapturingButton() {\n" +
 	"    return <button type=\"button\">Captured</button>;\n}\n"
 
-// TestLocalizationNoLiteralTextLeavesTestsAlone: a test file, by source_name.IsTestFile, is left alone, with a tier
-// before its marker or none, while a product file and a file named like a test without being one, a lowercase `.test`
-// name among them (#jgqqgmw), hold the same fixture reported.
+// TestLocalizationNoLiteralTextLeavesTestsAlone: test material, by source_name.IsTestMaterial, is left alone, a test
+// with a tier before its marker or none, a scenes file and a fixture in a `tests` folder, while a product file and a
+// file named like a test without being one, a lowercase `.test` name among them (#jgqqgmw), hold the same fixture
+// reported.
 func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
 	test.Parallel()
 	cases := []struct {
@@ -327,10 +328,12 @@ func TestLocalizationNoLiteralTextLeavesTestsAlone(test *testing.T) {
 		{"a product file", "source/components/primitives/Slot.tsx", []string{literalTextChildId}},
 		{"a name holding the marker in its middle", "source/components/orders/Order.Test.Helpers.tsx",
 			[]string{literalTextChildId}},
-		// A web browser test's scenes file renders only inside its test's page, but it is test support rather than a
-		// test, a notion this rule can't ask until it is lifted to a shared package (#bkzsp8p), so it is still
-		// reported. That change flips this row.
-		{"a web browser test's scenes file", "source/components/dialogs/Dialog.WebBrowser.Test.Scenes.tsx",
+		// A web browser test's scenes file renders only inside its test's page, and every file in a `tests` folder is
+		// test material, a fixture's JSX among them (source_name.IsTestMaterial, #bkzsp8p).
+		{"a web browser test's scenes file", "source/components/dialogs/tests/Dialog.WebBrowser.Scenes.tsx", nil},
+		{"a scenes file of either spelling", "source/components/dialogs/Dialog.Scene.tsx", nil},
+		{"a fixture in a tests folder", "source/components/dialogs/tests/Fixture.tsx", nil},
+		{"the same fixture beside the product", "source/components/dialogs/Fixture.tsx",
 			[]string{literalTextChildId}},
 	}
 	for _, fileCase := range cases {
