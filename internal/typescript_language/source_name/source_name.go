@@ -45,8 +45,9 @@ const testMarker = ".Test"
 // IsTestFile reports whether a name is a test file by the house's notion: a `.Test` segment right before a script
 // extension, `Dog.Test.ts`, `Dog.Test.tsx`, `Dog.Test.js` and their kin. A `.spec` name, a lowercase `.test` one and a
 // name holding the marker in its middle, `Dog.Test.Helpers.ts`, are not tests, and neither is `Dog.TestHelpers.ts`,
-// whose last segment is a word of its own. It is the one notion every reader of a test asks, the rules that exempt a
-// test, TestFileStems, and module_roots's runner-loaded roots, so they cannot drift apart on what a test is.
+// whose last segment is a word of its own. It is the one notion every reader of a test asks, IsTestMaterial, which the
+// rules exempting a test ask, TestFileStems, and module_roots's runner-loaded roots, so they cannot drift apart on
+// what a test is.
 func IsTestFile(fileName string) bool {
 	treated := TreatedAs(baseFileName(fileName))
 	for _, extension := range testFileExtensions {
@@ -55,6 +56,83 @@ func IsTestFile(fileName string) bool {
 		}
 	}
 	return false
+}
+
+// scenesMarkers are a scenes file's role segments, either spelling of the kind (Kirk, Dec 18): a scenes file holds no
+// running tests, only what a web browser test shows, `ChatPage.WebBrowser.Scenes.tsx`. Matched exactly, as the test
+// marker is, so `scenes` and `.SCENES` are not it.
+var scenesMarkers = []string{".Scene", ".Scenes"}
+
+// IsScenesFile reports whether a name is a scenes file: a `.Scene` or `.Scenes` segment right before a script
+// extension IsTestFile takes, `Page.WebBrowser.Scenes.tsx`, `Page.Scene.tsx` and Adamic's `Page.Scenes.a`. A name
+// holding the marker in its middle, `Page.Scenes.Helpers.ts`, and `Page.SceneGraph.ts`, whose last segment is a word
+// of its own, are not.
+func IsScenesFile(fileName string) bool {
+	treated := TreatedAs(baseFileName(fileName))
+	for _, marker := range scenesMarkers {
+		for _, extension := range testFileExtensions {
+			if strings.HasSuffix(treated, marker+extension) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TestsFolder is the one name a folder of test material takes (Kirk, Dec 18): every test, fixture, helper and scenes
+// file of a module sits in the `tests/` folder beside the code it tests, `source/time/tests/Duration.Test.ts` for
+// `source/time/Duration.ts`.
+const TestsFolder = "tests"
+
+// IsInTestsFolder reports whether a path from the project root (rule.Context.FilePathFromRoot, rule.PathFromRoot)
+// holds a folder named exactly `tests` above its last segment: `/source/tests/Run.Test.ts` and
+// `/source/tests/recorded-streams/Stream.json` do, and `/source/contests/Entry.ts`, `/source/test/Run.ts`,
+// `/source/__tests__/Run.ts`, `/source/Tests/Run.ts` and a file named `/source/tests` do not. A folder's own path is
+// asked with a trailing slash, `/source/tests/`. It reads the path from the root and never an absolute name, so a
+// project whose root sits under a folder named `tests` holds product like any other, and the findings cache replays
+// the verdict wherever the checkout sits (#cqzwpnc).
+func IsInTestsFolder(pathFromRoot string) bool {
+	folders := strings.Split(strings.ReplaceAll(pathFromRoot, "\\", "/"), "/")
+	for _, folder := range folders[:len(folders)-1] {
+		if folder == TestsFolder {
+			return true
+		}
+	}
+	return false
+}
+
+// IsTestMaterial reports whether a file is test material, and so takes a test's allowances (Kirk, Dec 18): a test
+// (IsTestFile), a scenes file (IsScenesFile), or any file in a `tests` folder (IsInTestsFolder), fixtures and helpers
+// alike. fileName is the file's name, read for its last segment alone, so a test outside the project root, whose
+// pathFromRoot is empty, is still a test; pathFromRoot is its path from the project root, read for its folders. A
+// rule exempting a test asks this, unless its allowance is one only a running test file has, a root the test runner
+// loads by its name, or a file Node runs unbundled, which ask IsTestFile.
+func IsTestMaterial(fileName string, pathFromRoot string) bool {
+	return IsTestFile(fileName) || IsScenesFile(fileName) || IsInTestsFolder(pathFromRoot)
+}
+
+// TestSubjectFolder is the folder, read from the project root, holding the file a test at pathFromRoot is named for:
+// the parent of the nearest `tests` folder holding the test, so `/source/time/tests/Duration.Test.ts` tests a file in
+// `/source/time` and `/source/tests/recorded/Run.Test.ts` one in `/source`. A test in no `tests` folder, which
+// nexus/consistency-require-test-material-in-tests-folder reports, is asked about its own folder, where its `tests/`
+// would sit. The root itself reads as "/", as a path from the root names it, and a path outside the root, which reads
+// as empty, has no folder and reads as empty too.
+func TestSubjectFolder(pathFromRoot string) string {
+	if pathFromRoot == "" {
+		return ""
+	}
+	folders := strings.Split(strings.ReplaceAll(pathFromRoot, "\\", "/"), "/")
+	folders = folders[:len(folders)-1]
+	for index := len(folders) - 1; index >= 0; index-- {
+		if folders[index] == TestsFolder {
+			folders = folders[:index]
+			break
+		}
+	}
+	if folder := strings.Join(folders, "/"); folder != "" {
+		return folder
+	}
+	return "/"
 }
 
 // testScriptExtensions are the extensions a test or its subject is written in, read without the dot: TypeScript's,
