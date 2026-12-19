@@ -306,7 +306,9 @@ func TestConsistencyRequireApiFunctionExportNameReadsOnlyWhereNexusExportsTheCla
 		edit  func(files map[string]string)
 		count int
 	}{
-		{"the Nexus module exports the class", func(map[string]string) {}, 2},
+		{"the Nexus module exports the class", func(map[string]string) {
+			// Leaves the program as written: the case every other edit changes one thing of.
+		}, 2},
 		{"the classes sit at another library's alias", func(files map[string]string) {
 			moved(files, "libraries/nexus/", "libraries/kernel/")
 		}, 0},
