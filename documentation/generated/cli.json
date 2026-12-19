@@ -65,7 +65,7 @@
         {
             "name": "jobs",
             "argument": "int",
-            "usage": "with --stdin-files, how many records run at once (default: one per core)"
+            "usage": "with --stdin-files, how many records run at once (default: the lesser of 4 and one per core)"
         },
         {
             "name": "json",

@@ -28,13 +28,18 @@ import (
 // `GOGC` or `GOMEMLIMIT` in the environment wins: the runtime has already read it, and the policy steps
 // aside. It is not a Cohere.ts key, because it is a property of the machine, not the project.
 //
+// A process that answers many records, `--stdin-files`, is the exception: it lives for all of them, so it collects
+// (memoryPolicy.collecting), at the same ceiling.
+//
 // A test binary keeps the default. It is not a run that dies seconds later: it builds graph after graph for
 // minutes, and with collection off it would hold every one of them up to the ceiling.
 var activeMemoryPolicy = func() memoryPolicy {
 	if testing.Testing() {
 		return memoryPolicy{testBinary: true}
 	}
-	return decideMemoryPolicy(os.LookupEnv, availableMemory)
+	policy := decideMemoryPolicy(os.LookupEnv, availableMemory)
+	policy.collecting = namesStdinFiles(os.Args[1:])
+	return policy
 }()
 
 // memoryPolicyApplied is whether ApplyMemoryPolicy set the process's collector, which the report states instead of the

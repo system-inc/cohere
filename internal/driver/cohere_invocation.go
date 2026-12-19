@@ -85,6 +85,8 @@ type cohereInvocation struct {
 	// one per core. A batch of saves (stdin_files.go) sets it to one while several records run at once, so the records
 	// share the cores rather than each asking for all of them.
 	stdinCheckers int
+	// stdinShared is the disk and the parses the records of one batch share, nil for a save that is no batch's.
+	stdinShared *stdinFilesShared
 	// programBuilds are this invocation's builds, in the order they ran.
 	programBuilds struct {
 		lock   sync.Mutex

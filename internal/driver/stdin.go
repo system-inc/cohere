@@ -147,12 +147,15 @@ func stdinProposals(
 		return none, nil, nil
 	}
 
+	batchFiles, batchParses := invocation.stdinShared.buildOptions()
 	graph, buildError := program.Build(program.Options{
 		ConfigurationFileName: request.Location.ConfigurationFileName,
 		FallbackModules:       cohereFallbackModules(),
 		CurrentDirectory:      request.Location.Root,
 		SingleThreaded:        request.SingleThreaded,
 		Checkers:              invocation.stdinCheckers,
+		Batch:                 batchFiles,
+		BatchParses:           batchParses,
 		Overlay:               map[string]string{path: text},
 	})
 	if buildError != nil {

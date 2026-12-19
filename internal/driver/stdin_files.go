@@ -18,13 +18,23 @@ import (
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 )
 
+// stdinFilesDefaultJobs is how many records run at once when `--jobs` is not given, or fewer where the machine has
+// fewer cores. Measured on #g6fdvd4's 27 files with the shared files and parses: wall is flat from 4 to 16 (2.58 s at
+// 4, 2.74 s at 8, 2.78 s at 16) and 4 used the least CPU, since a record's own work is small once the project is read
+// and parsed once, so more records only compete for the cores and the memory.
+const stdinFilesDefaultJobs = 4
+
 // defineStdinFilesFlags defines `--stdin-files` and `--jobs` on a run's flags, beside the other flags a run defines
 // before its own (newRunFlags), since run.go is at the house's length limit; runStdinFiles reads them.
 func defineStdinFilesFlags(commandLine *flag.FlagSet) {
 	commandLine.Bool("stdin-files", false,
 		"with --fix, read framed records of working directory, path and text from stdin and answer each, in order, "+
 			"with what --stdin-filepath would print and exit with for it, writing nothing to disk")
-	commandLine.Int("jobs", 0, "with --stdin-files, how many records run at once (default: one per core)")
+	commandLine.Int(
+		"jobs",
+		0,
+		"with --stdin-files, how many records run at once (default: the lesser of 4 and one per core)",
+	)
 }
 
 // runStdinFilesInvocation is how a record's invocation is run when a test names another way, so it can hold what a
@@ -81,7 +91,7 @@ func runStdinFiles(
 	}
 	workers := jobCount
 	if workers == 0 {
-		workers = runtime.GOMAXPROCS(0)
+		workers = min(stdinFilesDefaultJobs, runtime.GOMAXPROCS(0))
 	}
 
 	// The record's own run is given the batch's flags but these: it is one file's, and it keeps nothing.
@@ -130,11 +140,12 @@ func runStdinFiles(
 			jobs <- next
 		}
 	}()
+	shared := newStdinFilesShared()
 	var workersDone sync.WaitGroup
 	for range workers {
 		workersDone.Go(func() {
 			for next := range jobs {
-				next.answer = answerStdinFilesRecord(invocation, recordFlags, workers, next.record)
+				next.answer = answerStdinFilesRecord(invocation, recordFlags, workers, shared, next.record)
 				close(next.done)
 			}
 		})
@@ -170,6 +181,7 @@ func answerStdinFilesRecord(
 	invocation *cohereInvocation,
 	recordFlags []string,
 	workers int,
+	shared *stdinFilesShared,
 	record stdinFilesRecord,
 ) (answer stdinFilesAnswer) {
 	answer.Path = record.Path
@@ -238,6 +250,7 @@ func answerStdinFilesRecord(
 		Started:           time.Now(),
 		Provenance:        invocation.provenance,
 	})
+	recordInvocation.stdinShared = shared
 	if workers > 1 {
 		recordInvocation.stdinCheckers = 1
 	}

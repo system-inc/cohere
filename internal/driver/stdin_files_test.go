@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -477,6 +478,128 @@ func TestStdinFilesLeavesNothingBehind(test *testing.T) {
 				names = append(names, entry.Name())
 			}
 			test.Errorf("round %d left %d files in the temporary directory: %s", round, len(left), fmt.Sprint(names))
+		}
+	}
+}
+
+// TestStdinFilesRecordsShareTheDiskAndTheParses holds what the batch is for: records over one project are built over
+// one layer of disk reads and one cache of parses, so the second record asks the disk and the parser for nothing the
+// first asked. The records save three different texts of one file, so the buffer is never what is shared, and run one
+// at a time, so what each added to the layer and the cache is its own.
+//
+// Not parallel: it swaps runStdinFilesInvocation, which every batch in the package reads.
+func TestStdinFilesRecordsShareTheDiskAndTheParses(test *testing.T) {
+	root := test.TempDir()
+	fixScopeProject(test, root, nil)
+	records := []stdinFilesRecord{
+		{root, "Producer.ts", []byte(stdinFilesUnfixed)},
+		{root, "Producer.ts", []byte("export const second  =  2\n")},
+		{root, "Producer.ts", []byte("export const third  =  3\n")},
+	}
+
+	type snapshot struct {
+		shared *stdinFilesShared
+		files  int
+		parses int
+	}
+	var lock sync.Mutex
+	var snapshots []snapshot
+	test.Cleanup(func() { runStdinFilesInvocation = nil })
+	runStdinFilesInvocation = func(invocation *cohereInvocation) int {
+		code := runInvocation(invocation)
+		taken := snapshot{shared: invocation.stdinShared}
+		if taken.shared != nil {
+			taken.files, taken.parses = taken.shared.files.Length(), taken.shared.parses.Length()
+		}
+		lock.Lock()
+		snapshots = append(snapshots, taken)
+		lock.Unlock()
+		return code
+	}
+
+	answers, stderr, code := runStdinFilesForTest(test, inProcessRun{}, root, records, "--jobs=1")
+	if code != 0 || len(answers) != len(records) || len(snapshots) != len(records) {
+		test.Fatalf("exit %d, %d answers and %d runs for %d records:\n%s", code, len(answers), len(snapshots),
+			len(records), stderr)
+	}
+	if snapshots[0].shared == nil ||
+		snapshots[1].shared != snapshots[0].shared ||
+		snapshots[2].shared != snapshots[0].shared {
+		test.Fatalf("the records were not handed one layer and cache: %p %p %p", snapshots[0].shared,
+			snapshots[1].shared, snapshots[2].shared)
+	}
+	// Consumer.ts and Sibling.ts are project files the record does not overlay, so each is read and parsed once.
+	if snapshots[0].files == 0 || snapshots[0].parses < 2 {
+		test.Fatalf(
+			"the first record read %d paths and parsed %d project files, so the control failed: nothing was shared",
+			snapshots[0].files,
+			snapshots[0].parses,
+		)
+	}
+	for index := 1; index < len(snapshots); index++ {
+		if snapshots[index].files != snapshots[0].files || snapshots[index].parses != snapshots[0].parses {
+			test.Errorf("record %d asked the disk or the parser again: %d paths and %d parses after it, "+
+				"%d and %d after the first", index+1, snapshots[index].files, snapshots[index].parses,
+				snapshots[0].files, snapshots[0].parses)
+		}
+	}
+	if !strings.Contains(string(answers[1].Text), "second") || strings.Contains(string(answers[1].Text), "first") {
+		test.Errorf("the second record was answered from another record's text:\n%s", answers[1].Text)
+	}
+}
+
+// TestStdinFilesRunsFewRecordsAtOnceByDefault: without `--jobs` a batch runs the lesser of 4 and one per core at once,
+// and with it exactly that many. Each record sleeps in the seam, so the records overlap as far as the pool lets them.
+//
+// Not parallel: it swaps runStdinFilesInvocation, which every batch in the package reads, and the process's core count.
+func TestStdinFilesRunsFewRecordsAtOnceByDefault(test *testing.T) {
+	root := test.TempDir()
+	fixScopeProject(test, root, nil)
+	var records []stdinFilesRecord
+	for range 24 {
+		records = append(records, stdinFilesRecord{root, "Data.txt", []byte("x\n")})
+	}
+
+	var lock sync.Mutex
+	running, widest := 0, 0
+	test.Cleanup(func() { runStdinFilesInvocation = nil })
+	runStdinFilesInvocation = func(*cohereInvocation) int {
+		lock.Lock()
+		running++
+		widest = max(widest, running)
+		lock.Unlock()
+		time.Sleep(60 * time.Millisecond)
+		lock.Lock()
+		running--
+		lock.Unlock()
+		return 0
+	}
+
+	test.Cleanup(func() { runtime.GOMAXPROCS(runtime.GOMAXPROCS(0)) })
+	for _, testCase := range []struct {
+		cores     int
+		arguments []string
+		want      int
+	}{
+		{8, nil, 4},
+		{2, nil, 2},
+		{8, []string{"--jobs=2"}, 2},
+		{8, []string{"--jobs=6"}, 6},
+	} {
+		runtime.GOMAXPROCS(testCase.cores)
+		widest = 0
+		if _, stderr, code := runStdinFilesForTest(
+			test,
+			inProcessRun{},
+			root,
+			records,
+			testCase.arguments...,
+		); code != 0 {
+			test.Fatalf("%v exited %d:\n%s", testCase.arguments, code, stderr)
+		}
+		if widest != testCase.want {
+			test.Errorf("%d cores and %v ran %d records at once, want %d", testCase.cores, testCase.arguments, widest,
+				testCase.want)
 		}
 	}
 }
