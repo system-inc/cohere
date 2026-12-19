@@ -765,7 +765,7 @@ done < <(printf '%s\n' "$shardTable")
 # colon, the directory, a colon and the tag are kept for printing, and the package is the argument that is the
 # directory, in the plain run's own spelling.
 taggedJobList=""; taggedJob=0
-while read -r taggedDirectory taggedTag taggedRun; do
+while read -r taggedDirectory taggedTag taggedRun taggedRaceRun; do
   [ -z "${wholeTreeOnly:-}" ] || continue
   [ -n "$taggedDirectory" ] || continue
   taggedPackage=""
@@ -845,8 +845,9 @@ if [ -n "$races" ]; then
   besideJob "$!" race-runs
   # A tagged package's -race run, when its plain race token is among them: its tagged binary under -race, its own job.
   raceTaggedJobList=""; raceTaggedJob=0
-  while read -r taggedDirectory taggedTag taggedRun; do
+  while read -r taggedDirectory taggedTag taggedRun taggedRaceRun; do
     [ -n "$taggedDirectory" ] || continue
+    [ "$taggedRaceRun" != - ] || continue
     taggedPackage=""
     for race in "${raceTokens[@]}"; do
       case "$race" in *` + raceRunSeparator + `*) continue ;; esac
@@ -857,7 +858,7 @@ if [ -n "$races" ]; then
     (
       ! stoppedBefore "race-tagged-$raceTaggedJob" || exit 0
       started=$(date +%s); failed=0
-      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -tags "$taggedTag" -run "$taggedRun" \
+      go test $countFlag -timeout ` + sharedBoxTestTimeout + ` -json -race -tags "$taggedTag" -run "$taggedRaceRun" \
         "$taggedPackage" | besideFiltered "race-tagged-$raceTaggedJob" || failed=1
       ended "$failed" "$started" "race-tagged-$raceTaggedJob"
     ) < /dev/null > "$beside/race-tagged-$raceTaggedJob" 2>&1 &

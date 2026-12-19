@@ -64,8 +64,8 @@ const macBoxTestWorkLine = `testWork=""`
 const macBoxBesideLine = `besideAsked=""`
 
 // macBoxTaggedLine is macBoxScript's line for the tagged jobs (taggedTests): empty on a gate box, which runs none, and
-// in an integrate job a row a line, a package's directory, its tag and the -run that selects exactly the tests only
-// the tag builds (taggedJobsLine), which the job alone replaces it with.
+// in an integrate job a row a line, a package's directory, its tag and the -run of its plain job and of its -race
+// job (tagged_tests.Run, in taggedJobsLine), which the job alone replaces it with.
 const macBoxTaggedLine = `taggedJobs=""`
 
 // macBoxCoresLine is macBoxScript's line saying how many cores the box has: empty on a gate box, and in an integrate
