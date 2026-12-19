@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/system-inc/cohere/internal/text"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
 )
 
@@ -196,11 +197,11 @@ func camelCase(kebab string) string {
 	return strings.Join(words, "")
 }
 
-// commentLines is the text as a line comment, wrapped at the house's width so it stays one comment.
-func commentLines(text string) string {
+// commentLines is comment as a line comment, wrapped at the house's width so it stays one comment.
+func commentLines(comment string) string {
 	var wrapped strings.Builder
 	line := "//"
-	for _, word := range strings.Fields(text) {
+	for _, word := range text.WhitespaceFields(comment) {
 		if len(line)+1+len(word) > maximumColumns {
 			wrapped.WriteString(line + "\n")
 			line = "//"
