@@ -63,6 +63,11 @@ const macBoxTestWorkLine = `testWork=""`
 // integrate job no variable of its environment moves the choice, and nothing the tests' environment holds says it.
 const macBoxBesideLine = `besideAsked=""`
 
+// macBoxTaggedLine is macBoxScript's line for the tagged jobs (taggedTests): empty on a gate box, which runs none, and
+// in an integrate job a row a line, a package's directory, its tag and the -run of its plain job and of its -race
+// job (tagged_tests.Run, in taggedJobsLine), which the job alone replaces it with.
+const macBoxTaggedLine = `taggedJobs=""`
+
 // macBoxCoresLine is macBoxScript's line saying how many cores the box has: empty on a gate box, and in an integrate
 // job Go's count of the machine's cores (macBoxCoresSetting), which the job alone replaces it with. A sharded package's
 // shards share them while the test parts run one after another (sharedBoxShards, #8p2wqhg); empty, each shard keeps 2
@@ -197,6 +202,7 @@ commit="$1"; pin="$2"; races="$3"; typeScript="$4"; shift 4
 ` + macBoxCopiedTreeLine + `
 ` + macBoxTestWorkLine + `
 ` + macBoxBesideLine + `
+` + macBoxTaggedLine + `
 ` + macBoxCoresLine + `
 ` + macBoxBuildOnlyLine + `
 ` + macBoxWholeTreeOnlyLine + `

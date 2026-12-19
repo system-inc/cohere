@@ -5,9 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"sort"
-	"strconv"
-	"strings"
 
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -89,52 +86,8 @@ func decodeTailwindOptionsAt[Options any, Settled interface {
 // at registration.
 var tailwindOptionKeys = map[string]map[string]bool{}
 
-// splitTailwindSettings hands each better-tailwindcss rule the keys of the settings it declares, and
-// refuses every key none of them declares. An upstream option not ported yet is one of those: it is
-// refused here exactly as it is in a rule's own element, until its port lands.
-func splitTailwindSettings(raw []byte) (map[string]json.RawMessage, error) {
-	var written map[string]json.RawMessage
-	if decodeError := json.Unmarshal(raw, &written); decodeError != nil {
-		return nil, fmt.Errorf("expected an object of better-tailwindcss options: %w", decodeError)
-	}
-	parts := map[string]map[string]json.RawMessage{}
-	read := map[string]bool{}
-	for ruleName, keys := range tailwindOptionKeys {
-		for key, value := range written {
-			if keys[key] {
-				if parts[ruleName] == nil {
-					parts[ruleName] = map[string]json.RawMessage{}
-				}
-				parts[ruleName][key] = value
-				read[key] = true
-			}
-		}
-	}
-	var unread []string
-	for key := range written {
-		if !read[key] {
-			unread = append(unread, strconv.Quote(key))
-		}
-	}
-	if len(unread) > 0 {
-		sort.Strings(unread)
-		return nil, fmt.Errorf("no better-tailwindcss rule cohere runs reads %s, so it would be ignored "+
-			"silently. An upstream option cohere has not ported yet is refused until it is, as it is in a "+
-			"rule's own options", strings.Join(unread, ", "))
-	}
-	encoded := make(map[string]json.RawMessage, len(parts))
-	for ruleName, part := range parts {
-		bytes, encodeError := json.Marshal(part)
-		if encodeError != nil {
-			return nil, encodeError
-		}
-		encoded[ruleName] = bytes
-	}
-	return encoded, nil
-}
-
 // tailwindRegistration registers one better-tailwindcss rule with its options, recording the keys
-// those options declare for splitTailwindSettings.
+// those options declare for the settings split.
 func tailwindRegistration[Options any, Settled interface {
 	*Options
 	anchorAt(directory string)

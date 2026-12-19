@@ -190,8 +190,8 @@ func TestWithTheSwitchSetTheTestsRunThroughTheLibraryInTheJobsTree(test *testing
 		"Tests runs its tools in " + testsThroughLibraryTree,
 		"packages tests 3 ran, 0 replayed (cached)",
 		"packages -race 1 ran, 0 replayed (cached)",
-		"Shackler's tests on " + runtime.GOOS + "/" + runtime.GOARCH + " passed, 3 packages",
-		"Shackler's -race run passed, 1 packages",
+		"Shackler's tests on " + runtime.GOOS + "/" + runtime.GOARCH + " passed, 4 packages",
+		"Shackler's -race run passed, 2 packages",
 	} {
 		if !strings.Contains(ran.errors, want) {
 			test.Errorf("the job's log doesn't say %q:\n%s", want, ran.errors)

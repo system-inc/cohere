@@ -156,6 +156,12 @@ type SettingsRegistration struct {
 	// an error naming every key no rule of the plugin reads. A key nothing reads is refused rather
 	// than dropped, for the reason an unknown option key is: it loads clean and does nothing.
 	Split func(raw []byte) (map[string]json.RawMessage, error)
+
+	// Plugin is the plugin's name as a person writes its settings, and RuleKeys the keys of them each of its rules
+	// declares, by rule name. Split is SplitSettingsByRule of the two, which is what a generated table of the
+	// catalog can hold in place of the rules (internal/typescript_language/stub_rules).
+	Plugin   string
+	RuleKeys func() map[string]map[string]bool
 }
 
 var (
