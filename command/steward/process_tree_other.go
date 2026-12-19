@@ -17,3 +17,8 @@ func readProcessTable() ([]processSighting, error) {
 func processCommand(pid int) string {
 	return ""
 }
+
+// sampleStacks answers why no stacks are read where no stack sampler is written.
+func sampleStacks(pid int) (string, error) {
+	return "", errors.New("reading a process's stacks isn't written for " + runtime.GOOS)
+}

@@ -90,3 +90,9 @@ func processCommand(pid int) string {
 	}
 	return strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
 }
+
+// sampleStacks answers why no stacks are read on Linux, where the Swift tests don't run and no stack sampler is
+// written.
+func sampleStacks(pid int) (string, error) {
+	return "", errors.New("reading a process's stacks isn't written for linux")
+}

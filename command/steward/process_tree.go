@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +19,40 @@ import (
 //
 // It runs on swift's own goroutine rather than one of its own: it reads the table every swiftTreeInterval until a read
 // shows swift exited, a zombie not yet waited for, and only then waits for it, so nothing it starts outlives the run.
+//
+// A run that passes its bound hung, and the table alone can't say where (#3spjc4q, J-hbsawg9 hung 45 minutes and the
+// table had left out the 634 earliest of its processes). So the table lists every process alive at the end first, and
+// before swift is stopped the sampler reads the stacks of each test runner still alive (swiftTestRunners), which names
+// the blocked frame. Reading stacks only reads, as the table does.
+
+// swiftTestRunners are the programs whose processes run the Swift tests, the ones a hang's stacks are read of:
+// SwiftPM's testing helper, which runs Swift Testing's tests, and xctest, which runs XCTest's.
+var swiftTestRunners = []string{"swiftpm-testing-helper", "xctest"}
+
+// stacksSampledMost is how many processes' stacks a run that passed its bound reads, each for stackSampleSeconds, so
+// the stop waits seconds, never minutes.
+const stacksSampledMost = 4
+
+// stackSampleSeconds is how long each process's stacks are sampled.
+const stackSampleSeconds = 3
+
+// stackLinesShown is how many lines of one process's stacks a refusal prints.
+const stackLinesShown = 4_000
+
+// stackSampling is what the sampler reads stacks with when its run passes its bound: the programs whose processes it
+// reads, by the base name of a command line's first word, and read, which reads one process's stacks or says why not.
+type stackSampling struct {
+	programs []string
+	read     func(pid int) (string, error)
+}
+
+// processStacks is one process's stacks as the sampler read them, or why they couldn't be read.
+type processStacks struct {
+	pid     int
+	command string
+	stacks  string
+	unread  string
+}
 
 // swiftTreeInterval is how long the sampler waits between reads of the process table.
 const swiftTreeInterval = 250 * time.Millisecond
@@ -59,12 +93,15 @@ type processRow struct {
 	command   string
 	firstSeen time.Duration
 	lastSeen  time.Duration
+	// ended is whether the last read that showed it showed it exited, waiting to be reaped.
+	ended bool
 }
 
 // processTree is what the sampler kept of the processes under root, the process it started at began: a row for each
 // distinct process, at most bound, with dropped the sightings of processes past it, how many reads it took and
-// interval apart, and why it stopped reading the table, empty when it never failed to. readCommand reads a process's
-// command line, empty when it can't.
+// interval apart, the offset of its last read, and why it stopped reading the table, empty when it never failed to.
+// readCommand reads a process's command line, empty when it can't. stacks are the test runners' stacks read when the
+// run passed its bound, with stacksSaid why none were read, empty when none were asked for.
 type processTree struct {
 	root        int
 	began       time.Time
@@ -73,44 +110,68 @@ type processTree struct {
 	rows        map[processKey]*processRow
 	dropped     int
 	samples     int
+	lastRead    time.Duration
 	unread      string
 	readCommand func(pid int) string
+	stacks      []processStacks
+	stacksSaid  string
 }
 
-// runSampled starts command and reads the process table every interval until a read shows it exited, or stopping
-// ends, then waits for it and returns what it kept of the processes under it, at most bound rows, with command's end.
-// A table that can't be read stops the sampling, saying why in the tree, and the wait goes on without it.
-func runSampled(stopping context.Context, command *exec.Cmd, interval time.Duration, bound int) (*processTree,
-	error) {
-	tree := &processTree{began: time.Now(), interval: interval, bound: bound, rows: map[processKey]*processRow{},
-		readCommand: processCommand}
-	if startError := command.Start(); startError != nil {
-		return tree, startError
-	}
-	tree.root = command.Process.Pid
-	for sampling := true; sampling; {
+// sample reads the process table every interval until a read shows the root exited, or stopping ends, when it reads
+// the table once more. A table that can't be read stops it, saying why in the tree.
+func (tree *processTree) sample(stopping context.Context, interval time.Duration) {
+	for {
 		sightings, readError := readProcessTable()
 		if readError != nil {
 			tree.unread = readError.Error()
-			break
+			return
 		}
 		tree.samples++
-		if !tree.take(sightings, time.Since(tree.began)) {
-			break
+		if !tree.take(sightings, time.Since(tree.began)) || stopping.Err() != nil {
+			return
 		}
 		select {
 		case <-stopping.Done():
-			sampling = false
 		case <-time.After(interval):
 		}
 	}
-	return tree, command.Wait()
+}
+
+// readStacks reads the stacks of each process alive at the tree's last read whose program is one of stacking's, the
+// first stacksSampledMost of them by when they were first seen, or says why it read none.
+func (tree *processTree) readStacks(stacking stackSampling) {
+	for _, row := range tree.aliveAtTheEnd() {
+		if !slices.Contains(stacking.programs, programOf(row.command)) {
+			continue
+		}
+		if len(tree.stacks) == stacksSampledMost {
+			tree.stacksSaid = fmt.Sprintf("only the first %d were read", stacksSampledMost)
+			return
+		}
+		stacks, readError := stacking.read(row.pid)
+		read := processStacks{pid: row.pid, command: row.command, stacks: stacks}
+		if readError != nil {
+			read.unread = readError.Error()
+		}
+		tree.stacks = append(tree.stacks, read)
+	}
+	if len(tree.stacks) == 0 {
+		tree.stacksSaid = fmt.Sprintf("no %s was alive at the end, so no stacks were read",
+			strings.Join(stacking.programs, " or "))
+	}
+}
+
+// programOf is the base name of command's first word, the program a command line runs.
+func programOf(command string) string {
+	first, _, _ := strings.Cut(command, " ")
+	return filepath.Base(first)
 }
 
 // take keeps a row for every sighting under the tree's root, at, an offset into the run, and returns whether the root
 // still runs. A process is under the root when its parent chain in this read reaches the root or a process already
 // kept, so a process whose parent ended, given to pid 1, is still followed, and so are the processes it starts.
 func (tree *processTree) take(sightings []processSighting, at time.Duration) bool {
+	tree.lastRead = at
 	byPid := map[int]processSighting{}
 	for _, sighting := range sightings {
 		byPid[sighting.pid] = sighting
@@ -154,7 +215,7 @@ func (tree *processTree) see(sighting processSighting, at time.Duration) {
 	key := processKey{pid: sighting.pid, started: sighting.started.UnixNano()}
 	command := tree.commandOf(sighting.pid)
 	if row, kept := tree.rows[key]; kept {
-		row.lastSeen = at
+		row.lastSeen, row.ended = at, sighting.ended
 		if command != "" {
 			row.command = command
 		}
@@ -168,7 +229,7 @@ func (tree *processTree) see(sighting processSighting, at time.Duration) {
 		command = sighting.name
 	}
 	tree.rows[key] = &processRow{pid: sighting.pid, parent: sighting.parent, started: sighting.started,
-		command: command, firstSeen: at, lastSeen: at}
+		command: command, firstSeen: at, lastSeen: at, ended: sighting.ended}
 }
 
 // commandOf is pid's command line as the tree reads it, at most processCommandShown bytes, empty when it can't be
@@ -199,6 +260,13 @@ func (tree *processTree) sorted() []*processRow {
 	return rows
 }
 
+// aliveAtTheEnd is the rows the tree's last read showed and not exited, by when they were first seen.
+func (tree *processTree) aliveAtTheEnd() []*processRow {
+	return slices.DeleteFunc(tree.sorted(), func(row *processRow) bool {
+		return row.lastSeen != tree.lastRead || row.ended
+	})
+}
+
 // processesSaid is count distinct processes, as a line says it.
 func processesSaid(count int) string {
 	if count == 1 {
@@ -226,24 +294,66 @@ func (tree *processTree) summary() string {
 		processesSaid(len(tree.rows)), tree.samples, tree.interval, tree.beyond())
 }
 
-// table is what a refusal writes of the tree: a heading, then a line for each process by when it was first seen, its
-// pid, its parent, its start and when it was seen, each an offset into the run, and its command line, the last shown
-// of them when there are more.
+// table is what a refusal writes of the tree: a heading, then a line for each process still alive at the tree's last
+// read, every one of them, then for the rest, the last shown of them by when they were first seen when there are more:
+// each its pid, its parent, its start and when it was seen, each an offset into the run, and its command line. A
+// process alive at the end is never among those left out, since a long-lived process holding a lock is what a hang's
+// reader looks for (#3spjc4q). Then the stacks of the test runners alive at the end, when the run passed its bound.
 func (tree *processTree) table(shown int) string {
 	rows := tree.sorted()
-	leftOut := max(0, len(rows)-shown)
+	alive := tree.aliveAtTheEnd()
+	rest := slices.DeleteFunc(slices.Clone(rows), func(row *processRow) bool { return slices.Contains(alive, row) })
+	leftOut := max(0, len(rest)-shown)
 	omitted := ""
 	if leftOut > 0 {
-		omitted = fmt.Sprintf(", the first %d left out", leftOut)
+		omitted = fmt.Sprintf(", the first %d of those that ended left out", leftOut)
 	}
 	lines := []string{fmt.Sprintf("steward: the processes under swift test (pid %d), reading the process table %d "+
-		"times %s apart: %s%s%s; each its pid, the parent it had when first seen, its start and when it was seen, as "+
-		"offsets into the step, and its command line:", tree.root, tree.samples, tree.interval,
-		processesSaid(len(rows)), omitted, tree.beyond())}
-	for _, row := range rows[leftOut:] {
-		lines = append(lines, fmt.Sprintf("  pid %d, parent %d, started %+.3fs, seen %+.3fs to %+.3fs: %s", row.pid,
-			row.parent, row.started.Sub(tree.began).Seconds(), row.firstSeen.Seconds(), row.lastSeen.Seconds(),
-			strings.ReplaceAll(row.command, "\n", " ")))
+		"times %s apart: %s, %d alive at the end and listed first%s%s; each its pid, the parent it had when first "+
+		"seen, its start and when it was seen, as offsets into the step, and its command line:", tree.root,
+		tree.samples, tree.interval, processesSaid(len(rows)), len(alive), omitted, tree.beyond())}
+	lines = append(lines, fmt.Sprintf("  alive at the end, at %+.3fs:", tree.lastRead.Seconds()))
+	for _, row := range alive {
+		lines = append(lines, tree.rowLine(row))
 	}
+	lines = append(lines, "  ended before it:")
+	for _, row := range rest[leftOut:] {
+		lines = append(lines, tree.rowLine(row))
+	}
+	lines = append(lines, tree.stacksLines()...)
 	return strings.Join(lines, "\n")
+}
+
+// rowLine is one process's line of the table.
+func (tree *processTree) rowLine(row *processRow) string {
+	return fmt.Sprintf("  pid %d, parent %d, started %+.3fs, seen %+.3fs to %+.3fs: %s", row.pid, row.parent,
+		row.started.Sub(tree.began).Seconds(), row.firstSeen.Seconds(), row.lastSeen.Seconds(),
+		strings.ReplaceAll(row.command, "\n", " "))
+}
+
+// stacksLines is what the table says of the stacks read when the run passed its bound: each process's stacks, at most
+// stackLinesShown lines of them, or why they couldn't be read, and why no more were read. Nothing when none were
+// asked for.
+func (tree *processTree) stacksLines() []string {
+	lines := []string{}
+	for _, read := range tree.stacks {
+		if read.unread != "" {
+			lines = append(lines, fmt.Sprintf("steward: the stacks of pid %d couldn't be read: %s", read.pid,
+				read.unread))
+			continue
+		}
+		stacks := strings.Split(strings.TrimRight(read.stacks, "\n"), "\n")
+		cut := ""
+		if len(stacks) > stackLinesShown {
+			cut = fmt.Sprintf(", its first %d of %d lines", stackLinesShown, len(stacks))
+			stacks = stacks[:stackLinesShown]
+		}
+		lines = append(lines, fmt.Sprintf("steward: the stacks of pid %d, sampled for %d s as swift test passed its "+
+			"bound%s: %s", read.pid, stackSampleSeconds, cut, strings.ReplaceAll(read.command, "\n", " ")))
+		lines = append(lines, stacks...)
+	}
+	if tree.stacksSaid != "" {
+		lines = append(lines, "steward: of the stacks: "+tree.stacksSaid)
+	}
+	return lines
 }

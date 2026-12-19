@@ -147,11 +147,15 @@ func swiftTests(stopping context.Context, tree string, scratch string, errorStre
 	// Interrupted by the pid this started, never a group or a name, so SwiftPM stops the build and the tests it
 	// started; one that hasn't exited by the WaitDelay is killed, and a child of swift's still holding its output then
 	// is cut off, so the job's end never waits on it.
-	swift.Cancel = func() error { return swift.Process.Signal(os.Interrupt) }
+	// The stop waits for the sampler's last read of the process table and, past the bound, the test runners' stacks,
+	// so a hang's stacks are read while it still hangs (#3spjc4q).
+	sampler := newProcessSampler(swiftTreeInterval, swiftTreeKept,
+		&stackSampling{programs: swiftTestRunners, read: sampleStacks})
+	swift.Cancel = sampler.afterStacks(func() error { return swift.Process.Signal(os.Interrupt) })
 	swift.WaitDelay = 10 * time.Second
 	var output bytes.Buffer
 	swift.Stdout, swift.Stderr = &output, &output
-	sampled, runError := runSampled(bounded, swift, swiftTreeInterval, swiftTreeKept)
+	sampled, runError := sampler.run(bounded, swift)
 	spent := integrateJobSeconds(time.Since(started))
 	read, failing := readSwiftTests(output.String())
 	refusal := ""

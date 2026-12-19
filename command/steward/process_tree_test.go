@@ -5,12 +5,17 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -164,12 +169,30 @@ const (
 	processTreeHoldVariable     = "COHERE_DEV_PROCESS_TREE_HOLD"
 )
 
+// processTreeHungVariable, set to a path holding a copy of this test binary, makes TestProcessTreeHelper start that
+// copy blocked on its standard input, which only this helper's end closes, then three short-lived copies of itself
+// one after another, then wait on the blocked one, so it hangs until it is stopped. processTreeBlockedVariable makes
+// the blocked copy read its standard input to its end and return.
+const (
+	processTreeHungVariable    = "COHERE_DEV_PROCESS_TREE_HUNG"
+	processTreeBlockedVariable = "COHERE_DEV_PROCESS_TREE_BLOCKED"
+)
+
 // TestProcessTreeHelper is the process tree's tests' child, run as this binary under -test.run: with
 // processTreeHoldVariable set it holds that long and returns, and with processTreeChildrenVariable set it starts that
 // many holding copies of itself and waits for each, so none outlives it. Run with neither, as every package run does,
 // it returns at once.
 func TestProcessTreeHelper(test *testing.T) {
 	test.Parallel()
+	if _, set := os.LookupEnv(processTreeBlockedVariable); set {
+		// Ignored: any end of the input, its writer's exit among them, is the end of the block.
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		return
+	}
+	if hung, set := os.LookupEnv(processTreeHungVariable); set {
+		holdHung(test, hung)
+		return
+	}
 	if hold, set := os.LookupEnv(processTreeHoldVariable); set {
 		duration, parseError := time.ParseDuration(hold)
 		if parseError != nil {
@@ -207,6 +230,36 @@ func TestProcessTreeHelper(test *testing.T) {
 	}
 }
 
+// holdHung is TestProcessTreeHelper under processTreeHungVariable: it starts the copy at runner blocked on a pipe whose
+// writing end it keeps, so the copy ends when this process does, then three copies of itself holding 100 ms one after
+// another, then waits on the blocked copy, which never ends while this process lives.
+func holdHung(test *testing.T, runner string) {
+	environment := []string{}
+	for _, variable := range os.Environ() {
+		if !strings.HasPrefix(variable, processTreeHungVariable+"=") {
+			environment = append(environment, variable)
+		}
+	}
+	blocked := exec.Command(runner, "-test.run=^TestProcessTreeHelper$")
+	blocked.Env = append(slices.Clone(environment), processTreeBlockedVariable+"=1")
+	// Held open by the command and never written: the copy reads until this process ends and the kernel closes it.
+	if _, pipeError := blocked.StdinPipe(); pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	if startError := blocked.Start(); startError != nil {
+		test.Fatal(startError)
+	}
+	for range 3 {
+		held := processTreeHelper(append(slices.Clone(environment), processTreeHoldVariable+"=100ms"))
+		if runError := held.Run(); runError != nil {
+			test.Error(runError)
+		}
+	}
+	if waitError := blocked.Wait(); waitError != nil {
+		test.Error(waitError)
+	}
+}
+
 // processTreeHelper is this test binary run as TestProcessTreeHelper alone, in environment.
 func processTreeHelper(environment []string) *exec.Cmd {
 	helper := exec.Command(os.Args[0], "-test.run=^TestProcessTreeHelper$")
@@ -220,7 +273,7 @@ func processTreeHelper(environment []string) *exec.Cmd {
 func TestTheProcessTreeKeepsNoMoreRowsThanItsBoundAndCountsTheRest(test *testing.T) {
 	test.Parallel()
 	helper := processTreeHelper(append(os.Environ(), processTreeChildrenVariable+"=30"))
-	sampled, runError := runSampled(context.Background(), helper, 20*time.Millisecond, 5)
+	sampled, runError := newProcessSampler(20*time.Millisecond, 5, nil).run(context.Background(), helper)
 	if runError != nil {
 		test.Fatal(runError)
 	}
@@ -243,7 +296,7 @@ func TestTheSamplingEndsWhenTheProcessItStartedExits(test *testing.T) {
 	defer cancel()
 	exiting := exec.Command(os.Args[0])
 	exiting.Env = append(os.Environ(), exitCodeVariable+"=3")
-	sampled, runError := runSampled(bounded, exiting, swiftTreeInterval, swiftTreeKept)
+	sampled, runError := newProcessSampler(swiftTreeInterval, swiftTreeKept, nil).run(bounded, exiting)
 	if bounded.Err() != nil {
 		test.Errorf("the sampler read the table until its bound passed, after %d reads", sampled.samples)
 	}
@@ -255,4 +308,169 @@ func TestTheSamplingEndsWhenTheProcessItStartedExits(test *testing.T) {
 		test.Errorf("the sampler read the table %d times, its failure %q, want a read and none", sampled.samples,
 			sampled.unread)
 	}
+}
+
+// A table lists every process alive at its last read first, however many ended before them, since a hang's reader
+// looks for the long-lived process holding a lock and the earliest are the ones a cut leaves out (#3spjc4q): the two
+// earliest still alive are listed under the alive heading, a zombie at the end among those that ended, and the cut
+// falls on the rest alone.
+func TestTheTableListsEveryProcessAliveAtTheEndFirst(test *testing.T) {
+	test.Parallel()
+	began := time.Unix(1_000, 0)
+	tree := &processTree{root: 10, bound: swiftTreeKept, rows: map[processKey]*processRow{},
+		readCommand: func(pid int) string { return fmt.Sprintf("/bin/program-%d", pid) }}
+	sighting := func(pid int, ended bool) processSighting {
+		return processSighting{pid: pid, parent: 10, started: began.Add(time.Duration(pid) * time.Millisecond),
+			name: "program", ended: ended}
+	}
+	root := processSighting{pid: 10, parent: 1, started: began, name: "swift"}
+	tree.take([]processSighting{root, sighting(11, false), sighting(12, false), sighting(13, false)}, 0)
+	tree.take([]processSighting{root, sighting(11, false), sighting(14, false), sighting(15, false),
+		sighting(16, true)}, time.Second)
+	table := tree.table(1)
+	aliveAt, endedAt := strings.Index(table, "  alive at the end, at +1.000s:\n"), strings.Index(table,
+		"  ended before it:\n")
+	if aliveAt < 0 || endedAt < aliveAt {
+		test.Fatalf("the table has no alive heading before its ended heading:\n%s", table)
+	}
+	alive := strings.Join(swiftTreeRowPids(table[aliveAt:endedAt]), " ")
+	ended := strings.Join(swiftTreeRowPids(table[endedAt:]), " ")
+	if alive != "10 11 14 15" || ended != "16" {
+		test.Errorf("the table lists %q alive at the end and %q of those that ended, want 10 11 14 15 and 16:\n%s",
+			alive, ended, table)
+	}
+	if !strings.Contains(table, ": 7 distinct processes, 4 alive at the end and listed first, the first 2 of those "+
+		"that ended left out; ") {
+		test.Errorf("the heading doesn't say how many are alive and how many of the rest were left out:\n%s", table)
+	}
+}
+
+// swiftTreeRowPids is the pid of each row of the table in text, in order.
+func swiftTreeRowPids(text string) []string {
+	pids := []string{}
+	for _, row := range swiftTreeRow.FindAllStringSubmatch(text, -1) {
+		pids = append(pids, row[1])
+	}
+	return pids
+}
+
+// When a run passes its bound, the sampler reads the stacks of each test runner alive at the end before the run is
+// stopped (#3spjc4q): here this binary hangs, waiting on a copy of itself named as SwiftPM's testing helper, blocked on
+// a pipe only the hung process holds, after three short-lived copies have come and gone. The table lists the hung
+// process and the blocked copy alive at the end, though a cut to one row of the rest leaves the earliest out, and the
+// stack reader is asked for the blocked copy alone, while the hung process still runs, its stacks printed after the
+// table. The reader here is a stand-in answering a recorded call graph, testdata/blocked_read_stacks.txt, which
+// /usr/bin/sample wrote of a Go program blocked in a read; TestTheRealStackSamplerReadsABlockedRead proves the real
+// one.
+func TestARunPastItsBoundListsItsHungChildAndReadsItsStacks(test *testing.T) {
+	test.Parallel()
+	recorded, recordedError := os.ReadFile(filepath.Join("testdata", "blocked_read_stacks.txt"))
+	if recordedError != nil {
+		test.Fatal(recordedError)
+	}
+	runner := filepath.Join(test.TempDir(), "swiftpm-testing-helper")
+	own, readError := os.ReadFile(os.Args[0])
+	if readError != nil {
+		test.Fatal(readError)
+	}
+	if writeError := executable_testing.WriteFile(runner, own, 0o755); writeError != nil {
+		test.Fatal(writeError)
+	}
+	// Timing: the blocked copy starts first and never ends while the hung process lives, so the bound only needs the
+	// sampler to have read it once, which a loaded box does in well under three seconds.
+	bounded, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	hung := exec.CommandContext(bounded, os.Args[0], "-test.run=^TestProcessTreeHelper$")
+	hung.Env = append(os.Environ(), processTreeHungVariable+"="+runner)
+	asked, stoppedFirst := []int{}, false
+	var stopped atomic.Bool
+	sampler := newProcessSampler(20*time.Millisecond, swiftTreeKept, &stackSampling{
+		programs: []string{"swiftpm-testing-helper"},
+		read: func(pid int) (string, error) {
+			asked = append(asked, pid)
+			// Timing: the stop is asked for the moment the bound passes, so a stop that doesn't wait for the stacks
+			// is seen within half a second, and one that waits is never seen at all, so a loaded box can only miss
+			// the fault, never invent one.
+			for watched := time.Now(); time.Since(watched) < 500*time.Millisecond && !stoppedFirst; {
+				stoppedFirst = stopped.Load()
+				time.Sleep(10 * time.Millisecond)
+			}
+			return string(recorded), nil
+		},
+	})
+	// Stopped by the pid this started, once the sampler has read the stacks.
+	hung.Cancel = sampler.afterStacks(func() error {
+		stopped.Store(true)
+		return hung.Process.Kill()
+	})
+	// Ignored: the hung process is stopped at the bound, so its end is always that stop.
+	sampled, _ := sampler.run(bounded, hung)
+	table := sampled.table(1)
+	aliveAt, endedAt := strings.Index(table, "  alive at the end, at "), strings.Index(table, "  ended before it:\n")
+	if aliveAt < 0 || endedAt < aliveAt {
+		test.Fatalf("the table has no alive heading before its ended heading:\n%s", table)
+	}
+	blocked := ""
+	for _, row := range swiftTreeRow.FindAllStringSubmatch(table[aliveAt:endedAt], -1) {
+		if row[2] == strconv.Itoa(hung.Process.Pid) && strings.HasPrefix(row[3], runner+" ") {
+			blocked = row[1]
+		}
+	}
+	if blocked == "" || !strings.Contains(table[aliveAt:endedAt], fmt.Sprintf("  pid %d, ", hung.Process.Pid)) {
+		test.Fatalf("the table doesn't list the hung process and its blocked copy alive at the end:\n%s", table)
+	}
+	if len(asked) != 1 || strconv.Itoa(asked[0]) != blocked {
+		test.Fatalf("the stack reader was asked for %v, want the blocked copy's pid %s alone:\n%s", asked, blocked,
+			table)
+	}
+	if stoppedFirst {
+		test.Errorf("the hung process was stopped while its stacks were read, so they are of a stop")
+	}
+	heading := "steward: the stacks of pid " + blocked + ", sampled for 3 s as swift test passed its bound: " + runner +
+		" "
+	if at := strings.Index(table, heading); at < 0 || !strings.Contains(table[at:],
+		"read  (in libsystem_kernel.dylib)") {
+		test.Errorf("the table doesn't print the blocked copy's stacks under %q:\n%s", heading, table)
+	}
+}
+
+// realStackSamplerVariable, set to 1, runs TestTheRealStackSamplerReadsABlockedRead, which runs /usr/bin/sample, a
+// program this test binary isn't, so it is left out of every package run and proven by a Loom proof job at a pull
+// request's head on a pool Mac instead.
+const realStackSamplerVariable = "COHERE_DEV_REAL_STACK_SAMPLER"
+
+// The real stack reader, /usr/bin/sample, reads the stacks of a copy of this binary blocked in a read on its standard
+// input, and they show that read (#3spjc4q). It runs only with realStackSamplerVariable set to 1, on macOS.
+func TestTheRealStackSamplerReadsABlockedRead(test *testing.T) {
+	test.Parallel()
+	if os.Getenv(realStackSamplerVariable) != "1" {
+		test.Skip("runs /usr/bin/sample, a program other than this test binary; set " + realStackSamplerVariable +
+			"=1 to run it, as a Loom proof job at a pull request's head does")
+	}
+	if runtime.GOOS != "darwin" {
+		test.Skip("/usr/bin/sample is macOS's, and no stack reader is written for " + runtime.GOOS)
+	}
+	blocked := processTreeHelper(append(os.Environ(), processTreeBlockedVariable+"=1"))
+	input, pipeError := blocked.StdinPipe()
+	if pipeError != nil {
+		test.Fatal(pipeError)
+	}
+	if startError := blocked.Start(); startError != nil {
+		test.Fatal(startError)
+	}
+	stacks, sampleError := sampleStacks(blocked.Process.Pid)
+	if closeError := input.Close(); closeError != nil {
+		test.Error(closeError)
+	}
+	if waitError := blocked.Wait(); waitError != nil {
+		test.Error(waitError)
+	}
+	if sampleError != nil {
+		test.Fatal(sampleError)
+	}
+	if !strings.Contains(stacks, "Call graph:") || !regexp.MustCompile(
+		`\bread\s+\(in libsystem_kernel\.dylib\)`).MatchString(stacks) {
+		test.Errorf("the stacks of a copy blocked in a read don't show it:\n%s", stacks)
+	}
+	test.Logf("the real sampler's stacks of pid %d:\n%s", blocked.Process.Pid, stacks)
 }
