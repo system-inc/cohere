@@ -486,6 +486,12 @@
         "reason": "nexus's process is a TypeScript module that a run hands a process with variables of its own through, and Swift code has no nexus to hand it one, so ProcessInfo's environment and setenv have no capability to call in their place."
     },
     {
+        "typeScriptRule": "nexus/correctness-require-instant",
+        "verdict": "NotApplicable",
+        "swiftRule": null,
+        "reason": "nexus's Instant is a TypeScript module that makes every Date from a value, and Swift code has no nexus to call it from, so Foundation's Date initializers and formatters have no Instant to make dates in their place."
+    },
+    {
         "typeScriptRule": "nexus/correctness-require-json-decode",
         "verdict": "NotApplicable",
         "swiftRule": null,

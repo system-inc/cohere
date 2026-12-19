@@ -561,6 +561,7 @@ var names = []string{
 	"nexus/correctness-require-clock",
 	"nexus/correctness-require-drained-child-output",
 	"nexus/correctness-require-environment-variable",
+	"nexus/correctness-require-instant",
 	"nexus/correctness-require-json-decode",
 	"nexus/correctness-require-literal-graphql",
 	"nexus/correctness-require-narrow-catch",
