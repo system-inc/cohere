@@ -1,0 +1,22 @@
+{
+    "rule": "nexus/consistency-require-api-function-export-name",
+    "firing": {
+        "file": "source/posts/PostApi.ts",
+        "source": "import { ApiFunction } from '@nexus/source/api/ApiFunction';\nimport { ApiReadFunction } from '@nexus/source/api/ApiReadFunction';\nimport { ApiWriteFunction } from '@nexus/source/api/ApiWriteFunction';\nimport { ApiReadStreamFunction } from '@nexus/source/api/ApiReadStreamFunction';\n\nexport const Post = new ApiReadFunction({ identifier: `Post`, description: 'Reads one.' });\n\nexport type UsedType = [typeof ApiFunction, typeof ApiReadFunction, typeof ApiWriteFunction, typeof ApiReadStreamFunction];\n",
+        "findings": [
+            {
+                "line": 6,
+                "column": 14,
+                "endLine": 6,
+                "endColumn": 18,
+                "messageId": "exportNotNamedForIdentifier",
+                "message": "`Post` holds an API function: `new ApiReadFunction(...)`, whose class is Nexus's `ApiFunction` or extends it, with the identifier `Post`. So it is exported as `PostApiReadFunction`: its identifier, then its class's name. Whoever imports it then reads which request it is and what kind, and the name can't drift from the identifier its route and command derive from. There is no fix, since the rename reaches every file that imports it."
+            }
+        ]
+    },
+    "clean": {
+        "file": "source/posts/PostApi.ts",
+        "source": "import { ApiFunction } from '@nexus/source/api/ApiFunction';\nimport { ApiReadFunction } from '@nexus/source/api/ApiReadFunction';\nimport { ApiWriteFunction } from '@nexus/source/api/ApiWriteFunction';\nimport { ApiReadStreamFunction } from '@nexus/source/api/ApiReadStreamFunction';\n\nexport const PingApiFunction = new ApiFunction({ identifier: 'Ping', description: 'Answers a request.' });\n\nexport type UsedType = [typeof ApiFunction, typeof ApiReadFunction, typeof ApiWriteFunction, typeof ApiReadStreamFunction];\n"
+    },
+    "assertedMessageIds": ["exportNotNamedForIdentifier"]
+}

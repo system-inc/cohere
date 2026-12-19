@@ -13,8 +13,9 @@ import (
  *
  * Most markers are identity aliases, `type MutatedType<Value> = Value`, which TypeScript sees straight through: the
  * checker erases the alias from every type it produces and keeps no alias symbol for the instantiation. So a marker
- * is read from a type node as written (ContractMarkers.Annotates), never from a type. One is an empty interface a
- * declaration extends, `extends AugmentationTargetInterface`, read from the heritage clause (ContractMarkers.Names).
+ * is read from a type node as written (ContractMarkers.Annotates), never from a type. Two are empty interfaces read
+ * from a heritage clause: one an interface extends, `extends AugmentationTargetInterface` (ContractMarkers.Names), and
+ * one a class implements, `implements DeclarationInterface` (ContractMarkers.Implements).
  *
  * A marker is recognized by its declaration's name and shape, never by the path of the file declaring it, which stops
  * matching when a folder moves (#krzykxb). The shape (IsContractMarkerDeclaration) is what keeps a same-named
@@ -54,6 +55,13 @@ var (
 	// AugmentationTargetMarker is the empty interface an interface extends to stay empty for declaration merging
 	// (@typescript-eslint/no-empty-object-type, beside `@augmentationTarget`).
 	AugmentationTargetMarker = ContractMarker{Name: "AugmentationTargetInterface", Interface: true}
+
+	// DeclarationMarker is the empty interface a class implements to make its instances declarations: values a module
+	// exports and others read, as a schema is, rather than things that act. nexus/consistency-require-constant-casing
+	// judges an exported `new` of such a class as data, so it is PascalCase. A class carries it when its own
+	// `implements` list names the marker directly (ContractMarkers.Implements), or when a class up its `extends` chain
+	// does; an interface that extends the marker carries nothing, even to a class implementing that interface.
+	DeclarationMarker = ContractMarker{Name: "DeclarationInterface", Interface: true}
 
 	// ExactMarker marks a parameter or a property signature as holding exactly the keys its type names (adamic's
 	// single-spread and no-hidden-key-write, beside `@exact`). It counts only when written exactly
@@ -230,6 +238,47 @@ func (markers *ContractMarkers) Names(name *ast.Node, marker ContractMarker) boo
 	}
 	markers.answers[question] = answer
 	return answer
+}
+
+/*
+ * Implements is whether a class's own `implements` list names an interface marker directly, each name read by Names,
+ * so through any import alias or namespace import. Only the class's own list: what a base class implements is the
+ * base's, which a rule reads by following `extends` itself, and an interface that extends the marker is no marker's
+ * own declaration, so a class implementing that interface carries nothing.
+ */
+func (markers *ContractMarkers) Implements(class *ast.Node, marker ContractMarker) bool {
+	if class == nil || !marker.Interface ||
+		(class.Kind != ast.KindClassDeclaration && class.Kind != ast.KindClassExpression) {
+		return false
+	}
+	clauses := class.ClassLikeData().HeritageClauses
+	if clauses == nil {
+		return false
+	}
+	for _, clause := range clauses.Nodes {
+		heritage := clause.AsHeritageClause()
+		if heritage.Token != ast.KindImplementsKeyword || heritage.Types == nil {
+			continue
+		}
+		for _, implemented := range heritage.Types.Nodes {
+			if markers.Names(heritageTypeName(implemented), marker) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// heritageTypeName is the name one entry of a heritage clause is written with, which the parser keeps as a type
+// reference in an `implements` list and as an expression with type arguments in an `extends` one, or nil.
+func heritageTypeName(entry *ast.Node) *ast.Node {
+	switch entry.Kind {
+	case ast.KindTypeReference:
+		return entry.AsTypeReferenceNode().TypeName
+	case ast.KindExpressionWithTypeArguments:
+		return entry.Expression()
+	}
+	return nil
 }
 
 // declarationsOf are the declarations a name resolves to, past any import alias.

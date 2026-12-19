@@ -145,6 +145,13 @@ func messageUnlessLeadingUnderscore(message rule.Message, name string, suggestio
 // so at the call site. Built-in containers are the exception, because they hold rather than act: a
 // new Map() is a data structure with an access syntax, so an exported one is exported data.
 //
+// A declaration is the other exception: an instance of a class that says, in its type, that its
+// instances are values a module exports and others read, as a schema is. Such a class implements the
+// empty exported interface `DeclarationInterface` (type_checking.DeclarationMarker), or extends a class
+// that does, so `export const PostApiReadFunction = new ApiReadFunction({ identifier: 'Post' })` is
+// exported data and PascalCase, and a file's own `new` of it is a local and camelCase
+// (constructsADeclaration). Kirk's ruling on #9epwj86: it's an exported value, not something called.
+//
 // A leading underscore passes neither casing, so `const _cache` is told `cache` and `export const
 // _Results` `Results`, with a message about the underscore: it is flagged on every name we declare, as
 // cohere-go and cohere-swift flag it (Kirk, 2026-11-06, #4b337jk, case us05). A name of underscores only is
@@ -182,6 +189,8 @@ var ConsistencyRequireConstantCasing = rule.Rule[ConsistencyRequireConstantCasin
 				frameworkConstantNames[name] = true
 			}
 		}
+
+		markers := type_checking.NewContractMarkers(ruleContext.TypeChecker)
 
 		return rule.Listeners{
 			ast.KindVariableDeclaration: func(node *ast.Node) {
@@ -331,8 +340,10 @@ var ConsistencyRequireConstantCasing = rule.Rule[ConsistencyRequireConstantCasin
 
 				// An instance takes camelCase whatever its reach, so it is judged here rather than
 				// falling through to the exported/local split below. This is the clause where kind
-				// outranks scope: PascalCase would read as the class rather than the object.
-				if isClassInstance(ruleContext, initializer, usage) || hasClassTypeAnnotation(declaration) {
+				// outranks scope: PascalCase would read as the class rather than the object. A
+				// declaration is no instance that acts, so it falls through and is judged as data.
+				if !constructsADeclaration(ruleContext, markers, initializer) &&
+					(isClassInstance(ruleContext, initializer, usage) || hasClassTypeAnnotation(declaration)) {
 					if isCamelCase(declaredName) {
 						return
 					}
@@ -740,6 +751,44 @@ func constructsAContainer(ruleContext rule.Context, callee *ast.Node) bool {
 		}
 		if dataStructureConstructors[baseName.Text()] {
 			return true
+		}
+		class = constantCasingClassOf(ruleContext, baseName)
+	}
+	return false
+}
+
+// constructsADeclaration reports whether an initializer is `new X(...)` where X's class carries
+// type_checking.DeclarationMarker: its own `implements` list names `DeclarationInterface`, or a class up
+// its `extends` chain does, each class found by symbol through the checker, so an imported one counts.
+//
+// The marker is read on the class's declaration, wherever that is, never in the file holding the `new`.
+// Without a checker nothing is a declaration, and a class that can't be found is none, so the constant
+// keeps the instance clause: a missed exemption, never an invented finding. The walk is bounded as
+// constructsAContainer's is.
+func constructsADeclaration(
+	ruleContext rule.Context,
+	markers *type_checking.ContractMarkers,
+	initializer *ast.Node,
+) bool {
+	if ruleContext.TypeChecker == nil || initializer == nil || initializer.Kind != ast.KindNewExpression {
+		return false
+	}
+	callee := unwrapAssertions(initializer.AsNewExpression().Expression)
+	if callee == nil {
+		return false
+	}
+	class := constantCasingClassOf(ruleContext, callee)
+	for depth := 0; class != nil && depth < 16; depth++ {
+		if markers.Implements(class, type_checking.DeclarationMarker) {
+			return true
+		}
+		base := ast.GetClassExtendsHeritageElement(class)
+		if base == nil {
+			return false
+		}
+		baseName := unwrapAssertions(base.AsExpressionWithTypeArguments().Expression)
+		if baseName == nil {
+			return false
 		}
 		class = constantCasingClassOf(ruleContext, baseName)
 	}

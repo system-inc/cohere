@@ -1,11 +1,11 @@
 # `@typescript-eslint/no-empty-object-type`
 
-|                        |                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Violations in ahra     | none (measured 2026-12-10)                                                                                                                  |
-| Plugin                 | `@typescript-eslint`                                                                                                                        |
-| Auto-fixable           | no, suggestions only                                                                                                                        |
-| Needs type information | yes, only to resolve an interface's one supertype to the `AugmentationTargetInterface` marker; without a checker the marker exempts nothing |
+|                        |                                                                                                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Violations in ahra     | none (measured 2026-12-10)                                                                                                                                                                   |
+| Plugin                 | `@typescript-eslint`                                                                                                                                                                         |
+| Auto-fixable           | no, suggestions only                                                                                                                                                                         |
+| Needs type information | yes, only to resolve an interface's one supertype to the `AugmentationTargetInterface` marker, and each marker's own declaration by its symbol; without a checker no marker exempts anything |
 
 ## What it checks
 
@@ -54,6 +54,16 @@ tagged interface; ahra's parity records why. The fixtures are
 `TestNoEmptyObjectTypeLetsAnAugmentationTargetStayEmpty`,
 `TestNoEmptyObjectTypeReportsABareAugmentationTarget` and
 `TestNoEmptyObjectTypeReadsTheTagOnlyWhereItIsWritten` (#nk4afxg, #6bjfem3).
+
+## The declaration marker's own declaration
+
+Nexus also declares `export interface DeclarationInterface {}`, the marker a class implements so
+`nexus/consistency-require-constant-casing` judges its instances as exported data, PascalCase. That
+declaration is left alone by the same identity as `AugmentationTargetInterface`'s: every declaration of
+its symbol has to be the empty exported interface, so one merged with a declaration that adds a member
+reports. Only the marker itself: an empty interface extending `DeclarationInterface` exempts nothing and
+reports as any empty interface with a supertype does, unless `allowInterfaces: 'with-single-extends'`
+lets it stand. The fixture is `TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty` (#9epwj86).
 
 ## Where the house sets differ from upstream's default
 
