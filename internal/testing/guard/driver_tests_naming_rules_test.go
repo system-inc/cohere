@@ -2,7 +2,6 @@ package guard
 
 import (
 	"go/ast"
-	"go/build/constraint"
 	"go/parser"
 	"go/token"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/system-inc/cohere/internal/testing/repository"
+	"github.com/system-inc/cohere/internal/testing/tagged_tests"
 	"github.com/system-inc/cohere/internal/typescript_language/stub_rules"
 )
 
@@ -47,7 +47,11 @@ func TestADriverTestThatNamesARealRuleIsBuiltWithTheRulesTag(test *testing.T) {
 		if parseError != nil {
 			test.Fatalf("parsing %s: %v", relative, parseError)
 		}
-		if requiresRulesTag(test, parsed) {
+		needsTag, needsTagError := tagged_tests.NeedsTag(filepath.Dir(path), filepath.Base(path), "cohere_rules")
+		if needsTagError != nil {
+			test.Fatalf("reading the build constraint of %s: %v", relative, needsTagError)
+		}
+		if needsTag {
 			tagged++
 			continue
 		}
@@ -81,36 +85,4 @@ func TestADriverTestThatNamesARealRuleIsBuiltWithTheRulesTag(test *testing.T) {
 		test.Fatalf("found %d driver test files, %d of them tagged, so this test compared nothing it knows", checked,
 			tagged)
 	}
-}
-
-// requiresRulesTag reports whether the file is built only with the cohere_rules tag: its build constraint holds with
-// the tag and fails without it, whatever else it says.
-func requiresRulesTag(test *testing.T, parsed *ast.File) bool {
-	test.Helper()
-	for _, group := range parsed.Comments {
-		if group.Pos() > parsed.Package {
-			break
-		}
-		for _, comment := range group.List {
-			if !constraint.IsGoBuild(comment.Text) {
-				continue
-			}
-			expression, parseError := constraint.Parse(comment.Text)
-			if parseError != nil {
-				test.Fatalf("reading %q: %v", comment.Text, parseError)
-			}
-			holds := func(tags map[string]bool) bool {
-				return expression.Eval(func(tag string) bool {
-					if value, isSet := tags[tag]; isSet {
-						return value
-					}
-					// Every other tag is taken as set, so a constraint like `cohere_rules && unix` is judged by the
-					// rules tag alone.
-					return true
-				})
-			}
-			return holds(map[string]bool{"cohere_rules": true}) && !holds(map[string]bool{"cohere_rules": false})
-		}
-	}
-	return false
 }
