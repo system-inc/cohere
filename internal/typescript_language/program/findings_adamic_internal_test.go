@@ -215,3 +215,44 @@ func TestAFindingThatNamesTheRootIsNeverRecorded(test *testing.T) {
 		test.Fatalf("recorded %v, want %v", recorded, want)
 	}
 }
+
+// A type diagnostic whose words name the project root is never recorded, in its text, its arguments, its chain or its
+// related information: the types section holds no root, so its words would replay in a copy naming the original's
+// files (#8c76y6j). Words that name no root are kept.
+func TestATypeDiagnosticThatNamesTheRootIsNeverRecorded(test *testing.T) {
+	test.Parallel()
+	root := filepath.Join(test.TempDir(), "Project")
+	if makeError := os.Mkdir(root, 0o755); makeError != nil {
+		test.Fatal(makeError)
+	}
+	anchor := NewPathAnchor(root)
+	naming := root + "/source/other.ts"
+	for _, testCase := range []struct {
+		name   string
+		stored StoredDiagnostic
+		names  bool
+	}{
+		{
+			"plain words",
+			StoredDiagnostic{MessageText: "Type 'string' is not assignable", MessageArguments: []string{"x"}},
+			false,
+		},
+		{"its text", StoredDiagnostic{MessageText: "File '" + naming + "' not found."}, true},
+		{"an argument", StoredDiagnostic{MessageKey: "k", MessageArguments: []string{naming}}, true},
+		{
+			"an argument lowercased",
+			StoredDiagnostic{MessageKey: "k", MessageArguments: []string{strings.ToLower(naming)}},
+			true,
+		},
+		{"its chain", StoredDiagnostic{MessageKey: "k", Chain: []StoredDiagnostic{{MessageText: naming}}}, true},
+		{
+			"its related information",
+			StoredDiagnostic{MessageKey: "k", Related: []StoredDiagnostic{{MessageText: naming}}},
+			true,
+		},
+	} {
+		if got := storedNamesRoot(testCase.stored, anchor); got != testCase.names {
+			test.Errorf("%s: names the root %v, want %v", testCase.name, got, testCase.names)
+		}
+	}
+}
