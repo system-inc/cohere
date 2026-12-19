@@ -118,6 +118,10 @@ var allowedRuleImports = map[string]bool{
 	// type without a rule linking the reader. It imports nothing, so it is a leaf by its
 	// imports, and it changes only when what a worker says does.
 	"github.com/system-inc/cohere/internal/settings/workerd": true,
+	// The names of the rules internal/driver addresses by name, as string constants, so the driver reads them without
+	// linking the rule packages (#ed15d0h). It imports nothing, so it is a leaf by its imports, and it changes only
+	// when one of those rules is renamed, which is an edit to the rule as well.
+	"github.com/system-inc/cohere/internal/typescript_language/rule_names": true,
 }
 
 // allowedRuleImportPrefixes are subtrees a rule package may depend on wholesale.

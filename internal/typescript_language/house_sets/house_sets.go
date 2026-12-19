@@ -19,7 +19,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/tspath"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
-	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // FileSystem is what detection asks the disk, through the program's own filesystem, so the run cache
@@ -152,8 +152,12 @@ func detectTailwind(
 	settingsDirectory string,
 ) (string, string) {
 	fileExists := func(path string) bool { return fileSystem.FileExists(tspath.RootedFilePath(path)) }
-	if location, named := tailwind.LocationInSettings(ownSettings, settingsDirectory); named {
-		entryPoint, _, configuredEntryPointError := tailwind.ConfiguredEntryPoint(projectRoot, location, fileExists)
+	if location, named := tailwind_entry_point.LocationInSettings(ownSettings, settingsDirectory); named {
+		entryPoint, _, configuredEntryPointError := tailwind_entry_point.ConfiguredEntryPoint(
+			projectRoot,
+			location,
+			fileExists,
+		)
 		if configuredEntryPointError != nil {
 			return "", "the location settings[\"better-tailwindcss\"] name does not resolve (" +
 				configuredEntryPointError.Error() +
@@ -161,7 +165,7 @@ func detectTailwind(
 		}
 		return entryPoint, ""
 	}
-	entryPoint := tailwind.FindEntryPoint(projectRoot, fileExists)
+	entryPoint := tailwind_entry_point.FindEntryPoint(projectRoot, fileExists)
 	if entryPoint == "" {
 		return "", "no Tailwind stylesheet at any of the places its rules look (app/globals.css and the others), " +
 			"so its rules are skipped"

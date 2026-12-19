@@ -8,6 +8,7 @@ import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
 	tailwindcollapse "github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/collapse"
 	"github.com/system-inc/cohere/internal/typescript_language/rules/tailwind/vendored"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // # Why every fixture here runs through a program
@@ -596,7 +597,7 @@ func TestSelectorShapeCannotProduceAWrongFinding(test *testing.T) {
 
 	system, loadDesignSystemError := tailwindcollapse.LoadDesignSystem(tailwindcollapse.LoadOptions{
 		EntryPoint:          entryPoint,
-		TailwindPackageRoot: findTailwindPackageRoot(staging, diskFileExists),
+		TailwindPackageRoot: tailwind_entry_point.FindPackageRoot(staging, diskFileExists),
 	})
 	if loadDesignSystemError != nil {
 		test.Fatalf("loading the nested-utility design system: %v", loadDesignSystemError)

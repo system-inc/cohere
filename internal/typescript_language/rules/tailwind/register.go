@@ -2,6 +2,7 @@ package tailwind
 
 import (
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
+	"github.com/system-inc/cohere/internal/typescript_language/tailwind_entry_point"
 )
 
 // init registers this package's rules with the catalog.
@@ -32,7 +33,7 @@ func init() {
 		tailwindRegistration[NoPhysicalDirectionOptions](NoPhysicalDirection),
 	)
 	rule.RegisterSettings(rule.SettingsRegistration{
-		Namespaces: tailwindSettingsNamespaces,
+		Namespaces: tailwind_entry_point.SettingsNamespaces,
 		Split:      splitTailwindSettings,
 	})
 }

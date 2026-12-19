@@ -446,6 +446,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	if goOnlyError := refuseGoOnlySwitches(given, flagValue); goOnlyError != nil {
 		return runEnd{}, goOnlyError
 	}
+	if noRulesLinkedError := refuseNoRulesLinked(registry.All()); noRulesLinkedError != nil {
+		return runEnd{}, noRulesLinkedError
+	}
 
 	if *listRules {
 		// Sorted so two binaries can be diffed directly. The registry's own order is the order rules
