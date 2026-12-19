@@ -39,7 +39,7 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindIdentifier:
 		symbol := reading.typeChecker.GetSymbolAtLocation(node)
-		if reading.held && exactParameterHeld(reading.typeChecker, symbol) {
+		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node)) {
 			return true
 		}
 		return reading.binding(symbol)
