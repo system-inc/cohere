@@ -78,6 +78,7 @@ func writeResolvedConfiguration(
 	if !tspath.IsRootedDiskPath(path) {
 		absolutePath = absoluteFrom(lintConfiguration.Root, path)
 	}
+	absolutePath = location.placedUnderRoot(absolutePath)
 	source := graph.Program.GetSourceFile(tspath.RootedFilePath(absolutePath))
 	if source == nil {
 		return fmt.Errorf("%s does not belong to %s", absolutePath, graph.ConfigurationFileName)

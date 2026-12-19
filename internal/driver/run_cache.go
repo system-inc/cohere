@@ -557,6 +557,10 @@ func prepareCacheDirectory(invocation *cohereInvocation, root string) {
 		// track.
 		directoryFromRepository, relativePathError := filepath.Rel(repository, directory)
 		if relativePathError != nil || !filepath.IsLocal(directoryFromRepository) {
+			// A folder a parent handed through a link to the root, which this run resolved to name it by its real path.
+			directoryFromRepository, relativePathError = filepath.Rel(repository, resolvedPath(directory))
+		}
+		if relativePathError != nil || !filepath.IsLocal(directoryFromRepository) {
 			return
 		}
 		tablePath := filepath.ToSlash(filepath.Join(directoryFromRepository, "findings.gob"))
@@ -701,14 +705,15 @@ func runCacheMiss(stored *program.RunCache, checked error, parts program.RunCach
 // recordedOutput).
 func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anchor program.PathAnchor) int {
 	recorded := time.Unix(0, stored.RecordedUnixNanoseconds).Format("15:04:05")
+	printed := invocation.streams.printedAnchor(anchor)
 	account := accountOutput(invocation, invocation.streams.output)
 	fmt.Fprintf(account,
 		"cached: no input has changed since the run at %s, so graph, types and lint did not run; its verdict follows\n",
 		recorded)
-	invocation.streams.output.Write(replayLines(spelledOutput(stored.Output, anchor), recorded))
+	invocation.streams.output.Write(replayLines(spelledOutput(stored.Output, printed), recorded))
 	// The recording's stdout before its stderr, the order a replay always printed them in.
 	streams.Show(invocation.streams.output)
-	invocation.streams.errors.Write(spelledOutput(stored.Errors, anchor))
+	invocation.streams.errors.Write(spelledOutput(stored.Errors, printed))
 	streams.Show(invocation.streams.errors)
 	// This invocation's, never the recording's (see ignore_account.go).
 	writeDiscoveredIgnores(invocation, invocation.streams.output)
@@ -725,7 +730,7 @@ func replayRunCache(invocation *cohereInvocation, stored *program.RunCache, anch
 	// with this run's time, nothing checked fresh, every file answered by the cache and nothing rewritten.
 	// The recorded run's own footer is not in the recording, since it would claim that run's time.
 	var summary runSummary
-	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, anchor), &summary) == nil {
+	if len(stored.Summary) > 0 && json.Unmarshal(spelledOutput(stored.Summary, printed), &summary) == nil {
 		summary = replayedSummary(summary, time.Since(invocation.started))
 		// The run on record kept none, since what discovery found is this run's to say.
 		summary.IgnorePatterns = invocation.discoveredIgnores
@@ -1268,31 +1273,54 @@ func spelledOutput(output []byte, anchor program.PathAnchor) []byte {
 	return bytes.ReplaceAll(output, rootTag, []byte(anchor.Root()))
 }
 
-// replaceRoot replaces each occurrence of root that is a whole path: one that starts where a path does, not
-// after a separator or inside a name (/tmp/x inside /private/tmp/x is not a root), and ends where a path
-// component does, at a separator, at the end, or at a byte no name would continue with, such as a space, a
-// colon or a comma.
+// replaceRoot replaces each occurrence of root that is a whole path: one that starts where a path does, after the
+// start of the text, whitespace, a quote or a bracket, an `=`, a colon, comma or semicolon, or a color sequence, and
+// not after a separator or inside a name (/tmp/x inside /private/tmp/x is not a root), and ends where a path
+// component does, at a separator, at the end, or at whitespace, a quote, a bracket or a colon, comma or semicolon.
+// A byte that may be part of a file name, `~`, `+`, `@` among them, does not end it, so /work/app~old is not /work/app.
 func replaceRoot(output []byte, root []byte, replacement []byte) []byte {
+	return replaceRootAfter(output, nil, root, replacement)
+}
+
+// replaceRootAfter is replaceRoot of output as the text that follows context, which is read for the bytes before
+// output's first and is not part of what is returned.
+func replaceRootAfter(output []byte, context []byte, root []byte, replacement []byte) []byte {
+	whole := append(append([]byte(nil), context...), output...)
+	start := len(context)
 	var replaced bytes.Buffer
-	remaining := output
+	cursor := start
 	for {
-		position := bytes.Index(remaining, root)
+		position := bytes.Index(whole[cursor:], root)
 		if position < 0 {
-			replaced.Write(remaining)
+			replaced.Write(whole[cursor:])
 			return replaced.Bytes()
 		}
+		position += cursor
 		end := position + len(root)
-		if position > 0 && !endsEscape(remaining[:position]) &&
-			(remaining[position-1] == '/' || remaining[position-1] == '\\' || continuesName(remaining[position-1])) ||
-			end < len(remaining) && continuesName(remaining[end]) {
-			replaced.Write(remaining[:end])
-			remaining = remaining[end:]
+		// A root right after an earlier replaced or skipped one, inside the text, has no byte before it to read.
+		hasBefore := position > cursor || cursor == start && start > 0
+		if hasBefore && !endsEscape(whole[:position]) && !startsPath(whole[position-1]) ||
+			end < len(whole) && !endsPath(whole[end]) {
+			replaced.Write(whole[cursor:end])
+			cursor = end
 			continue
 		}
-		replaced.Write(remaining[:position])
+		replaced.Write(whole[cursor:position])
 		replaced.Write(replacement)
-		remaining = remaining[end:]
+		cursor = end
 	}
+}
+
+// startsPath reports whether a byte before a root lets a path begin there: whitespace or another control byte, a quote,
+// an opening bracket, or a mark that introduces a path in our own text, as `root=/x` or `file:/x`.
+func startsPath(before byte) bool {
+	return before <= ' ' || strings.IndexByte("\"'`=:,;([{<>|", before) >= 0
+}
+
+// endsPath reports whether a byte after a root ends the path: a separator, whitespace or another control byte, a
+// quote, a closing bracket, or a colon, comma or semicolon, as `/x:3:1` and `(/x)`.
+func endsPath(after byte) bool {
+	return after <= ' ' || strings.IndexByte("/\\\"'`:,;)]}>|", after) >= 0
 }
 
 // endsEscape reports whether text ends with a terminal's color sequence, ESC [ digits and semicolons, m, which a
@@ -1311,12 +1339,6 @@ func endsEscape(text []byte) bool {
 		}
 	}
 	return true
-}
-
-// continuesName reports whether a byte after a root would make it part of a longer name.
-func continuesName(next byte) bool {
-	return next == '-' || next == '_' || next == '.' || next >= '0' && next <= '9' || next >= 'A' && next <= 'Z' ||
-		next >= 'a' && next <= 'z' || next >= 0x80
 }
 
 // attachFindingsCache gives this run's graph the findings cache, the run cache's second layer: when

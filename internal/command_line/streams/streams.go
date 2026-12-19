@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/system-inc/cohere/internal/command_line/sentence"
 )
@@ -36,6 +37,49 @@ func Over(file **os.File) *bufio.Writer {
 	return bufio.NewWriter(following{file: file})
 }
 
+// releaser is a writer that holds bytes back until it knows what follows them.
+type releaser interface{ Release() error }
+
+// releasers maps a stream made by OverThrough to the writer behind it that holds bytes back, if it has one.
+var releasers = struct {
+	lock     sync.Mutex
+	byStream map[*bufio.Writer]releaser
+}{byStream: map[*bufio.Writer]releaser{}}
+
+// OverThrough is Over with the file's bytes passed through a writer of the caller's on their way, which receives the
+// following writer and returns the one the buffer writes to. A cohere run uses it to respell the project's root in
+// what it prints (internal/driver's respelledWriter).
+//
+// A writer that holds bytes back may also have a `Release() error`: Show calls it after the flush, so what a person is
+// shown is all of what was written, and a failure of the release is the writer's to keep and return from its next
+// write, as a bufio.Writer keeps its own.
+func OverThrough(file **os.File, through func(io.Writer) io.Writer) *bufio.Writer {
+	writer := through(following{file: file})
+	stream := bufio.NewWriter(writer)
+	if holding, holds := writer.(releaser); holds {
+		releasers.lock.Lock()
+		defer releasers.lock.Unlock()
+		releasers.byStream[stream] = holding
+	}
+	return stream
+}
+
+// Forget drops what OverThrough registered for stream, once the run that owns it is over. A process that makes streams
+// for many runs, a batch or an embedder's, would otherwise keep each run's writer and the bytes it held for its life.
+func Forget(stream *bufio.Writer) {
+	releasers.lock.Lock()
+	defer releasers.lock.Unlock()
+	delete(releasers.byStream, stream)
+}
+
+// Registered reports whether Show would release a writer behind stream: the seam a test reads the registry through.
+func Registered(stream *bufio.Writer) bool {
+	releasers.lock.Lock()
+	defer releasers.lock.Unlock()
+	_, registered := releasers.byStream[stream]
+	return registered
+}
+
 // sent is what is known about the output reaching its reader by any route beside Output and Errors.
 var sent Delivery
 
@@ -46,6 +90,14 @@ var sent Delivery
 func Show(stream *bufio.Writer) {
 	// Ignored: a bufio.Writer's error is sticky, and Finish's Flush returns it where the exit code is decided.
 	_ = stream.Flush()
+	releasers.lock.Lock()
+	holding, holds := releasers.byStream[stream]
+	releasers.lock.Unlock()
+	if holds {
+		// Ignored: the writer keeps its failure and returns it from its next write and from its last, where the exit
+		// code is decided.
+		_ = holding.Release()
+	}
 }
 
 // Report records that the run's output failed to reach its reader by a route other than Output and Errors, such

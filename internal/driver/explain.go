@@ -127,7 +127,7 @@ func explainAfterRun(
 	rules []rule.Entry,
 	lintConfiguration *settings.Configuration,
 ) error {
-	subject := findExplainSubject(projectFiles, absoluteFrom(location.ArgumentBase, explainFile))
+	subject := findExplainSubject(projectFiles, location.absoluteArgument(explainFile))
 	if subject == nil {
 		subject = findExplainSubject(projectFiles, explainFile)
 	}

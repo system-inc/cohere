@@ -63,7 +63,7 @@ func runStdin(
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(request.WorkingDirectory, path)
 	}
-	path = filepath.Clean(path)
+	path = request.Location.placedUnderRoot(filepath.Clean(path))
 
 	// The gate's own decision: formatting by default, left out by --no-format.
 	formatter, configuredFormatterError := configuredFormatter(request.WorkingDirectory, !request.NoFormat)

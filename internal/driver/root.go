@@ -133,9 +133,11 @@ func locateProject(request locationRequest) (projectLocation, error) {
 		}
 	}
 
+	location.resolveRoot()
+
 	location.LintConfigFileNameGiven = request.LintConfigFileNameGiven
 	if request.LintConfigFileNameGiven {
-		location.LintConfigFileName = absoluteFrom(base, request.LintConfigFileName)
+		location.LintConfigFileName = location.placedUnderRoot(absoluteFrom(base, request.LintConfigFileName))
 	} else {
 		governingFile, governingSettingsFileError := governingSettingsFile(location.Root)
 		if governingSettingsFileError != nil {

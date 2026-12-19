@@ -313,7 +313,7 @@ func TestDiscoveryRootIsTheRepositoryTheCallerStandsIn(test *testing.T) {
 		test.Errorf("discovery starts at %s, want the repository %s", root, repository)
 	}
 
-	outer := test.TempDir()
+	outer := realTempDirectory(test)
 	writeTree(
 		test,
 		outer,
@@ -333,7 +333,7 @@ func TestDiscoveryRootIsTheRepositoryTheCallerStandsIn(test *testing.T) {
 		test.Errorf("discovery starts at %s, want the repository %s rather than the project above it", root, inner)
 	}
 
-	project := test.TempDir()
+	project := realTempDirectory(test)
 	writeTree(test, project, map[string]string{"tsconfig.json": discoveryTsconfig, "sub/file.ts": "export {};\n"})
 	start = filepath.Join(project, "sub")
 	location, locateError = locateProject(

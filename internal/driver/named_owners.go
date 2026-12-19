@@ -75,7 +75,7 @@ func routesNamedPaths(
 func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []string) bool {
 	if location.Kind != projectKindTypeScriptProgram {
 		return slices.ContainsFunc(arguments, func(name string) bool {
-			return isFormattedFile(absoluteFrom(location.ArgumentBase, name))
+			return isFormattedFile(location.absoluteArgument(name))
 		})
 	}
 	if mentionsReferences(location.ConfigurationFileName) {
@@ -83,7 +83,7 @@ func namedPathsMayLeaveTheLocatedProject(location projectLocation, arguments []s
 	}
 	root := filepath.Clean(location.Root)
 	for _, name := range arguments {
-		directory := absoluteFrom(location.ArgumentBase, name)
+		directory := location.absoluteArgument(name)
 		if information, statError := os.Stat(directory); statError != nil || !information.IsDir() {
 			directory = filepath.Dir(directory)
 		}
@@ -149,7 +149,7 @@ func checkNamedPathOwners(
 	inProcess := located >= 0
 	atProgram := location.Kind == projectKindTypeScriptProgram
 	for _, name := range arguments {
-		named := absoluteFrom(location.ArgumentBase, name)
+		named := location.absoluteArgument(name)
 		owner := namedPathOwner(found, named, located)
 		// At a Go or Swift root, a path no other project takes stays the located project's, as it always was.
 		if !atProgram && (owner < 0 || !isFormattedFile(named)) {
