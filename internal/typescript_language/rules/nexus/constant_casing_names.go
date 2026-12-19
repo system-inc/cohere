@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/policy"
 )
 
@@ -17,40 +18,11 @@ import (
 // Two converters that do almost the same thing is worse than one of the wrong shape, so the
 // difference is stated rather than shared.
 
-// isPascalCase and isCamelCase each refuse a leading underscore, as both casing rules and cohere-go and
-// cohere-swift do: a leading underscore is flagged on every name we declare (Kirk, 2026-11-06,
-// #4b337jk, case us05). It is a convention for private or for unused, and TypeScript says private with
-// `#` or `private`, which the compiler checks, while an unused name is deleted, or written as the bare
-// `_`, which is no name and is never judged. The converters below drop the underscore, so the advice is
-// always a name these predicates accept.
-func isPascalCase(name string) bool {
-	return matchesCasing(name, unicode.IsUpper)
-}
-
+// isCamelCase is file_name_words.IsPascalCase's mirror, a lowercase letter first, and refuses a leading underscore
+// for the same reason. The converters below drop the underscore, so the advice is always a name the predicates
+// accept.
 func isCamelCase(name string) bool {
-	return matchesCasing(name, unicode.IsLower)
-}
-
-// matchesCasing checks the shared shape: a first letter the caller judges, then letters and digits
-// only. An underscore anywhere disqualifies the name, which is what sends snake_case and `_cache` to a
-// converter rather than letting either pass as a casing.
-func matchesCasing(name string, firstLetterMatches func(rune) bool) bool {
-	if name == "" {
-		return false
-	}
-
-	for index, character := range name {
-		if index == 0 {
-			if !unicode.IsLetter(character) || !firstLetterMatches(character) {
-				return false
-			}
-			continue
-		}
-		if !unicode.IsLetter(character) && !unicode.IsDigit(character) {
-			return false
-		}
-	}
-	return true
+	return file_name_words.MatchesCasing(name, unicode.IsLower)
 }
 
 // constantNameWords folds the separators a name carries into word boundaries, so a suggestion is a
@@ -103,18 +75,10 @@ func constantNameToPascalCase(name string) string {
 
 // isUpperCamelCaseName reports a name both casing rules read as UpperCamelCase: one opening on a capital, or on a
 // brand policy/Brands.json lists, spelled exactly as listed, with nothing after it or an UpperCamelCase
-// rest. The rest opens on its capital, never on an underscore, which isPascalCase refuses, so
-// `iMessage_Thing` is not read as `iMessageThing`.
+// rest (file_name_words.OpensOnListedBrand). The rest opens on its capital, never on an underscore, which
+// file_name_words.IsPascalCase refuses, so `iMessage_Thing` is not read as `iMessageThing`.
 func isUpperCamelCaseName(name string) bool {
-	if isPascalCase(name) {
-		return true
-	}
-	brand, opensOnBrand := policy.Brands.LeadingBrand(name)
-	if !opensOnBrand {
-		return false
-	}
-	rest := strings.TrimPrefix(name, brand)
-	return rest == "" || isPascalCase(rest)
+	return file_name_words.IsPascalCase(name) || file_name_words.OpensOnListedBrand(name)
 }
 
 // upperCamelCaseSuggestion is the UpperCamelCase form the advice names. A name opening on a listed brand

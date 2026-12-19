@@ -55,9 +55,11 @@ const reactHookPrefix = "use"
 var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{2}-`)
 
 // ConsistencyRequirePascalCaseFileName reports a TypeScript file whose stem, its name up to the first dot, is not
-// PascalCase: a capital first, then letters and digits only (#c3rekvk). `astArena.ts` asks for `AstArena.ts`, and
-// `my-file.ts` for `MyFile.ts`. A file is named for what it holds, so its name reads as the thing it holds, and one
-// casing means nobody guesses between `astArena.ts`, `ast-arena.ts` and `AstArena.ts`.
+// PascalCase: a capital first, then letters and digits only (#c3rekvk). The stem and segment test is
+// file_name_words.ReadPascalCaseFileName, the one the driver's folder check asks of every file directly in a `tests`
+// folder. `astArena.ts` asks for `AstArena.ts`, and `my-file.ts` for `MyFile.ts`. A file is named for what it holds,
+// so its name reads as the thing it holds, and one casing means nobody guesses between `astArena.ts`, `ast-arena.ts`
+// and `AstArena.ts`.
 //
 // Every dotted part between the stem and the extension, a role segment, is PascalCase too, spelled as its kind
 // (#jgqqgmw, Kirk's ask): `Board.node.test.ts` asks for `Board.Node.Test.ts`, `Dialog.web-browser.test.tsx` for
@@ -95,7 +97,8 @@ var migrationTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2
 //   - A timestamped migration, a stem of migrationTimestamp and a PascalCase rest, which its runner orders by name.
 //     The census found 73.
 //   - A stem opening on a brand policy/Brands.json lists, spelled as listed, with a PascalCase rest or none
-//     (opensOnListedBrand): `iMessageWherePlace.ts` keeps the brand as its owner spells it. The census found 12.
+//     (file_name_words.OpensOnListedBrand): `iMessageWherePlace.ts` keeps the brand as its owner spells it. The census
+//     found 12.
 //
 // An `index` file is the project's own name and judged: the census found no tool requiring one.
 //
@@ -131,8 +134,9 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 			// same thing.
 			return nil
 		}
-		stem, _, _ := strings.Cut(fileName, ".")
-		rest, segmentsSpelled, unspelledSegment := spelledRoleSegments(fileName)
+		named := file_name_words.ReadPascalCaseFileName(fileName)
+		stem := named.Stem
+		rest, segmentsSpelled, unspelledSegment := spelledRoleSegments(named)
 		segment := roleSegmentMessage(fileName, stem, rest, segmentsSpelled, unspelledSegment)
 		if generated {
 			// A generated file's stem and words are its generator's, so only its role segments are judged.
@@ -155,7 +159,7 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 				}),
 			}
 		}
-		casing := !isPascalCase(stem) && !isTimestampedMigration(stem) && !opensOnListedBrand(stem)
+		casing := !named.StemPascalCase && !isTimestampedMigration(stem) && !file_name_words.OpensOnListedBrand(stem)
 		if !casing && implementation == nil && segment == nil {
 			return nil
 		}
@@ -163,7 +167,7 @@ var ConsistencyRequirePascalCaseFileName = rule.Rule[ProjectRootOptions]{
 		values := map[string]string{"fileName": fileName}
 		// The suggestion folds underscores into word boundaries, so a hyphen is folded into one first.
 		replacement := upperCamelCaseSuggestion(strings.ReplaceAll(stem, "-", "_"))
-		if isPascalCase(replacement) || opensOnListedBrand(replacement) {
+		if isUpperCamelCaseName(replacement) {
 			message = consistencyRequirePascalCaseFileNameText.spelled
 			values["replacement"] = replacement + "." + rest
 		}
@@ -238,30 +242,18 @@ func pascalCaseFileNameJudged(projectRoot string, filePath string) (string, bool
 	return fileName, file_name_words.IsGeneratedTypeScript(fileName), true
 }
 
-// declarationMarker is the dotted part tsc reads before a declaration file's extension, `.d.ts`, `.d.mts` and
-// `.d.cts`, in lowercase only, so it is the compiler's grammar and no role segment.
-const declarationMarker = "d"
-
 // spelledRoleSegments is everything in a file's name after its stem, from its first role segment to its extension,
-// with each role segment spelled in PascalCase (`node.Test.ts` gives `Node.Test.ts`), whether any segment needed it,
-// and the first segment that opens on no letter to capitalize, which has no spelling to offer. A segment opening on a
-// brand policy/Brands.json lists, spelled as listed, is spelled already, as a stem is.
-func spelledRoleSegments(fileName string) (string, bool, string) {
-	dotted := strings.Split(fileName, ".")
-	spelled := slices.Clone(dotted[1:])
-	changed := false
+// with each role segment the house's test fails (file_name_words.ReadPascalCaseFileName) spelled in PascalCase
+// (`node.Test.ts` gives `Node.Test.ts`), whether any segment needed it, and the first segment that opens on no letter
+// to capitalize, which has no spelling to offer.
+func spelledRoleSegments(named file_name_words.PascalCaseFileName) (string, bool, string) {
+	spelled := strings.Split(named.Rest, ".")
 	unspelled := ""
-	// The last part is the extension, the compiler's grammar and no segment.
-	for index := 0; index < len(spelled)-1; index++ {
+	for _, index := range named.FailingSegments {
 		segment := spelled[index]
-		if (segment == declarationMarker && index == len(spelled)-2) || isPascalCase(segment) ||
-			opensOnListedBrand(segment) {
-			continue
-		}
-		changed = true
 		// The suggestion folds underscores into word boundaries, so a hyphen is folded into one first.
 		suggestion := upperCamelCaseSuggestion(strings.ReplaceAll(segment, "-", "_"))
-		if !isPascalCase(suggestion) && !opensOnListedBrand(suggestion) {
+		if !isUpperCamelCaseName(suggestion) {
 			if unspelled == "" {
 				unspelled = segment
 			}
@@ -269,7 +261,7 @@ func spelledRoleSegments(fileName string) (string, bool, string) {
 		}
 		spelled[index] = suggestion
 	}
-	return strings.Join(spelled, "."), changed, unspelled
+	return strings.Join(spelled, "."), len(named.FailingSegments) > 0, unspelled
 }
 
 // roleSegmentMessage is the finding for a name whose role segments are not PascalCase, naming the whole name spelled
@@ -318,7 +310,7 @@ func isLocaleTable(directory string, stem string) bool {
 // Held for Kirk's confirmation at the turn-on (#c3rekvk).
 func isReactHookName(stem string) bool {
 	rest, hasPrefix := strings.CutPrefix(stem, reactHookPrefix)
-	return hasPrefix && isPascalCase(rest)
+	return hasPrefix && file_name_words.IsPascalCase(rest)
 }
 
 // isTimestampedMigration reports whether a stem is a timestamped migration's name, migrationTimestamp and then a
@@ -326,18 +318,7 @@ func isReactHookName(stem string) bool {
 // (#c3rekvk).
 func isTimestampedMigration(stem string) bool {
 	timestamp := migrationTimestamp.FindString(stem)
-	return timestamp != "" && isPascalCase(strings.TrimPrefix(stem, timestamp))
-}
-
-// opensOnListedBrand reports whether a stem opens on a brand policy/Brands.json lists, spelled exactly as listed, with
-// a PascalCase rest or none, `iMessageWherePlace`. Held for Kirk's confirmation at the turn-on (#c3rekvk).
-func opensOnListedBrand(stem string) bool {
-	brand, opensOnBrand := policy.Brands.LeadingBrand(stem)
-	if !opensOnBrand {
-		return false
-	}
-	rest := strings.TrimPrefix(stem, brand)
-	return rest == "" || isPascalCase(rest)
+	return timestamp != "" && file_name_words.IsPascalCase(strings.TrimPrefix(stem, timestamp))
 }
 
 // exportsFunctionNamed reports whether a file exports, under its own name, a function named name: a function
