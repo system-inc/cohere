@@ -55,7 +55,7 @@ import (
 //     number, so it pays nothing for one (Kirk's ruling on #1j7qd09, after #519 and #535 each spent about two minutes
 //     measuring and then went red in their tests). Its record is printed on the job's last lines, where Loom reads it
 //     and keeps it by main's commit, and its baseline is main's last landed record, which Loom hands it in
-//     STEWARD_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
+//     STEWARD_PREVIOUS_BASELINE or performanceBaselineVariable (#6v8r4nn, performanceBaselineSetting).
 //  7. Landing: nothing is committed or pushed. The last lines say what Loom's finisher needs to make the landing on
 //     Kirk's Mac (landingLines): the measurement's record, the tested tree's hash, the merge's own, and the landing's
 //     whole message.
@@ -353,8 +353,9 @@ type integrateJobRun struct {
 	passedSkips *gateSkips
 	// steward is the folder runnerStewardCacheVariable names, empty when the runner declares none.
 	steward string
-	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_BASELINE or performanceBaselineVariable
-	// (performanceBaselineSetting), read as the job starts and empty when neither holds one.
+	// baseline is the measurement's baseline as base64 of its JSON, STEWARD_PREVIOUS_BASELINE or
+	// performanceBaselineVariable (performanceBaselineSetting), read as the job starts and empty when neither holds
+	// one.
 	baseline string
 	// verdictProgram is the command line of the runner's verdict-cache program the keyed whole tree readers' passes
 	// travel through (verdictCacheProgram, #treeshare), empty when `GOCACHEPROG` is no such program and none travel.
