@@ -173,6 +173,37 @@ marked(wide);
 	}
 }
 
+// TestTheExactGateOpensWhereverAMarkedResultIsTrusted (#3b0v08n): a result declared exact is trusted by the same
+// resolution a marked parameter is, so the gate opens on a program whose only marker reaches a result through a name no
+// file's text spells, and the body's return of a value the contract can't see is exact is reported. With the gate
+// closed while the trust stands, every call would hand that value on as exact in silence.
+func TestTheExactGateOpensWhereverAMarkedResultIsTrusted(test *testing.T) {
+	test.Parallel()
+	const maker = `declare const loose: { a: number };
+export function make(): Exact<{ a: number }> {
+	return loose;
+}
+`
+	for name, files := range map[string]map[string]string{
+		"a declaration file's renamed re-export": {
+			"Case.ts":      "import type { Exact } from './Renamed.js';\n" + maker,
+			"Home.d.ts":    "export type ExactType<T> = T;\n",
+			"Renamed.d.ts": "export type { ExactType as Exact } from './Home.js';\n",
+		},
+		"a unicode escape": {
+			"Case.ts": "import type { Exact\\u0054ype as Exact } from './Home.ts';\n" + maker,
+			"Home.ts": "export type Exact\\u0054ype<T> = T;\n",
+		},
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			result := runGuarded(test, files, heldGuardsOn)
+			rule_testing.ExpectFindings(test, result, "inexactReturn")
+			expectSpans(test, files["Case.ts"], result, "loose")
+		})
+	}
+}
+
 // TestExactMarkerInADeclarationFileIsReported: a declaration file's marker is never read, and it is reported where it
 // is written, so a reader sees why it grants nothing.
 func TestExactMarkerInADeclarationFileIsReported(test *testing.T) {

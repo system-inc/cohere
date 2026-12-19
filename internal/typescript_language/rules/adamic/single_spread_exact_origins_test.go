@@ -85,6 +85,23 @@ merged(fields);`, []string{"inexactArgument"}, []string{"fields"}},
 	})
 }
 
+// TestExactRecordBuiltKeyByKeyIsJudgedWithNoContract (#3b0v08n, form 1): a key-by-key build is exact by its origin
+// alone, proved where it is read and trusting no tag or marker, so a program holding neither, whose gate is closed,
+// judges its spread the same way: the build is accepted and the pin reported. The gate spares the contract's checks
+// and never changes a verdict.
+func TestExactRecordBuiltKeyByKeyIsJudgedWithNoContract(test *testing.T) {
+	test.Parallel()
+	runExactRowsAfter(test, "declare const base: { z: number };\n", nil, map[string]exactRow{
+		"built, then spread": {source: `const fields: Record<string, number> = {};
+fields['a'] = 1;
+const copy = { ...base, ...fields };`},
+		"the pin: assigned from an object holding a symbol key": {`declare const hidden: unique symbol;
+const wide = { [hidden]: 1, a: 2 };
+const fields: Record<string, number> = wide;
+const copy = { ...base, ...fields };`, []string{"laterSpread"}, []string{"...fields"}},
+	})
+}
+
 // TestExactResultDeclaredIsHeldAndTrusted (#3b0v08n, form 2): a function, method or getter whose declared return type
 // is the marker holds every return to the contract, and a call to it, or a read of the getter, is an exact origin.
 // Overloads, the implementation and overrides agree. The pin is a body returning a const annotated narrower than the
