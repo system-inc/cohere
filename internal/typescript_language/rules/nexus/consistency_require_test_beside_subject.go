@@ -18,21 +18,26 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 	"testApartFromSubject",
 )
 
-// ConsistencyRequireTestBesideSubject reports a test kept apart from the file it tests (#8ky1g33, Kirk's ruling of
-// Dec 5): `Run.ts`, then `Run.Test.ts` beside it, never a `test/Run.Test.ts` in a tree that mirrors the source. A
-// reader of one finds the other without a search, and a move of one carries the other.
+// ConsistencyRequireTestBesideSubject reports a test kept apart from the file it tests (#8ky1g33, Kirk's rulings of
+// Dec 5 and Dec 18): `source/time/Duration.ts`, then `source/time/tests/Duration.Test.ts` in the `tests/` folder
+// beside it, never a `test/Duration.Test.ts` in a tree that mirrors the source. A reader of one finds the other
+// without a search, and a move of one carries the other.
 //
 // A test names its subject by its stem: `Run.Test.ts`, `Run.Node.Test.ts` and `Run.Test.tsx` test `Run`, and
-// `Run.Node.Test.ts` tests a `Run.node.ts` first (source_name.TestFileStems). The test is reported on an import that
-// the program's module resolution resolves to a file of its stem in another folder, unless another of its imports
-// resolves to a file of its stem beside it. The verdict is the import's target, never a match of names across the
-// tree: `page.Test.tsx` importing `../page` is reported however many `page.tsx` files the app holds, and a
-// `Run.Test.ts` that imports no `Run` is silent whatever `Run.ts` sits elsewhere. An import that resolves into
-// node_modules is a package's, never a subject.
+// `Run.Node.Test.ts` tests a `Run.node.ts` first (source_name.TestFileStems). Its subject sits in the parent of the
+// nearest `tests` folder holding the test, read from the project root (source_name.TestSubjectFolder), so
+// `source/tests/Run.Test.ts` is beside `source/Run.ts`; a test in no `tests` folder, which
+// nexus/consistency-require-test-material-in-tests-folder reports, is asked about its own folder. The test is reported
+// on an import that the program's module resolution resolves to a file of its stem in another folder, unless another
+// of its imports resolves to a file of its stem where its subject sits. The verdict is the import's target, never a
+// match of names across the tree: `page.Test.tsx` importing `../page` is reported however many `page.tsx` files the
+// app holds, and a `Run.Test.ts` that imports no `Run`, a flow or an integration test, is silent in any `tests`
+// folder whatever `Run.ts` sits elsewhere. An import that resolves into node_modules is a package's, never a subject.
 //
-// It reads only where this file's own imports resolve, ReadsModuleResolution, so the findings cache replays its
-// verdict on the file's bytes and type fingerprint alone. A file of the test's stem beside it that the test does not
-// import is not read: the test tests what it imports, so it belongs beside that.
+// It reads only where this file's own imports resolve, ReadsModuleResolution, and the project root the run hands it,
+// so the findings cache replays its verdict on the file's bytes and type fingerprint alone. A file of the test's stem
+// beside its subject's folder that the test does not import is not read: the test tests what it imports, so it
+// belongs beside that.
 var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 	Name:         "nexus/consistency-require-test-beside-subject",
 	NoListener:   rule.NoListenerAnswersInRun,
@@ -55,7 +60,8 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 		if !isTest || !strings.HasPrefix(fileName, projectRoot) {
 			return nil
 		}
-		directory := tspath.GetDirectoryPath(fileName)
+		// Where the test's subject sits, read from the root: the parent of the `tests` folder holding the test.
+		subjectFolder := source_name.TestSubjectFolder(rule.PathFromRoot(projectRoot, fileName))
 		type apart struct {
 			specifier *ast.Node
 			subject   string
@@ -73,8 +79,8 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 			if target == fileName || !slices.Contains(stems, source_name.SubjectFileStem(target)) {
 				continue
 			}
-			if tspath.GetDirectoryPath(target) == directory {
-				// Its subject sits beside it, whatever else of its name it reads.
+			if tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, target)) == subjectFolder {
+				// Its subject sits beside its `tests` folder, whatever else of its name it reads.
 				return nil
 			}
 			aparts = append(aparts, apart{specifier: specifier, subject: target})
@@ -85,6 +91,8 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 				Description: consistencyRequireTestBesideSubjectText.Render(map[string]string{
 					"test":    tspath.GetBaseFileName(fileName),
 					"subject": strings.TrimPrefix(found.subject, projectRoot),
+					"folder": strings.TrimPrefix(tspath.GetDirectoryPath(found.subject)+"/", projectRoot) +
+						source_name.TestsFolder + "/",
 				}),
 			})
 		}
