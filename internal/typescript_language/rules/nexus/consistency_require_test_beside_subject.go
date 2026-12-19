@@ -33,6 +33,8 @@ var consistencyRequireTestBesideSubjectText = policy.MessageOf(
 // match of names across the tree: `page.Test.tsx` importing `../page` is reported however many `page.tsx` files the
 // app holds, and a `Run.Test.ts` that imports no `Run`, a flow or an integration test, is silent in any `tests`
 // folder whatever `Run.ts` sits elsewhere. An import that resolves into node_modules is a package's, never a subject.
+// An import that resolves into a `tests` folder, the test's own or any other, is test material, a fixture named like
+// the test (`tests/Run.ts` beside `tests/Run.Test.ts`), and never a subject either.
 //
 // It reads only where this file's own imports resolve, ReadsModuleResolution, and the project root the run hands it,
 // so the findings cache replays its verdict on the file's bytes and type fingerprint alone. A file of the test's stem
@@ -77,6 +79,11 @@ var ConsistencyRequireTestBesideSubject = rule.Rule[ProjectRootOptions]{
 			}
 			target := tspath.NormalizePath(resolved.ResolvedFileName)
 			if target == fileName || !slices.Contains(stems, source_name.SubjectFileStem(target)) {
+				continue
+			}
+			// A file in a `tests` folder, the test's own or any other, is test material, a fixture named like the test,
+			// and never its subject.
+			if source_name.IsInTestsFolder(rule.PathFromRoot(projectRoot, target)) {
 				continue
 			}
 			if tspath.GetDirectoryPath(rule.PathFromRoot(projectRoot, target)) == subjectFolder {

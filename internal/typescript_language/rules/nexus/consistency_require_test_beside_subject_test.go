@@ -118,6 +118,26 @@ func TestConsistencyRequireTestBesideSubjectLeavesATestInTheTestsFolderBesideIts
 	}
 }
 
+// A file of the test's stem in a `tests` folder is a fixture, test material and never a subject: `tests/Run.Test.ts`
+// importing its own `./Run` is silent, and so is one importing a `Run` from another module's `tests` folder. The same
+// fixture outside any `tests` folder is a subject apart from the test, and reported.
+func TestConsistencyRequireTestBesideSubjectLeavesAFixtureInATestsFolder(test *testing.T) {
+	test.Parallel()
+
+	files := map[string]string{
+		"source/tests/Run.ts":         `export const recorded = 1;`,
+		"source/tests/Run.Test.ts":    `import { recorded } from './Run'; export const read = recorded;`,
+		"source/other/tests/Page.ts":  `export const page = 'page';`,
+		"source/tests/Page.Test.ts":   `import { page } from '../other/tests/Page'; export const shown = page;`,
+		"source/other/fixtures/Ok.ts": `export const ok = 1;`,
+		"source/tests/Ok.Test.ts":     `import { ok } from '../other/fixtures/Ok'; export const read = ok;`,
+	}
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/tests/Run.Test.ts"))
+	rule_testing.ExpectClean(test, runTestBesideSubject(test, files, "source/tests/Page.Test.ts"))
+	rule_testing.ExpectFindings(test, runTestBesideSubject(test, files, "source/tests/Ok.Test.ts"),
+		"testApartFromSubject")
+}
+
 // A test in a `tests` folder importing a file of its stem from anywhere but the folder holding that `tests` is
 // reported, and told the `tests/` folder beside its subject.
 func TestConsistencyRequireTestBesideSubjectReportsATestsFolderApartFromItsSubject(test *testing.T) {
