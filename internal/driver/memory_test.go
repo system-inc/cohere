@@ -237,9 +237,9 @@ func TestAMalformedMemoryShareIsNoShare(test *testing.T) {
 }
 
 // TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords: collection off is for a run that dies seconds after it
-// starts, and a `--stdin-files` process lives for every record, so its batch turns the collector on, and the report says
-// so at the same ceiling. In a process cohere's policy was never applied to, a test binary or a host that embeds runs,
-// the batch leaves the collector alone.
+// starts, and a `--stdin-files` process lives for every record, so its batch turns the collector on, and the report
+// says so at the same ceiling. In a process cohere's policy was never applied to, a test binary or a host that embeds
+// runs, the batch leaves the collector alone.
 func TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords(test *testing.T) {
 	test.Parallel()
 	noEnvironment := func(string) (string, bool) { return "", false }
