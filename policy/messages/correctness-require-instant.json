@@ -1,0 +1,13 @@
+{
+    "rules": {
+        "TypeScript": "nexus/correctness-require-instant"
+    },
+    "messages": {
+        "instant": {
+            "text": "A Date is made in one place, Instant ('{{module}}'): `Instant.of(...)` for a fixed instant or milliseconds, `Instant.parse(...)` for a value off the wire or out of a row, `Instant.onWallClock(..., { timeZone })` for a wall-clock time in a named zone."
+        },
+        "wallClock": {
+            "text": "A wall-clock time names its zone: `Instant.onWallClock({ year, month, day, ... }, { timeZone: 'UTC' })` from '{{module}}'."
+        }
+    }
+}

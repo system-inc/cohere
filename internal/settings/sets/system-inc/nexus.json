@@ -91,6 +91,7 @@
         "nexus/correctness-no-write-only-collection": "error",
         "nexus/correctness-require-clock": "error",
         "nexus/correctness-require-environment-variable": "error",
+        "nexus/correctness-require-instant": "error",
         "nexus/correctness-require-json-decode": "error",
         "nexus/correctness-require-literal-graphql": "error",
         "nexus/correctness-require-process-end": "error",

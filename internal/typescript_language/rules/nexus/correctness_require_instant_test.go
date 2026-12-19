@@ -1,0 +1,441 @@
+package nexus
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/typescript_language/rule_testing"
+)
+
+// instantSubject is the file each case judges, a module of the product.
+const instantSubject = "source/orders/Orders.ts"
+
+// instantCapabilityFile is where the fixture's `paths` map `@nexus/source/time/Instant`.
+const instantCapabilityFile = "libraries/nexus/source/time/Instant.ts"
+
+// instantTsconfig is a project that reaches nexus by its alias, as every Structure project does.
+const instantTsconfig = `{
+	"compilerOptions": {
+		"strict": true,
+		"target": "ES2022",
+		"lib": ["ES2022"],
+		"moduleDetection": "force",
+		"types": [],
+		"paths": { "@nexus/*": ["./libraries/nexus/*"] }
+	},
+	"include": ["**/*.ts"]
+}`
+
+// instantCapabilityFixture stands in for nexus's Instant: the `Instant` object code calls, with every member the rule
+// names, each answering a Date as nexus's does.
+const instantCapabilityFixture = `
+export interface WallClockInterface {
+    readonly year: number;
+    readonly month: number;
+    readonly day: number;
+}
+export interface InstantInterface {
+    readonly of: (value: string | number) => Date;
+    readonly parse: (value: string | number | null | undefined) => Date | null;
+    readonly onWallClock: (wall: WallClockInterface, options: { readonly timeZone: string }) => Date;
+}
+export const Instant: InstantInterface = {
+    of: (value) => new Date(value),
+    parse: (value) => (value === null || value === undefined ? null : new Date(value)),
+    onWallClock: (wall) => new Date(Date.UTC(wall.year, wall.month - 1, wall.day)),
+};
+`
+
+// instantFiles is the fixture's program with source as the subject at subject, and any other files a case adds.
+func instantFiles(subject string, source string, others map[string]string) map[string]string {
+	files := map[string]string{
+		"tsconfig.json":       instantTsconfig,
+		instantCapabilityFile: instantCapabilityFixture,
+	}
+	for name, contents := range others {
+		files[name] = contents
+	}
+	files[subject] = source
+	return files
+}
+
+// instantImport is the import a file that imported nothing gets for `Instant`, in its organized group.
+const instantImport = "// Dependencies - Nexus\nimport { Instant } from '@nexus/source/time/Instant';\n\n"
+
+// instantFixedCase is one Date made outside Instant that the rule reports and fixes, the expression before and after,
+// in a file at subject.
+type instantFixedCase struct {
+	name    string
+	subject string
+	made    string
+	fixed   string
+}
+
+// instantFixedCases are each making the rule fixes, each spelling of it, and each kind of file it judges: a module of
+// the product, a test, a project's own `time` folder, and nexus's source outside its time folder.
+func instantFixedCases() []instantFixedCase {
+	return []instantFixedCase{
+		{"text naming Z", instantSubject, "new Date('2026-01-16T09:00:00Z')", "Instant.of('2026-01-16T09:00:00Z')"},
+		{"text naming an offset with a fraction", instantSubject, "new Date(\"2026-01-16T09:00:00.250-07:00\")",
+			"Instant.of(\"2026-01-16T09:00:00.250-07:00\")"},
+		{"a leap day", instantSubject, "new Date('2024-02-29T12:00:00Z')", "Instant.of('2024-02-29T12:00:00Z')"},
+		{"milliseconds", instantSubject, "new Date(1736985600000)", "Instant.of(1736985600000)"},
+		{"milliseconds written with separators", instantSubject, "new Date(1_736_985_600_000)",
+			"Instant.of(1_736_985_600_000)"},
+		{"zero", instantSubject, "new Date(0)", "Instant.of(0)"},
+		{"Date.UTC of four parts", instantSubject, "new Date(Date.UTC(2026, 0, 16, 9))",
+			"Instant.of('2026-01-16T09:00:00.000Z')"},
+		{"Date.UTC of two parts", instantSubject, "new Date(Date.UTC(2026, 11))",
+			"Instant.of('2026-12-01T00:00:00.000Z')"},
+		{"Date.UTC of seven parts on a leap day", instantSubject, "new Date(Date.UTC(2024, 1, 29, 23, 59, 59, 999))",
+			"Instant.of('2024-02-29T23:59:59.999Z')"},
+		{"Date.UTC in the year 100", instantSubject, "new Date(Date.UTC(100, 0, 1))",
+			"Instant.of('0100-01-01T00:00:00.000Z')"},
+		{"Date.UTC in parentheses", instantSubject, "new Date((Date.UTC(2026, 6, 4, 12, 30)))",
+			"Instant.of('2026-07-04T12:30:00.000Z')"},
+		{"Date.parse", instantSubject, "Date.parse('2026-01-16T09:00:00Z')",
+			"Instant.of('2026-01-16T09:00:00Z').getTime()"},
+		{"globalThis.Date", instantSubject, "new globalThis.Date('2026-01-16T09:00:00Z')",
+			"Instant.of('2026-01-16T09:00:00Z')"},
+		{"globalThis.Date.parse", instantSubject, "globalThis.Date.parse('2026-01-16T09:00:00+05:30')",
+			"Instant.of('2026-01-16T09:00:00+05:30').getTime()"},
+		{"a test", "source/orders/Orders.Test.ts", "new Date(0)", "Instant.of(0)"},
+		{"a project's own time folder", "source/time/Times.ts", "new Date(0)", "Instant.of(0)"},
+		{"nexus's source outside its time folder", "libraries/nexus/source/schema/DateSchema.ts", "new Date(0)",
+			"Instant.of(0)"},
+		{"a nexus folder whose name begins with time", "libraries/nexus/source/timer/Stopwatch.ts", "new Date(1)",
+			"Instant.of(1)"},
+		{"a nexus folder named time and more", "libraries/nexus/source/time-zone/Zones.ts", "new Date(1)",
+			"Instant.of(1)"},
+	}
+}
+
+// TestCorrectnessRequireInstantFixesEachExactMaking is the positive baseline: every making the rule fixes is reported,
+// rewritten to the same instant through Instant with the import written above it, and the fixed program type-checks.
+func TestCorrectnessRequireInstantFixesEachExactMaking(test *testing.T) {
+	test.Parallel()
+	for _, fixedCase := range instantFixedCases() {
+		test.Run(fixedCase.name, func(test *testing.T) {
+			test.Parallel()
+			source := "export const madeAt = " + fixedCase.made + ";\n"
+			files := instantFiles(fixedCase.subject, source, nil)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, fixedCase.subject)
+			rule_testing.ExpectFindings(test, result, "instant")
+			want := instantImport + "export const madeAt = " + fixedCase.fixed + ";\n"
+			rule_testing.ExpectFixedSource(test, result, want)
+			expectFixedProgramTypeChecks(test, files, fixedCase.subject, want)
+		})
+	}
+}
+
+// TestCorrectnessRequireInstantWritesTheImportOnce: each finding carries the import with its rewrite, the fix pass
+// applies the first, and the rest land with none of their own, so the import is written once, and a file that
+// imports `Instant` already gets the rewrite alone.
+func TestCorrectnessRequireInstantWritesTheImportOnce(test *testing.T) {
+	test.Parallel()
+	source := "export const made = [new Date(0), Date.parse('2026-01-16T09:00:00Z'), " +
+		"new Date(Date.UTC(2026, 0, 16))];\n"
+	files := instantFiles(instantSubject, source, nil)
+	want := instantImport + "export const made = [Instant.of(0), Instant.of('2026-01-16T09:00:00Z').getTime(), " +
+		"Instant.of('2026-01-16T00:00:00.000Z')];\n"
+	fixed := fixedThroughTheFixPass(test, CorrectnessRequireInstant, files, instantSubject)
+	if fixed != want {
+		test.Fatalf("the fix pass produced:\n%s\nwant:\n%s", fixed, want)
+	}
+	expectFixedProgramTypeChecks(test, files, instantSubject, want)
+
+	inScope := instantImport + "export const made = [Instant.of(0), new Date(1)];\n"
+	inScopeFiles := instantFiles(instantSubject, inScope, nil)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, inScopeFiles, instantSubject)
+	rule_testing.ExpectFindings(test, result, "instant")
+	rule_testing.ExpectFixedSource(test, result, instantImport+"export const made = [Instant.of(0), Instant.of(1)];\n")
+}
+
+// instantUnfixedCase is one making the rule reports with no fix, in a file at subject, under the note that says why
+// where there is one.
+type instantUnfixedCase struct {
+	name     string
+	source   string
+	others   map[string]string
+	wantIds  []string
+	wantNote string
+}
+
+// instantWithoutGetTime is the fixture's Instant whose `of` answers milliseconds, a type with no `getTime`.
+var instantWithoutGetTime = strings.NewReplacer(
+	"readonly of: (value: string | number) => Date;", "readonly of: (value: string | number) => number;",
+	"of: (value) => new Date(value),", "of: (value) => new Date(value).getTime(),",
+).Replace(instantCapabilityFixture)
+
+// instantUnfixedCases are the makings the rule reports with no fix: a value computed at run time or the parts of a
+// wall-clock time, which are the caller's choice, and each literal whose rewrite would not be the same instant.
+func instantUnfixedCases() []instantUnfixedCase {
+	return []instantUnfixedCase{
+		{name: "a value computed at run time",
+			source:  "export function expiry(milliseconds: number): Date {\n    return new Date(milliseconds);\n}\n",
+			wantIds: []string{"instant"}},
+		{name: "the parts of a wall-clock time in the host's zone",
+			source: "export const local = new Date(2026, 0, 16);\n", wantIds: []string{"instant"}},
+		{name: "NaN, an invalid Date on purpose",
+			source: "export const invalid = new Date(Number.NaN);\n", wantIds: []string{"instant"}},
+		{name: "a Date copied", source: "export function copy(date: Date): Date {\n    return new Date(date);\n}\n",
+			wantIds: []string{"instant"}},
+		{name: "text with no zone", source: "export const local = new Date('2026-01-16T09:00:00');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "a date alone", source: "export const day = new Date('2026-01-16');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "a lowercase zone", source: "export const day = new Date('2026-01-16t09:00:00z');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "a day its month doesn't have", source: "export const day = new Date('2026-02-29T09:00:00Z');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "a leap second", source: "export const day = new Date('2026-06-30T23:59:60Z');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "text that is no date", source: "export const invalid = new Date('not a date');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "a number past the largest", source: "export const never = new Date(1e400);\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: a number that names no instant"},
+		{name: "Date.parse of a value", source: "export function read(text: string): number {\n" +
+			"    return Date.parse(text);\n}\n", wantIds: []string{"instant"}},
+		{name: "Date.parse of text with no zone", source: "export const read = Date.parse('2026-01-16');\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: text that isn't RFC 3339 naming its zone"},
+		{name: "Date.parse where Instant.of answers no getTime",
+			source:  "export const read = Date.parse('2026-01-16T09:00:00Z');\n",
+			others:  map[string]string{instantCapabilityFile: instantWithoutGetTime},
+			wantIds: []string{"instant"}, wantNote: "no fix: what Instant.of answers has no getTime"},
+		{name: "Date.UTC of computed parts", source: "export function start(year: number): Date {\n" +
+			"    return new Date(Date.UTC(year, 0, 1));\n}\n", wantIds: []string{"wallClock"}},
+		{name: "Date.UTC alone", source: "export const start = Date.UTC(2026, 0, 1);\n",
+			wantIds: []string{"wallClock"}},
+		{name: "Date.UTC of a year of 50", source: "export const start = new Date(Date.UTC(50, 0, 1));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a year Date.UTC reads in the 1900s"},
+		{name: "Date.UTC of a year of 0", source: "export const start = new Date(Date.UTC(0, 0, 1));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a year Date.UTC reads in the 1900s"},
+		{name: "Date.UTC of a year past 9999", source: "export const start = new Date(Date.UTC(10000, 0, 1));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a year RFC 3339 can't write"},
+		{name: "Date.UTC of a month of 12", source: "export const start = new Date(Date.UTC(2026, 12, 1));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part out of its range, which Date.UTC rolls over"},
+		{name: "Date.UTC of a day its month doesn't have",
+			source:  "export const start = new Date(Date.UTC(2026, 1, 29));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part out of its range, which Date.UTC rolls over"},
+		{name: "Date.UTC of a day of 0", source: "export const start = new Date(Date.UTC(2026, 0, 0));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part out of its range, which Date.UTC rolls over"},
+		{name: "Date.UTC of an hour of 24", source: "export const start = new Date(Date.UTC(2026, 0, 1, 24));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part out of its range, which Date.UTC rolls over"},
+		{name: "Date.UTC of a millisecond of 1000",
+			source:  "export const start = new Date(Date.UTC(2026, 0, 1, 0, 0, 0, 1000));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part out of its range, which Date.UTC rolls over"},
+		{name: "Date.UTC of a fraction", source: "export const start = new Date(Date.UTC(2026, 0.5));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: a part that isn't an integer"},
+		{name: "Date.UTC of the year alone", source: "export const start = new Date(Date.UTC(2026));\n",
+			wantIds: []string{"wallClock"}, wantNote: "no fix: Date.UTC given other than two to seven parts"},
+		{name: "a name Instant uses, declared here",
+			source: "const Instant = { offset: 0 };\nexport const made = new Date(Instant.offset + 0);\n" +
+				"export const fixed = new Date(0);\n",
+			wantIds: []string{"instant", "instant"}, wantNote: "no fix: Instant names something else here"},
+		{name: "a comment inside the making",
+			source:  "export const made = new Date(/* the epoch */ 0);\n",
+			wantIds: []string{"instant"}, wantNote: "no fix: a comment inside the read"},
+	}
+}
+
+// TestCorrectnessRequireInstantReportsWithNoFix: each making whose fix is the caller's choice, or would make another
+// instant, is reported with no fix, and a literal refused is counted under the note that says why.
+func TestCorrectnessRequireInstantReportsWithNoFix(test *testing.T) {
+	test.Parallel()
+	for _, unfixedCase := range instantUnfixedCases() {
+		test.Run(unfixedCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := instantFiles(instantSubject, unfixedCase.source, unfixedCase.others)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
+			rule_testing.ExpectFindings(test, result, unfixedCase.wantIds...)
+			for index, diagnostic := range result.Diagnostics {
+				if len(diagnostic.Fixes) != 0 {
+					test.Fatalf("finding %d carries a fix: %+v", index, diagnostic.Fixes)
+				}
+			}
+			if unfixedCase.wantNote != "" && result.Notes[unfixedCase.wantNote] == 0 {
+				test.Fatalf("want the note %q, got notes %v", unfixedCase.wantNote, result.Notes)
+			}
+			if unfixedCase.wantNote == "" && len(result.Notes) != 0 {
+				test.Fatalf("want no note, got %v", result.Notes)
+			}
+		})
+	}
+}
+
+// TestCorrectnessRequireInstantNamesInstantsWays: the general message names Instant's three ways and its module, and
+// the wall-clock message names onWallClock with its zone.
+func TestCorrectnessRequireInstantNamesInstantsWays(test *testing.T) {
+	test.Parallel()
+	source := "export function made(text: string, year: number): [Date, number] {\n" +
+		"    return [new Date(text), Date.UTC(year, 0)];\n}\n"
+	files := instantFiles(instantSubject, source, nil)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
+	rule_testing.ExpectFindings(test, result, "instant", "wallClock")
+	wants := [][]string{
+		{"`Instant.of(...)`", "`Instant.parse(...)`", "`Instant.onWallClock(..., { timeZone })`",
+			instantCapabilityModule},
+		{"`Instant.onWallClock({ year, month, day, ... }, { timeZone: 'UTC' })`", instantCapabilityModule},
+	}
+	for index, parts := range wants {
+		description := result.Diagnostics[index].Message.Description
+		for _, part := range parts {
+			if !strings.Contains(description, part) {
+				test.Fatalf("the message %q doesn't name %q", description, part)
+			}
+		}
+	}
+}
+
+// instantSilentCase is one file the rule leaves alone, at subject.
+type instantSilentCase struct {
+	name    string
+	subject string
+	source  string
+}
+
+// instantSilentCases are the uses of Date that make none from a value, a Date that is no global, and nexus's time
+// folder, where Dates are made.
+func instantSilentCases() []instantSilentCase {
+	return []instantSilentCase{
+		{"new Date()", instantSubject, "export const today = new Date();\n"},
+		{"Date.now()", instantSubject, "export const now = Date.now();\n"},
+		{"Date as a type", instantSubject, "export function stamp(date: Date): Date {\n    return date;\n}\n"},
+		{"instanceof Date", instantSubject,
+			"export function isDate(value: unknown): boolean {\n    return value instanceof Date;\n}\n"},
+		{"a Date's own methods", instantSubject,
+			"export function stamp(date: Date): string {\n    date.setUTCHours(0);\n" +
+				"    return date.toISOString() + String(date.getTime());\n}\n"},
+		{"Instant itself", instantSubject, instantImport +
+			"export const made = [Instant.of(0), Instant.parse('2026-01-16'), " +
+			"Instant.onWallClock({ year: 2026, month: 1, day: 16 }, { timeZone: 'UTC' })];\n"},
+		{"a local class named Date", instantSubject,
+			"class Date {\n    constructor(readonly text: string) {}\n" +
+				"    static parse(text: string): number {\n        return text.length;\n    }\n" +
+				"    static UTC(year: number, month: number): number {\n        return year + month;\n    }\n}\n" +
+				"export const made = [new Date('2026-01-16T09:00:00Z'), Date.parse('2026-01-16T09:00:00Z'), " +
+				"Date.UTC(2026, 0)];\n"},
+		{"a module of nexus's time folder", "libraries/nexus/source/time/FormatTime.ts",
+			"export const invalid = new Date('invalid-date');\nexport const parsed = Date.parse('2026-01-16');\n"},
+		{"a test in nexus's time folder", "libraries/nexus/source/time/tests/FormatTime.Test.ts",
+			"export const invalid = new Date('invalid-date');\n"},
+		{"a module deeper in nexus's time folder", "libraries/nexus/source/time/time-zone/Zones.ts",
+			"export const start = new Date(Date.UTC(2026, 0, 1));\n"},
+	}
+}
+
+// TestCorrectnessRequireInstantStaysSilent: none of these makes a Date from a value through the global, or each is in
+// nexus's time folder, where Dates are made.
+func TestCorrectnessRequireInstantStaysSilent(test *testing.T) {
+	test.Parallel()
+	for _, silentCase := range instantSilentCases() {
+		test.Run(silentCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := instantFiles(silentCase.subject, silentCase.source, nil)
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, silentCase.subject)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// instantSelfMappedTsconfig is nexus's own checkout, whose `paths` map its alias to its own root.
+var instantSelfMappedTsconfig = strings.Replace(instantTsconfig, `"./libraries/nexus/*"`, `"./*"`, 1)
+
+// TestCorrectnessRequireInstantFindsTheTimeFolderByItsModuleName: the time folder is told by the name the program's
+// `paths` give a file, never by its folder. In nexus's own checkout, whose alias maps its root, `source/time` is the
+// time folder and left alone, and a folder named `libraries/nexus/source/time` that the alias doesn't reach is judged.
+func TestCorrectnessRequireInstantFindsTheTimeFolderByItsModuleName(test *testing.T) {
+	test.Parallel()
+	source := "export const epoch = new Date(0);\n"
+	selfMapped := func(subject string) map[string]string {
+		return map[string]string{
+			"tsconfig.json":          instantSelfMappedTsconfig,
+			"source/time/Instant.ts": instantCapabilityFixture,
+			subject:                  source,
+		}
+	}
+	home := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, selfMapped("source/time/Cron.ts"),
+		"source/time/Cron.ts")
+	rule_testing.ExpectClean(test, home)
+	outside := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, selfMapped("source/schema/DateSchema.ts"),
+		"source/schema/DateSchema.ts")
+	rule_testing.ExpectFindings(test, outside, "instant")
+
+	unreached := "vendor/libraries/nexus/source/time/Cron.ts"
+	files := instantFiles(unreached, source, nil)
+	result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, unreached)
+	rule_testing.ExpectFindings(test, result, "instant")
+}
+
+// TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant: a program whose nexus has no Instant module, an Instant
+// module that exports no `Instant`, an `Instant` missing one member the messages name, or an `Instant` that is a type
+// alone has no Instant to send a making through, so none of its files is judged.
+func TestCorrectnessRequireInstantJudgesOnlyAProgramWithInstant(test *testing.T) {
+	test.Parallel()
+	source := "export const made = [new Date(0), Date.parse('2026-01-16T09:00:00Z'), Date.UTC(2026, 0)];\n"
+	without := func(member string) string {
+		lines := strings.Split(instantCapabilityFixture, "\n")
+		kept := []string{}
+		for _, line := range lines {
+			if !strings.Contains(line, member+":") {
+				kept = append(kept, line)
+			}
+		}
+		return strings.Join(kept, "\n")
+	}
+	cases := []struct {
+		name    string
+		instant string
+	}{
+		{"no Instant mapped", ""},
+		{"an Instant module that exports no Instant", "export const instantVersion = 1;\n"},
+		{"an Instant without onWallClock", without("onWallClock")},
+		{"an Instant without parse", without("parse")},
+		{"an Instant without of", without("of")},
+		{"an Instant that is a type alone",
+			"export interface Instant {\n    readonly of: (value: number) => Date;\n" +
+				"    readonly parse: (value: string) => Date | null;\n    readonly onWallClock: () => Date;\n}\n"},
+	}
+	for _, programCase := range cases {
+		test.Run(programCase.name, func(test *testing.T) {
+			test.Parallel()
+			files := instantFiles(instantSubject, source, nil)
+			if programCase.instant == "" {
+				delete(files, instantCapabilityFile)
+			} else {
+				files[instantCapabilityFile] = programCase.instant
+			}
+			result := rule_testing.RunTypedFiles(test, CorrectnessRequireInstant, files, instantSubject)
+			rule_testing.ExpectClean(test, result)
+		})
+	}
+}
+
+// TestUtcInstantTextWritesWhatJavaScriptWrites: the text the fix writes for literal parts is the one
+// `new Date(Date.UTC(...)).toISOString()` gives, read off Node for each row.
+func TestUtcInstantTextWritesWhatJavaScriptWrites(test *testing.T) {
+	test.Parallel()
+	rows := []struct {
+		parts []float64
+		want  string
+	}{
+		{[]float64{2026, 0}, "2026-01-01T00:00:00.000Z"},
+		{[]float64{2026, 0, 16, 9}, "2026-01-16T09:00:00.000Z"},
+		{[]float64{2024, 1, 29, 23, 59, 59, 999}, "2024-02-29T23:59:59.999Z"},
+		{[]float64{1900, 1, 28}, "1900-02-28T00:00:00.000Z"},
+		{[]float64{2000, 1, 29, 0, 0, 0, 7}, "2000-02-29T00:00:00.007Z"},
+		{[]float64{100, 11, 31, 1, 2, 3, 40}, "0100-12-31T01:02:03.040Z"},
+		{[]float64{9999, 11, 31, 23, 59, 59, 999}, "9999-12-31T23:59:59.999Z"},
+	}
+	for _, row := range rows {
+		got, refusal := utcInstantText(row.parts)
+		if refusal != "" || got != row.want {
+			test.Errorf("utcInstantText(%v) = %q, %q, want %q", row.parts, got, refusal, row.want)
+		}
+	}
+	for _, refused := range [][]float64{{1900, 1, 29}, {2026, -1}, {2026, 0, 1, 0, 60}, {2026, 0, 1, 0, 0, 60}} {
+		if got, refusal := utcInstantText(refused); refusal == "" {
+			test.Errorf("utcInstantText(%v) = %q, want a refusal", refused, got)
+		}
+	}
+}

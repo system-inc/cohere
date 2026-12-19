@@ -124,6 +124,17 @@ func moduleFilesExport(
 	name string,
 	members []string,
 ) bool {
+	return moduleFilesExportType(typeChecker, moduleFiles, name, members) != nil
+}
+
+// moduleFilesExportType is the type of the value one of a module's files exports as name, when that type has every one
+// of members, read through the checker by name, and nil when none does.
+func moduleFilesExportType(
+	typeChecker *checker.Checker,
+	moduleFiles []*ast.SourceFile,
+	name string,
+	members []string,
+) *checker.Type {
 	for _, moduleFile := range moduleFiles {
 		module := typeChecker.GetSymbolOfDeclaration(moduleFile.AsNode())
 		if module == nil {
@@ -131,34 +142,37 @@ func moduleFilesExport(
 			continue
 		}
 		for _, symbol := range typeChecker.GetExportsOfModule(module) {
-			if symbol.Name() == name && exportHasEveryMember(typeChecker, symbol, members) {
-				return true
+			if symbol.Name() != name {
+				continue
+			}
+			if exportType := exportTypeWithEveryMember(typeChecker, symbol, members); exportType != nil {
+				return exportType
 			}
 		}
 	}
-	return false
+	return nil
 }
 
-// exportHasEveryMember says whether an exported symbol, through any alias, is a value whose type has every one of
-// members.
-func exportHasEveryMember(typeChecker *checker.Checker, exported *ast.Symbol, members []string) bool {
+// exportTypeWithEveryMember is the type of an exported symbol, through any alias, when it is a value whose type has
+// every one of members, and nil otherwise.
+func exportTypeWithEveryMember(typeChecker *checker.Checker, exported *ast.Symbol, members []string) *checker.Type {
 	declared := exported
 	if exported.Flags()&ast.SymbolFlagsAlias != 0 {
 		declared = checker.SkipAlias(exported, typeChecker)
 	}
 	if declared == nil || declared.Flags()&ast.SymbolFlagsValue == 0 {
-		return false
+		return nil
 	}
 	exportType := typeChecker.GetTypeOfSymbol(declared)
 	if exportType == nil {
-		return false
+		return nil
 	}
 	for _, member := range members {
 		if typeChecker.GetPropertyOfType(exportType, member) == nil {
-			return false
+			return nil
 		}
 	}
-	return true
+	return exportType
 }
 
 // commonJsExtensions are the extensions that make a file CommonJS whatever its package says, JavaScript's and
