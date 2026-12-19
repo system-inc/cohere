@@ -2,13 +2,10 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -18,49 +15,39 @@ import (
 	"github.com/system-inc/cohere/internal/git_tree"
 )
 
-// What the Swift tests read of the Go rules and of policy (#51pncv9), keyed by that alone rather than by the two
-// directories whole: 7 of 8 landings that ran swift-tests again on Shackler changed only a Go rule's code or a message
-// only TypeScript renders, about 300 s each, and no Swift test reads either. Each selection below is broader than the
-// Swift test's own, so it can move the key when that test's reading didn't, and never hold it when the reading moved.
-
-// swiftTestsNameMarker opens every stretch HouseRuleVerdictsTests reads a rule's name from, by its pattern
-// `Name:\s+"((?:nexus|structure|base)/[a-z0-9-]+)"`.
-const swiftTestsNameMarker = "Name:"
+// What the Swift tests read of policy (#51pncv9), keyed by that alone rather than by the directory whole: 7 of 8
+// landings that ran swift-tests again on Shackler changed only a Go rule's code or a message only TypeScript renders,
+// about 300 s each, and no Swift test reads either. Each selection below is broader than the Swift test's own, so it
+// can move the key when that test's reading didn't, and never hold it when the reading moved. Of the TypeScript rules
+// the Swift tests read nothing (#ycqg4sc): Go's TestEveryHouseRuleHasOneSwiftVerdict holds HouseRuleVerdicts.json to
+// their registry, so a rule's change, its name among it, never runs them again.
 
 // swiftTestsMessageDepth is the deepest a messages file may nest for its parse to be taken as Foundation's too.
 const swiftTestsMessageDepth = 32
 
-// swiftTestsReads is the input lines of what the Swift tests read of swift_tests_read_paths.RuleSources and
-// swift_tests_read_paths.Policy, at listing's revision of root's repository:
+// swiftTestsReads is the input lines of what the Swift tests read of swift_tests_read_paths.Policy, at listing's
+// revision of root's repository:
 //
-//   - one line for the rule names: every stretch a name could be read from (swiftTestsNameRegions) of every file under
-//     swift_tests_read_paths.RuleSources, at any depth, whose name ends `.go`, by path; such a file that isn't UTF-8,
-//     or is a directory, by its object, since the Swift test throws reading it. The Swift test also leaves out names
-//     ending `_test.go`, but it asks that of characters, and a Unicode Prepend character just before `_test.go` joins
-//     the underscore, so Swift reads a file these bytes would skip: every `.go` file is held;
 //   - each file under swift_tests_read_paths.Policy, outside swift_tests_read_paths.Messages, whose name doesn't end
 //     `.go`, by its object: the word lists and vocabularies the Swift tests compare byte for byte, and no Swift test
 //     reads Go there;
 //   - each entry directly in swift_tests_read_paths.Messages whose name ends `.json`, as RuleMessagesTests lists them,
 //     by its object, but a file swiftTestsMessageReachesNoSwiftRule proves names no Swift rule.
 //
-// A symbolic link or a submodule at either, under either or at any directory above either refuses a key, since its
-// object doesn't hold what a test reading through it reads, and the check runs.
+// A symbolic link or a submodule at swift_tests_read_paths.Messages, under swift_tests_read_paths.Policy or at any
+// directory above the messages refuses a key, since its object doesn't hold what a test reading through it reads, and
+// the check runs.
 func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
-	for _, read := range []string{swift_tests_read_paths.RuleSources, swift_tests_read_paths.Messages} {
-		for directory := read; directory != "."; directory = path.Dir(directory) {
-			if mode := listing.modes[directory]; mode == git_tree.ModeSymbolicLink || mode == git_tree.ModeGitlink {
-				return nil, fmt.Errorf("%s is recorded as mode %s, whose object doesn't hold what a Swift test "+
-					"reading through it reads", directory, mode)
-			}
+	for directory := swift_tests_read_paths.Messages; directory != "."; directory = path.Dir(directory) {
+		if mode := listing.modes[directory]; mode == git_tree.ModeSymbolicLink || mode == git_tree.ModeGitlink {
+			return nil, fmt.Errorf("%s is recorded as mode %s, whose object doesn't hold what a Swift test "+
+				"reading through it reads", directory, mode)
 		}
 	}
-	ruleSources, messages := map[string]string{}, map[string]string{}
+	messages := map[string]string{}
 	inputs := []string{}
 	for entryPath, object := range listing.objects {
-		inRules := strings.HasPrefix(entryPath, swift_tests_read_paths.RuleSources+"/")
-		inPolicy := strings.HasPrefix(entryPath, swift_tests_read_paths.Policy+"/")
-		if !inRules && !inPolicy {
+		if !strings.HasPrefix(entryPath, swift_tests_read_paths.Policy+"/") {
 			continue
 		}
 		mode := listing.modes[entryPath]
@@ -70,10 +57,6 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 		}
 		name, inMessages := strings.CutPrefix(entryPath, swift_tests_read_paths.Messages+"/")
 		switch {
-		case inRules:
-			if strings.HasSuffix(entryPath, ".go") {
-				ruleSources[entryPath] = object
-			}
 		case inMessages:
 			if !strings.Contains(name, "/") && strings.HasSuffix(name, ".json") {
 				messages[entryPath] = object
@@ -83,29 +66,15 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 		}
 	}
 	blobs := []string{}
-	for _, objects := range []map[string]string{ruleSources, messages} {
-		for entryPath, object := range objects {
-			if listing.modes[entryPath] != git_tree.ModeTree {
-				blobs = append(blobs, object)
-			}
+	for entryPath, object := range messages {
+		if listing.modes[entryPath] != git_tree.ModeTree {
+			blobs = append(blobs, object)
 		}
 	}
 	contents, readError := listing.readObjects(root, blobs)
 	if readError != nil {
 		return nil, readError
 	}
-	names := sha256.New()
-	for _, entryPath := range slices.Sorted(maps.Keys(ruleSources)) {
-		object := ruleSources[entryPath]
-		if listing.modes[entryPath] == git_tree.ModeTree || !utf8.Valid(contents[object]) {
-			fmt.Fprintf(names, "%s whole %s\n", entryPath, object)
-			continue
-		}
-		for _, region := range swiftTestsNameRegions(contents[object]) {
-			fmt.Fprintf(names, "%s %q\n", entryPath, region)
-		}
-	}
-	inputs = append(inputs, swift_tests_read_paths.RuleSources+" names "+hex.EncodeToString(names.Sum(nil)))
 	for entryPath, object := range messages {
 		if listing.modes[entryPath] != git_tree.ModeTree && swiftTestsMessageReachesNoSwiftRule(contents[object]) {
 			continue
@@ -114,39 +83,6 @@ func swiftTestsReads(root string, listing *treeListing) ([]string, error) {
 	}
 	slices.Sort(inputs)
 	return inputs, nil
-}
-
-// swiftTestsNameRegions is every stretch of contents, valid UTF-8, a rule's name could be read from by
-// HouseRuleVerdictsTests' pattern, in the order the file holds them: from the start of the line holding each `Name:`
-// through the end of the line holding the first printable ASCII character after it, or to the file's end when none
-// follows. The region opens at its line's start since Swift matches characters, not bytes: a Unicode Prepend character
-// just before `Name:` joins its `N`, and Swift's pattern no longer matches there, though the bytes from `Name:` on
-// are the same. The pattern's `\s+`
-// is Swift's, which takes any Unicode whitespace and a newline with it, so a name may sit lines below its `Name:`; but
-// no character Swift counts as whitespace holds a printable ASCII byte, so the quote that opens a name is the first
-// such byte after `Name:`, and the name and its closing quote, holding no newline, end on that line. Swift compares
-// characters by canonical equivalence, and no other character is canonically one of `Name:`'s, so every match opens
-// on these bytes.
-func swiftTestsNameRegions(contents []byte) []string {
-	regions := []string{}
-	for start := 0; ; {
-		found := bytes.Index(contents[start:], []byte(swiftTestsNameMarker))
-		if found < 0 {
-			return regions
-		}
-		opening := start + found
-		lineStart := bytes.LastIndexByte(contents[:opening], '\n') + 1
-		after, end := opening+len(swiftTestsNameMarker), len(contents)
-		if printable := bytes.IndexFunc(contents[after:], func(character rune) bool {
-			return character > ' ' && character <= '~'
-		}); printable >= 0 {
-			if newline := bytes.IndexByte(contents[after+printable:], '\n'); newline >= 0 {
-				end = after + printable + newline
-			}
-		}
-		regions = append(regions, string(contents[lineStart:end]))
-		start = opening + 1
-	}
 }
 
 // swiftTestsMessageReachesNoSwiftRule reports whether a messages file, contents, provably holds no rule
