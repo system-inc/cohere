@@ -132,6 +132,8 @@ func TestConsistencyNoReplacedWordReportsOurNames(test *testing.T) {
 		{"orm as a name's first word", `export const ormAdapter = 1;`, []string{"ormAdapter"}},
 		{"an Orm class", `export class Orm {}`, []string{"Orm"}},
 		{"orm as a name's last word", `export function userOrm(): void {}`, []string{"userOrm"}},
+		// Its plural is an entry of its own, read whole as orm is.
+		{"orms as a name's last word", `export const userOrms = 1;`, []string{"userOrms"}},
 		// drizzle is read inside any word, as fetch is.
 		{"drizzle as a word", `export const drizzleClient = 1;`, []string{"drizzleClient"}},
 		{
@@ -227,12 +229,14 @@ func TestConsistencyNoReplacedWordLeavesOthersNamesAlone(test *testing.T) {
 				`export const rules = { 'structure/network-no-direct-fetch': 'off', 'network-no-direct-fetch': 'off' };`,
 		},
 		{"no word of it", "subject.ts", `export const request = 1; export function send(): void {}`},
-		// orm is read only as a whole word, and these hold its letters inside one.
+		// orm and orms are read only as whole words, and these hold their letters inside one.
 		{"format", "subject.ts", `export const format = 1;`},
 		{"platform", "subject.ts", `export const platform = 1;`},
 		{"normalize", "subject.ts", `export function normalize(): void {}`},
 		{"transformer", "subject.ts", `export const transformer = 1;`},
 		{"performance", "subject.ts", `export const performance = 1;`},
+		{"forms", "subject.ts", `export const forms = 1;`},
+		{"platforms", "subject.ts", `export const platforms = 1;`},
 		{"orm in capitals", "subject.ts", `export const ORM_VERSION = '1';`},
 		// The package's own name is its specifier, which is no declaration, and its export is a reference.
 		{
