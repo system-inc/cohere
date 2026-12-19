@@ -282,8 +282,7 @@ func runWholeTreeCommand(options wholeTreeCommandOptions, checkout string, git s
 		return failed("reading where the merge holds TypeScript: %v", pathError)
 	}
 	pin := typeScriptPinAt(checkout, options.merge, typeScript)
-	gated, gatedError := gatePackagesOf(checkout, gateEnvironment(os.Environ()), "so no reader ran",
-		raceChange{unread: "steward whole-tree judges no change"})
+	gated, gatedError := gatePackagesOf(checkout, gateEnvironment(os.Environ()), "so no reader ran")
 	if gatedError != nil {
 		return failed("%v", gatedError)
 	}

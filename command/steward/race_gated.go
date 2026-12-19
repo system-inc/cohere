@@ -18,8 +18,7 @@ import (
 // Every package holding a test whose name or file says it runs code at once is here, which internal/testing/guard's
 // TestEveryConcurrencyTestIsRaceGated holds, and a package may be here for a reason its test names don't show. An
 // entry runs its whole package unless it names a run, which TestEveryRaceRunSelectsItsPackagesConcurrencyTests holds
-// to every test of its package the guard calls concurrent. An entry that names ruleOnly runs its whole package, or only
-// those tests when the change touches only rules and sets (race_change.go).
+// to every test of its package the guard calls concurrent.
 var raceGated = []raceEntry{
 	{
 		directory: "command/steward",
@@ -169,34 +168,9 @@ var raceGated = []raceEntry{
 		directory: "internal/driver",
 		reason: "TestFormatInParallelLeavesTheRulesToTheSerialPath formats files at once (fix_parallel_test.go). Its " +
 			"-race run is the whole package, which found two real races in three weeks in tests nobody would call " +
-			"concurrency tests (#800's parallel streams, #1302's shared fake formatter), unless the change touches " +
-			"only rules and sets: then it is the driver's concurrency tests and the one that lints a mixed tree with " +
-			"every registered rule on many workers (every_rule_in_parallel_test.go, #ed15d0h)",
-		ruleOnly: []string{
-			"TestADriverStartedAsTheGoChildStartsNoOther",
-			"TestAGoRunSaysItsMemoryWithTheBuildsAtOnce",
-			"TestAHeldOutputNamesItsHolder",
-			"TestAReaderNeverSeesOneWritersRunBesideAnothersFindings",
-			"TestARealCohereAtAGoRootStartsOneGoChild",
-			"TestARunReadingTheTableWaitsForTheWriter",
-			"TestASpeculativeFormatResultStandsOnlyForTheWalksBytes",
-			"TestAStandInBinarysChildEndsWhenItsTestEnds",
-			"TestATerminatedMixedRunLeavesNoChildBehind",
-			"TestAWriterWaitsForAReader",
-			"TestCrlfFilesAreNamedOnceWithTheFix",
-			"TestDiscoveryRecordsAnAdamicCandidateWithoutOpeningIt",
-			"TestEveryRegisteredRuleLintsAMixedTreeInParallel",
-			"TestFormatInParallelLeavesTheRulesToTheSerialPath",
-			"TestNoParallelTestReachesTheSharedInvocation",
-			"TestProjectChildrenAtOnceShareTheRunsHalf",
-			"TestRunContractBinaryEndings",
-			"TestRunsInProcessAtOnceShareNothing",
-			"TestStdinFilesRunsFewRecordsAtOnceByDefault",
-			"TestStdinFilesStopsRunningRecordsOnceAnAnswerCannotBeWritten",
-			"TestTheEarlyPassFormatsFromTheProgramsBoundTreeAndNeverDuringBinding",
-			"TestTheParallelFormatPassMatchesTheSerialOne",
-			"TestTwoRunsSayingWarningsAtOnceShareNoStream",
-		},
+			"concurrency tests (#800's parallel streams, #1302's shared fake formatter). A change to a rule reruns " +
+			"only the tagged race job (race-tagged:internal/driver:cohere_rules), which holds the tests that run the " +
+			"real rules on many workers",
 	},
 	{
 		directory: "internal/go_language",
@@ -603,20 +577,15 @@ const raceRunSeparator = "@"
 
 // racePatterns is the race tokens of the raceGated packages that exist in the tree at root, so a tree that holds none
 // of them, a fixture's, runs no -race at all. A token is `./<directory>`, a package whose tests all run, or
-// `./<directory>@<run>`, one whose -race run is only the tests its run selects: its run or kept list, or its ruleOnly
-// tests when change narrows it (raceChange.decide). The gate's scripts take them comma-separated and run the plain
-// ones in one go test, and each with a run in a go test of its own after it.
-func racePatterns(root string, change raceChange) []string {
+// `./<directory>@<run>`, one whose -race run is only the tests its run selects. The gate's scripts take them
+// comma-separated and run the plain ones in one go test, and each with a run in a go test of its own after it.
+func racePatterns(root string) []string {
 	patterns := []string{}
 	for _, entry := range raceGated {
 		if information, statError := os.Stat(filepath.Join(root, entry.directory)); statError == nil &&
 			information.IsDir() {
 			token := "./" + entry.directory
-			run := entry.keptRun()
-			if change.decide(entry).narrowed {
-				run = ruleOnlyRun(entry.ruleOnly)
-			}
-			if run != "" {
+			if run := entry.keptRun(); run != "" {
 				token += raceRunSeparator + run
 			}
 			patterns = append(patterns, token)
