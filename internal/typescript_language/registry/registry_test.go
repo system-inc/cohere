@@ -208,7 +208,8 @@ func ruleNameConstants(test *testing.T) map[string]string {
 				continue
 			}
 			for index, name := range value.Names {
-				if literal, isLiteral := value.Values[index].(*ast.BasicLit); isLiteral && literal.Kind == token.STRING {
+				literal, isLiteral := value.Values[index].(*ast.BasicLit)
+				if isLiteral && literal.Kind == token.STRING {
 					constants[name.Name] = strings.Trim(literal.Value, `"`)
 				}
 			}
