@@ -179,3 +179,61 @@ declare const x: { a: number };`, []string{"unmarkedResultOverride"}, []string{"
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
 	})
 }
+
+// mergeOf is a function returning spread, of two exact parameters, Shape's and then Added's, and a third whose shape
+// is known, with its result declared `ExactType<result>`.
+func mergeOf(result string, spread string) string {
+	return `function mergedShapeOf<Shape extends object, Added extends object>(
+	shape: ExactType<Shape>,
+	added: ExactType<Added>,
+	other: ExactType<{ c: number }>,
+): ExactType<` + result + `> {
+	return ` + spread + `;
+}
+`
+}
+
+// TestExactResultMergeFitsOmitOfTheSecondAndTheSecond (#3b0v08n, Adamic's merge fit): a return of `{ ...a, ...b }`,
+// both exact, fits a result declared `ExactType<Omit<A, keyof B> & B>` with lib's Omit, A a's type and B b's, beside
+// the plain `A & B`. Nothing more general fits: each other form names a key set the spread may not hold, or is one the
+// ruling didn't name, and is reported as the return it is.
+func TestExactResultMergeFitsOmitOfTheSecondAndTheSecond(test *testing.T) {
+	test.Parallel()
+	const merge = "{ ...shape, ...added }"
+	runExactRowsAfter(test, markerPrelude, exactMarkerFiles, map[string]exactRow{
+		"type parameters": {source: mergeOf("Omit<Shape, keyof Added> & Added", merge) +
+			`merged(mergedShapeOf({ a: 1, k: 'text' }, { k: 2 }, { c: 3 }));`},
+		"known shapes": {source: `type First = { a: number; k: string };
+type Second = { k: number };
+function mergedOf(
+	first: ExactType<First>,
+	second: ExactType<Second>,
+): ExactType<Omit<First, keyof Second> & Second> {
+	return { ...first, ...second };
+}
+merged(mergedOf({ a: 1, k: 'text' }, { k: 2 }));`},
+		"parenthesized": {source: mergeOf("(Omit<Shape, (keyof Added)>) & (Added)", "({ ...shape, ...added })")},
+		"the omit keyed by the first": {mergeOf("Omit<Shape, keyof Shape> & Added", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"the omit of another type": {mergeOf("Omit<Shape & { c: number }, keyof Added> & Added", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"the second member not the second spread": {mergeOf("Omit<Shape, keyof Added> & Shape", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"a key named in place of keyof": {mergeOf("Omit<Shape, 'a'> & Added", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"another operator in place of keyof": {mergeOf("Omit<Shape, readonly Added> & Added", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"the second named first": {mergeOf("Added & Omit<Shape, keyof Added>", merge),
+			[]string{"hiddenKeyReturn"}, []string{merge}},
+		"a third spread": {mergeOf("Omit<Shape, keyof Added> & Added", "{ ...shape, ...added, ...other }"),
+			[]string{"hiddenKeyReturn"}, []string{"{ ...shape, ...added, ...other }"}},
+		"a house's own Omit": {`type Omit<Kept, Left extends PropertyKey> = Pick<Kept, never>;
+` + mergeOf("Omit<Shape, keyof Added> & Added", merge), []string{"hiddenKeyReturn"}, []string{merge}},
+		"a spread not exact": {`declare const loose: { k: number };
+function mergedOf<Shape extends object>(
+	shape: ExactType<Shape>,
+): ExactType<Omit<Shape, keyof typeof loose> & typeof loose> {
+	return { ...shape, ...loose };
+}`, []string{"inexactReturn", "laterSpread"}, []string{"{ ...shape, ...loose }", "...loose"}},
+	})
+}

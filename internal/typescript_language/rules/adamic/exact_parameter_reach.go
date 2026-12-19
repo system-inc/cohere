@@ -615,7 +615,7 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindClassDeclaration, judgeImplementation)
 	add(ast.KindClassExpression, judgeImplementation)
 	add(ast.KindTypeReference, exactMarkerJudge(typeChecker, report))
-	judgeResult := exactResultJudge(typeChecker, report)
+	judgeResult := exactResultJudge(typeChecker, program, report)
 	for _, kind := range []ast.Kind{ast.KindFunctionDeclaration, ast.KindMethodDeclaration, ast.KindGetAccessor} {
 		add(kind, judgeResult)
 	}
