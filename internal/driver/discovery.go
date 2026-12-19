@@ -17,7 +17,6 @@ import (
 	"github.com/system-inc/cohere/internal/format/native"
 	"github.com/system-inc/cohere/internal/gitignore"
 	"github.com/system-inc/cohere/internal/go_language/project"
-	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_chain"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 	"github.com/system-inc/cohere/internal/typescript_language/program"
@@ -226,11 +225,11 @@ type discovery struct {
 	// enumeration from rather than listing the same directories again (#bjv0tg4).
 	Listings *program.DirectoryListings
 
-	// Folders are the outermost folders the walk entered whose names abbreviate a word the house spells out, sorted
-	// by path (see folder_names.go), judged on every walk and kept only where the root's settings turn the check on,
-	// at FolderSeverity, which is off otherwise.
-	Folders        []folderFinding
-	FolderSeverity settings.Severity
+	// Folders are the folder check's findings, sorted by path (see folder_names.go): the outermost folders the walk
+	// entered whose names abbreviate a word the house spells out, and the files directly in a `tests` folder whose
+	// names are not PascalCase. Judged on every walk, and kept only where the root's settings turn each judgment on,
+	// each finding then carrying its severity (withSeverities).
+	Folders []folderFinding
 
 	// NamedPaths are the paths a run that named them hands each project's run, absolute, by the label that run goes
 	// by (runLabels): the ones that project owns (named_owners.go). Nil for a run that discovers, whose projects' runs
@@ -376,6 +375,9 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 	// are part of the project (keptFolders).
 	var folders []folderFinding
 	covered := map[string]bool{}
+	// testsFileFindings are the files directly in a `tests` folder whose names are not PascalCase, each its own
+	// finding.
+	var testsFileFindings []folderFinding
 	// plainFolderSettings are the settings files the walk found below the root, absolute: each is refused.
 	var plainFolderSettings []string
 	fail := func(sourceError error) {
@@ -444,6 +446,23 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 			if directoryScope, enterError = scope.Enter(fromRepository(relative)); enterError != nil {
 				fail(enterError)
 				return
+			}
+		}
+		// The folder check's second judgment, every file directly in a `tests` folder named in PascalCase
+		// (judgeTestsFile), read from this listing: a file .gitignore or the root's ignorePatterns leave out is no more
+		// judged than one in an ignored folder is. A `tests` folder Go's build reads as a package is Go's to name,
+		// whole (isGoPackageFolder).
+		var testsFiles []folderFinding
+		if path.Base(relative) == source_name.TestsFolder && !isGoPackageFolder(filepath.Join(root, relative)) {
+			for _, entry := range entries {
+				filePath := path.Join(relative, entry.Name())
+				if entry.IsDir() || directoryScope.Ignored(fromRepository(filePath), false) ||
+					settings_file.MatchAny(ignorePatterns, filePath) {
+					continue
+				}
+				if finding, offending := judgeTestsFile(relative, entry.Name(), ignoreTally.TakesWhole); offending {
+					testsFiles = append(testsFiles, finding)
+				}
 			}
 		}
 		// A settings file below the root is in a plain folder, since a directory holding a `.git` returned above, and
@@ -543,6 +562,7 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		if offending {
 			folders = append(folders, folder)
 		}
+		testsFileFindings = append(testsFileFindings, testsFiles...)
 		if holdsCoveredFile {
 			covered[relative] = true
 		}
@@ -620,7 +640,10 @@ func walkProjects(root string, ignorePatterns []string, keptForTypes func(string
 		return discovery{}, countNamedPathsError
 	}
 	found.IgnoreMatched = ignoreTally.Matched
-	found.Folders = outermostFolders(keptFolders(folders, covered))
+	found.Folders = append(outermostFolders(keptFolders(folders, covered)), testsFileFindings...)
+	slices.SortFunc(found.Folders, func(left folderFinding, right folderFinding) int {
+		return strings.Compare(left.Directory, right.Directory)
+	})
 	found.SwiftFiles = swiftFiles
 	found.TypeScriptFiles = typeScriptFiles
 	found.AdamicCandidates = adamicCandidates

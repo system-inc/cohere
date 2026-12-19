@@ -1,0 +1,204 @@
+package driver
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/system-inc/cohere/internal/settings"
+)
+
+// testsFileFindings are the folder check's findings on files, by path, in the order discovery keeps them.
+func testsFileFindings(findings []folderFinding) []string {
+	files := []string{}
+	for _, finding := range findings {
+		if finding.IsFile {
+			files = append(files, finding.Directory)
+		}
+	}
+	return files
+}
+
+// Every file directly in a `tests` folder is named in PascalCase, whatever its extension (Kirk, Dec 18): a fixture, a
+// golden and a page pass in PascalCase, and in any other casing each is reported at its own path, with its own
+// finding. The same lowercase names outside a `tests` folder, in a subfolder of one, which is named for its contents,
+// in a folder only holding the word, or ignored by .gitignore, are not judged, and neither is a name opening on a dot.
+func TestTheFolderCheckReportsAFileInATestsFolderNotNamedInPascalCase(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		".gitignore":                                    "scratch.log\n",
+		"go.mod":                                        "module example.com/root\n",
+		"source/tests/VerdictCases.json":                "{}\n",
+		"source/tests/StackGiftAnswers.golden":          "answers\n",
+		"source/tests/WebBrowserPage.html":              "<html></html>\n",
+		"source/tests/Run.Test.ts":                      "export const ran = 1;\n",
+		"source/tests/verdict-cases.json":               "{}\n",
+		"source/tests/stack_gift.golden":                "gift\n",
+		"source/tests/checkout.test.ts":                 "export const checkedOut = 1;\n",
+		"source/tests/.gitkeep":                         "",
+		"source/tests/scratch.log":                      "log\n",
+		"source/tests/recorded-streams/stream_one.json": "{}\n",
+		"source/fixtures/verdict-cases.json":            "{}\n",
+		"source/contests/stack_gift.golden":             "gift\n",
+		"source/verdict-cases.json":                     "{}\n",
+		"tests/web_browser_page.html":                   "<html></html>\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	want := []string{
+		"source/tests/checkout.test.ts",
+		"source/tests/stack_gift.golden",
+		"source/tests/verdict-cases.json",
+		"tests/web_browser_page.html",
+	}
+	if got := testsFileFindings(found.Folders); !reflect.DeepEqual(got, want) {
+		test.Fatalf("reported %v, want %v", got, want)
+	}
+	for _, finding := range found.Folders {
+		name := filepath.Base(finding.Directory)
+		if finding.Rule != settings.PascalCaseTestsFileName || finding.MessageId != testsFileNameMessageId ||
+			!strings.HasPrefix(finding.Message, `File name "`+name+`" is not PascalCase, and every file in a `+
+				"`tests` folder is") {
+			test.Errorf("%s reads %s %s %q", finding.Directory, finding.Rule, finding.MessageId, finding.Message)
+		}
+	}
+}
+
+// A `tests` folder Go's build reads as a package is Go's to name, whole: cohere's own `vet/tests/`, vet's `tests`
+// analyzer, holding `analyzer.go` and `analyzer_test.go`, is silent, and so is a `tests/` holding Go source beside a
+// `.json`. A `tests/` holding only `verdict-cases.json` still reports, and so does a `tests/` whose Go files sit in no
+// module, or only in a folder go's walk never enters.
+func TestTheTestsFileCheckLeavesAGoPackagesFolderToGo(test *testing.T) {
+	test.Parallel()
+	root := newRepository(test, map[string]string{
+		"go.mod":                                  "module example.com/root\n",
+		"internal/vet/tests/analyzer.go":          "package tests\n",
+		"internal/vet/tests/analyzer_test.go":     "package tests\n",
+		"internal/mixed/tests/helper.go":          "package tests\n",
+		"internal/mixed/tests/verdict-cases.json": "{}\n",
+		"internal/data/tests/verdict-cases.json":  "{}\n",
+		"internal/testdata/tests/fixture_case.go": "package tests\n",
+		"internal/_skipped/tests/stack_gift.go":   "package tests\n",
+		"internal/fixtures/tests/_not_source.go":  "package tests\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, nil)
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	// testdata is never walked; `_skipped` is walked, and go's walk never enters it, so its Go file is no package's;
+	// `_not_source.go` is no file go reads as source.
+	want := []string{
+		"internal/_skipped/tests/stack_gift.go",
+		"internal/data/tests/verdict-cases.json",
+		"internal/fixtures/tests/_not_source.go",
+	}
+	if got := testsFileFindings(found.Folders); !reflect.DeepEqual(got, want) {
+		test.Fatalf("reported %v, want %v", got, want)
+	}
+}
+
+// A `tests` folder is a segment of the path from the root: a project whose root sits under a folder named `tests`
+// judges none of its files for that, and a `tests` folder the root's ignorePatterns take is not judged.
+func TestTheTestsFileCheckReadsThePathFromTheRoot(test *testing.T) {
+	test.Parallel()
+	root := filepath.Join(test.TempDir(), "tests", "project")
+	if createDirectoryError := os.MkdirAll(filepath.Join(root, ".git"), 0o755); createDirectoryError != nil {
+		test.Fatal(createDirectoryError)
+	}
+	writeTree(test, root, map[string]string{
+		"go.mod":                          "module example.com/root\n",
+		"verdict-cases.json":              "{}\n",
+		"source/stack_gift.golden":        "gift\n",
+		"refused/tests/stack_gift.golden": "gift\n",
+	})
+	found, discoverProjectsError := discoverProjects(root, []string{"refused/**"})
+	if discoverProjectsError != nil {
+		test.Fatal(discoverProjectsError)
+	}
+	if got := testsFileFindings(found.Folders); len(got) != 0 {
+		test.Errorf("reported %v under a root below a folder named tests, want none", got)
+	}
+}
+
+// The file judgment takes its own setting, on in cohere:style as an error, and a project turns it off apart from the
+// folder judgment: the findings keep only the judgments the settings turn on.
+func TestTheTestsFileCheckReadsItsOwnSetting(test *testing.T) {
+	test.Parallel()
+	root := test.TempDir()
+	severities, folderCheckSeveritiesError := folderCheckSeverities(root, "")
+	if folderCheckSeveritiesError != nil {
+		test.Fatal(folderCheckSeveritiesError)
+	}
+	if severities[settings.PascalCaseTestsFileName] != settings.SeverityError {
+		test.Errorf("the house stack sets %s to %v, want error", settings.PascalCaseTestsFileName,
+			severities[settings.PascalCaseTestsFileName])
+	}
+	findings := []folderFinding{
+		{Directory: "docs", Rule: settings.AbbreviatedFolderName},
+		{Directory: "tests/stack_gift.golden", IsFile: true, Rule: settings.PascalCaseTestsFileName},
+	}
+	kept := withSeverities(findings, map[string]settings.Severity{
+		settings.AbbreviatedFolderName:   settings.SeverityWarn,
+		settings.PascalCaseTestsFileName: settings.SeverityOff,
+	})
+	if len(kept) != 1 || kept[0].Directory != "docs" || kept[0].Severity != settings.SeverityWarn {
+		test.Errorf("kept %+v, want docs alone, at warn", kept)
+	}
+}
+
+// A real run over a TypeScript project with a `tests` folder holding `stack_gift.golden`: the file is printed at its
+// own path, with no trailing slash, counted in the footer as a tests file name finding, and fails the run; under
+// `--json` it is a `finding` with a path, no line, and its own rule. Renamed `StackGift.golden`, the run is green.
+//
+// In process; a root of several projects starts each one's run as a child, the built cohere.
+func TestARealRunReportsATestsFileNotNamedInPascalCase(test *testing.T) {
+	test.Parallel()
+	withChildren := inProcessRun{children: buildCohere(test)}
+	root := test.TempDir()
+	settingsText := "import type { CohereConfigurationInterface } from '@system-inc/cohere/CohereConfiguration';\n\n" +
+		"export default {\n    extends: 'cohere:typescript',\n} satisfies CohereConfigurationInterface;\n"
+	writeTree(test, root, map[string]string{
+		".gitignore": ".cache/\n",
+		"Cohere.ts":  settingsText,
+		"tsconfig.json": "{ \"compilerOptions\": { \"strict\": true, \"noEmit\": true }, " +
+			"\"include\": [\"source\"] }\n",
+		"source/Tidy.ts":                 "export const tidy = 1;\n",
+		"source/tests/stack_gift.golden": "gift\n",
+	})
+	file := filepath.Join(root, "source", "tests", "stack_gift.golden")
+	fileLine := file + " - error " + settings.PascalCaseTestsFileName + ": "
+	output, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix")
+	if exit != 1 || !strings.Contains(output, fileLine) || !strings.Contains(output, "1 tests file name finding") ||
+		strings.Contains(output, "folder finding") {
+		test.Fatalf("with stack_gift.golden the run exited %d, want 1 naming the file and counting it:\n%s", exit,
+			output)
+	}
+	records, _ := runCohereInProcessAs(test, withChildren, root, "--no-fix", "--json")
+	sawFinding := false
+	for _, line := range strings.Split(strings.TrimSpace(records), "\n") {
+		var record struct {
+			Kind string `json:"kind"`
+			Rule string `json:"rule"`
+			Path string `json:"path"`
+			Line *int   `json:"line"`
+		}
+		if json.Unmarshal([]byte(line), &record) == nil && record.Rule == settings.PascalCaseTestsFileName {
+			sawFinding = record.Kind == "finding" && record.Path == file && record.Line == nil
+		}
+	}
+	if !sawFinding {
+		test.Errorf("--json printed no finding for the file at its path:\n%s", records)
+	}
+	if renameError := os.Rename(file, filepath.Join(root, "source", "tests", "StackGift.golden")); renameError != nil {
+		test.Fatal(renameError)
+	}
+	if green, exit := runCohereInProcessAs(test, withChildren, root, "--no-fix"); exit != 0 ||
+		strings.Contains(green, settings.PascalCaseTestsFileName) {
+		test.Errorf("with the file renamed the run exited %d, want 0 and no file named:\n%s", exit, green)
+	}
+}

@@ -240,9 +240,10 @@ func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 					map[string]string{"Cohere.ts": settings_fixture.CohereTypeScript(testCase.settings)},
 				)
 			}
-			got, folderCheckSeverityError := folderCheckSeverity(root, "")
-			if folderCheckSeverityError != nil || got != testCase.want {
-				test.Errorf("severity %v (%v), want %v", got, folderCheckSeverityError, testCase.want)
+			severities, folderCheckSeveritiesError := folderCheckSeverities(root, "")
+			got := severities[settings.AbbreviatedFolderName]
+			if folderCheckSeveritiesError != nil || got != testCase.want {
+				test.Errorf("severity %v (%v), want %v", got, folderCheckSeveritiesError, testCase.want)
 			}
 		})
 	}
@@ -253,7 +254,7 @@ func TestTheFolderCheckReadsTheRootsSetting(test *testing.T) {
 				`"nexus/no-such-rule": "error"}}`,
 		),
 	})
-	if _, refused := folderCheckSeverity(root, ""); refused == nil ||
+	if _, refused := folderCheckSeverities(root, ""); refused == nil ||
 		!strings.Contains(refused.Error(), filepath.Join(root, "Cohere.ts")) {
 		test.Errorf("a chain that does not load read %v, want an error naming the file", refused)
 	}

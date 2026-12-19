@@ -3,6 +3,8 @@ package driver
 import (
 	"bufio"
 	"fmt"
+	"maps"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -10,10 +12,12 @@ import (
 	"sync"
 
 	"github.com/system-inc/cohere/internal/format/format_files"
+	"github.com/system-inc/cohere/internal/go_language/go_directories"
 	"github.com/system-inc/cohere/internal/rule_names"
 	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/text_rules/file_name_words"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/next_js"
+	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 )
 
 // A folder's name spells its words out (#zyq63kk). Kirk, Nov 13: "has a folder called docs, i want it to be
@@ -35,9 +39,20 @@ import (
 // which nobody inside can rename. Only the outermost offending folder is reported, once: renaming it is the moment
 // to name what is inside it, and a child of a folder being renamed moves with it.
 //
-// It is keyed as configuration.AbbreviatedFolderName in the root's settings, the chain's top-level setting, so a
-// project turns it off with a reason in its own file. A folder holds no comment, so there is no suppression: the
-// folder is renamed, or the check is off for the project. It runs only on a run that lints.
+// The same walk makes a second judgment, keyed as settings.PascalCaseTestsFileName (judgeTestsFile): every file
+// directly in a `tests` folder, whatever its extension, is named in PascalCase (Kirk, Dec 18). A test's fixtures,
+// goldens, recordings and pages, `VerdictCases.json`, `StackGiftAnswers.golden`, `WebBrowserPage.html`, are no file
+// any language's rules are handed, and the walk lists every one, so the check costs no rule's cache and its finding
+// sits at the file's own path. Its test is nexus/consistency-require-pascal-case-file-name's, one function
+// (file_name_words.ReadPascalCaseFileName), with no exemption; a name another system dictates will take an External
+// marker once one exists. A `tests` folder Go's build reads as a package is Go's to name, whole, by the structural
+// tell the TypeScript folder rules read (isGoPackageFolder). Every file is reported, never only an outermost one:
+// each is renamed on its own.
+//
+// Each judgment is keyed in the root's settings, settings.AbbreviatedFolderName and settings.PascalCaseTestsFileName,
+// the chain's top-level setting, so a project turns either off with a reason in its own file. A folder holds no
+// comment, and a fixture may hold none, so there is no suppression: the folder or the file is renamed, or the
+// judgment is off for the project. It runs only on a run that lints.
 //
 // A finding has a path and no line, counts as a finding in the footer and fails the run, and prints as a `finding`
 // record under `--json` with its own summary, labelled folderCheckLabel. A run with one goes the way a root of
@@ -49,10 +64,16 @@ import (
 // the root is labelled `. (Formats)`: no directory's label can be it.
 const folderCheckLabel = ". (folders)"
 
-// folderFinding is one folder whose name abbreviates a word the house spells out.
+// folderFinding is one finding of the folder check: a folder whose name abbreviates a word the house spells out, or a
+// file directly in a `tests` folder whose name is not PascalCase.
 type folderFinding struct {
-	// Directory is the folder, relative to the discovery root and slash-separated.
+	// Directory is the folder, or the file when IsFile, relative to the discovery root and slash-separated.
 	Directory string
+	IsFile    bool
+	// Rule is the check's key in the settings, settings.AbbreviatedFolderName or settings.PascalCaseTestsFileName,
+	// and Severity its setting, read once the walk ends (withSeverities).
+	Rule      string
+	Severity  settings.Severity
 	MessageId string
 	Message   string
 }
@@ -123,7 +144,74 @@ func judgeFolder(relative string, takenWhole func(string) bool) (folderFinding, 
 		}
 		message = fmt.Sprintf("%s %s %s", opening, values["advice"], folderReasoning)
 	}
-	return folderFinding{Directory: relative, MessageId: id, Message: message}, true
+	return folderFinding{
+		Directory: relative,
+		Rule:      settings.AbbreviatedFolderName,
+		MessageId: id,
+		Message:   message,
+	}, true
+}
+
+// testsFileNameMessageId is the tests-file judgment's one message.
+const testsFileNameMessageId = "testsFileNotPascalCase"
+
+// judgeTestsFile is the finding for one file the walk listed in a directory, relative to the root, and false when the
+// directory is no `tests` folder, the file is not the project's to judge, or its name passes. The second judgment of
+// the folder check (Kirk, Dec 18): every file directly in a `tests` folder, a folder named exactly `tests` on the path
+// from the root, is named in PascalCase, whatever its extension, by the test
+// nexus/consistency-require-pascal-case-file-name asks of a TypeScript file (file_name_words.ReadPascalCaseFileName),
+// so `VerdictCases.json` and `WebBrowserPage.html` pass and `verdict-cases.json` and `stack_gift.golden` do not. A
+// file in a subfolder of `tests`, named for its contents in kebab-case, is that subfolder's, and not judged here.
+//
+// There is no exemption, the rule's framework and tool names among them: what sits in a `tests` folder is the house's
+// own material. A name another system dictates may keep its spelling once it carries an External marker, which does
+// not exist yet. A name opening on a dot, `.gitkeep`, has no stem, as the rule reads one, so it is not judged. Which
+// files are listed is the walk's to say, as for the folders: nothing .gitignore ignores, nothing the root's
+// ignorePatterns take, and nothing at or below a folder whose files are someone else's. It reads only the listing the
+// walk already took.
+func judgeTestsFile(relative string, name string, takenWhole func(string) bool) (folderFinding, bool) {
+	segments := strings.Split(relative, "/")
+	if segments[len(segments)-1] != source_name.TestsFolder || takenWhole(relative) ||
+		slices.ContainsFunc(segments, isForeignToFolders) || strings.HasPrefix(name, ".") {
+		return folderFinding{}, false
+	}
+	if file_name_words.ReadPascalCaseFileName(name).Passes() {
+		return folderFinding{}, false
+	}
+	return folderFinding{
+		Directory: path.Join(relative, name),
+		IsFile:    true,
+		Rule:      settings.PascalCaseTestsFileName,
+		MessageId: testsFileNameMessageId,
+		Message: fmt.Sprintf("File name %q is not PascalCase, and every file in a `tests` folder is, whatever its "+
+			"extension: a capital first, then letters and digits only, and the same for each dotted part before the "+
+			"extension, as `VerdictCases.json` and `Board.Node.Test.ts` are. A test's fixtures, goldens and pages "+
+			"are named as the tests beside them are, so a reader meets one casing in the folder.", name),
+	}, true
+}
+
+// isGoPackageFolder reports whether a directory, absolute, is a folder Go's build reads as a package
+// (go_directories.IsPackageFolder), read from the operating system as the Go side's census reads it. Such a `tests`
+// folder is Go's to name, whole, and its files Go's idiom's, `analyzer.go` and `analyzer_test.go`, which cohere's Go
+// side judges: cohere's own `internal/go_language/rules/vet/tests/` is vet's `tests` analyzer, no test material. It is
+// the structural tell the TypeScript folder rules read, never a list of names.
+func isGoPackageFolder(directory string) bool {
+	return go_directories.IsPackageFolder(operatingSystemTree{}, filepath.ToSlash(directory))
+}
+
+// withSeverities are the findings whose check the settings turn on, each with its severity, in order; a run that does
+// not lint, or whose checks are all off, keeps none.
+func withSeverities(findings []folderFinding, severities map[string]settings.Severity) []folderFinding {
+	kept := findings[:0:0]
+	for _, finding := range findings {
+		severity := severities[finding.Rule]
+		if severity == settings.SeverityOff {
+			continue
+		}
+		finding.Severity = severity
+		kept = append(kept, finding)
+	}
+	return kept
 }
 
 // keptFolders are the findings whose folder holds, at any depth the walk entered, a file the run covers: tracked, or
@@ -166,19 +254,20 @@ func outermostFolders(findings []folderFinding) []folderFinding {
 	return outermost
 }
 
-// folderCheckSeverity is the folder check's setting in the settings governing root (governingSettingsFile), or in the
+// folderCheckSeverities are the folder check's two settings, settings.AbbreviatedFolderName's and
+// settings.PascalCaseTestsFileName's, by key, in the settings governing root (governingSettingsFile), or in the
 // lint config the command line named: the chain's top-level one, under zero config the house stack's, and off where it
 // is unconfigured. root is the project whose tsconfig recognizes its library.
 //
 // A chain that does not load is the run's failure, named, never an off: a Go or Swift project's run never loads the
 // TypeScript chain, so a root of only those, its settings refused and a docs/ in it, read green (#zyq63kk, proven
 // on a scratch Go module before this failed closed).
-func folderCheckSeverity(root string, lintConfigFileName string) (settings.Severity, error) {
+func folderCheckSeverities(root string, lintConfigFileName string) (map[string]settings.Severity, error) {
 	settingsPath := lintConfigFileName
 	if settingsPath == "" {
 		governingFile, governingSettingsFileError := governingSettingsFile(root)
 		if governingSettingsFileError != nil {
-			return settings.SeverityOff, governingSettingsFileError
+			return nil, governingSettingsFileError
 		}
 		settingsPath = governingFile
 	}
@@ -196,18 +285,19 @@ func folderCheckSeverity(root string, lintConfigFileName string) (settings.Sever
 		loaded, loadError = settings.LoadFor(settingsPath, root, "", registeredRuleNames())
 	}
 	if loadError != nil {
-		return settings.SeverityOff, fmt.Errorf(
+		return nil, fmt.Errorf(
 			"reading %s for the folder check, %s, which judges the folders this run walked: %w",
 			settingsPath,
 			settings.AbbreviatedFolderName,
 			loadError,
 		)
 	}
-	setting, configured := loaded.Rules[settings.AbbreviatedFolderName]
-	if !configured {
-		return settings.SeverityOff, nil
+	severities := map[string]settings.Severity{}
+	for _, key := range []string{settings.AbbreviatedFolderName, settings.PascalCaseTestsFileName} {
+		// Unconfigured is off, the zero severity.
+		severities[key] = loaded.Rules[key].Severity
 	}
-	return setting.Severity, nil
+	return severities, nil
 }
 
 // namesOnlyTheRoot reports whether a run's path arguments are its project's root and nothing else, each resolving to
@@ -227,16 +317,18 @@ func namesOnlyTheRoot(arguments []string, base string, root string) bool {
 }
 
 // noteFolderCheckSkipped records, for the summary's gaps, that a run naming paths below its project's root skips
-// the folder check, when its project turns the check on (#xd2q11d). A chain that does not load fails the run, as
-// the check fails closed everywhere else.
+// the folder check, when its project turns either of its judgments on (#xd2q11d). A chain that does not load fails
+// the run, as the check fails closed everywhere else.
 //
 // Mutates: invocation why the run's folder check judged nothing is the run's gap, said by its summary
 func noteFolderCheckSkipped(invocation *cohereInvocation, location projectLocation) error {
-	severity, folderCheckSeverityError := folderCheckSeverity(location.Root, location.LintConfigFileName)
-	if folderCheckSeverityError != nil {
-		return folderCheckSeverityError
+	severities, folderCheckSeveritiesError := folderCheckSeverities(location.Root, location.LintConfigFileName)
+	if folderCheckSeveritiesError != nil {
+		return folderCheckSeveritiesError
 	}
-	if severity != settings.SeverityOff {
+	if slices.ContainsFunc(slices.Collect(maps.Values(severities)), func(severity settings.Severity) bool {
+		return severity != settings.SeverityOff
+	}) {
 		invocation.folderCheckSkipped = "the run named paths below its project's root, and the folder check judges " +
 			"a whole project's folders: run with no path, or the root as its path, to judge them"
 	}
@@ -260,35 +352,40 @@ type folderFindingRecord struct {
 	Message   string `json:"message"`
 }
 
-// printFolderFindings prints each folder finding in the run's view, at the folder's absolute path, and under `--json`
-// the folder check's summary after them, so a reader counting the summaries' verdicts reads the fail too.
+// printFolderFindings prints each folder finding in the run's view, at the folder's absolute path, or the file's for
+// a file in a `tests` folder, and under `--json` the folder check's summary after them, so a reader counting the
+// summaries' verdicts reads the fail too.
 func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found discovery) {
 	if len(found.Folders) == 0 {
 		return
 	}
-	severity := found.FolderSeverity.String()
 	for _, finding := range found.Folders {
-		folder := filepath.Join(found.Root, filepath.FromSlash(finding.Directory))
+		severity := finding.Severity.String()
+		absolute := filepath.Join(found.Root, filepath.FromSlash(finding.Directory))
+		// A folder is printed with its trailing slash, so it reads as one beside a file's path.
+		shown := absolute + "/"
+		if finding.IsFile {
+			shown = absolute
+		}
 		switch invocation.output.Mode {
 		case outputJson:
 			writeJsonLine(invocation, out, folderFindingRecord{
 				Kind:      "finding",
-				Path:      folder,
+				Path:      absolute,
 				Severity:  severity,
-				Rule:      settings.AbbreviatedFolderName,
+				Rule:      finding.Rule,
 				MessageId: finding.MessageId,
 				Message:   finding.Message,
 			})
 		case outputVerbose:
-			fmt.Fprintf(out, "%s/ - %s %s: %s\n", folder, severity, settings.AbbreviatedFolderName,
-				finding.Message)
+			fmt.Fprintf(out, "%s - %s %s: %s\n", shown, severity, finding.Rule, finding.Message)
 		default:
 			styled := invocation.output.Style.dim(severity)
-			if found.FolderSeverity == settings.SeverityError {
+			if finding.Severity == settings.SeverityError {
 				styled = invocation.output.Style.red(severity)
 			}
-			fmt.Fprintf(out, "%s/ %s %s %s\n", folder, styled,
-				invocation.output.Style.dim(settings.AbbreviatedFolderName), finding.Message)
+			fmt.Fprintf(out, "%s %s %s %s\n", shown, styled, invocation.output.Style.dim(finding.Rule),
+				finding.Message)
 		}
 	}
 	if invocation.output.Mode == outputJson {
@@ -296,12 +393,17 @@ func printFolderFindings(invocation *cohereInvocation, out *bufio.Writer, found 
 	}
 }
 
-// folderSummaryOf is the folder check as a run's summary: one rule, its findings, and a warning finding for each when
-// the check is set to warn, so it fails only when the setting is an error.
+// folderSummaryOf is the folder check as a run's summary: a rule for each judgment that found something, its
+// findings, and a warning finding for each whose judgment is set to warn, so it fails only on one set to error.
 func folderSummaryOf(found discovery) runSummary {
-	summary := runSummary{Label: folderCheckLabel, Rules: 1, Findings: len(found.Folders)}
-	if found.FolderSeverity == settings.SeverityWarn {
-		summary.WarningFindings = summary.Findings
+	summary := runSummary{Label: folderCheckLabel, Findings: len(found.Folders)}
+	rules := map[string]bool{}
+	for _, finding := range found.Folders {
+		rules[finding.Rule] = true
+		if finding.Severity == settings.SeverityWarn {
+			summary.WarningFindings++
+		}
 	}
+	summary.Rules = max(len(rules), 1)
 	return summary
 }

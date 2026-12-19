@@ -19,7 +19,6 @@ import (
 
 	"github.com/system-inc/cohere/internal/cache_directory"
 	"github.com/system-inc/cohere/internal/command_line/sentence"
-	"github.com/system-inc/cohere/internal/settings"
 	"github.com/system-inc/cohere/internal/settings/settings_file"
 )
 
@@ -153,18 +152,15 @@ func checkDiscoveredProjects(
 			return 0, false, checkSwiftBlockHasAReaderError
 		}
 	}
-	// The folder check's setting is read only when the walk found a folder to report, so a tree with none pays no
-	// load of its chain, and a run that does not lint reports none (see folder_names.go).
+	// The folder check's settings are read only when the walk found something to report, so a tree with nothing pays
+	// no load of its chain, and a run that does not lint reports nothing (see folder_names.go).
 	if len(found.Folders) > 0 && runLints(given) {
-		var folderCheckSeverityError error
-		if found.FolderSeverity, folderCheckSeverityError = folderCheckSeverity(
-			root,
-			lintConfigFileName,
-		); folderCheckSeverityError != nil {
-			return 0, false, folderCheckSeverityError
+		severities, folderCheckSeveritiesError := folderCheckSeverities(root, lintConfigFileName)
+		if folderCheckSeveritiesError != nil {
+			return 0, false, folderCheckSeveritiesError
 		}
-	}
-	if found.FolderSeverity == settings.SeverityOff {
+		found.Folders = withSeverities(found.Folders, severities)
+	} else {
 		found.Folders = nil
 	}
 	var resolveOwnershipError error
@@ -412,13 +408,11 @@ func checkNarrowedProjectRoot(
 	// check or name.
 	found := discovery{Root: location.Root, Projects: []discoveredProject{located}}
 	if lintsWhole && len(walked.Folders) > 0 {
-		severity, folderCheckSeverityError := folderCheckSeverity(location.Root, location.LintConfigFileName)
-		if folderCheckSeverityError != nil {
-			return 0, false, folderCheckSeverityError
+		severities, folderCheckSeveritiesError := folderCheckSeverities(location.Root, location.LintConfigFileName)
+		if folderCheckSeveritiesError != nil {
+			return 0, false, folderCheckSeveritiesError
 		}
-		if severity != settings.SeverityOff {
-			found.Folders, found.FolderSeverity = walked.Folders, severity
-		}
+		found.Folders = withSeverities(walked.Folders, severities)
 	}
 	if formatsRoot && len(walked.Projects) > 0 {
 		// The programs that run, as discovery decides them before it adds the format project, so this one leaves out
@@ -793,6 +787,11 @@ func runProjects(
 	facts.UnusedIgnores = unusedIgnoreCount(invocation.discoveredIgnores)
 	facts.CoverageUnknown = len(found.SwiftCoverage.FailedQueries)
 	facts.FolderFindings, facts.FolderWarnings = folderSummary.Findings, folderSummary.WarningFindings
+	for _, finding := range found.Folders {
+		if finding.IsFile {
+			facts.TestsFileNameFindings++
+		}
+	}
 	facts.ProgramBuilds = builtPrograms(invocation)
 	facts.LeftOut = found.LeftOutLanguages
 	facts.WholeProjects = wholeProjectsBeyondTheStart(found.Root, runs, startedIn)

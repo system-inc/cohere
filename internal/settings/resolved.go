@@ -275,10 +275,17 @@ const UnusedDisable = "unused-disable"
 // top-level one, since a folder is no file an override's patterns could match, and unconfigured it is off.
 const AbbreviatedFolderName = "consistency-no-abbreviated-folder-name"
 
-// IsLinterCheck reports whether a rules key configures one of the linter's own checks, UnusedDisable or
-// AbbreviatedFolderName, rather than a rule in the registry.
+// PascalCaseTestsFileName is the folder check's second judgment, configured as AbbreviatedFolderName is: every file
+// directly in a `tests` folder, whatever its extension, is named in PascalCase (Kirk, Dec 18), its fixtures, goldens,
+// recordings and pages among them. A `.json` or a `.golden` is no file a TypeScript rule is handed, so the walk that
+// lists every directory judges it, by the test nexus/consistency-require-pascal-case-file-name asks
+// (file_name_words.ReadPascalCaseFileName). Its setting is the chain's top-level one, and unconfigured it is off.
+const PascalCaseTestsFileName = "consistency-require-pascal-case-tests-file-name"
+
+// IsLinterCheck reports whether a rules key configures one of the linter's own checks, UnusedDisable,
+// AbbreviatedFolderName or PascalCaseTestsFileName, rather than a rule in the registry.
 func IsLinterCheck(name string) bool {
-	return name == UnusedDisable || name == AbbreviatedFolderName
+	return name == UnusedDisable || name == AbbreviatedFolderName || name == PascalCaseTestsFileName
 }
 
 // UnusedDisableSeverity honors file overrides and defaults to error, so a dead directive fails the run
