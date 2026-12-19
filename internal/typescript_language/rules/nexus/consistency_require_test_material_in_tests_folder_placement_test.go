@@ -145,8 +145,8 @@ export const decoded = decode(readFileSync('../fixtures/vector.json', 'utf8'));`
 }
 
 // Tests grouped anywhere below a `tests` segment are in a tests folder, as api's integration tests are under
-// `workers/api/tests/modules/commerce/` and `workers/api/tests/command-line/`: no test there is misplaced, and no folder
-// below a `tests` segment is told to rename itself `tests`, the grouping folders holding only tests among them.
+// `workers/api/tests/modules/commerce/` and `workers/api/tests/command-line/`: no test there is misplaced, and no
+// folder below a `tests` segment is told to rename itself `tests`, the grouping folders holding only tests among them.
 func TestConsistencyRequireTestMaterialInTestsFolderLeavesTestsGroupedBelowATestsTree(test *testing.T) {
 	test.Parallel()
 
