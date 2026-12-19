@@ -50,11 +50,13 @@ type brandMint struct {
 	keys []string
 }
 
-// brandablePrimitiveFlags is the primitives a phantom brand extends, Adamic's: string, number and boolean, and
-// void and undefined for tsc's __String. Bigint and symbol aren't brandable yet by Adamic's ruling on #yth65gz
-// (Nov 10), since their own and prototype names aren't in primitiveMember's inventory.
+// brandablePrimitiveFlags is the primitives a phantom brand extends, Adamic's: string, number, boolean and bigint,
+// and void and undefined for tsc's __String (Adamic's rulings on #yth65gz, Nov 10, and #c16zyyt, Dec 19). A primitive
+// is brandable once primitiveMember knows every name it has: bigint's prototype names are constructor,
+// toLocaleString, toString and valueOf, measured on Node, all Object.prototype's, and a boxed bigint has no own
+// names. Symbol isn't brandable, since its names aren't in the inventory.
 const brandablePrimitiveFlags = checker.TypeFlagsStringLike | checker.TypeFlagsNumberLike |
-	checker.TypeFlagsBooleanLike | checker.TypeFlagsVoid | checker.TypeFlagsUndefined
+	checker.TypeFlagsBooleanLike | checker.TypeFlagsBigIntLike | checker.TypeFlagsVoid | checker.TypeFlagsUndefined
 
 // overPrimitive is a brand whose base is a primitive, the one kind a mint rule can seal.
 func (mint brandMint) overPrimitive() bool {
@@ -301,7 +303,8 @@ var (
 )
 
 // primitiveMember is a name a primitive of flags has, on itself or its prototype chain, so a brand member by that
-// name redeclares the base's own and is no phantom one.
+// name redeclares the base's own and is no phantom one. Boolean and bigint have only the object names, so neither
+// reaches a list of its own.
 func primitiveMember(flags checker.TypeFlags, name string) bool {
 	if flags&(checker.TypeFlagsVoid|checker.TypeFlagsUndefined) != 0 {
 		return false
