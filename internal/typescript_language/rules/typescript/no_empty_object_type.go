@@ -183,11 +183,20 @@ func DecodeNoEmptyObjectTypeOptions(raw []byte) (NoEmptyObjectTypeOptions, error
 // `@augmentationTarget` is reported where it is written, on any interface the rule reads, and exempts nothing, as
 // nexus/correctness-no-caller-data-mutation holds a bare `@processState`. Upstream reads no marker and no tag, so this
 // is where cohere and typescript-eslint part: no_empty_object_type.md says how.
+//
+// # The declaration marker: `DeclarationInterface`
+//
+// The other empty interface a library needs is the declaration marker itself, `export interface DeclarationInterface
+// {}`, which a class implements so nexus/consistency-require-constant-casing judges its instances as exported data
+// (type_checking.DeclarationMarker). Its own declaration is not reported, decided by the same identity as
+// AugmentationTargetInterface's: every declaration of its symbol is that empty exported interface. Only the marker
+// itself: an empty interface extending DeclarationInterface exempts nothing, and reports as an empty interface with
+// a supertype does under the options in force.
 var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 	Name: "@typescript-eslint/no-empty-object-type",
 
 	// To resolve an interface's one supertype to the AugmentationTargetInterface marker's declaration, through
-	// imports.
+	// imports, and to tell each marker's own declaration by its symbol.
 	NeedsTypeChecker: true,
 
 	Run: func(ruleContext rule.Context, options rule.Given[NoEmptyObjectTypeOptions]) rule.Listeners {
@@ -213,8 +222,8 @@ var NoEmptyObjectType = rule.Rule[NoEmptyObjectTypeOptions]{
 }
 
 // checkEmptyInterface reports an interface with no members, unless its extends clause, its name, its
-// AugmentationTargetInterface supertype or its `@augmentationTarget` tag exempts it, and reports that tag where it
-// gives no reason.
+// AugmentationTargetInterface supertype or its `@augmentationTarget` tag exempts it, or it is the declaration of
+// AugmentationTargetInterface or DeclarationInterface itself, and reports that tag where it gives no reason.
 func checkEmptyInterface(
 	ruleContext rule.Context,
 	settings NoEmptyObjectTypeOptions,
@@ -251,9 +260,10 @@ func checkEmptyInterface(
 		ruleContext.Note("@" + augmentationTargetTag + " " + name.Text())
 		return
 	}
-	// The marker's own declaration, by identity: every declaration of its symbol is the empty marker, so one another
-	// declaration merges members into reports, and without a checker nothing is the marker.
-	if markers.Names(name, type_checking.AugmentationTargetMarker) {
+	// A marker's own declaration, by identity: every declaration of its symbol is the empty marker, so one another
+	// declaration merges members into reports, and without a checker nothing is a marker.
+	if markers.Names(name, type_checking.AugmentationTargetMarker) ||
+		markers.Names(name, type_checking.DeclarationMarker) {
 		return
 	}
 	if len(extended) == 1 && len(extended[0].TypeArguments()) == 0 &&

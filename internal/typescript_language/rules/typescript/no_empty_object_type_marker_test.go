@@ -207,3 +207,38 @@ func TestNoEmptyObjectTypeDecidesTheMarkersOwnDeclarationByIdentity(test *testin
 		})
 	}
 }
+
+// TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty: Nexus's DeclarationInterface, which a class implements so
+// its instances are judged as exported data, is an empty interface by design, so its own declaration is not reported,
+// decided by identity as AugmentationTargetInterface's is. Merged with a declaration that adds a member it is no
+// marker and reports, with a checker and without one. An empty interface extending it exempts nothing: it reports
+// under the default options, and stands only where `with-single-extends` lets any interface extending one type stand
+// (#9epwj86).
+func TestNoEmptyObjectTypeLetsTheDeclarationMarkerStayEmpty(test *testing.T) {
+	test.Parallel()
+
+	const marker = "export interface DeclarationInterface {}\n"
+	const member = "export interface DeclarationInterface {\n    extra: string;\n}\n"
+	const extending = "import type { DeclarationInterface } from './Declaration';\n" +
+		"export interface ApiDeclarationInterface extends DeclarationInterface {}\n"
+	declarationFiles := map[string]string{"/repository/source/Declaration.ts": marker, emptyObjectFile: extending}
+
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFiles(test, NoEmptyObjectType, declarationFiles,
+		"/repository/source/Declaration.ts"))
+	for name, source := range map[string]string{
+		"merged, the empty declaration first":         marker + member,
+		"merged, the declaration with a member first": member + marker,
+	} {
+		test.Run(name, func(test *testing.T) {
+			test.Parallel()
+			rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, NoEmptyObjectType,
+				map[string]string{emptyObjectFile: source}, emptyObjectFile), "noEmptyInterface")
+			rule_testing.ExpectFindings(test, rule_testing.Run(test, NoEmptyObjectType, emptyObjectFile, source),
+				"noEmptyInterface")
+		})
+	}
+	rule_testing.ExpectFindings(test, rule_testing.RunTypedFiles(test, NoEmptyObjectType, declarationFiles,
+		emptyObjectFile), "noEmptyInterfaceWithSuper")
+	rule_testing.ExpectClean(test, rule_testing.RunTypedFilesWithOptions(test, NoEmptyObjectType, declarationFiles,
+		emptyObjectFile, NoEmptyObjectTypeOptions{AllowInterfaces: "with-single-extends", AllowObjectTypes: "never"}))
+}
