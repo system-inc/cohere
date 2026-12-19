@@ -521,7 +521,7 @@ struct CheckProofTests {
         /*
          Released from a queue of its own, never after a sleep on the cooperative pool: runs A and B each hold one of
          its threads while they wait, and on a machine whose pool other tests fill, a sleep there may never resume, so
-         A would never be released and every test waiting behind it would stop (two hangs on Sun1, #e0nbrqs).
+         A would never be released and every test waiting behind it would stop.
          */
         DispatchQueue(label: "cohere-swift.tests.two-runs-release").asyncAfter(deadline: .now() + .seconds(10)) {
             pause.release.signal()
