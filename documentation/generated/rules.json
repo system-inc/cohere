@@ -15,7 +15,7 @@
         "typeScriptRules": "swift_language/HouseRuleVerdicts.json, read from the Swift side: the TypeScript rules whose verdict names this rule",
         "upstreamName": "for TypeScript, the registered name, for a rule ported from a plugin or ESLint core; for Swift, the id a ported rule declares (swift_language/Rules.json); for Go, the analyzer or check a ported rule names (internal/go_language/rules)"
     },
-    "count": 832,
+    "count": 833,
     "rules": [
         {
             "name": "@eslint-community/eslint-comments/require-description",
@@ -9709,6 +9709,28 @@
             "category": "consistency",
             "typeAware": true,
             "messageIds": ["adapterNotNamedForCapability"],
+            "sets": [
+                {
+                    "set": "cohere:system-inc/base",
+                    "severity": "error"
+                },
+                {
+                    "set": "cohere:system-inc/structure",
+                    "severity": "error"
+                }
+            ],
+            "swift": {
+                "verdict": "NotApplicable"
+            }
+        },
+        {
+            "name": "nexus/consistency-require-api-function-export-name",
+            "language": "TypeScript",
+            "namespace": "nexus",
+            "origin": "house",
+            "category": "consistency",
+            "typeAware": true,
+            "messageIds": ["exportNotNamedForIdentifier"],
             "sets": [
                 {
                     "set": "cohere:system-inc/base",
