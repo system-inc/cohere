@@ -78,7 +78,8 @@ var instantOperatorIds = map[ast.Kind]string{
 // is reported by its `-`.
 //
 // An instant against a number is left alone: the number came from an instant by hand somewhere, a `getTime()` that
-// nexus/correctness-no-unitless-instant-number reports. Equality is reported under its own message, so a census
+// nexus/correctness-no-unitless-instant-number reports, and an `InstantType` under any other arithmetic is that rule's
+// too, which leaves `-` between two instants to this one. Equality is reported under its own message, so a census
 // weighs it apart, and its message names `Instant.equals` where the program's Instant has it, and
 // `Instant.compare(left, right) === 0` where it doesn't.
 //
@@ -92,7 +93,9 @@ var instantOperatorIds = map[ast.Kind]string{
 // Only one whose nexus has the doors: its `paths` map `@nexus/source/time/Instant` to a file in the program that
 // exports `Instant`, a value whose type has `compare`, `isBefore` and `isAfter`, read through the checker by name, so a
 // project on an older nexus is never told to call what its nexus doesn't have. Those files, each by its path and its
-// text, are the rule's program fingerprint.
+// text, are the rule's program fingerprint. `Instant` and `InstantType` are read as the module exports them, so one
+// declared in another file and exported through Instant's module is judged, but an edit to that other file alone moves
+// no fingerprint, a limit nexus/correctness-require-instant's own read of Instant shares.
 //
 // # Which files
 //

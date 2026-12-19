@@ -59,7 +59,25 @@ func unitlessNumberCases() []instantValueCase {
 				"[date.getTime(), date.valueOf(), +date, Number(date)];\n",
 			wantIds: []string{unitlessInstantNumberId, unitlessInstantNumberId, unitlessInstantNumberId,
 				unitlessInstantNumberId}},
+		{name: "getTime through an element access",
+			source: "export const read = (date: Date): number => date['getTime']();\n", wantIds: reported},
+		{name: "valueOf through an element access with a template key",
+			source: "export const read = (date: Date): number => date[`valueOf`]();\n", wantIds: reported},
+		{name: "getTime taken uncalled",
+			source: "export const read = (date: Date): (() => number) => date.getTime;\n", wantIds: reported},
+		{name: "getTime taken uncalled through an element access",
+			source: "export const read = (date: Date): (() => number) => date['getTime'];\n", wantIds: reported},
+		{name: "getTime bound to call later",
+			source:  "export const read = (date: Date): (() => number) => date.getTime.bind(date);\n",
+			wantIds: reported},
 
+		{name: "a write to getTime",
+			source: "export const patch = (date: Date): void => {\n    date.getTime = (): number => 0;\n};\n"},
+		{name: "an element access whose key isn't a literal",
+			source: "export const read = (date: Date, key: 'getTime'): number => date[key]();\n"},
+		{name: "getTime through an element access on our own class",
+			source: "class Stopwatch {\n    getTime(): number {\n        return 1;\n    }\n}\n" +
+				"export const read = (stopwatch: Stopwatch): number => stopwatch['getTime']();\n"},
 		{name: "getTime on a class of our own",
 			source: "class Stopwatch {\n    getTime(): number {\n        return 1;\n    }\n}\n" +
 				"export const read = (stopwatch: Stopwatch): number => stopwatch.getTime();\n"},
@@ -74,8 +92,8 @@ func unitlessNumberCases() []instantValueCase {
 			source: "export const read = (): number => Date.now().valueOf();\n"},
 		{name: "unary plus on a number",
 			source: "export const read = (count: number): number => +count;\n"},
-		{name: "unary minus on a Date",
-			source: "export const read = (date: Date): number => -date;\n"},
+		{name: "a Date under arithmetic, which TypeScript refuses, so no Date reaches the raw-number arm",
+			source: "export const read = (date: Date): number[] => [-date, date / 1000, date * 2, ~date];\n"},
 		{name: "Number of text", source: "export const read = (text: string): number => Number(text);\n"},
 		{name: "a local function named Number",
 			source: "const Number = (value: unknown): number => (value === null ? 0 : 1);\n" +
@@ -138,4 +156,76 @@ func TestCorrectnessNoUnitlessInstantNumberFindsItsHomeByModuleName(test *testin
 	rule_testing.ExpectClean(test, home)
 	rule_testing.ExpectFindings(test, sibling, unitlessInstantNumberId)
 	rule_testing.ExpectFindings(test, unreached, unitlessInstantNumberId)
+}
+
+// instantArithmeticSource is a function taking an InstantType, `instant`, and a bigint, `count`, whose body is
+// statements.
+func instantArithmeticSource(statements string) string {
+	return instantDoorsImport + "export const work = (instant: InstantType, count: bigint): unknown => {\n" +
+		"    let held: InstantType = instant;\n    let total: bigint = count;\n" + statements +
+		"    return [held, total];\n};\n"
+}
+
+// instantArithmeticCases are each operator the raw-number arm reports on an InstantType, alone, compounded and
+// unary, whatever the other operand is, and each it leaves alone.
+func instantArithmeticCases() []instantValueCase {
+	arithmetic := []string{unitlessInstantArithmeticId}
+	cases := []instantValueCase{}
+	for _, operator := range []string{"+", "-", "*", "/", "%", "**", "&", "|", "^", "<<", ">>", ">>>"} {
+		cases = append(cases,
+			instantValueCase{name: "an InstantType by " + operator,
+				source: instantArithmeticSource("    total = held " + operator + " count;\n"), wantIds: arithmetic},
+			instantValueCase{name: "an InstantType by " + operator + "=",
+				source: instantArithmeticSource("    total " + operator + "= held;\n"), wantIds: arithmetic},
+		)
+	}
+	for _, statement := range []string{"total = -held;\n", "total = +held;\n", "total = ~held;\n", "held++;\n",
+		"held--;\n", "++held;\n", "--held;\n"} {
+		cases = append(cases, instantValueCase{name: "an InstantType by " + strings.TrimSuffix(statement, ";\n"),
+			source: instantArithmeticSource("    " + statement), wantIds: arithmetic})
+	}
+	return append(cases, []instantValueCase{
+		{name: "an InstantType under a bigint divisor",
+			source: instantArithmeticSource("    total = held / 1_000_000n;\n"), wantIds: arithmetic},
+		{name: "an InstantType joined to text",
+			source:  instantArithmeticSource("    const text = 'at ' + held;\n    total = BigInt(text.length);\n"),
+			wantIds: arithmetic},
+		{name: "a bigint less an InstantType",
+			source: instantArithmeticSource("    total = count - held;\n"), wantIds: arithmetic},
+
+		{name: "two InstantTypes subtracted, which the operator rule reports",
+			source: instantDoorsImport +
+				"export const work = (left: InstantType, right: InstantType): bigint => left - right;\n"},
+		{name: "a bigint with no instant", source: instantArithmeticSource("    total = count / 2n + -count;\n")},
+		{name: "an InstantType or a bigint",
+			source: instantDoorsImport +
+				"export const work = (value: InstantType | bigint): bigint => value / 2n;\n"},
+		{name: "an InstantType compared, which the operator rule reports",
+			source: instantArithmeticSource("    total = held < count ? 1n : 0n;\n")},
+		{name: "an InstantType through the door",
+			source: instantArithmeticSource("    total = BigInt(Instant.toMillisecondsSinceUnixEpoch(held));\n")},
+	}...)
+}
+
+// TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber: every arithmetic or bitwise operator given an
+// InstantType operand is reported under its own message, and a bigint, a union, two InstantTypes subtracted and the
+// door are left alone.
+func TestCorrectnessNoUnitlessInstantNumberJudgesAnInstantTypeAsARawNumber(test *testing.T) {
+	test.Parallel()
+	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber, instantArithmeticCases())
+
+	files := instantDoorsFiles(instantSubject, instantArithmeticSource("    total = held >> count;\n"),
+		instantDoorsFixture)
+	result := rule_testing.RunTypedFiles(test, CorrectnessNoUnitlessInstantNumber, files, instantSubject)
+	rule_testing.ExpectFindings(test, result, unitlessInstantArithmeticId)
+	description := result.Diagnostics[0].Message.Description
+	for _, part := range []string{"`>>` takes an `InstantType`", "`Instant.toMillisecondsSinceUnixEpoch(instant)`",
+		"`Instant.toSecondsSinceUnixEpoch(instant)`", instantCapabilityModule} {
+		if !strings.Contains(description, part) {
+			test.Fatalf("the message %q doesn't name %q", description, part)
+		}
+	}
+
+	runInstantValueCases(test, CorrectnessNoUnitlessInstantNumber,
+		instantGateCases(instantArithmeticSource("    total = held / count + -held;\n"), unitlessInstantNumberDoors))
 }

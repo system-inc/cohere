@@ -16,7 +16,7 @@
     },
     "clean": {
         "file": "source/orders/Orders.ts",
-        "source": "export const read = (date: Date): number => -date;\n"
+        "source": "export const read = (count: number): number => +count;\n"
     },
-    "assertedMessageIds": ["unitlessNumber"]
+    "assertedMessageIds": ["instantArithmetic", "unitlessNumber"]
 }

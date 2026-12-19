@@ -2,9 +2,15 @@
     "rules": {
         "TypeScript": "nexus/correctness-no-unitless-instant-number"
     },
+    "phrases": {
+        "doors": "A number leaves an instant through a door that names its unit: `Instant.toMillisecondsSinceUnixEpoch(instant)` or `Instant.toSecondsSinceUnixEpoch(instant)` from '{{module}}'."
+    },
     "messages": {
         "unitlessNumber": {
-            "text": "{{read}} reads a number off an instant in a unit nothing at this line names, so the reader has to know which unit it is. A number leaves an instant through a door that names its unit: `Instant.toMillisecondsSinceUnixEpoch(instant)` or `Instant.toSecondsSinceUnixEpoch(instant)` from '{{module}}'."
+            "text": "{{read}} reads a number off an instant in a unit nothing at this line names, so the reader has to know which unit it is. <<doors>>"
+        },
+        "instantArithmetic": {
+            "text": "`{{operator}}` takes an `InstantType` as the raw number it holds, nanoseconds only Instant reads, so what it answers is in a unit nothing at this line names. <<doors>>"
         }
     }
 }

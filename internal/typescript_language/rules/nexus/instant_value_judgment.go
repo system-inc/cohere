@@ -25,6 +25,12 @@ const instantTypeKinds = ast.SymbolFlagsTypeAlias | ast.SymbolFlagsInterface | a
 // error could otherwise make endless.
 const instantBaseDepth = 16
 
+// Whether the global `Date` counts as an instant, for the two questions the judgment answers.
+const (
+	instantDateCounts = true
+	instantDateAside  = false
+)
+
 // isInstantHome says whether the rule's file is nexus's Instant module itself, the one place an instant's number is
 // read and its order decided. The file is known by the name the program's `paths` give it, never by a folder's name,
 // and the name must be the module's whole: NameOf answers every name beginning with the one it is asked about, so the
@@ -69,18 +75,30 @@ func newInstantValueJudgment(ruleContext rule.Context, program rule.Program, mem
 // program whose Instant has the rule's members. The program is read first, so a program without them asks the checker
 // about no expression's type.
 func (judgment *instantValueJudgment) isInstant(expression *ast.Node) bool {
+	return judgment.isInstantOf(expression, instantDateCounts)
+}
+
+// isInstantTypeValue says whether an expression is nexus's `InstantType` by its type, a Date aside: the instant held as
+// the number only Instant reads, which an operator can take as a raw number where it would refuse a Date. Judged only
+// in a program whose Instant has the rule's members, read first.
+func (judgment *instantValueJudgment) isInstantTypeValue(expression *ast.Node) bool {
+	return judgment.isInstantOf(expression, instantDateAside)
+}
+
+// isInstantOf says whether an expression is an instant by its type, a Date counting where dateCounts says so.
+func (judgment *instantValueJudgment) isInstantOf(expression *ast.Node, dateCounts bool) bool {
 	if !judgment.capability.programHasCapability() {
 		return false
 	}
 	typeChecker := judgment.capability.ruleContext.TypeChecker
-	return judgment.isInstantType(typeChecker.GetTypeAtLocation(expression), 0)
+	return judgment.isInstantType(typeChecker.GetTypeAtLocation(expression), dateCounts, 0)
 }
 
 // isInstantType says whether a type is an instant. `null` and `undefined` are taken off first, so `date?.getTime()`
 // is judged by the Date it reads. A union is one when every member is, a type parameter when its constraint is, an
 // intersection when one of its parts is, and a class or an interface when it is `Date` or extends it, so a subclass
-// of Date read by its own name is still a Date.
-func (judgment *instantValueJudgment) isInstantType(given *checker.Type, depth int) bool {
+// of Date read by its own name is still a Date. A Date is one only where dateCounts says so.
+func (judgment *instantValueJudgment) isInstantType(given *checker.Type, dateCounts bool, depth int) bool {
 	if given == nil || depth > instantBaseDepth {
 		return false
 	}
@@ -93,27 +111,28 @@ func (judgment *instantValueJudgment) isInstantType(given *checker.Type, depth i
 	switch {
 	case type_checking.IsUnionType(subjectType):
 		for _, part := range type_checking.UnionTypeParts(subjectType) {
-			if !judgment.isInstantType(part, depth+1) {
+			if !judgment.isInstantType(part, dateCounts, depth+1) {
 				return false
 			}
 		}
 		return true
 	case type_checking.IsIntersectionType(subjectType):
 		for _, part := range type_checking.IntersectionTypeParts(subjectType) {
-			if judgment.isInstantType(part, depth+1) {
+			if judgment.isInstantType(part, dateCounts, depth+1) {
 				return true
 			}
 		}
 		return false
 	case type_checking.IsTypeParameter(subjectType):
-		return judgment.isInstantType(checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType), depth+1)
+		return judgment.isInstantType(checker.CheckerGetBaseConstraintOfType(typeChecker, subjectType), dateCounts,
+			depth+1)
 	}
 	symbol := checker.SymbolOfType(subjectType)
 	if symbol == nil {
 		return false
 	}
 	if judgment.dateSymbol != nil && symbol == judgment.dateSymbol {
-		return true
+		return dateCounts
 	}
 	if symbol.Flags()&(ast.SymbolFlagsClass|ast.SymbolFlagsInterface) == 0 {
 		return false
@@ -123,7 +142,7 @@ func (judgment *instantValueJudgment) isInstantType(given *checker.Type, depth i
 		return false
 	}
 	for _, baseType := range checker.CheckerGetBaseTypes(typeChecker, declaredType) {
-		if judgment.isInstantType(baseType, depth+1) {
+		if judgment.isInstantType(baseType, dateCounts, depth+1) {
 			return true
 		}
 	}
