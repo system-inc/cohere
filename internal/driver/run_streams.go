@@ -82,9 +82,12 @@ func (theRun *runStreams) finish(exitCode int) int {
 	// What a respelling writer held back at the end of a write, for a root that might have continued, goes out first.
 	streams.Show(theRun.output)
 	streams.Show(theRun.errors)
-	theRun.respelledOutput.drain()
-	theRun.respelledErrors.drain()
-	return streams.FinishOver(
+	for _, held := range []*respelledWriter{theRun.respelledOutput, theRun.respelledErrors} {
+		if drainError := held.drain(); drainError != nil {
+			theRun.delivery.Report(drainError)
+		}
+	}
+	finished := streams.FinishOver(
 		exitCode,
 		theRun.output,
 		theRun.errors,
@@ -92,4 +95,8 @@ func (theRun *runStreams) finish(exitCode int) int {
 		&theRun.delivery,
 		theRun.program,
 	)
+	// The run is over, so its streams need no release: a process that runs many keeps nothing of the ones that ended.
+	streams.Forget(theRun.output)
+	streams.Forget(theRun.errors)
+	return finished
 }

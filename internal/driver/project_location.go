@@ -92,8 +92,20 @@ func (location projectLocation) placedUnderRoot(path string) string {
 // absoluteArgument is a path typed on the command line made absolute against ArgumentBase, then placed under the real
 // root when it names a place under the root as given, so a named `link/source/a.ts` is the file the program holds as
 // `real/source/a.ts` and not a path outside it.
+//
+// A path named through another link to the root is under neither spelling, so it falls back to its real path when that
+// is under the root.
 func (location projectLocation) absoluteArgument(name string) string {
-	return location.placedUnderRoot(absoluteFrom(location.ArgumentBase, name))
+	placed := location.placedUnderRoot(absoluteFrom(location.ArgumentBase, name))
+	if location.GivenRoot == "" || placed == location.Root ||
+		strings.HasPrefix(placed, location.Root+string(filepath.Separator)) {
+		return placed
+	}
+	if resolved := resolvedPath(placed); resolved == location.Root ||
+		strings.HasPrefix(resolved, location.Root+string(filepath.Separator)) {
+		return resolved
+	}
+	return placed
 }
 
 // placedUnder is path moved from under given to the same place under resolved, and path itself when it is not under

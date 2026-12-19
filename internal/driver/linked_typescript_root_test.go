@@ -247,3 +247,27 @@ func TestARunStartedInALinkedRootCarriesNoRootNote(test *testing.T) {
 		test.Errorf("a run started below the root has the note %q, want one naming the root as given, %s", note, link)
 	}
 }
+
+// A file named through a second link to the root is the program's file too (#r7zqw26): the path is under neither
+// spelling of the root as given, and its real path is under the root.
+func TestANamedPathThroughASecondLinkIsTheProgramsFile(test *testing.T) {
+	test.Parallel()
+	root := realTempDirectory(test)
+	first := filepath.Join(test.TempDir(), "first")
+	second := filepath.Join(test.TempDir(), "second")
+	for _, link := range []string{first, second} {
+		if linkError := os.Symlink(root, link); linkError != nil {
+			test.Skipf("this filesystem cannot make symbolic links: %v", linkError)
+		}
+	}
+	writeTree(test, root, map[string]string{"source/a.ts": "export const a = 1;\n"})
+	location := projectLocation{Root: root, GivenRoot: first, ArgumentBase: root}
+	named := filepath.Join(second, "source", "a.ts")
+	if want := filepath.Join(root, "source", "a.ts"); location.absoluteArgument(named) != want {
+		test.Errorf("a path through a second link is %s, want %s", location.absoluteArgument(named), want)
+	}
+	outside := filepath.Join(test.TempDir(), "elsewhere", "b.ts")
+	if location.absoluteArgument(outside) != outside {
+		test.Errorf("a path outside the root became %s", location.absoluteArgument(outside))
+	}
+}
