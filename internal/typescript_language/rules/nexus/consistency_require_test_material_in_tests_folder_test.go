@@ -168,8 +168,8 @@ func expectTestsFolderRenames(test *testing.T, result rule_testing.Result, want 
 		}
 		wantMessage := `Folder "` + want[index][1] + "\" holds tests and nothing but test material, so it is a " +
 			"`tests/` folder by another name: rename it to `" + want[index][2] + "/` where it sits, rather than " +
-			"nesting a `tests/` inside it. A folder holding a `.Test.` file is named `tests`, so a reader finds every " +
-			"test and its material under one name."
+			"nesting a `tests/` inside it. A folder holding a `.Test.` file is named `tests`, so a reader finds " +
+			"every test and its material under one name."
 		if got := diagnostic.Message.Description; got != wantMessage {
 			test.Errorf("finding %d reads %q, want %q", index, got, wantMessage)
 		}
