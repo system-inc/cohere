@@ -389,6 +389,12 @@ func buildOnce(options Options) (*Graph, error) {
 	if options.BatchParses != nil && options.Batch == nil {
 		return nil, errors.New("a batch parse cache was given with no batch files, and it takes its text from them")
 	}
+	// The cache reads a file's text from the batch beneath the recorder, so a run recording its inputs would miss every
+	// file the cache serves and replay over a change to one.
+	if options.BatchParses != nil && options.Inputs != nil {
+		return nil, errors.New("a batch parse cache was given beside an input recorder, " +
+			"which would not see the files the cache serves")
+	}
 	if options.Batch != nil &&
 		(options.FileSystem != nil || options.ContentPack != nil || options.CheckedStats != nil) {
 		return nil, errors.New("batch files were given beside a file system, content pack or checked stats, " +

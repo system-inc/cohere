@@ -142,7 +142,8 @@ func TestBatchFilesAreAReadOnlySnapshot(test *testing.T) {
 	}
 }
 
-// Options.Batch is refused beside each other disk, and a parse cache is refused without batch files.
+// Options.Batch is refused beside each other disk, and a parse cache is refused without batch files and beside an
+// input recorder, which reads above the batch and would not see a file the cache serves.
 func TestBatchOptionsAreRefusedBesideOtherDisks(test *testing.T) {
 	test.Parallel()
 	files := map[string]string{
@@ -155,6 +156,11 @@ func TestBatchOptionsAreRefusedBesideOtherDisks(test *testing.T) {
 		"content pack":   {ContentPack: &program.ContentPack{}, Batch: program.NewBatchFiles(memory)},
 		"checked stats":  {CheckedStats: program.NewStatSnapshot(), Batch: program.NewBatchFiles(memory)},
 		"parses without": {BatchParses: program.NewBatchParses()},
+		"parses recorded": {
+			Batch:       program.NewBatchFiles(memory),
+			BatchParses: program.NewBatchParses(),
+			Inputs:      program.NewInputRecorder(),
+		},
 	} {
 		options.ConfigurationFileName = "/p/tsconfig.json"
 		options.CurrentDirectory = "/p"
