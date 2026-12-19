@@ -8,7 +8,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/shim/ast"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/imports"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
 )
@@ -105,7 +104,7 @@ func baseFoldersNest(modulesFolder string, workersFolder string) bool {
 // fingerprint holds that module's files and both folders, so an edit to package.json's workers folder judges every
 // file again.
 var BoundaryNoModuleWorkerImport = rule.Rule[BaseFoldersOptions]{
-	Name: rule_names.BoundaryNoModuleWorkerImport,
+	Name: "base/boundary-no-module-worker-import",
 
 	// Not for types: the binder's scopes, which come with the checked program, say which imports are used as values.
 	NeedsTypeChecker: true,

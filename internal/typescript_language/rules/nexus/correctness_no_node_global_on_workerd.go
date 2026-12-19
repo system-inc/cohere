@@ -10,7 +10,6 @@ import (
 	"github.com/system-inc/cohere/internal/settings/workerd"
 	"github.com/system-inc/cohere/internal/typescript_language/ecmascript/reference"
 	"github.com/system-inc/cohere/internal/typescript_language/rule"
-	"github.com/system-inc/cohere/internal/typescript_language/rule_names"
 	"github.com/system-inc/cohere/internal/typescript_language/source_name"
 	"github.com/system-inc/cohere/internal/typescript_language/type_checking/mapped_module"
 	"github.com/system-inc/cohere/policy"
@@ -150,7 +149,7 @@ func decodeWorkersOptions(raw []byte, base rule.OptionsBase) (WorkersOptions, er
 // What replaces a Node global is a choice of the author's: the worker's env for `process.env`, bytes for `Buffer`,
 // an import for `require`, or nodejs_compat in the worker's config.
 var CorrectnessNoNodeGlobalOnWorkerd = rule.Rule[WorkersOptions]{
-	Name: rule_names.CorrectnessNoNodeGlobalOnWorkerd,
+	Name: "nexus/correctness-no-node-global-on-workerd",
 
 	// A reference is the global when the checker resolves it to no declaration the program makes.
 	NeedsTypeChecker: true,

@@ -99,7 +99,7 @@ func declaredRules(test *testing.T) []ruleDeclaration {
 				if !ast.IsExported(name) {
 					continue
 				}
-				declaredName, named := ruleNameIn(value.Values[0], ruleNameConstants(test))
+				declaredName, named := ruleNameIn(value.Values[0])
 				if !named {
 					// A rule literal with no Name field cannot be addressed by the config at all,
 					// which is a different defect and one the compiler will not catch either.
@@ -118,10 +118,7 @@ func declaredRules(test *testing.T) []ruleDeclaration {
 }
 
 // ruleNameIn reads the Name field out of a `rule.Rule[Options]{...}` literal.
-//
-// A Name written as rule_names.X, one of the constants internal/driver reads the rule's name through, is read from
-// those constants.
-func ruleNameIn(expression ast.Expr, constants map[string]string) (string, bool) {
+func ruleNameIn(expression ast.Expr) (string, bool) {
 	composite, isComposite := expression.(*ast.CompositeLit)
 	if !isComposite {
 		return "", false
@@ -134,11 +131,6 @@ func ruleNameIn(expression ast.Expr, constants map[string]string) (string, bool)
 		key, isIdentifier := keyed.Key.(*ast.Ident)
 		if !isIdentifier || key.Name != "Name" {
 			continue
-		}
-		if selector, isSelector := keyed.Value.(*ast.SelectorExpr); isSelector {
-			packageIdentifier, isIdentifier := selector.X.(*ast.Ident)
-			constant, isKnown := constants[selector.Sel.Name]
-			return constant, isIdentifier && packageIdentifier.Name == "rule_names" && isKnown
 		}
 		literal, isLiteral := keyed.Value.(*ast.BasicLit)
 		if !isLiteral || literal.Kind != token.STRING {
@@ -187,36 +179,4 @@ func TestCountMatchesAll(test *testing.T) {
 	if Count() != len(All()) {
 		test.Errorf("Count() = %d but All() returned %d rules", Count(), len(All()))
 	}
-}
-
-// ruleNameConstants are the string constants of package rule_names, by identifier, read from its source.
-func ruleNameConstants(test *testing.T) map[string]string {
-	test.Helper()
-	parsed, parseError := parser.ParseFile(token.NewFileSet(), "../rule_names/rule_names.go", nil, 0)
-	if parseError != nil {
-		test.Fatalf("parsing rule_names: %v", parseError)
-	}
-	constants := map[string]string{}
-	for _, declaration := range parsed.Decls {
-		general, isGeneral := declaration.(*ast.GenDecl)
-		if !isGeneral || general.Tok != token.CONST {
-			continue
-		}
-		for _, spec := range general.Specs {
-			value, isValue := spec.(*ast.ValueSpec)
-			if !isValue || len(value.Names) != len(value.Values) {
-				continue
-			}
-			for index, name := range value.Names {
-				literal, isLiteral := value.Values[index].(*ast.BasicLit)
-				if isLiteral && literal.Kind == token.STRING {
-					constants[name.Name] = strings.Trim(literal.Value, `"`)
-				}
-			}
-		}
-	}
-	if len(constants) == 0 {
-		test.Fatal("found no rule_names constants, so a rule named by one would read as unnamed")
-	}
-	return constants
 }

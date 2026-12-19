@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	driverPackage        = "github.com/system-inc/cohere/internal/driver"
+	registryPackage      = "github.com/system-inc/cohere/internal/typescript_language/registry"
 	everyRulePackage     = "github.com/system-inc/cohere/internal/typescript_language/every_rule"
 	ruleTreePackage      = "github.com/system-inc/cohere/internal/typescript_language/rules"
 	ruleFrameworkPackage = "github.com/system-inc/cohere/internal/typescript_language/rule"
@@ -49,12 +49,12 @@ func TestTheDriversBuildLinksNoRulePackage(test *testing.T) {
 	}
 }
 
-// Every program that runs the driver links every rule: each package main of the module, and the root cohere package
-// that hosts a run in another program's process, whose build links internal/driver also links every_rule
-// (#ed15d0h). The driver reads the catalog the rule packages fill and links none of them, so a binary that forgot
-// the import would run with no rules, which the driver refuses by name at the start of a run, and this fails before
-// that binary is built.
-func TestEveryProgramThatRunsTheDriverLinksEveryRule(test *testing.T) {
+// Every program that reads the rule catalog links every rule: each package main of the module, and the root cohere
+// package that hosts a run in another program's process, whose build links the registry also links every_rule
+// (#ed15d0h). The registry reads the catalog the rule packages fill and links none of them, so a program that forgot
+// the import would read a partial or empty catalog: the driver, which refuses an empty one by name, and the generators,
+// which would write files from what they saw. This fails before any such program is built.
+func TestEveryProgramThatReadsTheCatalogLinksEveryRule(test *testing.T) {
 	test.Parallel()
 	root := filepath.Join("..", "..", "..")
 	const rootPackage = "github.com/system-inc/cohere"
@@ -69,35 +69,40 @@ func TestEveryProgramThatRunsTheDriverLinksEveryRule(test *testing.T) {
 		if each.DepOnly || (each.Name != "main" && each.ImportPath != rootPackage) {
 			continue
 		}
-		linksDriver, linksRules := false, false
+		linksRegistry, linksRules := false, false
 		for _, listedDependency := range each.Deps {
 			// A listing of the whole module names a dependency as `path [importer]`.
 			dependency, _, _ := strings.Cut(listedDependency, " ")
-			if dependency == driverPackage {
-				linksDriver = true
+			if dependency == registryPackage {
+				linksRegistry = true
 			}
 			if dependency == everyRulePackage {
 				linksRules = true
 			}
 		}
-		if !linksDriver {
+		if !linksRegistry {
 			continue
 		}
 		checked = append(checked, each.ImportPath)
 		if !linksRules {
-			test.Errorf("%s links the driver and not every_rule, so it would run with no TypeScript rules: import "+
-				"internal/typescript_language/every_rule for its side effect", each.ImportPath)
+			test.Errorf("%s links the registry and not every_rule, so it reads a catalog without the TypeScript "+
+				"rules: import internal/typescript_language/every_rule for its side effect", each.ImportPath)
 		}
 	}
-	// The control: the cohere binary and the root package both run the driver, so a listing that lost them, or a
-	// condition that matched nothing, fails here rather than passing with nothing compared.
-	for _, expected := range []string{rootPackage, rootPackage + "/command/cohere"} {
+	// The control: the cohere binary and the root package run the driver and the schema generator writes from the
+	// catalog, so a listing that lost them, or a condition that matched nothing, fails here rather than passing with
+	// nothing compared.
+	for _, expected := range []string{
+		rootPackage,
+		rootPackage + "/command/cohere",
+		rootPackage + "/internal/settings/schema/tools/generate",
+	} {
 		found := false
 		for _, path := range checked {
 			found = found || path == expected
 		}
 		if !found {
-			test.Fatalf("%s was not among the programs that link the driver %v, so this test compared nothing it "+
+			test.Fatalf("%s was not among the programs that link the registry %v, so this test compared nothing it "+
 				"knows", expected, checked)
 		}
 	}
