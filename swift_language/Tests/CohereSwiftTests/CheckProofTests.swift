@@ -423,10 +423,16 @@ struct CheckProofTests {
         #expect(imported.filesWithoutRecord.isEmpty)
     }
 
-    /* Whether the seam has paused a run, and the signal that lets it go. */
+    /*
+     Whether the seam has paused a run, the signal that lets it go, and whether the pause outlived its bound. The paused
+     run blocks its thread inside the engine, so the wait is bounded: a release that never comes fails the test, never
+     the whole process.
+     */
     final class Pause: Sendable {
         let paused = Mutex(false)
         let release = DispatchSemaphore(value: 0)
+        let outlived = Mutex(false)
+        static let bound = DispatchTimeInterval.seconds(120)
     }
 
     /*
@@ -481,7 +487,9 @@ struct CheckProofTests {
                         return !paused
                     })
                 else { return }
-                pause.release.wait()
+                if pause.release.wait(timeout: .now() + Pause.bound) == .timedOut {
+                    pause.outlived.withLock { $0 = true }
+                }
             }
         }
         defer { InterfaceEmit.cleared.withLock { $0 = nil } }
@@ -510,9 +518,16 @@ struct CheckProofTests {
             in: root,
         )
         let second = Task { try await Self.types(root).compilerFindings }
-        try await Task.sleep(for: .seconds(10))
-        pause.release.signal()
+        /*
+         Released from a queue of its own, never after a sleep on the cooperative pool: runs A and B each hold one of
+         its threads while they wait, and on a machine whose pool other tests fill, a sleep there may never resume, so
+         A would never be released and every test waiting behind it would stop (two hangs on Sun1, #e0nbrqs).
+         */
+        DispatchQueue(label: "cohere-swift.tests.two-runs-release").asyncAfter(deadline: .now() + .seconds(10)) {
+            pause.release.signal()
+        }
         _ = try await first.value
+        #expect(!pause.outlived.withLock { $0 }, "run A was never released, so it went on past its bound")
         let findings = try await second.value
         #expect(findings.isEmpty, "run B read Core's emptied folder: \(findings)")
         #expect(InterfaceEmit.Ledger.stored(scratchPath: scratch)?.targets.contains("Core") == true)
