@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
 	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,4 +47,21 @@ func processCommand(pid int) string {
 		return ""
 	}
 	return strings.Join(arguments, " ")
+}
+
+// stackSampler is macOS's sampling tool, which reads a process's threads' stacks for a time and writes them as a call
+// graph. It suspends the process for each read and signals nothing.
+const stackSampler = "/usr/bin/sample"
+
+// sampleStacks is pid's stacks as stackSampler reads them over stackSampleSeconds, its call graph whole, which it
+// writes to its standard output, saying its progress on its standard error, or why they couldn't be read.
+func sampleStacks(pid int) (string, error) {
+	var stacks bytes.Buffer
+	var said bytes.Buffer
+	sampler := exec.Command(stackSampler, strconv.Itoa(pid), strconv.Itoa(stackSampleSeconds), "-file", "/dev/stdout")
+	sampler.Stdout, sampler.Stderr = &stacks, &said
+	if runError := sampler.Run(); runError != nil {
+		return "", fmt.Errorf("%s %d ended (%w): %s", stackSampler, pid, runError, strings.TrimSpace(said.String()))
+	}
+	return stacks.String(), nil
 }
