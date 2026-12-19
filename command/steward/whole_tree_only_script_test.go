@@ -20,7 +20,7 @@ import (
 // the job runs it in, its tests, its build, its build of the whole tree readers and its run through the runner's
 // go-test verb, is a line of this text replaced or a part of it rewritten, never a line of that run's own, so the one
 // sum holds every one of them.
-const macBoxScriptPinned = "38d9293453125514efa0502ab0253d2f4980af1cf51538b97f58dd25290dc263"
+const macBoxScriptPinned = "50d7d9adfc92821c9f55bdf573681dc4d85fe2daf3713496c77da6c83d44e9e3"
 
 // wholeTreeOnlyGuard opens each guard line of the whole tree readers' run alone that sharedBoxGate holds, and
 // wholeTreeOnlyComment the comment above each.
@@ -75,7 +75,7 @@ func TestTheIntegrateJobsScriptIsUnmovedByTheWholeTreeOnlyMode(test *testing.T) 
 		test.Errorf("the integrate job's script, the whole tree readers' run alone taken out, sums to %s, not the "+
 			"pinned %s", got, macBoxScriptPinned)
 	}
-	want := map[string]int{"line": 1, "comment": 4, "skip": 2, "wrap": 2}
+	want := map[string]int{"line": 1, "comment": 4, "skip": 3, "wrap": 2}
 	if fmt.Sprint(taken) != fmt.Sprint(want) {
 		test.Errorf("the whole tree readers' run alone added %v to the script, want %v", taken, want)
 	}

@@ -106,7 +106,10 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 	if environmentError != nil {
 		return gotest.Plan{}, environmentError
 	}
-	packages, jobs := testsPlanJobs(inputs)
+	packages, jobs, jobsError := testsPlanJobs(inputs)
+	if jobsError != nil {
+		return gotest.Plan{}, jobsError
+	}
 	plan := gotest.Plan{
 		Packages:  packages,
 		Races:     races,
@@ -174,7 +177,7 @@ func testsPlan(inputs testsPlanInputs) (gotest.Plan, error) {
 // wrapper runs is the one buildWholeTreeReaders built and keyed, and its key holds the script's lines and the wrapper,
 // exec prefix and all, as the stage's runner says (wholeTreeStage.wholeTreeRunner): each job runs the wrapper the
 // stage wrote by that runner's text, named by the stage itself, so the run and the key can't name two wrappers.
-func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
+func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob, error) {
 	packages := slices.DeleteFunc(slices.Clone(inputs.packages), func(importPath string) bool {
 		_, gated := inputs.gatesOpened[importPath]
 		return gated
@@ -203,7 +206,40 @@ func testsPlanJobs(inputs testsPlanInputs) ([]string, []gotest.TestJob) {
 		jobs = append(jobs, gotest.TestJob{Name: wholeTreeJobStep, Packages: plain,
 			Flags: []string{"-exec", inputs.readers.wholeTreeWrapperPath(false)}, Unsharded: true})
 	}
-	return packages, append(jobs, races...)
+	tagged, taggedError := taggedPlanJobs(inputs)
+	if taggedError != nil {
+		return nil, nil, taggedError
+	}
+	return packages, append(append(tagged, jobs...), races...), nil
+}
+
+// taggedPlanJobs are the jobs of each tagged package (taggedTests) the run tests: its plain job, named
+// taggedJobStep, when its package is among the run's, and its -race job, named taggedRaceJobStep, when its plain race
+// token is, each unsharded and run with the tag and exactly the tests only the tag builds (taggedRun), as the script's
+// tagged jobs run them.
+func taggedPlanJobs(inputs testsPlanInputs) ([]gotest.TestJob, error) {
+	jobs := []gotest.TestJob{}
+	for _, test := range taggedTests {
+		run, runError := taggedRun(inputs.tree, test)
+		if runError != nil {
+			return nil, runError
+		}
+		if run == "" {
+			continue
+		}
+		for _, importPath := range inputs.packages {
+			if strings.HasSuffix(importPath, "/"+test.directory) {
+				jobs = append(jobs, gotest.TestJob{Name: taggedJobStep(test), Packages: []string{importPath},
+					Flags: []string{"-tags", test.tag}, Run: run, Unsharded: true})
+			}
+		}
+		if importPath, raced := inputs.raceImportPaths["./"+test.directory]; raced &&
+			slices.Contains(inputs.races, "./"+test.directory) {
+			jobs = append(jobs, gotest.TestJob{Name: taggedRaceJobStep(test), Packages: []string{importPath},
+				Race: true, Flags: []string{"-tags", test.tag}, Run: run, Unsharded: true})
+		}
+	}
+	return jobs, nil
 }
 
 // raceTokenOf is token, `./<directory>` or `./<directory>@<run>`, as the library's race token: the import path

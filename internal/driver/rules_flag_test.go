@@ -91,7 +91,9 @@ func testOnlyRegistrants(test *testing.T) []string {
 	registrants := []string{}
 	for importPath, files := range list("-test", ".") {
 		directory, names, _ := strings.Cut(files, "\t")
-		if _, isLinked := binary[importPath]; isLinked || strings.HasSuffix(importPath, ".test") {
+		// The stub table registers stubs, which is the point of the plain test binary, not a rule the binary lacks.
+		if _, isLinked := binary[importPath]; isLinked || strings.HasSuffix(importPath, ".test") ||
+			importPath == "github.com/system-inc/cohere/internal/typescript_language/stub_rules" {
 			continue
 		}
 		for _, name := range strings.Fields(names) {
