@@ -62,6 +62,11 @@ type Request struct {
 // process: the run, its run cache finished or abandoned, its streams flushed, its verdict sent and its content pack
 // kept (finishProcess). Two calls in one process at once, each with its own request, share none of a run's state.
 func RunRequest(request Request) int {
+	return runInvocation(newRequestInvocation(request))
+}
+
+// newRequestInvocation is the run state a request names, before anything has run.
+func newRequestInvocation(request Request) *cohereInvocation {
 	invocation := newCohereInvocation(
 		newRunStreams(request.Input, request.Output, request.Errors),
 		request.VerdictFile,
@@ -84,6 +89,12 @@ func RunRequest(request Request) int {
 	if invocation.provenance == (provenance.Provenance{}) {
 		invocation.provenance = provenance.Current()
 	}
+	return invocation
+}
+
+// runInvocation runs an invocation to its end and returns the code it ends with: the run, its run cache finished or
+// abandoned, its streams flushed, its verdict sent and its content pack kept (finishProcess).
+func runInvocation(invocation *cohereInvocation) int {
 	ending, runError := run(invocation)
 	if runError != nil {
 		// A failure of the tool is never recorded by the run cache, and the recording stops before the

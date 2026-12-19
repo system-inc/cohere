@@ -19,6 +19,8 @@ import (
 var packageStateLeftOut = map[string]string{
 	"memoryPolicyApplied": "set by ApplyMemoryPolicy alone, which main calls and no test does; a test binary's " +
 		"policy sets no collector, so it stays false",
+	"memoryCollecting": "set by collectForManyRecords alone, which turns the collector on only where " +
+		"ApplyMemoryPolicy ran, which no test does; so it stays false in a test binary",
 	"readinessLoaded": "its once loads the readiness set the binary holds, the same answer for every test",
 	"globalMemoryStatus": "on Windows the lazy procedure finds GlobalMemoryStatusEx in kernel32 once, the same " +
 		"procedure for every run",
@@ -40,6 +42,9 @@ var invocationStateLeftOut = map[string]string{
 	"yield":                     "a once over the environment, which restore arms afresh with it (armOnces)",
 	"swiftVersionOutput":        "a once over the environment, which restore arms afresh with it (armOnces)",
 	"environmentLock":           "the lock capture and restore hold over environment, which holds nothing to restore",
+	"stdinCheckers": "set by a batch on the invocations of its records alone, which no test's in-process run is, and " +
+		"each of those is made afresh",
+	"stdinShared": "set by a batch on the invocations of its records alone, which no test's in-process run is",
 	"progress": "made with the invocation over the stderr it was handed; testInvocation's runs share it as they " +
 		"shared dispatch.Report, each run that resolves a Swift binary setting its verbosity first",
 }
@@ -52,6 +57,7 @@ var packageSeams = map[string]string{
 	"parallelFormatWorkers":         "the fix tests set a width of format workers, and put it back by defer",
 	"swiftBinaryPlatform":           "the Swift binary tests name a platform, and put it back with test.Cleanup",
 	"resolveDevelopmentSwiftBinary": "the program build test swaps the resolver, and puts it back with test.Cleanup",
+	"runStdinFilesInvocation":       "the stdin files test wraps how a record is run, and puts it back with test.Cleanup",
 }
 
 // packageStateFile is the file that declares packageState, whose capture and restore the guard reads.
@@ -133,6 +139,8 @@ var importedMethodCalls = map[string]importedMethodCall{
 	"readinessLoaded.Do":        {writes: true, why: onceDoWrites},
 	"memoryPolicyApplied.Store": {writes: true, why: "atomic.Bool's Store sets the flag, once, from ApplyMemoryPolicy"},
 	"memoryPolicyApplied.Load":  {writes: false, why: "atomic.Bool's Load only reads the flag"},
+	"memoryCollecting.Store":    {writes: true, why: "atomic.Bool's Store sets the flag, from collectForManyRecords"},
+	"memoryCollecting.Load":     {writes: false, why: "atomic.Bool's Load only reads the flag"},
 	"globalMemoryStatus.Call": {writes: true, why: "syscall.LazyProc's Call has a pointer receiver, and finds the " +
 		"procedure into it the first time"},
 }

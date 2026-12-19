@@ -16,6 +16,7 @@ func newRunFlags(invocation *cohereInvocation) *flag.FlagSet {
 	commandLine.SetOutput(invocation.streams.errorsFile)
 	defineDuplicatesFlag(commandLine)
 	defineLanguageChoiceFlags(commandLine)
+	defineStdinFilesFlags(commandLine)
 	return commandLine
 }
 

@@ -19,7 +19,14 @@ type memoryPolicy struct {
 	unreadable error
 	// testBinary is a `go test` process, which keeps the runtime's defaults.
 	testBinary bool
+	// collecting is a process whose `--stdin-files` batch turned the collector on (collectForManyRecords), for the
+	// report's line alone: the policy applied first is collection off, as for any run.
+	collecting bool
 }
+
+// batchCollectorPercent is the collector's percent for a process that answers many records: a heap that may double
+// before it is collected, which measured as fast as the collector off.
+const batchCollectorPercent = 200
 
 func (policy memoryPolicy) apply() {
 	if policy.ceiling == 0 {
@@ -42,6 +49,13 @@ func (policy memoryPolicy) line() string {
 		return fmt.Sprintf(
 			"memory: the collector runs at Go's default, since available memory could not be read (%v)",
 			policy.unreadable,
+		)
+	case policy.collecting:
+		return fmt.Sprintf(
+			"memory: collector at %d%%, ceiling %s (half of %s available), since this process answers many records",
+			batchCollectorPercent,
+			gigabytes(policy.ceiling),
+			gigabytes(policy.available),
 		)
 	}
 	if policy.share > 1 {

@@ -260,6 +260,9 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 		return ending, nil
 	}
 	flagValue := flagValueOf(commandLine)
+	if flagValue("stdin-files") == "true" || flagValue("jobs") != "0" {
+		return runStdinFiles(invocation, commandLine)
+	}
 	if *openFiles {
 		invocation.open = &openReport{}
 		dropVerdict(invocation)
@@ -1826,41 +1829,6 @@ func run(invocation *cohereInvocation) (runEnd, error) {
 	return runEnd{}, nil
 }
 
-// rebuildGraph reconstructs the type graph after files on disk have changed.
-//
-// The graph is a snapshot of the bytes as they were when it was built. Once the fix phase rewrites
-// a file, every later phase reading that graph is reading source that no longer exists: the same
-// stale-read corruption the fix pass refuses internally, one level up and with a wider blast
-// radius, because a type diagnostic against deleted text points at a line nobody can find.
-//
-// It costs a full rebuild, which is why it only happens when something actually changed.
-func rebuildGraph(
-	invocation *cohereInvocation,
-	configurationFileName string,
-	directory string,
-	singleThreaded bool,
-	lintConfiguration *settings.Configuration,
-	yieldedFiles map[string]struct{},
-) (*program.Graph, time.Duration, error) {
-	start := time.Now()
-	// The check's stats predate the rewrite. See distrustCheckStats.
-	distrustCheckStats(invocation)
-	rebuilt, buildError := program.Build(program.Options{
-		ConfigurationFileName: configurationFileName,
-		FallbackModules:       cohereFallbackModules(),
-		CurrentDirectory:      directory,
-		SingleThreaded:        singleThreaded,
-		Checkers:              testCheckerCount(invocation),
-		ContentPack:           openContentPack(invocation, directory),
-		Yielded:               yieldedFiles,
-	})
-	if buildError != nil {
-		return nil, time.Since(start), buildError
-	}
-	configureLintFrom(rebuilt, lintConfiguration, directory, invocation)
-	return rebuilt, time.Since(start), nil
-}
-
 // optionsBase is where a rule's path options are anchored: the lint config's own directory for a
 // relative path, and the project root this run discovered for an absent one.
 //
@@ -1992,8 +1960,7 @@ func registeredRuleNames() []string {
 	return names
 }
 
-// round trims a duration to milliseconds, which is the resolution any of these numbers means
-// anything at.
+// round trims a duration to milliseconds, the resolution any of these numbers means anything at.
 func round(duration time.Duration) time.Duration {
 	return duration.Round(time.Millisecond)
 }

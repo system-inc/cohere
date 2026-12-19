@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -27,6 +28,9 @@ import (
 //
 // `GOGC` or `GOMEMLIMIT` in the environment wins: the runtime has already read it, and the policy steps
 // aside. It is not a Cohere.ts key, because it is a property of the machine, not the project.
+//
+// A process that answers many records, `--stdin-files`, is the exception: it lives for all of them, so its batch turns
+// the collector on when it starts (collectForManyRecords), at the same ceiling.
 //
 // A test binary keeps the default. It is not a run that dies seconds later: it builds graph after graph for
 // minutes, and with collection off it would hold every one of them up to the ceiling.
@@ -54,13 +58,32 @@ func ApplyMemoryPolicy() {
 	}
 }
 
+// memoryCollecting is whether a `--stdin-files` batch turned the collector on (collectForManyRecords).
+var memoryCollecting atomic.Bool
+
+// collectForManyRecords turns the collector on, at batchCollectorPercent, for a process that answers many records, and
+// only where cohere's own memory policy turned it off (ApplyMemoryPolicy): collection off buys nothing only while a
+// process dies seconds after it starts, and a batch lives for every record. Measured on #g6fdvd4's 27 files: 5.1 GB
+// with the collector off against 2.3 GB at 200, in the same time. A host that embeds runs keeps its own collector,
+// since the policy was never applied to it; so does a process whose environment sets `GOGC` or `GOMEMLIMIT`, which the
+// policy steps aside for and never applies.
+func collectForManyRecords() {
+	if !memoryPolicyApplied.Load() {
+		return
+	}
+	debug.SetGCPercent(batchCollectorPercent)
+	memoryCollecting.Store(true)
+}
+
 // memoryLine is the report's account of this process's collector: the policy's own line when its settings were applied
 // or it sets none, and otherwise that the host keeps its own, since the run made no setting it could claim.
 func memoryLine() string {
 	if activeMemoryPolicy.ceiling != 0 && !memoryPolicyApplied.Load() {
 		return "memory: the collector is the host's own, since cohere's memory policy was not applied to this process"
 	}
-	return activeMemoryPolicy.line()
+	policy := activeMemoryPolicy
+	policy.collecting = memoryCollecting.Load()
+	return policy.line()
 }
 
 // memoryCeilingFraction is the share of available memory one run may take before collecting.

@@ -379,15 +379,17 @@ parentheses are dim; a pipe, a file or `NO_COLOR` gets no color codes.
 
 ### Scope
 
-| Flag                        | What it does                                                                            |
-| --------------------------- | --------------------------------------------------------------------------------------- |
-| `--directory PATH`          | the project root (default: the nearest project above you)                               |
-| `--tsconfig PATH`           | the tsconfig that defines the program (default: the nearest `tsconfig.json`)            |
-| `--lint-configuration PATH` | the settings file (default: `Cohere.ts` at the project root)                            |
-| `--languages LIST`          | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift` |
-| `--formats LIST`            | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`        |
-| `--host-build-only`         | in a Go project, check this machine's build alone, not every build its files name       |
-| `--stdin-filepath PATH`     | with `--fix`, read one file from stdin and print the fixed text, writing nothing        |
+| Flag                        | What it does                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------- |
+| `--directory PATH`          | the project root (default: the nearest project above you)                                 |
+| `--tsconfig PATH`           | the tsconfig that defines the program (default: the nearest `tsconfig.json`)              |
+| `--lint-configuration PATH` | the settings file (default: `Cohere.ts` at the project root)                              |
+| `--languages LIST`          | check only these languages: `go`, `typescript` (with JavaScript and Adamic) and `swift`   |
+| `--formats LIST`            | format only these kinds of file: `json`, `markdown`, `yaml`, `css` and `graphql`          |
+| `--host-build-only`         | in a Go project, check this machine's build alone, not every build its files name         |
+| `--stdin-filepath PATH`     | with `--fix`, read one file from stdin and print the fixed text, writing nothing          |
+| `--stdin-files`             | with `--fix`, answer many `--stdin-filepath` saves from one framed stdin stream           |
+| `--jobs N`                  | with `--stdin-files`, how many records run at once (default: 4, or one per core if fewer) |
 
 ### Reports and Output
 

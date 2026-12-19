@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -233,5 +234,51 @@ func TestAMalformedMemoryShareIsNoShare(test *testing.T) {
 		if share := memoryShare(lookupEnvironment); share != 1 {
 			test.Errorf("%s=%q is a share of %d, want 1", memoryShareVariable, value, share)
 		}
+	}
+}
+
+// TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords: collection off is for a run that dies seconds after it
+// starts, and a `--stdin-files` process lives for every record, so its batch turns the collector on, and the report
+// says so at the same ceiling. In a process cohere's policy was never applied to, a test binary or a host that embeds
+// runs, the batch leaves the collector alone.
+func TestMemoryPolicyCollectsInAProcessThatAnswersManyRecords(test *testing.T) {
+	test.Parallel()
+	noEnvironment := func(string) (string, bool) { return "", false }
+	policy := decideMemoryPolicy(noEnvironment, func() (uint64, error) { return 108e9, nil })
+	policy.collecting = true
+	if got, want := policy.line(), "memory: collector at 200%, ceiling 54 GB (half of 108 GB available), since this "+
+		"process answers many records"; got != want {
+		test.Errorf("line %q, want %q", got, want)
+	}
+	collectForManyRecords()
+	if memoryCollecting.Load() {
+		test.Errorf("a batch in a process cohere's policy was never applied to turned the collector on")
+	}
+}
+
+// TestAStdinBatchTurnsTheCollectorOnWhereThePolicyWasApplied: in a process cohere's policy was applied to (the binary's
+// main does, a test binary does not), the batch sets the collector's percent to batchCollectorPercent and says so. The
+// test applies the policy's one visible mark by hand, collection off and the applied flag, runs the batch's call, and
+// reads the percent back through SetGCPercent, which returns the one it replaces.
+//
+// Not parallel: it writes the process's collector percent and the two flags every run's report reads. Its cleanup puts
+// back all three: the percent to what it was when the test began, and memoryPolicyApplied and memoryCollecting to
+// false, which is what a test binary holds, since no test applies the policy.
+func TestAStdinBatchTurnsTheCollectorOnWhereThePolicyWasApplied(test *testing.T) {
+	before := debug.SetGCPercent(-1)
+	test.Cleanup(func() {
+		debug.SetGCPercent(before)
+		memoryPolicyApplied.Store(false)
+		memoryCollecting.Store(false)
+	})
+	memoryPolicyApplied.Store(true)
+
+	collectForManyRecords()
+
+	if got := debug.SetGCPercent(-1); got != batchCollectorPercent {
+		test.Errorf("the batch left the collector at %d percent, want %d", got, batchCollectorPercent)
+	}
+	if !memoryCollecting.Load() {
+		test.Errorf("the batch turned the collector on and did not say so")
 	}
 }
