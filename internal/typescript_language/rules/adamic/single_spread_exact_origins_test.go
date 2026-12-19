@@ -84,3 +84,79 @@ fields['b'] = 1;
 merged(fields);`, []string{"inexactArgument"}, []string{"fields"}},
 	})
 }
+
+// TestExactResultDeclaredIsHeldAndTrusted (#3b0v08n, form 2): a function, method or getter whose declared return type
+// is the marker holds every return to the contract, and a call to it, or a read of the getter, is an exact origin.
+// Overloads, the implementation and overrides agree. The pin is a body returning a const annotated narrower than the
+// value it was given, which still carries the wider key.
+func TestExactResultDeclaredIsHeldAndTrusted(test *testing.T) {
+	test.Parallel()
+	runExactRowsAfter(test, markerPrelude+recordBuildPrelude, exactMarkerFiles, map[string]exactRow{
+		"a fresh literal returned, the call passed and spread": {source: `function make(): ExactType<{ a: number }> {
+	return { a: 1 };
+}
+merged(make());
+const copy = { ...base, ...make() };`},
+		"a spread of exact values returned": {source: `function both(
+	first: ExactType<{ a: number }>,
+	second: ExactType<{ b: number }>,
+): ExactType<{ a: number; b: number }> {
+	return { ...first, ...second };
+}
+merged(both({ a: 1 }, { b: 2 }));`},
+		"the function's own type parameters": {source: `function mergedShapeOf<Shape extends object, Added extends object>(
+	shape: ExactType<Shape>,
+	added: ExactType<Added>,
+): ExactType<Shape & Added> {
+	return { ...shape, ...added };
+}
+merged(mergedShapeOf({ a: 1 }, { b: 2 }));`},
+		"a method and a getter": {source: `class Box {
+	make(): ExactType<{ a: number }> { return { a: 1 }; }
+	get shape(): ExactType<{ a: number }> { return { a: 2 }; }
+}
+declare const box: Box;
+merged(box.make());
+merged(box.shape);`},
+		"every overload marked": {source: `function over(): ExactType<{ a: number }>;
+function over(flag: boolean): ExactType<{ a: number }>;
+function over(flag?: boolean): ExactType<{ a: number }> { return { a: flag ? 1 : 0 }; }
+merged(over());`},
+		"an override marked": {source: `class Base { make(): ExactType<{ a: number }> { return { a: 1 }; } }
+class Child extends Base { override make(): ExactType<{ a: number }> { return { a: 2 }; } }`},
+		"undefined returned where the result admits it": {source: `function maybe(flag: boolean): ExactType<{ a: number }> | undefined {
+	if (flag) { return undefined; }
+	return { a: 1 };
+}`},
+		"the pin: a narrower annotation on the way": {`const x = { a: 1, b: 2 };
+function make(): ExactType<{ a: number }> {
+	const v: { a: number } = x;
+	return v;
+}`, []string{"inexactReturn"}, []string{"v"}},
+		"an exact value naming a key the result leaves out": {`const Wide = { a: 1, b: 2 };
+function make(): ExactType<{ a: number }> { return Wide; }`, []string{"hiddenKeyReturn"}, []string{"Wide"}},
+		"an unmarked result": {`function plain(): { a: number } { return { a: 1 }; }
+merged(plain());`, []string{"inexactArgument"}, []string{"plain()"}},
+		"an overload without the marker": {`function over(): { a: number };
+function over(flag: boolean): ExactType<{ a: number }>;
+function over(flag?: boolean): ExactType<{ a: number }> { return { a: flag ? 1 : 0 }; }`,
+			[]string{"unmarkedResultHere"}, []string{"over"}},
+		"an override without the marker": {`class Base { make(): ExactType<{ a: number }> { return { a: 1 }; } }
+class Child extends Base { override make(): { a: number } { return x; } }
+declare const x: { a: number };`, []string{"unmarkedResultOverride"}, []string{"make"}},
+		"a function type literal": {`type MakeType = () => ExactType<{ a: number }>;`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+		"an interface's method signature": {`interface Maker { make(): ExactType<{ a: number }>; }`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+		"an abstract method": {`abstract class Maker { abstract make(): ExactType<{ a: number }>; }`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+		"an object literal's method": {`const maker = { make(): ExactType<{ a: number }> { return { a: 1 }; } };`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+		"a function expression": {`const make = function (): ExactType<{ a: number }> { return { a: 1 }; };`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+		"a generator": {`function* make(): ExactType<Generator<number>> { yield 1; }`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<Generator<number>>"}},
+		"a promise of the marker": {`async function make(): Promise<ExactType<{ a: number }>> { return { a: 1 }; }`,
+			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
+	})
+}

@@ -37,6 +37,9 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 		}
 	}
 	switch node.Kind {
+	case ast.KindCallExpression:
+		// A call to a function that declares its result exact, which holds its body to it (#3b0v08n, form 2).
+		return reading.held && exactResultCalled(reading.typeChecker, node)
 	case ast.KindIdentifier:
 		symbol := reading.typeChecker.GetSymbolAtLocation(node)
 		if reading.held && (exactParameterHeld(reading.typeChecker, symbol) || reading.recordBuilt(symbol, node)) {
@@ -57,7 +60,7 @@ func (reading *exactReading) value(expression *ast.Node) bool {
 // field held exact, or a property base's type tags `@exact` (exactPropertyCarried), and under any reading a readonly
 // property of an exact value whose own value is exact.
 func (reading *exactReading) member(base *ast.Node, property *ast.Symbol) bool {
-	if reading.held && reading.heldField(property) {
+	if reading.held && (reading.heldField(property) || exactResultRead(reading.typeChecker, property)) {
 		return true
 	}
 	if reading.held && property != nil &&

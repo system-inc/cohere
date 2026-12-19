@@ -81,6 +81,18 @@
         "declaredExactMarker": {
             "text": "This `ExactType` sits in a declaration file, where the exact contract reads no marker, as it reads no `@exact` tag there: the body behind a declaration is none cohere checks, so a marker here would trust what nothing held to the contract. It declares nothing. Mark the source the declaration is built from instead."
         },
+        "inexactReturn": {
+            "text": "This value is returned from `{{callee}}`, which declares its result `ExactType`, but it is none of the values the contract can see carry exactly the keys their type names: a fresh object literal, an exact const or a readonly member path into one, a spread of exact values, or a value already held exact. Its type may hide a key, and every caller trusts the result to hold none. Return one of those, or build the object here."
+        },
+        "hiddenKeyReturn": {
+            "text": "This value is exact, but its type, `{{source}}`, names a key that `{{target}}`, the result `{{callee}}` declares exact, does not, so a caller would hold a key the result's type hides. Return only the keys the result declares."
+        },
+        "unmarkedResultHere": {
+            "text": "`{{other}}`, another declaration of this one, declares its result `ExactType`, and this one does not. A call resolves to one overload and runs the one body, so every declaration says it: mark this one's result too."
+        },
+        "unmarkedResultOverride": {
+            "text": "This overrides `{{other}}`, which declares its result `ExactType`, and doesn't declare its own. A read through the base type trusts the result to carry exactly its type's keys, and this body would hand back what nothing checked. Mark this result too, so its returns are held to it."
+        },
         "untaggedTypeArgument": {
             "text": "This binds a type parameter constrained to `{{target}}`, whose `{{property}}` is `@exact`, to `{{source}}`, whose `{{property}}` isn't, and no argument passed as that parameter shows its `{{property}}` exact, so the body reads as exact a value nothing checked. Pass the value as the parameter, built here or of a type that tags `{{property}}`, or bind a type that tags it."
         }

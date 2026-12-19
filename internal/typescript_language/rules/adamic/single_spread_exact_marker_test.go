@@ -131,7 +131,7 @@ strict(holder.shape);`},
 		"a generic argument": {`function frozen(shape: Readonly<ExactType<{ a: number }>>): object {
 	return { ...base, ...shape };
 }`, []string{"misplacedExactMarker", "laterSpread"}, []string{"ExactType<{ a: number }>", "...shape"}},
-		"a return type": {`function make(): ExactType<{ a: number }> { return { a: 1 }; }`,
+		"an arrow's return type": {`const make = (): ExactType<{ a: number }> => ({ a: 1 });`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
 		"a variable": {`const made: ExactType<{ a: number }> = { a: 1 };`,
 			[]string{"misplacedExactMarker"}, []string{"ExactType<{ a: number }>"}},
