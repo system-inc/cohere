@@ -64,6 +64,9 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	// parameter's leaves out.
 	judgeArgument := func(value *ast.Node, slotType *checker.Type, parameter *ast.Node, carrier *ast.Node) {
 		values := map[string]string{"parameter": parameter.Name().Text(), "callee": exactName(carrier)}
+		if exactUndefined(typeChecker, value) {
+			return
+		}
 		if !exactHeld(typeChecker, value) {
 			report(value, inexactArgumentText, values)
 			return
@@ -613,6 +616,25 @@ func exactParameterListeners(ruleContext rule.Context, program rule.Program, tag
 	add(ast.KindClassExpression, judgeImplementation)
 	add(ast.KindTypeReference, exactMarkerJudge(typeChecker, report))
 	return listeners
+}
+
+// exactUndefined is whether a value is `undefined` as written, the global `undefined` or a `void` expression, which
+// holds no key at all and so none its type hides (#ac1acn6). tsc lets it reach only a parameter whose type admits it. A
+// value merely typed `S | undefined` is no such value, and is judged by its origin as any other.
+func exactUndefined(typeChecker *checker.Checker, value *ast.Node) bool {
+	unwrapped := ast.SkipParentheses(value)
+	switch unwrapped.Kind {
+	case ast.KindVoidExpression:
+		return true
+	case ast.KindIdentifier:
+		if unwrapped.Text() != "undefined" {
+			return false
+		}
+		symbol := typeChecker.GetSymbolAtLocation(unwrapped)
+		// The global `undefined` is the checker's own and has no declaration; a binding named undefined has one.
+		return symbol != nil && len(symbol.Declarations()) == 0
+	}
+	return false
 }
 
 // exactPositionsOfNamed is every position a tagged declaration a name resolves to tags: a function's or a member's,
